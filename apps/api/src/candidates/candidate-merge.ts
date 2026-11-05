@@ -1,4 +1,5 @@
 import type { CandidateMergeKind } from '@fa/shared';
+import { adoptedCustomValues, type CustomValues } from './candidate-fields.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import type { MergeCounts } from './dto/candidate-merge.response.js';
 
@@ -26,6 +27,8 @@ export type MergePlan = {
     vendorConsentAt: Date | null;
     vendorRemark: string | null;
   } | null;
+  /** The duplicate's custom field values for fields the survivor has no value for (T-845, D-323); the survivor keeps its own. */
+  customFields: CustomValues;
   blockers: string[];
 };
 
@@ -48,6 +51,16 @@ export function countsOf(moved: Prisma.JsonValue): MergeCounts {
     vendorTickets: count('vendorTickets'),
     leads: count('leads'),
   };
+}
+
+/** How many custom field values the merge adopted, from the `customFields` key of `moved` (absent on merges before T-845). */
+export function adoptedCustomFieldsOf(moved: Prisma.JsonValue): number {
+  const source =
+    moved && typeof moved === 'object' && !Array.isArray(moved) ? moved : {};
+  const adopted = source['customFields'];
+  return adopted && typeof adopted === 'object' && !Array.isArray(adopted)
+    ? Object.keys(adopted).length
+    : 0;
 }
 
 const plural = (n: number, one: string, many: string) =>
@@ -75,7 +88,7 @@ export async function planMerge(
   const [survivor, loser] = await Promise.all([
     db.candidate.findUniqueOrThrow({
       where: { id: survivorId },
-      select: { ...pick, vendorId: true },
+      select: { ...pick, vendorId: true, customFields: true },
     }),
     db.candidate.findUniqueOrThrow({
       where: { id: loserId },
@@ -84,6 +97,7 @@ export async function planMerge(
         vendorId: true,
         vendorConsentAt: true,
         vendorRemark: true,
+        customFields: true,
       },
     }),
   ]);
@@ -201,6 +215,10 @@ export async function planMerge(
             vendorRemark: loser.vendorRemark,
           }
         : null,
+    customFields: adoptedCustomValues(
+      survivor.customFields,
+      loser.customFields,
+    ),
     blockers,
   };
 }

@@ -213,6 +213,25 @@ describe('planMerge', () => {
   });
 });
 
+describe('planMerge custom fields (T-845)', () => {
+  it('adopts the duplicate values the survivor lacks and keeps the survivor own', async () => {
+    const plan = await planMerge(
+      fakeDb({
+        survivor: { customFields: { a: 'mine' } },
+        loser: { customFields: { a: 'theirs', b: 2, c: false } },
+      }),
+      'S',
+      'L',
+    );
+    expect(plan.customFields).toEqual({ b: 2, c: false });
+  });
+
+  it('adopts nothing when neither record has values', async () => {
+    const plan = await planMerge(fakeDb(), 'S', 'L');
+    expect(plan.customFields).toEqual({});
+  });
+});
+
 describe('countsOf', () => {
   it('counts each kind and treats anything unexpected as zero', () => {
     expect(

@@ -11,8 +11,11 @@ import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetT
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/api/errors";
 import { candidateCode } from "@/lib/codes";
+import { useCandidateFields } from "@/lib/candidate-fields";
 import { paiseToRupeeInput, rupeeInputToPaise } from "@/lib/money";
 import { wholeOrNull } from "@/lib/number-input";
+import { CustomFieldInputs } from "./custom-field-inputs";
+import { customFieldsBody, customTexts, type CustomTexts } from "./custom-fields";
 import { experienceToMonths, monthsToYearsAndMonths, RESUME_ACCEPT, resumeProblem } from "./format";
 import { useCheckDuplicates, useCreateCandidate, useUpdateCandidate, useUploadResume, type Candidate, type DuplicateCheck } from "./queries";
 
@@ -85,6 +88,12 @@ function CandidateForm({ candidate, onCancel, onSaved }: { candidate: Candidate 
   const [resume, setResume] = useState<File | null>(null);
   const [errors, setErrors] = useState<{ experience?: string; currentCtc?: string; expectedCtc?: string; resume?: string }>({});
   const [warnings, setWarnings] = useState<{ phone?: string; email?: string }>({});
+  const fields = useCandidateFields().data?.items;
+  // What the person typed in the custom inputs; a field they have not touched shows its stored value.
+  const [typed, setTyped] = useState<CustomTexts>({});
+  const [customErrors, setCustomErrors] = useState<Record<string, string>>({});
+  const live = fields ?? [];
+  const texts = { ...customTexts(live, candidate?.customFields), ...typed };
 
   /** Asks the API whether the phone or email is taken when the field loses focus; a failed check just shows no warning. */
   const onCheck = (field: "phone" | "email", value: string) => {
@@ -112,7 +121,9 @@ function CandidateForm({ candidate, onCancel, onSaved }: { candidate: Candidate 
       resume: resume ? (resumeProblem(resume) ?? undefined) : undefined,
     };
     setErrors(next);
-    if (experienceMonths === undefined || currentCtcPaise === undefined || expectedCtcPaise === undefined || next.resume) return;
+    const custom = customFieldsBody(live, texts);
+    setCustomErrors(custom.errors ?? {});
+    if (experienceMonths === undefined || currentCtcPaise === undefined || expectedCtcPaise === undefined || next.resume || custom.errors) return;
 
     const body = {
       name: text("name"),
@@ -127,6 +138,7 @@ function CandidateForm({ candidate, onCancel, onSaved }: { candidate: Candidate 
       education: text("education") || null,
       ownsTwoWheeler: TWO_WHEELER_VALUE[twoWheeler],
       notes: text("notes") || null,
+      ...(live.length > 0 ? { customFields: custom.body } : {}),
       // Only a vendor's candidate has someone to leave a remark for (T-701); the API refuses it otherwise.
       ...(candidate?.vendor ? { vendorRemark: text("vendorRemark") || null } : {}),
     };
@@ -297,6 +309,15 @@ function CandidateForm({ candidate, onCancel, onSaved }: { candidate: Candidate 
         <Field id="notes" label="Notes">
           <Textarea id="notes" name="notes" maxLength={5000} rows={4} defaultValue={candidate?.notes ?? ""} placeholder="What they are looking for, when to call" />
         </Field>
+        <CustomFieldInputs
+          fields={live}
+          texts={texts}
+          errors={customErrors}
+          onChange={(id, text) => {
+            setTyped((t) => ({ ...t, [id]: text }));
+            setCustomErrors((e) => ({ ...e, [id]: "" }));
+          }}
+        />
         <Field id="resume" label={candidate?.resume ? "Replace resume" : "Resume"} error={errors.resume}>
           <Input
             id="resume"

@@ -5,6 +5,7 @@ import {
   IsEmail,
   IsInt,
   IsNotEmpty,
+  IsObject,
   IsOptional,
   IsString,
   Matches,
@@ -154,4 +155,20 @@ export class CreateCandidateDto {
   @IsString()
   @MaxLength(5000)
   notes?: string | null;
+
+  /**
+   * Values of the agency's custom fields (T-845, F-112), field id to value: text, a number, a `YYYY-MM-DD` date, a
+   * boolean or one of the field's options, by the field's type. On an edit only the fields sent change; `null` (or empty
+   * text) clears one. An id that is not a live field, or a value of the wrong type, is a 400 naming `customFields.<id>`.
+   */
+  @ApiPropertyOptional({
+    type: 'object',
+    additionalProperties: {
+      oneOf: [{ type: 'string' }, { type: 'number' }, { type: 'boolean' }],
+      nullable: true,
+    },
+  })
+  @IsOptional()
+  @IsObject({ message: 'Custom fields must be an object.' })
+  customFields?: Record<string, string | number | boolean | null>;
 }

@@ -76,3 +76,4 @@ export * from "./invoice-eligibility.js";
 export * from "./data-recovery.js";
 export * from "./timesheets.js";
 export * from "./payroll-cost-sheet.js";
+export * from "./candidate-fields.js";

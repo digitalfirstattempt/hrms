@@ -1473,6 +1473,10 @@ model Candidate {
   /// submissions and invoices keep their link. Always archived too (CHECK candidates_erased_archived).
   erasedAt DateTime?
 
+  /// Values of the agency's custom fields (T-845, F-112, D-322): `{ [candidate_fields.id]: string | number | boolean }`.
+  /// Written only through `CandidatesService` after it checked each value against its field; CHECK it is an object.
+  customFields Json @default("{}")
+
   archivedAt DateTime?
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
@@ -5507,4 +5511,31 @@ model AutomationApproval {
   @@index([ruleId])
   @@index([runId])
   @@map("automation_approvals")
+}
+
+/// How a custom candidate field is filled in. Matches CANDIDATE_FIELD_TYPES in @fa/shared.
+enum CandidateFieldType {
+  TEXT
+  NUMBER
+  DATE
+  BOOLEAN
+  SELECT
+}
+
+/// An attribute the agency adds to every candidate (T-845, F-112, D-322). The Owner defines it; the value lives in
+/// `candidates.customFields` under this row's id, so a label can change and a value never moves. `type` never changes
+/// after creation. Archived, not deleted: it leaves the forms, candidates keep the value. `options` is the choice list of
+/// a SELECT field (CHECK: non-empty for SELECT, empty otherwise). A live label is unique (partial index); the service also refuses a label that differs only in case.
+model CandidateField {
+  id         String             @id @default(uuid())
+  label      String
+  type       CandidateFieldType
+  options    String[]
+  hint       String?
+  archivedAt DateTime?
+  createdAt  DateTime           @default(now())
+  updatedAt  DateTime           @updatedAt
+
+  @@unique([label], where: raw("\"archivedAt\" IS NULL"))
+  @@map("candidate_fields")
 }

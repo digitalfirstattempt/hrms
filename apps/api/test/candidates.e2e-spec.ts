@@ -142,6 +142,7 @@ describe('Candidates (e2e)', () => {
         education: 'B.Com',
         ownsTwoWheeler: true,
         notes: null,
+        customFields: {},
         vendor: null,
         vendorRemark: null,
         resume: null,

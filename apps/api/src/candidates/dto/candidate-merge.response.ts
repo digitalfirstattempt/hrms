@@ -51,6 +51,13 @@ export class MergePreviewResponse {
   adoptsVendor: boolean;
 
   @ApiProperty({
+    type: 'integer',
+    description:
+      'How many custom field values the survivor takes from the duplicate because it has none of its own (T-845).',
+  })
+  adoptsCustomFields: number;
+
+  @ApiProperty({
     type: [String],
     description:
       'Sentences for what stops the merge. Empty when it can go ahead.',
@@ -76,6 +83,10 @@ export class CandidateMergeResponse {
 
   @ApiProperty()
   adoptedVendor: boolean;
+
+  /** How many custom field values the survivor took from the duplicate (T-845). */
+  @ApiProperty({ type: 'integer' })
+  adoptedCustomFields: number;
 
   @ApiProperty({ type: MergeMergedBy })
   mergedBy: MergeMergedBy;

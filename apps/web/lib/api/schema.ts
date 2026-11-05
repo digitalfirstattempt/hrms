@@ -1380,6 +1380,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/candidate-fields": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CandidateFieldsController_list"];
+        put?: never;
+        post: operations["CandidateFieldsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/candidate-fields/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["CandidateFieldsController_update"];
+        trace?: never;
+    };
+    "/candidate-fields/{id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CandidateFieldsController_archive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/candidates/{candidateId}/notes": {
         parameters: {
             query?: never;
@@ -7925,6 +7973,9 @@ export interface components {
             education: string | null;
             ownsTwoWheeler: boolean | null;
             notes: string | null;
+            customFields: {
+                [key: string]: string | number | boolean;
+            };
             vendor: components["schemas"]["CandidateVendorSummary"] | null;
             vendorRemark: string | null;
             resume: components["schemas"]["CandidateResumeResponse"] | null;
@@ -7973,6 +8024,9 @@ export interface components {
             education?: string | null;
             ownsTwoWheeler?: boolean | null;
             notes?: string | null;
+            customFields?: {
+                [key: string]: (string | number | boolean) | null;
+            };
         };
         UpdateCandidateDto: {
             /** @example Deepa */
@@ -7992,7 +8046,37 @@ export interface components {
             education?: string | null;
             ownsTwoWheeler?: boolean | null;
             notes?: string | null;
+            customFields?: {
+                [key: string]: (string | number | boolean) | null;
+            };
             vendorRemark?: string | null;
+        };
+        /** @enum {string} */
+        CandidateFieldType: "TEXT" | "NUMBER" | "DATE" | "BOOLEAN" | "SELECT";
+        CandidateFieldResponse: {
+            /** Format: uuid */
+            id: string;
+            label: string;
+            type: components["schemas"]["CandidateFieldType"];
+            options: string[];
+            hint: string | null;
+        };
+        CandidateFieldPage: {
+            items: components["schemas"]["CandidateFieldResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        CreateCandidateFieldDto: {
+            label: string;
+            type: components["schemas"]["CandidateFieldType"];
+            options?: string[];
+            hint?: string | null;
+        };
+        UpdateCandidateFieldDto: {
+            label?: string;
+            options?: string[];
+            hint?: string | null;
         };
         CandidateNoteAuthor: {
             /** Format: uuid */
@@ -8079,6 +8163,8 @@ export interface components {
             counts: components["schemas"]["MergeCounts"];
             /** @description The survivor takes the duplicate's vendor because it has none. */
             adoptsVendor: boolean;
+            /** @description How many custom field values the survivor takes from the duplicate because it has none of its own (T-845). */
+            adoptsCustomFields: number;
             /** @description Sentences for what stops the merge. Empty when it can go ahead. */
             blockers: string[];
         };
@@ -8104,6 +8190,7 @@ export interface components {
             reason: string;
             counts: components["schemas"]["MergeCounts"];
             adoptedVendor: boolean;
+            adoptedCustomFields: number;
             mergedBy: components["schemas"]["MergeMergedBy"];
             /** Format: date-time */
             createdAt: string;
@@ -8453,6 +8540,11 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
         };
+        DataExportCustomField: {
+            label: string;
+            /** @description Yes and No for a yes or no field. */
+            value: string;
+        };
         DataExportConsent: {
             purpose: string;
             status: string;
@@ -8476,6 +8568,7 @@ export interface components {
             /** Format: date-time */
             exportedAt: string;
             profile: components["schemas"]["DataExportProfile"];
+            customFields: components["schemas"]["DataExportCustomField"][];
             consent: components["schemas"]["DataExportConsent"][];
             notes: components["schemas"]["DataExportNote"][];
             contacts: components["schemas"]["DataExportContact"][];
@@ -17285,6 +17378,169 @@ export interface operations {
                 content?: never;
             };
             /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CandidateFieldsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CandidateFieldPage"];
+                };
+            };
+        };
+    };
+    CandidateFieldsController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateCandidateFieldDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CandidateFieldResponse"];
+                };
+            };
+            /** @description Invalid input. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the Owner adds them. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The name is already used. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Too many fields. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CandidateFieldsController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateCandidateFieldDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CandidateFieldResponse"];
+                };
+            };
+            /** @description Invalid input. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the Owner changes them. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This field was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The name is already used. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CandidateFieldsController_archive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CandidateFieldResponse"];
+                };
+            };
+            /** @description Only the Owner archives them. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This field was not found. */
             404: {
                 headers: {
                     [name: string]: unknown;

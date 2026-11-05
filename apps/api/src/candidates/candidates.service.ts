@@ -12,6 +12,12 @@ import { FileStorageService } from '../common/file-storage.service.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import {
+  applyCustomChanges,
+  normalizeCustomChanges,
+  readCustomValues,
+  type CustomChanges,
+} from './candidate-fields.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type {
   CandidateDuplicatesResponse,
@@ -71,6 +77,7 @@ const CANDIDATE_SELECT = {
   education: true,
   ownsTwoWheeler: true,
   notes: true,
+  customFields: true,
   vendor: { select: { id: true, code: true, name: true } },
   vendorRemark: true,
   resumeFileName: true,
@@ -104,6 +111,7 @@ function toResponse(row: CandidateRow): CandidateResponse {
     resumeUploadedAt,
     createdAt,
     archivedAt,
+    customFields,
     ...fields
   } = row;
   let resume: CandidateResumeResponse | null = null;
@@ -126,6 +134,7 @@ function toResponse(row: CandidateRow): CandidateResponse {
   }
   return {
     ...fields,
+    customFields: readCustomValues(customFields),
     resume,
     createdAt: createdAt.toISOString(),
     archivedAt: archivedAt?.toISOString() ?? null,
@@ -267,9 +276,18 @@ export class CandidatesService {
     vendor?: VendorOrigin,
   ): Promise<CandidateResponse> {
     await this.assertUnique(dto.phone, dto.email, undefined, db);
+    const { customFields, ...columns } = dto;
+    const changes = customFields
+      ? await this.customChanges(db, customFields)
+      : null;
     try {
       const row = await db.candidate.create({
-        data: { ...dto, ownerId: owner.id, ...vendor },
+        data: {
+          ...columns,
+          ...(changes && { customFields: applyCustomChanges({}, changes) }),
+          ownerId: owner.id,
+          ...vendor,
+        },
         select: CANDIDATE_SELECT,
       });
       return toResponse(row);
@@ -299,14 +317,22 @@ export class CandidatesService {
       }
     }
     await this.assertUnique(dto.phone, dto.email, id);
+    const { customFields, ...columns } = dto;
+    const changes = customFields
+      ? await this.customChanges(this.prisma, customFields)
+      : null;
     try {
       // Written only while still active: archived in between (an archive landing after the scope
       // check) is a 404, never a write to an archived record. Same guard as `archive`.
-      const { count } = await this.prisma.candidate.updateMany({
-        where: { id, archivedAt: null },
-        data: dto,
-      });
-      if (count === 0) throw new NotFoundException(NOT_FOUND);
+      if (changes) {
+        await this.updateWithCustomFields(id, columns, changes);
+      } else {
+        const { count } = await this.prisma.candidate.updateMany({
+          where: { id, archivedAt: null },
+          data: columns,
+        });
+        if (count === 0) throw new NotFoundException(NOT_FOUND);
+      }
     } catch (error) {
       await this.explainUniqueViolation(error, dto.phone, dto.email, id);
       throw error;
@@ -316,6 +342,47 @@ export class CandidatesService {
       select: CANDIDATE_SELECT,
     });
     return toResponse(row);
+  }
+
+  /**
+   * Checks the custom values of a request against the live fields (T-845, D-323). Read on `db`, so a create inside the
+   * caller's transaction holds one pooled connection.
+   */
+  private async customChanges(
+    db: Pick<Prisma.TransactionClient, 'candidateField'>,
+    input: Record<string, unknown>,
+  ): Promise<CustomChanges> {
+    if (Object.keys(input).length === 0) return {};
+    const defs = await db.candidateField.findMany({
+      where: { archivedAt: null },
+      select: { id: true, label: true, type: true, options: true },
+    });
+    return normalizeCustomChanges(defs, input);
+  }
+
+  /**
+   * The columns and the merged custom values in one transaction: the row is locked first, so two edits of different
+   * custom fields at once both land instead of the later one overwriting the whole object.
+   */
+  private async updateWithCustomFields(
+    id: string,
+    columns: Prisma.CandidateUpdateManyMutationInput,
+    changes: CustomChanges,
+  ): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      const [locked] = await tx.$queryRaw<{ customFields: Prisma.JsonValue }[]>`
+        SELECT "customFields" FROM "candidates"
+        WHERE "id" = ${id} AND "archivedAt" IS NULL
+        FOR UPDATE`;
+      if (!locked) throw new NotFoundException(NOT_FOUND);
+      await tx.candidate.update({
+        where: { id },
+        data: {
+          ...columns,
+          customFields: applyCustomChanges(locked.customFields, changes),
+        },
+      });
+    });
   }
 
   /**
