@@ -16,6 +16,8 @@ import { TransportError, WebhookTransport } from './webhook-transport.js';
 const BATCH = 20;
 /** A claimed delivery that is not finished within this is due again (the server stopped mid-try); the try still counts. */
 const LEASE_MS = 2 * 60_000;
+const INTERRUPTED =
+  'The server stopped during the last try. It may not have gone out.';
 const DELIVERY_SELECT = {
   id: true,
   event: true,
@@ -87,9 +89,20 @@ export class WebhookDeliveryService {
 
   /** Sends every delivery that is due at `now`, at most `BATCH` of them. Returns how many it tried. */
   async runDue(now: Date = new Date()): Promise<number> {
+    // A stop during the last try leaves a PENDING row with every try used. Close it before anything else, or its
+    // claim would pass the attempts CHECK and fail every tick (the oldest row sorts first).
+    await this.prisma.webhookDelivery.updateMany({
+      where: {
+        status: 'PENDING',
+        attempts: { gte: WEBHOOK_MAX_ATTEMPTS },
+        nextAttemptAt: { lte: now },
+      },
+      data: { status: 'FAILED', lastError: INTERRUPTED },
+    });
     const due = await this.prisma.webhookDelivery.findMany({
       where: {
         status: 'PENDING',
+        attempts: { lt: WEBHOOK_MAX_ATTEMPTS },
         nextAttemptAt: { lte: now },
         integration: { active: true, archivedAt: null },
       },
@@ -97,8 +110,18 @@ export class WebhookDeliveryService {
       take: BATCH,
       select: DELIVERY_SELECT,
     });
-    const results = await Promise.all(due.map((row) => this.attempt(row, now)));
-    return results.filter(Boolean).length;
+    // One row's failure never rejects the batch.
+    const results = await Promise.allSettled(
+      due.map((row) => this.attempt(row, now)),
+    );
+    for (const result of results) {
+      if (result.status === 'rejected') {
+        this.logger.error(
+          `Webhook try crashed: ${result.reason instanceof Error ? result.reason.name : 'unknown error'}`,
+        );
+      }
+    }
+    return results.filter((r) => r.status === 'fulfilled' && r.value).length;
   }
 
   /** Tries one delivery now (the Owner's "Send test"). Same claim, send and outcome as the timer. */
@@ -118,6 +141,8 @@ export class WebhookDeliveryService {
         status: 'PENDING',
         attempts: row.attempts,
         nextAttemptAt: row.nextAttemptAt,
+        // A row with every try used is closed by `runDue`, never claimed again.
+        AND: { attempts: { lt: WEBHOOK_MAX_ATTEMPTS } },
       },
       data: {
         attempts: { increment: 1 },

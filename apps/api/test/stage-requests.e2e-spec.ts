@@ -134,6 +134,12 @@ describe('Stage-change requests (e2e)', () => {
 
   afterAll(async () => {
     const mine = { candidate: { ownerId: { in: userIds } } };
+    await prisma.webhookDelivery.deleteMany({
+      where: { integration: { createdById: { in: userIds } } },
+    });
+    await prisma.integration.deleteMany({
+      where: { createdById: { in: userIds } },
+    });
     await prisma.notification.deleteMany({
       where: { userId: { in: userIds } },
     });
@@ -286,6 +292,38 @@ describe('Stage-change requests (e2e)', () => {
   });
 
   describe('approve', () => {
+    it('queues a submission.stage_changed webhook for the approved move (T-872)', async () => {
+      const { boss, recruiter, tl, requirement } = await org();
+      const integration = await prisma.integration.create({
+        data: {
+          name: 'Deepa CRM',
+          targetUrl: 'https://hooks.example.com/fa',
+          events: ['submission.stage_changed'],
+          secretCipher: 'unused',
+          secretHint: 'test',
+          createdById: boss.id,
+        },
+      });
+      const id = await submit(recruiter, requirement.id);
+      const asked = await ask(recruiter, id, 'SELECTED', 'Offer accepted.');
+      await post(
+        await sessionFor(tl),
+        `/stage-change-requests/${asked.body.id}/approve`,
+      ).expect(200);
+      const rows = await prisma.webhookDelivery.findMany({
+        where: { integrationId: integration.id },
+      });
+      const mine = rows.filter(
+        (d) => (d.payload as { submissionId?: string }).submissionId === id,
+      );
+      expect(mine).toHaveLength(1);
+      expect(mine[0]).toMatchObject({
+        event: 'submission.stage_changed',
+        status: 'PENDING',
+        payload: { submissionId: id, stage: 'SELECTED' },
+      });
+    });
+
     it('moves the stage with the normal log row, tells the Recruiter and clears the pending state (acceptance)', async () => {
       const { recruiter, tl, requirement } = await org();
       const id = await submit(recruiter, requirement.id);

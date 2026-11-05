@@ -82,7 +82,7 @@ describe('Integrations and webhooks (e2e)', () => {
   beforeEach(async () => {
     // Each test starts with no live integration, so an event queues only for what the test made (and the limit test counts from 0).
     await prisma.integration.updateMany({
-      where: { archivedAt: null },
+      where: { archivedAt: null, createdById: { in: userIds } },
       data: { active: false, archivedAt: new Date() },
     });
     sent.length = 0;
@@ -305,6 +305,35 @@ describe('Integrations and webhooks (e2e)', () => {
     expect((await find()).status).toBe('DELIVERED');
   });
 
+  it('closes a row left with every try used, and still sends the rest of the batch', async () => {
+    const made = await make();
+    const stuck = await prisma.webhookDelivery.create({
+      data: {
+        integrationId: made.id,
+        event: 'candidate.created',
+        payload: { candidateId: 'c-stuck' },
+        attempts: WEBHOOK_MAX_ATTEMPTS,
+        nextAttemptAt: new Date(Date.now() - 3 * MINUTE),
+      },
+    });
+    await deliveries.emit('candidate.created', {
+      candidateId: 'c-after-stuck',
+    });
+    await deliveries.runDue(new Date());
+    expect(
+      await prisma.webhookDelivery.findUniqueOrThrow({
+        where: { id: stuck.id },
+      }),
+    ).toMatchObject({
+      status: 'FAILED',
+      attempts: WEBHOOK_MAX_ATTEMPTS,
+      lastError:
+        'The server stopped during the last try. It may not have gone out.',
+    });
+    expect(sent.some((c) => c.body.includes('c-after-stuck'))).toBe(true);
+    expect(sent.some((c) => c.body.includes('c-stuck'))).toBe(false);
+  });
+
   it('a transport failure is a failed try with a fixed sentence', async () => {
     const made = await make();
     const { TransportError } =
@@ -456,12 +485,21 @@ describe('Integrations and webhooks (e2e)', () => {
   });
 
   it('refuses a new integration at the limit with 422', async () => {
-    for (let i = 0; i < INTEGRATIONS_MAX; i++) await make();
-    await send('post', '/integrations', ownerCookie, {
-      name: 'One too many',
+    // Other spec files share the table, so fill up to the limit whatever is already live.
+    const body = {
+      name: 'Deepa CRM',
       targetUrl: 'https://hooks.example.com/x',
       events: ['candidate.created'],
-    }).expect(422);
+    };
+    let created = 0;
+    for (let i = 0; i <= INTEGRATIONS_MAX; i++) {
+      const res = await send('post', '/integrations', ownerCookie, body);
+      if (res.status === 422) break;
+      expect(res.status).toBe(201);
+      created += 1;
+    }
+    expect(created).toBeLessThanOrEqual(INTEGRATIONS_MAX);
+    await send('post', '/integrations', ownerCookie, body).expect(422);
   });
 
   it('answers 404 for an unknown integration or delivery', async () => {
