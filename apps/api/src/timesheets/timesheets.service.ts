@@ -119,6 +119,11 @@ type DetailRow = Prisma.DeploymentTimesheetGetPayload<{
 const DEPLOYMENT_NOT_FOUND = 'This deployment was not found.';
 const TIMESHEET_NOT_FOUND = 'This timesheet was not found.';
 const EVIDENCE_NOT_FOUND = 'This file was not found.';
+const FUTURE_MONTH = 'A timesheet cannot start for a month that has not begun.';
+const FUTURE_DAY =
+  'Only Holiday and Week off can be recorded for a day that has not come yet.';
+const NOT_PAST =
+  'Every day must be in the past before you verify. Try again after the last day.';
 const NOT_IN_MONTH = 'This deployment does not run in that month.';
 const ALREADY_EXISTS =
   'This deployment already has a timesheet for that month.';
@@ -189,7 +194,7 @@ export class TimesheetsService {
       }),
       this.prisma.deploymentTimesheet.count({ where }),
     ]);
-    const counts = await this.dayCounts(rows.map((r) => r.id));
+    const counts = await this.dayCounts(rows);
     return {
       items: rows.map((row) => this.head(row, counts.get(row.id) ?? [])),
       total,
@@ -212,6 +217,9 @@ export class TimesheetsService {
     dto: CreateTimesheetDto,
   ): Promise<TimesheetResponse> {
     const probe = await this.visibleDeployment(caller, dto.deploymentId);
+    if (dto.month > indiaDay(new Date()).slice(0, 7)) {
+      throw new BadRequestException(FUTURE_MONTH);
+    }
     try {
       const id = await this.prisma.$transaction(async (tx) => {
         await lockClient(tx, probe.clientId);
@@ -269,6 +277,7 @@ export class TimesheetsService {
         ),
       );
       const seen = new Set<string>();
+      const today = indiaDay(new Date());
       for (const input of dto.days) {
         if (!allowed.has(input.day)) {
           throw new BadRequestException(
@@ -279,6 +288,9 @@ export class TimesheetsService {
           throw new BadRequestException(`${input.day} is listed twice.`);
         }
         seen.add(input.day);
+        if (input.day > today && isWorkedOrAbsence(input.status)) {
+          throw new BadRequestException(`${input.day}: ${FUTURE_DAY}`);
+        }
         if (input.workedMinutes != null && !isWorkedStatus(input.status)) {
           throw new BadRequestException(
             `${input.day}: worked hours only go with Present or Half day.`,
@@ -320,8 +332,14 @@ export class TimesheetsService {
         fromDbDate(row.startsOn),
         fromDbDate(row.endsOn),
       );
+      if (expected.some((day) => day >= indiaDay(new Date()))) {
+        throw new ConflictException(NOT_PAST);
+      }
       const recorded = await tx.deploymentTimesheetDay.count({
-        where: { timesheetId: id },
+        where: {
+          timesheetId: id,
+          day: { in: expected.map((day) => toDbDate(day)) },
+        },
       });
       const missing = expected.length - recorded;
       if (missing > 0) {
@@ -521,13 +539,26 @@ export class TimesheetsService {
     if (status !== 'VERIFIED') throw new ConflictException(NOT_VERIFIED);
   }
 
-  /** Per timesheet, the days grouped by status. */
-  private async dayCounts(ids: string[]): Promise<Map<string, DayCount[]>> {
+  /** Per timesheet, the days inside the deployment's window grouped by status (a date edit can strand others). */
+  private async dayCounts(rows: HeadRow[]): Promise<Map<string, DayCount[]>> {
     const out = new Map<string, DayCount[]>();
-    if (ids.length === 0) return out;
+    const windows = rows.flatMap((row) => {
+      const days = this.expected(row);
+      const first = days[0];
+      const last = days[days.length - 1];
+      return first === undefined || last === undefined
+        ? []
+        : [
+            {
+              timesheetId: row.id,
+              day: { gte: toDbDate(first), lte: toDbDate(last) },
+            },
+          ];
+    });
+    if (windows.length === 0) return out;
     const groups = await this.prisma.deploymentTimesheetDay.groupBy({
       by: ['timesheetId', 'status'],
-      where: { timesheetId: { in: ids } },
+      where: { OR: windows },
       _count: { _all: true },
       _sum: { workedMinutes: true },
     });
@@ -543,11 +574,20 @@ export class TimesheetsService {
     return out;
   }
 
+  /** The days the deployment runs in the timesheet's month. */
+  private expected(row: HeadRow): string[] {
+    return deploymentDaysIn(
+      monthOf(row),
+      fromDbDate(row.deployment.startsOn),
+      fromDbDate(row.deployment.endsOn),
+    );
+  }
+
   private head(row: HeadRow, counts: DayCount[]): TimesheetSummaryRow {
     const { deployment } = row;
     const startsOn = fromDbDate(deployment.startsOn);
     const endsOn = fromDbDate(deployment.endsOn);
-    const expected = deploymentDaysIn(monthOf(row), startsOn, endsOn).length;
+    const expected = this.expected(row).length;
     return {
       id: row.id,
       month: monthOf(row),
@@ -567,8 +607,10 @@ export class TimesheetsService {
   }
 
   private async detail(row: DetailRow): Promise<TimesheetResponse> {
+    const window = new Set(this.expected(row));
+    const days = row.days.filter((d) => window.has(fromDbDate(d.day)));
     const counts = new Map<TimesheetDayStatus, DayCount>();
-    for (const d of row.days) {
+    for (const d of days) {
       const c = counts.get(d.status) ?? {
         status: d.status,
         count: 0,
@@ -581,7 +623,7 @@ export class TimesheetsService {
     const head = this.head(row, [...counts.values()]);
     return {
       ...head,
-      days: row.days.map((d) => ({ ...d, day: fromDbDate(d.day) })),
+      days: days.map((d) => ({ ...d, day: fromDbDate(d.day) })),
       verification:
         row.verifiedAt && row.verifiedBy
           ? { at: row.verifiedAt.toISOString(), by: row.verifiedBy }
@@ -660,4 +702,9 @@ export class TimesheetsService {
 
 function isWorkedStatus(status: TimesheetDayStatus): boolean {
   return (TIMESHEET_WORKED_STATUSES as readonly string[]).includes(status);
+}
+
+/** Statuses that say what a person did (not a planned off day), so they need the day to have come. */
+function isWorkedOrAbsence(status: TimesheetDayStatus): boolean {
+  return status !== 'HOLIDAY' && status !== 'WEEK_OFF';
 }

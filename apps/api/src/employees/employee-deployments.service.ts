@@ -12,6 +12,7 @@ import {
   employeeDeploymentScope,
 } from '../common/data-scope.js';
 import { fromDbDate, indiaDay, toDbDate } from '../common/date-only.js';
+import { deploymentDaysIn } from '../timesheets/timesheet-days.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -53,6 +54,8 @@ const AGREEMENT_NOT_FOUND = 'This contract was not found for this client.';
 const ALREADY_ACTIVE =
   'This employee already has an active deployment. End it or put it on hold first.';
 const ENDED_LOCKED = 'An ended deployment cannot be changed.';
+const CUTS_TIMESHEET =
+  'Timesheet days are recorded outside these dates, or a client-approved timesheet would change. Reopen or correct the timesheets first.';
 const END_BEFORE_START = 'The end date cannot be before the start date.';
 
 function toResponse(row: DeploymentRow): DeploymentResponse {
@@ -186,6 +189,7 @@ export class EmployeeDeploymentsService {
         if (status === 'ENDED' && endsOn === null)
           endsOn = indiaDay(new Date());
         this.assertDates(startsOn, endsOn);
+        await this.assertTimesheetsHold(tx, id, locked, startsOn, endsOn);
         if (dto.agreementId) {
           await this.assertAgreement(locked.clientId, dto.agreementId, tx);
         }
@@ -219,6 +223,42 @@ export class EmployeeDeploymentsService {
     } catch (error) {
       if (isUniqueViolation(error)) throw new ConflictException(ALREADY_ACTIVE);
       throw error;
+    }
+  }
+
+  /**
+   * A date edit must not strand recorded timesheet days (T-898, D-310) or change the days a client-approved
+   * timesheet covers: 409 when a day lies outside the new dates, or an approved month's expected days differ.
+   */
+  private async assertTimesheetsHold(
+    tx: Prisma.TransactionClient,
+    deploymentId: string,
+    before: { startsOn: Date; endsOn: Date | null },
+    startsOn: string,
+    endsOn: string | null,
+  ) {
+    const oldStart = fromDbDate(before.startsOn);
+    const oldEnd = fromDbDate(before.endsOn);
+    if (startsOn === oldStart && endsOn === oldEnd) return;
+    const outside: Prisma.DeploymentTimesheetDayWhereInput[] = [
+      { day: { lt: toDbDate(startsOn) } },
+    ];
+    if (endsOn !== null) outside.push({ day: { gt: toDbDate(endsOn) } });
+    const stranded = await tx.deploymentTimesheetDay.count({
+      where: { timesheet: { deploymentId }, OR: outside },
+    });
+    if (stranded > 0) throw new ConflictException(CUTS_TIMESHEET);
+    const approved = await tx.deploymentTimesheet.findMany({
+      where: { deploymentId, status: 'CLIENT_APPROVED' },
+      select: { month: true },
+    });
+    for (const { month } of approved) {
+      const key = fromDbDate(month).slice(0, 7);
+      const was = deploymentDaysIn(key, oldStart, oldEnd);
+      const now = deploymentDaysIn(key, startsOn, endsOn);
+      if (was.length !== now.length || was[0] !== now[0]) {
+        throw new ConflictException(CUTS_TIMESHEET);
+      }
     }
   }
 

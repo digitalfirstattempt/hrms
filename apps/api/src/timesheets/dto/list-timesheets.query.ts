@@ -1,8 +1,12 @@
-import { TIMESHEET_STATUSES, type TimesheetStatus } from '@fa/shared';
+import {
+  MONTH_PATTERN,
+  TIMESHEET_STATUSES,
+  type TimesheetStatus,
+} from '@fa/shared';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { IsIn, IsOptional, IsUUID, Matches } from 'class-validator';
 import { PaginationQuery } from '../../common/pagination.query.js';
-import { MONTH_MESSAGE, MONTH_PATTERN } from './create-timesheet.dto.js';
+import { MONTH_MESSAGE } from './create-timesheet.dto.js';
 
 /** `q` matches the employee's name or the deployment's site. */
 export class ListTimesheetsQuery extends PaginationQuery {
