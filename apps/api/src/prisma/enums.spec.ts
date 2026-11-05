@@ -86,6 +86,7 @@ import {
   TASK_KINDS,
   TASK_STATUSES,
   USER_CHANGE_KINDS,
+  VENDOR_AGREEMENT_EVENT_KINDS,
   VENDOR_PAYOUT_EVENT_KINDS,
   VENDOR_PAYOUT_KINDS,
   VENDOR_PAYOUT_STATUSES,
@@ -178,6 +179,7 @@ import {
   TaskKind,
   TaskStatus,
   UserChangeKind,
+  VendorAgreementEventKind,
   VendorPayoutEventKind,
   CandidateFieldType,
   VendorPayoutKind,
@@ -262,8 +264,16 @@ describe('Prisma enums match @fa/shared', () => {
 
     ['WriteOffStatus', WriteOffStatus, WRITE_OFF_STATUSES],
     ['InvoiceNoteKind', InvoiceNoteKind, INVOICE_NOTE_KINDS],
-    ['AutomationApprovalStatus', AutomationApprovalStatus, AUTOMATION_APPROVAL_STATUSES],
-    ['AutomationRuleChangeKind', AutomationRuleChangeKind, AUTOMATION_RULE_CHANGE_KINDS],
+    [
+      'AutomationApprovalStatus',
+      AutomationApprovalStatus,
+      AUTOMATION_APPROVAL_STATUSES,
+    ],
+    [
+      'AutomationRuleChangeKind',
+      AutomationRuleChangeKind,
+      AUTOMATION_RULE_CHANGE_KINDS,
+    ],
     ['AutomationRunStatus', AutomationRunStatus, AUTOMATION_RUN_STATUSES],
     ['InvoiceNoteReason', InvoiceNoteReason, INVOICE_NOTE_REASONS],
     ['InvoiceDraftStatus', InvoiceDraftStatus, INVOICE_DRAFT_STATUSES],
@@ -354,6 +364,11 @@ describe('Prisma enums match @fa/shared', () => {
     ['UserChangeKind', UserChangeKind, USER_CHANGE_KINDS],
     ['VendorPayoutKind', VendorPayoutKind, VENDOR_PAYOUT_KINDS],
     ['VendorPayoutStatus', VendorPayoutStatus, VENDOR_PAYOUT_STATUSES],
+    [
+      'VendorAgreementEventKind',
+      VendorAgreementEventKind,
+      VENDOR_AGREEMENT_EVENT_KINDS,
+    ],
     ['VendorPayoutEventKind', VendorPayoutEventKind, VENDOR_PAYOUT_EVENT_KINDS],
     ['CandidateFieldType', CandidateFieldType, CANDIDATE_FIELD_TYPES],
   ])('%s', (_name, prismaEnum, sharedList) => {

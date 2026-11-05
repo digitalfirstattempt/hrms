@@ -27,7 +27,12 @@ import {
   ApiOkResponse,
   ApiProduces,
 } from '@nestjs/swagger';
-import { VENDOR_DOCUMENT_KINDS, type VendorDocumentKind } from '@fa/shared';
+import {
+  VENDOR_AGREEMENT_READ_ROLES,
+  VENDOR_AGREEMENT_WRITE_ROLES,
+  VENDOR_DOCUMENT_KINDS,
+  type VendorDocumentKind,
+} from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
@@ -87,6 +92,15 @@ import {
   VendorVerificationResponse,
 } from './dto/vendor-verification.response.js';
 import { VendorIdentityService } from './vendor-identity.service.js';
+import { VendorCommercialService } from './vendor-commercial.service.js';
+import {
+  CreateVendorAgreementDto,
+  VoidVendorAgreementDto,
+} from './dto/vendor-agreement.dto.js';
+import {
+  VendorAgreementVersionPage,
+  VendorAgreementVersionResponse,
+} from './dto/vendor-agreement-version.response.js';
 import { VendorVerificationService } from './vendor-verification.service.js';
 
 /**
@@ -105,6 +119,7 @@ export class VendorsController {
     private readonly sharedRequirements: VendorRequirementsService,
     private readonly identity: VendorIdentityService,
     private readonly verification: VendorVerificationService,
+    private readonly commercial: VendorCommercialService,
   ) {}
 
   @Get()
@@ -501,6 +516,53 @@ export class VendorsController {
     @Body() dto: RevealVendorIdentityDto,
   ): Promise<RevealedVendorIdentityResponse> {
     return this.identity.reveal(user, id, dto.field);
+  }
+
+  /** Commercial agreement versions (T-847, D-330): the terms by start day, latest first. */
+  @Get(':id/agreements')
+  @Roles(...VENDOR_AGREEMENT_READ_ROLES)
+  @ApiOkResponse({ type: VendorAgreementVersionPage })
+  @ApiNotFoundResponse({ description: 'Not found or outside your vendors.' })
+  agreementVersions(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: PaginationQuery,
+  ): Promise<VendorAgreementVersionPage> {
+    return this.commercial.list(user, id, query);
+  }
+
+  @Post(':id/agreements')
+  @Roles(...VENDOR_AGREEMENT_WRITE_ROLES)
+  @ApiCreatedResponse({ type: VendorAgreementVersionResponse })
+  @ApiBadRequestResponse({
+    description:
+      'The terms do not hold together, or the start day is not after the latest version.',
+  })
+  @ApiNotFoundResponse({ description: 'Not found or outside your vendors.' })
+  addAgreement(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: CreateVendorAgreementDto,
+  ): Promise<VendorAgreementVersionResponse> {
+    return this.commercial.create(user, id, dto);
+  }
+
+  @Post(':id/agreements/:agreementId/void')
+  @Roles(...VENDOR_AGREEMENT_WRITE_ROLES)
+  @HttpCode(200)
+  @ApiOkResponse({ type: VendorAgreementVersionResponse })
+  @ApiConflictResponse({
+    description:
+      'Already voided, already started, or a payout was raised under it.',
+  })
+  @ApiNotFoundResponse({ description: 'Not found or outside your vendors.' })
+  voidAgreement(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('agreementId', ParseUUIDPipe) agreementId: string,
+    @Body() dto: VoidVendorAgreementDto,
+  ): Promise<VendorAgreementVersionResponse> {
+    return this.commercial.void(user, id, agreementId, dto);
   }
 
   /** The onboarding review (T-846, D-295): stage and the three steps. */

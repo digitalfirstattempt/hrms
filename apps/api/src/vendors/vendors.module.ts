@@ -5,6 +5,7 @@ import { VendorRequirementsService } from './vendor-requirements.service.js';
 import { VendorAgreementService } from './vendor-agreement.service.js';
 import { VendorPerformanceService } from './vendor-performance.service.js';
 import { VendorIdentityService } from './vendor-identity.service.js';
+import { VendorCommercialService } from './vendor-commercial.service.js';
 import { VendorVerificationService } from './vendor-verification.service.js';
 import { VendorsController } from './vendors.controller.js';
 import { VendorsService } from './vendors.service.js';
@@ -19,6 +20,7 @@ import { VendorsService } from './vendors.service.js';
     VendorRequirementsService,
     VendorIdentityService,
     VendorVerificationService,
+    VendorCommercialService,
     FileStorageService,
   ],
 })

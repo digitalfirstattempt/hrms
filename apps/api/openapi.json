@@ -19302,6 +19302,168 @@
         ]
       }
     },
+    "/vendors/{id}/agreements": {
+      "get": {
+        "operationId": "VendorsController_agreementVersions",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorAgreementVersionPage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your vendors."
+          }
+        },
+        "tags": [
+          "Vendors"
+        ]
+      },
+      "post": {
+        "operationId": "VendorsController_addAgreement",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateVendorAgreementDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorAgreementVersionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The terms do not hold together, or the start day is not after the latest version."
+          },
+          "404": {
+            "description": "Not found or outside your vendors."
+          }
+        },
+        "tags": [
+          "Vendors"
+        ]
+      }
+    },
+    "/vendors/{id}/agreements/{agreementId}/void": {
+      "post": {
+        "operationId": "VendorsController_voidAgreement",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "agreementId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VoidVendorAgreementDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorAgreementVersionResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your vendors."
+          },
+          "409": {
+            "description": "Already voided, already started, or a payout was raised under it."
+          }
+        },
+        "tags": [
+          "Vendors"
+        ]
+      }
+    },
     "/vendors/{id}/verification": {
       "get": {
         "operationId": "VendorsController_readVerification",
@@ -46071,6 +46233,194 @@
           "value"
         ]
       },
+      "VendorAgreementVersionResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "number"
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "example": "2026-12-01"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "IN_FORCE",
+              "UPCOMING",
+              "SUPERSEDED",
+              "VOIDED"
+            ]
+          },
+          "payoutKind": {
+            "type": "string",
+            "enum": [
+              "PERCENT_OF_CTC",
+              "FLAT"
+            ]
+          },
+          "payoutBasisPoints": {
+            "type": "integer",
+            "nullable": true
+          },
+          "payoutFlatPaise": {
+            "type": "integer",
+            "nullable": true
+          },
+          "payoutDays": {
+            "type": "number"
+          },
+          "replacementDays": {
+            "type": "integer",
+            "nullable": true
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdBy": {
+            "$ref": "#/components/schemas/PersonSummary"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "voidedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "voidedBy": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PersonSummary"
+              }
+            ]
+          },
+          "voidReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "canVoid": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "effectiveFrom",
+          "state",
+          "payoutKind",
+          "payoutBasisPoints",
+          "payoutFlatPaise",
+          "payoutDays",
+          "replacementDays",
+          "note",
+          "createdBy",
+          "createdAt",
+          "voidedAt",
+          "voidedBy",
+          "voidReason",
+          "canVoid"
+        ]
+      },
+      "VendorAgreementVersionPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VendorAgreementVersionResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "CreateVendorAgreementDto": {
+        "type": "object",
+        "properties": {
+          "effectiveFrom": {
+            "type": "string",
+            "example": "2026-12-01"
+          },
+          "payoutKind": {
+            "type": "string",
+            "enum": [
+              "PERCENT_OF_CTC",
+              "FLAT"
+            ]
+          },
+          "payoutBasisPoints": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 10000,
+            "example": 833
+          },
+          "payoutFlatPaise": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 2147483647,
+            "example": 500000
+          },
+          "payoutDays": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 3650,
+            "example": 30
+          },
+          "replacementDays": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 3650,
+            "example": 90
+          },
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "effectiveFrom",
+          "payoutKind",
+          "payoutDays"
+        ]
+      },
+      "VoidVendorAgreementDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
       "VendorVerificationStepResponse": {
         "type": "object",
         "properties": {
@@ -47175,6 +47525,10 @@
               "CANCELLED"
             ]
           },
+          "agreementVersion": {
+            "type": "integer",
+            "nullable": true
+          },
           "replacementEndsOn": {
             "type": "string",
             "nullable": true,
@@ -47253,6 +47607,7 @@
           "cancelledReason",
           "invoice",
           "eligibility",
+          "agreementVersion",
           "replacementEndsOn",
           "approval",
           "approvedAt",

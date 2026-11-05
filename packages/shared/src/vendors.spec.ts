@@ -5,7 +5,11 @@ import {
   canWriteVendorPayouts,
   VENDOR_PAYOUT_APPROVAL_LABEL,
   VENDOR_PAYOUT_APPROVAL_STATES,
+  VENDOR_AGREEMENT_EVENT_KINDS,
+  VENDOR_AGREEMENT_READ_ROLES,
+  VENDOR_AGREEMENT_WRITE_ROLES,
   VENDOR_PAYOUT_APPROVE_ROLES,
+  canWriteVendorAgreement,
   VENDOR_PAYOUT_HOLD_ROLES,
   canWriteVendors,
   payoutOutstandingPaise,
@@ -44,6 +48,14 @@ describe("vendors shared logic", () => {
     expect(VENDOR_PAYOUT_EVENT_KINDS).toEqual(["CREATED", "PAID", "REVERSED", "CANCELLED", "DUE_MOVED", "PART_PAID", "PART_REVERSED", "ADJUSTED", "APPROVED", "APPROVAL_REVOKED", "HELD", "RELEASED"]);
     for (const kind of VENDOR_PAYOUT_KINDS) expect(VENDOR_PAYOUT_KIND_LABEL[kind]).toBeTruthy();
     for (const status of VENDOR_PAYOUT_STATUSES) expect(VENDOR_PAYOUT_STATUS_LABEL[status]).toBeTruthy();
+  });
+
+  it("lets the Owner and a Manager write agreement versions, and Accounts read them", () => {
+    expect([...VENDOR_AGREEMENT_WRITE_ROLES]).toEqual(["BOSS", "MANAGER"]);
+    expect([...VENDOR_AGREEMENT_READ_ROLES]).toEqual(["BOSS", "MANAGER", "ACCOUNTS"]);
+    expect(canWriteVendorAgreement("MANAGER")).toBe(true);
+    expect(canWriteVendorAgreement("ACCOUNTS")).toBe(false);
+    expect(VENDOR_AGREEMENT_EVENT_KINDS).toEqual(["CREATED", "VOIDED"]);
   });
 
   it("lets the Owner and Accounts write payouts, and a Manager read them", () => {

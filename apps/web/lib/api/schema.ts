@@ -5140,6 +5140,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/vendors/{id}/agreements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorsController_agreementVersions"];
+        put?: never;
+        post: operations["VendorsController_addAgreement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendors/{id}/agreements/{agreementId}/void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["VendorsController_voidAgreement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/vendors/{id}/verification": {
         parameters: {
             query?: never;
@@ -12557,6 +12589,54 @@ export interface components {
             field: "AADHAAR" | "PAN" | "COMPANY_PAN" | "BANK_ACCOUNT";
             value: string;
         };
+        VendorAgreementVersionResponse: {
+            /** Format: uuid */
+            id: string;
+            version: number;
+            /** @example 2026-12-01 */
+            effectiveFrom: string;
+            /** @enum {string} */
+            state: "IN_FORCE" | "UPCOMING" | "SUPERSEDED" | "VOIDED";
+            /** @enum {string} */
+            payoutKind: "PERCENT_OF_CTC" | "FLAT";
+            payoutBasisPoints: number | null;
+            payoutFlatPaise: number | null;
+            payoutDays: number;
+            replacementDays: number | null;
+            note: string | null;
+            createdBy: components["schemas"]["PersonSummary"];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            voidedAt: string | null;
+            voidedBy: components["schemas"]["PersonSummary"] | null;
+            voidReason: string | null;
+            canVoid: boolean;
+        };
+        VendorAgreementVersionPage: {
+            items: components["schemas"]["VendorAgreementVersionResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        CreateVendorAgreementDto: {
+            /** @example 2026-12-01 */
+            effectiveFrom: string;
+            /** @enum {string} */
+            payoutKind: "PERCENT_OF_CTC" | "FLAT";
+            /** @example 833 */
+            payoutBasisPoints?: number | null;
+            /** @example 500000 */
+            payoutFlatPaise?: number | null;
+            /** @example 30 */
+            payoutDays: number;
+            /** @example 90 */
+            replacementDays?: number | null;
+            note?: string | null;
+        };
+        VoidVendorAgreementDto: {
+            reason: string;
+        };
         VendorVerificationStepResponse: {
             /** @enum {string} */
             step: "IDENTITY" | "TAX" | "BANK";
@@ -12828,6 +12908,7 @@ export interface components {
             invoice: components["schemas"]["VendorPayoutInvoice"] | null;
             /** @enum {string} */
             eligibility: "ELIGIBLE" | "NOT_YET_DUE" | "SETTLED" | "CANCELLED";
+            agreementVersion: number | null;
             /** @example 2027-02-01 */
             replacementEndsOn: string | null;
             /** @enum {string} */
@@ -28327,6 +28408,118 @@ export interface operations {
             };
             /** @description No such vendor, or nothing is stored for this field. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorsController_agreementVersions: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorAgreementVersionPage"];
+                };
+            };
+            /** @description Not found or outside your vendors. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorsController_addAgreement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateVendorAgreementDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorAgreementVersionResponse"];
+                };
+            };
+            /** @description The terms do not hold together, or the start day is not after the latest version. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your vendors. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorsController_voidAgreement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                agreementId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VoidVendorAgreementDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorAgreementVersionResponse"];
+                };
+            };
+            /** @description Not found or outside your vendors. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already voided, already started, or a payout was raised under it. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
