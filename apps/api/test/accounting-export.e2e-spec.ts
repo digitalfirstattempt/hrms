@@ -13,7 +13,7 @@ import {
   userIds,
 } from './helpers.js';
 
-// T-863 (F-130, D-165): the books' CSV. Dates sit in 2003, a year no other spec writes to.
+// T-863 (F-130, D-165): the books' CSV. Dates sit in financial year 2005-06, one no other spec writes invoices to (see `backdatedDays`).
 describe('Accounting export (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
@@ -75,9 +75,9 @@ describe('Accounting export (e2e)', () => {
       data: { name, managerId: manager.id, createdById: boss.id },
     });
     clientIds.push(client.id);
-    const first = await invoice('2003-04-10', 118_000);
-    await invoice('2003-04-20', 59_000, 'VOID');
-    await invoice('2003-06-01', 11_800);
+    const first = await invoice('2005-04-10', 118_000);
+    await invoice('2005-04-20', 59_000, 'VOID');
+    await invoice('2005-06-01', 11_800);
     const pay = (
       receivedOn: string,
       amountPaise: number,
@@ -95,8 +95,8 @@ describe('Accounting export (e2e)', () => {
           archivedAt,
         },
       });
-    await pay('2003-04-15', 50_000, null);
-    await pay('2003-04-16', 7_000, new Date());
+    await pay('2005-04-15', 50_000, null);
+    await pay('2005-04-16', 7_000, new Date());
   });
 
   afterAll(async () => {
@@ -122,16 +122,16 @@ describe('Accounting export (e2e)', () => {
     for (const cookie of [cookies.boss, cookies.accounts]) {
       const res = await get(
         cookie,
-        '?kind=SALES&target=TALLY&from=2003-04-01&to=2003-05-31',
+        '?kind=SALES&target=TALLY&from=2005-04-01&to=2005-05-31',
       );
       expect(res.status).toBe(200);
       expect(res.headers['content-type']).toContain('text/csv');
       expect(res.headers['content-disposition']).toContain(
-        'sales-tally-2003-04-01-to-2003-05-31.csv',
+        'sales-tally-2005-04-01-to-2005-05-31.csv',
       );
       const lines = res.text.split('\r\n');
       expect(lines).toHaveLength(4); // header, 2 invoices, trailing empty
-      expect(lines[1]).toContain(`10-04-2003,Sales,`);
+      expect(lines[1]).toContain(`10-04-2005,Sales,`);
       expect(lines[1]).toContain(`,${name},27BBBBB1111B1Z5,`);
       expect(lines[1]).toContain(',1180.00,');
       expect(lines[2]).toMatch(/,Cancelled$/);
@@ -141,14 +141,14 @@ describe('Accounting export (e2e)', () => {
   it('exports only live payments, in the Zoho layout', async () => {
     const res = await get(
       cookies.accounts,
-      '?kind=RECEIPTS&target=ZOHO&from=2003-04-01&to=2003-04-30',
+      '?kind=RECEIPTS&target=ZOHO&from=2005-04-01&to=2005-04-30',
     );
     expect(res.status).toBe(200);
     const lines = res.text.split('\r\n');
     expect(lines).toHaveLength(3);
     expect(lines[1]).toMatch(
       new RegExp(
-        `^2003-04-15,PMT-\\d{4},UTR123,${name},FA/.*,UPI,500.00,10.00$`,
+        `^2005-04-15,PMT-\\d{4},UTR123,${name},FA/.*,UPI,500.00,10.00$`,
       ),
     );
   });
@@ -157,7 +157,7 @@ describe('Accounting export (e2e)', () => {
     for (const cookie of [cookies.manager, cookies.tl]) {
       const res = await get(
         cookie,
-        '?kind=SALES&target=TALLY&from=2003-04-01&to=2003-05-31',
+        '?kind=SALES&target=TALLY&from=2005-04-01&to=2005-05-31',
       );
       expect(res.status).toBe(403);
     }
@@ -165,12 +165,12 @@ describe('Accounting export (e2e)', () => {
 
   it('refuses a bad query and an over-long or reversed range with 400', async () => {
     const bad = [
-      '?kind=NOPE&target=TALLY&from=2003-04-01&to=2003-05-31',
-      '?kind=SALES&target=SAP&from=2003-04-01&to=2003-05-31',
-      '?kind=SALES&target=TALLY&from=2003-04-01',
-      '?kind=SALES&target=TALLY&from=2003-02-30&to=2003-05-31',
-      '?kind=SALES&target=TALLY&from=2003-05-31&to=2003-04-01',
-      '?kind=SALES&target=TALLY&from=2001-01-01&to=2003-05-31',
+      '?kind=NOPE&target=TALLY&from=2005-04-01&to=2005-05-31',
+      '?kind=SALES&target=SAP&from=2005-04-01&to=2005-05-31',
+      '?kind=SALES&target=TALLY&from=2005-04-01',
+      '?kind=SALES&target=TALLY&from=2005-02-30&to=2005-05-31',
+      '?kind=SALES&target=TALLY&from=2005-05-31&to=2005-04-01',
+      '?kind=SALES&target=TALLY&from=2001-01-01&to=2005-05-31',
     ];
     for (const query of bad) {
       expect((await get(cookies.boss, query)).status).toBe(400);
@@ -180,7 +180,7 @@ describe('Accounting export (e2e)', () => {
   it('returns only the header for a range with no rows', async () => {
     const res = await get(
       cookies.boss,
-      '?kind=SALES&target=ZOHO&from=2003-01-01&to=2003-01-31',
+      '?kind=SALES&target=ZOHO&from=2005-01-01&to=2005-01-31',
     );
     expect(res.status).toBe(200);
     expect(res.text.split('\r\n')).toHaveLength(2);

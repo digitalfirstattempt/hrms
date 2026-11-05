@@ -40,7 +40,7 @@ describe('Receipts and allocations (e2e)', () => {
   let prisma: PrismaService;
   const clientIds: string[] = [];
   const TODAY = indiaDay(new Date());
-  const pastDay = backdatedDays(2013);
+  const pastDay = backdatedDays(2012);
 
   let boss: TestUser;
   let manager: TestUser;
