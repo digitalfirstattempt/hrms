@@ -23,6 +23,11 @@ import {
   verifyPassword,
 } from './password.js';
 import { sessionTtlSeconds } from './session.js';
+import {
+  MfaService,
+  WRONG_CODE,
+  WrongMfaCodeError,
+} from './mfa/mfa.service.js';
 import { OutsideShiftException, assertWithinShift } from './shift.js';
 
 /** The fields of a session user. Never add `passwordHash` here. */
@@ -70,6 +75,21 @@ const LAST_SEEN_STEP_MS = 5 * 60 * 1000;
 /** Who and where a sign-in came from, read from the request. */
 export type ClientInfo = { ip: string; userAgent: string };
 
+/** A password that was right for an account with a second factor: the proof to finish the sign-in with (T-866). */
+export type MfaChallenge = { challenge: string; enrolmentRequired: boolean };
+
+/** A sign-in that is complete, or one waiting for its second factor. */
+export type LoginOutcome = { user: SessionUser; token: string } | MfaChallenge;
+
+/** The row a sign-in is finished from. */
+type SignInRow = SessionUser & {
+  shiftStartMinute: number | null;
+  shiftEndMinute: number | null;
+  passwordChangedAt: Date | null;
+};
+
+const EXPIRED_CHALLENGE = 'Your sign-in expired. Please sign in again.';
+
 /** A signed-in request's user and the device session its token names. */
 export type Authenticated = { user: SessionUser; sessionId: string };
 
@@ -85,6 +105,7 @@ export class AuthService {
     private readonly throttle: LoginThrottle,
     private readonly attendance: AttendanceService,
     private readonly config: ConfigService,
+    private readonly mfa: MfaService,
   ) {}
 
   /**
@@ -100,7 +121,7 @@ export class AuthService {
     email: string,
     password: string,
     client: ClientInfo,
-  ): Promise<{ user: SessionUser; token: string }> {
+  ): Promise<LoginOutcome> {
     const key = normalizeEmail(email);
     const ip = client.ip;
     const attempt = this.throttle.reserve(key, ip);
@@ -112,6 +133,7 @@ export class AuthService {
           ...SHIFT_SELECT,
           passwordHash: true,
           passwordChangedAt: true,
+          mfaEnabledAt: true,
         },
       });
       if (!found) {
@@ -125,6 +147,7 @@ export class AuthService {
         passwordChangedAt,
         shiftStartMinute,
         shiftEndMinute,
+        mfaEnabledAt,
         ...user
       } = found;
       if (!(await verifyPassword(passwordHash, password))) {
@@ -133,36 +156,143 @@ export class AuthService {
         throw new UnauthorizedException(BAD_LOGIN);
       }
       attempt.succeed();
-      const now = new Date();
-      try {
-        assertWithinShift(
-          { role: user.role, shiftStartMinute, shiftEndMinute },
-          now,
-        );
-      } catch (error) {
-        if (error instanceof OutsideShiftException) {
-          await this.record(user.id, key, 'OUTSIDE_SHIFT', client);
-        }
-        throw error;
+      // A second factor is asked for after the password and before the shift and the session (T-866, D-327).
+      const step = this.mfa.stepFor(user.role, mfaEnabledAt);
+      if (step !== 'NONE') {
+        return {
+          challenge: await this.mfa.challenge(user.id),
+          enrolmentRequired: step === 'ENROL',
+        };
       }
-      const sid = randomUUID();
-      await this.prisma.userSession.create({
-        data: {
-          id: sid,
-          userId: user.id,
-          ip,
-          userAgent: client.userAgent.slice(0, USER_AGENT_MAX),
-          expiresAt: new Date(
-            now.getTime() + sessionTtlSeconds(this.config) * 1000,
-          ),
-          lastSeenAt: now,
-        },
-      });
-      await this.record(user.id, key, 'SUCCESS', client);
-      // Signing in marks the person present for their business day (T-818, D-156).
-      await this.attendance.autoCheckIn(user, now);
-      const payload = claimsFor(user.id, passwordChangedAt, sid);
-      return { user, token: await this.jwt.signAsync(payload) };
+      return await this.finishSignIn(
+        { ...user, shiftStartMinute, shiftEndMinute, passwordChangedAt },
+        key,
+        client,
+      );
+    } finally {
+      attempt.release();
+    }
+  }
+
+  /**
+   * The rest of a sign-in once every factor has passed: the shift window (D-028), the device
+   * session and its login record, the day's check-in and the signed token.
+   */
+  private async finishSignIn(
+    row: SignInRow,
+    email: string,
+    client: ClientInfo,
+  ): Promise<{ user: SessionUser; token: string }> {
+    const { shiftStartMinute, shiftEndMinute, passwordChangedAt, ...user } =
+      row;
+    const now = new Date();
+    try {
+      assertWithinShift(
+        { role: user.role, shiftStartMinute, shiftEndMinute },
+        now,
+      );
+    } catch (error) {
+      if (error instanceof OutsideShiftException) {
+        await this.record(user.id, email, 'OUTSIDE_SHIFT', client);
+      }
+      throw error;
+    }
+    const sid = randomUUID();
+    await this.prisma.userSession.create({
+      data: {
+        id: sid,
+        userId: user.id,
+        ip: client.ip,
+        userAgent: client.userAgent.slice(0, USER_AGENT_MAX),
+        expiresAt: new Date(
+          now.getTime() + sessionTtlSeconds(this.config) * 1000,
+        ),
+        lastSeenAt: now,
+      },
+    });
+    await this.record(user.id, email, 'SUCCESS', client);
+    // Signing in marks the person present for their business day (T-818, D-156).
+    await this.attendance.autoCheckIn(user, now);
+    const payload = claimsFor(user.id, passwordChangedAt, sid);
+    return { user, token: await this.jwt.signAsync(payload) };
+  }
+
+  /** The user a challenge names, read fresh; 401 when the challenge or the user is gone. */
+  private async challengeUser(
+    challenge: string,
+  ): Promise<{ row: SignInRow; mfaEnabledAt: Date | null }> {
+    const userId = await this.mfa.userOfChallenge(challenge);
+    const found = userId
+      ? await this.prisma.user.findFirst({
+          where: { id: userId, archivedAt: null },
+          select: {
+            ...SESSION_USER_SELECT,
+            ...SHIFT_SELECT,
+            passwordChangedAt: true,
+            mfaEnabledAt: true,
+          },
+        })
+      : null;
+    if (!found) throw new UnauthorizedException(EXPIRED_CHALLENGE);
+    const { mfaEnabledAt, ...row } = found;
+    return { row, mfaEnabledAt };
+  }
+
+  /**
+   * The second step of a sign-in: the challenge from `login` and an authenticator or recovery
+   * code. Code attempts have their own throttle key per email, so signing in again with the
+   * password never resets them. A wrong code leaves a `WRONG_CODE` login record.
+   */
+  async verifyMfa(
+    challenge: string,
+    code: string,
+    client: ClientInfo,
+  ): Promise<{ user: SessionUser; token: string }> {
+    const { row, mfaEnabledAt } = await this.challengeUser(challenge);
+    if (!mfaEnabledAt) throw new UnauthorizedException(EXPIRED_CHALLENGE);
+    const email = normalizeEmail(row.email);
+    try {
+      await this.mfa.checkCode(row, code, client.ip);
+    } catch (error) {
+      if (error instanceof WrongMfaCodeError) {
+        await this.record(row.id, email, 'WRONG_CODE', client);
+        throw new UnauthorizedException(WRONG_CODE);
+      }
+      throw error;
+    }
+    return this.finishSignIn(row, email, client);
+  }
+
+  /** The secret and link a person who must enrol scans during sign-in (409 when already enrolled). */
+  async startMfaEnrolment(
+    challenge: string,
+  ): Promise<{ secret: string; otpauthUrl: string }> {
+    const { row } = await this.challengeUser(challenge);
+    return this.mfa.beginEnrolment(row);
+  }
+
+  /** Confirms the first code of a required enrolment, turns the factor on and finishes the sign-in. */
+  async confirmMfaEnrolment(
+    challenge: string,
+    code: string,
+    client: ClientInfo,
+  ): Promise<{ user: SessionUser; token: string; recoveryCodes: string[] }> {
+    const { row } = await this.challengeUser(challenge);
+    const email = normalizeEmail(row.email);
+    const attempt = this.throttle.reserve(
+      this.mfa.throttleKey(email),
+      client.ip,
+    );
+    try {
+      const recoveryCodes = await this.mfa.confirmEnrolment(row.id, code);
+      if (!recoveryCodes) {
+        attempt.fail();
+        await this.record(row.id, email, 'WRONG_CODE', client);
+        throw new UnauthorizedException(WRONG_CODE);
+      }
+      attempt.succeed();
+      const session = await this.finishSignIn(row, email, client);
+      return { ...session, recoveryCodes };
     } finally {
       attempt.release();
     }

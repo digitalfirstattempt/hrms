@@ -9,6 +9,8 @@ import { SessionSecurityController } from './session-security.controller.js';
 import { SessionSecurityService } from './session-security.service.js';
 import { AuthService } from './auth.service.js';
 import { Clock, LoginThrottle } from './login-throttle.js';
+import { MfaController } from './mfa/mfa.controller.js';
+import { MfaService } from './mfa/mfa.service.js';
 import { RolesGuard } from './roles.guard.js';
 import { SessionGuard } from './session.guard.js';
 import { jwtSecret, sessionTtlSeconds } from './session.js';
@@ -33,12 +35,14 @@ import { VendorAuthService } from './vendor-auth.service.js';
   ],
   controllers: [
     AuthController,
+    MfaController,
     SessionSecurityController,
     VendorAuthController,
   ],
   // Order matters: SessionGuard sets request.user, then RolesGuard checks its role.
   providers: [
     AuthService,
+    MfaService,
     SessionSecurityService,
     VendorAuthService,
     Clock,

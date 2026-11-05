@@ -26,6 +26,7 @@ import { ProfileSection } from "./profile-section";
 import { SessionSecuritySection } from "./session-security-section";
 import { ShiftsSection } from "./shifts-section";
 import { TaxSection } from "./tax-section";
+import { TwoStepSection } from "./two-step-section";
 
 type Section = { id: string; label: string; node: ReactNode };
 
@@ -33,6 +34,7 @@ type Section = { id: string; label: string; node: ReactNode };
 const PERSONAL_SECTIONS: readonly Section[] = [
   { id: "profile", label: "Your profile", node: <ProfileSection /> },
   { id: "password", label: "Change password", node: <PasswordSection /> },
+  { id: "two-step", label: "Two-step verification", node: <TwoStepSection /> },
   { id: "security", label: "Devices and sign-ins", node: <SessionSecuritySection /> },
   { id: "notifications", label: "Notifications", node: <NotificationPreferencesSection /> },
   { id: "automation-approvals", label: "Approvals for you", node: <AutomationApprovalsSection /> },

@@ -1,6 +1,6 @@
 "use client";
 
-import { EMPLOYEE_TYPE_LABEL, canManageAssets, canReadDeployments, canWriteDeployments, canReadEmployeeDocuments, canReadEmployeeIdentity } from "@fa/shared";
+import { EMPLOYEE_TYPE_LABEL, canManageAssets, canReadDeployments, canWriteDeployments, canReadEmployeeDocuments, canReadEmployeeIdentity, isOwner } from "@fa/shared";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { formatBusinessDate } from "@/lib/datetime";
@@ -10,6 +10,7 @@ import { EmployeeDeployments } from "./employee-deployments";
 import { EmployeeDocuments } from "./employee-documents";
 import { EmployeeIdentity } from "./employee-identity";
 import { EmployeeHistory } from "./employee-history";
+import { EmployeeMfaReset } from "./employee-mfa-reset";
 import { RoleBadge } from "./role-badge";
 import type { Employee } from "./queries";
 
@@ -57,6 +58,9 @@ export function EmployeeDetailSheet({
       </dl>
       {canReadEmployeeIdentity(me, employee.id) && <EmployeeIdentity key={`identity-${employee.id}`} employeeId={employee.id} employeeName={employee.name} />}
       {canReadEmployeeDocuments(me, employee.id) && <EmployeeDocuments key={employee.id} employeeId={employee.id} employeeName={employee.name} />}
+      {isOwner(me.role) && employee.id !== me.id && employee.archivedAt === null && (
+        <EmployeeMfaReset key={`mfa-${employee.id}`} employeeId={employee.id} employeeName={employee.name} />
+      )}
       {canSeeHistory && <EmployeeHistory key={`history-${employee.id}`} employeeId={employee.id} />}
     </div>
   );

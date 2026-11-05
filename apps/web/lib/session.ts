@@ -23,17 +23,27 @@ export function useCurrentUser(): SessionUser {
   return data;
 }
 
+export type MfaChallenge = components["schemas"]["MfaChallengeResponse"];
+
+/** A 202 answer (a second factor is still needed) carries `challenge`; a finished sign-in is the user. */
+export function isMfaChallenge(outcome: SessionUser | MfaChallenge): outcome is MfaChallenge {
+  return "challenge" in outcome;
+}
+
 /**
  * `POST /auth/login`. The API sets the httpOnly session cookie; the body is the user.
  * Cached queries are dropped first, so nothing cached for a previous (expired) session is shown to this user.
+ * An account with two-step verification gets a 202 and no cookie (T-866): the answer is the challenge to finish with a code,
+ * and nothing is cached yet.
  */
 export function useLogin() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (body: LoginBody) => unwrap(api.POST("/auth/login", { body })),
-    onSuccess: (user) => {
+    mutationFn: (body: LoginBody) => unwrap(api.POST("/auth/login", { body })) as Promise<SessionUser | MfaChallenge>,
+    onSuccess: (outcome) => {
+      if (isMfaChallenge(outcome)) return;
       queryClient.getQueryCache().clear();
-      queryClient.setQueryData(SESSION_KEY, user);
+      queryClient.setQueryData(SESSION_KEY, outcome);
     },
   });
 }

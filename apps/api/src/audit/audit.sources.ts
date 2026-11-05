@@ -78,6 +78,15 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     detail: words('"field"'),
   },
   {
+    key: 'mfa',
+    table: 'mfa_events',
+    area: 'ACCESS',
+    actor: '"actorId"',
+    action: verb('Two-step verification:', '"kind"'),
+    subject: person('userId'),
+    detail: null,
+  },
+  {
     key: 'user',
     table: 'user_changes',
     area: 'PEOPLE',
