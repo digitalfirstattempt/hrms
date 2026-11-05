@@ -1988,6 +1988,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/clients/{clientId}/commercial-terms/staffing-quote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientCommercialController_staffingQuote"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/clients/{clientId}/contacts": {
         parameters: {
             query?: never;
@@ -8080,10 +8096,12 @@ export interface components {
         };
         ClientCommercialResponse: {
             /** @enum {string} */
-            model: "FLAT" | "PERCENT_OF_CTC" | "SLAB" | "MILESTONE";
+            model: "FLAT" | "PERCENT_OF_CTC" | "SLAB" | "MILESTONE" | "PER_HEAD" | "RETAINER" | "MARKUP" | "COST_PLUS";
             feePaise: number | null;
             feeBasisPoints: number | null;
             minFeePaise: number | null;
+            /** @enum {string|null} */
+            feeBase: "GROSS_PAY" | "EMPLOYER_COST" | null;
             slabs: components["schemas"]["FeeSlabBody"][];
             milestones: components["schemas"]["FeeMilestoneBody"][];
             version: number;
@@ -8100,10 +8118,15 @@ export interface components {
         };
         SetClientCommercialDto: {
             /** @enum {string} */
-            model: "FLAT" | "PERCENT_OF_CTC" | "SLAB" | "MILESTONE";
+            model: "FLAT" | "PERCENT_OF_CTC" | "SLAB" | "MILESTONE" | "PER_HEAD" | "RETAINER" | "MARKUP" | "COST_PLUS";
             feePaise?: number | null;
             feeBasisPoints?: number | null;
             minFeePaise?: number | null;
+            /**
+             * @description MARKUP and COST_PLUS: what the percentage is taken of.
+             * @enum {string|null}
+             */
+            feeBase?: "GROSS_PAY" | "EMPLOYER_COST" | null;
             slabs?: components["schemas"]["FeeSlabDto"][];
             milestones?: components["schemas"]["FeeMilestoneDto"][];
         };
@@ -8112,10 +8135,12 @@ export interface components {
             id: string;
             version: number;
             /** @enum {string} */
-            model: "FLAT" | "PERCENT_OF_CTC" | "SLAB" | "MILESTONE";
+            model: "FLAT" | "PERCENT_OF_CTC" | "SLAB" | "MILESTONE" | "PER_HEAD" | "RETAINER" | "MARKUP" | "COST_PLUS";
             feePaise: number | null;
             feeBasisPoints: number | null;
             minFeePaise: number | null;
+            /** @enum {string|null} */
+            feeBase: "GROSS_PAY" | "EMPLOYER_COST" | null;
             slabs: components["schemas"]["FeeSlabBody"][];
             milestones: components["schemas"]["FeeMilestoneBody"][];
             changedBy: components["schemas"]["ClientManager"];
@@ -8136,6 +8161,18 @@ export interface components {
         ClientFeeQuoteResponse: {
             feePaise: number;
             instalments: components["schemas"]["FeeInstalmentBody"][];
+        };
+        ClientStaffingQuoteResponse: {
+            /** @example 2026-10 */
+            month: string;
+            headcount: number;
+            payslipCount: number;
+            grossPaise: number;
+            employerContributionsPaise: number;
+            basePaise: number;
+            feePaise: number;
+            passThroughPaise: number;
+            totalPaise: number;
         };
         ClientContactResponse: {
             /** Format: uuid */
@@ -17785,6 +17822,43 @@ export interface operations {
                 };
             };
             /** @description The terms cannot price this CTC. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientCommercialController_staffingQuote: {
+        parameters: {
+            query: {
+                month: string;
+            };
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientStaffingQuoteResponse"];
+                };
+            };
+            /** @description The terms are not a staffing model. */
             400: {
                 headers: {
                     [name: string]: unknown;

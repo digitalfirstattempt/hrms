@@ -2,6 +2,7 @@ import type { CommercialTerms, FeeMilestone, FeeSlab } from '@fa/shared';
 import type {
   ClientCommercialModel,
   Prisma,
+  StaffingFeeBase,
 } from '../generated/prisma/client.js';
 
 /** The columns of a client or snapshot row that hold the terms. */
@@ -11,6 +12,7 @@ export interface TermsRow {
   feePaise: number | null;
   feeBasisPoints: number | null;
   minFeePaise: number | null;
+  feeBase: StaffingFeeBase | null;
   feeRules: Prisma.JsonValue | null;
 }
 
@@ -23,6 +25,7 @@ export function termsOf(row: TermsRow): CommercialTerms {
     feePaise: row.feePaise,
     feeBasisPoints: row.feeBasisPoints,
     minFeePaise: row.minFeePaise,
+    feeBase: row.feeBase,
     slabs: model === 'SLAB' ? (rules as unknown as FeeSlab[]) : [],
     milestones:
       model === 'MILESTONE' ? (rules as unknown as FeeMilestone[]) : [],
@@ -55,6 +58,7 @@ export async function recordSnapshot(
       feePaise: true,
       feeBasisPoints: true,
       minFeePaise: true,
+      feeBase: true,
       feeRules: true,
     },
   });
@@ -70,6 +74,7 @@ export async function recordSnapshot(
       feePaise: client.feePaise,
       feeBasisPoints: client.feeBasisPoints,
       minFeePaise: client.minFeePaise,
+      feeBase: client.feeBase,
       feeRules: client.feeRules ?? undefined,
       changedById,
     },

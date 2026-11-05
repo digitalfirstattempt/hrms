@@ -5,8 +5,11 @@ import {
   CLIENT_COMMERCIAL_MODELS,
   CLIENT_COMMERCIAL_RULES_MAX,
   commercialTermsError,
+  STAFFING_FEE_BASE_LABEL,
+  STAFFING_FEE_BASES,
   type ClientCommercialModel,
   type CommercialTerms,
+  type StaffingFeeBase,
 } from "@fa/shared";
 import { Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -41,6 +44,7 @@ function toTerms(
   fee: string,
   rate: string,
   min: string,
+  base: StaffingFeeBase | null,
   slabs: SlabRow[],
   milestones: MilestoneRow[],
 ): CommercialTerms | string {
@@ -63,9 +67,10 @@ function toTerms(
   }
   return {
     model,
-    feePaise: model === "FLAT" || model === "MILESTONE" ? money(fee) ?? null : null,
-    feeBasisPoints: model === "PERCENT_OF_CTC" ? percentInputToBasisPoints(rate) : null,
+    feePaise: model === "FLAT" || model === "MILESTONE" || model === "PER_HEAD" || model === "RETAINER" ? money(fee) ?? null : null,
+    feeBasisPoints: model === "PERCENT_OF_CTC" || model === "MARKUP" || model === "COST_PLUS" ? percentInputToBasisPoints(rate) : null,
     minFeePaise: model === "PERCENT_OF_CTC" || model === "SLAB" ? money(min) ?? null : null,
+    feeBase: model === "MARKUP" || model === "COST_PLUS" ? base : null,
     slabs: model === "SLAB" ? slabTerms : [],
     milestones: model === "MILESTONE" ? milestoneTerms : [],
   };
@@ -78,6 +83,7 @@ export function CommercialForm({ clientId, terms, onDone }: { clientId: string; 
   const [fee, setFee] = useState(rupees(terms.feePaise));
   const [rate, setRate] = useState(percent(terms.feeBasisPoints));
   const [min, setMin] = useState(rupees(terms.minFeePaise));
+  const [base, setBase] = useState<StaffingFeeBase | null>(terms.feeBase);
   const [slabs, setSlabs] = useState<SlabRow[]>(
     terms.slabs.length
       ? terms.slabs.map((s) => ({
@@ -96,7 +102,7 @@ export function CommercialForm({ clientId, terms, onDone }: { clientId: string; 
 
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const next = toTerms(model, fee, rate, min, slabs, milestones);
+    const next = toTerms(model, fee, rate, min, base, slabs, milestones);
     const message = typeof next === "string" ? next : commercialTermsError(next);
     setProblem(message);
     if (typeof next === "string" || message) return;
@@ -132,9 +138,30 @@ export function CommercialForm({ clientId, terms, onDone }: { clientId: string; 
           <Input id="commercial-fee" inputMode="decimal" value={fee} onChange={(e) => setFee(e.target.value)} placeholder="35000" />
         </Field>
       )}
-      {model === "PERCENT_OF_CTC" && (
-        <Field id="commercial-rate" name="feeBasisPoints" label="Share of annual CTC (%)" required>
+      {(model === "PER_HEAD" || model === "RETAINER") && (
+        <Field id="commercial-fee" name="feePaise" label={model === "PER_HEAD" ? "Monthly fee per head (₹)" : "Monthly retainer (₹)"} required hint={model === "PER_HEAD" ? "Charged for every person deployed in the month." : "Charged whatever the head count."}>
+          <Input id="commercial-fee" inputMode="decimal" value={fee} onChange={(e) => setFee(e.target.value)} placeholder={model === "PER_HEAD" ? "1500" : "50000"} />
+        </Field>
+      )}
+      {(model === "PERCENT_OF_CTC" || model === "MARKUP" || model === "COST_PLUS") && (
+        <Field id="commercial-rate" name="feeBasisPoints" label={model === "PERCENT_OF_CTC" ? "Share of annual CTC (%)" : model === "MARKUP" ? "Markup (%)" : "Margin (%)"} required>
           <Input id="commercial-rate" inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value)} placeholder="8.33" />
+        </Field>
+      )}
+      {(model === "MARKUP" || model === "COST_PLUS") && (
+        <Field id="commercial-base" name="feeBase" label="Calculated on" required hint={model === "COST_PLUS" ? "The employer cost is also passed through at cost." : "The costs stay on the payroll invoice."}>
+          <Select value={base ?? ""} onValueChange={(v) => setBase(STAFFING_FEE_BASES.find((b) => b === v) ?? null)}>
+            <SelectTrigger id="commercial-base" className="w-full">
+              <SelectValue placeholder="Choose a base" />
+            </SelectTrigger>
+            <SelectContent>
+              {STAFFING_FEE_BASES.map((b) => (
+                <SelectItem key={b} value={b}>
+                  {STAFFING_FEE_BASE_LABEL[b]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </Field>
       )}
       {(model === "PERCENT_OF_CTC" || model === "SLAB") && (

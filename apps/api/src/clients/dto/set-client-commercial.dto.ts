@@ -3,7 +3,9 @@ import {
   CLIENT_COMMERCIAL_DAYS_MAX,
   CLIENT_COMMERCIAL_MODELS,
   CLIENT_COMMERCIAL_RULES_MAX,
+  STAFFING_FEE_BASES,
   type ClientCommercialModel,
+  type StaffingFeeBase,
 } from '@fa/shared';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
@@ -94,6 +96,15 @@ export class SetClientCommercialDto {
   @Min(0, { message: 'The minimum fee cannot be negative.' })
   @Max(INT_MAX, { message: 'The minimum fee is too large.' })
   minFeePaise?: number | null;
+
+  @ApiPropertyOptional({
+    enum: STAFFING_FEE_BASES,
+    nullable: true,
+    description: 'MARKUP and COST_PLUS: what the percentage is taken of.',
+  })
+  @IsOptional()
+  @IsIn(STAFFING_FEE_BASES, { message: 'Choose what the percentage is taken of.' })
+  feeBase?: StaffingFeeBase | null;
 
   @ApiPropertyOptional({ type: [FeeSlabDto] })
   @IsOptional()
