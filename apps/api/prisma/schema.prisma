@@ -4742,8 +4742,8 @@ model VendorTicket {
   changes    VendorTicketChange[]
 
   /// One live ticket per candidate and per payout (D-220).
-  @@unique([candidateId], where: raw("\"status\" IN ('OPEN', 'IN_REVIEW')"))
-  @@unique([payoutId], where: raw("\"status\" IN ('OPEN', 'IN_REVIEW')"))
+  @@unique([candidateId], where: raw("\"status\" = 'OPEN' OR \"status\" = 'IN_REVIEW'"))
+  @@unique([payoutId], where: raw("\"status\" = 'OPEN' OR \"status\" = 'IN_REVIEW'"))
   @@index([vendorId, createdAt])
   @@index([status, createdAt])
   @@index([candidateId])
@@ -4770,6 +4770,7 @@ model VendorTicketEvidence {
 
   @@index([ticketId])
   @@index([uploadedById])
+  @@index([createdAt])
   @@map("vendor_ticket_evidence")
 }
 
@@ -5060,6 +5061,7 @@ model CandidatePrivacyRequest {
   @@index([status, dueAt])
   @@index([requestedById])
   @@index([resolvedById])
+  @@unique([candidateId, kind], where: raw("\"status\" = 'OPEN'"), map: "candidate_privacy_requests_open_key")
   @@map("candidate_privacy_requests")
 }
 
