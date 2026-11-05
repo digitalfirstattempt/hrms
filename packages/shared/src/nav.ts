@@ -2,6 +2,7 @@ import { ASSISTANT_ROLES } from "./assistant.js";
 import { AUDIT_ROLES } from "./audit.js";
 import { SALARY_ROLES } from "./employees.js";
 import { SLA_READ_ROLES } from "./sla.js";
+import { TIMESHEET_READ_ROLES } from "./timesheets.js";
 import { JOINING_READ_ROLES } from "./joinings.js";
 import { MY_PERFORMANCE_ROLES } from "./performance.js";
 import { MANAGEMENT_ROLES, RECRUITING_ROLES, type Role } from "./roles.js";
@@ -67,6 +68,7 @@ export const NAV: NavSection[] = [
     items: [
       { slug: "employees", title: "Employees", icon: "IdCard", purpose: "Your internal team: profiles, roles and reporting lines.", labels: { TL: "My team" } },
       { slug: "attendance", title: "Attendance", icon: "CalendarClock", purpose: "Check-ins, shifts, leaves and attendance reports." },
+      { slug: "timesheets", title: "Timesheets", icon: "ClipboardList", purpose: "Monthly attendance of employees deployed at clients: record it, verify it, then record the client's approval with evidence.", roles: [...TIMESHEET_READ_ROLES] },
       { slug: "tasks", title: "Tasks & meetings", icon: "ListChecks", purpose: "Assign daily tasks, schedule meetings and follow-ups.", roles: RECRUITING, labels: { RECRUITER: "Tasks" } },
       { slug: "performance", title: "Performance", icon: "Trophy", purpose: "Monthly targets, the leaderboard and rewards for the team.", roles: RECRUITING, labels: { RECRUITER: "Targets & rewards" } },
       { slug: "my-performance", title: "My performance", icon: "Activity", purpose: "Your own month: your funnel by stage, your day-by-day activity and where you are strong or weak against your team.", roles: [...MY_PERFORMANCE_ROLES] },

@@ -2609,6 +2609,474 @@
         ]
       }
     },
+    "/timesheets": {
+      "get": {
+        "operationId": "TimesheetsController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "month",
+            "required": false,
+            "in": "query",
+            "description": "YYYY-MM.",
+            "schema": {
+              "example": "2026-11",
+              "type": "string"
+            }
+          },
+          {
+            "name": "clientId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "deploymentId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "DRAFT",
+                "VERIFIED",
+                "CLIENT_APPROVED"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimesheetPage"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Timesheets"
+        ]
+      },
+      "post": {
+        "operationId": "TimesheetsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateTimesheetDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimesheetResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The deployment does not run that month."
+          },
+          "404": {
+            "description": "Deployment not found, or not yours."
+          },
+          "409": {
+            "description": "The month already has a timesheet."
+          }
+        },
+        "tags": [
+          "Timesheets"
+        ]
+      }
+    },
+    "/timesheets/{id}": {
+      "get": {
+        "operationId": "TimesheetsController_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimesheetResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Timesheet not found, or not yours."
+          }
+        },
+        "tags": [
+          "Timesheets"
+        ]
+      }
+    },
+    "/timesheets/{id}/days": {
+      "put": {
+        "operationId": "TimesheetsController_saveDays",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveTimesheetDaysDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimesheetResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A day is outside the month or the deployment, or listed twice."
+          },
+          "404": {
+            "description": "Timesheet not found, or not yours."
+          },
+          "409": {
+            "description": "The timesheet is not a draft."
+          }
+        },
+        "tags": [
+          "Timesheets"
+        ]
+      }
+    },
+    "/timesheets/{id}/verify": {
+      "post": {
+        "operationId": "TimesheetsController_verify",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyTimesheetDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimesheetResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Timesheet not found, or not yours."
+          },
+          "409": {
+            "description": "Not a draft, or a day is not recorded yet."
+          }
+        },
+        "tags": [
+          "Timesheets"
+        ]
+      }
+    },
+    "/timesheets/{id}/reopen": {
+      "post": {
+        "operationId": "TimesheetsController_reopen",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReopenTimesheetDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimesheetResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Timesheet not found, or not yours."
+          },
+          "409": {
+            "description": "The timesheet is not verified."
+          }
+        },
+        "tags": [
+          "Timesheets"
+        ]
+      }
+    },
+    "/timesheets/{id}/evidence": {
+      "post": {
+        "operationId": "TimesheetsController_uploadEvidence",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "PDF, JPG or PNG, at most 2 MB.",
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimesheetEvidenceFile"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No file, not a PDF/JPG/PNG, or larger than 2 MB."
+          },
+          "404": {
+            "description": "Timesheet not found, or not yours."
+          },
+          "409": {
+            "description": "The timesheet is not verified, or holds the most files."
+          }
+        },
+        "tags": [
+          "Timesheets"
+        ]
+      }
+    },
+    "/timesheets/{id}/evidence/{evidenceId}": {
+      "get": {
+        "operationId": "TimesheetsController_downloadEvidence",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "evidenceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The evidence file, as an attachment.",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such timesheet or file, or not yours."
+          }
+        },
+        "tags": [
+          "Timesheets"
+        ]
+      }
+    },
+    "/timesheets/{id}/client-approval": {
+      "post": {
+        "operationId": "TimesheetsController_approve",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveTimesheetDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimesheetResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No evidence attached, or the approval date is out of range."
+          },
+          "404": {
+            "description": "Timesheet not found, or not yours."
+          },
+          "409": {
+            "description": "The timesheet is not verified."
+          }
+        },
+        "tags": [
+          "Timesheets"
+        ]
+      }
+    },
     "/assets": {
       "get": {
         "operationId": "AssetsController_list",
@@ -24603,6 +25071,515 @@
             "maxLength": 500
           }
         }
+      },
+      "TimesheetDeployment": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "site": {
+            "type": "string"
+          },
+          "branch": {
+            "type": "string",
+            "nullable": true
+          },
+          "startsOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "endsOn": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "site",
+          "branch",
+          "startsOn",
+          "endsOn"
+        ]
+      },
+      "TimesheetSummary": {
+        "type": "object",
+        "properties": {
+          "present": {
+            "type": "number"
+          },
+          "halfDays": {
+            "type": "number"
+          },
+          "absent": {
+            "type": "number"
+          },
+          "leave": {
+            "type": "number"
+          },
+          "holiday": {
+            "type": "number"
+          },
+          "weekOff": {
+            "type": "number"
+          },
+          "workedMinutes": {
+            "type": "number"
+          },
+          "missing": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "present",
+          "halfDays",
+          "absent",
+          "leave",
+          "holiday",
+          "weekOff",
+          "workedMinutes",
+          "missing"
+        ]
+      },
+      "TimesheetSummaryRow": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "month": {
+            "type": "string",
+            "example": "2026-11",
+            "description": "YYYY-MM."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "VERIFIED",
+              "CLIENT_APPROVED"
+            ]
+          },
+          "employee": {
+            "$ref": "#/components/schemas/DeploymentEmployee"
+          },
+          "client": {
+            "$ref": "#/components/schemas/ClientEscalationClient"
+          },
+          "deployment": {
+            "$ref": "#/components/schemas/TimesheetDeployment"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/TimesheetSummary"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "month",
+          "status",
+          "employee",
+          "client",
+          "deployment",
+          "summary",
+          "updatedAt"
+        ]
+      },
+      "TimesheetPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TimesheetSummaryRow"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "TimesheetDay": {
+        "type": "object",
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PRESENT",
+              "HALF_DAY",
+              "ABSENT",
+              "LEAVE",
+              "HOLIDAY",
+              "WEEK_OFF"
+            ]
+          },
+          "workedMinutes": {
+            "type": "number",
+            "nullable": true
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "day",
+          "status",
+          "workedMinutes",
+          "note"
+        ]
+      },
+      "TimesheetPerson": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "TimesheetVerification": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "by": {
+            "$ref": "#/components/schemas/TimesheetPerson"
+          }
+        },
+        "required": [
+          "at",
+          "by"
+        ]
+      },
+      "TimesheetApproval": {
+        "type": "object",
+        "properties": {
+          "approverName": {
+            "type": "string"
+          },
+          "approvedOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "recordedBy": {
+            "$ref": "#/components/schemas/TimesheetPerson"
+          }
+        },
+        "required": [
+          "approverName",
+          "approvedOn",
+          "note",
+          "recordedAt",
+          "recordedBy"
+        ]
+      },
+      "TimesheetEvidenceFile": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "mimeType": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "number"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "fileName",
+          "mimeType",
+          "sizeBytes",
+          "createdAt"
+        ]
+      },
+      "TimesheetChangeRow": {
+        "type": "object",
+        "properties": {
+          "fromStatus": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "VERIFIED",
+              "CLIENT_APPROVED"
+            ],
+            "nullable": true
+          },
+          "toStatus": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "VERIFIED",
+              "CLIENT_APPROVED"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "changedBy": {
+            "$ref": "#/components/schemas/TimesheetPerson"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "fromStatus",
+          "toStatus",
+          "note",
+          "changedBy",
+          "createdAt"
+        ]
+      },
+      "TimesheetResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "month": {
+            "type": "string",
+            "example": "2026-11",
+            "description": "YYYY-MM."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "VERIFIED",
+              "CLIENT_APPROVED"
+            ]
+          },
+          "employee": {
+            "$ref": "#/components/schemas/DeploymentEmployee"
+          },
+          "client": {
+            "$ref": "#/components/schemas/ClientEscalationClient"
+          },
+          "deployment": {
+            "$ref": "#/components/schemas/TimesheetDeployment"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/TimesheetSummary"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TimesheetDay"
+            }
+          },
+          "verification": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TimesheetVerification"
+              }
+            ]
+          },
+          "approval": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TimesheetApproval"
+              }
+            ]
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TimesheetEvidenceFile"
+            }
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TimesheetChangeRow"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "month",
+          "status",
+          "employee",
+          "client",
+          "deployment",
+          "summary",
+          "updatedAt",
+          "days",
+          "verification",
+          "approval",
+          "evidence",
+          "changes"
+        ]
+      },
+      "CreateTimesheetDto": {
+        "type": "object",
+        "properties": {
+          "deploymentId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The deployment to record."
+          },
+          "month": {
+            "type": "string",
+            "example": "2026-11",
+            "description": "Calendar month, YYYY-MM."
+          }
+        },
+        "required": [
+          "deploymentId",
+          "month"
+        ]
+      },
+      "TimesheetDayInput": {
+        "type": "object",
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-11-03"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PRESENT",
+              "HALF_DAY",
+              "ABSENT",
+              "LEAVE",
+              "HOLIDAY",
+              "WEEK_OFF"
+            ]
+          },
+          "workedMinutes": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 1440
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "day",
+          "status"
+        ]
+      },
+      "SaveTimesheetDaysDto": {
+        "type": "object",
+        "properties": {
+          "days": {
+            "maxItems": 31,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TimesheetDayInput"
+            }
+          }
+        },
+        "required": [
+          "days"
+        ]
+      },
+      "VerifyTimesheetDto": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "ReopenTimesheetDto": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string",
+            "description": "Why the timesheet is reopened."
+          }
+        }
+      },
+      "ApproveTimesheetDto": {
+        "type": "object",
+        "properties": {
+          "approverName": {
+            "type": "string",
+            "example": "Deepa",
+            "description": "Who at the client approved."
+          },
+          "approvedOn": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-02"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "approverName",
+          "approvedOn"
+        ]
       },
       "AssetHolder": {
         "type": "object",

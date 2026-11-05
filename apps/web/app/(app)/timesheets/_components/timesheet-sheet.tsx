@@ -1,0 +1,260 @@
+"use client";
+
+import { TIMESHEET_APPROVER_MAX, TIMESHEET_DAY_STATUS_LABEL, TIMESHEET_NOTE_MAX, TIMESHEET_STATUS_LABEL } from "@fa/shared";
+import { CheckCircle2, RotateCcw, ShieldCheck } from "lucide-react";
+import { useState } from "react";
+import { toast } from "sonner";
+import { Field } from "@/components/patterns/field";
+import { Form, FormErrorNote } from "@/components/patterns/form";
+import { LoadError } from "@/components/patterns/load-error";
+import { StatusBadge } from "@/components/patterns/status-badge";
+import { TicketEvidence } from "@/components/patterns/ticket-evidence";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
+import { errorMessage } from "@/lib/api/errors";
+import { clientCode } from "@/lib/codes";
+import { formatBusinessDate, formatDateTimeWithYear, formatMonth, todayInIndia } from "@/lib/datetime";
+import { saveBlob } from "@/lib/save-blob";
+import { DayEditor } from "./day-editor";
+import { STATUS_TONE, minutesLabel } from "./format";
+import {
+  useApproveTimesheet,
+  useDownloadTimesheetEvidence,
+  useReopenTimesheet,
+  useTimesheet,
+  useUploadTimesheetEvidence,
+  useVerifyTimesheet,
+  type Timesheet,
+} from "./queries";
+
+/** One timesheet (T-898, D-309 to D-311): its days, the next step the API allows and the steps taken so far. `mayWrite` only hides controls. */
+export function TimesheetSheet({ id, mayWrite, onOpenChange }: { id: string | null; mayWrite: boolean; onOpenChange: (open: boolean) => void }) {
+  const { data, error, isPending } = useTimesheet(id);
+  return (
+    <Sheet open={id !== null} onOpenChange={onOpenChange}>
+      <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-xl">
+        {error ? (
+          <div className="p-4">
+            <LoadError error={error} compact />
+          </div>
+        ) : isPending || !data ? (
+          <div className="grid gap-3 p-4">
+            <SheetTitle className="sr-only">Timesheet</SheetTitle>
+            <Skeleton className="h-8" />
+            <Skeleton className="h-40" />
+          </div>
+        ) : (
+          <Detail key={data.id} sheet={data} mayWrite={mayWrite} />
+        )}
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function Detail({ sheet, mayWrite }: { sheet: Timesheet; mayWrite: boolean }) {
+  const { summary } = sheet;
+  const download = useDownloadTimesheetEvidence();
+  const upload = useUploadTimesheetEvidence(sheet.id);
+  return (
+    <>
+      <SheetHeader>
+        <SheetTitle>{sheet.employee.name}</SheetTitle>
+        <SheetDescription>
+          {sheet.client.name} <span className="font-mono">{clientCode(sheet.client.code)}</span> · {sheet.deployment.site} · {formatMonth(sheet.month)}
+        </SheetDescription>
+      </SheetHeader>
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 px-4 pb-6">
+        <section aria-label="Summary" className="grid gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusBadge tone={STATUS_TONE[sheet.status]}>{TIMESHEET_STATUS_LABEL[sheet.status]}</StatusBadge>
+            <span className="text-sm text-muted-foreground">
+              {summary.present} present · {summary.halfDays} half · {summary.absent} absent · {summary.leave} leave · {summary.holiday} holiday · {summary.weekOff} week off
+            </span>
+          </div>
+          <p className="text-sm">
+            Worked {minutesLabel(summary.workedMinutes)}
+            {summary.missing > 0 && <span className="text-warning"> · {summary.missing} {summary.missing === 1 ? "day" : "days"} still to record</span>}
+          </p>
+          {sheet.verification && (
+            <p className="text-xs text-muted-foreground">
+              Verified by {sheet.verification.by.name}, {formatDateTimeWithYear(sheet.verification.at)}
+            </p>
+          )}
+        </section>
+
+        {sheet.approval && (
+          <section aria-label="Client approval" className="grid gap-1 rounded-lg border border-success/40 bg-success-soft/40 p-3 text-sm">
+            <p className="flex items-center gap-2 font-medium">
+              <CheckCircle2 className="size-4 text-success" aria-hidden /> Approved by {sheet.approval.approverName} on {formatBusinessDate(sheet.approval.approvedOn)}
+            </p>
+            {sheet.approval.note && <p className="break-words">{sheet.approval.note}</p>}
+            <p className="text-xs text-muted-foreground">
+              Recorded by {sheet.approval.recordedBy.name}, {formatDateTimeWithYear(sheet.approval.recordedAt)}
+            </p>
+          </section>
+        )}
+
+        <section aria-label="Days" className="grid gap-2">
+          <h3 className="text-overline text-muted-foreground uppercase">Days</h3>
+          {mayWrite && sheet.status === "DRAFT" ? (
+            <>
+              <DayEditor key={sheet.updatedAt} sheet={sheet} />
+              <VerifyForm sheet={sheet} />
+            </>
+          ) : sheet.days.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No days recorded.</p>
+          ) : (
+            <ul className="grid gap-1 text-sm">
+              {sheet.days.map((d) => (
+                <li key={d.day} className="flex flex-wrap justify-between gap-2 border-b py-1 last:border-b-0">
+                  <span>{formatBusinessDate(d.day)}</span>
+                  <span className="text-muted-foreground">
+                    {TIMESHEET_DAY_STATUS_LABEL[d.status]}
+                    {d.workedMinutes !== null && ` · ${minutesLabel(d.workedMinutes)}`}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        {sheet.status !== "DRAFT" && (
+          <section aria-label="Evidence" className="grid gap-2">
+            <h3 className="text-overline text-muted-foreground uppercase">Client approval evidence</h3>
+            <TicketEvidence
+              evidence={sheet.evidence.map((e) => ({ id: e.id, fileName: e.fileName, sizeBytes: e.sizeBytes, uploadedAt: e.createdAt, byVendor: false }))}
+              canAdd={mayWrite && sheet.status === "VERIFIED"}
+              downloading={download.isPending}
+              onDownload={(item) => download.mutate({ id: sheet.id, evidenceId: item.id }, { onSuccess: (blob) => saveBlob(blob, item.fileName), onError: (e) => toast.error(errorMessage(e)) })}
+              upload={{ mutate: (file, options) => upload.mutate(file, options), isPending: upload.isPending, error: upload.error, reset: upload.reset }}
+            />
+          </section>
+        )}
+
+        {mayWrite && sheet.status === "VERIFIED" && (
+          <>
+            <ApprovalForm sheet={sheet} />
+            <ReopenForm sheet={sheet} />
+          </>
+        )}
+
+        <section aria-label="History" className="grid gap-2">
+          <h3 className="text-overline text-muted-foreground uppercase">History</h3>
+          <ol className="grid gap-1 text-sm">
+            {[...sheet.changes].reverse().map((c) => (
+              <li key={c.createdAt + c.toStatus} className="grid gap-0.5 border-b py-1 last:border-b-0">
+                <p>
+                  {c.fromStatus ? `${TIMESHEET_STATUS_LABEL[c.fromStatus]} to ` : "Started as "}
+                  {TIMESHEET_STATUS_LABEL[c.toStatus]}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {c.changedBy.name}, {formatDateTimeWithYear(c.createdAt)}
+                </p>
+                {c.note && <p className="break-words text-xs">{c.note}</p>}
+              </li>
+            ))}
+          </ol>
+        </section>
+      </div>
+    </>
+  );
+}
+
+/** Draft to verified. The API refuses while a day the deployment runs that month is not recorded. */
+function VerifyForm({ sheet }: { sheet: Timesheet }) {
+  const verify = useVerifyTimesheet();
+  const [note, setNote] = useState("");
+  return (
+    <Form
+      error={verify.error}
+      onSubmit={(event) => {
+        event.preventDefault();
+        verify.mutate({ id: sheet.id, note }, { onSuccess: () => toast.success("Timesheet verified.") });
+      }}
+      className="grid gap-2 rounded-lg bg-muted/50 p-3"
+    >
+      <Field id="verifyNote" name="note" label="Verification note" hint="Optional: what you checked the days against.">
+        <Textarea id="verifyNote" rows={2} maxLength={TIMESHEET_NOTE_MAX} value={note} onChange={(event) => setNote(event.target.value)} />
+      </Field>
+      <FormErrorNote />
+      <Button type="submit" size="sm" className="w-fit" disabled={verify.isPending || sheet.summary.missing > 0}>
+        <ShieldCheck /> {verify.isPending ? "Verifying…" : "Verify timesheet"}
+      </Button>
+      {sheet.summary.missing > 0 && <p className="text-xs text-muted-foreground">Record and save every day first.</p>}
+    </Form>
+  );
+}
+
+/** Verified to client approved: who approved at the client and when. At least one evidence file must be attached first. */
+function ApprovalForm({ sheet }: { sheet: Timesheet }) {
+  const approve = useApproveTimesheet();
+  const [approverName, setApproverName] = useState("");
+  const [approvedOn, setApprovedOn] = useState(todayInIndia());
+  const [note, setNote] = useState("");
+  return (
+    <Form
+      error={approve.error}
+      onSubmit={(event) => {
+        event.preventDefault();
+        approve.mutate({ id: sheet.id, approverName, approvedOn, note }, { onSuccess: () => toast.success("Client approval recorded.") });
+      }}
+      className="grid gap-3 rounded-lg bg-muted/50 p-3"
+    >
+      <h3 className="text-sm font-medium">Record the client&apos;s approval</h3>
+      <Field id="approverName" label="Approved by" required hint="The person at the client who approved.">
+        <Input id="approverName" required maxLength={TIMESHEET_APPROVER_MAX} autoComplete="off" value={approverName} onChange={(event) => setApproverName(event.target.value)} />
+      </Field>
+      <Field id="approvedOn" label="Approved on" required>
+        <Input id="approvedOn" type="date" required min={`${sheet.month}-01`} max={todayInIndia()} value={approvedOn} onChange={(event) => setApprovedOn(event.target.value)} />
+      </Field>
+      <Field id="approvalNote" name="note" label="Note">
+        <Textarea id="approvalNote" rows={2} maxLength={TIMESHEET_NOTE_MAX} value={note} onChange={(event) => setNote(event.target.value)} />
+      </Field>
+      <FormErrorNote />
+      <Button type="submit" size="sm" className="w-fit" disabled={approve.isPending || sheet.evidence.length === 0 || approverName.trim() === ""}>
+        <CheckCircle2 /> {approve.isPending ? "Recording…" : "Record approval"}
+      </Button>
+      {sheet.evidence.length === 0 && <p className="text-xs text-muted-foreground">Attach the client&apos;s approval above first.</p>}
+    </Form>
+  );
+}
+
+/** Verified back to draft, with a reason that goes to the history. */
+function ReopenForm({ sheet }: { sheet: Timesheet }) {
+  const reopen = useReopenTimesheet();
+  const [open, setOpen] = useState(false);
+  const [note, setNote] = useState("");
+  if (!open) {
+    return (
+      <Button type="button" variant="outline" size="sm" className="w-fit" onClick={() => setOpen(true)}>
+        <RotateCcw /> Reopen to correct days
+      </Button>
+    );
+  }
+  return (
+    <Form
+      error={reopen.error}
+      onSubmit={(event) => {
+        event.preventDefault();
+        reopen.mutate({ id: sheet.id, note }, { onSuccess: () => toast.success("Timesheet reopened as a draft.") });
+      }}
+      className="grid gap-2 rounded-lg bg-muted/50 p-3"
+    >
+      <Field id="reopenNote" name="note" label="Why reopen?" required>
+        <Textarea id="reopenNote" rows={2} required maxLength={TIMESHEET_NOTE_MAX} value={note} onChange={(event) => setNote(event.target.value)} />
+      </Field>
+      <FormErrorNote />
+      <div className="flex gap-2">
+        <Button type="submit" size="sm" disabled={reopen.isPending || note.trim() === ""}>
+          {reopen.isPending ? "Reopening…" : "Reopen"}
+        </Button>
+        <Button type="button" variant="outline" size="sm" onClick={() => setOpen(false)}>
+          Cancel
+        </Button>
+      </div>
+    </Form>
+  );
+}

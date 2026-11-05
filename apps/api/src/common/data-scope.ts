@@ -142,6 +142,13 @@ export function employeeDeploymentScope(
   return { client: deploymentClientScope(user) };
 }
 
+/** Timesheets follow their deployment's scope (T-898, D-310). */
+export function deploymentTimesheetScope(
+  user: Caller,
+): Prisma.DeploymentTimesheetWhereInput {
+  return { deployment: employeeDeploymentScope(user) };
+}
+
 /**
  * The clients whose escalations the caller may see or act on (T-784, D-115): the Owner all; a Manager
  * those they run (same rule as `clientScope`); TL, Recruiter and Accounts none, even though they may

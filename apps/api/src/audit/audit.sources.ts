@@ -110,6 +110,15 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     detail: null,
   },
   {
+    key: 'timesheet',
+    table: 'deployment_timesheet_changes',
+    area: 'PEOPLE',
+    actor: ACTOR,
+    action: `'Timesheet: ' || ${move('"fromStatus"', '"toStatus"')}`,
+    subject: `(SELECT u."name" FROM "deployment_timesheets" x JOIN "employee_deployments" d ON d."id" = x."deploymentId" JOIN "users" u ON u."id" = d."userId" WHERE x."id" = t."timesheetId")`,
+    detail: '"note"',
+  },
+  {
     key: 'shift',
     table: 'shift_changes',
     area: 'PEOPLE',
