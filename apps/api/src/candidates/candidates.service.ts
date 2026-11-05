@@ -461,11 +461,12 @@ export class CandidatesService {
   }
 
   /**
-   * 409 with a sentence that names the taken field (phone first) when one is taken. Inside a
+   * 409 with a sentence that names the taken field (phone first) when one is taken. Public so the bulk import (T-840)
+   * can check a row without writing it. Inside a
    * transaction pass its client as `db`; a second query on `this.prisma` would need another
    * pooled connection while the transaction holds one.
    */
-  private async assertUnique(
+  async assertUnique(
     phone: string | undefined,
     email: string | null | undefined,
     exceptId?: string,

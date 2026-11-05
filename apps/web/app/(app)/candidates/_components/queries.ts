@@ -13,6 +13,9 @@ export type CandidateNote = components["schemas"]["CandidateNoteResponse"];
 export type CandidateHistoryItem = components["schemas"]["CandidateHistoryResponse"];
 export type CandidateInterview = components["schemas"]["InterviewResponse"];
 export type DuplicateCheck = components["schemas"]["CandidateDuplicatesResponse"];
+export type CandidateImportPreview = components["schemas"]["CandidateImportPreviewResponse"];
+export type CandidateImportResult = components["schemas"]["CandidateImportResponse"];
+export type CandidateImportRejected = components["schemas"]["CandidateImportRejected"];
 export type DuplicateParams = NonNullable<operations["CandidatesController_checkDuplicates"]["parameters"]["query"]>;
 
 /**
@@ -315,5 +318,48 @@ export function useMergeCandidates() {
     mutationFn: ({ id, ...body }: { id: string; loserId: string; reason: string }) =>
       unwrap(api.POST("/candidates/{candidateId}/merge", { params: { path: { candidateId: id } }, body })),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: [CANDIDATES] }),
+  });
+}
+
+/** What the import needs besides the file: the column choices, where a consent column's "yes" came from, and whether to only check. */
+export type CandidateImportInput = { file: File; mapping: Record<string, string>; consentSource?: string; validateOnly: boolean };
+
+/** Reads a CSV or Excel file and suggests a column mapping (`POST /candidates/import/preview`, multipart field `file`). Nothing is saved. */
+export function usePreviewCandidateImport() {
+  return useMutation({
+    mutationFn: (file: File) =>
+      unwrap(
+        api.POST("/candidates/import/preview", {
+          // The generated type only knows the field exists; the real body is the form below. No Content-Type: the browser adds the boundary.
+          body: { file: "" },
+          bodySerializer: () => {
+            const form = new FormData();
+            form.append("file", file);
+            return form;
+          },
+        }),
+      ),
+  });
+}
+
+/** Imports (or, with `validateOnly`, checks) the file (`POST /candidates/import`). Rejected rows come back in the result, not as an error. */
+export function useImportCandidates() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ file, mapping, consentSource, validateOnly }: CandidateImportInput) =>
+      unwrap(
+        api.POST("/candidates/import", {
+          body: { file: "", mapping: "" },
+          bodySerializer: () => {
+            const form = new FormData();
+            form.append("file", file);
+            form.append("mapping", JSON.stringify(mapping));
+            if (consentSource) form.append("consentSource", consentSource);
+            form.append("validateOnly", String(validateOnly));
+            return form;
+          },
+        }),
+      ),
+    onSuccess: (result) => (result.validateOnly ? undefined : queryClient.invalidateQueries({ queryKey: [CANDIDATES] })),
   });
 }

@@ -5061,6 +5061,108 @@
         ]
       }
     },
+    "/candidates/import/preview": {
+      "post": {
+        "operationId": "CandidateImportController_preview",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "description": "A UTF-8 CSV or .xlsx file, at most 2 MB and 500 rows, with a header row.",
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CandidateImportPreviewResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No file, an unreadable file, too large or too many rows."
+          }
+        },
+        "tags": [
+          "CandidateImport"
+        ]
+      }
+    },
+    "/candidates/import": {
+      "post": {
+        "operationId": "CandidateImportController_run",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "description": "A UTF-8 CSV or .xlsx file, at most 2 MB and 500 rows, with a header row. `mapping` names the file column for each candidate field; `validateOnly=true` checks the rows without adding any.",
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file",
+                  "mapping"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "mapping": {
+                    "type": "string"
+                  },
+                  "consentSource": {
+                    "type": "string"
+                  },
+                  "validateOnly": {
+                    "type": "string",
+                    "enum": [
+                      "true",
+                      "false"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Good rows are added as candidates you own; the rest are listed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CandidateImportResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No file, an unreadable file, a bad mapping, or a missing consent source."
+          }
+        },
+        "tags": [
+          "CandidateImport"
+        ]
+      }
+    },
     "/candidates/{candidateId}/consent": {
       "get": {
         "operationId": "CandidatePrivacyController_summary",
@@ -26672,6 +26774,138 @@
         },
         "required": [
           "reason"
+        ]
+      },
+      "CandidateImportPreviewResponse": {
+        "type": "object",
+        "properties": {
+          "format": {
+            "type": "string",
+            "enum": [
+              "CSV",
+              "XLSX"
+            ]
+          },
+          "headers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "sample": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "rowCount": {
+            "type": "number",
+            "example": 120
+          },
+          "suggestedMapping": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "example": {
+              "name": "Full Name",
+              "phone": "Mobile"
+            }
+          }
+        },
+        "required": [
+          "format",
+          "headers",
+          "sample",
+          "rowCount",
+          "suggestedMapping"
+        ]
+      },
+      "CandidateImportRejected": {
+        "type": "object",
+        "properties": {
+          "row": {
+            "type": "number",
+            "example": 4
+          },
+          "name": {
+            "type": "string",
+            "example": "Deepa"
+          },
+          "phone": {
+            "type": "string",
+            "example": "98765 43210"
+          },
+          "reason": {
+            "type": "string",
+            "example": "A candidate with this phone number already exists."
+          },
+          "code": {
+            "type": "string",
+            "enum": [
+              "INVALID",
+              "INVALID_PHONE",
+              "PHONE_TAKEN",
+              "EMAIL_TAKEN",
+              "DUPLICATE_IN_FILE",
+              "FAILED"
+            ]
+          },
+          "cells": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "row",
+          "name",
+          "phone",
+          "reason",
+          "code",
+          "cells"
+        ]
+      },
+      "CandidateImportResponse": {
+        "type": "object",
+        "properties": {
+          "validateOnly": {
+            "type": "boolean"
+          },
+          "total": {
+            "type": "number",
+            "example": 120
+          },
+          "imported": {
+            "type": "number",
+            "example": 118
+          },
+          "valid": {
+            "type": "number",
+            "example": 118
+          },
+          "consentRecorded": {
+            "type": "number",
+            "example": 40
+          },
+          "rejected": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CandidateImportRejected"
+            }
+          }
+        },
+        "required": [
+          "validateOnly",
+          "total",
+          "imported",
+          "valid",
+          "consentRecorded",
+          "rejected"
         ]
       },
       "PrivacyPerson": {

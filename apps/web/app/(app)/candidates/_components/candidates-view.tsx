@@ -1,7 +1,7 @@
 "use client";
 
 import { DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, canWhatsAppCandidate, findNavItem, isRecruiter } from "@fa/shared";
-import { Lock, MessageCircle, Plus, Users } from "lucide-react";
+import { Lock, MessageCircle, Plus, Upload, Users } from "lucide-react";
 import { useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { PageHeader } from "@/components/patterns/page-header";
@@ -24,6 +24,7 @@ import { useCurrentUser } from "@/lib/session";
 import { whatsappLink } from "@/lib/whatsapp";
 import { CandidateDetailSheet } from "./candidate-detail-sheet";
 import { CandidateFormSheet } from "./candidate-form-sheet";
+import { CandidateImportSheet } from "./candidate-import-sheet";
 import { OwnerFilter } from "./owner-filter";
 import { useCandidates, type Candidate } from "./queries";
 import { ViewSwitch } from "./view-switch";
@@ -84,6 +85,7 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
 
   // `"new"` = the add form; a candidate = its edit form.
   const [editing, setEditing] = useState<Candidate | "new" | null>(null);
+  const [importing, setImporting] = useState(false);
 
   useOpenCreateFromUrl(true, () => setEditing("new"));
   // `?candidate=<id>` (linked from a follow-up, T-410, or picked in ⌘K, T-769) opens that candidate's detail, also when the page is already open.
@@ -121,6 +123,9 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
   const actions = (
     <>
       <ViewSwitch current="list" />
+      <Button variant="outline" onClick={() => setImporting(true)}>
+        <Upload /> Import
+      </Button>
       {addButton}
     </>
   );
@@ -234,6 +239,7 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
           </div>
         )}
       </div>
+      <CandidateImportSheet open={importing} onOpenChange={setImporting} />
       <CandidateFormSheet
         candidate={editing === "new" ? null : editing}
         open={editing !== null}
