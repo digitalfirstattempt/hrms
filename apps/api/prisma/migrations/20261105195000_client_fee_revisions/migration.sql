@@ -1,0 +1,110 @@
+-- CreateEnum
+CREATE TYPE "FeeRevisionStatus" AS ENUM ('PENDING', 'APPROVED', 'REJECTED', 'CANCELLED');
+
+-- CreateTable
+CREATE TABLE "client_fee_revisions" (
+    "id" TEXT NOT NULL,
+    "clientId" TEXT NOT NULL,
+    "effectiveFrom" DATE NOT NULL,
+    "model" "ClientCommercialModel" NOT NULL,
+    "feePaise" INTEGER,
+    "feeBasisPoints" INTEGER,
+    "minFeePaise" INTEGER,
+    "feeBase" "StaffingFeeBase",
+    "feeRules" JSONB,
+    "status" "FeeRevisionStatus" NOT NULL DEFAULT 'PENDING',
+    "reason" TEXT NOT NULL,
+    "requestedById" TEXT NOT NULL,
+    "decisionNote" TEXT,
+    "decidedById" TEXT,
+    "decidedAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "client_fee_revisions_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "client_fee_revision_changes" (
+    "id" TEXT NOT NULL,
+    "revisionId" TEXT NOT NULL,
+    "fromStatus" "FeeRevisionStatus",
+    "toStatus" "FeeRevisionStatus" NOT NULL,
+    "note" TEXT,
+    "changedById" TEXT NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "client_fee_revision_changes_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateIndex
+CREATE INDEX "client_fee_revisions_clientId_status_effectiveFrom_idx" ON "client_fee_revisions"("clientId", "status", "effectiveFrom");
+
+-- CreateIndex
+CREATE INDEX "client_fee_revisions_requestedById_idx" ON "client_fee_revisions"("requestedById");
+
+-- CreateIndex
+CREATE INDEX "client_fee_revisions_decidedById_idx" ON "client_fee_revisions"("decidedById");
+
+-- CreateIndex
+CREATE INDEX "client_fee_revisions_createdAt_idx" ON "client_fee_revisions"("createdAt");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "client_fee_revisions_clientId_key" ON "client_fee_revisions"("clientId") WHERE ("status" = 'PENDING');
+
+-- CreateIndex
+CREATE INDEX "client_fee_revision_changes_revisionId_idx" ON "client_fee_revision_changes"("revisionId");
+
+-- CreateIndex
+CREATE INDEX "client_fee_revision_changes_changedById_idx" ON "client_fee_revision_changes"("changedById");
+
+-- CreateIndex
+CREATE INDEX "client_fee_revision_changes_createdAt_idx" ON "client_fee_revision_changes"("createdAt");
+
+-- AddForeignKey
+ALTER TABLE "client_fee_revisions" ADD CONSTRAINT "client_fee_revisions_clientId_fkey" FOREIGN KEY ("clientId") REFERENCES "clients"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "client_fee_revisions" ADD CONSTRAINT "client_fee_revisions_requestedById_fkey" FOREIGN KEY ("requestedById") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "client_fee_revisions" ADD CONSTRAINT "client_fee_revisions_decidedById_fkey" FOREIGN KEY ("decidedById") REFERENCES "users"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "client_fee_revision_changes" ADD CONSTRAINT "client_fee_revision_changes_revisionId_fkey" FOREIGN KEY ("revisionId") REFERENCES "client_fee_revisions"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "client_fee_revision_changes" ADD CONSTRAINT "client_fee_revision_changes_changedById_fkey" FOREIGN KEY ("changedById") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- The terms must hold together, as on `clients` (T-893, T-894); the API checks the same rules with
+-- `commercialTermsError`. The model is compared as text, like `clients_commercial_terms`.
+ALTER TABLE "client_fee_revisions" ADD CONSTRAINT "client_fee_revisions_terms" CHECK (
+  ("feeBasisPoints" IS NULL OR "feeBasisPoints" BETWEEN 1 AND 10000)
+  AND ("minFeePaise" IS NULL OR "minFeePaise" >= 0)
+  AND ("model"::text IN ('SLAB', 'MILESTONE') OR "feeRules" IS NULL)
+  AND (("model"::text IN ('PERCENT_OF_CTC', 'MARKUP', 'COST_PLUS')) = ("feeBasisPoints" IS NOT NULL))
+  AND (("model"::text IN ('MARKUP', 'COST_PLUS')) = ("feeBase" IS NOT NULL))
+);
+
+-- A decided revision has a decider and a time; a waiting one has neither.
+ALTER TABLE "client_fee_revisions" ADD CONSTRAINT "client_fee_revisions_decision" CHECK (
+  ("status" IN ('APPROVED', 'REJECTED')) = ("decidedById" IS NOT NULL)
+  AND ("status" IN ('APPROVED', 'REJECTED')) = ("decidedAt" IS NOT NULL)
+);
+
+-- Every client that already has terms starts with one APPROVED revision of them from the day it
+-- was created, so "the fee in force on a day" has an answer for every past month (D-336). No row
+-- is changed or deleted.
+INSERT INTO "client_fee_revisions" (
+  "id", "clientId", "effectiveFrom", "model", "feePaise", "feeBasisPoints", "minFeePaise", "feeBase",
+  "feeRules", "status", "reason", "requestedById", "decidedById", "decidedAt", "createdAt", "updatedAt"
+)
+SELECT gen_random_uuid(), c."id", (c."createdAt" AT TIME ZONE 'Asia/Kolkata')::date, c."commercialModel",
+  c."feePaise", c."feeBasisPoints", c."minFeePaise", c."feeBase", c."feeRules", 'APPROVED',
+  'Terms in place when dated revisions began.', c."createdById", c."createdById", c."createdAt", c."createdAt", now()
+FROM "clients" c;
+
+INSERT INTO "client_fee_revision_changes" ("id", "revisionId", "fromStatus", "toStatus", "note", "changedById", "createdAt", "updatedAt")
+SELECT gen_random_uuid(), r."id", NULL, 'APPROVED', r."reason", r."requestedById", r."createdAt", now()
+FROM "client_fee_revisions" r;

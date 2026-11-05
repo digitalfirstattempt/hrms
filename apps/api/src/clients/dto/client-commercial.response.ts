@@ -142,6 +142,13 @@ export class ClientStaffingQuoteResponse {
   @ApiProperty({ type: String, example: '2026-10' })
   month: string;
 
+  /** The fee revision the month was priced on (D-337); null for a client with no dated revision. */
+  @ApiProperty({ type: String, format: 'uuid', nullable: true })
+  revisionId: string | null;
+
+  @ApiProperty({ type: String, format: 'date', nullable: true })
+  effectiveFrom: string | null;
+
   /** People deployed to the client on any day of the month, not on hold. */
   @ApiProperty()
   headcount: number;

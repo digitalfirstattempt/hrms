@@ -99,6 +99,14 @@ enum InvoiceDraftStatus {
 }
 
 /// Matches `WRITE_OFF_STATUSES` in @fa/shared (T-862, D-204).
+/// A fee revision waits PENDING for a decision (T-895, D-336). Same four states as a write-off.
+enum FeeRevisionStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
 enum WriteOffStatus {
   PENDING
   APPROVED
@@ -506,6 +514,9 @@ model User {
   invoiceNotesRaised                    InvoiceNote[]                         @relation("InvoiceNoteCreatedBy")
   writeOffsDecided                      InvoiceWriteOff[]                     @relation("WriteOffDecidedBy")
   writeOffChangesMade                   InvoiceWriteOffChange[]               @relation("WriteOffChangeBy")
+  feeRevisionsRequested                 ClientFeeRevision[]                   @relation("FeeRevisionRequestedBy")
+  feeRevisionsDecided                   ClientFeeRevision[]                   @relation("FeeRevisionDecidedBy")
+  feeRevisionChangesMade                ClientFeeRevisionChange[]             @relation("FeeRevisionChangeBy")
   depositsOpened                        ClientDeposit[]                       @relation("ClientDepositOpenedBy")
   depositsClosed                        ClientDeposit[]                       @relation("ClientDepositClosedBy")
   depositEntriesMade                    ClientDepositEntry[]                  @relation("ClientDepositEntryBy")
@@ -925,6 +936,7 @@ model Client {
   receipts             Receipt[]
   changes              ClientChange[]
   commercialSnapshots  ClientCommercialSnapshot[]
+  feeRevisions         ClientFeeRevision[]
   escalations          ClientEscalation[]
   deployments          EmployeeDeployment[]
   /// Incentive rules limited to this client (T-783, D-119).
@@ -964,6 +976,62 @@ model ClientCommercialSnapshot {
   @@index([changedById])
   @@index([createdAt])
   @@map("client_commercial_snapshots")
+}
+
+/// A dated revision of a client's fee terms (T-895, F-162, D-336). The terms are written once and never edited; the fee in force on a day is the last APPROVED revision whose `effectiveFrom` is on or before it, so a past month keeps the rate it was priced at. Same columns as `clients` (CHECK `client_fee_revisions_terms`).
+model ClientFeeRevision {
+  id             String                @id @default(uuid())
+  clientId       String
+  /// First day (India) the terms apply. The day the next revision starts ends this one; nothing is stored for the end.
+  effectiveFrom  DateTime              @db.Date
+  model          ClientCommercialModel
+  feePaise       Int?
+  feeBasisPoints Int?
+  minFeePaise    Int?
+  feeBase        StaffingFeeBase?
+  feeRules       Json?
+  status         FeeRevisionStatus     @default(PENDING)
+  /// Why the rate changes, as the requester wrote it.
+  reason         String
+  requestedById  String
+  decisionNote   String?
+  decidedById    String?
+  decidedAt      DateTime?
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+
+  client      Client                    @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  requestedBy User                      @relation("FeeRevisionRequestedBy", fields: [requestedById], references: [id])
+  decidedBy   User?                     @relation("FeeRevisionDecidedBy", fields: [decidedById], references: [id])
+  changes     ClientFeeRevisionChange[]
+
+  @@unique([clientId], where: raw("\"status\" = 'PENDING'"))
+  @@index([clientId, status, effectiveFrom])
+  @@index([requestedById])
+  @@index([decidedById])
+  @@index([createdAt])
+  @@map("client_fee_revisions")
+}
+
+/// Audit log: one row per revision step, asked (`fromStatus` null) and decided or cancelled (T-895, D-336).
+model ClientFeeRevisionChange {
+  id          String             @id @default(uuid())
+  revisionId  String
+  /// Null on the first row, when the revision is asked.
+  fromStatus  FeeRevisionStatus?
+  toStatus    FeeRevisionStatus
+  note        String?
+  changedById String
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  revision  ClientFeeRevision @relation(fields: [revisionId], references: [id], onDelete: Cascade)
+  changedBy User              @relation("FeeRevisionChangeBy", fields: [changedById], references: [id])
+
+  @@index([revisionId])
+  @@index([changedById])
+  @@index([createdAt])
+  @@map("client_fee_revision_changes")
 }
 
 /// Audit log: one row per change of a client's manager or status, and the first row when it is created (T-208, D-062).

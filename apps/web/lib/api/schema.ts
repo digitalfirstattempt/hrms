@@ -2500,6 +2500,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/clients/{clientId}/fee-revisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FeeRevisionsController_list"];
+        put?: never;
+        post: operations["FeeRevisionsController_request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/fee-revisions/in-force": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FeeRevisionsController_inForce"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/fee-revisions/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["FeeRevisionsController_approve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/fee-revisions/{id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["FeeRevisionsController_reject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/fee-revisions/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["FeeRevisionsController_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/clients/{clientId}/contacts": {
         parameters: {
             query?: never;
@@ -9620,6 +9700,10 @@ export interface components {
         ClientStaffingQuoteResponse: {
             /** @example 2026-10 */
             month: string;
+            /** Format: uuid */
+            revisionId: string | null;
+            /** Format: date */
+            effectiveFrom: string | null;
             headcount: number;
             payslipCount: number;
             grossPaise: number;
@@ -9628,6 +9712,90 @@ export interface components {
             feePaise: number;
             passThroughPaise: number;
             totalPaise: number;
+        };
+        FeeRevisionResponse: {
+            /** @enum {string} */
+            model: "FLAT" | "PERCENT_OF_CTC" | "SLAB" | "MILESTONE" | "PER_HEAD" | "RETAINER" | "MARKUP" | "COST_PLUS";
+            feePaise: number | null;
+            feeBasisPoints: number | null;
+            minFeePaise: number | null;
+            /** @enum {string|null} */
+            feeBase: "GROSS_PAY" | "EMPLOYER_COST" | null;
+            slabs: components["schemas"]["FeeSlabBody"][];
+            milestones: components["schemas"]["FeeMilestoneBody"][];
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            clientId: string;
+            /** Format: date */
+            effectiveFrom: string;
+            /** Format: date */
+            effectiveTo: string | null;
+            /** @enum {string} */
+            status: "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED";
+            reason: string;
+            decisionNote: string | null;
+            requestedBy: components["schemas"]["ClientManager"];
+            decidedBy: components["schemas"]["ClientManager"] | null;
+            /** Format: date-time */
+            decidedAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        FeeRevisionPage: {
+            items: components["schemas"]["FeeRevisionResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        FeeTermsBody: {
+            /** @enum {string} */
+            model: "FLAT" | "PERCENT_OF_CTC" | "SLAB" | "MILESTONE" | "PER_HEAD" | "RETAINER" | "MARKUP" | "COST_PLUS";
+            feePaise: number | null;
+            feeBasisPoints: number | null;
+            minFeePaise: number | null;
+            /** @enum {string|null} */
+            feeBase: "GROSS_PAY" | "EMPLOYER_COST" | null;
+            slabs: components["schemas"]["FeeSlabBody"][];
+            milestones: components["schemas"]["FeeMilestoneBody"][];
+        };
+        FeeInForceResponse: {
+            /** Format: date */
+            on: string;
+            /** Format: uuid */
+            revisionId: string | null;
+            /** Format: date */
+            effectiveFrom: string | null;
+            /** Format: date */
+            effectiveTo: string | null;
+            terms: components["schemas"]["FeeTermsBody"] | null;
+        };
+        CreateFeeRevisionDto: {
+            /** @enum {string} */
+            model: "FLAT" | "PERCENT_OF_CTC" | "SLAB" | "MILESTONE" | "PER_HEAD" | "RETAINER" | "MARKUP" | "COST_PLUS";
+            feePaise?: number | null;
+            feeBasisPoints?: number | null;
+            minFeePaise?: number | null;
+            /**
+             * @description MARKUP and COST_PLUS: what the percentage is taken of.
+             * @enum {string|null}
+             */
+            feeBase?: "GROSS_PAY" | "EMPLOYER_COST" | null;
+            slabs?: components["schemas"]["FeeSlabDto"][];
+            milestones?: components["schemas"]["FeeMilestoneDto"][];
+            /**
+             * Format: date
+             * @example 2026-12-01
+             */
+            effectiveFrom: string;
+            /** @example Annual rate review agreed with the client. */
+            reason: string;
+        };
+        ApproveFeeRevisionDto: {
+            note?: string | null;
+        };
+        RejectFeeRevisionDto: {
+            note: string;
         };
         ClientContactResponse: {
             /** Format: uuid */
@@ -21176,6 +21344,253 @@ export interface operations {
             };
             /** @description Not found or outside your clients. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    FeeRevisionsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                status?: "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED";
+            };
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeeRevisionPage"];
+                };
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    FeeRevisionsController_request: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateFeeRevisionDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeeRevisionResponse"];
+                };
+            };
+            /** @description The terms do not add up, the day is past, or nothing changes. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description One revision is already waiting. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    FeeRevisionsController_inForce: {
+        parameters: {
+            query: {
+                on: string;
+            };
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeeInForceResponse"];
+                };
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    FeeRevisionsController_approve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApproveFeeRevisionDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeeRevisionResponse"];
+                };
+            };
+            /** @description Your own request. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already decided, or the day passed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    FeeRevisionsController_reject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RejectFeeRevisionDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeeRevisionResponse"];
+                };
+            };
+            /** @description Your own request. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already decided. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    FeeRevisionsController_cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeeRevisionResponse"];
+                };
+            };
+            /** @description Only the requester can cancel. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already decided. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

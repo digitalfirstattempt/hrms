@@ -1,7 +1,7 @@
 "use client";
 
-import { CLIENT_COMMERCIAL_MODEL_LABEL, isStaffingFeeModel, quoteFee, STAFFING_FEE_BASE_LABEL, type CommercialTerms } from "@fa/shared";
-import { History, Pencil } from "lucide-react";
+import { CLIENT_COMMERCIAL_MODEL_LABEL, isStaffingFeeModel, quoteFee, type CommercialTerms } from "@fa/shared";
+import { CalendarClock, History, Pencil } from "lucide-react";
 import { useState } from "react";
 import { ErrorNote } from "@/components/patterns/error-note";
 import { Field } from "@/components/patterns/field";
@@ -11,51 +11,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { MonthSwitch } from "@/components/patterns/month-switch";
-import { currentMonthInIndia, formatDateTimeWithYear } from "@/lib/datetime";
+import { currentMonthInIndia, formatBusinessDate, formatDateTimeWithYear } from "@/lib/datetime";
 import { useCurrentUser } from "@/lib/session";
-import { basisPointsToPercentInput, formatPaise, rupeeInputToPaise } from "@/lib/money";
+import { formatPaise, rupeeInputToPaise } from "@/lib/money";
 import { CommercialForm } from "./commercial-form";
+import { FeeRevisions } from "./fee-revisions";
+import { TermLines } from "./term-lines";
 import { useClientCommercial, useCommercialHistory, useStaffingQuote, type ClientCommercial, type ClientCommercialSnapshot } from "./commercial-queries";
-
-type Terms = Pick<ClientCommercial, "model" | "feePaise" | "feeBasisPoints" | "minFeePaise" | "feeBase" | "slabs" | "milestones">;
-
-const percent = (bps: number) => `${basisPointsToPercentInput(bps)}%`;
-
-/** The terms in words, one line per rule, shared by the current terms and a past version. */
-function TermLines({ terms }: { terms: Terms }) {
-  const min = terms.minFeePaise === null ? null : `Minimum ${formatPaise(terms.minFeePaise)}`;
-  return (
-    <ul className="grid gap-0.5 text-sm">
-      {terms.model === "FLAT" && <li>{terms.feePaise === null ? "No fee agreed yet" : `${formatPaise(terms.feePaise)} per placement`}</li>}
-      {terms.model === "PER_HEAD" && terms.feePaise !== null && <li>{formatPaise(terms.feePaise)} per head, per month</li>}
-      {terms.model === "RETAINER" && terms.feePaise !== null && <li>{formatPaise(terms.feePaise)} a month, whatever the head count</li>}
-      {(terms.model === "MARKUP" || terms.model === "COST_PLUS") && terms.feeBasisPoints !== null && terms.feeBase !== null && (
-        <li>
-          {percent(terms.feeBasisPoints)} {terms.model === "MARKUP" ? "markup" : "margin"} on {STAFFING_FEE_BASE_LABEL[terms.feeBase].toLowerCase()}
-          {terms.model === "COST_PLUS" && ", employer cost passed through"}
-        </li>
-      )}
-      {terms.model === "PERCENT_OF_CTC" && terms.feeBasisPoints !== null && <li>{percent(terms.feeBasisPoints)} of annual CTC</li>}
-      {terms.model === "SLAB" &&
-        terms.slabs.map((s, i) => (
-          <li key={i} className="tabular">
-            {s.upToCtcPaise === null ? "Above that" : `Up to ${formatPaise(s.upToCtcPaise)}`}: {s.flatPaise !== null ? formatPaise(s.flatPaise) : `${percent(s.basisPoints ?? 0)} of CTC`}
-          </li>
-        ))}
-      {terms.model === "MILESTONE" && (
-        <>
-          {terms.feePaise !== null && <li>{formatPaise(terms.feePaise)} in instalments</li>}
-          {terms.milestones.map((m, i) => (
-            <li key={i}>
-              {m.label}: {percent(m.shareBasisPoints)}, {m.afterDays === 0 ? "on joining" : `${m.afterDays} days after joining`}
-            </li>
-          ))}
-        </>
-      )}
-      {min && <li className="text-muted-foreground">{min}</li>}
-    </ul>
-  );
-}
 
 /** Try a candidate's CTC against the saved terms; the same `quoteFee` the API uses. */
 function TryCtc({ terms }: { terms: CommercialTerms }) {
@@ -119,6 +81,7 @@ function TryMonth({ clientId }: { clientId: string }) {
           <dd className="font-medium">{formatPaise(data.totalPaise)}</dd>
         </dl>
       )}
+      {data?.effectiveFrom && <p className="text-xs text-muted-foreground">Priced on the terms in force from {formatBusinessDate(data.effectiveFrom)}.</p>}
       <p className="text-xs text-muted-foreground">Preview only. A whole head counts for the whole month and payslip cost is not split between clients.</p>
     </div>
   );
@@ -157,12 +120,15 @@ function Versions({ clientId }: { clientId: string }) {
 
 /**
  * A client's commercial terms (T-893, F-160, D-267): the fee model and its numbers, a try-it CTC,
- * and every saved version. Editing needs `canWrite` (Owner and Manager, not an archived client).
+ * every saved version and the dated rate revisions (T-895, F-162, D-336). Asking for a revision needs
+ * `canWrite` (Owner and Manager, not an archived client); the direct edit is the Owner's.
  */
 export function ClientCommercialTerms({ clientId, canWrite }: { clientId: string; canWrite: boolean }) {
   const { data, isPending, error } = useClientCommercial(clientId);
-  const [editing, setEditing] = useState(false);
+  // "edit" saves at once (the Owner); "revise" asks for new terms from a day (T-895, D-336).
+  const [editing, setEditing] = useState<"edit" | "revise" | null>(null);
   const [showVersions, setShowVersions] = useState(false);
+  const [showRevisions, setShowRevisions] = useState(false);
   const { role } = useCurrentUser();
 
   return (
@@ -172,9 +138,16 @@ export function ClientCommercialTerms({ clientId, canWrite }: { clientId: string
           Commercial terms
         </h3>
         {canWrite && !editing && data && (
-          <Button type="button" variant="outline" size="sm" onClick={() => setEditing(true)}>
-            <Pencil /> Edit terms
-          </Button>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button type="button" variant="outline" size="sm" onClick={() => setEditing("revise")}>
+              <CalendarClock /> Revise rate
+            </Button>
+            {role === "BOSS" && (
+              <Button type="button" variant="outline" size="sm" onClick={() => setEditing("edit")}>
+                <Pencil /> Edit terms
+              </Button>
+            )}
+          </div>
         )}
       </div>
       {error ? (
@@ -182,7 +155,7 @@ export function ClientCommercialTerms({ clientId, canWrite }: { clientId: string
       ) : isPending ? (
         <Skeleton className="h-16" />
       ) : editing ? (
-        <CommercialForm clientId={clientId} terms={data} onDone={() => setEditing(false)} />
+        <CommercialForm clientId={clientId} terms={data} mode={editing} onDone={() => setEditing(null)} />
       ) : (
         <div className="grid gap-3 rounded-xl border bg-card p-3">
           <p className="text-sm font-medium">{CLIENT_COMMERCIAL_MODEL_LABEL[data.model]}</p>
@@ -193,6 +166,10 @@ export function ClientCommercialTerms({ clientId, canWrite }: { clientId: string
           ) : data.model !== "FLAT" || data.feePaise !== null ? (
             <TryCtc terms={data} />
           ) : null}
+          <Button type="button" variant="ghost" size="sm" className="justify-self-start" aria-expanded={showRevisions} onClick={() => setShowRevisions((v) => !v)}>
+            <CalendarClock /> {showRevisions ? "Hide rate revisions" : "Rate revisions"}
+          </Button>
+          {showRevisions && <FeeRevisions clientId={clientId} canWrite={canWrite} />}
           {data.version > 0 && (
             <>
               <Button type="button" variant="ghost" size="sm" className="justify-self-start" aria-expanded={showVersions} onClick={() => setShowVersions((v) => !v)}>

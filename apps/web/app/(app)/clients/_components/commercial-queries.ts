@@ -46,3 +46,40 @@ export function useSetCommercial(clientId: string) {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["clients"] }),
   });
 }
+
+export type FeeRevision = components["schemas"]["FeeRevisionResponse"];
+export type RequestRevisionBody = components["schemas"]["CreateFeeRevisionDto"];
+
+/** A client's dated fee revisions, newest effective date first (`GET .../fee-revisions`, T-895). */
+export function useFeeRevisions(clientId: string, page: number) {
+  return useQuery({
+    queryKey: [...KEY, clientId, "revisions", page],
+    queryFn: () => unwrap(api.GET("/clients/{clientId}/fee-revisions", { params: { path: { clientId }, query: { page } } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Ask for new terms from a day (Owner and Manager). The terms only change once it is approved. */
+export function useRequestRevision(clientId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: RequestRevisionBody) => unwrap(api.POST("/clients/{clientId}/fee-revisions", { params: { path: { clientId } }, body })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [...KEY, clientId] }),
+  });
+}
+
+export type RevisionDecision = { action: "approve" } | { action: "reject"; note: string } | { action: "cancel" };
+
+/** Approve, reject or cancel one waiting revision. An approval that starts today also changes the live terms. */
+export function useDecideRevision(clientId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, decision }: { id: string; decision: RevisionDecision }) => {
+      const params = { path: { clientId, id } };
+      if (decision.action === "approve") return unwrap(api.POST("/clients/{clientId}/fee-revisions/{id}/approve", { params, body: {} }));
+      if (decision.action === "reject") return unwrap(api.POST("/clients/{clientId}/fee-revisions/{id}/reject", { params, body: { note: decision.note } }));
+      return unwrap(api.POST("/clients/{clientId}/fee-revisions/{id}/cancel", { params }));
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["clients"] }),
+  });
+}

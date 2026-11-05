@@ -12,11 +12,11 @@ import {
 } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { clientScope } from '../common/data-scope.js';
-import { monthEndOf, toDbDate } from '../common/date-only.js';
+import { indiaDay, monthEndOf, toDbDate } from '../common/date-only.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
-import { Prisma } from '../generated/prisma/client.js';
+import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { recordSnapshot, rulesJson, termsOf } from './client-commercial.js';
+import { normaliseTerms, sameTerms, termsOf } from './client-commercial.js';
 import type {
   ClientCommercialResponse,
   ClientCommercialSnapshotPage,
@@ -24,6 +24,7 @@ import type {
   ClientStaffingQuoteResponse,
 } from './dto/client-commercial.response.js';
 import type { SetClientCommercialDto } from './dto/set-client-commercial.dto.js';
+import { FeeRevisionsService } from './fee-revisions.service.js';
 import { CLIENT_NOT_FOUND, lockClient } from './lock-client.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
@@ -37,32 +38,6 @@ const TERMS_SELECT = {
   feeRules: true,
 } satisfies Prisma.ClientSelect;
 
-/** Only the fields the model reads are kept, so a stale slab list cannot ride along on a FLAT fee. */
-function normalise(dto: SetClientCommercialDto): CommercialTerms {
-  const { model } = dto;
-  const flat =
-    model === 'FLAT' ||
-    model === 'MILESTONE' ||
-    model === 'PER_HEAD' ||
-    model === 'RETAINER';
-  const rate =
-    model === 'PERCENT_OF_CTC' || model === 'MARKUP' || model === 'COST_PLUS';
-  const staffingBase = model === 'MARKUP' || model === 'COST_PLUS';
-  return {
-    model,
-    feePaise: flat ? (dto.feePaise ?? null) : null,
-    feeBasisPoints: rate ? (dto.feeBasisPoints ?? null) : null,
-    minFeePaise: dto.minFeePaise ?? null,
-    feeBase: staffingBase ? (dto.feeBase ?? null) : null,
-    slabs: model === 'SLAB' ? (dto.slabs ?? []) : [],
-    milestones: model === 'MILESTONE' ? (dto.milestones ?? []) : [],
-  };
-}
-
-function same(a: CommercialTerms, b: CommercialTerms): boolean {
-  return JSON.stringify(a) === JSON.stringify(b);
-}
-
 /**
  * A client's commercial terms (T-893, F-160, D-267, D-268). They live on the `clients` row
  * (`feePaise` is still the flat amount, D-012); every change appends a `client_commercial_snapshots`
@@ -71,24 +46,36 @@ function same(a: CommercialTerms, b: CommercialTerms): boolean {
  */
 @Injectable()
 export class ClientCommercialService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly revisions: FeeRevisionsService,
+  ) {}
 
   async get(
     caller: Caller,
     clientId: string,
   ): Promise<ClientCommercialResponse> {
-    const row = await this.prisma.client.findFirst({
-      where: { AND: [{ id: clientId }, clientScope(caller)] },
-      select: {
-        ...TERMS_SELECT,
-        commercialSnapshots: {
-          select: { version: true },
-          orderBy: { version: 'desc' },
-          take: 1,
+    const read = () =>
+      this.prisma.client.findFirst({
+        where: { AND: [{ id: clientId }, clientScope(caller)] },
+        select: {
+          ...TERMS_SELECT,
+          commercialSnapshots: {
+            select: { version: true },
+            orderBy: { version: 'desc' },
+            take: 1,
+          },
         },
-      },
-    });
+      });
+    let row = await read();
     if (!row) throw new NotFoundException(CLIENT_NOT_FOUND);
+    // A revision that started on a later day reaches the live row when its day arrives (D-336).
+    const due = await this.revisions.inForce(clientId, indiaDay(new Date()));
+    if (due?.revisionId && !sameTerms(termsOf(row), due.terms)) {
+      await this.revisions.syncToday(clientId);
+      row = await read();
+      if (!row) throw new NotFoundException(CLIENT_NOT_FOUND);
+    }
     return {
       ...termsOf(row),
       version: row.commercialSnapshots[0]?.version ?? 0,
@@ -100,10 +87,12 @@ export class ClientCommercialService {
     clientId: string,
     dto: SetClientCommercialDto,
   ): Promise<ClientCommercialResponse> {
-    const next = normalise(dto);
+    const next = normaliseTerms(dto);
     const problem = commercialTermsError(next);
     if (problem) throw new BadRequestException(problem);
     await this.editable(caller, clientId);
+    // Read first so a revision whose day has come is in the row before it is compared (D-336).
+    await this.get(caller, clientId);
     await this.prisma.$transaction(async (tx) => {
       await lockClient(tx, clientId);
       // Scope was checked before the lock; the client may have moved to another manager since.
@@ -112,19 +101,8 @@ export class ClientCommercialService {
         where: { id: clientId },
         select: TERMS_SELECT,
       });
-      if (same(termsOf(current), next)) return;
-      await tx.client.update({
-        where: { id: clientId },
-        data: {
-          commercialModel: next.model,
-          feePaise: next.feePaise,
-          feeBasisPoints: next.feeBasisPoints,
-          minFeePaise: next.minFeePaise,
-          feeBase: next.feeBase,
-          feeRules: rulesJson(next) ?? Prisma.DbNull,
-        },
-      });
-      await recordSnapshot(tx, clientId, caller.id);
+      if (sameTerms(termsOf(current), next)) return;
+      await this.revisions.setNow(tx, clientId, next, caller);
     });
     return this.get(caller, clientId);
   }
@@ -199,21 +177,34 @@ export class ClientCommercialService {
    * What the saved staffing terms charge for `month` (T-894, F-161, D-306): head count from the
    * client's deployments (T-897), costs from those people's live payslips. A person counts if they
    * were deployed and not on hold on any day of the month; a person without a payslip adds nothing
-   * to the costs, which `payslipCount` shows. 400 when the terms are not a priceable staffing model.
+   * to the costs, which `payslipCount` shows. The month is priced on the terms in force on its first
+   * day (its last day when the terms began mid-month), D-337. 400 when those are not a priceable staffing model.
    */
   async staffingQuote(
     caller: Caller,
     clientId: string,
     month: string,
   ): Promise<ClientStaffingQuoteResponse> {
-    const { version: _version, ...terms } = await this.get(caller, clientId);
+    // Scope and any due revision first; then the terms the month is priced on, not today's (D-337).
+    await this.get(caller, clientId);
+    const monthFirst = `${month}-01`;
+    const monthLast = monthEndOf(monthFirst);
+    const inForce =
+      (await this.revisions.inForce(clientId, monthFirst)) ??
+      (await this.revisions.inForce(clientId, monthLast));
+    if (!inForce) {
+      throw new BadRequestException(
+        'No fee terms were in force in that month.',
+      );
+    }
+    const { terms } = inForce;
     if (!isStaffingFeeModel(terms.model)) {
       throw new BadRequestException(
         'Set a payroll staffing fee model first.',
       );
     }
-    const first = toDbDate(`${month}-01`);
-    const last = toDbDate(monthEndOf(`${month}-01`));
+    const first = toDbDate(monthFirst);
+    const last = toDbDate(monthLast);
     const deployed = await this.prisma.employeeDeployment.findMany({
       where: {
         clientId,
@@ -253,6 +244,8 @@ export class ClientCommercialService {
     }
     return {
       month,
+      revisionId: inForce.revisionId,
+      effectiveFrom: inForce.effectiveFrom,
       headcount: deployed.length,
       payslipCount: payslips.length,
       ...costs,

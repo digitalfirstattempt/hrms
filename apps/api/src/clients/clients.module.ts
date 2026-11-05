@@ -10,6 +10,8 @@ import { ClientContactsController } from './client-contacts.controller.js';
 import { ClientContactsService } from './client-contacts.service.js';
 import { ClientEscalationsController } from './client-escalations.controller.js';
 import { ClientEscalationsService } from './client-escalations.service.js';
+import { FeeRevisionsController } from './fee-revisions.controller.js';
+import { FeeRevisionsService } from './fee-revisions.service.js';
 import { ClientsController } from './clients.controller.js';
 import { ClientsService } from './clients.service.js';
 
@@ -18,6 +20,7 @@ import { ClientsService } from './clients.service.js';
   controllers: [
     ClientsController,
     ClientCommercialController,
+    FeeRevisionsController,
     ClientContactsController,
     ClientAgreementsController,
     ClientEscalationsController,
@@ -26,11 +29,12 @@ import { ClientsService } from './clients.service.js';
   providers: [
     ClientsService,
     ClientCommercialService,
+    FeeRevisionsService,
     ClientContactsService,
     ClientEscalationsService,
     ClientAgreementsService,
     FileStorageService,
   ],
-  exports: [ClientsService],
+  exports: [ClientsService, FeeRevisionsService],
 })
 export class ClientsModule {}

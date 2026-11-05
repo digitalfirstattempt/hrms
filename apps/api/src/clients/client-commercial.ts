@@ -1,9 +1,10 @@
 import type { CommercialTerms, FeeMilestone, FeeSlab } from '@fa/shared';
+import { Prisma } from '../generated/prisma/client.js';
 import type {
   ClientCommercialModel,
-  Prisma,
   StaffingFeeBase,
 } from '../generated/prisma/client.js';
+import type { SetClientCommercialDto } from './dto/set-client-commercial.dto.js';
 
 /** The columns of a client or snapshot row that hold the terms. */
 export interface TermsRow {
@@ -40,6 +41,53 @@ export function rulesJson(
   if (terms.model === 'MILESTONE')
     return terms.milestones.map((m) => ({ ...m }));
   return null;
+}
+
+/** Only the fields the model reads are kept, so a stale slab list cannot ride along on a FLAT fee. */
+export function normaliseTerms(dto: SetClientCommercialDto): CommercialTerms {
+  const { model } = dto;
+  const flat =
+    model === 'FLAT' ||
+    model === 'MILESTONE' ||
+    model === 'PER_HEAD' ||
+    model === 'RETAINER';
+  const rate =
+    model === 'PERCENT_OF_CTC' || model === 'MARKUP' || model === 'COST_PLUS';
+  const staffingBase = model === 'MARKUP' || model === 'COST_PLUS';
+  return {
+    model,
+    feePaise: flat ? (dto.feePaise ?? null) : null,
+    feeBasisPoints: rate ? (dto.feeBasisPoints ?? null) : null,
+    minFeePaise: dto.minFeePaise ?? null,
+    feeBase: staffingBase ? (dto.feeBase ?? null) : null,
+    slabs: model === 'SLAB' ? (dto.slabs ?? []) : [],
+    milestones: model === 'MILESTONE' ? (dto.milestones ?? []) : [],
+  };
+}
+
+export function sameTerms(a: CommercialTerms, b: CommercialTerms): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+/** Makes `terms` the client's live terms and appends the snapshot (D-268). The caller holds the client lock. */
+export async function applyTerms(
+  tx: Prisma.TransactionClient,
+  clientId: string,
+  terms: CommercialTerms,
+  changedById: string,
+): Promise<void> {
+  await tx.client.update({
+    where: { id: clientId },
+    data: {
+      commercialModel: terms.model,
+      feePaise: terms.feePaise,
+      feeBasisPoints: terms.feeBasisPoints,
+      minFeePaise: terms.minFeePaise,
+      feeBase: terms.feeBase,
+      feeRules: rulesJson(terms) ?? Prisma.DbNull,
+    },
+  });
+  await recordSnapshot(tx, clientId, changedById);
 }
 
 /**

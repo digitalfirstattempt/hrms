@@ -362,6 +362,20 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     detail: '"note"',
   },
   {
+    key: 'fee-revision',
+    table: 'client_fee_revision_changes',
+    area: 'CLIENTS',
+    actor: ACTOR,
+    action: `'Fee revision: ' || ${move('"fromStatus"', '"toStatus"')}`,
+    subject: through(
+      'client_fee_revisions',
+      'revisionId',
+      'clientId',
+      'clients',
+    ),
+    detail: '"note"',
+  },
+  {
     key: 'write-off',
     table: 'invoice_write_off_changes',
     area: 'FINANCE',
