@@ -1035,6 +1035,12 @@ describe('Vendor payouts (e2e)', () => {
         ['CREATED', null, 'DUE', null],
         ['PAID', 'DUE', 'PAID', null],
         ['REVERSED', 'PAID', 'DUE', 'Paid to the wrong account.'],
+        [
+          'APPROVAL_REVOKED',
+          'DUE',
+          'DUE',
+          'The payment was reversed, so its approval is used up.',
+        ],
       ]);
 
       const twice = await reverse(c.accounts, p.payoutId, 'Again.');
@@ -1064,6 +1070,12 @@ describe('Vendor payouts (e2e)', () => {
         ['CREATED', null, 'DUE', null],
         ['PAID', 'DUE', 'PAID', null],
         ['REVERSED', 'PAID', 'DUE', 'The vendor refunded.'],
+        [
+          'APPROVAL_REVOKED',
+          'DUE',
+          'DUE',
+          'The payment was reversed, so its approval is used up.',
+        ],
         [
           'CANCELLED',
           'DUE',
