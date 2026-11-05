@@ -457,7 +457,12 @@ describe('PerformanceService: edge cases of ranking and targets', () => {
     });
     const res = await service.setTarget(
       manager,
-      { userId: TL, month: '2026-10', submissionsTarget: 5, joiningsTarget: 1 } as SetTargetDto,
+      {
+        userId: TL,
+        month: '2026-10',
+        submissionsTarget: 5,
+        joiningsTarget: 1,
+      } as SetTargetDto,
       NOW,
     );
     expect(settings.get).toHaveBeenCalledWith('performance.teamLeadTargets');
@@ -473,7 +478,12 @@ describe('PerformanceService: edge cases of ranking and targets', () => {
     await expect(
       service.setTarget(
         manager,
-        { userId: TL, month: '2026-10', submissionsTarget: 5, joiningsTarget: 1 } as SetTargetDto,
+        {
+          userId: TL,
+          month: '2026-10',
+          submissionsTarget: 5,
+          joiningsTarget: 1,
+        } as SetTargetDto,
         NOW,
       ),
     ).rejects.toThrow(new NotFoundException('This person was not found.'));
@@ -489,7 +499,12 @@ describe('PerformanceService: edge cases of ranking and targets', () => {
     await expect(
       service.setTarget(
         { id: TL, role: 'TL', reportsToId: ME },
-        { userId: ME, month: '2026-10', submissionsTarget: 1, joiningsTarget: 0 } as SetTargetDto,
+        {
+          userId: ME,
+          month: '2026-10',
+          submissionsTarget: 1,
+          joiningsTarget: 0,
+        } as SetTargetDto,
         NOW,
       ),
     ).rejects.toThrow(NotFoundException);

@@ -17,8 +17,12 @@ describe('CompanySettingsController', () => {
 
   beforeEach(() => {
     service = {
-      get: vi.fn().mockResolvedValue({ gstin: '29ABCDE1234F1Z5', state: 'Karnataka' }),
-      update: vi.fn().mockResolvedValue({ gstin: '29ABCDE1234F1Z5', state: 'Goa' }),
+      get: vi
+        .fn()
+        .mockResolvedValue({ gstin: '29ABCDE1234F1Z5', state: 'Karnataka' }),
+      update: vi
+        .fn()
+        .mockResolvedValue({ gstin: '29ABCDE1234F1Z5', state: 'Goa' }),
     };
     controller = new CompanySettingsController(
       service as unknown as CompanySettingsService,

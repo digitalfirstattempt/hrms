@@ -26,7 +26,9 @@ describe('JoiningsController', () => {
       findOne: vi.fn().mockResolvedValue({ id: joiningId }),
       changes: vi.fn().mockResolvedValue({ items: [] }),
       create: vi.fn().mockResolvedValue({ id: joiningId }),
-      update: vi.fn().mockResolvedValue({ id: joiningId, joiningDate: '2026-11-10' }),
+      update: vi
+        .fn()
+        .mockResolvedValue({ id: joiningId, joiningDate: '2026-11-10' }),
     };
     controller = new JoiningsController(service as unknown as JoiningsService);
   });
@@ -46,7 +48,9 @@ describe('JoiningsController', () => {
 
   it('findOne propagates not found for a joining out of scope', async () => {
     service.findOne.mockRejectedValue(new Error('not found'));
-    await expect(controller.findOne(tl, joiningId)).rejects.toThrow('not found');
+    await expect(controller.findOne(tl, joiningId)).rejects.toThrow(
+      'not found',
+    );
   });
 
   it('changes passes the session user, id and pagination query to the service', async () => {
@@ -57,7 +61,10 @@ describe('JoiningsController', () => {
   });
 
   it('create passes the session user and body to the service', async () => {
-    const body = { candidateId: 'cand-1', joiningDate: '2026-11-10' } as unknown as CreateJoiningDto;
+    const body = {
+      candidateId: 'cand-1',
+      joiningDate: '2026-11-10',
+    } as unknown as CreateJoiningDto;
     const result = await controller.create(tl, body);
     expect(service.create).toHaveBeenCalledWith(tl, body);
     expect(result).toEqual({ id: joiningId });
@@ -71,7 +78,10 @@ describe('JoiningsController', () => {
   });
 
   it('update passes the session user, id and body to the service', async () => {
-    const body = { joiningDate: '2026-11-10', version: 3 } as unknown as UpdateJoiningDto;
+    const body = {
+      joiningDate: '2026-11-10',
+      version: 3,
+    } as unknown as UpdateJoiningDto;
     const result = await controller.update(tl, joiningId, body);
     expect(service.update).toHaveBeenCalledWith(tl, joiningId, body);
     expect(result).toEqual({ id: joiningId, joiningDate: '2026-11-10' });

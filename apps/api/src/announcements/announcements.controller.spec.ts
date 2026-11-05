@@ -24,7 +24,9 @@ describe('AnnouncementsController', () => {
       list: vi.fn().mockResolvedValue({ items: [] }),
       create: vi.fn().mockResolvedValue({ id: announcementId }),
       vote: vi.fn().mockResolvedValue({ id: announcementId, voted: true }),
-      archive: vi.fn().mockResolvedValue({ id: announcementId, archivedAt: 'now' }),
+      archive: vi
+        .fn()
+        .mockResolvedValue({ id: announcementId, archivedAt: 'now' }),
     };
     controller = new AnnouncementsController(
       service as unknown as AnnouncementsService,
@@ -39,7 +41,10 @@ describe('AnnouncementsController', () => {
   });
 
   it('create passes the session user and body to the service', async () => {
-    const body = { title: 'Deepa leave', message: 'Office closed' } as unknown as CreateAnnouncementDto;
+    const body = {
+      title: 'Deepa leave',
+      message: 'Office closed',
+    } as unknown as CreateAnnouncementDto;
     const result = await controller.create(tl, body);
     expect(service.create).toHaveBeenCalledWith(tl, body);
     expect(result).toEqual({ id: announcementId });
@@ -62,7 +67,9 @@ describe('AnnouncementsController', () => {
   it('vote propagates a conflict when the caller already voted', async () => {
     service.vote.mockRejectedValue(new Error('already voted'));
     await expect(
-      controller.vote(tl, announcementId, { optionId: 'opt-yes' } as unknown as VoteAnnouncementDto),
+      controller.vote(tl, announcementId, {
+        optionId: 'opt-yes',
+      } as unknown as VoteAnnouncementDto),
     ).rejects.toThrow('already voted');
   });
 
@@ -74,6 +81,8 @@ describe('AnnouncementsController', () => {
 
   it('archive propagates not found for an announcement that is not yours', async () => {
     service.archive.mockRejectedValue(new Error('not found'));
-    await expect(controller.archive(tl, announcementId)).rejects.toThrow('not found');
+    await expect(controller.archive(tl, announcementId)).rejects.toThrow(
+      'not found',
+    );
   });
 });

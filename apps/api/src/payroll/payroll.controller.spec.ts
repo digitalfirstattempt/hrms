@@ -43,7 +43,9 @@ describe('PayrollController', () => {
   });
 
   it('run passes only the month from the body', async () => {
-    const result = await controller.run(accounts, { month: '2026-10' } as never);
+    const result = await controller.run(accounts, {
+      month: '2026-10',
+    } as never);
     expect(service.run).toHaveBeenCalledWith(accounts, '2026-10');
     expect(result).toEqual({ month: '2026-10', created: 4 });
   });
@@ -59,7 +61,11 @@ describe('PayrollController', () => {
     const result = await controller.void(accounts, payslipId, {
       reason: 'Wrong days',
     } as never);
-    expect(service.void).toHaveBeenCalledWith(accounts, payslipId, 'Wrong days');
+    expect(service.void).toHaveBeenCalledWith(
+      accounts,
+      payslipId,
+      'Wrong days',
+    );
     expect(result).toEqual({ id: payslipId, voidedAt: 'now' });
   });
 
@@ -94,7 +100,9 @@ describe('PayrollController', () => {
 
   it('pdf does not render when the payslip is out of scope', async () => {
     service.findOne.mockRejectedValue(new Error('not found'));
-    await expect(controller.pdf(accounts, payslipId)).rejects.toThrow('not found');
+    await expect(controller.pdf(accounts, payslipId)).rejects.toThrow(
+      'not found',
+    );
     expect(payslipPdf).not.toHaveBeenCalled();
   });
 });

@@ -111,7 +111,11 @@ describe('LeadsController', () => {
   });
 
   it('create passes the body and the caller, so the service owns the new lead', async () => {
-    const body = { name: 'Deepa', phone: '+91 98765 43210', source: 'REFERRAL' } as unknown as CreateLeadDto;
+    const body = {
+      name: 'Deepa',
+      phone: '+91 98765 43210',
+      source: 'REFERRAL',
+    } as unknown as CreateLeadDto;
     const created = { id: LEAD_ID, ownerId: deepa.id };
     service.create.mockResolvedValue(created);
 

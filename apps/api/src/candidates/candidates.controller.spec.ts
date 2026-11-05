@@ -74,7 +74,11 @@ describe('CandidatesController', () => {
 
   it('list passes the caller and the query to the service and returns the page', async () => {
     const page = { items: [], total: 0, page: 1, pageSize: 20 };
-    const query = { page: 1, pageSize: 20, ownerId: deepa.id } as ListCandidatesQuery;
+    const query = {
+      page: 1,
+      pageSize: 20,
+      ownerId: deepa.id,
+    } as ListCandidatesQuery;
     service.list.mockResolvedValue(page);
 
     await expect(controller().list(deepa, query)).resolves.toBe(page);
@@ -106,13 +110,16 @@ describe('CandidatesController', () => {
     const missing = new NotFoundException();
     service.findOne.mockRejectedValue(missing);
 
-    await expect(
-      controller().findOne(deepa, CANDIDATE_ID),
-    ).rejects.toBe(missing);
+    await expect(controller().findOne(deepa, CANDIDATE_ID)).rejects.toBe(
+      missing,
+    );
   });
 
   it('create passes the body and the caller, so the service owns the new row', async () => {
-    const body = { name: 'Deepa', phone: '+91 98765 43210' } as unknown as CreateCandidateDto;
+    const body = {
+      name: 'Deepa',
+      phone: '+91 98765 43210',
+    } as unknown as CreateCandidateDto;
     const created = { id: CANDIDATE_ID, name: 'Deepa', ownerId: deepa.id };
     service.create.mockResolvedValue(created);
 
@@ -132,7 +139,10 @@ describe('CandidatesController', () => {
   });
 
   it('archive passes the caller and the id and returns the archived row', async () => {
-    const archived = { id: CANDIDATE_ID, archivedAt: '2026-11-03T00:00:00.000Z' };
+    const archived = {
+      id: CANDIDATE_ID,
+      archivedAt: '2026-11-03T00:00:00.000Z',
+    };
     service.archive.mockResolvedValue(archived);
 
     await expect(controller().archive(deepa, CANDIDATE_ID)).resolves.toBe(
@@ -199,8 +209,8 @@ describe('CandidatesController', () => {
     const missing = new NotFoundException('No resume.');
     service.downloadResume.mockRejectedValue(missing);
 
-    await expect(
-      controller().downloadResume(deepa, CANDIDATE_ID),
-    ).rejects.toBe(missing);
+    await expect(controller().downloadResume(deepa, CANDIDATE_ID)).rejects.toBe(
+      missing,
+    );
   });
 });

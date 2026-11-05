@@ -139,11 +139,7 @@ describe('VendorsController', () => {
     await expect(
       controller.uploadAgreement(deepa, VENDOR_ID, undefined),
     ).rejects.toThrow('No file.');
-    expect(agreements.upload).toHaveBeenCalledWith(
-      deepa,
-      VENDOR_ID,
-      undefined,
-    );
+    expect(agreements.upload).toHaveBeenCalledWith(deepa, VENDOR_ID, undefined);
   });
 
   it('downloadAgreement returns the stored PDF as an attachment with its size and type', async () => {

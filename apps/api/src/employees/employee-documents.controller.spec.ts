@@ -88,7 +88,11 @@ describe('EmployeeDocumentsController', () => {
         disposition: attachmentDisposition('Offer letter.pdf'),
       }),
     );
-    expect(documents.download).toHaveBeenCalledWith(owner, PERSON_ID, DOCUMENT_ID);
+    expect(documents.download).toHaveBeenCalledWith(
+      owner,
+      PERSON_ID,
+      DOCUMENT_ID,
+    );
   });
 
   it('download propagates a missing or archived document as a 404', async () => {
@@ -106,7 +110,11 @@ describe('EmployeeDocumentsController', () => {
     await expect(
       controller.archive(owner, PERSON_ID, DOCUMENT_ID),
     ).resolves.toBeUndefined();
-    expect(documents.archive).toHaveBeenCalledWith(owner, PERSON_ID, DOCUMENT_ID);
+    expect(documents.archive).toHaveBeenCalledWith(
+      owner,
+      PERSON_ID,
+      DOCUMENT_ID,
+    );
   });
 
   it('limits upload and archive to the document roles, and leaves list and download to the service scope', () => {
@@ -120,6 +128,8 @@ describe('EmployeeDocumentsController', () => {
       ...EMPLOYEE_DOCUMENT_ROLES,
     ]);
     expect(roles(EmployeeDocumentsController.prototype.list)).toBeUndefined();
-    expect(roles(EmployeeDocumentsController.prototype.download)).toBeUndefined();
+    expect(
+      roles(EmployeeDocumentsController.prototype.download),
+    ).toBeUndefined();
   });
 });

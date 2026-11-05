@@ -36,17 +36,19 @@ describe('FeedbackController', () => {
   });
 
   it('create passes the session user and body to the service', async () => {
-    const body = { body: 'Called 12 candidates' } as unknown as CreateFeedbackDto;
+    const body = {
+      body: 'Called 12 candidates',
+    } as unknown as CreateFeedbackDto;
     const result = await controller.create(recruiter, body);
     expect(service.create).toHaveBeenCalledWith(recruiter, body);
     expect(result).toEqual({ id: feedbackId });
   });
 
   it('create propagates a second submission for the same day', async () => {
-    service.create.mockRejectedValue(new Error("already sent today"));
-    await expect(controller.create(recruiter, {} as unknown as CreateFeedbackDto)).rejects.toThrow(
-      'already sent today',
-    );
+    service.create.mockRejectedValue(new Error('already sent today'));
+    await expect(
+      controller.create(recruiter, {} as unknown as CreateFeedbackDto),
+    ).rejects.toThrow('already sent today');
   });
 
   it('review passes the session user, parsed id and body to the service', async () => {
@@ -59,7 +61,11 @@ describe('FeedbackController', () => {
   it('review propagates a conflict when already reviewed', async () => {
     service.review.mockRejectedValue(new Error('already reviewed'));
     await expect(
-      controller.review(recruiter, feedbackId, {} as unknown as ReviewFeedbackDto),
+      controller.review(
+        recruiter,
+        feedbackId,
+        {} as unknown as ReviewFeedbackDto,
+      ),
     ).rejects.toThrow('already reviewed');
   });
 });

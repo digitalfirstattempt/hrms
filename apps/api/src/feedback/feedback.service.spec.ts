@@ -236,7 +236,11 @@ describe('FeedbackService: lists, review results and reply edges', () => {
 
   it('filters to pending feedback', async () => {
     const { dailyFeedback, service } = build();
-    await service.list(TL, { page: 1, pageSize: 20, status: 'PENDING' } as ListFeedbackQuery);
+    await service.list(TL, {
+      page: 1,
+      pageSize: 20,
+      status: 'PENDING',
+    } as ListFeedbackQuery);
     expect(dailyFeedback.findMany.mock.calls[0][0].where.AND[1]).toEqual({
       reviewedAt: null,
     });
@@ -244,7 +248,11 @@ describe('FeedbackService: lists, review results and reply edges', () => {
 
   it('filters to reviewed feedback', async () => {
     const { dailyFeedback, service } = build();
-    await service.list(TL, { page: 1, pageSize: 20, status: 'REVIEWED' } as ListFeedbackQuery);
+    await service.list(TL, {
+      page: 1,
+      pageSize: 20,
+      status: 'REVIEWED',
+    } as ListFeedbackQuery);
     expect(dailyFeedback.findMany.mock.calls[0][0].where.AND[1]).toEqual({
       reviewedAt: { not: null },
     });
@@ -252,7 +260,11 @@ describe('FeedbackService: lists, review results and reply edges', () => {
 
   it('searches the body and the author name, ignoring case', async () => {
     const { dailyFeedback, service } = build();
-    await service.list(RECRUITER, { page: 1, pageSize: 20, q: 'deepa' } as ListFeedbackQuery);
+    await service.list(RECRUITER, {
+      page: 1,
+      pageSize: 20,
+      q: 'deepa',
+    } as ListFeedbackQuery);
     const contains = { contains: 'deepa', mode: 'insensitive' };
     expect(dailyFeedback.findMany.mock.calls[0][0].where.AND[1]).toEqual({
       OR: [{ body: contains }, { author: { name: contains } }],

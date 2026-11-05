@@ -112,7 +112,11 @@ describe('LeavesController', () => {
     await expect(
       controller.cancel(deepa, LEAVE_ID, { note: 'Plans changed' }),
     ).resolves.toEqual({ id: LEAVE_ID, status: 'CANCELLED' });
-    expect(leaves.cancel).toHaveBeenCalledWith(deepa, LEAVE_ID, 'Plans changed');
+    expect(leaves.cancel).toHaveBeenCalledWith(
+      deepa,
+      LEAVE_ID,
+      'Plans changed',
+    );
   });
 
   it('cancel passes null for the note when none is given', async () => {
@@ -126,9 +130,7 @@ describe('LeavesController', () => {
     const error = new ConflictException('No longer pending.');
     leaves.decide.mockRejectedValue(error);
 
-    await expect(
-      controller.approve(deepa, LEAVE_ID, {}),
-    ).rejects.toBe(error);
+    await expect(controller.approve(deepa, LEAVE_ID, {})).rejects.toBe(error);
   });
 
   it('lets only the leads decide leave, and leaves the other routes open to every signed-in role', () => {

@@ -39,7 +39,11 @@ describe('ShiftsController', () => {
   });
 
   it('create passes the session user and body to the service', async () => {
-    const body = { name: 'Morning', start: '09:00', end: '18:00' } as unknown as CreateShiftDto;
+    const body = {
+      name: 'Morning',
+      start: '09:00',
+      end: '18:00',
+    } as unknown as CreateShiftDto;
     const result = await controller.create(owner, body);
     expect(service.create).toHaveBeenCalledWith(owner, body);
     expect(result).toEqual({ id: shiftId });
@@ -47,9 +51,9 @@ describe('ShiftsController', () => {
 
   it('create propagates a name conflict', async () => {
     service.create.mockRejectedValue(new Error('name used'));
-    await expect(controller.create(owner, {} as unknown as CreateShiftDto)).rejects.toThrow(
-      'name used',
-    );
+    await expect(
+      controller.create(owner, {} as unknown as CreateShiftDto),
+    ).rejects.toThrow('name used');
   });
 
   it('update passes the session user, parsed id and body to the service', async () => {

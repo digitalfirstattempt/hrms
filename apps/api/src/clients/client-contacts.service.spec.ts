@@ -40,9 +40,7 @@ function build(
   const clientFind = over.client;
   const contactFind = over.contact;
   const tx = {
-    $queryRaw: vi
-      .fn()
-      .mockResolvedValue(over.lockedRows ?? [{ id: CLIENT }]),
+    $queryRaw: vi.fn().mockResolvedValue(over.lockedRows ?? [{ id: CLIENT }]),
     client: {
       findFirst: vi.fn(),
     },
@@ -55,7 +53,10 @@ function build(
       updateMany: vi.fn().mockResolvedValue({ count: 0 }),
     },
   };
-  queue(tx.client.findFirst, clientFind === undefined ? { id: CLIENT } : clientFind);
+  queue(
+    tx.client.findFirst,
+    clientFind === undefined ? { id: CLIENT } : clientFind,
+  );
   queue(
     tx.clientContact.findFirst,
     contactFind === undefined ? contactRow : contactFind,
@@ -87,7 +88,11 @@ function queue(fn: ReturnType<typeof vi.fn>, value: unknown) {
 }
 
 const createDto = (over: Partial<CreateClientContactDto> = {}) =>
-  ({ name: 'Deepa', email: 'deepa@client.example', ...over }) as CreateClientContactDto;
+  ({
+    name: 'Deepa',
+    email: 'deepa@client.example',
+    ...over,
+  }) as CreateClientContactDto;
 const updateDto = (over: Partial<UpdateClientContactDto> = {}) =>
   over as UpdateClientContactDto;
 
@@ -100,7 +105,7 @@ describe('ClientContactsService.list', () => {
     expect(prisma.clientContact.findMany).not.toHaveBeenCalled();
   });
 
-  it("reads contacts without requiring the client to be active: the list adds no archive filter", async () => {
+  it('reads contacts without requiring the client to be active: the list adds no archive filter', async () => {
     const { prisma, service } = build();
     await service.list(manager, CLIENT, { page: 1, pageSize: 20 });
     expect(prisma.client.findFirst.mock.calls[0][0].where.AND).toEqual([
@@ -118,7 +123,10 @@ describe('ClientContactsService.list', () => {
     });
     expect(tx.clientContact.findMany.mock.calls[0][0]).toMatchObject({
       where: {
-        AND: [clientContactScope(manager), { clientId: CLIENT, archivedAt: null }],
+        AND: [
+          clientContactScope(manager),
+          { clientId: CLIENT, archivedAt: null },
+        ],
       },
       orderBy: [{ isPrimary: 'desc' }, { name: 'asc' }, { id: 'asc' }],
       skip: 1,
@@ -150,9 +158,9 @@ describe('ClientContactsService.list', () => {
 describe('ClientContactsService.create', () => {
   it('is 404 for a client outside scope or archived, before any transaction', async () => {
     const { prisma, service } = build({ client: null });
-    await expect(
-      service.create(manager, CLIENT, createDto()),
-    ).rejects.toThrow(new NotFoundException('This client was not found.'));
+    await expect(service.create(manager, CLIENT, createDto())).rejects.toThrow(
+      new NotFoundException('This client was not found.'),
+    );
     expect(prisma.$transaction).not.toHaveBeenCalled();
     expect(prisma.client.findFirst.mock.calls[0][0].where.AND[2]).toEqual({
       archivedAt: null,
@@ -161,17 +169,17 @@ describe('ClientContactsService.create', () => {
 
   it('is 404 and creates nothing when the client is archived under the lock', async () => {
     const { tx, service } = build({ lockedRows: [] });
-    await expect(
-      service.create(manager, CLIENT, createDto()),
-    ).rejects.toThrow(new NotFoundException('This client was not found.'));
+    await expect(service.create(manager, CLIENT, createDto())).rejects.toThrow(
+      new NotFoundException('This client was not found.'),
+    );
     expect(tx.clientContact.create).not.toHaveBeenCalled();
   });
 
   it('is 404 and creates nothing when the client moved out of scope after the first check', async () => {
     const { tx, service } = build({ client: [{ id: CLIENT }, null] });
-    await expect(
-      service.create(manager, CLIENT, createDto()),
-    ).rejects.toThrow(new NotFoundException('This client was not found.'));
+    await expect(service.create(manager, CLIENT, createDto())).rejects.toThrow(
+      new NotFoundException('This client was not found.'),
+    );
     expect(tx.clientContact.create).not.toHaveBeenCalled();
   });
 
@@ -234,7 +242,12 @@ describe('ClientContactsService.update', () => {
 
   it('makes a contact primary by clearing the others first, in the same transaction', async () => {
     const { tx, service } = build();
-    await service.update(manager, CLIENT, CONTACT, updateDto({ isPrimary: true }));
+    await service.update(
+      manager,
+      CLIENT,
+      CONTACT,
+      updateDto({ isPrimary: true }),
+    );
     expect(tx.clientContact.updateMany).toHaveBeenCalledWith({
       where: { clientId: CLIENT, isPrimary: true, archivedAt: null },
       data: { isPrimary: false },

@@ -15,9 +15,16 @@ const manager: SessionUser = {
 
 /** The pipe Nest runs on `:kind`, read back from the route metadata the decorator stored. */
 function kindPipe(): { transform(value: unknown, meta: object): unknown } {
-  const args = Reflect.getMetadata(ROUTE_ARGS_METADATA, ReportsController, 'list') as Record<
+  const args = Reflect.getMetadata(
+    ROUTE_ARGS_METADATA,
+    ReportsController,
+    'list',
+  ) as Record<
     string,
-    { data?: string; pipes: { transform(value: unknown, meta: object): unknown }[] }
+    {
+      data?: string;
+      pipes: { transform(value: unknown, meta: object): unknown }[];
+    }
   >;
   const entry = Object.values(args).find((a) => a.data === 'kind');
   if (!entry) throw new Error('no kind pipe');
@@ -31,7 +38,9 @@ describe('ReportsController', () => {
   beforeEach(() => {
     service = {
       list: vi.fn().mockResolvedValue({ kind: 'RECRUITER', rows: [] }),
-      export: vi.fn().mockResolvedValue({ csv: 'a,b\n1,2\n', fileName: 'pipeline.csv' }),
+      export: vi
+        .fn()
+        .mockResolvedValue({ csv: 'a,b\n1,2\n', fileName: 'pipeline.csv' }),
     };
     controller = new ReportsController(service as unknown as ReportsService);
   });
@@ -62,7 +71,8 @@ describe('ReportsController', () => {
     expect(file.getHeaders()).toEqual({
       type: 'text/csv; charset=utf-8',
       length: bytes.length,
-      disposition: 'attachment; filename="pipeline.csv"; filename*=UTF-8\'\'pipeline.csv',
+      disposition:
+        'attachment; filename="pipeline.csv"; filename*=UTF-8\'\'pipeline.csv',
     });
   });
 

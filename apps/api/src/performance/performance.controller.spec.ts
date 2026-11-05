@@ -67,7 +67,11 @@ describe('PerformanceController', () => {
   });
 
   it('setTarget passes the session user and body unchanged to the service', async () => {
-    const body = { recruiterId, month: '2026-10', target: 5 } as unknown as SetTargetDto;
+    const body = {
+      recruiterId,
+      month: '2026-10',
+      target: 5,
+    } as unknown as SetTargetDto;
     const result = await controller.setTarget(manager, body);
     expect(performance.setTarget).toHaveBeenCalledWith(manager, body);
     expect(result).toEqual({ id: 'target-1' });

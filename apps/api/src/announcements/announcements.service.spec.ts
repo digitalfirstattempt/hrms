@@ -328,7 +328,11 @@ describe('AnnouncementsService: lists, poll counts and rare failures', () => {
 
   it('searches the title and the body, ignoring case', async () => {
     const { prisma, service } = build();
-    await service.list(TL, { page: 1, pageSize: 20, q: 'friday' } as ListAnnouncementsQuery);
+    await service.list(TL, {
+      page: 1,
+      pageSize: 20,
+      q: 'friday',
+    } as ListAnnouncementsQuery);
     const contains = { contains: 'friday', mode: 'insensitive' };
     expect(prisma.announcement.findMany.mock.calls[0][0].where.AND[2]).toEqual({
       OR: [{ title: contains }, { body: contains }],
@@ -337,7 +341,10 @@ describe('AnnouncementsService: lists, poll counts and rare failures', () => {
 
   it('shows a poll’s counts and total to its author', async () => {
     const { prisma, service } = build([poll]);
-    const page = await service.list(TL, { page: 1, pageSize: 20 } as ListAnnouncementsQuery);
+    const page = await service.list(TL, {
+      page: 1,
+      pageSize: 20,
+    } as ListAnnouncementsQuery);
     expect(prisma.announcementPollVote.groupBy).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { announcementId: { in: [id(11)] } },
@@ -355,8 +362,13 @@ describe('AnnouncementsService: lists, poll counts and rare failures', () => {
 
   it('hides a poll’s counts from a recruiter who is not its author, but shows their own vote', async () => {
     // The query reads only the caller's own vote rows, so this recruiter has voted for Friday.
-    const { prisma, service } = build([{ ...poll, pollVotes: [{ optionId: id(20) }] }]);
-    const page = await service.list(RECRUITER, { page: 1, pageSize: 20 } as ListAnnouncementsQuery);
+    const { prisma, service } = build([
+      { ...poll, pollVotes: [{ optionId: id(20) }] },
+    ]);
+    const page = await service.list(RECRUITER, {
+      page: 1,
+      pageSize: 20,
+    } as ListAnnouncementsQuery);
     expect(prisma.announcementPollVote.groupBy).not.toHaveBeenCalled();
     expect(page.items[0].poll).toEqual({
       options: [
@@ -370,7 +382,10 @@ describe('AnnouncementsService: lists, poll counts and rare failures', () => {
 
   it('shows the Owner the counts of a poll someone else wrote', async () => {
     const { prisma, service } = build([poll]);
-    const page = await service.list(OWNER, { page: 1, pageSize: 20 } as ListAnnouncementsQuery);
+    const page = await service.list(OWNER, {
+      page: 1,
+      pageSize: 20,
+    } as ListAnnouncementsQuery);
     expect(prisma.announcementPollVote.groupBy).toHaveBeenCalledTimes(1);
     expect(page.items[0].poll?.totalVotes).toBe(3);
   });
@@ -396,7 +411,9 @@ describe('AnnouncementsService: lists, poll counts and rare failures', () => {
       .mockResolvedValueOnce(null);
     await expect(
       service.vote(RECRUITER, id(11), { optionId: id(20) }),
-    ).rejects.toThrow(new NotFoundException('This announcement was not found.'));
+    ).rejects.toThrow(
+      new NotFoundException('This announcement was not found.'),
+    );
   });
 
   it('archiving returns the poll with counts for the Owner, and no poll for a plain notice', async () => {

@@ -61,7 +61,10 @@ describe('InterviewsController', () => {
   });
 
   it('create passes the session user and body to the service', async () => {
-    const body = { candidateId: 'cand-1', round: 1 } as unknown as CreateInterviewDto;
+    const body = {
+      candidateId: 'cand-1',
+      round: 1,
+    } as unknown as CreateInterviewDto;
     const result = await controller.create(recruiter, body);
     expect(service.create).toHaveBeenCalledWith(recruiter, body);
     expect(result).toEqual({ id: interviewId });
@@ -84,7 +87,11 @@ describe('InterviewsController', () => {
   it('update propagates a conflict when someone changed it meanwhile', async () => {
     service.update.mockRejectedValue(new Error('changed meanwhile'));
     await expect(
-      controller.update(recruiter, interviewId, {} as unknown as UpdateInterviewDto),
+      controller.update(
+        recruiter,
+        interviewId,
+        {} as unknown as UpdateInterviewDto,
+      ),
     ).rejects.toThrow('changed meanwhile');
   });
 });

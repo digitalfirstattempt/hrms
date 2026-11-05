@@ -39,9 +39,7 @@ describe('InvoicesController', () => {
       raise: vi.fn().mockResolvedValue(invoice),
       void: vi.fn().mockResolvedValue({ ...invoice, voidedAt: 'now' }),
     };
-    controller = new InvoicesController(
-      service as unknown as InvoicesService,
-    );
+    controller = new InvoicesController(service as unknown as InvoicesService);
   });
 
   it('list passes the session user and query to the service', async () => {
@@ -91,14 +89,15 @@ describe('InvoicesController', () => {
 
   it('pdf does not render when the service refuses the invoice', async () => {
     service.findOne.mockRejectedValue(new Error('not found'));
-    await expect(controller.pdf(owner, invoiceId)).rejects.toThrow(
-      'not found',
-    );
+    await expect(controller.pdf(owner, invoiceId)).rejects.toThrow('not found');
     expect(invoicePdf).not.toHaveBeenCalled();
   });
 
   it('raise passes the session user and body to the service', async () => {
-    const body = { clientId: 'c-1', joiningIds: [invoiceId] } as unknown as CreateInvoiceDto;
+    const body = {
+      clientId: 'c-1',
+      joiningIds: [invoiceId],
+    } as unknown as CreateInvoiceDto;
     const result = await controller.raise(owner, body);
     expect(service.raise).toHaveBeenCalledWith(owner, body);
     expect(result).toBe(invoice);
@@ -107,14 +106,20 @@ describe('InvoicesController', () => {
   it('void passes the session user, id and only the reason from the body', async () => {
     const body = { reason: 'Raised in error' } as unknown as VoidInvoiceDto;
     const result = await controller.void(owner, invoiceId, body);
-    expect(service.void).toHaveBeenCalledWith(owner, invoiceId, 'Raised in error');
+    expect(service.void).toHaveBeenCalledWith(
+      owner,
+      invoiceId,
+      'Raised in error',
+    );
     expect(result).toEqual({ ...invoice, voidedAt: 'now' });
   });
 
   it('void propagates a conflict when the invoice is already void', async () => {
     service.void.mockRejectedValue(new Error('already void'));
     await expect(
-      controller.void(owner, invoiceId, { reason: 'x' } as unknown as VoidInvoiceDto),
+      controller.void(owner, invoiceId, {
+        reason: 'x',
+      } as unknown as VoidInvoiceDto),
     ).rejects.toThrow('already void');
   });
 

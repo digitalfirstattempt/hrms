@@ -7,7 +7,10 @@ import type { Role } from '@fa/shared';
 import type { PaginationQuery } from '../common/pagination.query.js';
 import type { ListInterviewsQuery } from './dto/list-interviews.query.js';
 import { interviewScope, submissionScope } from '../common/data-scope.js';
-import { LIVE_SUBMISSION, submissionSearch } from '../common/live-submission.js';
+import {
+  LIVE_SUBMISSION,
+  submissionSearch,
+} from '../common/live-submission.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { NO_SUBMISSION } from '../submissions/submission-messages.js';
 import {
@@ -722,10 +725,7 @@ describe('timeFilter edges', () => {
   });
 
   it('narrows an open-ended TODAY window with a to date that is later than it', () => {
-    const { where } = timeFilter(
-      { when: 'TODAY', to: '2026-10-30' },
-      now,
-    );
+    const { where } = timeFilter({ when: 'TODAY', to: '2026-10-30' }, now);
     expect(where?.lt?.valueOf()).toBe(
       new Date('2026-10-11T18:30:00Z').valueOf(),
     );
@@ -929,11 +929,10 @@ describe('InterviewsService.changes', () => {
 
   it('lists the change log newest first, paged, with dates as ISO strings', async () => {
     const { prisma } = changesPrisma(interviewRow());
-    const page = await service(prisma).changes(
-      caller(),
-      INTERVIEW,
-      { page: 1, pageSize: 1 } as PaginationQuery,
-    );
+    const page = await service(prisma).changes(caller(), INTERVIEW, {
+      page: 1,
+      pageSize: 1,
+    } as PaginationQuery);
     expect(prisma.interviewChange.findMany.mock.calls[0]?.[0]).toMatchObject({
       where: { interviewId: INTERVIEW },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],

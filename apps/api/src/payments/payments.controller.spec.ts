@@ -44,11 +44,16 @@ describe('PaymentsController', () => {
 
   it('findOne propagates not found for a payment out of scope', async () => {
     service.findOne.mockRejectedValue(new Error('not found'));
-    await expect(controller.findOne(accounts, paymentId)).rejects.toThrow('not found');
+    await expect(controller.findOne(accounts, paymentId)).rejects.toThrow(
+      'not found',
+    );
   });
 
   it('record passes the session user and body to the service', async () => {
-    const body = { invoiceId: 'inv-1', amountPaise: 100000 } as unknown as RecordPaymentDto;
+    const body = {
+      invoiceId: 'inv-1',
+      amountPaise: 100000,
+    } as unknown as RecordPaymentDto;
     const result = await controller.record(accounts, body);
     expect(service.record).toHaveBeenCalledWith(accounts, body);
     expect(result).toEqual({ id: paymentId, amountPaise: 100000 });
@@ -56,22 +61,28 @@ describe('PaymentsController', () => {
 
   it('record propagates an overpayment rejection', async () => {
     service.record.mockRejectedValue(new Error('more than still due'));
-    await expect(controller.record(accounts, {} as unknown as RecordPaymentDto)).rejects.toThrow(
-      'more than still due',
-    );
+    await expect(
+      controller.record(accounts, {} as unknown as RecordPaymentDto),
+    ).rejects.toThrow('more than still due');
   });
 
   it('reverse passes the session user, id and only the reason from the body', async () => {
     const body = { reason: 'Bounced cheque' } as unknown as ReversePaymentDto;
     const result = await controller.reverse(accounts, paymentId, body);
-    expect(service.reverse).toHaveBeenCalledWith(accounts, paymentId, 'Bounced cheque');
+    expect(service.reverse).toHaveBeenCalledWith(
+      accounts,
+      paymentId,
+      'Bounced cheque',
+    );
     expect(result).toEqual({ id: paymentId, reversedAt: 'now' });
   });
 
   it('reverse propagates a conflict when already reversed', async () => {
     service.reverse.mockRejectedValue(new Error('already reversed'));
     await expect(
-      controller.reverse(accounts, paymentId, { reason: 'x' } as unknown as ReversePaymentDto),
+      controller.reverse(accounts, paymentId, {
+        reason: 'x',
+      } as unknown as ReversePaymentDto),
     ).rejects.toThrow('already reversed');
   });
 });

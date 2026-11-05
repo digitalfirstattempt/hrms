@@ -119,7 +119,10 @@ describe('AttendanceController', () => {
 
   it('list passes the caller and the query and returns the page', async () => {
     const page = { items: [], total: 0, page: 1, pageSize: 20 };
-    const query = { from: '2026-11-01', to: '2026-11-03' } as ListAttendanceQuery;
+    const query = {
+      from: '2026-11-01',
+      to: '2026-11-03',
+    } as ListAttendanceQuery;
     service.list.mockResolvedValue(page);
 
     await expect(controller().list(recruiter, query)).resolves.toBe(page);
@@ -128,7 +131,10 @@ describe('AttendanceController', () => {
 
   it('month passes the caller and the query and returns the calendar', async () => {
     const calendar = { month: '2026-11', days: [] };
-    const query = { month: '2026-11', userId: recruiter.id } as MonthAttendanceQuery;
+    const query = {
+      month: '2026-11',
+      userId: recruiter.id,
+    } as MonthAttendanceQuery;
     service.month.mockResolvedValue(calendar);
 
     await expect(controller().month(recruiter, query)).resolves.toBe(calendar);
@@ -140,7 +146,9 @@ describe('AttendanceController', () => {
     service.month.mockRejectedValue(outside);
 
     await expect(
-      controller().month(recruiter, { month: '2026-11' } as MonthAttendanceQuery),
+      controller().month(recruiter, {
+        month: '2026-11',
+      } as MonthAttendanceQuery),
     ).rejects.toBe(outside);
   });
 

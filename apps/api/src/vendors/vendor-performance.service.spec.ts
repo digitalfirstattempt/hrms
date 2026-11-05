@@ -138,16 +138,19 @@ describe('VendorPerformanceService.list', () => {
     };
 
     const db = {
-      $queryRaw: vi.fn().mockResolvedValueOnce([]).mockResolvedValueOnce([
-        {
-          vendors: 0,
-          supplied: 0,
-          submitted: 0,
-          shortlisted: 0,
-          placed: 0,
-          seconds: null,
-        },
-      ]),
+      $queryRaw: vi
+        .fn()
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([
+          {
+            vendors: 0,
+            supplied: 0,
+            submitted: 0,
+            shortlisted: 0,
+            placed: 0,
+            seconds: null,
+          },
+        ]),
       vendor: {
         findMany: vi.fn().mockResolvedValue([]),
       },

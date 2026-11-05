@@ -44,7 +44,11 @@ describe('EmployeesController', () => {
   it('list passes the signed-in user and the query', async () => {
     const page = { items: [], total: 0 };
     employees.list.mockResolvedValue(page);
-    const query = { page: 1, pageSize: 20, archived: false } as ListEmployeesQuery;
+    const query = {
+      page: 1,
+      pageSize: 20,
+      archived: false,
+    } as ListEmployeesQuery;
 
     await expect(controller.list(deepa, query)).resolves.toBe(page);
     expect(employees.list).toHaveBeenCalledWith(deepa, query);
@@ -76,7 +80,7 @@ describe('EmployeesController', () => {
     expect(employees.findOne).toHaveBeenCalledWith(deepa, PERSON_ID);
   });
 
-  it('findOne propagates a 404 for a person outside the caller\'s reach', async () => {
+  it("findOne propagates a 404 for a person outside the caller's reach", async () => {
     const error = new NotFoundException('Not found.');
     employees.findOne.mockRejectedValue(error);
 
@@ -95,7 +99,10 @@ describe('EmployeesController', () => {
   });
 
   it('create passes the user and the body to the service', async () => {
-    const body = { name: 'Deepa', email: 'new@example.com' } as unknown as CreateEmployeeDto;
+    const body = {
+      name: 'Deepa',
+      email: 'new@example.com',
+    } as unknown as CreateEmployeeDto;
     employees.create.mockResolvedValue({ id: PERSON_ID });
 
     await expect(controller.create(deepa, body)).resolves.toEqual({
@@ -105,7 +112,9 @@ describe('EmployeesController', () => {
   });
 
   it('update passes the user, person id and body', async () => {
-    const body = { designation: 'Senior recruiter' } as unknown as UpdateEmployeeDto;
+    const body = {
+      designation: 'Senior recruiter',
+    } as unknown as UpdateEmployeeDto;
     employees.update.mockResolvedValue({ id: PERSON_ID });
 
     await expect(controller.update(deepa, PERSON_ID, body)).resolves.toEqual({
@@ -116,12 +125,17 @@ describe('EmployeesController', () => {
 
   it('setSalary passes the user, person id and the amount in paise', async () => {
     const body = { salaryPaise: 5_000_000 } as unknown as SetSalaryDto;
-    employees.setSalary.mockResolvedValue({ id: PERSON_ID, salaryPaise: 5_000_000 });
-
-    await expect(controller.setSalary(deepa, PERSON_ID, body)).resolves.toEqual({
+    employees.setSalary.mockResolvedValue({
       id: PERSON_ID,
       salaryPaise: 5_000_000,
     });
+
+    await expect(controller.setSalary(deepa, PERSON_ID, body)).resolves.toEqual(
+      {
+        id: PERSON_ID,
+        salaryPaise: 5_000_000,
+      },
+    );
     expect(employees.setSalary).toHaveBeenCalledWith(deepa, PERSON_ID, body);
   });
 
@@ -130,7 +144,9 @@ describe('EmployeesController', () => {
     employees.setSalary.mockRejectedValue(error);
 
     await expect(
-      controller.setSalary(deepa, PERSON_ID, { salaryPaise: 1 } as unknown as SetSalaryDto),
+      controller.setSalary(deepa, PERSON_ID, {
+        salaryPaise: 1,
+      } as unknown as SetSalaryDto),
     ).rejects.toBe(error);
   });
 

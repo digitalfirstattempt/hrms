@@ -88,7 +88,11 @@ describe('ExpensesController', () => {
       amountPaise: 45000,
       spentOn: '2026-11-02',
     } as unknown as CreateExpenseDto;
-    const created = { id: EXPENSE_ID, status: 'PENDING', submittedBy: accounts.id };
+    const created = {
+      id: EXPENSE_ID,
+      status: 'PENDING',
+      submittedBy: accounts.id,
+    };
     service.create.mockResolvedValue(created);
 
     await expect(controller().create(accounts, body)).resolves.toBe(created);
@@ -100,9 +104,9 @@ describe('ExpensesController', () => {
     const body = { note: 'Receipt checked' } as ApproveExpenseDto;
     service.decide.mockResolvedValue(approved);
 
-    await expect(controller().approve(accounts, EXPENSE_ID, body)).resolves.toBe(
-      approved,
-    );
+    await expect(
+      controller().approve(accounts, EXPENSE_ID, body),
+    ).resolves.toBe(approved);
     expect(service.decide).toHaveBeenCalledWith(
       accounts,
       EXPENSE_ID,

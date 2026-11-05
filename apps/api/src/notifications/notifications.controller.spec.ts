@@ -22,7 +22,9 @@ describe('NotificationsController', () => {
       list: vi.fn().mockResolvedValue({ items: [] }),
       unreadCount: vi.fn().mockResolvedValue({ count: 3 }),
       markAllRead: vi.fn().mockResolvedValue({ count: 3 }),
-      markRead: vi.fn().mockResolvedValue({ id: notificationId, readAt: 'now' }),
+      markRead: vi
+        .fn()
+        .mockResolvedValue({ id: notificationId, readAt: 'now' }),
     };
     controller = new NotificationsController(
       service as unknown as NotificationsService,
@@ -56,8 +58,8 @@ describe('NotificationsController', () => {
 
   it('markRead propagates not found for someone else notification', async () => {
     service.markRead.mockRejectedValue(new Error('not found'));
-    await expect(controller.markRead(recruiter, notificationId)).rejects.toThrow(
-      'not found',
-    );
+    await expect(
+      controller.markRead(recruiter, notificationId),
+    ).rejects.toThrow('not found');
   });
 });

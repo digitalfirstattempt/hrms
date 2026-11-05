@@ -341,9 +341,9 @@ describe('VendorsService: portal login (T-701)', () => {
       const { db, service } = makeService();
       db.vendor.findFirst.mockResolvedValueOnce(editable);
       db.user.findFirst.mockResolvedValueOnce({ id: 'staff-1' });
-      await expect(
-        service.createLogin(boss, 'v-1', loginDto),
-      ).rejects.toThrow(new ConflictException(VENDOR_LOGIN_IS_STAFF_EMAIL));
+      await expect(service.createLogin(boss, 'v-1', loginDto)).rejects.toThrow(
+        new ConflictException(VENDOR_LOGIN_IS_STAFF_EMAIL),
+      );
       expect(db.vendorUser.findFirst).not.toHaveBeenCalled();
       expect(db.vendorUser.create).not.toHaveBeenCalled();
     });
@@ -352,9 +352,9 @@ describe('VendorsService: portal login (T-701)', () => {
       const { db, service } = makeService();
       db.vendor.findFirst.mockResolvedValueOnce(editable);
       db.vendorUser.findFirst.mockResolvedValueOnce({ vendorId: 'v-1' });
-      await expect(
-        service.createLogin(boss, 'v-1', loginDto),
-      ).rejects.toThrow(new ConflictException(LOGIN_EXISTS));
+      await expect(service.createLogin(boss, 'v-1', loginDto)).rejects.toThrow(
+        new ConflictException(LOGIN_EXISTS),
+      );
       expect(db.vendorUser.create).not.toHaveBeenCalled();
     });
 
@@ -362,9 +362,9 @@ describe('VendorsService: portal login (T-701)', () => {
       const { db, service } = makeService();
       db.vendor.findFirst.mockResolvedValueOnce(editable);
       db.vendorUser.findFirst.mockResolvedValueOnce({ vendorId: 'v-2' });
-      await expect(
-        service.createLogin(boss, 'v-1', loginDto),
-      ).rejects.toThrow(new ConflictException(LOGIN_EMAIL_TAKEN));
+      await expect(service.createLogin(boss, 'v-1', loginDto)).rejects.toThrow(
+        new ConflictException(LOGIN_EMAIL_TAKEN),
+      );
       expect(db.vendorUser.create).not.toHaveBeenCalled();
     });
 
@@ -402,9 +402,9 @@ describe('VendorsService: portal login (T-701)', () => {
         .mockResolvedValueOnce(null)
         .mockResolvedValueOnce({ id: 'vu-1' });
       db.vendorUser.create.mockRejectedValue(uniqueViolation());
-      await expect(
-        service.createLogin(boss, 'v-1', loginDto),
-      ).rejects.toThrow(new ConflictException(LOGIN_EXISTS));
+      await expect(service.createLogin(boss, 'v-1', loginDto)).rejects.toThrow(
+        new ConflictException(LOGIN_EXISTS),
+      );
     });
 
     it('a lost race for the email (not the vendor) gets the email sentence', async () => {
@@ -414,18 +414,18 @@ describe('VendorsService: portal login (T-701)', () => {
         .mockResolvedValueOnce(null)
         .mockResolvedValueOnce(null);
       db.vendorUser.create.mockRejectedValue(uniqueViolation());
-      await expect(
-        service.createLogin(boss, 'v-1', loginDto),
-      ).rejects.toThrow(new ConflictException(LOGIN_EMAIL_TAKEN));
+      await expect(service.createLogin(boss, 'v-1', loginDto)).rejects.toThrow(
+        new ConflictException(LOGIN_EMAIL_TAKEN),
+      );
     });
 
     it('rethrows a database error that is not a unique violation', async () => {
       const { db, service } = makeService();
       db.vendor.findFirst.mockResolvedValueOnce(editable);
       db.vendorUser.create.mockRejectedValue(new Error('connection lost'));
-      await expect(
-        service.createLogin(boss, 'v-1', loginDto),
-      ).rejects.toThrow('connection lost');
+      await expect(service.createLogin(boss, 'v-1', loginDto)).rejects.toThrow(
+        'connection lost',
+      );
     });
 
     it('a vendor out of the caller’s scope is a 404 and no login is checked or made', async () => {
@@ -607,10 +607,9 @@ describe('VendorsService: list filters, sort and paging', () => {
   });
 
   it('a Team Lead or Recruiter sees no vendors at all', () => {
-    const where = vendorListWhere(
-      { id: 'tl-1', role: 'TL' },
-      { q: undefined } as Parameters<typeof vendorListWhere>[1],
-    );
+    const where = vendorListWhere({ id: 'tl-1', role: 'TL' }, {
+      q: undefined,
+    } as Parameters<typeof vendorListWhere>[1]);
     expect((where as { AND: unknown[] }).AND[0]).toEqual({
       id: { in: [] },
     });
@@ -695,7 +694,10 @@ describe('vendorListSql: the SQL twin of vendorListWhere (T-707)', () => {
   });
 
   it('a Manager is scoped to their own vendors and a Recruiter matches nothing', () => {
-    const mine = vendorListSql(manager, {} as Parameters<typeof vendorListSql>[1]);
+    const mine = vendorListSql(
+      manager,
+      {} as Parameters<typeof vendorListSql>[1],
+    );
     expect(mine.sql).toContain('"ownerId" =');
     expect(mine.values).toContain(manager.id);
     const none = vendorListSql(

@@ -56,12 +56,19 @@ describe('SubmissionsController', () => {
   it('stageChanges passes the session user, id and pagination query', async () => {
     const query = { page: 1, pageSize: 10 } as PaginationQuery;
     const page = await controller.stageChanges(recruiter, submissionId, query);
-    expect(service.stageChanges).toHaveBeenCalledWith(recruiter, submissionId, query);
+    expect(service.stageChanges).toHaveBeenCalledWith(
+      recruiter,
+      submissionId,
+      query,
+    );
     expect(page).toEqual({ items: [] });
   });
 
   it('create passes the session user and body to the service', async () => {
-    const body = { candidateId: 'cand-1', requirementId: 'req-1' } as unknown as CreateSubmissionDto;
+    const body = {
+      candidateId: 'cand-1',
+      requirementId: 'req-1',
+    } as unknown as CreateSubmissionDto;
     const result = await controller.create(recruiter, body);
     expect(service.create).toHaveBeenCalledWith(recruiter, body);
     expect(result).toEqual({ id: submissionId });
@@ -84,7 +91,11 @@ describe('SubmissionsController', () => {
   it('move propagates a conflict when someone moved it meanwhile', async () => {
     service.move.mockRejectedValue(new Error('moved meanwhile'));
     await expect(
-      controller.move(recruiter, submissionId, {} as unknown as MoveSubmissionDto),
+      controller.move(
+        recruiter,
+        submissionId,
+        {} as unknown as MoveSubmissionDto,
+      ),
     ).rejects.toThrow('moved meanwhile');
   });
 });

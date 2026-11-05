@@ -76,7 +76,9 @@ describe('ClientsController', () => {
     const client = { id: CLIENT_ID, name: 'Deepa Textiles' };
     service.findOne.mockResolvedValue(client);
 
-    await expect(controller().findOne(manager, CLIENT_ID)).resolves.toBe(client);
+    await expect(controller().findOne(manager, CLIENT_ID)).resolves.toBe(
+      client,
+    );
     expect(service.findOne).toHaveBeenCalledWith(manager, CLIENT_ID);
   });
 
@@ -92,7 +94,10 @@ describe('ClientsController', () => {
   });
 
   it('create passes the caller and the body', async () => {
-    const body = { name: 'Deepa Textiles', managerId: manager.id } as unknown as CreateClientDto;
+    const body = {
+      name: 'Deepa Textiles',
+      managerId: manager.id,
+    } as unknown as CreateClientDto;
     const created = { id: CLIENT_ID, name: 'Deepa Textiles' };
     service.create.mockResolvedValue(created);
 
@@ -105,7 +110,9 @@ describe('ClientsController', () => {
     service.create.mockRejectedValue(forbidden);
 
     await expect(
-      controller().create(manager, { name: 'Deepa Textiles' } as unknown as CreateClientDto),
+      controller().create(manager, {
+        name: 'Deepa Textiles',
+      } as unknown as CreateClientDto),
     ).rejects.toBe(forbidden);
   });
 
@@ -124,7 +131,9 @@ describe('ClientsController', () => {
     const archived = { id: CLIENT_ID, archivedAt: '2026-11-03T00:00:00.000Z' };
     service.archive.mockResolvedValue(archived);
 
-    await expect(controller().archive(manager, CLIENT_ID)).resolves.toBe(archived);
+    await expect(controller().archive(manager, CLIENT_ID)).resolves.toBe(
+      archived,
+    );
     expect(service.archive).toHaveBeenCalledWith(manager, CLIENT_ID);
   });
 });

@@ -44,7 +44,11 @@ describe('RequirementsController', () => {
   it('list passes the signed-in user and the query', async () => {
     const page = { items: [], total: 0 };
     requirements.list.mockResolvedValue(page);
-    const query = { page: 1, pageSize: 20, status: 'OPEN' } as ListRequirementsQuery;
+    const query = {
+      page: 1,
+      pageSize: 20,
+      status: 'OPEN',
+    } as ListRequirementsQuery;
 
     await expect(controller.list(deepa, query)).resolves.toBe(page);
     expect(requirements.list).toHaveBeenCalledWith(deepa, query);
@@ -79,9 +83,9 @@ describe('RequirementsController', () => {
     requirements.changes.mockResolvedValue(page);
     const query = { page: 2, pageSize: 10 } as PaginationQuery;
 
-    await expect(controller.changes(deepa, REQUIREMENT_ID, query)).resolves.toBe(
-      page,
-    );
+    await expect(
+      controller.changes(deepa, REQUIREMENT_ID, query),
+    ).resolves.toBe(page);
     expect(requirements.changes).toHaveBeenCalledWith(
       deepa,
       REQUIREMENT_ID,
@@ -90,7 +94,9 @@ describe('RequirementsController', () => {
   });
 
   it('create passes the user and the body to the service', async () => {
-    const body = { title: 'Backend engineer' } as unknown as CreateRequirementDto;
+    const body = {
+      title: 'Backend engineer',
+    } as unknown as CreateRequirementDto;
     requirements.create.mockResolvedValue({ id: REQUIREMENT_ID });
 
     await expect(controller.create(deepa, body)).resolves.toEqual({
@@ -106,7 +112,11 @@ describe('RequirementsController', () => {
     await expect(
       controller.update(deepa, REQUIREMENT_ID, body),
     ).resolves.toEqual({ id: REQUIREMENT_ID, openings: 3 });
-    expect(requirements.update).toHaveBeenCalledWith(deepa, REQUIREMENT_ID, body);
+    expect(requirements.update).toHaveBeenCalledWith(
+      deepa,
+      REQUIREMENT_ID,
+      body,
+    );
   });
 
   it('archive passes the user and the requirement id', async () => {
@@ -129,7 +139,11 @@ describe('RequirementsController', () => {
     await expect(
       controller.assign(deepa, REQUIREMENT_ID, body),
     ).resolves.toEqual({ id: REQUIREMENT_ID });
-    expect(requirements.assign).toHaveBeenCalledWith(deepa, REQUIREMENT_ID, body);
+    expect(requirements.assign).toHaveBeenCalledWith(
+      deepa,
+      REQUIREMENT_ID,
+      body,
+    );
   });
 
   it('unassign passes the requirement id and the person id from the URL', async () => {

@@ -37,7 +37,10 @@ describe('MeetingsController', () => {
   });
 
   it('create passes the session user and body to the service', async () => {
-    const body = { title: 'Standup', inviteeIds: ['u-2'] } as unknown as CreateMeetingDto;
+    const body = {
+      title: 'Standup',
+      inviteeIds: ['u-2'],
+    } as unknown as CreateMeetingDto;
     const result = await controller.create(manager, body);
     expect(service.create).toHaveBeenCalledWith(manager, body);
     expect(result).toEqual({ id: meetingId });
@@ -45,9 +48,9 @@ describe('MeetingsController', () => {
 
   it('create propagates an invitee outside the team', async () => {
     service.create.mockRejectedValue(new Error('invitee outside team'));
-    await expect(controller.create(manager, {} as unknown as CreateMeetingDto)).rejects.toThrow(
-      'invitee outside team',
-    );
+    await expect(
+      controller.create(manager, {} as unknown as CreateMeetingDto),
+    ).rejects.toThrow('invitee outside team');
   });
 
   it('update passes the session user, parsed id and body to the service', async () => {

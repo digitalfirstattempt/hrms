@@ -73,7 +73,10 @@ describe('ClientContactsController', () => {
   });
 
   it('create passes the caller, the client id and the body', async () => {
-    const body = { name: 'Deepa', isPrimary: true } as unknown as CreateClientContactDto;
+    const body = {
+      name: 'Deepa',
+      isPrimary: true,
+    } as unknown as CreateClientContactDto;
     const created = { id: CONTACT_ID, clientId: CLIENT_ID, name: 'Deepa' };
     service.create.mockResolvedValue(created);
 
@@ -84,7 +87,9 @@ describe('ClientContactsController', () => {
   });
 
   it('update passes the caller, the client id, the contact id and the body', async () => {
-    const body = { phone: '+91 98765 43210' } as unknown as UpdateClientContactDto;
+    const body = {
+      phone: '+91 98765 43210',
+    } as unknown as UpdateClientContactDto;
     const updated = { id: CONTACT_ID, phone: '+91 98765 43210' };
     service.update.mockResolvedValue(updated);
 
@@ -106,7 +111,11 @@ describe('ClientContactsController', () => {
     await expect(
       controller().archive(manager, CLIENT_ID, CONTACT_ID),
     ).resolves.toBe(archived);
-    expect(service.archive).toHaveBeenCalledWith(manager, CLIENT_ID, CONTACT_ID);
+    expect(service.archive).toHaveBeenCalledWith(
+      manager,
+      CLIENT_ID,
+      CONTACT_ID,
+    );
   });
 
   it('propagates a 404 when the client is not the caller’s', async () => {

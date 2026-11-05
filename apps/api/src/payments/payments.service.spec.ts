@@ -297,11 +297,13 @@ describe('PaymentsService.list and findOne', () => {
 
   it('lists payments with pagination and aggregate sums', async () => {
     const prisma = {
-      $transaction: vi.fn().mockResolvedValue([
-        [samplePaymentRow],
-        1,
-        { _sum: { amountPaise: 100000, tdsPaise: 10000 } },
-      ]),
+      $transaction: vi
+        .fn()
+        .mockResolvedValue([
+          [samplePaymentRow],
+          1,
+          { _sum: { amountPaise: 100000, tdsPaise: 10000 } },
+        ]),
       payment: {
         findMany: vi.fn(),
         count: vi.fn(),
@@ -323,11 +325,13 @@ describe('PaymentsService.list and findOne', () => {
 
   it('filters payments by invoice, client, method, dates, includeReversed, and query string', async () => {
     const prisma = {
-      $transaction: vi.fn().mockResolvedValue([
-        [],
-        0,
-        { _sum: { amountPaise: null, tdsPaise: null } },
-      ]),
+      $transaction: vi
+        .fn()
+        .mockResolvedValue([
+          [],
+          0,
+          { _sum: { amountPaise: null, tdsPaise: null } },
+        ]),
       payment: {
         findMany: vi.fn(),
         count: vi.fn(),
@@ -421,7 +425,11 @@ describe('PaymentsService.record: locked invoice and optional fields', () => {
     });
     const svc = service(prisma);
     vi.spyOn(svc, 'findOne').mockResolvedValue({} as never);
-    await svc.record(ACCOUNTS, { ...dto, amountPaise: 950_000, tdsPaise: 50_000 }, NOW);
+    await svc.record(
+      ACCOUNTS,
+      { ...dto, amountPaise: 950_000, tdsPaise: 50_000 },
+      NOW,
+    );
     expect(tx.invoice.update.mock.calls[0]?.[0].data).toEqual({
       settledPaise: { increment: 1_000_000 },
     });

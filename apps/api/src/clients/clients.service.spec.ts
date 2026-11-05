@@ -531,7 +531,9 @@ describe('ClientsService list: filters, sorts and text search', () => {
   it('adds the code match for numeric search text', async () => {
     const { prisma, service } = build();
     await service.list(BOSS, query({ q: '12' }));
-    expect(prisma.client.findMany.mock.calls[0][0].where.AND[2].OR).toContainEqual({
+    expect(
+      prisma.client.findMany.mock.calls[0][0].where.AND[2].OR,
+    ).toContainEqual({
       code: 12,
     });
   });
@@ -555,7 +557,25 @@ describe('ClientsService list: filters, sorts and text search', () => {
   it('returns the found client mapped with its primary contact and dates', async () => {
     const { prisma, service } = build();
     prisma.client.findMany.mockResolvedValueOnce([
-      { ...row, ...found, code: 1, name: 'Deepa Corp', status: 'ACTIVE', industry: null, gstin: null, address: null, city: null, state: null, billingDays: null, feeModel: null, feePaise: null, targetJoinings: null, closingDate: null, archivedBy: null, contacts: [{ id: id(20), name: 'Asha', email: null, phone: null }] },
+      {
+        ...row,
+        ...found,
+        code: 1,
+        name: 'Deepa Corp',
+        status: 'ACTIVE',
+        industry: null,
+        gstin: null,
+        address: null,
+        city: null,
+        state: null,
+        billingDays: null,
+        feeModel: null,
+        feePaise: null,
+        targetJoinings: null,
+        closingDate: null,
+        archivedBy: null,
+        contacts: [{ id: id(20), name: 'Asha', email: null, phone: null }],
+      },
     ]);
     prisma.client.count.mockResolvedValueOnce(1);
     const page = await service.list(BOSS, query());

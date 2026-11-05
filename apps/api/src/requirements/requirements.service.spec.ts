@@ -601,9 +601,9 @@ describe('RequirementsService: filters, scope and change reads', () => {
   it('is 404 for a requirement outside the caller scope on read', async () => {
     const { prisma, service } = build();
     prisma.requirement.findFirst.mockResolvedValueOnce(null);
-    await expect(
-      service.findOne(caller('MANAGER'), id(20)),
-    ).rejects.toThrow(new NotFoundException('This requirement was not found.'));
+    await expect(service.findOne(caller('MANAGER'), id(20))).rejects.toThrow(
+      new NotFoundException('This requirement was not found.'),
+    );
   });
 
   it('returns the archive time and person, and the assignments as the caller sees them', async () => {

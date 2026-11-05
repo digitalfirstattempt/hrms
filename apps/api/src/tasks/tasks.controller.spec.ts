@@ -47,7 +47,10 @@ describe('TasksController', () => {
   });
 
   it('create passes the session user and body to the service', async () => {
-    const body = { title: 'Call Deepa', assigneeId: 'u-2' } as unknown as CreateTaskDto;
+    const body = {
+      title: 'Call Deepa',
+      assigneeId: 'u-2',
+    } as unknown as CreateTaskDto;
     const result = await controller.create(tl, body);
     expect(service.create).toHaveBeenCalledWith(tl, body);
     expect(result).toEqual({ id: taskId });
@@ -55,9 +58,9 @@ describe('TasksController', () => {
 
   it('create propagates an assignee outside the team', async () => {
     service.create.mockRejectedValue(new Error('outside your team'));
-    await expect(controller.create(tl, {} as unknown as CreateTaskDto)).rejects.toThrow(
-      'outside your team',
-    );
+    await expect(
+      controller.create(tl, {} as unknown as CreateTaskDto),
+    ).rejects.toThrow('outside your team');
   });
 
   it('update passes the session user, parsed id and body to the service', async () => {

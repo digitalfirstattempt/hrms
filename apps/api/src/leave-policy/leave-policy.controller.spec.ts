@@ -49,9 +49,7 @@ describe('LeavePolicyController', () => {
   let service: ReturnType<typeof makeService>;
 
   function controller() {
-    return new LeavePolicyController(
-      service as unknown as LeavePolicyService,
-    );
+    return new LeavePolicyController(service as unknown as LeavePolicyService);
   }
 
   beforeEach(() => {
@@ -83,7 +81,10 @@ describe('LeavePolicyController', () => {
   });
 
   it('createType passes the caller and the body, and returns the new type', async () => {
-    const body = { name: 'Casual leave', paid: true } as unknown as CreateLeaveTypeDto;
+    const body = {
+      name: 'Casual leave',
+      paid: true,
+    } as unknown as CreateLeaveTypeDto;
     const created = { id: TYPE_ID, name: 'Casual leave' };
     service.createType.mockResolvedValue(created);
 
@@ -112,7 +113,10 @@ describe('LeavePolicyController', () => {
   });
 
   it('createHoliday passes the caller and the body, and returns the holiday', async () => {
-    const body = { date: '2026-08-15', name: 'Independence Day' } as unknown as CreateHolidayDto;
+    const body = {
+      date: '2026-08-15',
+      name: 'Independence Day',
+    } as unknown as CreateHolidayDto;
     const created = { id: HOLIDAY_ID, date: '2026-08-15' };
     service.createHoliday.mockResolvedValue(created);
 

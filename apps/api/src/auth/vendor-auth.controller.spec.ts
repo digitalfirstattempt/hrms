@@ -182,12 +182,7 @@ describe('VendorAuthController', () => {
       res,
     );
 
-    expect(changePassword).toHaveBeenCalledWith(
-      vendor,
-      'a',
-      'bbbbbbbb',
-      '',
-    );
+    expect(changePassword).toHaveBeenCalledWith(vendor, 'a', 'bbbbbbbb', '');
   });
 
   it('changePassword sets Retry-After and rethrows when wrong passwords are throttled', async () => {
@@ -248,7 +243,10 @@ describe('VendorAuthController', () => {
       Reflect.getMetadata(IS_PUBLIC, VendorAuthController.prototype.logout),
     ).toBe(true);
     expect(
-      Reflect.getMetadata(IS_PUBLIC, VendorAuthController.prototype.changePassword),
+      Reflect.getMetadata(
+        IS_PUBLIC,
+        VendorAuthController.prototype.changePassword,
+      ),
     ).toBeUndefined();
   });
 });

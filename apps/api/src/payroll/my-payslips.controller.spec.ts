@@ -31,19 +31,21 @@ describe('MyPayslipsController', () => {
       listOwn: vi.fn().mockResolvedValue({ items: [] }),
       findOwn: vi.fn().mockResolvedValue(payslip),
     };
-    controller = new MyPayslipsController(
-      service as unknown as PayrollService,
-    );
+    controller = new MyPayslipsController(service as unknown as PayrollService);
   });
 
   it('status reports enabled when the self-service setting is on', async () => {
-    await expect(controller.status(recruiter)).resolves.toEqual({ enabled: true });
+    await expect(controller.status(recruiter)).resolves.toEqual({
+      enabled: true,
+    });
     expect(service.selfServiceOpen).toHaveBeenCalledWith(recruiter);
   });
 
   it('status reports disabled when the self-service setting is off', async () => {
     service.selfServiceOpen.mockResolvedValue(false);
-    await expect(controller.status(recruiter)).resolves.toEqual({ enabled: false });
+    await expect(controller.status(recruiter)).resolves.toEqual({
+      enabled: false,
+    });
   });
 
   it('list passes the session user and query to listOwn, never the full payroll list', async () => {
@@ -78,7 +80,9 @@ describe('MyPayslipsController', () => {
 
   it('pdf does not render another person payslip (404 from the service)', async () => {
     service.findOwn.mockRejectedValue(new Error('not found'));
-    await expect(controller.pdf(recruiter, payslipId)).rejects.toThrow('not found');
+    await expect(controller.pdf(recruiter, payslipId)).rejects.toThrow(
+      'not found',
+    );
     expect(payslipPdf).not.toHaveBeenCalled();
   });
 });

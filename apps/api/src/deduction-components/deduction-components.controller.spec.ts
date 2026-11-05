@@ -25,7 +25,9 @@ describe('DeductionComponentsController', () => {
       changes: vi.fn().mockResolvedValue({ items: [] }),
       create: vi.fn().mockResolvedValue({ id: componentId }),
       update: vi.fn().mockResolvedValue({ id: componentId, name: 'PF' }),
-      archive: vi.fn().mockResolvedValue({ id: componentId, archivedAt: 'now' }),
+      archive: vi
+        .fn()
+        .mockResolvedValue({ id: componentId, archivedAt: 'now' }),
     };
     controller = new DeductionComponentsController(
       service as unknown as DeductionComponentsService,
@@ -47,7 +49,10 @@ describe('DeductionComponentsController', () => {
   });
 
   it('create passes the session user and body to the service', async () => {
-    const body = { name: 'PF', amountPaise: 180000 } as unknown as CreateDeductionComponentDto;
+    const body = {
+      name: 'PF',
+      amountPaise: 180000,
+    } as unknown as CreateDeductionComponentDto;
     const result = await controller.create(owner, body);
     expect(service.create).toHaveBeenCalledWith(owner, body);
     expect(result).toEqual({ id: componentId });
@@ -70,7 +75,11 @@ describe('DeductionComponentsController', () => {
   it('update propagates not found', async () => {
     service.update.mockRejectedValue(new Error('not found'));
     await expect(
-      controller.update(owner, componentId, {} as unknown as UpdateDeductionComponentDto),
+      controller.update(
+        owner,
+        componentId,
+        {} as unknown as UpdateDeductionComponentDto,
+      ),
     ).rejects.toThrow('not found');
   });
 

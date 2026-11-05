@@ -17,8 +17,12 @@ describe('AppSettingsController', () => {
 
   beforeEach(() => {
     service = {
-      getAll: vi.fn().mockResolvedValue([{ key: 'payslip.selfService', value: true }]),
-      set: vi.fn().mockResolvedValue({ key: 'payslip.selfService', value: false }),
+      getAll: vi
+        .fn()
+        .mockResolvedValue([{ key: 'payslip.selfService', value: true }]),
+      set: vi
+        .fn()
+        .mockResolvedValue({ key: 'payslip.selfService', value: false }),
     };
     controller = new AppSettingsController(
       service as unknown as AppSettingsService,
@@ -33,16 +37,25 @@ describe('AppSettingsController', () => {
   });
 
   it('set passes the session user, key and only the value from the body', async () => {
-    const body = { value: false, extra: 'ignored' } as unknown as UpdateAppSettingDto;
+    const body = {
+      value: false,
+      extra: 'ignored',
+    } as unknown as UpdateAppSettingDto;
     const result = await controller.set(owner, 'payslip.selfService', body);
-    expect(service.set).toHaveBeenCalledWith(owner, 'payslip.selfService', false);
+    expect(service.set).toHaveBeenCalledWith(
+      owner,
+      'payslip.selfService',
+      false,
+    );
     expect(result).toEqual({ key: 'payslip.selfService', value: false });
   });
 
   it('set propagates not found for an unknown key', async () => {
     service.set.mockRejectedValue(new Error('no such setting'));
     await expect(
-      controller.set(owner, 'nope', { value: 1 } as unknown as UpdateAppSettingDto),
+      controller.set(owner, 'nope', {
+        value: 1,
+      } as unknown as UpdateAppSettingDto),
     ).rejects.toThrow('no such setting');
   });
 });
