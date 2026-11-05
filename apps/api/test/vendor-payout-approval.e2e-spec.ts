@@ -437,6 +437,29 @@ describe('Vendor payout approval (e2e)', () => {
     expect(kinds.slice(4).sort()).toEqual(['ADJUSTED', 'APPROVAL_REVOKED']);
   });
 
+  it('reversing the payment of a paid payout takes the approval back, so paying again needs a fresh approval', async () => {
+    const p = await payout();
+    await step(c.manager, p.id, 'approve').expect(200);
+    await pay(c.accounts, p.id).expect(200);
+    await post(c.accounts, `/vendor-payouts/${p.id}/reverse`, {
+      reason: 'Paid to the wrong account.',
+    }).expect(200);
+    const after = await reread(p.id);
+    expect(after.status).toBe('DUE');
+    expect(after.approvedAt).toBeNull();
+    expect(after.approval).toBe('ELIGIBLE');
+    const again = await pay(c.accounts, p.id);
+    expect(again.status).toBe(409);
+    expect(again.body.message).toContain('not approved yet');
+    expect((await eventKinds(p.id)).slice(-2)).toEqual([
+      'REVERSED',
+      'APPROVAL_REVOKED',
+    ]);
+    await step(c.manager, p.id, 'approve').expect(200);
+    await pay(c.accounts, p.id).expect(200);
+    await expectConsistent(p.id);
+  });
+
   it('two approvals at once approve once', async () => {
     const p = await payout();
     const results = await Promise.all([

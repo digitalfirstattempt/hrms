@@ -289,6 +289,12 @@ describe('VendorPayoutsService.reverse', () => {
     expect(tx.vendorPayoutEvent.create).toHaveBeenNthCalledWith(
       2,
       expect.objectContaining({
+        data: expect.objectContaining({ kind: 'APPROVAL_REVOKED' }),
+      }),
+    );
+    expect(tx.vendorPayoutEvent.create).toHaveBeenNthCalledWith(
+      3,
+      expect.objectContaining({
         data: expect.objectContaining({ kind: 'CANCELLED' }),
       }),
     );
@@ -304,7 +310,17 @@ describe('VendorPayoutsService.reverse', () => {
       service(prisma).reverse(ACCOUNTS, PAYOUT, 'Wrong account.', NOW),
     ).rejects.toThrow(NotFoundException);
     expect(tx.vendorPayout.update).not.toHaveBeenCalled();
-    expect(tx.vendorPayoutEvent.create).toHaveBeenCalledOnce();
+    expect(tx.vendorPayout.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ approvedAt: null, approvedById: null }),
+      }),
+    );
+    expect(tx.vendorPayoutEvent.create).toHaveBeenCalledTimes(2);
+    expect(tx.vendorPayoutEvent.create).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ kind: 'APPROVAL_REVOKED' }),
+      }),
+    );
   });
 
   it('reversing one of two payments is a PART_REVERSED and never cancels', async () => {

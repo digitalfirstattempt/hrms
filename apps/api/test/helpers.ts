@@ -7,6 +7,7 @@ import { AppSettingsService } from './../src/app-settings/app-settings.service.j
 import { AppModule } from './../src/app.module.js';
 import { configureApp } from './../src/app.setup.js';
 import { hashPassword } from './../src/auth/password.js';
+import { indiaDay, toDbDate } from './../src/common/date-only.js';
 import { Prisma } from './../src/generated/prisma/client.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 
@@ -276,7 +277,14 @@ export function payAfterApproval<T extends { status: number }>(
   return (cookie: string, id: string, body: object = {}) => {
     const run = prisma.vendorPayout
       .updateMany({
-        where: { id, status: 'DUE', approvedAt: null, heldAt: null },
+        where: {
+          id,
+          status: 'DUE',
+          approvedAt: null,
+          heldAt: null,
+          // The real rule: approval waits for the due day (India day), so a not-yet-due payout stays refused.
+          dueOn: { lte: toDbDate(indiaDay(new Date())) },
+        },
         data: { approvedAt: new Date(), approvedById: approverId },
       })
       .then(() => send(cookie, id, body));
@@ -284,7 +292,9 @@ export function payAfterApproval<T extends { status: number }>(
       expect: async (status: number) => {
         const res = await run;
         if (res.status !== status) {
-          throw new Error(`expected ${status}, got ${res.status}`);
+          throw new Error(
+            `expected ${status}, got ${res.status}: ${JSON.stringify((res as { body?: unknown }).body)}`,
+          );
         }
         return res;
       },

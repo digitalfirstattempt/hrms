@@ -465,6 +465,7 @@ describe('Vendor payment ledger (e2e)', () => {
       'PART_PAID',
       'PAID',
       'PART_REVERSED',
+      'APPROVAL_REVOKED',
       'PART_REVERSED',
     ]);
     const after = (await get(c.boss, `/vendor-payouts/${p.id}/ledger`)).body;

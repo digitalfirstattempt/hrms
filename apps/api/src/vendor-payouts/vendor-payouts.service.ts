@@ -468,6 +468,8 @@ export class VendorPayoutsService {
       });
       if (marked.count === 0) throw new ConflictException(PAYOUT_CHANGED);
       const paidPaise = locked.paidPaise - payment.amountPaise;
+      // An approval covers one payment: a paid payout coming back to DUE needs a fresh approval (T-850, D-326).
+      const revokeApproval = locked.status === 'PAID' && !!locked.approvedAt;
       const { count } = await tx.vendorPayout.updateMany({
         where: { id, status: locked.status, paidPaise: locked.paidPaise },
         data: {
@@ -479,6 +481,7 @@ export class VendorPayoutsService {
           tdsPaise: null,
           vendorInvoiceNo: null,
           paidById: null,
+          ...(revokeApproval ? { approvedAt: null, approvedById: null } : {}),
         },
       });
       if (count === 0) throw new ConflictException(PAYOUT_CHANGED);
@@ -493,6 +496,19 @@ export class VendorPayoutsService {
         },
         select: { id: true },
       });
+      if (revokeApproval) {
+        await tx.vendorPayoutEvent.create({
+          data: {
+            payoutId: id,
+            kind: 'APPROVAL_REVOKED',
+            fromStatus: 'DUE',
+            toStatus: 'DUE',
+            note: 'The payment was reversed, so its approval is used up.',
+            byId: caller.id,
+          },
+          select: { id: true },
+        });
+      }
       if (paidPaise > 0) return;
       const stillJoined = await tx.joining.count({
         where: { AND: [{ id: payout.joiningId }, JOINED_JOINING] },
