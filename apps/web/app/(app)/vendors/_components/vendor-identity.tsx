@@ -1,6 +1,6 @@
 "use client";
 
-import { VENDOR_IDENTITY_FIELD_LABEL, type VendorIdentityField, type VendorIdentitySecretField, type VendorType } from "@fa/shared";
+import { canRevealVendorIdentity, VENDOR_IDENTITY_FIELD_LABEL, type VendorIdentityField, type VendorIdentitySecretField, type VendorType } from "@fa/shared";
 import { Eye, EyeOff, Pencil } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
+import { useCurrentUser } from "@/lib/session";
 import { useRevealVendorIdentity, useUpdateVendorIdentity, useVendorIdentity, type UpdateVendorIdentityBody, type Vendor, type VendorIdentity as Identity } from "./queries";
 
 /** How long a revealed value stays on screen before it is masked again. */
@@ -102,6 +103,9 @@ export function VendorIdentity({ vendor, canWrite }: { vendor: Vendor; canWrite:
 }
 
 function SecretValue({ vendorId, row, masked }: { vendorId: string; row: SecretRow; masked: string | null }) {
+  const me = useCurrentUser();
+  // Only a hide: the API refuses the Aadhaar reveal to Accounts.
+  const mayReveal = canRevealVendorIdentity(me.role, row.field);
   const reveal = useRevealVendorIdentity(vendorId);
   const [value, setValue] = useState<string | null>(null);
 
@@ -132,7 +136,7 @@ function SecretValue({ vendorId, row, masked }: { vendorId: string; row: SecretR
             <span className="min-w-0 break-all font-mono" aria-live="polite">
               {value ?? masked}
             </span>
-            {value === null ? (
+            {!mayReveal ? null : value === null ? (
               <Button type="button" variant="outline" size="sm" disabled={reveal.isPending} aria-label={`Reveal ${row.label}`} onClick={onReveal}>
                 <Eye /> {reveal.isPending ? "Revealing…" : "Reveal"}
               </Button>

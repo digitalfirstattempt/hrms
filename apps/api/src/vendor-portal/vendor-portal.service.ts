@@ -211,6 +211,8 @@ export class VendorPortalService {
     const owner = await this.activeOwner(vendor);
     const candidate: CreateCandidateDto = fields;
     const created = await this.prisma.$transaction(async (tx) => {
+      // Only an approved vendor may add candidates (T-846, D-295); before the duplicate translation below.
+      await assertVendorApproved(tx, vendor.id);
       try {
         return await this.candidates.create(owner, candidate, tx, {
           vendorId: vendor.id,
@@ -250,7 +252,7 @@ export class VendorPortalService {
       // One sentence for every other case, so an id never reveals another vendor's job or a job's
       // state (D-051).
       const shared = await tx.requirement.findFirst({
-        where: { AND: [{ id: dto.requirementId }, visibleTo(vendor.id)] },
+        where: { AND: [{ id: dto.requirementId }, visibleTo(vendor)] },
         select: { id: true, publishedToVendors: true },
       });
       if (!shared) throw new BadRequestException(REQUIREMENT_UNAVAILABLE);
@@ -286,12 +288,6 @@ export class VendorPortalService {
     return vendorCaps(this.prisma, vendor.id);
   }
 
-  /**
-   * The staff member who manages the vendor, read fresh: a candidate must never be created or put
-   * forward under someone who left or was demoted, because only the Owner could see it (D-041).
-   * Archive and demotion are refused while the person owns a vendor (T-711), so this is the
-   * backstop for data that predates that rule.
-   */
   /** The vendor's own review: stage and each step's result, nothing staff wrote (T-846, D-295). */
   async verification(
     vendor: VendorSession,
@@ -316,6 +312,12 @@ export class VendorPortalService {
     };
   }
 
+  /**
+   * The staff member who manages the vendor, read fresh: a candidate must never be created or put
+   * forward under someone who left or was demoted, because only the Owner could see it (D-041).
+   * Archive and demotion are refused while the person owns a vendor (T-711), so this is the
+   * backstop for data that predates that rule.
+   */
   private async activeOwner(vendor: VendorSession) {
     const owner = await this.prisma.user.findFirst({
       where: {

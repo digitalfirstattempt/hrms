@@ -3,7 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { MAX_PRESCREEN_QUESTIONS } from '@fa/shared';
+import { isVendorApproved, MAX_PRESCREEN_QUESTIONS } from '@fa/shared';
 import type { VendorSession } from '../auth/vendor-session.js';
 import { vendorRequirementScope } from '../common/data-scope.js';
 import { pageArgs } from '../common/pagination.query.js';
@@ -66,11 +66,17 @@ function toResponse({
   return { ...job, myResponse: vendorResponses[0] ?? null };
 }
 
-/** A requirement the vendor may see: shared with it, open, approved (D-234), not archived, client not archived (D-051, D-016). */
-export function visibleTo(vendorId: string): Prisma.RequirementWhereInput {
+/**
+ * A requirement the vendor may see: shared with it, open, approved (D-234), not archived, client not archived (D-051,
+ * D-016). A vendor whose own review is not approved sees none (T-846, D-295), published jobs included.
+ */
+export function visibleTo(
+  vendor: Pick<VendorSession, 'id' | 'verificationStatus'>,
+): Prisma.RequirementWhereInput {
+  if (!isVendorApproved(vendor.verificationStatus)) return { id: { in: [] } };
   return {
     AND: [
-      vendorRequirementScope(vendorId),
+      vendorRequirementScope(vendor.id),
       { archivedAt: null },
       { status: 'OPEN' },
       { approvalStatus: 'APPROVED' },
@@ -94,7 +100,7 @@ export class VendorPortalRequirementsService {
     vendor: VendorSession,
     query: ListPortalRequirementsQuery,
   ): Promise<PortalRequirementPage> {
-    const filters: Prisma.RequirementWhereInput[] = [visibleTo(vendor.id)];
+    const filters: Prisma.RequirementWhereInput[] = [visibleTo(vendor)];
     if (query.q) {
       const contains = { contains: query.q, mode: 'insensitive' } as const;
       filters.push({ OR: [{ title: contains }, { location: contains }] });
@@ -122,7 +128,7 @@ export class VendorPortalRequirementsService {
     id: string,
   ): Promise<PortalRequirementResponse> {
     const row = await this.prisma.requirement.findFirst({
-      where: { AND: [{ id }, visibleTo(vendor.id)] },
+      where: { AND: [{ id }, visibleTo(vendor)] },
       select: requirementSelect(vendor.id),
     });
     if (!row) throw new NotFoundException(NOT_FOUND);
@@ -139,7 +145,7 @@ export class VendorPortalRequirementsService {
     dto: RespondToRequirementDto,
   ): Promise<PortalJobResponse> {
     const job = await this.prisma.requirement.findFirst({
-      where: { AND: [{ id }, visibleTo(vendor.id)] },
+      where: { AND: [{ id }, visibleTo(vendor)] },
       select: { id: true },
     });
     if (!job) throw new NotFoundException(NOT_FOUND);
@@ -174,7 +180,7 @@ export class VendorPortalRequirementsService {
    */
   async jdZip(vendor: VendorSession): Promise<JdDownload> {
     const rows = await this.prisma.requirement.findMany({
-      where: visibleTo(vendor.id),
+      where: visibleTo(vendor),
       select: JD_SELECT,
       orderBy: [{ title: 'asc' }, { id: 'asc' }],
       take: JD_ZIP_MAX + 1,

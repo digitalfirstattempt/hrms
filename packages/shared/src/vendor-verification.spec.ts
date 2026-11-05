@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  canRevealVendorIdentity,
   isVendorApproved,
   missingStepFields,
   stepsUsingField,
@@ -42,6 +43,20 @@ describe("vendor verification", () => {
     expect(isVendorApproved("APPROVED")).toBe(true);
     for (const status of ["PENDING_REVIEW", "IN_VERIFICATION", "REJECTED"] as const) {
       expect(isVendorApproved(status)).toBe(false);
+    }
+  });
+});
+
+describe("canRevealVendorIdentity", () => {
+  it("keeps the Aadhaar number to the Owner and Managers", () => {
+    expect(canRevealVendorIdentity("BOSS", "AADHAAR")).toBe(true);
+    expect(canRevealVendorIdentity("MANAGER", "AADHAAR")).toBe(true);
+    expect(canRevealVendorIdentity("ACCOUNTS", "AADHAAR")).toBe(false);
+  });
+
+  it("lets Accounts reveal a PAN, a company PAN and a bank account", () => {
+    for (const field of ["PAN", "COMPANY_PAN", "BANK_ACCOUNT"] as const) {
+      expect(canRevealVendorIdentity("ACCOUNTS", field)).toBe(true);
     }
   });
 });

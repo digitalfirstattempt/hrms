@@ -33,6 +33,7 @@ const VENDOR_LOGIN_SELECT = {
       name: true,
       contactName: true,
       ownerId: true,
+      verificationStatus: true,
     },
   },
 } as const;

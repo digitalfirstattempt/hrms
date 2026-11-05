@@ -172,7 +172,7 @@ export function VendorVerification({ vendor, canWrite }: { vendor: Vendor; canWr
 }
 
 const COPY = {
-  fail: { title: "Fail this step?", description: "Say what is wrong. The vendor stays in review and cannot be approved until the step is verified.", submit: "Fail step", label: "Note", required: true },
+  fail: { title: "Fail this step?", description: "Say what is wrong, without writing out an Aadhaar, PAN or account number. The vendor stays in review and cannot be approved until the step is verified.", submit: "Fail step", label: "Note", required: true },
   approve: { title: "Approve this vendor?", description: "An approved vendor can be given jobs and put candidates forward.", submit: "Approve vendor", label: "Note (optional)", required: false },
   reject: { title: "Reject this vendor?", description: "A rejected vendor cannot be given jobs. You can reopen the review later.", submit: "Reject vendor", label: "Reason", required: true },
   reopen: { title: "Reopen the review?", description: "The vendor goes back to Pending review and cannot be given jobs until it is approved again. The steps keep their results.", submit: "Reopen review", label: "Reason", required: true },

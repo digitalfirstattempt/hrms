@@ -132,6 +132,15 @@ export function canWriteVendorVerification(role: Role): boolean {
 }
 
 /**
+ * May this role reveal this secret value (D-294)? Anyone who reads a vendor's details may reveal a PAN, a company PAN or
+ * a bank account; the Aadhaar number only the Owner and Managers, because Accounts is read-only on vendors and pays
+ * from the bank account, not the Aadhaar.
+ */
+export function canRevealVendorIdentity(role: Role, field: VendorIdentitySecretField): boolean {
+  return field !== "AADHAAR" || canWriteVendorVerification(role);
+}
+
+/**
  * What a step needs on file before it can be verified, by vendor type (D-294). Each entry is a field of
  * `VENDOR_IDENTITY_FIELDS`, or `GSTIN` is never required (an agency may have none). A freelancer's identity is their
  * Aadhaar and their tax id their PAN; an agency's identity is its authorized person and tax id the company PAN.

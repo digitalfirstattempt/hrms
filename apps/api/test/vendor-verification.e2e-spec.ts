@@ -21,6 +21,20 @@ function randomPhone(): string {
   return `8${String(randomInt(0, 1_000_000_000)).padStart(9, '0')}`;
 }
 
+function candidateBody() {
+  return {
+    name: 'Deepa Candidate',
+    phone: randomPhone(),
+    email: `deepa+${randomUUID()}@candidate.test`,
+    currentLocation: 'Pune',
+    experienceMonths: 30,
+    currentCtcPaise: 24_000_000,
+    expectedCtcPaise: 30_000_000,
+    noticePeriodDays: 15,
+    consent: true,
+  };
+}
+
 // T-846 (F-113, D-294 to D-296): identity details are encrypted and role-limited, a vendor added by staff is
 // reviewed in three steps, and only an approved vendor can be given a job.
 describe('Vendor onboarding and verification (e2e)', () => {
@@ -116,6 +130,9 @@ describe('Vendor onboarding and verification (e2e)', () => {
 
   afterAll(async () => {
     await prisma.vendorRequirement.deleteMany({
+      where: { vendorId: { in: vendorIds } },
+    });
+    await prisma.candidate.deleteMany({
       where: { vendorId: { in: vendorIds } },
     });
     await prisma.vendorUser.deleteMany({
@@ -659,29 +676,192 @@ describe('Vendor onboarding and verification (e2e)', () => {
       expect(JSON.stringify(mine.body)).not.toContain('ACC-77');
       // A staff session is not a vendor session.
       await get(c.manager, '/vendor-portal/verification').expect(401);
-      // Submitting to a job is refused before anything else is read.
-      const candidate = await write(
-        cookie,
+    });
+  });
+
+  describe('the vendor portal while the vendor is not approved (D-295)', () => {
+    async function portalVendor(
+      status: 'PENDING_REVIEW' | 'IN_VERIFICATION' | 'REJECTED',
+    ) {
+      const id = await addVendor();
+      const email = `vendor+${randomUUID()}@agency.test`;
+      await write(c.manager, 'post', `/vendors/${id}/login`, {
+        email,
+        password: 'a-vendor-password-1',
+      }).expect(201);
+      const login = await http()
+        .post('/api/v1/vendor-portal/auth/login')
+        .set('X-Requested-With', 'fetch')
+        .send({ email, password: 'a-vendor-password-1' })
+        .expect(200);
+      const cookie = (login.headers['set-cookie'] as unknown as string[])
+        .find((h) => h.startsWith('fa_vendor_session='))!
+        .split(';')[0];
+      await prisma.vendor.update({
+        where: { id },
+        data: { verificationStatus: status },
+      });
+      return { id, cookie };
+    }
+
+    async function publishedJob(): Promise<string> {
+      const client = await prisma.client.create({
+        data: { name: `Deepa ${run} Mills`, managerId, createdById: bossId },
+        select: { id: true },
+      });
+      clientIds.push(client.id);
+      const req = await prisma.requirement.create({
+        data: {
+          clientId: client.id,
+          title: `Published job ${run}`,
+          description: 'Deepa job text.',
+          createdById: managerId,
+          status: 'OPEN',
+          publishedToVendors: true,
+        },
+        select: { id: true },
+      });
+      requirementIds.push(req.id);
+      return req.id;
+    }
+
+    // A published job is every vendor's, and the e2e files share one database: unpublish it in the same test.
+    afterEach(async () => {
+      await prisma.requirement.updateMany({
+        where: { id: { in: requirementIds }, publishedToVendors: true },
+        data: { publishedToVendors: false },
+      });
+    });
+
+    it.each(['PENDING_REVIEW', 'IN_VERIFICATION', 'REJECTED'] as const)(
+      'a %s vendor sees no job, cannot add a candidate and cannot put one forward',
+      async (status) => {
+        const requirementId = await publishedJob();
+        const v = await portalVendor(status);
+        const list = await get(v.cookie, '/vendor-portal/requirements').expect(
+          200,
+        );
+        expect(list.body.total).toBe(0);
+        await get(
+          v.cookie,
+          `/vendor-portal/requirements/${requirementId}`,
+        ).expect(404);
+        await get(
+          v.cookie,
+          `/vendor-portal/requirements/${requirementId}/jd`,
+        ).expect(404);
+        await get(v.cookie, '/vendor-portal/requirements/jds.zip').expect(404);
+        await write(
+          v.cookie,
+          'post',
+          '/vendor-portal/submissions',
+          candidateBody(),
+        ).expect(409);
+        expect(
+          await prisma.candidate.count({ where: { vendorId: v.id } }),
+        ).toBe(0);
+      },
+    );
+
+    it('a vendor that was approved when it added a candidate cannot put it forward once it is reopened', async () => {
+      const v = await portalVendor('PENDING_REVIEW');
+      await prisma.vendor.update({
+        where: { id: v.id },
+        data: { verificationStatus: 'APPROVED' },
+      });
+      const added = await write(
+        v.cookie,
         'post',
         '/vendor-portal/submissions',
-        {
-          name: 'Deepa Candidate',
-          phone: randomPhone(),
-          consent: true,
-        },
+        candidateBody(),
+      ).expect(201);
+      await write(c.manager, 'post', `/vendors/${v.id}/verification/reopen`, {
+        reason: 'Recheck.',
+      }).expect(200);
+      const refused = await write(
+        v.cookie,
+        'post',
+        `/vendor-portal/submissions/${added.body.id as string}/submit`,
+        { requirementId: randomUUID() },
+      ).expect(409);
+      expect(refused.body.message).toBe(
+        'This vendor has not been approved yet.',
       );
-      if (candidate.status === 201) {
-        const refused = await write(
+    });
+
+    it('a reopened vendor loses its jobs again, an approved one has them', async () => {
+      const requirementId = await publishedJob();
+      const v = await portalVendor('PENDING_REVIEW');
+      await fillAgency(v.id);
+      await verifyAll(v.id);
+      await write(
+        c.manager,
+        'post',
+        `/vendors/${v.id}/verification/approve`,
+      ).expect(200);
+      const seen = await get(v.cookie, '/vendor-portal/requirements').expect(
+        200,
+      );
+      expect(seen.body.items.map((j: { id: string }) => j.id)).toContain(
+        requirementId,
+      );
+      await write(c.manager, 'post', `/vendors/${v.id}/verification/reopen`, {
+        reason: 'Recheck.',
+      }).expect(200);
+      const gone = await get(v.cookie, '/vendor-portal/requirements').expect(
+        200,
+      );
+      expect(gone.body.items.map((j: { id: string }) => j.id)).not.toContain(
+        requirementId,
+      );
+      await get(
+        v.cookie,
+        `/vendor-portal/requirements/${requirementId}`,
+      ).expect(404);
+    });
+  });
+
+  describe('who may reveal the Aadhaar number', () => {
+    it('Owner and Manager can, Accounts gets 403 before any lookup, and a missing value is still 404 for them', async () => {
+      const id = await addVendor();
+      await fillAgency(id);
+      for (const cookie of [c.boss, c.manager]) {
+        const res = await write(
           cookie,
           'post',
-          `/vendor-portal/submissions/${candidate.body.id as string}/submit`,
-          { requirementId: randomUUID() },
-        );
-        expect(refused.status).toBe(409);
-        expect(refused.body.message).toBe(
-          'This vendor has not been approved yet.',
-        );
+          `/vendors/${id}/identity/reveal`,
+          {
+            field: 'AADHAAR',
+          },
+        ).expect(200);
+        expect(res.body.value).toBe(AADHAAR);
       }
+      await write(c.accounts, 'post', `/vendors/${id}/identity/reveal`, {
+        field: 'AADHAAR',
+      }).expect(403);
+      // 403 even for an id that does not exist: the role is checked first.
+      await write(
+        c.accounts,
+        'post',
+        `/vendors/${randomUUID()}/identity/reveal`,
+        {
+          field: 'AADHAAR',
+        },
+      ).expect(403);
+      // Accounts still reads the masked value and reveals the others.
+      const masked = await get(c.accounts, `/vendors/${id}/identity`).expect(
+        200,
+      );
+      expect(masked.body.aadhaar).toBe('XXXX XXXX 0123');
+      for (const field of ['PAN', 'COMPANY_PAN', 'BANK_ACCOUNT']) {
+        await write(c.accounts, 'post', `/vendors/${id}/identity/reveal`, {
+          field,
+        }).expect(200);
+      }
+      const events = await prisma.vendorIdentityEvent.findMany({
+        where: { vendorId: id, kind: 'REVEALED', field: 'AADHAAR' },
+      });
+      expect(events).toHaveLength(2);
     });
   });
 

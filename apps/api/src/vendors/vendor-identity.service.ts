@@ -1,5 +1,6 @@
 import {
   ConflictException,
+  ForbiddenException,
   Injectable,
   InternalServerErrorException,
   Logger,
@@ -7,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
+  canRevealVendorIdentity,
   stepsUsingField,
   VENDOR_IDENTITY_SECRET_FIELDS,
   type VendorIdentityField,
@@ -36,6 +38,7 @@ type Caller = Pick<SessionUser, 'id' | 'role'>;
 const NOTHING_STORED = 'Nothing is stored for this field.';
 const FROZEN =
   'Reopen the review before you change the identity and bank details of this vendor.';
+const NO_REVEAL = 'You do not have permission to reveal this detail.';
 const UNREADABLE =
   'This value could not be read. Ask whoever runs the server to check the encryption key.';
 
@@ -244,6 +247,10 @@ export class VendorIdentityService {
     vendorId: string,
     field: VendorIdentitySecretField,
   ): Promise<RevealedVendorIdentityResponse> {
+    // Role first, before anything is looked up (D-294).
+    if (!canRevealVendorIdentity(caller.role, field)) {
+      throw new ForbiddenException(NO_REVEAL);
+    }
     await findVendorInScope(this.prisma, caller, vendorId, { id: true }, false);
     const column = CIPHER_COLUMN[field];
     return this.prisma.$transaction(async (tx) => {

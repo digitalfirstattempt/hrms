@@ -36,6 +36,7 @@ function service(prisma: object) {
 /** A due payout of ₹49,980 for a candidate who joined on 1 Oct 2026. */
 const DUE = {
   status: 'DUE',
+  vendorId: 'vendor-1',
   joining: { joiningDate: new Date('2026-10-01T00:00:00.000Z') },
 };
 
@@ -98,6 +99,12 @@ describe('VendorPayoutsService.markPaid', () => {
   function lockedTx(locked: object) {
     return {
       $queryRaw: vi.fn().mockResolvedValue([locked]),
+      // The vendor is approved unless a test says so (T-846, D-295).
+      vendor: {
+        findUnique: vi
+          .fn()
+          .mockResolvedValue({ verificationStatus: 'APPROVED' }),
+      },
       vendorPayout: { update: vi.fn(), updateMany: vi.fn() },
       vendorPayoutPayment: {
         create: vi.fn(),
@@ -106,6 +113,18 @@ describe('VendorPayoutsService.markPaid', () => {
       vendorPayoutEvent: { create: vi.fn() },
     };
   }
+
+  it('refuses to pay a vendor that is not approved, before anything is written (T-846, D-295)', async () => {
+    const tx = lockedTx(LOCKED);
+    tx.vendor.findUnique.mockResolvedValue({
+      verificationStatus: 'IN_VERIFICATION',
+    });
+    await expect(
+      service(prismaWith(DUE, tx)).markPaid(ACCOUNTS, PAYOUT, dto, NOW),
+    ).rejects.toThrow('This vendor has not been approved yet.');
+    expect(tx.vendorPayoutPayment.create).not.toHaveBeenCalled();
+    expect(tx.vendorPayout.update).not.toHaveBeenCalled();
+  });
 
   it('refuses TDS above the payment and an amount above what is owed, naming them', async () => {
     await expect(

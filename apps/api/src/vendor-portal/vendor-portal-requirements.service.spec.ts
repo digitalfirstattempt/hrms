@@ -11,7 +11,10 @@ import {
 
 const VENDOR_ID = '00000000-0000-4000-8000-0000000000a1';
 const JOB_ID = '00000000-0000-4000-8000-0000000000b1';
-const vendor = { id: VENDOR_ID } as unknown as VendorSession;
+const vendor = {
+  id: VENDOR_ID,
+  verificationStatus: 'APPROVED',
+} as unknown as VendorSession;
 
 const job = {
   id: JOB_ID,
@@ -266,18 +269,28 @@ describe('VendorPortalRequirementsService.jdZip', () => {
 });
 
 describe('visibleTo (the requirement-assignment guard)', () => {
+  it.each(['PENDING_REVIEW', 'IN_VERIFICATION', 'REJECTED'] as const)(
+    'matches no job for a %s vendor, published ones included (T-846, D-295)',
+    (verificationStatus) => {
+      expect(visibleTo({ id: VENDOR_ID, verificationStatus })).toEqual({
+        id: { in: [] },
+      });
+    },
+  );
+
   it('needs all five: shared with this vendor or published, not archived, open, approved, client not archived', () => {
-    expect(visibleTo(VENDOR_ID)).toEqual({ AND: visible });
+    expect(visibleTo(vendor)).toEqual({ AND: visible });
   });
 
   it('is keyed on the vendor it is given, so another vendor’s id gives a different guard', () => {
     const other = '00000000-0000-4000-8000-0000000000a2';
-    expect(JSON.stringify(visibleTo(other))).toContain(other);
-    expect(JSON.stringify(visibleTo(other))).not.toContain(VENDOR_ID);
+    const another = { id: other, verificationStatus: 'APPROVED' } as const;
+    expect(JSON.stringify(visibleTo(another))).toContain(other);
+    expect(JSON.stringify(visibleTo(another))).not.toContain(VENDOR_ID);
   });
 
   it('never admits a closed, on-hold or archived job or one of an archived client', () => {
-    const rules = (visibleTo(VENDOR_ID).AND as object[]).map((r) =>
+    const rules = (visibleTo(vendor).AND as object[]).map((r) =>
       JSON.stringify(r),
     );
     expect(rules).toContain(JSON.stringify({ status: 'OPEN' }));
