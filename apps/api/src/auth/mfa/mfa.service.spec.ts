@@ -105,8 +105,30 @@ describe('MfaService', () => {
       expect(on.stepFor('BOSS', new Date())).toBe('VERIFY');
     });
 
-    it('keeps code attempts on their own throttle key', () => {
-      expect(build().service.throttleKey('a@b.c')).toBe('mfa:a@b.c');
+    it('keeps code attempts on their own throttle key, one per email whatever its case', () => {
+      const { service } = build();
+      expect(service.throttleKey('a@b.c')).toBe('mfa:a@b.c');
+      expect(service.throttleKey('  Deepa@Example.COM ')).toBe(
+        'mfa:deepa@example.com',
+      );
+    });
+
+    it('shares one lockout between a mixed-case and a lower-case spelling', async () => {
+      const ctx = build();
+      ctx.user.findFirst.mockResolvedValue(null);
+      const mixed = { id: 'u1', email: 'Deepa@Example.com' };
+      for (let i = 0; i < 5; i++) {
+        await expect(
+          ctx.service.checkCode(mixed, '000000', IP),
+        ).rejects.toThrow(WrongMfaCodeError);
+      }
+      await expect(
+        ctx.service.checkCode(
+          { id: 'u1', email: 'deepa@example.com' },
+          '000000',
+          IP,
+        ),
+      ).rejects.toThrow(TooManyLoginAttemptsException);
     });
   });
 
@@ -114,8 +136,8 @@ describe('MfaService', () => {
     it('names the user, and refuses a session token, a bad token and an expired one', async () => {
       const { service, jwt } = build();
       await expect(
-        service.userOfChallenge(await service.challenge('u1')),
-      ).resolves.toBe('u1');
+        service.userOfChallenge(await service.challenge('u1', null)),
+      ).resolves.toEqual({ userId: 'u1', ver: undefined });
       await expect(
         service.userOfChallenge(await jwt.signAsync({ sub: 'u1' })),
       ).resolves.toBeNull();
@@ -133,6 +155,73 @@ describe('MfaService', () => {
         { expiresIn: -10 },
       );
       await expect(service.userOfChallenge(expired)).resolves.toBeNull();
+    });
+
+    it('carries the password-change time as `ver`, like the session token', async () => {
+      const { service } = build();
+      const changed = new Date('2026-11-01T08:00:00.000Z');
+      await expect(
+        service.userOfChallenge(await service.challenge('u1', changed)),
+      ).resolves.toEqual({ userId: 'u1', ver: changed.getTime() });
+    });
+  });
+
+  describe('beginChallengeEnrolment', () => {
+    it('refuses to replace a secret handed out under a minute ago, then allows it', async () => {
+      const ctx = build();
+      ctx.user.updateMany.mockResolvedValue({ count: 1 });
+      const t0 = 1_000_000;
+      await ctx.service.beginChallengeEnrolment(USER, IP, t0);
+      await expect(
+        ctx.service.beginChallengeEnrolment(USER, IP, t0 + 59_000),
+      ).rejects.toThrow(ConflictException);
+      expect(ctx.user.updateMany).toHaveBeenCalledTimes(1);
+      await ctx.service.beginChallengeEnrolment(USER, IP, t0 + 60_000);
+      expect(ctx.user.updateMany).toHaveBeenCalledTimes(2);
+    });
+
+    it('counts each refused call on the code throttle, so the seventh in a minute is a 429; an allowed call is not counted', async () => {
+      const ctx = build();
+      ctx.user.updateMany.mockResolvedValue({ count: 1 });
+      await ctx.service.beginChallengeEnrolment(USER, IP, 1_000_000);
+      expect(() =>
+        ctx.throttle.assertAllowed(ctx.service.throttleKey(USER.email), IP),
+      ).not.toThrow();
+      for (let i = 1; i <= 5; i++) {
+        await expect(
+          ctx.service.beginChallengeEnrolment(USER, IP, 1_000_000 + i),
+        ).rejects.toThrow(ConflictException);
+      }
+      await expect(
+        ctx.service.beginChallengeEnrolment(USER, IP, 1_000_100),
+      ).rejects.toThrow(TooManyLoginAttemptsException);
+      expect(ctx.user.updateMany).toHaveBeenCalledTimes(1);
+    });
+
+    it('lets only one of two parallel calls through', async () => {
+      const ctx = build();
+      ctx.user.updateMany.mockResolvedValue({ count: 1 });
+      const results = await Promise.allSettled([
+        ctx.service.beginChallengeEnrolment(USER, IP, 5_000_000),
+        ctx.service.beginChallengeEnrolment(USER, IP, 5_000_000),
+      ]);
+      expect(results.map((r) => r.status).sort()).toEqual([
+        'fulfilled',
+        'rejected',
+      ]);
+      expect(ctx.user.updateMany).toHaveBeenCalledTimes(1);
+    });
+
+    it('forgets the hold when the person turns out to be enrolled already', async () => {
+      const ctx = build();
+      ctx.user.updateMany.mockResolvedValueOnce({ count: 0 });
+      await expect(
+        ctx.service.beginChallengeEnrolment(USER, IP, 1_000_000),
+      ).rejects.toThrow(ConflictException);
+      ctx.user.updateMany.mockResolvedValueOnce({ count: 1 });
+      await expect(
+        ctx.service.beginChallengeEnrolment(USER, IP, 1_000_010),
+      ).resolves.toHaveProperty('secret');
     });
   });
 
@@ -493,6 +582,45 @@ describe('MfaService', () => {
       ).rejects.toThrow(BadRequestException);
     });
 
+    it('parallel wrong passwords cannot overshoot the limit', async () => {
+      const ctx = build();
+      ctx.user.findFirst.mockResolvedValue({
+        passwordHash: await hashPassword('right-pass'),
+      });
+      const results = await Promise.allSettled(
+        Array.from({ length: 12 }, () =>
+          ctx.service.disableOwn(USER, 'wrong', '123456', IP),
+        ),
+      );
+      const wrong = results.filter(
+        (r) =>
+          r.status === 'rejected' && r.reason instanceof BadRequestException,
+      );
+      const locked = results.filter(
+        (r) =>
+          r.status === 'rejected' &&
+          r.reason instanceof TooManyLoginAttemptsException,
+      );
+      expect(wrong).toHaveLength(5);
+      expect(locked).toHaveLength(7);
+    });
+
+    it('a right password does not clear the code failures', async () => {
+      const ctx = build();
+      ctx.user.findFirst.mockResolvedValue({
+        passwordHash: await hashPassword('right-pass'),
+        mfaSecretEnc: null,
+      });
+      for (let i = 0; i < 5; i++) {
+        await expect(
+          ctx.service.disableOwn(USER, 'right-pass', '000000', IP),
+        ).rejects.toThrow(BadRequestException);
+      }
+      await expect(
+        ctx.service.disableOwn(USER, 'right-pass', '000000', IP),
+      ).rejects.toThrow(TooManyLoginAttemptsException);
+    });
+
     it('wrong passwords lock the code throttle too', async () => {
       const ctx = build();
       ctx.user.findFirst.mockResolvedValue({
@@ -534,6 +662,85 @@ describe('MfaService', () => {
         NotFoundException,
       );
       expect(ctx.user.update).not.toHaveBeenCalled();
+    });
+
+    describe('step-up', () => {
+      const OWNER = { id: 'u1', email: 'Owner@Example.com' };
+
+      async function ownerWithFactor() {
+        const ctx = build();
+        const { secret, cipher } = await enrolled(ctx);
+        ctx.user.updateMany.mockReset();
+        ctx.user.updateMany.mockResolvedValue({ count: 1 });
+        // 1st: target exists, 2nd: Owner's factor on, then verify() reads the secret.
+        ctx.user.findFirst.mockImplementation(
+          (args: { where: { id: string } }) =>
+            Promise.resolve(
+              args.where.id === 'u2'
+                ? { id: 'u2' }
+                : {
+                    id: 'u1',
+                    mfaEnabledAt: new Date(),
+                    mfaSecretEnc: cipher,
+                    mfaLastStep: null,
+                  },
+            ),
+        );
+        return { ...ctx, secret };
+      }
+
+      it('needs no code when the Owner has no second factor', async () => {
+        const ctx = build();
+        ctx.user.findFirst.mockImplementation(
+          (args: { where: { id: string } }) =>
+            Promise.resolve(
+              args.where.id === 'u2' ? { id: 'u2' } : { mfaEnabledAt: null },
+            ),
+        );
+        await ctx.service.resetAs(OWNER, 'u2', undefined, IP);
+        expect(ctx.mfaEvent.create).toHaveBeenCalledWith({
+          data: { userId: 'u2', actorId: 'u1', kind: 'RESET' },
+        });
+      });
+
+      it('refuses a missing code when the Owner has a factor, and changes nothing', async () => {
+        const ctx = await ownerWithFactor();
+        await expect(
+          ctx.service.resetAs(OWNER, 'u2', undefined, IP),
+        ).rejects.toThrow(BadRequestException);
+        expect(ctx.user.update).not.toHaveBeenCalled();
+      });
+
+      it('refuses a wrong code, counts it, and locks after five', async () => {
+        const ctx = await ownerWithFactor();
+        for (let i = 0; i < 5; i++) {
+          await expect(
+            ctx.service.resetAs(OWNER, 'u2', '000000', IP),
+          ).rejects.toThrow(BadRequestException);
+        }
+        await expect(
+          ctx.service.resetAs(OWNER, 'u2', '000000', IP),
+        ).rejects.toThrow(TooManyLoginAttemptsException);
+        expect(ctx.user.update).not.toHaveBeenCalled();
+      });
+
+      it("resets with the Owner's current code", async () => {
+        const ctx = await ownerWithFactor();
+        const code = codeForStep(ctx.secret, stepOf(new Date()));
+        await ctx.service.resetAs(OWNER, 'u2', code, IP);
+        expect(ctx.user.update).toHaveBeenCalledWith({
+          where: { id: 'u2' },
+          data: { mfaSecretEnc: null, mfaEnabledAt: null, mfaLastStep: null },
+        });
+      });
+
+      it('is a 404 for an unknown person before any code is checked', async () => {
+        const ctx = build();
+        ctx.user.findFirst.mockResolvedValue(null);
+        await expect(
+          ctx.service.resetAs(OWNER, 'nobody', '123456', IP),
+        ).rejects.toThrow(NotFoundException);
+      });
     });
   });
 

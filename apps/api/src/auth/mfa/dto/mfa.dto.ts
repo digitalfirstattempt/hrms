@@ -1,6 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsNotEmpty, IsString, MaxLength } from 'class-validator';
+import { IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator';
 import { SessionUser } from '../../dto/session-user.response.js';
 
 const trim = ({ value }: { value: unknown }) =>
@@ -46,6 +46,21 @@ export class MfaDisableDto extends MfaCodeDto {
   @IsNotEmpty({ message: 'Enter your password.' })
   @MaxLength(256)
   password: string;
+}
+
+/** The Owner's reset of someone's second factor: their own current code, when they have one on. */
+export class MfaResetDto {
+  @ApiProperty({
+    required: false,
+    example: '123456',
+    description:
+      "The Owner's own current 6-digit code or an unused recovery code. Required when the Owner has two-step verification on; ignored otherwise.",
+  })
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(32)
+  code?: string;
 }
 
 /** The 202 answer of a sign-in that still needs a code. No session cookie is set. */

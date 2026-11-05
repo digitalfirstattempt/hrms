@@ -20,6 +20,7 @@ import {
 } from '../../employees/identity/identity-crypto.js';
 import { fieldKeyRing } from '../../employees/identity/identity-keys.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { normalizeEmail } from '../email.js';
 import { LoginThrottle } from '../login-throttle.js';
 import {
   WRONG_CURRENT_PASSWORD,
@@ -51,6 +52,10 @@ export const ISSUER = 'First Attempt HRMS';
 const CHALLENGE_SECONDS = 5 * 60;
 const CHALLENGE_TYPE = 'mfa';
 const SECRET_AAD = (userId: string) => `users.mfaSecret.${userId}`;
+/** A pending secret handed out during sign-in is not replaced for this long (T-866 review). */
+const PENDING_SECRET_HOLD_MS = 60 * 1000;
+/** Most pending-secret timestamps kept, so made-up users cannot grow memory without limit. */
+const MAX_PENDING_TRACKED = 10_000;
 
 /**
  * Second factor (T-866, F-133, D-327 to D-329): TOTP secret kept AES-256-GCM encrypted under the
@@ -61,6 +66,8 @@ const SECRET_AAD = (userId: string) => `users.mfaSecret.${userId}`;
 export class MfaService {
   private readonly ring: KeyRing;
   private readonly enforce: boolean;
+  /** When each person's sign-in enrolment secret was last handed out (in memory, one API instance, like the throttle). */
+  private readonly pendingIssuedAt = new Map<string, number>();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -88,32 +95,92 @@ export class MfaService {
     return this.isRequired(role) ? 'ENROL' : 'NONE';
   }
 
-  /** The key one email's code attempts count under, apart from its password attempts. */
+  /**
+   * The key one email's code attempts count under, apart from its password attempts. The email
+   * is normalized here, the one place, so a mixed-case spelling shares one lockout.
+   */
   throttleKey(email: string): string {
-    return `mfa:${email}`;
+    return `mfa:${normalizeEmail(email)}`;
   }
 
   /** A short-lived proof of a right password, for the second step only. It is not a session. */
-  challenge(userId: string): Promise<string> {
-    return this.jwt.signAsync(
-      { sub: userId, typ: CHALLENGE_TYPE },
-      { expiresIn: CHALLENGE_SECONDS },
-    );
+  challenge(userId: string, passwordChangedAt: Date | null): Promise<string> {
+    // `ver` as in the session token: a password change ends an outstanding challenge.
+    const claims = passwordChangedAt
+      ? { sub: userId, typ: CHALLENGE_TYPE, ver: passwordChangedAt.getTime() }
+      : { sub: userId, typ: CHALLENGE_TYPE };
+    return this.jwt.signAsync(claims, { expiresIn: CHALLENGE_SECONDS });
   }
 
-  /** The user a challenge names, or null when it is bad or expired. */
-  async userOfChallenge(token: string): Promise<string | null> {
+  /** The user a challenge names and the `ver` it carries, or null when it is bad or expired. */
+  async userOfChallenge(
+    token: string,
+  ): Promise<{ userId: string; ver: number | undefined } | null> {
     try {
       const payload = await this.jwt.verifyAsync<{
         sub?: unknown;
         typ?: unknown;
+        ver?: unknown;
       }>(token);
-      return payload.typ === CHALLENGE_TYPE && typeof payload.sub === 'string'
-        ? payload.sub
-        : null;
+      if (payload.typ !== CHALLENGE_TYPE || typeof payload.sub !== 'string') {
+        return null;
+      }
+      return {
+        userId: payload.sub,
+        ver: typeof payload.ver === 'number' ? payload.ver : undefined,
+      };
     } catch {
       return null;
     }
+  }
+
+  /**
+   * The secret for a person who must enrol during sign-in. Public, so it takes a slot on the
+   * code throttle (reserve/fail/release): a secret handed out less than a minute ago is not
+   * replaced (409) and that refusal counts as a failure, so a holder of the password and
+   * challenge cannot keep resetting it while the real person scans, and is locked out when they
+   * try. A first, allowed call is not counted (the IP counter is not cleared by a good enrolment,
+   * so counting it would lock an office enrolling together); the 60-second hold already limits
+   * it to one a minute per person.
+   */
+  async beginChallengeEnrolment(
+    user: { id: string; email: string },
+    ip: string,
+    now = Date.now(),
+  ): Promise<{ secret: string; otpauthUrl: string }> {
+    const attempt = this.throttle.reserve(this.throttleKey(user.email), ip);
+    try {
+      const issued = this.pendingIssuedAt.get(user.id);
+      if (issued !== undefined && now - issued < PENDING_SECRET_HOLD_MS) {
+        attempt.fail();
+        throw new ConflictException(
+          'A setup code was just shown. Use it, or wait a minute and try again.',
+        );
+      }
+      this.rememberIssued(user.id, now);
+      try {
+        return await this.beginEnrolment(user);
+      } catch (error) {
+        this.pendingIssuedAt.delete(user.id);
+        throw error;
+      }
+    } finally {
+      attempt.release();
+    }
+  }
+
+  private rememberIssued(userId: string, now: number): void {
+    this.pendingIssuedAt.delete(userId);
+    if (this.pendingIssuedAt.size >= MAX_PENDING_TRACKED) {
+      for (const [id, at] of this.pendingIssuedAt) {
+        if (now - at >= PENDING_SECRET_HOLD_MS) this.pendingIssuedAt.delete(id);
+      }
+      if (this.pendingIssuedAt.size >= MAX_PENDING_TRACKED) {
+        const oldest = this.pendingIssuedAt.keys().next();
+        if (!oldest.done) this.pendingIssuedAt.delete(oldest.value);
+      }
+    }
+    this.pendingIssuedAt.set(userId, now);
   }
 
   /** Makes and keeps a new pending secret. 409 when the person already has a second factor. */
@@ -306,11 +373,16 @@ export class MfaService {
         'Your role must keep two-step verification on.',
       );
     }
-    const key = this.throttleKey(user.email);
-    this.throttle.assertAllowed(key, ip);
-    if (!(await this.verifyPasswordOf(user.id, password))) {
-      this.throttle.recordFailure(key, ip);
-      throw new BadRequestException(WRONG_CURRENT_PASSWORD);
+    // Reserved like `checkCode`, so parallel password guesses cannot overshoot the limit. A right
+    // password only frees the slot (never `succeed`): it must not clear the code failures.
+    const attempt = this.throttle.reserve(this.throttleKey(user.email), ip);
+    try {
+      if (!(await this.verifyPasswordOf(user.id, password))) {
+        attempt.fail();
+        throw new BadRequestException(WRONG_CURRENT_PASSWORD);
+      }
+    } finally {
+      attempt.release();
     }
     await this.checkOwnCode(user, code, ip);
     await this.disable(user.id);
@@ -379,12 +451,44 @@ export class MfaService {
    * signed out and they enrol again at the next sign-in. 404 for an unknown or archived person.
    */
   async reset(userId: string, actorId: string): Promise<void> {
+    await this.assertActive(userId);
+    await this.clear(userId, actorId, 'RESET', true);
+  }
+
+  /**
+   * `reset` for a signed-in Owner (step-up, T-866 review): when the Owner has a second factor on,
+   * their current code (or an unused recovery code) is required and counts on the throttle; an
+   * Owner with none enabled needs no code. 404 for an unknown person comes first, so a typo
+   * does not use up a code.
+   */
+  async resetAs(
+    owner: { id: string; email: string },
+    userId: string,
+    code: string | undefined,
+    ip: string,
+  ): Promise<void> {
+    await this.assertActive(userId);
+    const own = await this.prisma.user.findFirst({
+      where: { id: owner.id, archivedAt: null },
+      select: { mfaEnabledAt: true },
+    });
+    if (own?.mfaEnabledAt) {
+      if (!code) {
+        throw new BadRequestException(
+          'Enter your current two-step verification code.',
+        );
+      }
+      await this.checkOwnCode(owner, code, ip);
+    }
+    await this.clear(userId, owner.id, 'RESET', true);
+  }
+
+  private async assertActive(userId: string): Promise<void> {
     const found = await this.prisma.user.findFirst({
       where: { id: userId, archivedAt: null },
       select: { id: true },
     });
     if (!found) throw new NotFoundException('Person not found.');
-    await this.clear(userId, actorId, 'RESET', true);
   }
 
   private async clear(

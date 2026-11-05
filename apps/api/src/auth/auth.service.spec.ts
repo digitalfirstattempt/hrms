@@ -62,7 +62,7 @@ describe('AuthService', () => {
     challenge: ReturnType<typeof vi.fn>;
     userOfChallenge: ReturnType<typeof vi.fn>;
     checkCode: ReturnType<typeof vi.fn>;
-    beginEnrolment: ReturnType<typeof vi.fn>;
+    beginChallengeEnrolment: ReturnType<typeof vi.fn>;
     confirmEnrolment: ReturnType<typeof vi.fn>;
     throttleKey: (email: string) => string;
   };
@@ -98,9 +98,11 @@ describe('AuthService', () => {
     mfa = {
       stepFor: vi.fn().mockReturnValue('NONE'),
       challenge: vi.fn().mockResolvedValue('chal'),
-      userOfChallenge: vi.fn().mockResolvedValue(deepa.id),
+      userOfChallenge: vi
+        .fn()
+        .mockResolvedValue({ userId: deepa.id, ver: undefined }),
       checkCode: vi.fn().mockResolvedValue('TOTP'),
-      beginEnrolment: vi.fn(),
+      beginChallengeEnrolment: vi.fn(),
       confirmEnrolment: vi.fn(),
       throttleKey: (email: string) => `mfa:${email}`,
     };
@@ -276,7 +278,10 @@ describe('AuthService', () => {
       await expect(service.verifyMfa('bad', '123456', client)).rejects.toThrow(
         'Your sign-in expired. Please sign in again.',
       );
-      mfa.userOfChallenge.mockResolvedValueOnce(deepa.id);
+      mfa.userOfChallenge.mockResolvedValueOnce({
+        userId: deepa.id,
+        ver: undefined,
+      });
       findFirst.mockResolvedValueOnce(null);
       await expect(service.verifyMfa('chal', '123456', client)).rejects.toThrow(
         UnauthorizedException,
@@ -317,14 +322,50 @@ describe('AuthService', () => {
         ...challengeRow(),
         mfaEnabledAt: null,
       });
-      mfa.beginEnrolment.mockResolvedValue({ secret: 'S', otpauthUrl: 'U' });
-      await expect(service.startMfaEnrolment('chal')).resolves.toEqual({
+      mfa.beginChallengeEnrolment.mockResolvedValue({
         secret: 'S',
         otpauthUrl: 'U',
       });
-      expect(mfa.beginEnrolment).toHaveBeenCalledWith(
+      await expect(service.startMfaEnrolment('chal', IP)).resolves.toEqual({
+        secret: 'S',
+        otpauthUrl: 'U',
+      });
+      expect(mfa.beginChallengeEnrolment).toHaveBeenCalledWith(
         expect.objectContaining({ id: deepa.id, email: deepa.email }),
+        IP,
       );
+    });
+
+    it('ends a challenge made before the last password change, in every step', async () => {
+      const changed = new Date('2026-11-05T09:00:00.000Z');
+      // A challenge without `ver`, or with an older one, against a user whose password changed since.
+      findFirst.mockResolvedValue({
+        ...challengeRow(),
+        passwordChangedAt: changed,
+      });
+      await expect(service.verifyMfa('chal', '123456', client)).rejects.toThrow(
+        'Your sign-in expired. Please sign in again.',
+      );
+      mfa.userOfChallenge.mockResolvedValue({
+        userId: deepa.id,
+        ver: changed.getTime() - 1000,
+      });
+      await expect(service.startMfaEnrolment('chal', IP)).rejects.toThrow(
+        UnauthorizedException,
+      );
+      await expect(
+        service.confirmMfaEnrolment('chal', '123456', client),
+      ).rejects.toThrow(UnauthorizedException);
+      expect(mfa.checkCode).not.toHaveBeenCalled();
+      expect(mfa.beginChallengeEnrolment).not.toHaveBeenCalled();
+      // The matching `ver` passes.
+      mfa.userOfChallenge.mockResolvedValue({
+        userId: deepa.id,
+        ver: changed.getTime(),
+      });
+      await expect(
+        service.verifyMfa('chal', '123456', client),
+      ).resolves.toHaveProperty('token');
     });
 
     it('confirms an enrolment: recovery codes with the signed-in session', async () => {

@@ -40,6 +40,7 @@ import {
   MfaDisableDto,
   MfaEnrolResponse,
   MfaRecoveryCodesResponse,
+  MfaResetDto,
   MfaSetupResponse,
   MfaStatusResponse,
   MfaVerifyDto,
@@ -111,9 +112,19 @@ export class MfaController {
   @HttpCode(200)
   @ApiOkResponse({ type: MfaSetupResponse })
   @ApiUnauthorizedResponse({ description: 'The sign-in expired.' })
-  @ApiConflictResponse({ description: 'Already enrolled.' })
-  startEnrol(@Body() body: MfaChallengeDto): Promise<MfaSetupResponse> {
-    return this.auth.startMfaEnrolment(body.challenge);
+  @ApiConflictResponse({
+    description:
+      'Already enrolled, or a setup code was shown less than a minute ago.',
+  })
+  @ApiTooManyRequestsResponse({ description: THROTTLED_DOC })
+  startEnrol(
+    @Body() body: MfaChallengeDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<MfaSetupResponse> {
+    return this.throttled(res, () =>
+      this.auth.startMfaEnrolment(body.challenge, req.ip ?? ''),
+    );
   }
 
   /** The first code of a required enrolment: turns it on, finishes the sign-in, shows the recovery codes once. */
@@ -210,18 +221,27 @@ export class MfaController {
   @Roles('BOSS')
   @HttpCode(204)
   @ApiNoContentResponse()
-  @ApiBadRequestResponse({ description: 'The Owner cannot reset their own.' })
+  @ApiBadRequestResponse({
+    description:
+      "The Owner cannot reset their own, or the Owner's code is missing or wrong.",
+  })
   @ApiNotFoundResponse({ description: 'No such person.' })
+  @ApiTooManyRequestsResponse({ description: THROTTLED_DOC })
   async reset(
     @CurrentUser() user: SessionUser,
     @Param('userId', ParseUUIDPipe) userId: string,
+    @Body() body: MfaResetDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
   ): Promise<void> {
     if (userId === user.id) {
       throw new BadRequestException(
         'You cannot reset your own two-step verification here.',
       );
     }
-    await this.mfa.reset(userId, user.id);
+    await this.throttled(res, () =>
+      this.mfa.resetAs(user, userId, body.code, req.ip ?? ''),
+    );
   }
 }
 
