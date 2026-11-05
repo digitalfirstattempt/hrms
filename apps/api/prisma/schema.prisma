@@ -253,6 +253,10 @@ enum VendorPayoutEventKind {
   PART_PAID
   PART_REVERSED
   ADJUSTED
+  APPROVED
+  APPROVAL_REVOKED
+  HELD
+  RELEASED
 }
 
 enum RequirementStatus {
@@ -583,6 +587,8 @@ model User {
   receiptsRecorded                      Receipt[]                             @relation("ReceiptRecordedBy")
   receiptsVoided                        Receipt[]                             @relation("ReceiptVoidedBy")
   vendorPayoutsPaid                     VendorPayout[]                        @relation("VendorPayoutPaidBy")
+  vendorPayoutsApproved                 VendorPayout[]                        @relation("VendorPayoutApprovedBy")
+  vendorPayoutsHeld                     VendorPayout[]                        @relation("VendorPayoutHeldBy")
   incentiveRulesCreated                 IncentiveRule[]                       @relation("IncentiveRuleCreatedBy")
   incentiveRuleChanges                  IncentiveRuleChange[]                 @relation("IncentiveRuleChangeBy")
   incentivesEarned                      Incentive[]                           @relation("IncentiveRecipient")
@@ -4074,12 +4080,22 @@ model VendorPayout {
   paidById        String?
   /// Why it was cancelled; set exactly when `status` is CANCELLED (CHECK).
   cancelledReason String?
+  /// Approval to pay (T-850, F-117, D-325): both set or both null (CHECK). An approval is taken back, or cleared by a
+  /// hold or an adjustment, by nulling both; the payout event log keeps every step.
+  approvedAt      DateTime?
+  approvedById    String?
+  /// A hold (T-850): all three set or all null (CHECK), and never together with an approval. Blocks payment.
+  heldAt          DateTime?
+  heldById        String?
+  holdReason      String?
   createdAt       DateTime           @default(now())
   updatedAt       DateTime           @updatedAt
 
   vendor      Vendor                   @relation(fields: [vendorId], references: [id])
   joining     Joining                  @relation(fields: [joiningId], references: [id])
   paidBy      User?                    @relation("VendorPayoutPaidBy", fields: [paidById], references: [id])
+  approvedBy  User?                    @relation("VendorPayoutApprovedBy", fields: [approvedById], references: [id])
+  heldBy      User?                    @relation("VendorPayoutHeldBy", fields: [heldById], references: [id])
   events      VendorPayoutEvent[]
   tickets     VendorTicket[]
   payments    VendorPayoutPayment[]
@@ -4090,6 +4106,8 @@ model VendorPayout {
   @@index([joiningId])
   @@index([dueOn])
   @@index([paidById])
+  @@index([approvedById])
+  @@index([heldById])
   @@map("vendor_payouts")
 }
 

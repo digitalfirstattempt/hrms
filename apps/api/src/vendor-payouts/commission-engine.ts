@@ -1,5 +1,6 @@
 import type {
   VendorCommissionEligibility,
+  VendorPayoutApprovalState,
   VendorPayoutStatus,
 } from '@fa/shared';
 import { addDays, toDbDate } from '../common/date-only.js';
@@ -48,6 +49,53 @@ function eligibilityOf(
   if (input.status === 'CANCELLED') return 'CANCELLED';
   if (input.status === 'PAID') return 'SETTLED';
   return input.dueOn > today ? 'NOT_YET_DUE' : 'ELIGIBLE';
+}
+
+/** What the approval state reads of a payout (T-850, D-325). `dueOn` is `YYYY-MM-DD`. */
+export type ApprovalInput = {
+  status: VendorPayoutStatus;
+  dueOn: string;
+  approved: boolean;
+  held: boolean;
+};
+
+/**
+ * Where a payout stands in approval on `today` (T-850, F-117, D-325): `CANCELLED` and `PAID` by status; a held
+ * `DUE` payout is `HELD`; an approved one `APPROVED`; any other is `ELIGIBLE` once its due day has come and
+ * `PENDING` before. Never stored: the stored facts are the approval and hold columns.
+ */
+export function approvalOf(
+  input: ApprovalInput,
+  today: string,
+): VendorPayoutApprovalState {
+  if (input.status === 'CANCELLED') return 'CANCELLED';
+  if (input.status === 'PAID') return 'PAID';
+  if (input.held) return 'HELD';
+  if (input.approved) return 'APPROVED';
+  return input.dueOn > today ? 'PENDING' : 'ELIGIBLE';
+}
+
+/** The `where` that selects the payouts `approval` names on `today`; the Prisma twin of `approvalOf`. */
+export function approvalWhere(
+  approval: VendorPayoutApprovalState,
+  today: string,
+): Prisma.VendorPayoutWhereInput {
+  const day = toDbDate(today);
+  const open = { status: 'DUE', approvedAt: null, heldAt: null } as const;
+  switch (approval) {
+    case 'PENDING':
+      return { ...open, dueOn: { gt: day } };
+    case 'ELIGIBLE':
+      return { ...open, dueOn: { lte: day } };
+    case 'APPROVED':
+      return { status: 'DUE', approvedAt: { not: null } };
+    case 'HELD':
+      return { status: 'DUE', heldAt: { not: null } };
+    case 'PAID':
+      return { status: 'PAID' };
+    case 'CANCELLED':
+      return { status: 'CANCELLED' };
+  }
 }
 
 /** The `where` that selects the payouts `eligibility` names on `today`; the same rule as `commissionOf` for a `DUE` row. */

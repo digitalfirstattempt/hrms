@@ -5380,6 +5380,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/vendor-payouts/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["VendorPayoutsController_approve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendor-payouts/{id}/revoke-approval": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["VendorPayoutsController_revokeApproval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendor-payouts/{id}/hold": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["VendorPayoutsController_hold"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendor-payouts/{id}/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["VendorPayoutsController_release"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/vendor-payouts/{id}/adjust": {
         parameters: {
             query?: never;
@@ -12563,6 +12627,15 @@ export interface components {
             eligibility: "ELIGIBLE" | "NOT_YET_DUE" | "SETTLED" | "CANCELLED";
             /** @example 2027-02-01 */
             replacementEndsOn: string | null;
+            /** @enum {string} */
+            approval: "PENDING" | "ELIGIBLE" | "APPROVED" | "HELD" | "PAID" | "CANCELLED";
+            /** Format: date-time */
+            approvedAt: string | null;
+            approvedBy: components["schemas"]["PersonSummary"] | null;
+            /** Format: date-time */
+            heldAt: string | null;
+            heldBy: components["schemas"]["PersonSummary"] | null;
+            holdReason: string | null;
             /** Format: date-time */
             createdAt: string;
         };
@@ -12580,6 +12653,16 @@ export interface components {
             upcomingCount: number;
             upcomingPaise: number;
         };
+        VendorPayoutApprovals: {
+            pendingCount: number;
+            pendingPaise: number;
+            eligibleCount: number;
+            eligiblePaise: number;
+            approvedCount: number;
+            approvedPaise: number;
+            heldCount: number;
+            heldPaise: number;
+        };
         VendorPayoutPage: {
             items: components["schemas"]["VendorPayoutResponse"][];
             total: number;
@@ -12587,6 +12670,7 @@ export interface components {
             pageSize: number;
             totals: components["schemas"]["VendorPayoutTotals"];
             commission: components["schemas"]["VendorPayoutCommission"];
+            approvals: components["schemas"]["VendorPayoutApprovals"];
         };
         PayoutForecastItem: {
             /** Format: uuid */
@@ -12649,6 +12733,10 @@ export interface components {
         VendorPayoutLedgerResponse: {
             payments: components["schemas"]["VendorPayoutPaymentResponse"][];
             adjustments: components["schemas"]["VendorPayoutAdjustmentResponse"][];
+        };
+        PayoutApprovalReasonDto: {
+            /** @example Waiting for the client to confirm the candidate is still on the job. */
+            reason: string;
         };
         AdjustPayoutDto: {
             /** @example -50000 */
@@ -28535,6 +28623,7 @@ export interface operations {
                 vendorId?: string;
                 status?: "DUE" | "PAID" | "CANCELLED";
                 eligibility?: "ELIGIBLE" | "NOT_YET_DUE" | "SETTLED" | "CANCELLED";
+                approval?: "PENDING" | "ELIGIBLE" | "APPROVED" | "HELD" | "PAID" | "CANCELLED";
             };
             header?: never;
             path?: never;
@@ -28598,6 +28687,168 @@ export interface operations {
             };
             /** @description This vendor payout was not found. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorPayoutsController_approve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorPayoutResponse"];
+                };
+            };
+            /** @description This vendor payout was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Paid, cancelled, held, already approved or not yet past its due day. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorPayoutsController_revokeApproval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayoutApprovalReasonDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorPayoutResponse"];
+                };
+            };
+            /** @description No reason given. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This vendor payout was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The payout is not approved. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorPayoutsController_hold: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PayoutApprovalReasonDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorPayoutResponse"];
+                };
+            };
+            /** @description No reason given. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This vendor payout was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The payout is paid, cancelled or already on hold. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorPayoutsController_release: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorPayoutResponse"];
+                };
+            };
+            /** @description This vendor payout was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The payout is not on hold. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

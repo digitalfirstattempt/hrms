@@ -1,6 +1,8 @@
 import {
   INVOICE_STANDINGS,
   VENDOR_COMMISSION_ELIGIBILITIES,
+  VENDOR_PAYOUT_APPROVAL_STATES,
+  type VendorPayoutApprovalState,
   type VendorCommissionEligibility,
   PAYMENT_METHODS,
   type InvoiceStanding,
@@ -172,8 +174,57 @@ export class VendorPayoutResponse {
   @ApiProperty({ type: String, nullable: true, example: '2027-02-01' })
   replacementEndsOn: string | null;
 
+  /** Where it stands in approval (T-850, D-325); worked out on read from the approval and hold columns and the due day. */
+  @ApiProperty({ enum: VENDOR_PAYOUT_APPROVAL_STATES })
+  approval: VendorPayoutApprovalState;
+
+  /** When the payout was approved for payment; null when it is not approved. */
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  approvedAt: string | null;
+
+  @ApiProperty({ type: PersonSummary, nullable: true })
+  approvedBy: PersonSummary | null;
+
+  /** When the payout was put on hold; null when it is not held. */
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  heldAt: string | null;
+
+  @ApiProperty({ type: PersonSummary, nullable: true })
+  heldBy: PersonSummary | null;
+
+  /** Why it is held; set exactly when `heldAt` is. */
+  @ApiProperty({ type: String, nullable: true })
+  holdReason: string | null;
+
   @ApiProperty({ type: String, format: 'date-time' })
   createdAt: string;
+}
+
+/** What the payouts a list matches come to by approval state (T-850, D-325): count and still owed, paid and cancelled ones excluded. */
+export class VendorPayoutApprovals {
+  @ApiProperty({ type: 'integer' })
+  pendingCount: number;
+
+  @ApiProperty({ type: 'integer' })
+  pendingPaise: number;
+
+  @ApiProperty({ type: 'integer' })
+  eligibleCount: number;
+
+  @ApiProperty({ type: 'integer' })
+  eligiblePaise: number;
+
+  @ApiProperty({ type: 'integer' })
+  approvedCount: number;
+
+  @ApiProperty({ type: 'integer' })
+  approvedPaise: number;
+
+  @ApiProperty({ type: 'integer' })
+  heldCount: number;
+
+  @ApiProperty({ type: 'integer' })
+  heldPaise: number;
 }
 
 /** What the payouts a list matches come to by eligibility (T-849, D-297); cancelled and settled ones count in neither. */
@@ -215,6 +266,10 @@ export class VendorPayoutPage implements Page<VendorPayoutResponse> {
   /** Over the same matches: what can be paid now and what is coming. */
   @ApiProperty({ type: VendorPayoutCommission })
   commission: VendorPayoutCommission;
+
+  /** Over the same matches: the approval states (T-850). */
+  @ApiProperty({ type: VendorPayoutApprovals })
+  approvals: VendorPayoutApprovals;
 }
 
 /**

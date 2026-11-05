@@ -1,4 +1,9 @@
-import { commissionOf, eligibilityWhere } from './commission-engine.js';
+import {
+  approvalOf,
+  approvalWhere,
+  commissionOf,
+  eligibilityWhere,
+} from './commission-engine.js';
 
 const due = {
   status: 'DUE',
@@ -71,6 +76,71 @@ describe('eligibilityWhere', () => {
       status: 'PAID',
     });
     expect(eligibilityWhere('CANCELLED', '2026-12-03')).toEqual({
+      status: 'CANCELLED',
+    });
+  });
+});
+
+describe('approvalOf', () => {
+  const open = {
+    status: 'DUE',
+    dueOn: '2026-12-03',
+    approved: false,
+    held: false,
+  } as const;
+
+  it('is pending before the due day and eligible from it', () => {
+    expect(approvalOf(open, '2026-12-02')).toBe('PENDING');
+    expect(approvalOf(open, '2026-12-03')).toBe('ELIGIBLE');
+  });
+
+  it('is approved once approved, held once held', () => {
+    expect(approvalOf({ ...open, approved: true }, '2026-12-03')).toBe(
+      'APPROVED',
+    );
+    expect(approvalOf({ ...open, held: true }, '2026-12-03')).toBe('HELD');
+    expect(approvalOf({ ...open, held: true }, '2026-11-01')).toBe('HELD');
+  });
+
+  it('is paid or cancelled by status whatever else is set', () => {
+    expect(
+      approvalOf({ ...open, status: 'PAID', approved: true }, '2026-12-03'),
+    ).toBe('PAID');
+    expect(
+      approvalOf({ ...open, status: 'CANCELLED', held: true }, '2026-12-03'),
+    ).toBe('CANCELLED');
+  });
+});
+
+describe('approvalWhere', () => {
+  const day = new Date('2026-12-03T00:00:00.000Z');
+
+  it('splits the open DUE payouts at the due day', () => {
+    expect(approvalWhere('PENDING', '2026-12-03')).toEqual({
+      status: 'DUE',
+      approvedAt: null,
+      heldAt: null,
+      dueOn: { gt: day },
+    });
+    expect(approvalWhere('ELIGIBLE', '2026-12-03')).toEqual({
+      status: 'DUE',
+      approvedAt: null,
+      heldAt: null,
+      dueOn: { lte: day },
+    });
+  });
+
+  it('matches approved, held, paid and cancelled', () => {
+    expect(approvalWhere('APPROVED', '2026-12-03')).toEqual({
+      status: 'DUE',
+      approvedAt: { not: null },
+    });
+    expect(approvalWhere('HELD', '2026-12-03')).toEqual({
+      status: 'DUE',
+      heldAt: { not: null },
+    });
+    expect(approvalWhere('PAID', '2026-12-03')).toEqual({ status: 'PAID' });
+    expect(approvalWhere('CANCELLED', '2026-12-03')).toEqual({
       status: 'CANCELLED',
     });
   });

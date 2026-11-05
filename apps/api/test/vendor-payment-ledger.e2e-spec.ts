@@ -7,6 +7,7 @@ import { PrismaService } from './../src/prisma/prisma.service.js';
 import {
   type TestUser,
   bootApp,
+  payAfterApproval,
   createDeepa,
   sessionFor,
   userIds,
@@ -97,12 +98,15 @@ describe('Vendor payment ledger (e2e)', () => {
     return (read.body.items as PayoutBody[]).find((p) => p.id === found.id)!;
   }
 
+  // A payout is paid only once approved (T-850): the helper approves it first.
   const pay = (cookie: string, id: string, body: object = {}) =>
-    post(cookie, `/vendor-payouts/${id}/pay`, {
-      paidOn: TODAY,
-      method: 'BANK_TRANSFER',
-      ...body,
-    });
+    payAfterApproval(prisma, boss.id, (c, i, b) =>
+      post(c, `/vendor-payouts/${i}/pay`, {
+        paidOn: TODAY,
+        method: 'BANK_TRANSFER',
+        ...b,
+      }),
+    )(cookie, id, body);
 
   const reread = async (id: string): Promise<PayoutBody> =>
     (

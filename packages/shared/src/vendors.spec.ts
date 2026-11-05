@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  canApproveVendorPayouts,
+  canHoldVendorPayouts,
   canWriteVendorPayouts,
+  VENDOR_PAYOUT_APPROVAL_LABEL,
+  VENDOR_PAYOUT_APPROVAL_STATES,
+  VENDOR_PAYOUT_APPROVE_ROLES,
+  VENDOR_PAYOUT_HOLD_ROLES,
   canWriteVendors,
   payoutOutstandingPaise,
   VENDOR_PAYOUT_EVENT_KINDS,
@@ -35,7 +41,7 @@ describe("vendors shared logic", () => {
   it("defines the payout kinds, statuses and events with a label for each", () => {
     expect(VENDOR_PAYOUT_KINDS).toEqual(["PERCENT_OF_CTC", "FLAT"]);
     expect(VENDOR_PAYOUT_STATUSES).toEqual(["DUE", "PAID", "CANCELLED"]);
-    expect(VENDOR_PAYOUT_EVENT_KINDS).toEqual(["CREATED", "PAID", "REVERSED", "CANCELLED", "DUE_MOVED", "PART_PAID", "PART_REVERSED", "ADJUSTED"]);
+    expect(VENDOR_PAYOUT_EVENT_KINDS).toEqual(["CREATED", "PAID", "REVERSED", "CANCELLED", "DUE_MOVED", "PART_PAID", "PART_REVERSED", "ADJUSTED", "APPROVED", "APPROVAL_REVOKED", "HELD", "RELEASED"]);
     for (const kind of VENDOR_PAYOUT_KINDS) expect(VENDOR_PAYOUT_KIND_LABEL[kind]).toBeTruthy();
     for (const status of VENDOR_PAYOUT_STATUSES) expect(VENDOR_PAYOUT_STATUS_LABEL[status]).toBeTruthy();
   });
@@ -55,5 +61,21 @@ describe("payoutOutstandingPaise", () => {
   it("is the amount plus adjustments less the payments in force", () => {
     expect(payoutOutstandingPaise({ amountPaise: 5_000_000, adjustmentPaise: -500_000, paidPaise: 1_000_000 })).toBe(3_500_000);
     expect(payoutOutstandingPaise({ amountPaise: 5_000_000, adjustmentPaise: 100_000, paidPaise: 5_100_000 })).toBe(0);
+  });
+});
+
+describe("payout approval", () => {
+  it("lists the six states with labels", () => {
+    expect([...VENDOR_PAYOUT_APPROVAL_STATES]).toEqual(["PENDING", "ELIGIBLE", "APPROVED", "HELD", "PAID", "CANCELLED"]);
+    for (const state of VENDOR_PAYOUT_APPROVAL_STATES) expect(VENDOR_PAYOUT_APPROVAL_LABEL[state]).toBeTruthy();
+  });
+
+  it("lets the Owner and a Manager approve, and Accounts hold but not approve", () => {
+    expect([...VENDOR_PAYOUT_APPROVE_ROLES]).toEqual(["BOSS", "MANAGER"]);
+    expect([...VENDOR_PAYOUT_HOLD_ROLES]).toEqual(["BOSS", "MANAGER", "ACCOUNTS"]);
+    expect(canApproveVendorPayouts("MANAGER")).toBe(true);
+    expect(canApproveVendorPayouts("ACCOUNTS")).toBe(false);
+    expect(canHoldVendorPayouts("ACCOUNTS")).toBe(true);
+    expect(canHoldVendorPayouts("TL")).toBe(false);
   });
 });

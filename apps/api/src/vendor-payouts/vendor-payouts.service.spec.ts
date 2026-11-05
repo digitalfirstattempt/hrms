@@ -19,6 +19,9 @@ const LOCKED = {
   amountPaise: 4_998_000,
   adjustmentPaise: 0,
   paidPaise: 0,
+  dueOn: new Date('2026-10-31T00:00:00.000Z'),
+  approvedAt: new Date('2026-10-12T06:00:00Z') as Date | null,
+  heldAt: null as Date | null,
 };
 
 /** A prisma whose `findFirst` answers `payout` and whose transaction runs on `tx`. */
@@ -413,7 +416,7 @@ describe('VendorPayoutsService.adjust', () => {
     ).rejects.toThrow(NotFoundException);
     expect(tx.vendorPayout.update).toHaveBeenCalledWith({
       where: { id: PAYOUT },
-      data: { adjustmentPaise: -50_000 },
+      data: { adjustmentPaise: -50_000, approvedAt: null, approvedById: null },
       select: { id: true },
     });
     expect(tx.vendorPayoutEvent.create).toHaveBeenCalledWith(

@@ -5,10 +5,13 @@ import {
   PAYMENT_METHOD_LABEL,
   VENDOR_COMMISSION_ELIGIBILITIES,
   VENDOR_COMMISSION_ELIGIBILITY_LABEL,
+  VENDOR_PAYOUT_APPROVAL_LABEL,
+  VENDOR_PAYOUT_APPROVAL_STATES,
   VENDOR_PAYOUT_STATUSES,
   VENDOR_PAYOUT_STATUS_LABEL,
 } from "@fa/shared";
-import { Ban, Check, Handshake, ListChecks, X } from "lucide-react";
+import { Ban, Check, CircleCheck, Handshake, ListChecks, Pause, Play, Undo2, X } from "lucide-react";
+import { toast } from "sonner";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { InvoiceStandingBadge } from "@/components/patterns/invoice-standing-badge";
 import { LoadError } from "@/components/patterns/load-error";
@@ -16,6 +19,7 @@ import { Pager } from "@/components/patterns/pager";
 import { PayoutTiles } from "@/components/patterns/payout-tiles";
 import { SearchBox } from "@/components/patterns/search-box";
 import { StatCard } from "@/components/patterns/stat-card";
+import { StatusBadge, type Tone } from "@/components/patterns/status-badge";
 import { VendorPayoutStatusBadge } from "@/components/patterns/vendor-payout-status-badge";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -27,9 +31,26 @@ import { useListParams, type SetParams } from "@/lib/list-params";
 import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import { cn } from "@/lib/utils";
-import { useVendorPayoutList, type VendorPayout } from "./queries";
+import type { ReasonStep } from "./payout-approval-dialog";
+import { useApprovePayoutStep, useVendorPayoutList, type PayoutApprovalStep, type VendorPayout } from "./queries";
 
 const ALL = "all";
+
+const APPROVAL_TONE: Record<VendorPayout["approval"], Tone> = {
+  PENDING: "neutral",
+  ELIGIBLE: "warning",
+  APPROVED: "success",
+  HELD: "danger",
+  PAID: "success",
+  CANCELLED: "neutral",
+};
+
+const STEP_DONE: Record<PayoutApprovalStep, string> = {
+  approve: "approved for payment.",
+  release: "released from hold. Approve it to pay.",
+  hold: "put on hold.",
+  "revoke-approval": "approval taken back.",
+};
 
 /** The action column stays in view while the table scrolls sideways (T-052); copy of the leads table's. */
 const STICKY_ACTION =
@@ -44,14 +65,20 @@ const STICKY_ACTION =
  */
 export function VendorPaymentsTab({
   canWrite,
+  canApprove,
+  canHold,
   setParams,
+  onReasonStep,
   onPay,
   onReverse,
   onCancel,
   onLedger,
 }: {
   canWrite: boolean;
+  canApprove: boolean;
+  canHold: boolean;
   setParams: SetParams;
+  onReasonStep: (target: ReasonStep) => void;
   onPay: (payout: VendorPayout) => void;
   onReverse: (payout: VendorPayout) => void;
   onCancel: (payout: VendorPayout) => void;
@@ -61,9 +88,17 @@ export function VendorPaymentsTab({
   const q = searchParams.get("q") ?? "";
   const status = VENDOR_PAYOUT_STATUSES.find((s) => s === searchParams.get("status"));
   const eligibility = VENDOR_COMMISSION_ELIGIBILITIES.find((e) => e === searchParams.get("eligibility"));
-  const { data, isPending, error, isFetching } = useVendorPayoutList({ q: q || undefined, status, eligibility, page, pageSize: DEFAULT_PAGE_SIZE });
+  const approval = VENDOR_PAYOUT_APPROVAL_STATES.find((a) => a === searchParams.get("approval"));
+  const step = useApprovePayoutStep();
+  const runStep = (payout: VendorPayout, which: "approve" | "release") =>
+    step.mutate(
+      { id: payout.id, step: which },
+      { onSuccess: () => toast.success(`${vendorPayoutCode(payout.code)} ${STEP_DONE[which]}`), onError: (e) => toast.error(e.message) },
+    );
+  const showActions = canWrite || canApprove || canHold;
+  const { data, isPending, error, isFetching } = useVendorPayoutList({ q: q || undefined, status, eligibility, approval, page, pageSize: DEFAULT_PAGE_SIZE });
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
-  const filtered = Boolean(q || status || eligibility);
+  const filtered = Boolean(q || status || eligibility || approval);
   const today = todayInIndia();
 
   return (
@@ -72,6 +107,12 @@ export function VendorPaymentsTab({
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <StatCard label={data ? `Past due day (${data.commission.eligibleCount})` : "Past due day"} value={data && formatPaise(data.commission.eligiblePaise)} error={Boolean(error)} />
         <StatCard label={data ? `Coming up (${data.commission.upcomingCount})` : "Coming up"} value={data && formatPaise(data.commission.upcomingPaise)} error={Boolean(error)} />
+      </div>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatCard label={data ? `Eligible, to approve (${data.approvals.eligibleCount})` : "Eligible, to approve"} value={data && formatPaise(data.approvals.eligiblePaise)} error={Boolean(error)} />
+        <StatCard label={data ? `Approved (${data.approvals.approvedCount})` : "Approved"} value={data && formatPaise(data.approvals.approvedPaise)} error={Boolean(error)} />
+        <StatCard label={data ? `Held (${data.approvals.heldCount})` : "Held"} value={data && formatPaise(data.approvals.heldPaise)} error={Boolean(error)} />
+        <StatCard label={data ? `Pending (${data.approvals.pendingCount})` : "Pending"} value={data && formatPaise(data.approvals.pendingPaise)} error={Boolean(error)} />
       </div>
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <SearchBox value={q} onSearch={(value) => setParams({ q: value, page: null })} placeholder="Search vendor or candidate" label="Search vendor payments" />
@@ -84,6 +125,19 @@ export function VendorPaymentsTab({
             {VENDOR_PAYOUT_STATUSES.map((s) => (
               <SelectItem key={s} value={s}>
                 {VENDOR_PAYOUT_STATUS_LABEL[s]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select value={approval ?? ALL} onValueChange={(v) => setParams({ approval: v === ALL ? null : v, page: null })}>
+          <SelectTrigger className="w-full sm:w-44" aria-label="Filter by approval">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALL}>All approval states</SelectItem>
+            {VENDOR_PAYOUT_APPROVAL_STATES.map((a) => (
+              <SelectItem key={a} value={a}>
+                {VENDOR_PAYOUT_APPROVAL_LABEL[a]}
               </SelectItem>
             ))}
           </SelectContent>
@@ -128,7 +182,7 @@ export function VendorPaymentsTab({
                 <TableHead className="text-overline text-right uppercase">Amount</TableHead>
                 <TableHead className="text-overline uppercase">Status</TableHead>
                 <TableHead className="text-overline uppercase">Client invoice</TableHead>
-                {canWrite && (
+                {showActions && (
                   <TableHead className={cn("w-0", STICKY_ACTION)}>
                     <span className="sr-only">Actions</span>
                   </TableHead>
@@ -165,8 +219,12 @@ export function VendorPaymentsTab({
                       </span>
                     )}
                     {payout.status === "DUE" && (
-                      <span className={cn("mt-1 block text-xs", payout.eligibility === "ELIGIBLE" ? "font-medium text-success" : "text-muted-foreground")}>{VENDOR_COMMISSION_ELIGIBILITY_LABEL[payout.eligibility]}</span>
+                      <span className="mt-1 block">
+                        <StatusBadge tone={APPROVAL_TONE[payout.approval]}>{VENDOR_PAYOUT_APPROVAL_LABEL[payout.approval]}</StatusBadge>
+                      </span>
                     )}
+                    {payout.approval === "HELD" && payout.holdReason && <span className="mt-1 block max-w-56 text-xs whitespace-normal text-muted-foreground">{payout.holdReason}</span>}
+                    {payout.status === "DUE" && payout.approval === "APPROVED" && payout.approvedBy && <span className="mt-1 block text-xs text-muted-foreground">By {payout.approvedBy.name}</span>}
                     {payout.status === "DUE" && payout.replacementEndsOn && payout.replacementEndsOn >= today && (
                       <span className="mt-1 block text-xs text-muted-foreground">Replacement period to {formatBusinessDate(payout.replacementEndsOn)}</span>
                     )}
@@ -183,25 +241,45 @@ export function VendorPaymentsTab({
                       <span className="text-xs text-muted-foreground">Not billed</span>
                     )}
                   </TableCell>
-                  {canWrite && (
+                  {showActions && (
                     <TableCell className={cn("text-right", STICKY_ACTION)}>
                       <div className="flex justify-end gap-1">
-                        {payout.status === "DUE" && (
-                          <Button variant="outline" size="sm" onClick={() => onPay(payout)} aria-label={`Record a payment of ${vendorPayoutCode(payout.code)} to ${payout.vendor.name}`}>
+                        {canApprove && payout.status === "DUE" && payout.approval === "ELIGIBLE" && (
+                          <Button variant="outline" size="sm" disabled={step.isPending} onClick={() => runStep(payout, "approve")} aria-label={`Approve ${vendorPayoutCode(payout.code)} to ${payout.vendor.name} for payment`}>
+                            <CircleCheck /> Approve
+                          </Button>
+                        )}
+                        {canApprove && payout.approval === "HELD" && (
+                          <Button variant="outline" size="sm" disabled={step.isPending} onClick={() => runStep(payout, "release")} aria-label={`Release the hold on ${vendorPayoutCode(payout.code)} to ${payout.vendor.name}`}>
+                            <Play /> Release
+                          </Button>
+                        )}
+                        {canHold && payout.approval === "APPROVED" && (
+                          <Button variant="ghost" size="icon-sm" title="Take approval back" onClick={() => onReasonStep({ payout, step: "revoke-approval" })} aria-label={`Take back the approval of ${vendorPayoutCode(payout.code)} to ${payout.vendor.name}`}>
+                            <Undo2 />
+                          </Button>
+                        )}
+                        {canHold && payout.status === "DUE" && payout.approval !== "HELD" && (
+                          <Button variant="ghost" size="icon-sm" title="Hold payout" onClick={() => onReasonStep({ payout, step: "hold" })} aria-label={`Hold ${vendorPayoutCode(payout.code)} to ${payout.vendor.name}`}>
+                            <Pause />
+                          </Button>
+                        )}
+                        {canWrite && payout.status === "DUE" && (
+                          <Button variant="outline" size="sm" disabled={payout.approval !== "APPROVED"} title={payout.approval === "APPROVED" ? undefined : "Approve the payout before paying it"} onClick={() => onPay(payout)} aria-label={`Record a payment of ${vendorPayoutCode(payout.code)} to ${payout.vendor.name}`}>
                             <Check /> Pay
                           </Button>
                         )}
-                        {payout.status !== "CANCELLED" && (
+                        {canWrite && payout.status !== "CANCELLED" && (
                           <Button variant="ghost" size="sm" onClick={() => onLedger(payout)} aria-label={`Payments and adjustments of ${vendorPayoutCode(payout.code)} to ${payout.vendor.name}`}>
                             <ListChecks /> Ledger
                           </Button>
                         )}
-                        {payout.status === "DUE" && payout.paidPaise === 0 && (
+                        {canWrite && payout.status === "DUE" && payout.paidPaise === 0 && (
                           <Button variant="ghost" size="sm" onClick={() => onCancel(payout)} aria-label={`Cancel ${vendorPayoutCode(payout.code)} to ${payout.vendor.name}`}>
                             <X /> Cancel
                           </Button>
                         )}
-                        {payout.paidPaise > 0 && (
+                        {canWrite && payout.paidPaise > 0 && (
                           <Button variant="ghost" size="sm" onClick={() => onReverse(payout)} aria-label={`Reverse the latest payment of ${vendorPayoutCode(payout.code)} to ${payout.vendor.name}`}>
                             <Ban /> Reverse
                           </Button>

@@ -1203,6 +1203,9 @@ describe('Data scope role matrix (e2e)', () => {
           method: null,
           tdsPaise: null,
           paidById: null,
+          // A payout is paid only once approved (T-850).
+          approvedAt: new Date(),
+          approvedById: fx.user_boss,
         },
       });
     };
