@@ -347,6 +347,7 @@ model User {
   vendorTicketEvidenceAdded       VendorTicketEvidence[]               @relation("VendorTicketEvidenceBy")
 
   writeOffsRequested                    InvoiceWriteOff[]                     @relation("WriteOffRequestedBy")
+  invoiceNotesRaised                    InvoiceNote[]                         @relation("InvoiceNoteCreatedBy")
   writeOffsDecided                      InvoiceWriteOff[]                     @relation("WriteOffDecidedBy")
   writeOffChangesMade                   InvoiceWriteOffChange[]               @relation("WriteOffChangeBy")
   invoiceDraftsCreated                  InvoiceDraft[]                        @relation("InvoiceDraftCreatedBy")
@@ -3008,6 +3009,7 @@ model Invoice {
   collectionEscalations CollectionEscalation[]
   notifications         Notification[]
   writeOffs             InvoiceWriteOff[]
+  creditDebitNotes      InvoiceNote[]
   draft                 InvoiceDraft?
 
   @@unique([financialYear, seq])
@@ -4559,6 +4561,69 @@ model InvoiceWriteOffChange {
   @@index([changedById])
   @@index([createdAt])
   @@map("invoice_write_off_changes")
+}
+
+/// Credit or debit note (T-858, F-125, D-285). Mirrors `INVOICE_NOTE_KINDS` in `@fa/shared`.
+enum InvoiceNoteKind {
+  CREDIT
+  DEBIT
+}
+
+/// Mirrors `INVOICE_NOTE_REASONS` in `@fa/shared`.
+enum InvoiceNoteReason {
+  CORRECTION
+  REPLACEMENT
+  CANCELLATION
+}
+
+/// A credit or debit note against an issued invoice (T-858, F-125, D-285 to D-287). Raised once and never edited or
+/// deleted. The tax is worked out like the invoice's (`gstRatePercent`, `interState` copied from it, D-038).
+/// A credit note adds `totalPaise` to `invoices.settledPaise` in the same transaction (D-286); a debit note changes
+/// nothing on the invoice. The number is `CN/26-27/0001` or `DN/26-27/0001`, `seq` counting per year and kind from
+/// `invoice_note_series`. CHECKs: totals add up, a debit note is a CORRECTION.
+model InvoiceNote {
+  id             String            @id @default(uuid())
+  invoiceId      String
+  kind           InvoiceNoteKind
+  reason         InvoiceNoteReason
+  financialYear  String
+  seq            Int
+  number         String            @unique
+  noteDate       DateTime          @db.Date
+  description    String
+  /// Taxable value, 1 or more paise (CHECK).
+  subtotalPaise  Int
+  gstRatePercent Int
+  cgstPaise      Int
+  sgstPaise      Int
+  igstPaise      Int
+  /// subtotal + cgst + sgst + igst (CHECK).
+  totalPaise     Int
+  createdById    String
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  invoice   Invoice @relation(fields: [invoiceId], references: [id])
+  createdBy User    @relation("InvoiceNoteCreatedBy", fields: [createdById], references: [id])
+
+  @@unique([financialYear, kind, seq])
+  @@index([invoiceId, createdAt])
+  @@index([kind, createdAt])
+  @@index([createdById])
+  @@index([createdAt])
+  @@map("invoice_notes")
+}
+
+/// The counter of the note number, one row per financial year and kind (T-858, D-285). Same method as `invoice_series`.
+model InvoiceNoteSeries {
+  financialYear String
+  kind          InvoiceNoteKind
+  /// The last `seq` handed out (CHECK > 0).
+  lastSeq       Int
+  updatedAt     DateTime        @updatedAt
+
+  @@id([financialYear, kind])
+  @@map("invoice_note_series")
 }
 
 /// What a candidate agrees to (T-839, D-261). Mirrors `CONSENT_PURPOSES` in `@fa/shared`.

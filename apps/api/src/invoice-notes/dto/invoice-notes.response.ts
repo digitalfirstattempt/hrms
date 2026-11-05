@@ -1,0 +1,108 @@
+import {
+  INVOICE_NOTE_KINDS,
+  INVOICE_NOTE_REASONS,
+  type InvoiceNoteKind,
+  type InvoiceNoteReason,
+  type Page,
+} from '@fa/shared';
+import { ApiProperty } from '@nestjs/swagger';
+
+export class InvoiceNotePerson {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty()
+  name: string;
+}
+
+/** A credit or debit note with the invoice it is against (T-858, D-285). */
+export class InvoiceNoteResponse {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  /** The note's own number, `CN/26-27/0001`. */
+  @ApiProperty()
+  number: string;
+
+  @ApiProperty({ enum: INVOICE_NOTE_KINDS })
+  kind: InvoiceNoteKind;
+
+  @ApiProperty({ enum: INVOICE_NOTE_REASONS })
+  reason: InvoiceNoteReason;
+
+  @ApiProperty({ format: 'uuid' })
+  invoiceId: string;
+
+  /** The statutory number of the invoice the note is against. */
+  @ApiProperty()
+  invoiceNumber: string;
+
+  @ApiProperty({ format: 'uuid' })
+  clientId: string;
+
+  @ApiProperty()
+  clientName: string;
+
+  /** `YYYY-MM-DD`, the India day it was raised. */
+  @ApiProperty({ example: '2026-11-04' })
+  noteDate: string;
+
+  @ApiProperty()
+  description: string;
+
+  /** Taxable value, integer paise. */
+  @ApiProperty({ type: 'integer', minimum: 1 })
+  subtotalPaise: number;
+
+  @ApiProperty({ type: 'integer', minimum: 0 })
+  gstRatePercent: number;
+
+  @ApiProperty({ type: 'integer', minimum: 0 })
+  cgstPaise: number;
+
+  @ApiProperty({ type: 'integer', minimum: 0 })
+  sgstPaise: number;
+
+  @ApiProperty({ type: 'integer', minimum: 0 })
+  igstPaise: number;
+
+  @ApiProperty({ type: 'integer', minimum: 1 })
+  totalPaise: number;
+
+  /** What the invoice owes now (0 once paid, credited or void). */
+  @ApiProperty({ type: 'integer', minimum: 0 })
+  outstandingPaise: number;
+
+  @ApiProperty({ type: InvoiceNotePerson })
+  createdBy: InvoiceNotePerson;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  createdAt: string;
+}
+
+export class InvoiceNotePage implements Page<InvoiceNoteResponse> {
+  @ApiProperty({ type: [InvoiceNoteResponse] })
+  items: InvoiceNoteResponse[];
+
+  @ApiProperty()
+  total: number;
+
+  @ApiProperty()
+  page: number;
+
+  @ApiProperty()
+  pageSize: number;
+
+  /** Over every note matching the client, search and invoice (the kind and reason are ignored). */
+  @ApiProperty({ type: 'integer', minimum: 0 })
+  creditCount: number;
+
+  @ApiProperty({ type: 'integer', minimum: 0 })
+  creditPaise: number;
+
+  @ApiProperty({ type: 'integer', minimum: 0 })
+  debitCount: number;
+
+  @ApiProperty({ type: 'integer', minimum: 0 })
+  debitPaise: number;
+}

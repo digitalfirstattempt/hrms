@@ -26,6 +26,9 @@ export type CloseCommitmentBody = components["schemas"]["CloseCommitmentDto"];
 export type WriteOff = components["schemas"]["WriteOffResponse"];
 export type WriteOffsParams = NonNullable<operations["WriteOffsController_list"]["parameters"]["query"]>;
 export type RequestWriteOffBody = components["schemas"]["CreateWriteOffDto"];
+export type InvoiceNote = components["schemas"]["InvoiceNoteResponse"];
+export type InvoiceNotesParams = NonNullable<operations["InvoiceNotesController_list"]["parameters"]["query"]>;
+export type RaiseInvoiceNoteBody = components["schemas"]["CreateInvoiceNoteDto"];
 export type InvoiceDraft = components["schemas"]["InvoiceDraftResponse"];
 export type InvoiceDraftsParams = NonNullable<operations["InvoiceDraftsController_list"]["parameters"]["query"]>;
 export type CreateInvoiceDraftBody = components["schemas"]["CreateInvoiceDraftDto"];
@@ -234,6 +237,24 @@ export function useCancelWriteOff() {
   return useMutation({
     mutationFn: (id: string) => unwrap(api.POST("/write-offs/{id}/cancel", { params: { path: { id } } })),
     onSettled: refresh,
+  });
+}
+
+/** Credit and debit notes with the totals over the search (`GET /invoice-notes`, T-858). */
+export function useInvoiceNotes(params: InvoiceNotesParams) {
+  return useQuery({
+    queryKey: [INVOICES, "notes", params],
+    queryFn: () => unwrap(api.GET("/invoice-notes", { params: { query: params } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Raises a credit or debit note (`POST /invoice-notes`); a credit note changes what the invoice owes, so the whole module refreshes. */
+export function useRaiseInvoiceNote() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: RaiseInvoiceNoteBody) => unwrap(api.POST("/invoice-notes", { body })),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: [INVOICES] }),
   });
 }
 

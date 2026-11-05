@@ -1,5 +1,5 @@
 import { canExportAccounting } from "@fa/shared";
-import { BookOpenCheck, CalendarClock, FileMinus, FilePen, FileText, Hourglass, PhoneCall } from "lucide-react";
+import { BookOpenCheck, CalendarClock, FileDiff, FileMinus, FilePen, FileText, Hourglass, PhoneCall } from "lucide-react";
 import { ViewSwitch } from "@/components/patterns/view-switch";
 import { useCurrentUser } from "@/lib/session";
 
@@ -10,10 +10,11 @@ const VIEWS = [
   { key: "aging", label: "Receivables aging", href: "/invoices/receivables-aging", icon: Hourglass },
   { key: "collections", label: "Collections", href: "/invoices/collections", icon: PhoneCall },
   { key: "write-offs", label: "Write-offs", href: "/invoices/write-offs", icon: FileMinus },
+  { key: "notes", label: "Credit & debit notes", href: "/invoices/notes", icon: FileDiff },
   { key: "export", label: "Accounting export", href: "/invoices/accounting-export", icon: BookOpenCheck },
 ] as const;
 
-/** The screens of Invoices: the invoices (T-802), the drafts waiting for approval (T-856), the placements still to bill, the receivables aging (T-860), the collections follow-up (T-861), write-off approval (T-862) and the export for the books (T-863, Owner and Accounts only). */
+/** The screens of Invoices: the invoices (T-802), the drafts waiting for approval (T-856), the placements still to bill, the receivables aging (T-860), the collections follow-up (T-861), write-off approval (T-862), credit and debit notes (T-858) and the export for the books (T-863, Owner and Accounts only). */
 export function InvoicesViewSwitch({ current }: { current: (typeof VIEWS)[number]["key"] }) {
   const { role } = useCurrentUser();
   const views = canExportAccounting(role) ? VIEWS : VIEWS.filter((v) => v.key !== "export");

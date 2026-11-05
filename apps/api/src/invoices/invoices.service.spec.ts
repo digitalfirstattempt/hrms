@@ -1197,6 +1197,7 @@ describe('InvoicesService.void', () => {
       status?: 'ISSUED' | 'VOID' | null;
       settled?: number;
       updated?: number;
+      notes?: number;
     } = {},
   ) {
     const calls: string[] = [];
@@ -1212,6 +1213,7 @@ describe('InvoicesService.void', () => {
           return { count: over.updated ?? 1 };
         }),
       },
+      invoiceNote: { count: vi.fn().mockResolvedValue(over.notes ?? 0) },
       invoiceLine: {
         updateMany: vi.fn().mockImplementation(async () => {
           calls.push('invoiceLine.updateMany');
@@ -1269,6 +1271,18 @@ describe('InvoicesService.void', () => {
       raiseService(prisma).void(ACCOUNTS, INVOICE, 'again', NOW),
     ).rejects.toThrow(new ConflictException('This invoice is already void.'));
     expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('refuses while a credit or debit note is raised against it, and changes nothing', async () => {
+    const { prisma, tx } = voidMock({ notes: 1 });
+    await expect(
+      raiseService(prisma).void(ACCOUNTS, INVOICE, 'x', NOW),
+    ).rejects.toThrow(ConflictException);
+    expect(tx.invoiceNote.count).toHaveBeenCalledWith({
+      where: { invoiceId: INVOICE },
+    });
+    expect(tx.invoice.updateMany).not.toHaveBeenCalled();
+    expect(tx.invoiceVoid.create).not.toHaveBeenCalled();
   });
 
   it('locks the invoice row FOR UPDATE first, then voids, archives the lines and writes the audit row', async () => {

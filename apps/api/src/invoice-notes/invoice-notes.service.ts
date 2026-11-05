@@ -1,0 +1,320 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import {
+  INVOICE_NOTE_KIND_LABEL,
+  reasonsForKind,
+  type InvoiceNoteKind,
+  type InvoiceNoteReason,
+} from '@fa/shared';
+import type { SessionUser } from '../auth/dto/session-user.response.js';
+import { invoiceScope } from '../common/data-scope.js';
+import { fromDbDate, indiaDay, toDbDate } from '../common/date-only.js';
+import { pageArgs } from '../common/pagination.query.js';
+import { READ_TRANSACTION } from '../common/transaction-options.js';
+import type { Prisma } from '../generated/prisma/client.js';
+import { gstSplit, outstandingOf, type GstSplit } from '../invoices/gst.js';
+import { financialYearOf } from '../invoices/invoice-number.js';
+import { formatRupees } from '../payments/rupees.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import type { CreateInvoiceNoteDto } from './dto/create-invoice-note.dto.js';
+import type {
+  InvoiceNotePage,
+  InvoiceNoteResponse,
+} from './dto/invoice-notes.response.js';
+import type { ListInvoiceNotesQuery } from './dto/list-invoice-notes.query.js';
+import { invoiceNoteNumber } from './note-number.js';
+
+type Caller = Pick<SessionUser, 'id' | 'role' | 'name'>;
+
+const INVOICE_NOT_FOUND = 'This invoice was not found.';
+
+const SELECT = {
+  id: true,
+  number: true,
+  kind: true,
+  reason: true,
+  invoiceId: true,
+  noteDate: true,
+  description: true,
+  subtotalPaise: true,
+  gstRatePercent: true,
+  cgstPaise: true,
+  sgstPaise: true,
+  igstPaise: true,
+  totalPaise: true,
+  createdAt: true,
+  createdBy: { select: { id: true, name: true } },
+  invoice: {
+    select: {
+      number: true,
+      clientId: true,
+      clientName: true,
+      status: true,
+      totalPaise: true,
+      settledPaise: true,
+    },
+  },
+} satisfies Prisma.InvoiceNoteSelect;
+
+type Row = Prisma.InvoiceNoteGetPayload<{ select: typeof SELECT }>;
+
+/** The row `FOR UPDATE` returns for the invoice a note is against. */
+type LockedInvoice = {
+  number: string;
+  clientName: string;
+  status: 'ISSUED' | 'VOID';
+  subtotalPaise: number;
+  gstRatePercent: number;
+  interState: boolean;
+  cgstPaise: number;
+  sgstPaise: number;
+  igstPaise: number;
+  totalPaise: number;
+  settledPaise: number;
+};
+
+function respond(row: Row): InvoiceNoteResponse {
+  const { invoice, ...rest } = row;
+  return {
+    ...rest,
+    invoiceNumber: invoice.number,
+    clientId: invoice.clientId,
+    clientName: invoice.clientName,
+    noteDate: fromDbDate(row.noteDate),
+    outstandingPaise: outstandingOf(invoice),
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
+/**
+ * Credit and debit notes (T-858, F-125, D-285 to D-287). Every read goes through `invoiceScope`; a raise locks
+ * the invoice row first, re-checks scope under the lock, then numbers the note, writes it and (for a credit note)
+ * adds its total to the invoice's `settledPaise` in one transaction.
+ */
+@Injectable()
+export class InvoiceNotesService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async list(
+    caller: Caller,
+    query: ListInvoiceNotesQuery,
+  ): Promise<InvoiceNotePage> {
+    const filters: Prisma.InvoiceNoteWhereInput[] = [
+      { invoice: invoiceScope(caller) },
+    ];
+    if (query.invoiceId) filters.push({ invoiceId: query.invoiceId });
+    if (query.q) {
+      const contains = { contains: query.q, mode: 'insensitive' } as const;
+      filters.push({
+        OR: [
+          { number: contains },
+          { invoice: { OR: [{ clientName: contains }, { number: contains }] } },
+        ],
+      });
+    }
+    const base: Prisma.InvoiceNoteWhereInput = { AND: filters };
+    const narrow: Prisma.InvoiceNoteWhereInput[] = [base];
+    if (query.kind) narrow.push({ kind: query.kind });
+    if (query.reason) narrow.push({ reason: query.reason });
+    const where: Prisma.InvoiceNoteWhereInput = { AND: narrow };
+
+    const found = await this.prisma.$transaction(async (tx) => {
+      const [rows, total, sums] = await Promise.all([
+        tx.invoiceNote.findMany({
+          where,
+          select: SELECT,
+          orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+          ...pageArgs(query),
+        }),
+        tx.invoiceNote.count({ where }),
+        tx.invoiceNote.groupBy({
+          by: ['kind'],
+          where: base,
+          _count: { _all: true },
+          _sum: { totalPaise: true },
+        }),
+      ]);
+      return { rows, total, sums };
+    }, READ_TRANSACTION);
+
+    const sumOf = (kind: InvoiceNoteKind) => {
+      const row = found.sums.find((s) => s.kind === kind);
+      return {
+        count: row?._count._all ?? 0,
+        paise: row?._sum.totalPaise ?? 0,
+      };
+    };
+    return {
+      items: found.rows.map(respond),
+      total: found.total,
+      page: query.page,
+      pageSize: query.pageSize,
+      creditCount: sumOf('CREDIT').count,
+      creditPaise: sumOf('CREDIT').paise,
+      debitCount: sumOf('DEBIT').count,
+      debitPaise: sumOf('DEBIT').paise,
+    };
+  }
+
+  async raise(
+    caller: Caller,
+    dto: CreateInvoiceNoteDto,
+  ): Promise<InvoiceNoteResponse> {
+    if (!reasonsForKind(dto.kind).includes(dto.reason)) {
+      throw new BadRequestException(
+        'A debit note can only correct an invoice.',
+      );
+    }
+    if (dto.reason === 'CANCELLATION') {
+      if (dto.amountPaise !== undefined) {
+        throw new BadRequestException(
+          'A cancellation credits the whole invoice; leave the amount out.',
+        );
+      }
+    } else if (dto.amountPaise === undefined) {
+      throw new BadRequestException('Enter the amount before tax.');
+    }
+    await this.visibleInvoice(caller, dto.invoiceId);
+
+    const row = await this.prisma.$transaction(async (tx) => {
+      const locked = await this.lock(tx, caller, dto.invoiceId);
+      if (locked.status !== 'ISSUED') {
+        throw new ConflictException(`${locked.number} is void.`);
+      }
+      const tax = this.taxFor(locked, dto);
+      if (dto.kind === 'CREDIT') this.assertCreditFits(locked, tax, dto.reason);
+      const financialYear = financialYearOf(indiaDay(new Date()));
+      const seq = await this.nextSeq(tx, financialYear, dto.kind);
+      // Read after the counter row is locked, so numbers and dates keep the same order across India midnight.
+      const noteDate = indiaDay(new Date());
+      if (financialYearOf(noteDate) !== financialYear) {
+        throw new ConflictException(
+          'The financial year changed while this note was being raised. Try again.',
+        );
+      }
+      const created = await tx.invoiceNote.create({
+        data: {
+          invoiceId: dto.invoiceId,
+          kind: dto.kind,
+          reason: dto.reason,
+          financialYear,
+          seq,
+          number: invoiceNoteNumber(dto.kind, financialYear, seq),
+          noteDate: toDbDate(noteDate),
+          description: dto.description,
+          subtotalPaise: tax.subtotalPaise,
+          gstRatePercent: locked.gstRatePercent,
+          cgstPaise: tax.cgstPaise,
+          sgstPaise: tax.sgstPaise,
+          igstPaise: tax.igstPaise,
+          totalPaise: tax.totalPaise,
+          createdById: caller.id,
+        },
+        select: { id: true },
+      });
+      if (dto.kind === 'CREDIT') {
+        await tx.invoice.update({
+          where: { id: dto.invoiceId },
+          data: { settledPaise: { increment: tax.totalPaise } },
+        });
+      }
+      return tx.invoiceNote.findUniqueOrThrow({
+        where: { id: created.id },
+        select: SELECT,
+      });
+    });
+    return respond(row);
+  }
+
+  /** The note's tax: a cancellation copies the invoice's, anything else is worked out on the amount at the invoice's rate (D-286). */
+  private taxFor(
+    invoice: LockedInvoice,
+    dto: CreateInvoiceNoteDto,
+  ): GstSplit & { subtotalPaise: number } {
+    if (dto.reason === 'CANCELLATION') {
+      return {
+        subtotalPaise: invoice.subtotalPaise,
+        cgstPaise: invoice.cgstPaise,
+        sgstPaise: invoice.sgstPaise,
+        igstPaise: invoice.igstPaise,
+        totalPaise: invoice.totalPaise,
+      };
+    }
+    const subtotalPaise = dto.amountPaise ?? 0;
+    return {
+      subtotalPaise,
+      ...gstSplit(subtotalPaise, invoice.gstRatePercent, invoice.interState),
+    };
+  }
+
+  private assertCreditFits(
+    invoice: LockedInvoice,
+    tax: GstSplit,
+    reason: InvoiceNoteReason,
+  ): void {
+    const owed = invoice.totalPaise - invoice.settledPaise;
+    const label = INVOICE_NOTE_KIND_LABEL.CREDIT;
+    if (owed <= 0) {
+      throw new ConflictException(`${invoice.number} is paid in full.`);
+    }
+    // A cancellation is the whole invoice, so it needs the whole invoice still owed.
+    if (reason === 'CANCELLATION' && owed < invoice.totalPaise) {
+      throw new ConflictException(
+        `${invoice.number} has been paid or credited in part, so it can not be cancelled in full. Raise a correction ${label.toLowerCase()} for ${formatRupees(owed)} or less.`,
+      );
+    }
+    if (tax.totalPaise > owed) {
+      throw new BadRequestException(
+        `The ${label.toLowerCase()} with tax can not be more than the ${formatRupees(owed)} ${invoice.number} still owes.`,
+      );
+    }
+  }
+
+  /** The next number of a year and kind: the row lock queues raises, a rollback gives the number back (as `invoice_series`, D-097). */
+  private async nextSeq(
+    tx: Prisma.TransactionClient,
+    financialYear: string,
+    kind: InvoiceNoteKind,
+  ): Promise<number> {
+    const [row] = await tx.$queryRaw<{ lastSeq: number }[]>`
+      INSERT INTO "invoice_note_series" ("financialYear", "kind", "lastSeq", "updatedAt")
+      VALUES (${financialYear}, ${kind}::"InvoiceNoteKind", 1, CURRENT_TIMESTAMP)
+      ON CONFLICT ("financialYear", "kind")
+      DO UPDATE SET "lastSeq" = "invoice_note_series"."lastSeq" + 1, "updatedAt" = CURRENT_TIMESTAMP
+      RETURNING "lastSeq"`;
+    if (!row) throw new Error('The note counter returned no number.');
+    return row.lastSeq;
+  }
+
+  /** 404 unless the invoice is in the caller's scope. */
+  private async visibleInvoice(
+    caller: Caller,
+    invoiceId: string,
+    db: Pick<Prisma.TransactionClient, 'invoice'> = this.prisma,
+  ) {
+    const row = await db.invoice.findFirst({
+      where: { AND: [{ id: invoiceId }, invoiceScope(caller)] },
+      select: { id: true },
+    });
+    if (!row) throw new NotFoundException(INVOICE_NOT_FOUND);
+  }
+
+  /** Row lock on the invoice (payments, voids, write-offs and collections lock the same row); scope is re-checked under it. */
+  private async lock(
+    tx: Prisma.TransactionClient,
+    caller: Caller,
+    invoiceId: string,
+  ): Promise<LockedInvoice> {
+    const [locked] = await tx.$queryRaw<LockedInvoice[]>`
+      SELECT "number", "clientName", "status", "subtotalPaise", "gstRatePercent", "interState",
+             "cgstPaise", "sgstPaise", "igstPaise", "totalPaise", "settledPaise"
+      FROM "invoices" WHERE "id" = ${invoiceId} FOR UPDATE`;
+    if (!locked) throw new NotFoundException(INVOICE_NOT_FOUND);
+    await this.visibleInvoice(caller, invoiceId, tx);
+    return locked;
+  }
+}

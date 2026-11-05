@@ -346,6 +346,15 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     detail: '"note"',
   },
   {
+    key: 'invoice-note',
+    table: 'invoice_notes',
+    area: 'FINANCE',
+    actor: ACTOR_CREATED,
+    action: `'Raised ' || lower("kind"::text) || ' note ' || "number"`,
+    subject: lookup('invoices', 'invoiceId', 'number'),
+    detail: words('"reason"'),
+  },
+  {
     key: 'invoice-draft',
     table: 'invoice_draft_changes',
     area: 'FINANCE',
