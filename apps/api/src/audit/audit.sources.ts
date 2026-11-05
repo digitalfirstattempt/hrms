@@ -101,7 +101,12 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     area: 'PEOPLE',
     actor: ACTOR,
     action: `'Deployment ' || lower(replace("toStatus"::text, '_', ' '))`,
-    subject: through('employee_deployments', 'deploymentId', 'userId', 'users'),
+    subject: through(
+      'employee_deployments',
+      'deploymentId',
+      'userId',
+      'users',
+    ),
     detail: null,
   },
   {

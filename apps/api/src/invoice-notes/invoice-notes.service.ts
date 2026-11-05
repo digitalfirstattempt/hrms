@@ -180,8 +180,6 @@ export class InvoiceNotesService {
     }
     await this.visibleInvoice(caller, dto.invoiceId);
 
-    const noteDate = indiaDay(new Date());
-    const financialYear = financialYearOf(noteDate);
     const row = await this.prisma.$transaction(async (tx) => {
       const locked = await this.lock(tx, caller, dto.invoiceId);
       if (locked.status !== 'ISSUED') {
@@ -189,7 +187,15 @@ export class InvoiceNotesService {
       }
       const tax = this.taxFor(locked, dto);
       if (dto.kind === 'CREDIT') this.assertCreditFits(locked, tax, dto.reason);
+      const financialYear = financialYearOf(indiaDay(new Date()));
       const seq = await this.nextSeq(tx, financialYear, dto.kind);
+      // Read after the counter row is locked, so numbers and dates keep the same order across India midnight.
+      const noteDate = indiaDay(new Date());
+      if (financialYearOf(noteDate) !== financialYear) {
+        throw new ConflictException(
+          'The financial year changed while this note was being raised. Try again.',
+        );
+      }
       const created = await tx.invoiceNote.create({
         data: {
           invoiceId: dto.invoiceId,

@@ -305,9 +305,9 @@ model User {
   privacyRequestsResolved CandidatePrivacyRequest[] @relation("PrivacyRequestResolvedBy")
 
   // Deployed employee mapping (T-897, D-270).
-  deployments        EmployeeDeployment[]       @relation("DeploymentEmployee")
-  deploymentsCreated EmployeeDeployment[]       @relation("DeploymentCreatedBy")
-  deploymentChanges  EmployeeDeploymentChange[] @relation("DeploymentChangedBy")
+  deployments              EmployeeDeployment[]       @relation("DeploymentEmployee")
+  deploymentsCreated       EmployeeDeployment[]       @relation("DeploymentCreatedBy")
+  deploymentChanges        EmployeeDeploymentChange[] @relation("DeploymentChangedBy")
 
   // Tasks, meetings and notifications (T-403).
   assignedTasks     Task[]            @relation("TaskAssignee")
@@ -690,11 +690,11 @@ model EmployeeIdentityEvent {
 
 /// A company First Attempt hires for, under an agreement.
 model Client {
-  id                  String                @id @default(uuid())
+  id                  String               @id @default(uuid())
   /// Human code, shown as CLI-0001.
-  code                Int                   @unique @default(autoincrement())
+  code                Int                  @unique @default(autoincrement())
   name                String
-  status              ClientStatus          @default(ACTIVE)
+  status              ClientStatus         @default(ACTIVE)
   /// Free text, e.g. BFSI, BPO.
   industry            String?
   /// GST number as given (15 characters). The API DTO checks the format (T-202).
@@ -709,28 +709,28 @@ model Client {
   /// Credit days (T-833, D-192): the days after the invoice date an invoice to this client falls due. Null = the Owner's `invoices.defaultDueDays`. CHECK 0 to 180 in the migration.
   creditDays          Int?
   /// When the fee is earned (D-012). The amount is feePaise.
-  feeModel            ClientFeeModel        @default(PER_JOINING)
+  feeModel            ClientFeeModel       @default(PER_JOINING)
   /// What the client buys (T-892, D-186). Existing rows are Recruitment.
-  serviceType         ClientServiceType     @default(RECRUITMENT)
+  serviceType         ClientServiceType    @default(RECRUITMENT)
   /// Agreed fee per joining or per selection, in paise. Null until agreed.
   feePaise            Int?
   /// How the fee is worked out (T-893, D-267). FLAT = `feePaise`; the others read the three columns below. Written only with a `client_commercial_snapshots` row.
-  commercialModel     ClientCommercialModel @default(FLAT)
+  commercialModel  ClientCommercialModel @default(FLAT)
   /// PERCENT_OF_CTC: the share of annual CTC in basis points (1 to 10000).
-  feeBasisPoints      Int?
+  feeBasisPoints   Int?
   /// Floor in paise for a percentage fee (PERCENT_OF_CTC, SLAB). Null = none.
-  minFeePaise         Int?
+  minFeePaise      Int?
   /// SLAB: `FeeSlab[]`; MILESTONE: `FeeMilestone[]` (see @fa/shared). Null for the other models. Checked by `commercialTermsError`.
-  feeRules            Json?
+  feeRules         Json?
   /// Joinings the client expects under the agreement, shown as joined / target.
   targetJoinings      Int?
   /// Optional end date of the agreement.
-  closingDate         DateTime?             @db.Date
+  closingDate         DateTime?            @db.Date
   /// The agreement's dates (T-773, D-113). The end is never before the start (CHECK) and drives the "Contract ends in N days" alert.
-  contractStartsOn    DateTime?             @db.Date
-  contractEndsOn      DateTime?             @db.Date
+  contractStartsOn    DateTime?            @db.Date
+  contractEndsOn      DateTime?            @db.Date
   /// Onboarding approval (T-831, F-098, D-222). New clients start PENDING; rows that existed before T-831 are APPROVED.
-  approvalStatus      ClientApprovalStatus  @default(PENDING)
+  approvalStatus      ClientApprovalStatus @default(PENDING)
   /// Who decided and when, and why when rejected. All null while PENDING (CHECK in the migration).
   approvalDecidedById String?
   approvalDecidedAt   DateTime?
@@ -741,26 +741,26 @@ model Client {
   archivedAt          DateTime?
   /// Who archived it, set with `archivedAt` (T-461, D-068). Null while active, and on rows archived before T-461.
   archivedById        String?
-  createdAt           DateTime              @default(now())
-  updatedAt           DateTime              @updatedAt
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
 
-  manager             User                       @relation("ClientManager", fields: [managerId], references: [id])
-  createdBy           User                       @relation("ClientCreatedBy", fields: [createdById], references: [id])
-  archivedBy          User?                      @relation("ClientArchivedBy", fields: [archivedById], references: [id])
-  approvalDecidedBy   User?                      @relation("ClientApprovalDecidedBy", fields: [approvalDecidedById], references: [id])
-  approvalChanges     ClientApprovalChange[]
-  requirements        Requirement[]
-  contacts            ClientContact[]
-  agreements          ClientAgreement[]
-  invoices            Invoice[]
-  invoiceDrafts       InvoiceDraft[]
-  receipts            Receipt[]
-  changes             ClientChange[]
+  manager           User                   @relation("ClientManager", fields: [managerId], references: [id])
+  createdBy         User                   @relation("ClientCreatedBy", fields: [createdById], references: [id])
+  archivedBy        User?                  @relation("ClientArchivedBy", fields: [archivedById], references: [id])
+  approvalDecidedBy User?                  @relation("ClientApprovalDecidedBy", fields: [approvalDecidedById], references: [id])
+  approvalChanges   ClientApprovalChange[]
+  requirements      Requirement[]
+  contacts          ClientContact[]
+  agreements        ClientAgreement[]
+  invoices          Invoice[]
+  invoiceDrafts     InvoiceDraft[]
+  receipts          Receipt[]
+  changes           ClientChange[]
   commercialSnapshots ClientCommercialSnapshot[]
-  escalations         ClientEscalation[]
-  deployments         EmployeeDeployment[]
+  escalations       ClientEscalation[]
+  deployments       EmployeeDeployment[]
   /// Incentive rules limited to this client (T-783, D-119).
-  incentiveRules      IncentiveRule[]            @relation("IncentiveRuleClient")
+  incentiveRules    IncentiveRule[]        @relation("IncentiveRuleClient")
 
   @@index([managerId])
   @@index([createdById])
@@ -999,9 +999,9 @@ model ClientAgreement {
   createdAt    DateTime              @default(now())
   updatedAt    DateTime              @updatedAt
 
-  client      Client                   @relation(fields: [clientId], references: [id])
-  archivedBy  User?                    @relation("ClientAgreementArchivedBy", fields: [archivedById], references: [id])
-  versions    ClientAgreementVersion[]
+  client     Client                   @relation(fields: [clientId], references: [id])
+  archivedBy User?                    @relation("ClientAgreementArchivedBy", fields: [archivedById], references: [id])
+  versions   ClientAgreementVersion[]
   deployments EmployeeDeployment[]
 
   @@index([clientId])
@@ -3670,9 +3670,9 @@ model VendorPayout {
   createdAt       DateTime           @default(now())
   updatedAt       DateTime           @updatedAt
 
-  vendor      Vendor                   @relation(fields: [vendorId], references: [id])
-  joining     Joining                  @relation(fields: [joiningId], references: [id])
-  paidBy      User?                    @relation("VendorPayoutPaidBy", fields: [paidById], references: [id])
+  vendor  Vendor              @relation(fields: [vendorId], references: [id])
+  joining Joining             @relation(fields: [joiningId], references: [id])
+  paidBy  User?               @relation("VendorPayoutPaidBy", fields: [paidById], references: [id])
   events      VendorPayoutEvent[]
   tickets     VendorTicket[]
   payments    VendorPayoutPayment[]
