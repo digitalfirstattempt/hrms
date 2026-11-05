@@ -26,13 +26,45 @@ export class TooManyIntakeRequestsException extends HttpException {
   }
 }
 
-type Window = { count: number; start: number };
+type Window = { count: number; start: number; windowMs: number };
+
+/**
+ * The key one client counts under: an IPv4 address (or an IPv4-mapped IPv6 one) as it is, any
+ * other IPv6 address by its /64 prefix, since one subscriber holds a whole /64 and can rotate
+ * addresses inside it at will. Anything unparseable is kept as it is.
+ */
+export function intakeClientKey(ip: string): string {
+  const bare = ip.split('%')[0]!.toLowerCase();
+  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(bare);
+  if (mapped) return mapped[1]!;
+  if (!bare.includes(':')) return bare;
+  const [head, tail, ...rest] = bare.split('::');
+  if (
+    rest.length > 0 ||
+    (tail === undefined && head!.split(':').length !== 8)
+  ) {
+    return bare;
+  }
+  const front = head === '' ? [] : head!.split(':');
+  const back = tail === undefined || tail === '' ? [] : tail.split(':');
+  const missing = 8 - front.length - back.length;
+  if (missing < 0 || (tail !== undefined && missing < 1)) return bare;
+  const groups = [...front, ...Array<string>(missing).fill('0'), ...back];
+  if (groups.length !== 8 || !groups.every((g) => /^[0-9a-f]{1,4}$/.test(g))) {
+    return bare;
+  }
+  return `${groups
+    .slice(0, 4)
+    .map((g) => g.padStart(4, '0'))
+    .join(':')}::/64`;
+}
 
 /**
  * Fixed-window rate limit of the public client intake, per client IP (T-830, D-324): every request
  * counts against `requests`, and the form and the uploads count against their own hourly caps too.
- * In memory, one API instance (as the sign-in throttle, D-020); the check and the count are one
- * synchronous step, so parallel requests cannot all pass.
+ * IPv6 clients count by /64. In memory, one API instance (as the sign-in throttle, D-020); the
+ * check and the count are one synchronous step, so parallel requests cannot all pass. When the
+ * map is full of live windows a new client is refused (429) rather than evicting live counters.
  */
 @Injectable()
 export class IntakeThrottle {
@@ -42,11 +74,12 @@ export class IntakeThrottle {
 
   /** Counts one request of `kind`; throws 429 over the limits. */
   hit(ip: string, kind: 'request' | 'submit' | 'upload' = 'request'): void {
-    this.count(`all:${ip}`, INTAKE_REQUESTS_PER_IP, INTAKE_WINDOW_MS);
+    const client = intakeClientKey(ip);
+    this.count(`all:${client}`, INTAKE_REQUESTS_PER_IP, INTAKE_WINDOW_MS);
     if (kind === 'submit') {
-      this.count(`submit:${ip}`, INTAKE_SUBMITS_PER_IP, INTAKE_HOUR_MS);
+      this.count(`submit:${client}`, INTAKE_SUBMITS_PER_IP, INTAKE_HOUR_MS);
     } else if (kind === 'upload') {
-      this.count(`upload:${ip}`, INTAKE_UPLOADS_PER_IP, INTAKE_HOUR_MS);
+      this.count(`upload:${client}`, INTAKE_UPLOADS_PER_IP, INTAKE_HOUR_MS);
     }
   }
 
@@ -54,8 +87,8 @@ export class IntakeThrottle {
     const now = this.clock.now();
     let window = this.windows.get(key);
     if (!window || now - window.start >= windowMs) {
-      this.prune(now);
-      window = { count: 0, start: now };
+      if (!window) this.admit(now);
+      window = { count: 0, start: now, windowMs };
       // Re-insert so the map stays in window-start order.
       this.windows.delete(key);
       this.windows.set(key, window);
@@ -68,16 +101,21 @@ export class IntakeThrottle {
     window.count += 1;
   }
 
-  /** Drops the oldest windows when the map is full, and any that are over an hour old. */
-  private prune(now: number): void {
+  /** Makes room for a new key by dropping expired windows; refuses when every window is live. */
+  private admit(now: number): void {
+    // Cheap pass: the oldest windows are the likeliest to be over.
     for (const [key, window] of this.windows) {
-      if (
-        this.windows.size < INTAKE_MAX_KEYS &&
-        now - window.start < INTAKE_HOUR_MS
-      ) {
-        break;
-      }
+      if (now - window.start < window.windowMs) break;
       this.windows.delete(key);
     }
+    if (this.windows.size < INTAKE_MAX_KEYS) return;
+    let soonest = Infinity;
+    for (const [key, window] of this.windows) {
+      const end = window.start + window.windowMs;
+      if (end <= now) this.windows.delete(key);
+      else soonest = Math.min(soonest, end);
+    }
+    if (this.windows.size < INTAKE_MAX_KEYS) return;
+    throw new TooManyIntakeRequestsException(Math.ceil((soonest - now) / 1000));
   }
 }

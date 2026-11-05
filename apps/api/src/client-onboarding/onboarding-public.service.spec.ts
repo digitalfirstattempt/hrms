@@ -47,13 +47,11 @@ describe('OnboardingPublicService', () => {
 
   beforeEach(() => {
     inviteFindUnique = vi.fn().mockResolvedValue(open);
-    txInviteFind = vi
-      .fn()
-      .mockResolvedValue({
-        revokedAt: null,
-        expiresAt: open.expiresAt,
-        submission: null,
-      });
+    txInviteFind = vi.fn().mockResolvedValue({
+      revokedAt: null,
+      expiresAt: open.expiresAt,
+      submission: null,
+    });
     submissionCreate = vi.fn().mockResolvedValue({ code: 7 });
     submissionFind = vi.fn().mockResolvedValue({ status: 'PENDING' });
     docCount = vi.fn().mockResolvedValue(0);
@@ -233,6 +231,21 @@ describe('OnboardingPublicService', () => {
       expect(storage.write).not.toHaveBeenCalled();
     });
 
+    it('is 404 and keeps no file when the link was revoked or expired under the lock', async () => {
+      for (const fresh of [
+        { revokedAt: NOW, expiresAt: open.expiresAt },
+        { revokedAt: null, expiresAt: NOW },
+        null,
+      ]) {
+        txInviteFind.mockResolvedValueOnce(fresh);
+        await expect(
+          service.upload(token, 'OTHER', file('a.pdf'), NOW),
+        ).rejects.toBeInstanceOf(NotFoundException);
+      }
+      expect(docCreate).not.toHaveBeenCalled();
+      expect(storage.remove).toHaveBeenCalledTimes(3);
+    });
+
     it('removes the file when the row is refused: cap reached, decided meanwhile or a database error', async () => {
       docCount.mockResolvedValue(10);
       await expect(
@@ -244,6 +257,10 @@ describe('OnboardingPublicService', () => {
         service.upload(token, 'OTHER', file('a.pdf'), NOW),
       ).rejects.toBeInstanceOf(NotFoundException);
       submissionFind.mockResolvedValue({ status: 'PENDING' });
+      txInviteFind.mockResolvedValue({
+        revokedAt: null,
+        expiresAt: open.expiresAt,
+      });
       docCreate.mockRejectedValue(new Error('db down'));
       await expect(
         service.upload(token, 'OTHER', file('a.pdf'), NOW),

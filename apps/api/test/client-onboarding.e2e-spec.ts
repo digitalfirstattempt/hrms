@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -432,6 +431,32 @@ describe('Client self-onboarding (e2e)', () => {
       expect(await readdir(uploadDir)).toHaveLength(
         CLIENT_ONBOARDING_MAX_DOCUMENTS,
       );
+    });
+
+    it('takes no document once the link expired or was revoked after the details', async () => {
+      const link = await issue(c.manager!);
+      await pubSubmit(link.token).expect(201);
+      await pubUpload(link.token, PDF, 'a.pdf').expect(201);
+      const before = await readdir(uploadDir);
+      await prisma.clientOnboardingInvite.update({
+        where: { id: link.id },
+        data: { expiresAt: new Date(Date.now() - 1000) },
+      });
+      await pubUpload(link.token, PDF, 'b.pdf').expect(404);
+      await prisma.clientOnboardingInvite.update({
+        where: { id: link.id },
+        data: {
+          expiresAt: new Date(Date.now() + 60_000),
+          revokedAt: new Date(),
+        },
+      });
+      await pubUpload(link.token, PDF, 'c.pdf').expect(404);
+      expect(await readdir(uploadDir)).toEqual(before);
+      expect(
+        await prisma.clientOnboardingDocument.count({
+          where: { submission: { inviteId: link.id } },
+        }),
+      ).toBe(1);
     });
   });
 
