@@ -26,6 +26,7 @@ import { AssetsModule } from './assets/assets.module.js';
 import { DataLogModule } from './data-log/data-log.module.js';
 import { EmployeesModule } from './employees/employees.module.js';
 import { TimesheetsModule } from './timesheets/timesheets.module.js';
+import { CostSheetModule } from './cost-sheet/cost-sheet.module.js';
 import { ExpensesModule } from './expenses/expenses.module.js';
 import { FeedbackModule } from './feedback/feedback.module.js';
 import { HealthModule } from './health/health.module.js';
@@ -77,6 +78,7 @@ import { VendorsModule } from './vendors/vendors.module.js';
     HealthModule,
     EmployeesModule,
     TimesheetsModule,
+    CostSheetModule,
     AssetsModule,
     RequirementsModule,
     PrescreeningModule,

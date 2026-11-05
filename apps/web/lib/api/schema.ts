@@ -948,6 +948,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/payroll-cost-sheet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CostSheetController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/assets": {
         parameters: {
             query?: never;
@@ -7317,6 +7333,40 @@ export interface components {
              */
             approvedOn: string;
             note?: string | null;
+        };
+        CostSheetRow: {
+            headcount: number;
+            payslipCount: number;
+            approvedTimesheets: number;
+            grossPaise: number;
+            benefitsPaise: number;
+            adjustmentsPaise: number;
+            employerContributionsPaise: number;
+            totalCostPaise: number;
+            /** Format: uuid */
+            clientId: string;
+            clientName: string;
+            clientCode: number;
+            site: string;
+        };
+        CostSheetFigures: {
+            headcount: number;
+            payslipCount: number;
+            approvedTimesheets: number;
+            grossPaise: number;
+            benefitsPaise: number;
+            adjustmentsPaise: number;
+            employerContributionsPaise: number;
+            totalCostPaise: number;
+        };
+        CostSheetPage: {
+            items: components["schemas"]["CostSheetRow"][];
+            total: number;
+            page: number;
+            pageSize: number;
+            /** @example 2026-10 */
+            month: string;
+            totals: components["schemas"]["CostSheetFigures"];
         };
         AssetHolder: {
             /** Format: uuid */
@@ -15739,6 +15789,33 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    CostSheetController_list: {
+        parameters: {
+            query: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                /** @description YYYY-MM. */
+                month: string;
+                clientId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CostSheetPage"];
+                };
             };
         };
     };
