@@ -8,6 +8,7 @@ import {
 import { ERASED_CANDIDATE_NAME, PRIVACY_REQUEST_DUE_DAYS } from '@fa/shared';
 import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
+import { readCustomValues } from '../candidates/candidate-fields.js';
 import { assertCandidateVisible } from '../candidates/candidate-visible.js';
 import { FileStorageService } from '../common/file-storage.service.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
@@ -58,8 +59,7 @@ type RequestRow = Prisma.CandidatePrivacyRequestGetPayload<{
   select: typeof REQUEST_SELECT;
 }>;
 
-const candidateCode = (code: number) =>
-  `CAND-${String(code).padStart(4, '0')}`;
+const candidateCode = (code: number) => `CAND-${String(code).padStart(4, '0')}`;
 
 function toResponse(row: RequestRow, now = new Date()): PrivacyRequestResponse {
   return {
@@ -178,7 +178,8 @@ export class PrivacyRequestsService {
       select: { kind: true, candidateId: true },
     });
     if (!request) throw new NotFoundException(NO_REQUEST);
-    if (request.kind !== 'ACCESS') throw new BadRequestException(EXPORT_NOT_ACCESS);
+    if (request.kind !== 'ACCESS')
+      throw new BadRequestException(EXPORT_NOT_ACCESS);
     const c = await this.prisma.candidate.findUniqueOrThrow({
       where: { id: request.candidateId },
       select: {
@@ -194,11 +195,17 @@ export class PrivacyRequestsService {
         currentLocation: true,
         education: true,
         notes: true,
+        customFields: true,
         resumeFileName: true,
         createdAt: true,
         erasedAt: true,
         consentEvents: {
-          select: { purpose: true, status: true, source: true, createdAt: true },
+          select: {
+            purpose: true,
+            status: true,
+            source: true,
+            createdAt: true,
+          },
           orderBy: { createdAt: 'asc' },
           take: EXPORT_ROW_CAP,
         },
@@ -216,9 +223,32 @@ export class PrivacyRequestsService {
       },
     });
     if (c.erasedAt) throw new ConflictException(REQUEST_ERASED);
-    const { consentEvents, noteLog, contacts, code, createdAt, ...rest } = c;
+    const {
+      consentEvents,
+      noteLog,
+      contacts,
+      code,
+      createdAt,
+      customFields,
+      ...rest
+    } = c;
+    const values = readCustomValues(customFields);
+    // Archived fields are read too: the person is owed everything held about them.
+    const defs = await this.prisma.candidateField.findMany({
+      where: { id: { in: Object.keys(values) } },
+      select: { id: true, label: true },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    });
     return {
       exportedAt: new Date().toISOString(),
+      customFields: defs.map((d) => {
+        const value = values[d.id];
+        return {
+          label: d.label,
+          value:
+            typeof value === 'boolean' ? (value ? 'Yes' : 'No') : String(value),
+        };
+      }),
       profile: {
         ...rest,
         code: candidateCode(code),
@@ -330,6 +360,7 @@ export class PrivacyRequestsService {
         education: null,
         ownsTwoWheeler: null,
         notes: null,
+        customFields: {},
         resumeKey: null,
         resumeFileName: null,
         resumeMimeType: null,

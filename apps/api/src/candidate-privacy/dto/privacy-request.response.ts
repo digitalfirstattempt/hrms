@@ -189,6 +189,15 @@ export class DataExportProfile {
   createdAt: string;
 }
 
+/** One custom field value of the candidate (T-845), as the person would read it. */
+export class DataExportCustomField {
+  @ApiProperty()
+  label: string;
+
+  @ApiProperty({ description: 'Yes and No for a yes or no field.' })
+  value: string;
+}
+
 /** Everything held about one candidate, for an access request (T-839, D-262). */
 export class CandidateDataExportResponse {
   @ApiProperty({ type: String, format: 'date-time' })
@@ -196,6 +205,10 @@ export class CandidateDataExportResponse {
 
   @ApiProperty({ type: DataExportProfile })
   profile: DataExportProfile;
+
+  /** The agency's custom fields with a value for this candidate, archived fields included. */
+  @ApiProperty({ type: [DataExportCustomField] })
+  customFields: DataExportCustomField[];
 
   @ApiProperty({ type: [DataExportConsent] })
   consent: DataExportConsent[];

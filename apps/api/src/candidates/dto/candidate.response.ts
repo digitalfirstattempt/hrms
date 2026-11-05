@@ -74,6 +74,18 @@ export class CandidateResponse {
   @ApiProperty({ type: String, nullable: true })
   notes: string | null;
 
+  /**
+   * Values of the agency's custom fields, field id to value (T-845, F-112). Includes values of archived fields; the
+   * forms show only live fields (`GET /candidate-fields`).
+   */
+  @ApiProperty({
+    type: 'object',
+    additionalProperties: {
+      oneOf: [{ type: 'string' }, { type: 'number' }, { type: 'boolean' }],
+    },
+  })
+  customFields: Record<string, string | number | boolean>;
+
   /** The vendor that submitted this candidate, or null for one staff added (T-307, D-040). */
   @ApiProperty({ type: CandidateVendorSummary, nullable: true })
   vendor: CandidateVendorSummary | null;

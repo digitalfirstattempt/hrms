@@ -4854,6 +4854,188 @@
         ]
       }
     },
+    "/candidate-fields": {
+      "get": {
+        "operationId": "CandidateFieldsController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CandidateFieldPage"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "CandidateFields"
+        ]
+      },
+      "post": {
+        "operationId": "CandidateFieldsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCandidateFieldDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CandidateFieldResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input."
+          },
+          "403": {
+            "description": "Only the Owner adds them."
+          },
+          "409": {
+            "description": "The name is already used."
+          },
+          "422": {
+            "description": "Too many fields."
+          }
+        },
+        "tags": [
+          "CandidateFields"
+        ]
+      }
+    },
+    "/candidate-fields/{id}": {
+      "patch": {
+        "operationId": "CandidateFieldsController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCandidateFieldDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CandidateFieldResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input."
+          },
+          "403": {
+            "description": "Only the Owner changes them."
+          },
+          "404": {
+            "description": "This field was not found."
+          },
+          "409": {
+            "description": "The name is already used."
+          }
+        },
+        "tags": [
+          "CandidateFields"
+        ]
+      }
+    },
+    "/candidate-fields/{id}/archive": {
+      "post": {
+        "operationId": "CandidateFieldsController_archive",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CandidateFieldResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner archives them."
+          },
+          "404": {
+            "description": "This field was not found."
+          }
+        },
+        "tags": [
+          "CandidateFields"
+        ]
+      }
+    },
     "/candidates/{candidateId}/notes": {
       "get": {
         "operationId": "CandidateNotesController_list",
@@ -28456,6 +28638,22 @@
             "type": "string",
             "nullable": true
           },
+          "customFields": {
+            "type": "object",
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                }
+              ]
+            }
+          },
           "vendor": {
             "nullable": true,
             "type": "object",
@@ -28506,6 +28704,7 @@
           "education",
           "ownsTwoWheeler",
           "notes",
+          "customFields",
           "vendor",
           "vendorRemark",
           "resume",
@@ -28658,6 +28857,23 @@
           "notes": {
             "type": "string",
             "nullable": true
+          },
+          "customFields": {
+            "type": "object",
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "nullable": true
+            }
           }
         },
         "required": [
@@ -28727,10 +28943,152 @@
             "type": "string",
             "nullable": true
           },
+          "customFields": {
+            "type": "object",
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "nullable": true
+            }
+          },
           "vendorRemark": {
             "type": "string",
             "nullable": true,
             "maxLength": 500
+          }
+        }
+      },
+      "CandidateFieldType": {
+        "type": "string",
+        "enum": [
+          "TEXT",
+          "NUMBER",
+          "DATE",
+          "BOOLEAN",
+          "SELECT"
+        ]
+      },
+      "CandidateFieldResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "label": {
+            "type": "string"
+          },
+          "type": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CandidateFieldType"
+              }
+            ]
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "hint": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "type",
+          "options",
+          "hint"
+        ]
+      },
+      "CandidateFieldPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CandidateFieldResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "CreateCandidateFieldDto": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "type": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CandidateFieldType"
+              }
+            ]
+          },
+          "options": {
+            "maxItems": 25,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "hint": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "label",
+          "type"
+        ]
+      },
+      "UpdateCandidateFieldDto": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "options": {
+            "maxItems": 25,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "hint": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 200
           }
         }
       },
@@ -29046,6 +29404,10 @@
             "type": "boolean",
             "description": "The survivor takes the duplicate's vendor because it has none."
           },
+          "adoptsCustomFields": {
+            "type": "integer",
+            "description": "How many custom field values the survivor takes from the duplicate because it has none of its own (T-845)."
+          },
           "blockers": {
             "description": "Sentences for what stops the merge. Empty when it can go ahead.",
             "type": "array",
@@ -29059,6 +29421,7 @@
           "loser",
           "counts",
           "adoptsVendor",
+          "adoptsCustomFields",
           "blockers"
         ]
       },
@@ -29119,6 +29482,9 @@
           "adoptedVendor": {
             "type": "boolean"
           },
+          "adoptedCustomFields": {
+            "type": "integer"
+          },
           "mergedBy": {
             "$ref": "#/components/schemas/MergeMergedBy"
           },
@@ -29134,6 +29500,7 @@
           "reason",
           "counts",
           "adoptedVendor",
+          "adoptedCustomFields",
           "mergedBy",
           "createdAt"
         ]
@@ -30416,6 +30783,22 @@
           "createdAt"
         ]
       },
+      "DataExportCustomField": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string",
+            "description": "Yes and No for a yes or no field."
+          }
+        },
+        "required": [
+          "label",
+          "value"
+        ]
+      },
       "DataExportConsent": {
         "type": "object",
         "properties": {
@@ -30491,6 +30874,12 @@
           "profile": {
             "$ref": "#/components/schemas/DataExportProfile"
           },
+          "customFields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DataExportCustomField"
+            }
+          },
           "consent": {
             "type": "array",
             "items": {
@@ -30513,6 +30902,7 @@
         "required": [
           "exportedAt",
           "profile",
+          "customFields",
           "consent",
           "notes",
           "contacts"

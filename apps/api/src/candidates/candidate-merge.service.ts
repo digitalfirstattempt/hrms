@@ -13,7 +13,12 @@ import { READ_TRANSACTION } from '../common/transaction-options.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { NO_CANDIDATE } from './candidate-visible.js';
-import { countsOf, planMerge } from './candidate-merge.js';
+import { readCustomValues } from './candidate-fields.js';
+import {
+  adoptedCustomFieldsOf,
+  countsOf,
+  planMerge,
+} from './candidate-merge.js';
 import type {
   CandidateMergePage,
   CandidateMergeResponse,
@@ -50,6 +55,7 @@ function toResponse({
     ...row,
     counts: countsOf(moved),
     adoptedVendor: adoptedVendorId !== null,
+    adoptedCustomFields: adoptedCustomFieldsOf(moved),
     createdAt: row.createdAt.toISOString(),
   };
 }
@@ -80,6 +86,7 @@ export class CandidateMergeService {
         loser: plan.loser,
         counts: countsOf(plan.moved),
         adoptsVendor: plan.vendor !== null,
+        adoptsCustomFields: Object.keys(plan.customFields).length,
         blockers: plan.blockers,
       };
     }, READ_TRANSACTION);
@@ -151,11 +158,25 @@ export class CandidateMergeService {
         if (counts.some((c, i) => c.count !== expected[i].length))
           throw new ConflictException(TRY_AGAIN);
 
-        if (plan.vendor)
+        const adopted = Object.keys(plan.customFields).length;
+        if (plan.vendor || adopted > 0) {
+          const current = await tx.candidate.findUniqueOrThrow({
+            where: { id: survivorId },
+            select: { customFields: true },
+          });
           await tx.candidate.update({
             where: { id: survivorId },
-            data: plan.vendor,
+            data: {
+              ...plan.vendor,
+              ...(adopted > 0 && {
+                customFields: {
+                  ...readCustomValues(current.customFields),
+                  ...plan.customFields,
+                },
+              }),
+            },
           });
+        }
         const archived = await tx.candidate.updateMany({
           where: { id: loserId, archivedAt: null },
           data: { archivedAt: new Date() },
@@ -168,7 +189,8 @@ export class CandidateMergeService {
             loserId,
             mergedById: caller.id,
             reason: dto.reason,
-            moved,
+            // The adopted custom values ride along in `moved`, so an undo (T-996) knows which keys to take back.
+            moved: { ...moved, customFields: plan.customFields },
             adoptedVendorId: plan.vendor?.vendorId ?? null,
           },
           select: MERGE_SELECT,
