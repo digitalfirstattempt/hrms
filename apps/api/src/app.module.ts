@@ -60,6 +60,7 @@ import { IncentivesModule } from './incentives/incentives.module.js';
 import { VendorPayoutsModule } from './vendor-payouts/vendor-payouts.module.js';
 import { VendorStatementModule } from './vendor-statement/vendor-statement.module.js';
 import { VendorTicketsModule } from './vendor-tickets/vendor-tickets.module.js';
+import { VendorBroadcastsModule } from './vendor-broadcasts/vendor-broadcasts.module.js';
 import { VendorPortalModule } from './vendor-portal/vendor-portal.module.js';
 import { VendorsModule } from './vendors/vendors.module.js';
 
@@ -118,6 +119,7 @@ import { VendorsModule } from './vendors/vendors.module.js';
     PaymentsModule,
     VendorsModule,
     VendorPortalModule,
+    VendorBroadcastsModule,
     VendorPayoutsModule,
     VendorStatementModule,
     VendorTicketsModule,

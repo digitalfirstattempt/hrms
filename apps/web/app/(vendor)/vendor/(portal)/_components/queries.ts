@@ -256,3 +256,26 @@ export function useRespondToRequirement(id: string) {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: [VENDOR_PORTAL, "requirements"] }),
   });
 }
+
+export type PortalBroadcast = components["schemas"]["PortalBroadcast"];
+export type BroadcastListParams = NonNullable<operations["VendorPortalBroadcastsController_list"]["parameters"]["query"]>;
+
+const BROADCASTS = [VENDOR_PORTAL, "broadcasts"] as const;
+
+/** One page of the signed-in vendor's own broadcasts and its unread count (`GET /vendor-portal/broadcasts`, T-890). */
+export function usePortalBroadcasts(params: BroadcastListParams) {
+  return useQuery({
+    queryKey: [...BROADCASTS, "list", params],
+    queryFn: () => unwrap(api.GET("/vendor-portal/broadcasts", { params: { query: params } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Marks one broadcast seen (`POST /vendor-portal/broadcasts/:id/seen`); staff see it as the delivery's read time. */
+export function useMarkBroadcastSeen() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => unwrap(api.POST("/vendor-portal/broadcasts/{id}/seen", { params: { path: { id } } })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: BROADCASTS }),
+  });
+}

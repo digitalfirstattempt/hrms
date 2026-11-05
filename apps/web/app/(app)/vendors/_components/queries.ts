@@ -357,3 +357,47 @@ export function useSetVendorDocumentSchedule(id: string) {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: [VENDORS] }),
   });
 }
+
+export type VendorBroadcast = components["schemas"]["VendorBroadcastSummary"];
+export type VendorBroadcastRecipient = components["schemas"]["VendorBroadcastRecipient"];
+export type CreateBroadcastBody = components["schemas"]["CreateVendorBroadcastDto"];
+export type BroadcastListParams = NonNullable<operations["VendorBroadcastsController_list"]["parameters"]["query"]>;
+export type BroadcastRecipientParams = NonNullable<operations["VendorBroadcastsController_recipients"]["parameters"]["query"]>;
+
+const BROADCASTS = [VENDORS, "broadcasts"] as const;
+
+/** One page of vendor broadcasts in the caller's scope (`GET /vendor-broadcasts`, T-890). */
+export function useVendorBroadcasts(params: BroadcastListParams) {
+  return useQuery({
+    queryKey: [...BROADCASTS, "list", params],
+    queryFn: () => unwrap(api.GET("/vendor-broadcasts", { params: { query: params } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Who got one broadcast and who has opened it (`GET /vendor-broadcasts/:id/recipients`). */
+export function useBroadcastRecipients(id: string, params: BroadcastRecipientParams) {
+  return useQuery({
+    queryKey: [...BROADCASTS, "recipients", id, params],
+    queryFn: () => unwrap(api.GET("/vendor-broadcasts/{id}/recipients", { params: { path: { id }, query: params } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Sends a broadcast (`POST /vendor-broadcasts`); the sender is the session user. */
+export function useSendBroadcast() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CreateBroadcastBody) => unwrap(api.POST("/vendor-broadcasts", { body })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: BROADCASTS }),
+  });
+}
+
+/** Jobs to announce: open ones for a new or updated job, closed ones for a closure (`GET /requirements?status=`, one small page). */
+export function useBroadcastJobs(q: string, status: "OPEN" | "CLOSED") {
+  return useQuery({
+    queryKey: ["requirement-picker", "broadcast", status, q],
+    queryFn: () => unwrap(api.GET("/requirements", { params: { query: { q: q || undefined, status, pageSize: 8 } } })),
+    placeholderData: keepPreviousData,
+  });
+}

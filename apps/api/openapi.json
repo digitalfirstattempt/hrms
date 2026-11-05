@@ -17596,6 +17596,337 @@
         ]
       }
     },
+    "/vendor-broadcasts": {
+      "get": {
+        "operationId": "VendorBroadcastsController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "NEW_JOB",
+                "JOB_UPDATED",
+                "JOB_CLOSED"
+              ]
+            }
+          },
+          {
+            "name": "requirementId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorBroadcastPage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Your role may not use broadcasts."
+          }
+        },
+        "tags": [
+          "VendorBroadcasts"
+        ]
+      },
+      "post": {
+        "operationId": "VendorBroadcastsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateVendorBroadcastDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorBroadcastSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The job state does not fit the kind, or a vendor cannot be sent it."
+          },
+          "403": {
+            "description": "Your role may not use broadcasts."
+          },
+          "404": {
+            "description": "The job or a vendor is not found or outside your scope."
+          }
+        },
+        "tags": [
+          "VendorBroadcasts"
+        ]
+      }
+    },
+    "/vendor-broadcasts/{id}": {
+      "get": {
+        "operationId": "VendorBroadcastsController_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorBroadcastSummary"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Your role may not use broadcasts."
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          }
+        },
+        "tags": [
+          "VendorBroadcasts"
+        ]
+      }
+    },
+    "/vendor-broadcasts/{id}/recipients": {
+      "get": {
+        "operationId": "VendorBroadcastsController_recipients",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "delivery",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "SENT",
+                "SEEN"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorBroadcastRecipientPage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Your role may not use broadcasts."
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          }
+        },
+        "tags": [
+          "VendorBroadcasts"
+        ]
+      }
+    },
+    "/vendor-portal/broadcasts": {
+      "get": {
+        "operationId": "VendorPortalBroadcastsController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "unread",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortalBroadcastPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid vendor session."
+          }
+        },
+        "tags": [
+          "VendorPortalBroadcasts"
+        ]
+      }
+    },
+    "/vendor-portal/broadcasts/{id}/seen": {
+      "post": {
+        "operationId": "VendorPortalBroadcastsController_seen",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortalBroadcast"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid vendor session."
+          },
+          "404": {
+            "description": "Not found or not sent to you."
+          }
+        },
+        "tags": [
+          "VendorPortalBroadcasts"
+        ]
+      }
+    },
     "/vendor-payouts": {
       "get": {
         "operationId": "VendorPayoutsController_list",
@@ -40435,6 +40766,257 @@
         },
         "required": [
           "response"
+        ]
+      },
+      "VendorBroadcastSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "requirementId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "jobTitle": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "NEW_JOB",
+              "JOB_UPDATED",
+              "JOB_CLOSED"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "nullable": true
+          },
+          "sentByName": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "recipientCount": {
+            "type": "integer"
+          },
+          "seenCount": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "requirementId",
+          "jobTitle",
+          "kind",
+          "message",
+          "sentByName",
+          "createdAt",
+          "recipientCount",
+          "seenCount"
+        ]
+      },
+      "VendorBroadcastPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VendorBroadcastSummary"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "CreateVendorBroadcastDto": {
+        "type": "object",
+        "properties": {
+          "requirementId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "NEW_JOB",
+              "JOB_UPDATED",
+              "JOB_CLOSED"
+            ]
+          },
+          "vendorIds": {
+            "minItems": 1,
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "message": {
+            "type": "string",
+            "maxLength": 1000,
+            "nullable": true
+          }
+        },
+        "required": [
+          "requirementId",
+          "kind",
+          "vendorIds"
+        ]
+      },
+      "VendorBroadcastRecipient": {
+        "type": "object",
+        "properties": {
+          "vendorId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "vendorCode": {
+            "type": "integer"
+          },
+          "vendorName": {
+            "type": "string"
+          },
+          "delivery": {
+            "type": "string",
+            "enum": [
+              "SENT",
+              "SEEN"
+            ]
+          },
+          "seenAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "required": [
+          "vendorId",
+          "vendorCode",
+          "vendorName",
+          "delivery",
+          "seenAt"
+        ]
+      },
+      "VendorBroadcastRecipientPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VendorBroadcastRecipient"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "PortalBroadcast": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "NEW_JOB",
+              "JOB_UPDATED",
+              "JOB_CLOSED"
+            ]
+          },
+          "jobTitle": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string",
+            "nullable": true
+          },
+          "sentAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "seenAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "requirementId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "jobTitle",
+          "message",
+          "sentAt",
+          "seenAt",
+          "requirementId"
+        ]
+      },
+      "PortalBroadcastPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PortalBroadcast"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          },
+          "unread": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize",
+          "unread"
         ]
       },
       "VendorPayoutVendor": {
