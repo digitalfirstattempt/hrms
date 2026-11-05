@@ -8,6 +8,8 @@ import {
   ROLE_LABEL,
   canAccess,
   canWriteInvoices,
+  canApproveVendorPayouts,
+  canHoldVendorPayouts,
   canWriteVendorPayouts,
   findNavItem,
 } from "@fa/shared";
@@ -43,6 +45,7 @@ import { RecordReceiptSheet } from "./record-receipt-sheet";
 import { ReceiptsTab } from "./receipts-tab";
 import { VoidReceiptDialog } from "./void-receipt-dialog";
 import { CancelPayoutDialog } from "./cancel-payout-dialog";
+import { PayoutApprovalDialog, type ReasonStep } from "./payout-approval-dialog";
 import { ReversePaymentDialog } from "./reverse-payment-dialog";
 import { PayoutLedgerSheet } from "./payout-ledger-sheet";
 import { ReversePayoutDialog } from "./reverse-payout-dialog";
@@ -93,6 +96,7 @@ function PaymentsBody({ title, purpose }: { title: string; purpose: string }) {
   const [reversingPayout, setReversingPayout] = useState<VendorPayout | null>(null);
   const [cancellingPayout, setCancellingPayout] = useState<VendorPayout | null>(null);
   const [ledgerPayout, setLedgerPayout] = useState<VendorPayout | null>(null);
+  const [reasonStep, setReasonStep] = useState<ReasonStep | null>(null);
   const [reversingPayment, setReversingPayment] = useState<{ id: string; amountPaise: number } | null>(null);
 
   // A link from an invoice (`?record=<id>`) opens the form for it once the invoice has loaded.
@@ -144,7 +148,7 @@ function PaymentsBody({ title, purpose }: { title: string; purpose: string }) {
       ) : tab === "forecast" ? (
         <PayoutForecastTab setParams={setParams} />
       ) : (
-        <VendorPaymentsTab canWrite={canWriteVendorPayouts(me.role)} setParams={setParams} onPay={setPaying} onReverse={setReversingPayout} onCancel={setCancellingPayout} onLedger={setLedgerPayout} />
+        <VendorPaymentsTab canWrite={canWriteVendorPayouts(me.role)} canApprove={canApproveVendorPayouts(me.role)} canHold={canHoldVendorPayouts(me.role)} setParams={setParams} onReasonStep={setReasonStep} onPay={setPaying} onReverse={setReversingPayout} onCancel={setCancellingPayout} onLedger={setLedgerPayout} />
       )}
       <RecordPaymentSheet open={sheetOpen} onOpenChange={(open) => !open && closeSheet()} invoice={sheetInvoice} />
       <RecordReceiptSheet
@@ -178,6 +182,7 @@ function PaymentsBody({ title, purpose }: { title: string; purpose: string }) {
           setReversingPayment(null);
         }}
       />
+      <PayoutApprovalDialog target={reasonStep} onOpenChange={(open) => !open && setReasonStep(null)} />
       <CancelPayoutDialog payout={cancellingPayout} onOpenChange={(open) => !open && setCancellingPayout(null)} />
     </>
   );

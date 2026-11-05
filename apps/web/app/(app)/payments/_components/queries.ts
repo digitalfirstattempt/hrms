@@ -196,6 +196,29 @@ export function useAdjustPayout() {
   });
 }
 
+/** An approval step on a vendor payout (T-850, F-117): approve and release take no body, hold and revoke a reason. */
+export type PayoutApprovalStep = "approve" | "release" | "hold" | "revoke-approval";
+
+export function useApprovePayoutStep() {
+  const refresh = useRefreshPayouts();
+  return useMutation({
+    mutationFn: ({ id, step, reason }: { id: string; step: PayoutApprovalStep; reason?: string }) => {
+      const params = { params: { path: { id } } };
+      switch (step) {
+        case "approve":
+          return unwrap(api.POST("/vendor-payouts/{id}/approve", params));
+        case "release":
+          return unwrap(api.POST("/vendor-payouts/{id}/release", params));
+        case "hold":
+          return unwrap(api.POST("/vendor-payouts/{id}/hold", { ...params, body: { reason: reason ?? "" } }));
+        case "revoke-approval":
+          return unwrap(api.POST("/vendor-payouts/{id}/revoke-approval", { ...params, body: { reason: reason ?? "" } }));
+      }
+    },
+    onSuccess: refresh,
+  });
+}
+
 /** Cancels a due vendor payout by hand (`POST /vendor-payouts/:id/cancel`, T-765): it is no longer owed to the vendor. */
 export function useCancelPayout() {
   const refresh = useRefreshPayouts();
