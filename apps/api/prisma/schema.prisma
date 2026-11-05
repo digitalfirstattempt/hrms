@@ -439,6 +439,7 @@ model User {
   automationRuleChanges          AutomationRuleChange[]       @relation("AutomationRuleChangedBy")
   automationApprovals            AutomationApproval[]         @relation("AutomationApprover")
   dataExportEvents               DataExportEvent[]            @relation("DataExportEventBy")
+  migrationRuns                  MigrationRun[]               @relation("MigrationRunBy")
   dataBackups                    DataBackup[]                 @relation("DataBackupBy")
   restoreTests                   RestoreTest[]                @relation("RestoreTestBy")
   /// Client onboarding links this person issued or revoked, submissions they decided and the events they caused (T-830, D-324).
@@ -5750,4 +5751,54 @@ model ClientOnboardingEvent {
   @@index([changedById])
   @@index([createdAt])
   @@map("client_onboarding_events")
+}
+
+/// The kinds of record a data migration brings in (`DATA_MIGRATION_ENTITIES` in `@fa/shared`, T-870).
+enum MigrationEntity {
+  CLIENT
+  REQUIREMENT
+  CANDIDATE
+}
+
+/// One migration import (T-870, F-137, D-342 to D-344): a file of one entity, the counts that reconcile it and one outcome per source row.
+model MigrationRun {
+  id          String          @id @default(uuid())
+  entity      MigrationEntity
+  fileName    String
+  /// The file's header row, so the report can repeat a failed row's own columns.
+  headers     String[]
+  sourceRows  Int
+  createdRows Int
+  skippedRows Int
+  failedRows  Int
+  /// One entry per source row: `{ row, externalId, outcome, reason, cells }` (`cells` only for a failed row). At most 500, the file cap.
+  outcomes    Json
+  createdById String
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  createdBy User              @relation("MigrationRunBy", fields: [createdById], references: [id])
+  records   MigrationRecord[]
+
+  @@index([entity, createdAt])
+  @@index([createdById])
+  @@map("migration_runs")
+}
+
+/// Links an id in the old system to the record it became, so a re-run of the same file creates nothing twice (T-870, D-342). `recordId` points at a client, requirement or candidate by `entity`; a record is archived, never deleted, so the link stays good.
+model MigrationRecord {
+  id         String          @id @default(uuid())
+  entity     MigrationEntity
+  externalId String
+  recordId   String
+  runId      String
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
+
+  run MigrationRun @relation(fields: [runId], references: [id])
+
+  @@unique([entity, externalId])
+  @@index([runId])
+  @@index([recordId])
+  @@map("migration_records")
 }

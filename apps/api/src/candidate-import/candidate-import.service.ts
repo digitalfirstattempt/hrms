@@ -3,7 +3,6 @@ import {
   CANDIDATE_IMPORT_FIELDS,
   CANDIDATE_IMPORT_SAMPLE_ROWS,
   suggestImportMapping,
-  type CandidateImportFieldKey,
   type CandidateImportMapping,
 } from '@fa/shared';
 import {
@@ -30,6 +29,12 @@ import {
 } from './dto/candidate-import.response.js';
 import { ImportCandidatesDto } from './dto/import-candidates.dto.js';
 import { readImportFile, type ImportFile } from './import-file.js';
+import {
+  IMPORT_BAD_MAPPING,
+  cellsOf,
+  padded,
+  parseImportMapping,
+} from './import-mapping.js';
 import { ImportFileError } from './import-file-error.js';
 
 export type UploadedImport = {
@@ -41,8 +46,7 @@ export type UploadedImport = {
 type Caller = Pick<SessionUser, 'id'>;
 
 export const IMPORT_NO_FILE = 'Choose a CSV or Excel file.';
-export const IMPORT_BAD_MAPPING =
-  'The column choices could not be read. Choose the columns again.';
+export { IMPORT_BAD_MAPPING };
 export const IMPORT_NEEDS_REQUIRED =
   'Choose a column for the full name and for the phone number.';
 export const IMPORT_ROW_FAILED =
@@ -85,18 +89,16 @@ export class CandidateImportService {
     dto: ImportCandidatesDto,
   ): Promise<CandidateImportResponse> {
     const read = this.read(file);
-    const mapping = parseMapping(dto.mapping, read.headers);
+    const mapping: CandidateImportMapping = parseImportMapping(
+      dto.mapping,
+      read.headers,
+      CANDIDATE_IMPORT_FIELDS,
+      IMPORT_NEEDS_REQUIRED,
+    );
     if (mapping.consent && !dto.consentSource) {
       throw new BadRequestException(IMPORT_NEEDS_CONSENT_SOURCE);
     }
     const validateOnly = dto.validateOnly === true;
-    const position = new Map<CandidateImportFieldKey, number>();
-    for (const [key, header] of Object.entries(mapping)) {
-      position.set(
-        key as CandidateImportFieldKey,
-        read.headers.indexOf(header),
-      );
-    }
 
     const rejected: CandidateImportRejected[] = [];
     let valid = 0;
@@ -106,7 +108,12 @@ export class CandidateImportService {
     const emailRow = new Map<string, number>();
 
     for (const row of read.rows) {
-      const cells = cellsOf(row.fields, position);
+      const cells: ImportCells = cellsOf(
+        row.fields,
+        mapping,
+        read.headers,
+        CANDIDATE_IMPORT_FIELD_KEYS,
+      );
       const reject = (reason: string, code: ImportRejectCode) =>
         rejected.push({
           row: row.line,
@@ -205,57 +212,4 @@ export class CandidateImportService {
       throw error;
     }
   }
-}
-
-/** The mapping JSON checked against the field list and the file's headers. */
-function parseMapping(text: string, headers: string[]): CandidateImportMapping {
-  let value: unknown;
-  try {
-    value = JSON.parse(text);
-  } catch {
-    throw new BadRequestException(IMPORT_BAD_MAPPING);
-  }
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    throw new BadRequestException(IMPORT_BAD_MAPPING);
-  }
-  const mapping: CandidateImportMapping = {};
-  const usedHeaders = new Set<string>();
-  for (const [key, header] of Object.entries(value)) {
-    if (!(CANDIDATE_IMPORT_FIELD_KEYS as string[]).includes(key)) {
-      throw new BadRequestException(IMPORT_BAD_MAPPING);
-    }
-    if (typeof header !== 'string' || header === '') continue;
-    if (!headers.includes(header)) {
-      throw new BadRequestException(
-        `The file has no column named "${header}". Choose the columns again.`,
-      );
-    }
-    if (usedHeaders.has(header)) {
-      throw new BadRequestException(
-        `The column "${header}" is chosen for more than one field.`,
-      );
-    }
-    usedHeaders.add(header);
-    mapping[key as CandidateImportFieldKey] = header;
-  }
-  const missing = CANDIDATE_IMPORT_FIELDS.filter(
-    (field) => field.required && !mapping[field.key],
-  );
-  if (missing.length > 0) throw new BadRequestException(IMPORT_NEEDS_REQUIRED);
-  return mapping;
-}
-
-const padded = (fields: string[], length: number) =>
-  Array.from({ length }, (_, i) => fields[i] ?? '');
-
-function cellsOf(
-  fields: string[],
-  position: Map<CandidateImportFieldKey, number>,
-): ImportCells {
-  const cells = {} as ImportCells;
-  for (const key of CANDIDATE_IMPORT_FIELD_KEYS) {
-    const at = position.get(key);
-    cells[key] = at === undefined ? '' : (fields[at] ?? '').trim();
-  }
-  return cells;
 }

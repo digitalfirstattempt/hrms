@@ -1,0 +1,529 @@
+import {
+  CANDIDATE_IMPORT_SAMPLE_ROWS,
+  DATA_MIGRATION_ENTITIES,
+  DATA_MIGRATION_ENTITY_LABEL,
+  DATA_MIGRATION_EXTERNAL_ID_MAX,
+  DATA_MIGRATION_FIELDS,
+  suggestMapping,
+  type DataMigrationEntity,
+  type DataMigrationOutcome,
+} from '@fa/shared';
+import {
+  BadRequestException,
+  HttpException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
+import { SessionUser } from '../auth/dto/session-user.response.js';
+import { convertRow } from '../candidate-import/candidate-import-row.js';
+import {
+  IMPORT_NEEDS_CONSENT_SOURCE,
+  IMPORT_ROW_FAILED,
+  IMPORT_NO_FILE,
+  type UploadedImport,
+} from '../candidate-import/candidate-import.service.js';
+import {
+  readImportFile,
+  type ImportFile,
+} from '../candidate-import/import-file.js';
+import { ImportFileError } from '../candidate-import/import-file-error.js';
+import {
+  cellsOf,
+  padded,
+  parseImportMapping,
+} from '../candidate-import/import-mapping.js';
+import { CandidatesService } from '../candidates/candidates.service.js';
+import { ClientsService } from '../clients/clients.service.js';
+import { PaginationQuery, pageArgs } from '../common/pagination.query.js';
+import { isUniqueViolation } from '../common/prisma-errors.js';
+import type { Prisma } from '../generated/prisma/client.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import { RequirementsService } from '../requirements/requirements.service.js';
+import {
+  convertClientRow,
+  convertRequirementRow,
+  type ClientCells,
+  type RequirementCells,
+} from './data-migration-rows.js';
+import { reconciliationCsv } from './data-migration-report.js';
+import {
+  ListMigrationRunsQuery,
+  MigrationImportDto,
+} from './dto/data-migration.dto.js';
+import type {
+  MigrationPreviewResponse,
+  MigrationResultResponse,
+  MigrationRowResponse,
+  MigrationRunPage,
+  MigrationSummaryResponse,
+} from './dto/data-migration.response.js';
+
+type Caller = SessionUser;
+
+const NOUN: Record<DataMigrationEntity, string> = {
+  CLIENT: 'clients',
+  REQUIREMENT: 'jobs',
+  CANDIDATE: 'candidates',
+};
+
+export const MIGRATION_NOT_FOUND = 'There is no such import.';
+export const MIGRATION_ALREADY_IN =
+  'This id was imported before, so nothing was added.';
+export const MIGRATION_NEEDS_ID = 'This row has no id from the old system.';
+export const MIGRATION_ID_TOO_LONG = `An id can be at most ${DATA_MIGRATION_EXTERNAL_ID_MAX} characters.`;
+export const MIGRATION_CLIENT_FIRST =
+  'This client id has not been imported yet. Import the clients file first.';
+
+/** A row ready to write: how to check it without writing, how to write it, and what it must not repeat in the file. */
+type Prepared = {
+  /** Throws the sentence for a 409 or 400 when a dry run (or the write) would refuse the row. */
+  check: () => Promise<void>;
+  /** Writes the record in the caller's transaction and returns its id. */
+  create: (tx: Prisma.TransactionClient) => Promise<string>;
+  /** Values that must be unique inside the file, each with the word the sentence uses ("phone number"). */
+  unique: { key: string; label: string }[];
+};
+
+type Prepare = (
+  cells: Record<string, string>,
+) => Promise<Prepared | { reason: string }>;
+
+/**
+ * Agency data migration (T-870, F-137, D-342 to D-344). The Owner imports an export of an old CRM or ATS, one entity
+ * at a time. Every row is a normal create through the owning service (`ClientsService`, `RequirementsService`,
+ * `CandidatesService`: same DTO rules, same duplicate checks, the Owner as owner), in its own transaction together with
+ * the `migration_records` link from the old system's id, so a re-run creates nothing twice and nothing is ever deleted
+ * or overwritten. A dry run (`validateOnly`) checks every row and keeps nothing. Each import saves a `migration_runs`
+ * row whose counts always add up to the source rows.
+ */
+@Injectable()
+export class DataMigrationService {
+  private readonly logger = new Logger(DataMigrationService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly clients: ClientsService,
+    private readonly requirements: RequirementsService,
+    private readonly candidates: CandidatesService,
+  ) {}
+
+  /** Reads the file and suggests which column fills which field. Writes nothing and keeps nothing. */
+  preview(
+    entity: DataMigrationEntity,
+    file: UploadedImport | undefined,
+  ): MigrationPreviewResponse {
+    const read = this.read(entity, file);
+    return {
+      entity,
+      format: read.format,
+      headers: read.headers,
+      sample: read.rows
+        .slice(0, CANDIDATE_IMPORT_SAMPLE_ROWS)
+        .map((row) => padded(row.fields, read.headers.length)),
+      rowCount: read.rows.length,
+      suggestedMapping: suggestMapping(
+        DATA_MIGRATION_FIELDS[entity],
+        read.headers,
+      ),
+    };
+  }
+
+  async run(
+    caller: Caller,
+    file: UploadedImport | undefined,
+    dto: MigrationImportDto,
+  ): Promise<MigrationResultResponse> {
+    const { entity } = dto;
+    const read = this.read(entity, file);
+    const fields = DATA_MIGRATION_FIELDS[entity];
+    const keys = fields.map((field) => field.key);
+    const mapping = parseImportMapping(
+      dto.mapping,
+      read.headers,
+      fields,
+      `Choose a column for ${fields
+        .filter((field) => field.required)
+        .map((field) => field.label.toLowerCase())
+        .join(' and for ')}.`,
+    );
+    if (mapping.consent && !dto.consentSource) {
+      throw new BadRequestException(IMPORT_NEEDS_CONSENT_SOURCE);
+    }
+    const validateOnly = dto.validateOnly === true;
+    const rows = read.rows.map((row) => ({
+      line: row.line,
+      fields: row.fields,
+      cells: cellsOf(row.fields, mapping, read.headers, keys),
+    }));
+
+    const ids = rows
+      .map((row) => row.cells.externalId)
+      .filter((id) => id !== '' && id.length <= DATA_MIGRATION_EXTERNAL_ID_MAX);
+    const linked = await this.linkedIds(entity, ids);
+    const prepare = await this.preparer(caller, entity, rows, dto);
+
+    const run = validateOnly
+      ? null
+      : await this.prisma.migrationRun.create({
+          data: {
+            entity,
+            fileName: (file?.originalname ?? '').slice(0, 200),
+            headers: read.headers,
+            sourceRows: rows.length,
+            createdRows: 0,
+            skippedRows: 0,
+            failedRows: 0,
+            outcomes: [],
+            createdById: caller.id,
+          },
+          select: { id: true },
+        });
+
+    const results: MigrationRowResponse[] = [];
+    const seenId = new Map<string, number>();
+    const seenUnique = new Map<string, number>();
+    try {
+      for (const row of rows) {
+        const externalId = row.cells.externalId;
+        const record = (outcome: DataMigrationOutcome, reason = ''): void => {
+          results.push({
+            row: row.line,
+            externalId,
+            outcome,
+            reason,
+            cells:
+              outcome === 'FAILED'
+                ? padded(row.fields, read.headers.length)
+                : [],
+          });
+        };
+        if (externalId === '') {
+          record('FAILED', MIGRATION_NEEDS_ID);
+          continue;
+        }
+        if (externalId.length > DATA_MIGRATION_EXTERNAL_ID_MAX) {
+          record('FAILED', MIGRATION_ID_TOO_LONG);
+          continue;
+        }
+        const idAt = seenId.get(externalId);
+        if (idAt !== undefined) {
+          record('FAILED', `This id is already on row ${idAt} of this file.`);
+          continue;
+        }
+        seenId.set(externalId, row.line);
+        if (linked.has(externalId)) {
+          record('SKIPPED', MIGRATION_ALREADY_IN);
+          continue;
+        }
+        const prepared = await prepare(row.cells);
+        if ('reason' in prepared) {
+          record('FAILED', prepared.reason);
+          continue;
+        }
+        const repeat = prepared.unique.find(({ key }) => seenUnique.has(key));
+        if (repeat) {
+          record(
+            'FAILED',
+            `This ${repeat.label} is already on row ${seenUnique.get(repeat.key)} of this file.`,
+          );
+          continue;
+        }
+        try {
+          if (run === null) {
+            await prepared.check();
+          } else {
+            await this.prisma.$transaction(async (tx) => {
+              const recordId = await prepared.create(tx);
+              await tx.migrationRecord.create({
+                data: { entity, externalId, recordId, runId: run.id },
+              });
+            });
+          }
+          for (const { key } of prepared.unique) {
+            seenUnique.set(key, row.line);
+          }
+          record('CREATED');
+        } catch (error) {
+          if (error instanceof HttpException && error.getStatus() < 500) {
+            record('FAILED', error.message);
+          } else if (
+            isUniqueViolation(error) &&
+            (await this.isLinked(entity, externalId))
+          ) {
+            // A second import of the same id won the race.
+            record('SKIPPED', MIGRATION_ALREADY_IN);
+          } else {
+            // Rows before this one are saved: report this row and go on, never a 500 with no report.
+            this.logger.error(
+              `Migration row ${row.line} failed: ${error instanceof Error ? error.name : 'unknown error'}`,
+            );
+            record('FAILED', IMPORT_ROW_FAILED);
+          }
+        }
+      }
+    } finally {
+      if (run) await this.saveRun(run.id, results);
+    }
+
+    const count = (outcome: DataMigrationOutcome) =>
+      results.filter((r) => r.outcome === outcome).length;
+    return {
+      validateOnly,
+      entity,
+      runId: run?.id ?? null,
+      total: rows.length,
+      created: count('CREATED'),
+      skipped: count('SKIPPED'),
+      failed: count('FAILED'),
+      rows: results,
+    };
+  }
+
+  async runs(query: ListMigrationRunsQuery): Promise<MigrationRunPage> {
+    const where: Prisma.MigrationRunWhereInput = query.entity
+      ? { entity: query.entity }
+      : {};
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.migrationRun.findMany({
+        where,
+        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+        select: {
+          id: true,
+          entity: true,
+          fileName: true,
+          sourceRows: true,
+          createdRows: true,
+          skippedRows: true,
+          failedRows: true,
+          createdAt: true,
+          createdBy: { select: { name: true } },
+        },
+        ...pageArgs(query as PaginationQuery),
+      }),
+      this.prisma.migrationRun.count({ where }),
+    ]);
+    return {
+      items: rows.map((r) => ({
+        id: r.id,
+        entity: r.entity,
+        fileName: r.fileName,
+        sourceRows: r.sourceRows,
+        created: r.createdRows,
+        skipped: r.skippedRows,
+        failed: r.failedRows,
+        byName: r.createdBy.name,
+        createdAt: r.createdAt.toISOString(),
+      })),
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+    };
+  }
+
+  /** What each kind of record looks like across every import so far: imports, source rows, outcomes and ids now linked. */
+  async summary(): Promise<MigrationSummaryResponse> {
+    const [sums, linked] = await this.prisma.$transaction([
+      this.prisma.migrationRun.groupBy({
+        by: ['entity'],
+        orderBy: { entity: 'asc' },
+        _count: { _all: true },
+        _sum: {
+          sourceRows: true,
+          createdRows: true,
+          skippedRows: true,
+          failedRows: true,
+        },
+      }),
+      this.prisma.migrationRecord.groupBy({
+        by: ['entity'],
+        orderBy: { entity: 'asc' },
+        _count: { _all: true },
+      }),
+    ]);
+    return {
+      items: DATA_MIGRATION_ENTITIES.map((entity) => {
+        const sum = sums.find((s) => s.entity === entity);
+        return {
+          entity,
+          runs: sum?._count._all ?? 0,
+          sourceRows: sum?._sum.sourceRows ?? 0,
+          created: sum?._sum.createdRows ?? 0,
+          skipped: sum?._sum.skippedRows ?? 0,
+          failed: sum?._sum.failedRows ?? 0,
+          linked: linked.find((l) => l.entity === entity)?._count._all ?? 0,
+        };
+      }),
+    };
+  }
+
+  /** The reconciliation report of one saved import as CSV text, with the file name to offer. */
+  async report(id: string): Promise<{ fileName: string; csv: string }> {
+    const run = await this.prisma.migrationRun.findUnique({
+      where: { id },
+      select: {
+        entity: true,
+        headers: true,
+        outcomes: true,
+        createdAt: true,
+      },
+    });
+    if (!run) throw new NotFoundException(MIGRATION_NOT_FOUND);
+    const day = run.createdAt.toISOString().slice(0, 10);
+    return {
+      fileName: `migration-${DATA_MIGRATION_ENTITY_LABEL[run.entity].toLowerCase()}-${day}.csv`,
+      csv: reconciliationCsv(
+        run.headers,
+        run.outcomes as unknown as MigrationRowResponse[],
+      ),
+    };
+  }
+
+  /** The strategy for one entity: turns a row's cells into a `Prepared` write, or the sentence that refuses it. */
+  private async preparer(
+    caller: Caller,
+    entity: DataMigrationEntity,
+    rows: { cells: Record<string, string> }[],
+    dto: MigrationImportDto,
+  ): Promise<Prepare> {
+    if (entity === 'CLIENT') {
+      return async (cells) => {
+        const converted = await convertClientRow(cells as ClientCells);
+        if ('reason' in converted) return converted;
+        return {
+          check: async () => undefined,
+          create: async (tx) =>
+            (await this.clients.create(caller, converted.dto, tx)).id,
+          unique: [],
+        };
+      };
+    }
+    if (entity === 'REQUIREMENT') {
+      const clientIds = await this.linkedRecords(
+        'CLIENT',
+        rows.map((row) => row.cells.clientExternalId).filter((id) => id !== ''),
+      );
+      return async (cells) => {
+        const clientId = clientIds.get(cells.clientExternalId);
+        if (!clientId) return { reason: MIGRATION_CLIENT_FIRST };
+        const converted = await convertRequirementRow(
+          cells as RequirementCells,
+          clientId,
+        );
+        if ('reason' in converted) return converted;
+        return {
+          check: async () => {
+            const client = await this.prisma.client.findFirst({
+              where: { id: clientId, archivedAt: null },
+              select: { id: true },
+            });
+            if (!client) {
+              throw new BadRequestException('Choose an active client.');
+            }
+          },
+          create: async (tx) =>
+            (await this.requirements.create(caller, converted.dto, tx)).id,
+          unique: [],
+        };
+      };
+    }
+    return async (cells) => {
+      const converted = await convertRow({
+        ...cells,
+      } as Parameters<typeof convertRow>[0]);
+      if ('reason' in converted) return converted;
+      const { dto: candidate, consent } = converted;
+      return {
+        check: () =>
+          this.candidates.assertUnique(candidate.phone, candidate.email),
+        create: async (tx) => {
+          const saved = await this.candidates.create(caller, candidate, tx);
+          if (consent && dto.consentSource) {
+            await tx.candidateConsentEvent.create({
+              data: {
+                candidateId: saved.id,
+                purpose: 'PROCESSING',
+                status: 'GRANTED',
+                source: dto.consentSource,
+                note: 'Recorded by data migration.',
+                recordedById: caller.id,
+              },
+            });
+          }
+          return saved.id;
+        },
+        unique: [
+          { key: `phone:${candidate.phone}`, label: 'phone number' },
+          ...(candidate.email
+            ? [{ key: `email:${candidate.email}`, label: 'email' }]
+            : []),
+        ],
+      };
+    };
+  }
+
+  /** Old-system ids of this kind that already became a record (one read for the whole file). */
+  private async linkedIds(
+    entity: DataMigrationEntity,
+    externalIds: string[],
+  ): Promise<Set<string>> {
+    return new Set((await this.linkedRecords(entity, externalIds)).keys());
+  }
+
+  /** Old-system id to record id, for the ids of this kind that are linked. */
+  private async linkedRecords(
+    entity: DataMigrationEntity,
+    externalIds: string[],
+  ): Promise<Map<string, string>> {
+    if (externalIds.length === 0) return new Map();
+    const links = await this.prisma.migrationRecord.findMany({
+      where: { entity, externalId: { in: [...new Set(externalIds)] } },
+      select: { externalId: true, recordId: true },
+    });
+    return new Map(links.map((l) => [l.externalId, l.recordId]));
+  }
+
+  private async isLinked(
+    entity: DataMigrationEntity,
+    externalId: string,
+  ): Promise<boolean> {
+    return (
+      (await this.prisma.migrationRecord.count({
+        where: { entity, externalId },
+      })) > 0
+    );
+  }
+
+  /** Writes the outcome of every row and the counts that reconcile them. */
+  private async saveRun(
+    id: string,
+    results: MigrationRowResponse[],
+  ): Promise<void> {
+    const count = (outcome: DataMigrationOutcome) =>
+      results.filter((r) => r.outcome === outcome).length;
+    await this.prisma.migrationRun.update({
+      where: { id },
+      data: {
+        createdRows: count('CREATED'),
+        skippedRows: count('SKIPPED'),
+        failedRows: count('FAILED'),
+        outcomes: results.map((r) => ({ ...r })),
+      },
+    });
+  }
+
+  private read(
+    entity: DataMigrationEntity,
+    file: UploadedImport | undefined,
+  ): ImportFile {
+    if (!file) throw new BadRequestException(IMPORT_NO_FILE);
+    try {
+      return readImportFile(file.buffer, NOUN[entity]);
+    } catch (error) {
+      if (error instanceof ImportFileError) {
+        throw new BadRequestException(error.message);
+      }
+      throw error;
+    }
+  }
+}

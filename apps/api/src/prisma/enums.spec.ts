@@ -1,6 +1,7 @@
 import {
   ASSET_TYPES,
   CANDIDATE_FIELD_TYPES,
+  DATA_MIGRATION_ENTITIES,
   CLIENT_AGREEMENT_KINDS,
   CLIENT_AGREEMENT_STATUSES,
   CLIENT_CONTACT_FUNCTIONS,
@@ -180,6 +181,7 @@ import {
   UserChangeKind,
   VendorPayoutEventKind,
   CandidateFieldType,
+  MigrationEntity,
   VendorPayoutKind,
   VendorPayoutStatus,
   VendorStatus,
@@ -262,8 +264,16 @@ describe('Prisma enums match @fa/shared', () => {
 
     ['WriteOffStatus', WriteOffStatus, WRITE_OFF_STATUSES],
     ['InvoiceNoteKind', InvoiceNoteKind, INVOICE_NOTE_KINDS],
-    ['AutomationApprovalStatus', AutomationApprovalStatus, AUTOMATION_APPROVAL_STATUSES],
-    ['AutomationRuleChangeKind', AutomationRuleChangeKind, AUTOMATION_RULE_CHANGE_KINDS],
+    [
+      'AutomationApprovalStatus',
+      AutomationApprovalStatus,
+      AUTOMATION_APPROVAL_STATUSES,
+    ],
+    [
+      'AutomationRuleChangeKind',
+      AutomationRuleChangeKind,
+      AUTOMATION_RULE_CHANGE_KINDS,
+    ],
     ['AutomationRunStatus', AutomationRunStatus, AUTOMATION_RUN_STATUSES],
     ['InvoiceNoteReason', InvoiceNoteReason, INVOICE_NOTE_REASONS],
     ['InvoiceDraftStatus', InvoiceDraftStatus, INVOICE_DRAFT_STATUSES],
@@ -356,6 +366,7 @@ describe('Prisma enums match @fa/shared', () => {
     ['VendorPayoutStatus', VendorPayoutStatus, VENDOR_PAYOUT_STATUSES],
     ['VendorPayoutEventKind', VendorPayoutEventKind, VENDOR_PAYOUT_EVENT_KINDS],
     ['CandidateFieldType', CandidateFieldType, CANDIDATE_FIELD_TYPES],
+    ['MigrationEntity', MigrationEntity, DATA_MIGRATION_ENTITIES],
   ])('%s', (_name, prismaEnum, sharedList) => {
     expect(Object.values(prismaEnum)).toEqual([...sharedList]);
   });

@@ -1,0 +1,411 @@
+import { randomInt, randomUUID } from 'node:crypto';
+import { ROLES } from '@fa/shared';
+import { INestApplication } from '@nestjs/common';
+import request from 'supertest';
+import { PrismaService } from './../src/prisma/prisma.service.js';
+import { bootApp, createDeepa, sessionFor, userIds } from './helpers.js';
+
+type Row = {
+  row: number;
+  externalId: string;
+  outcome: string;
+  reason: string;
+  cells: string[];
+};
+type Result = {
+  validateOnly: boolean;
+  entity: string;
+  runId: string | null;
+  total: number;
+  created: number;
+  skipped: number;
+  failed: number;
+  rows: Row[];
+};
+
+const phone = () => `8${String(randomInt(0, 1_000_000_000)).padStart(9, '0')}`;
+
+// T-870 (F-137, D-342 to D-344): the Owner's migration of an old CRM or ATS export, with idempotent re-runs and a reconciliation report.
+describe('Data migration (e2e)', () => {
+  let app: INestApplication;
+  let prisma: PrismaService;
+  const tag = randomUUID().slice(0, 8);
+  const phones: string[] = [];
+
+  const mapping = (m: Record<string, string>) => JSON.stringify(m);
+
+  function post(
+    path: string,
+    cookie: string,
+    csv: string | null,
+    fields: Record<string, string>,
+  ) {
+    let req = request(app.getHttpServer())
+      .post(`/api/v1/data-migration${path}`)
+      .set('Cookie', cookie)
+      .set('X-Requested-With', 'fetch');
+    for (const [key, value] of Object.entries(fields))
+      req = req.field(key, value);
+    if (csv !== null) req = req.attach('file', Buffer.from(csv), 'export.csv');
+    return req;
+  }
+  const get = (path: string, cookie: string) =>
+    request(app.getHttpServer())
+      .get(`/api/v1/data-migration${path}`)
+      .set('Cookie', cookie);
+
+  const CLIENT_MAP = mapping({
+    externalId: 'Id',
+    name: 'Company',
+    status: 'Status',
+    gstin: 'GST',
+  });
+  const JOB_MAP = mapping({
+    externalId: 'Id',
+    clientExternalId: 'Client',
+    title: 'Title',
+    openings: 'Openings',
+  });
+  const CAND_MAP = mapping({
+    externalId: 'Id',
+    name: 'Name',
+    phone: 'Mobile',
+    email: 'Email',
+    consent: 'Consent',
+  });
+
+  async function owner() {
+    const boss = await createDeepa('BOSS');
+    return sessionFor(boss);
+  }
+
+  beforeAll(async () => {
+    ({ app, prisma } = await bootApp());
+  });
+
+  afterAll(async () => {
+    const runs = await prisma.migrationRun.findMany({
+      where: { createdById: { in: userIds } },
+      select: { id: true },
+    });
+    const records = await prisma.migrationRecord.findMany({
+      where: { runId: { in: runs.map((r) => r.id) } },
+      select: { entity: true, recordId: true },
+    });
+    const idsOf = (entity: string) =>
+      records.filter((r) => r.entity === entity).map((r) => r.recordId);
+    await prisma.migrationRecord.deleteMany({
+      where: { runId: { in: runs.map((r) => r.id) } },
+    });
+    await prisma.migrationRun.deleteMany({
+      where: { id: { in: runs.map((r) => r.id) } },
+    });
+    await prisma.requirementChange.deleteMany({
+      where: { requirementId: { in: idsOf('REQUIREMENT') } },
+    });
+    await prisma.requirement.deleteMany({
+      where: { id: { in: idsOf('REQUIREMENT') } },
+    });
+    await prisma.clientChange.deleteMany({
+      where: { clientId: { in: idsOf('CLIENT') } },
+    });
+    await prisma.client.deleteMany({ where: { id: { in: idsOf('CLIENT') } } });
+    await prisma.candidateConsentEvent.deleteMany({
+      where: { candidateId: { in: idsOf('CANDIDATE') } },
+    });
+    await prisma.candidate.deleteMany({
+      where: { id: { in: idsOf('CANDIDATE') } },
+    });
+    await prisma.candidate.deleteMany({ where: { phone: { in: phones } } });
+    for (const role of [...ROLES].reverse()) {
+      await prisma.user.deleteMany({
+        where: { id: { in: userIds }, role, reportsToId: { not: null } },
+      });
+    }
+    await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    await app.close();
+  });
+
+  it.each(ROLES.filter((r) => r !== 'BOSS'))(
+    'a %s gets 403 on every route',
+    async (role) => {
+      const cookie = await sessionFor(await createDeepa(role));
+      await post('/preview', cookie, 'Id\n1', { entity: 'CLIENT' }).expect(403);
+      await post('/import', cookie, 'Id,Company\n1,x', {
+        entity: 'CLIENT',
+        mapping: mapping({ externalId: 'Id', name: 'Company' }),
+      }).expect(403);
+      await get('/summary', cookie).expect(403);
+      await get('/runs', cookie).expect(403);
+      await get(`/runs/${randomUUID()}/report`, cookie).expect(403);
+    },
+  );
+
+  it('previews headers, sample rows and a suggested mapping', async () => {
+    const cookie = await owner();
+    const res = await post(
+      '/preview',
+      cookie,
+      'Id,Company Name,GST No,Status\nA1,Deepa Ltd,,Active\nA2,x,,',
+      { entity: 'CLIENT' },
+    );
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body).toMatchObject({
+      entity: 'CLIENT',
+      format: 'CSV',
+      rowCount: 2,
+      suggestedMapping: {
+        externalId: 'Id',
+        name: 'Company Name',
+        gstin: 'GST No',
+        status: 'Status',
+      },
+    });
+  });
+
+  it('refuses a missing file, a bad entity, a bad mapping and a missing id column', async () => {
+    const cookie = await owner();
+    await post('/import', cookie, null, {
+      entity: 'CLIENT',
+      mapping: CLIENT_MAP,
+    }).expect(400);
+    await post('/preview', cookie, 'Id\n1', { entity: 'VENDOR' }).expect(400);
+    await post('/import', cookie, 'Id,Company\n1,x', {
+      entity: 'CLIENT',
+      mapping: '{not json',
+    }).expect(400);
+    const noId = await post('/import', cookie, 'Id,Company\n1,x', {
+      entity: 'CLIENT',
+      mapping: mapping({ name: 'Company' }),
+    });
+    expect(noId.status).toBe(400);
+    expect(noId.body.message).toContain('id in the old system');
+    await post('/import', cookie, 'Id,Company\n1,x', {
+      entity: 'CANDIDATE',
+      mapping: mapping({
+        externalId: 'Id',
+        name: 'Company',
+        phone: 'Id',
+        consent: 'x',
+      }),
+    }).expect(400);
+  });
+
+  it('imports clients then jobs then candidates; a dry run writes nothing; a re-run skips every id', async () => {
+    const cookie = await owner();
+    const before = await prisma.migrationRun.count();
+    const clients = [
+      'Id,Company,Status,GST',
+      `C-${tag}-1,Deepa Textiles ${tag},On hold,`,
+      `C-${tag}-2,Deepa Mills ${tag},,`,
+      `C-${tag}-3,,,`,
+      `C-${tag}-4,Deepa Works ${tag},sleeping,`,
+      `,Deepa No Id ${tag},,`,
+      `C-${tag}-1,Deepa Twin ${tag},,`,
+    ].join('\n');
+
+    const dry = await post('/import', cookie, clients, {
+      entity: 'CLIENT',
+      mapping: CLIENT_MAP,
+      validateOnly: 'true',
+    });
+    expect(dry.status, JSON.stringify(dry.body)).toBe(200);
+    const dryBody = dry.body as Result;
+    expect(dryBody).toMatchObject({
+      validateOnly: true,
+      runId: null,
+      total: 6,
+      created: 2,
+      skipped: 0,
+      failed: 4,
+    });
+    expect(await prisma.migrationRun.count()).toBe(before);
+    expect(
+      await prisma.client.count({ where: { name: { contains: tag } } }),
+    ).toBe(0);
+
+    const real = (
+      await post('/import', cookie, clients, {
+        entity: 'CLIENT',
+        mapping: CLIENT_MAP,
+      })
+    ).body as Result;
+    expect(real).toMatchObject({ created: 2, skipped: 0, failed: 4, total: 6 });
+    expect(real.created + real.skipped + real.failed).toBe(real.total);
+    expect(real.rows.map((r) => r.outcome)).toEqual([
+      'CREATED',
+      'CREATED',
+      'FAILED',
+      'FAILED',
+      'FAILED',
+      'FAILED',
+    ]);
+    expect(real.rows[2].reason).toBe('Enter the client name.');
+    expect(real.rows[3].reason).toBe('Choose active, on hold or closed.');
+    expect(real.rows[4].reason).toBe('This row has no id from the old system.');
+    expect(real.rows[5].reason).toBe(
+      'This id is already on row 2 of this file.',
+    );
+    expect(real.rows[2].cells).toEqual([`C-${tag}-3`, '', '', '']);
+    const hold = await prisma.client.findFirst({
+      where: { name: `Deepa Textiles ${tag}` },
+      select: { status: true, manager: { select: { role: true } } },
+    });
+    expect(hold).toMatchObject({
+      status: 'ON_HOLD',
+      manager: { role: 'BOSS' },
+    });
+
+    // The same file again: the two ids are skipped, the rest fail the same way, nothing doubles.
+    const again = (
+      await post('/import', cookie, clients, {
+        entity: 'CLIENT',
+        mapping: CLIENT_MAP,
+      })
+    ).body as Result;
+    expect(again).toMatchObject({ created: 0, skipped: 2, failed: 4 });
+    expect(
+      await prisma.client.count({ where: { name: { contains: tag } } }),
+    ).toBe(2);
+
+    // Jobs name a client by its old id.
+    const jobs = [
+      'Id,Client,Title,Openings',
+      `J-${tag}-1,C-${tag}-1,Support executive,3`,
+      `J-${tag}-2,C-${tag}-9,Orphan job,1`,
+      `J-${tag}-3,C-${tag}-2,Sales lead,`,
+      `J-${tag}-4,C-${tag}-2,Bad openings,many`,
+    ].join('\n');
+    const jobRun = (
+      await post('/import', cookie, jobs, {
+        entity: 'REQUIREMENT',
+        mapping: JOB_MAP,
+      })
+    ).body as Result;
+    expect(jobRun).toMatchObject({ created: 2, skipped: 0, failed: 2 });
+    expect(jobRun.rows[1].reason).toContain('Import the clients file first');
+    expect(jobRun.rows[3].reason).toBe('Enter the openings as a whole number.');
+    const support = await prisma.requirement.findFirst({
+      where: {
+        title: 'Support executive',
+        client: { name: { contains: tag } },
+      },
+      select: { openings: true },
+    });
+    expect(support?.openings).toBe(3);
+    const sales = await prisma.requirement.findFirst({
+      where: { title: 'Sales lead', client: { name: { contains: tag } } },
+      select: { openings: true },
+    });
+    expect(sales?.openings).toBe(1);
+
+    // Candidates reuse the candidate rules, including duplicate phones.
+    const p1 = phone();
+    const p2 = phone();
+    phones.push(p1, p2);
+    const cands = [
+      'Id,Name,Mobile,Email,Consent',
+      `K-${tag}-1,Deepa One,${p1},one-${tag}@example.test,yes`,
+      `K-${tag}-2,Deepa Two,${p2},,no`,
+      `K-${tag}-3,Deepa Same Phone,${p1},,`,
+      `K-${tag}-4,Deepa Bad,123,,`,
+    ].join('\n');
+    const candRun = (
+      await post('/import', cookie, cands, {
+        entity: 'CANDIDATE',
+        mapping: CAND_MAP,
+        consentSource: 'WRITTEN',
+      })
+    ).body as Result;
+    expect(candRun).toMatchObject({ created: 2, skipped: 0, failed: 2 });
+    expect(candRun.rows[2].reason).toBe(
+      'This phone number is already on row 2 of this file.',
+    );
+    const one = await prisma.candidate.findFirst({
+      where: { phone: p1 },
+      select: { id: true, owner: { select: { role: true } } },
+    });
+    expect(one?.owner.role).toBe('BOSS');
+    expect(
+      await prisma.candidateConsentEvent.count({
+        where: { candidateId: one?.id },
+      }),
+    ).toBe(1);
+    // A different id for the same person is refused by the candidate rules, not duplicated.
+    const dupe = (
+      await post(
+        '/import',
+        cookie,
+        `Id,Name,Mobile\nK-${tag}-9,Deepa Again,${p2}`,
+        {
+          entity: 'CANDIDATE',
+          mapping: mapping({ externalId: 'Id', name: 'Name', phone: 'Mobile' }),
+        },
+      )
+    ).body as Result;
+    expect(dupe).toMatchObject({ created: 0, failed: 1 });
+    expect(dupe.rows[0].reason).toBe(
+      'A candidate with this phone number already exists.',
+    );
+
+    // Reconciliation: runs, summary, report.
+    const runs = await get('/runs?entity=CLIENT&pageSize=100', cookie);
+    expect(runs.status).toBe(200);
+    expect(
+      runs.body.items.some((r: { id: string }) => r.id === real.runId),
+    ).toBe(true);
+    const summary = await get('/summary', cookie);
+    const clientLine = summary.body.items.find(
+      (i: { entity: string }) => i.entity === 'CLIENT',
+    );
+    expect(clientLine.linked).toBeGreaterThanOrEqual(2);
+    expect(clientLine.runs).toBeGreaterThanOrEqual(2);
+    const report = await get(`/runs/${real.runId}/report`, cookie);
+    expect(report.status).toBe(200);
+    expect(report.headers['content-type']).toContain('text/csv');
+    expect(report.headers['content-disposition']).toContain('attachment');
+    const text = report.text;
+    expect(text).toContain(
+      'Row,Id in the old system,Result,Why,Id,Company,Status,GST',
+    );
+    expect(text).toContain('Created');
+    expect(text).toContain('Enter the client name.');
+    await get(`/runs/${randomUUID()}/report`, cookie).expect(404);
+    await get('/runs/not-a-uuid/report', cookie).expect(400);
+    // Nothing was deleted.
+    expect(
+      await prisma.migrationRecord.count({
+        where: { externalId: { contains: tag } },
+      }),
+    ).toBe(6);
+  });
+
+  it('writes a formula-looking cell of a failed row as text in the report', async () => {
+    const cookie = await owner();
+    const res = (
+      await post(
+        '/import',
+        cookie,
+        `Id,Company,Status,GST\nF-${tag},=HYPERLINK("x"),sleeping,`,
+        { entity: 'CLIENT', mapping: CLIENT_MAP },
+      )
+    ).body as Result;
+    expect(res).toMatchObject({ created: 0, failed: 1 });
+    const report = await get(`/runs/${res.runId}/report`, cookie);
+    expect(report.text).toContain(`"'=HYPERLINK(""x"")"`);
+  });
+
+  it('refuses a file with too many rows', async () => {
+    const cookie = await owner();
+    const csv = [
+      'Id,Company',
+      ...Array.from({ length: 501 }, (_, i) => `R${i},x`),
+    ].join('\n');
+    const res = await post('/import', cookie, csv, {
+      entity: 'CLIENT',
+      mapping: mapping({ externalId: 'Id', name: 'Company' }),
+    });
+    expect(res.status).toBe(400);
+    expect(res.body.message).toContain('Import at most 500 clients at a time.');
+  });
+});

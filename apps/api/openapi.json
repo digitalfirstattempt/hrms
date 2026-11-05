@@ -23561,6 +23561,262 @@
         ]
       }
     },
+    "/data-migration/preview": {
+      "post": {
+        "operationId": "DataMigrationController_preview",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "description": "A UTF-8 CSV or .xlsx file, at most 2 MB and 500 rows, with a header row. Send a bigger export in several files. `entity` is CLIENT, REQUIREMENT or CANDIDATE.",
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file",
+                  "entity"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "entity": {
+                    "type": "string",
+                    "enum": [
+                      "CLIENT",
+                      "REQUIREMENT",
+                      "CANDIDATE"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MigrationPreviewResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No file, an unreadable file, too large or too many rows."
+          },
+          "403": {
+            "description": "Only the Owner migrates data."
+          }
+        },
+        "tags": [
+          "DataMigration"
+        ]
+      }
+    },
+    "/data-migration/import": {
+      "post": {
+        "operationId": "DataMigrationController_run",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "description": "A UTF-8 CSV or .xlsx file, at most 2 MB and 500 rows, with a header row. Send a bigger export in several files. `mapping` names the file column for each field; `validateOnly=true` is the dry run: it checks every row and adds nothing.",
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file",
+                  "entity",
+                  "mapping"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "entity": {
+                    "type": "string",
+                    "enum": [
+                      "CLIENT",
+                      "REQUIREMENT",
+                      "CANDIDATE"
+                    ]
+                  },
+                  "mapping": {
+                    "type": "string"
+                  },
+                  "consentSource": {
+                    "type": "string"
+                  },
+                  "validateOnly": {
+                    "type": "string",
+                    "enum": [
+                      "true",
+                      "false"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Every source row with its outcome. An import is saved and can be downloaded as a report; a dry run is not.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MigrationResultResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No file, an unreadable file, a bad mapping, or a missing consent source."
+          },
+          "403": {
+            "description": "Only the Owner migrates data."
+          }
+        },
+        "tags": [
+          "DataMigration"
+        ]
+      }
+    },
+    "/data-migration/summary": {
+      "get": {
+        "operationId": "DataMigrationController_summary",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MigrationSummaryResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner migrates data."
+          }
+        },
+        "tags": [
+          "DataMigration"
+        ]
+      }
+    },
+    "/data-migration/runs": {
+      "get": {
+        "operationId": "DataMigrationController_runs",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "entity",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "CLIENT",
+                "REQUIREMENT",
+                "CANDIDATE"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MigrationRunPage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner migrates data."
+          }
+        },
+        "tags": [
+          "DataMigration"
+        ]
+      }
+    },
+    "/data-migration/runs/{id}/report": {
+      "get": {
+        "operationId": "DataMigrationController_report",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The reconciliation report of one import as a CSV attachment.",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner migrates data."
+          },
+          "404": {
+            "description": "There is no such import."
+          }
+        },
+        "tags": [
+          "DataMigration"
+        ]
+      }
+    },
     "/retention/policies": {
       "get": {
         "operationId": "RetentionController_policies",
@@ -50362,6 +50618,287 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/RestoreTestResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "MigrationPreviewResponse": {
+        "type": "object",
+        "properties": {
+          "entity": {
+            "type": "string",
+            "enum": [
+              "CLIENT",
+              "REQUIREMENT",
+              "CANDIDATE"
+            ]
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "CSV",
+              "XLSX"
+            ]
+          },
+          "headers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "sample": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "rowCount": {
+            "type": "number",
+            "example": 120
+          },
+          "suggestedMapping": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "example": {
+              "externalId": "Id",
+              "name": "Company"
+            }
+          }
+        },
+        "required": [
+          "entity",
+          "format",
+          "headers",
+          "sample",
+          "rowCount",
+          "suggestedMapping"
+        ]
+      },
+      "MigrationRowResponse": {
+        "type": "object",
+        "properties": {
+          "row": {
+            "type": "number",
+            "example": 4
+          },
+          "externalId": {
+            "type": "string",
+            "example": "CL-1042"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "CREATED",
+              "SKIPPED",
+              "FAILED"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "example": "This id was already imported."
+          },
+          "cells": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "row",
+          "externalId",
+          "outcome",
+          "reason",
+          "cells"
+        ]
+      },
+      "MigrationResultResponse": {
+        "type": "object",
+        "properties": {
+          "validateOnly": {
+            "type": "boolean"
+          },
+          "entity": {
+            "type": "string",
+            "enum": [
+              "CLIENT",
+              "REQUIREMENT",
+              "CANDIDATE"
+            ]
+          },
+          "runId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "total": {
+            "type": "number",
+            "example": 120
+          },
+          "created": {
+            "type": "number",
+            "example": 100
+          },
+          "skipped": {
+            "type": "number",
+            "example": 15
+          },
+          "failed": {
+            "type": "number",
+            "example": 5
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MigrationRowResponse"
+            }
+          }
+        },
+        "required": [
+          "validateOnly",
+          "entity",
+          "runId",
+          "total",
+          "created",
+          "skipped",
+          "failed",
+          "rows"
+        ]
+      },
+      "MigrationSummaryItem": {
+        "type": "object",
+        "properties": {
+          "entity": {
+            "type": "string",
+            "enum": [
+              "CLIENT",
+              "REQUIREMENT",
+              "CANDIDATE"
+            ]
+          },
+          "runs": {
+            "type": "number",
+            "description": "Imports of this kind."
+          },
+          "sourceRows": {
+            "type": "number"
+          },
+          "created": {
+            "type": "number"
+          },
+          "skipped": {
+            "type": "number"
+          },
+          "failed": {
+            "type": "number"
+          },
+          "linked": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "entity",
+          "runs",
+          "sourceRows",
+          "created",
+          "skipped",
+          "failed",
+          "linked"
+        ]
+      },
+      "MigrationSummaryResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MigrationSummaryItem"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "MigrationRunResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "entity": {
+            "type": "string",
+            "enum": [
+              "CLIENT",
+              "REQUIREMENT",
+              "CANDIDATE"
+            ]
+          },
+          "fileName": {
+            "type": "string",
+            "example": "clients.csv"
+          },
+          "sourceRows": {
+            "type": "number"
+          },
+          "created": {
+            "type": "number"
+          },
+          "skipped": {
+            "type": "number"
+          },
+          "failed": {
+            "type": "number"
+          },
+          "byName": {
+            "type": "string",
+            "example": "Deepa"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "entity",
+          "fileName",
+          "sourceRows",
+          "created",
+          "skipped",
+          "failed",
+          "byName",
+          "createdAt"
+        ]
+      },
+      "MigrationRunPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MigrationRunResponse"
             }
           },
           "total": {

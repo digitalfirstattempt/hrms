@@ -2,6 +2,7 @@ import { type CandidateImportFieldKey } from '@fa/shared';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export const IMPORT_FORMATS = ['CSV', 'XLSX'] as const;
+export type ImportFormatName = (typeof IMPORT_FORMATS)[number];
 export const IMPORT_REJECT_CODES = [
   'INVALID',
   'INVALID_PHONE',

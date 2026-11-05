@@ -6,6 +6,12 @@ import { isOldExcel, isZip, readXlsx, XLSX_OLD_FORMAT } from './xlsx-reader.js';
 export const IMPORT_TOO_MANY = `Import at most ${CANDIDATE_IMPORT_MAX_ROWS} candidates at a time.`;
 export const IMPORT_EMPTY =
   'This file has no candidates. Add a header row and at least one candidate below it.';
+
+/** The two sentences above for another kind of row (the data migration reads clients and jobs with the same reader, T-870). */
+const tooMany = (noun: string) =>
+  `Import at most ${CANDIDATE_IMPORT_MAX_ROWS} ${noun} at a time.`;
+const empty = (noun: string) =>
+  `This file has no ${noun}. Add a header row and at least one row below it.`;
 export const IMPORT_NO_HEADERS =
   'The first row must name the columns. Add a header to every column you want to import.';
 
@@ -23,7 +29,9 @@ export type ImportFile = {
  * browser's type. Throws `ImportFileError` (a sentence for a 400) when the file can't be read, has no header or no
  * rows, has two columns with the same header, or has too many rows. Fully blank rows are skipped.
  */
-export function readImportFile(buffer: Buffer): ImportFile {
+export function readImportFile(buffer: Buffer, noun?: string): ImportFile {
+  const emptyText = noun ? empty(noun) : IMPORT_EMPTY;
+  const tooManyText = noun ? tooMany(noun) : IMPORT_TOO_MANY;
   if (isOldExcel(buffer)) throw new ImportFileError(XLSX_OLD_FORMAT);
   let format: ImportFormat;
   let records: { line: number; fields: string[] }[];
@@ -39,7 +47,7 @@ export function readImportFile(buffer: Buffer): ImportFile {
     if (error instanceof LeadCsvError) throw new ImportFileError(error.message);
     throw error;
   }
-  if (records.length === 0) throw new ImportFileError(IMPORT_EMPTY);
+  if (records.length === 0) throw new ImportFileError(emptyText);
   const [header, ...rows] = records;
   const headers = header.fields.map((cell) => cell.trim());
   if (headers.every((name) => name === '')) {
@@ -55,9 +63,9 @@ export function readImportFile(buffer: Buffer): ImportFile {
     }
     seen.add(name);
   }
-  if (rows.length === 0) throw new ImportFileError(IMPORT_EMPTY);
+  if (rows.length === 0) throw new ImportFileError(emptyText);
   if (rows.length > CANDIDATE_IMPORT_MAX_ROWS) {
-    throw new ImportFileError(IMPORT_TOO_MANY);
+    throw new ImportFileError(tooManyText);
   }
   return { format, headers, rows };
 }

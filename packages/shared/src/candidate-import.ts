@@ -38,18 +38,26 @@ export function importHeaderKey(header: string): string {
   return header.toLowerCase().replace(/[^a-z0-9]/g, "");
 }
 
-/** The mapping the API suggests: each field takes the first header whose spelling is one of its aliases. A header fills one field. */
-export function suggestImportMapping(headers: readonly string[]): CandidateImportMapping {
-  const mapping: CandidateImportMapping = {};
+/** The mapping for any list of import fields: each takes the first header whose spelling is one of its aliases. A header fills one field. */
+export function suggestMapping<K extends string>(
+  fields: readonly { readonly key: K; readonly aliases: readonly string[] }[],
+  headers: readonly string[],
+): Partial<Record<K, string>> {
+  const mapping: Partial<Record<K, string>> = {};
   const used = new Set<number>();
-  for (const field of CANDIDATE_IMPORT_FIELDS) {
-    const position = headers.findIndex((header, index) => !used.has(index) && (field.aliases as readonly string[]).includes(importHeaderKey(header)));
+  for (const field of fields) {
+    const position = headers.findIndex((header, index) => !used.has(index) && field.aliases.includes(importHeaderKey(header)));
     if (position >= 0) {
       mapping[field.key] = headers[position];
       used.add(position);
     }
   }
   return mapping;
+}
+
+/** The mapping the API suggests for a candidate file. */
+export function suggestImportMapping(headers: readonly string[]): CandidateImportMapping {
+  return suggestMapping(CANDIDATE_IMPORT_FIELDS, headers);
 }
 
 /** Cell text read as yes and as no (lower case) in the consent and two-wheeler columns. */

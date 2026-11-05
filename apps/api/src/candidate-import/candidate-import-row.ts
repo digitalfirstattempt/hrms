@@ -24,13 +24,13 @@ export type ConvertedRow =
   | { reason: string; code: ImportRejectCode };
 
 /** Raised by a cell converter with the sentence that says what to fix. */
-class CellError extends Error {}
+export class CellError extends Error {}
 
 const INTEGER = /^\d+$/;
 const RUPEES = /^\d+(\.\d{1,2})?$/;
 
 /** An optional whole number; empty = not given. */
-function wholeNumber(text: string, message: string): number | undefined {
+export function wholeNumber(text: string, message: string): number | undefined {
   if (text === '') return undefined;
   if (!INTEGER.test(text) || text.length > 9) throw new CellError(message);
   return Number(text);
