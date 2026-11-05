@@ -52,6 +52,7 @@ import { ReportsModule } from './reports/reports.module.js';
 import { AuditModule } from './audit/audit.module.js';
 import { DataRecoveryModule } from './data-recovery/data-recovery.module.js';
 import { IntegrationsModule } from './integrations/integrations.module.js';
+import { AutomationModule } from './automation/automation.module.js';
 import { RetentionModule } from './retention/retention.module.js';
 import { ScheduledReportsModule } from './scheduled-reports/scheduled-reports.module.js';
 import { PrescreeningModule } from './prescreening/prescreening.module.js';
@@ -135,6 +136,7 @@ import { VendorsModule } from './vendors/vendors.module.js';
     DataRecoveryModule,
     RetentionModule,
     IntegrationsModule,
+    AutomationModule,
     PerformanceModule,
     DailyCountsModule,
     AssistantModule,

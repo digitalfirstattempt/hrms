@@ -6132,6 +6132,134 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/automation-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AutomationRulesController_list"];
+        put?: never;
+        post: operations["AutomationRulesController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/automation-rules/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["AutomationRulesController_update"];
+        trace?: never;
+    };
+    "/automation-rules/{id}/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AutomationRulesController_pause"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/automation-rules/{id}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AutomationRulesController_resume"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/automation-rules/{id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AutomationRulesController_archive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/automation-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AutomationRunsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/automation-approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AutomationApprovalsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/automation-approvals/{id}/decide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AutomationApprovalsController_decide"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/performance/leaderboard": {
         parameters: {
             query?: never;
@@ -9751,7 +9879,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            kind: "TASK_ASSIGNED" | "FOLLOW_UP_ASSIGNED" | "MEETING_INVITED" | "MEETING_RESCHEDULED" | "MEETING_CANCELLED" | "LEAVE_ASKED" | "LEAVE_DECIDED" | "LEAVE_CANCELLED" | "REWARD_GIVEN" | "INTERVIEW_REMINDER" | "INCENTIVE_APPROVED" | "PAYSLIP_READY" | "EXPENSE_ASKED" | "EXPENSE_DECIDED" | "POLICY_PUBLISHED" | "ANNOUNCEMENT_POSTED" | "STAGE_CHANGE_ASKED" | "STAGE_CHANGE_DECIDED" | "REWARD_CLAIMED" | "CANDIDATE_JOINED" | "REQUIREMENT_AUTO_STATUS" | "COLLECTION_ESCALATED" | "VENDOR_TICKET_RAISED" | "SLA_BREACHED" | "INVOICE_OVERDUE" | "WRITE_OFF_ASKED" | "WRITE_OFF_DECIDED" | "REQUIREMENT_APPROVAL_ASKED" | "REQUIREMENT_APPROVAL_DECIDED" | "VENDOR_DOCUMENT_DUE" | "INVOICE_APPROVAL_ASKED" | "INVOICE_APPROVAL_DECIDED";
+            kind: "TASK_ASSIGNED" | "FOLLOW_UP_ASSIGNED" | "MEETING_INVITED" | "MEETING_RESCHEDULED" | "MEETING_CANCELLED" | "LEAVE_ASKED" | "LEAVE_DECIDED" | "LEAVE_CANCELLED" | "REWARD_GIVEN" | "INTERVIEW_REMINDER" | "INCENTIVE_APPROVED" | "PAYSLIP_READY" | "EXPENSE_ASKED" | "EXPENSE_DECIDED" | "POLICY_PUBLISHED" | "ANNOUNCEMENT_POSTED" | "STAGE_CHANGE_ASKED" | "STAGE_CHANGE_DECIDED" | "REWARD_CLAIMED" | "CANDIDATE_JOINED" | "REQUIREMENT_AUTO_STATUS" | "COLLECTION_ESCALATED" | "VENDOR_TICKET_RAISED" | "SLA_BREACHED" | "INVOICE_OVERDUE" | "WRITE_OFF_ASKED" | "WRITE_OFF_DECIDED" | "REQUIREMENT_APPROVAL_ASKED" | "REQUIREMENT_APPROVAL_DECIDED" | "VENDOR_DOCUMENT_DUE" | "INVOICE_APPROVAL_ASKED" | "INVOICE_APPROVAL_DECIDED" | "AUTOMATION_NOTICE" | "AUTOMATION_APPROVAL_ASKED" | "AUTOMATION_APPROVAL_DECIDED";
             message: string;
             /** Format: uuid */
             taskId: string | null;
@@ -9779,10 +9907,10 @@ export interface components {
             count: number;
         };
         NotificationPreferences: {
-            muted: ("TASK_ASSIGNED" | "FOLLOW_UP_ASSIGNED" | "MEETING_INVITED" | "MEETING_RESCHEDULED" | "MEETING_CANCELLED" | "LEAVE_ASKED" | "LEAVE_DECIDED" | "LEAVE_CANCELLED" | "REWARD_GIVEN" | "INTERVIEW_REMINDER" | "INCENTIVE_APPROVED" | "PAYSLIP_READY" | "EXPENSE_ASKED" | "EXPENSE_DECIDED" | "POLICY_PUBLISHED" | "ANNOUNCEMENT_POSTED" | "STAGE_CHANGE_ASKED" | "STAGE_CHANGE_DECIDED" | "REWARD_CLAIMED" | "CANDIDATE_JOINED" | "REQUIREMENT_AUTO_STATUS" | "COLLECTION_ESCALATED" | "VENDOR_TICKET_RAISED" | "SLA_BREACHED" | "INVOICE_OVERDUE" | "WRITE_OFF_ASKED" | "WRITE_OFF_DECIDED" | "REQUIREMENT_APPROVAL_ASKED" | "REQUIREMENT_APPROVAL_DECIDED" | "VENDOR_DOCUMENT_DUE" | "INVOICE_APPROVAL_ASKED" | "INVOICE_APPROVAL_DECIDED")[];
+            muted: ("TASK_ASSIGNED" | "FOLLOW_UP_ASSIGNED" | "MEETING_INVITED" | "MEETING_RESCHEDULED" | "MEETING_CANCELLED" | "LEAVE_ASKED" | "LEAVE_DECIDED" | "LEAVE_CANCELLED" | "REWARD_GIVEN" | "INTERVIEW_REMINDER" | "INCENTIVE_APPROVED" | "PAYSLIP_READY" | "EXPENSE_ASKED" | "EXPENSE_DECIDED" | "POLICY_PUBLISHED" | "ANNOUNCEMENT_POSTED" | "STAGE_CHANGE_ASKED" | "STAGE_CHANGE_DECIDED" | "REWARD_CLAIMED" | "CANDIDATE_JOINED" | "REQUIREMENT_AUTO_STATUS" | "COLLECTION_ESCALATED" | "VENDOR_TICKET_RAISED" | "SLA_BREACHED" | "INVOICE_OVERDUE" | "WRITE_OFF_ASKED" | "WRITE_OFF_DECIDED" | "REQUIREMENT_APPROVAL_ASKED" | "REQUIREMENT_APPROVAL_DECIDED" | "VENDOR_DOCUMENT_DUE" | "INVOICE_APPROVAL_ASKED" | "INVOICE_APPROVAL_DECIDED" | "AUTOMATION_NOTICE" | "AUTOMATION_APPROVAL_ASKED" | "AUTOMATION_APPROVAL_DECIDED")[];
         };
         SetNotificationPreferencesDto: {
-            muted: ("TASK_ASSIGNED" | "FOLLOW_UP_ASSIGNED" | "MEETING_INVITED" | "MEETING_RESCHEDULED" | "MEETING_CANCELLED" | "LEAVE_ASKED" | "LEAVE_DECIDED" | "LEAVE_CANCELLED" | "REWARD_GIVEN" | "INTERVIEW_REMINDER" | "INCENTIVE_APPROVED" | "PAYSLIP_READY" | "EXPENSE_ASKED" | "EXPENSE_DECIDED" | "POLICY_PUBLISHED" | "ANNOUNCEMENT_POSTED" | "STAGE_CHANGE_ASKED" | "STAGE_CHANGE_DECIDED" | "REWARD_CLAIMED" | "CANDIDATE_JOINED" | "REQUIREMENT_AUTO_STATUS" | "COLLECTION_ESCALATED" | "VENDOR_TICKET_RAISED" | "SLA_BREACHED" | "INVOICE_OVERDUE" | "WRITE_OFF_ASKED" | "WRITE_OFF_DECIDED" | "REQUIREMENT_APPROVAL_ASKED" | "REQUIREMENT_APPROVAL_DECIDED" | "VENDOR_DOCUMENT_DUE" | "INVOICE_APPROVAL_ASKED" | "INVOICE_APPROVAL_DECIDED")[];
+            muted: ("TASK_ASSIGNED" | "FOLLOW_UP_ASSIGNED" | "MEETING_INVITED" | "MEETING_RESCHEDULED" | "MEETING_CANCELLED" | "LEAVE_ASKED" | "LEAVE_DECIDED" | "LEAVE_CANCELLED" | "REWARD_GIVEN" | "INTERVIEW_REMINDER" | "INCENTIVE_APPROVED" | "PAYSLIP_READY" | "EXPENSE_ASKED" | "EXPENSE_DECIDED" | "POLICY_PUBLISHED" | "ANNOUNCEMENT_POSTED" | "STAGE_CHANGE_ASKED" | "STAGE_CHANGE_DECIDED" | "REWARD_CLAIMED" | "CANDIDATE_JOINED" | "REQUIREMENT_AUTO_STATUS" | "COLLECTION_ESCALATED" | "VENDOR_TICKET_RAISED" | "SLA_BREACHED" | "INVOICE_OVERDUE" | "WRITE_OFF_ASKED" | "WRITE_OFF_DECIDED" | "REQUIREMENT_APPROVAL_ASKED" | "REQUIREMENT_APPROVAL_DECIDED" | "VENDOR_DOCUMENT_DUE" | "INVOICE_APPROVAL_ASKED" | "INVOICE_APPROVAL_DECIDED" | "AUTOMATION_NOTICE" | "AUTOMATION_APPROVAL_ASKED" | "AUTOMATION_APPROVAL_DECIDED")[];
         };
         DashboardPeriods: {
             /** Format: date */
@@ -13047,6 +13175,132 @@ export interface components {
             /** @enum {string} */
             dataClass: "LOGIN_RECORDS" | "ENDED_SESSIONS" | "READ_NOTIFICATIONS";
             deleted: number;
+        };
+        AutomationConditionResponse: {
+            /** @enum {string} */
+            field: "stage";
+            /** @enum {string} */
+            op: "IN" | "NOT_IN";
+            values: string[];
+        };
+        AutomationActionResponse: {
+            /** @enum {string} */
+            type: "NOTIFY" | "CREATE_TASK" | "REQUEST_APPROVAL";
+            /** Format: uuid */
+            userId: string;
+            /** @description Name of the person, as now. */
+            userName: string;
+            text: string;
+            dueInDays: number | null;
+        };
+        AutomationRuleResponse: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @enum {string} */
+            event: "candidate.created" | "submission.stage_changed";
+            conditions: components["schemas"]["AutomationConditionResponse"][];
+            actions: components["schemas"]["AutomationActionResponse"][];
+            /** @description False while paused: it does not run. */
+            active: boolean;
+            /** Format: date-time */
+            archivedAt: string | null;
+            /** Format: date-time */
+            lastRunAt: string | null;
+            createdByName: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        AutomationRulePage: {
+            items: components["schemas"]["AutomationRuleResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        RuleConditionDto: {
+            /** @enum {string} */
+            field: "stage";
+            /** @enum {string} */
+            op: "IN" | "NOT_IN";
+            values: string[];
+        };
+        RuleActionDto: {
+            /** @enum {string} */
+            type: "NOTIFY" | "CREATE_TASK" | "REQUEST_APPROVAL";
+            /** Format: uuid */
+            userId: string;
+            text: string;
+            /** @description Days after the event a created task is due. Tasks only. */
+            dueInDays?: number | null;
+        };
+        CreateAutomationRuleDto: {
+            name: string;
+            /** @enum {string} */
+            event: "candidate.created" | "submission.stage_changed";
+            conditions: components["schemas"]["RuleConditionDto"][];
+            actions: components["schemas"]["RuleActionDto"][];
+        };
+        UpdateAutomationRuleDto: {
+            name?: string;
+            /** @enum {string} */
+            event?: "candidate.created" | "submission.stage_changed";
+            conditions?: components["schemas"]["RuleConditionDto"][];
+            actions?: components["schemas"]["RuleActionDto"][];
+        };
+        AutomationRunResult: {
+            /** @enum {string} */
+            type: "NOTIFY" | "CREATE_TASK" | "REQUEST_APPROVAL";
+            ok: boolean;
+            message: string;
+        };
+        AutomationRunResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            ruleId: string;
+            ruleName: string;
+            /** @enum {string} */
+            event: "candidate.created" | "submission.stage_changed";
+            /** @description The id the event carried (a candidate or a submission). */
+            subjectId: string;
+            /** @enum {string} */
+            status: "SUCCEEDED" | "PARTIAL" | "FAILED" | "BLOCKED";
+            results: components["schemas"]["AutomationRunResult"][];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        AutomationRunPage: {
+            items: components["schemas"]["AutomationRunResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        AutomationApprovalResponse: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            ruleName: string;
+            approverName: string;
+            /** Format: uuid */
+            approverId: string;
+            /** @enum {string} */
+            status: "PENDING" | "APPROVED" | "REJECTED";
+            note: string | null;
+            /** Format: date-time */
+            decidedAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        AutomationApprovalPage: {
+            items: components["schemas"]["AutomationApprovalResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        DecideApprovalDto: {
+            /** @description True approves, false rejects. */
+            approve: boolean;
+            note?: string | null;
         };
         PerformancePerson: {
             /** Format: uuid */
@@ -21660,7 +21914,7 @@ export interface operations {
                 /** @description Search text. */
                 q?: string;
                 unread?: boolean;
-                kind?: "TASK_ASSIGNED" | "FOLLOW_UP_ASSIGNED" | "MEETING_INVITED" | "MEETING_RESCHEDULED" | "MEETING_CANCELLED" | "LEAVE_ASKED" | "LEAVE_DECIDED" | "LEAVE_CANCELLED" | "REWARD_GIVEN" | "INTERVIEW_REMINDER" | "INCENTIVE_APPROVED" | "PAYSLIP_READY" | "EXPENSE_ASKED" | "EXPENSE_DECIDED" | "POLICY_PUBLISHED" | "ANNOUNCEMENT_POSTED" | "STAGE_CHANGE_ASKED" | "STAGE_CHANGE_DECIDED" | "REWARD_CLAIMED" | "CANDIDATE_JOINED" | "REQUIREMENT_AUTO_STATUS" | "COLLECTION_ESCALATED" | "VENDOR_TICKET_RAISED" | "SLA_BREACHED" | "INVOICE_OVERDUE" | "WRITE_OFF_ASKED" | "WRITE_OFF_DECIDED" | "REQUIREMENT_APPROVAL_ASKED" | "REQUIREMENT_APPROVAL_DECIDED" | "VENDOR_DOCUMENT_DUE" | "INVOICE_APPROVAL_ASKED" | "INVOICE_APPROVAL_DECIDED";
+                kind?: "TASK_ASSIGNED" | "FOLLOW_UP_ASSIGNED" | "MEETING_INVITED" | "MEETING_RESCHEDULED" | "MEETING_CANCELLED" | "LEAVE_ASKED" | "LEAVE_DECIDED" | "LEAVE_CANCELLED" | "REWARD_GIVEN" | "INTERVIEW_REMINDER" | "INCENTIVE_APPROVED" | "PAYSLIP_READY" | "EXPENSE_ASKED" | "EXPENSE_DECIDED" | "POLICY_PUBLISHED" | "ANNOUNCEMENT_POSTED" | "STAGE_CHANGE_ASKED" | "STAGE_CHANGE_DECIDED" | "REWARD_CLAIMED" | "CANDIDATE_JOINED" | "REQUIREMENT_AUTO_STATUS" | "COLLECTION_ESCALATED" | "VENDOR_TICKET_RAISED" | "SLA_BREACHED" | "INVOICE_OVERDUE" | "WRITE_OFF_ASKED" | "WRITE_OFF_DECIDED" | "REQUIREMENT_APPROVAL_ASKED" | "REQUIREMENT_APPROVAL_DECIDED" | "VENDOR_DOCUMENT_DUE" | "INVOICE_APPROVAL_ASKED" | "INVOICE_APPROVAL_DECIDED" | "AUTOMATION_NOTICE" | "AUTOMATION_APPROVAL_ASKED" | "AUTOMATION_APPROVAL_DECIDED";
             };
             header?: never;
             path?: never;
@@ -29849,6 +30103,331 @@ export interface operations {
             };
             /** @description Only the Owner deletes expired data. */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AutomationRulesController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                /** @description List archived rules instead of live ones. */
+                archived?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutomationRulePage"];
+                };
+            };
+            /** @description Only the Owner manages automation rules. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AutomationRulesController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateAutomationRuleDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutomationRuleResponse"];
+                };
+            };
+            /** @description Invalid input, conditions the event cannot use, or people who are not active. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the Owner manages automation rules. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The limit of rules is reached. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AutomationRulesController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAutomationRuleDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutomationRuleResponse"];
+                };
+            };
+            /** @description Invalid input. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the Owner manages automation rules. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description There is no such rule. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AutomationRulesController_pause: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutomationRuleResponse"];
+                };
+            };
+            /** @description Only the Owner manages automation rules. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description There is no such rule. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AutomationRulesController_resume: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutomationRuleResponse"];
+                };
+            };
+            /** @description Only the Owner manages automation rules. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description There is no such rule. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AutomationRulesController_archive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutomationRuleResponse"];
+                };
+            };
+            /** @description Only the Owner manages automation rules. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description There is no such rule. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AutomationRunsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                ruleId?: string;
+                status?: "SUCCEEDED" | "PARTIAL" | "FAILED" | "BLOCKED";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutomationRunPage"];
+                };
+            };
+            /** @description Only the Owner manages automation rules. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AutomationApprovalsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                status?: "PENDING" | "APPROVED" | "REJECTED";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutomationApprovalPage"];
+                };
+            };
+        };
+    };
+    AutomationApprovalsController_decide: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecideApprovalDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutomationApprovalResponse"];
+                };
+            };
+            /** @description Not found or not addressed to you. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already decided. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

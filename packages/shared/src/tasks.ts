@@ -60,6 +60,9 @@ const NOTIFICATION_KIND_DEFS = {
   VENDOR_DOCUMENT_DUE: { label: "Vendor document due", href: "/vendors?reviewDue=true" },
   INVOICE_APPROVAL_ASKED: { label: "Invoice approval asked", href: "/invoices/drafts?status=PENDING", required: "An invoice draft is waiting for your approval." },
   INVOICE_APPROVAL_DECIDED: { label: "Invoice approval decided", href: "/invoices/drafts", required: "It tells you the decision on your invoice draft." },
+  AUTOMATION_NOTICE: { label: "Automation notice", href: "/settings#settings-automation" },
+  AUTOMATION_APPROVAL_ASKED: { label: "Automation approval asked", href: "/settings#settings-automation-approvals", required: "A rule asked you to approve something." },
+  AUTOMATION_APPROVAL_DECIDED: { label: "Automation approval decided", href: "/settings#settings-automation", required: "It tells you the decision on an approval your rule asked for." },
 } as const satisfies Record<string, NotificationKindDef>;
 export type NotificationKind = keyof typeof NOTIFICATION_KIND_DEFS;
 

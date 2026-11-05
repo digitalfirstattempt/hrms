@@ -396,6 +396,9 @@ model User {
   retentionRuns          RetentionRun[]          @relation("RetentionRunBy")
   integrationsCreated    Integration[]           @relation("IntegrationCreatedBy")
   integrationChanges     IntegrationChange[]     @relation("IntegrationChangedBy")
+  automationRulesCreated AutomationRule[]        @relation("AutomationRuleCreatedBy")
+  automationRuleChanges  AutomationRuleChange[]  @relation("AutomationRuleChangedBy")
+  automationApprovals    AutomationApproval[]    @relation("AutomationApprover")
   dataExportEvents       DataExportEvent[]       @relation("DataExportEventBy")
   dataBackups            DataBackup[]            @relation("DataBackupBy")
   restoreTests           RestoreTest[]           @relation("RestoreTestBy")
@@ -2211,6 +2214,9 @@ enum NotificationKind {
   VENDOR_DOCUMENT_DUE
   INVOICE_APPROVAL_ASKED
   INVOICE_APPROVAL_DECIDED
+  AUTOMATION_NOTICE
+  AUTOMATION_APPROVAL_ASKED
+  AUTOMATION_APPROVAL_DECIDED
 }
 
 /// A to-do given to one person: a task, or a call / WhatsApp follow-up due on a date.
@@ -5396,4 +5402,109 @@ model WebhookDelivery {
   @@index([status, nextAttemptAt])
   @@index([integrationId, createdAt])
   @@map("webhook_deliveries")
+}
+
+/// A workflow rule (T-871, F-138, D-318): one event, up to 3 conditions and up to 3 actions, kept as JSON the API validates
+/// (`AutomationCondition[]`, `AutomationAction[]` in `@fa/shared`). Owner only. Archived, never deleted. A run is made after the
+/// event's business action committed (D-319); the rule acts as its creator, so it can do only what its creator may.
+model AutomationRule {
+  id          String    @id @default(uuid())
+  name        String
+  /// One of `AUTOMATION_EVENTS` (the API validates it).
+  event       String
+  conditions  Json
+  actions     Json
+  active      Boolean   @default(true)
+  archivedAt  DateTime?
+  createdById String
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  createdBy User                   @relation("AutomationRuleCreatedBy", fields: [createdById], references: [id])
+  changes   AutomationRuleChange[]
+  runs      AutomationRun[]
+  approvals AutomationApproval[]
+
+  @@index([event, active, archivedAt])
+  @@index([createdById])
+  @@map("automation_rules")
+}
+
+enum AutomationRuleChangeKind {
+  CREATED
+  UPDATED
+  PAUSED
+  RESUMED
+  ARCHIVED
+}
+
+/// One row per step of a rule's life, written in the same transaction as the step.
+model AutomationRuleChange {
+  id          String                   @id @default(uuid())
+  ruleId      String
+  kind        AutomationRuleChangeKind
+  changedById String
+  createdAt   DateTime                 @default(now())
+
+  rule      AutomationRule @relation(fields: [ruleId], references: [id])
+  changedBy User           @relation("AutomationRuleChangedBy", fields: [changedById], references: [id])
+
+  @@index([ruleId, createdAt])
+  @@index([changedById])
+  @@map("automation_rule_changes")
+}
+
+enum AutomationRunStatus {
+  SUCCEEDED
+  PARTIAL
+  FAILED
+  BLOCKED
+}
+
+/// The run log (D-319): one row each time a rule's conditions held. `results` is one `{ type, ok, message }` per action, in order.
+/// `subjectId` is the id the event carried (candidate or submission), never a name.
+model AutomationRun {
+  id        String              @id @default(uuid())
+  ruleId    String
+  event     String
+  subjectId String
+  status    AutomationRunStatus
+  results   Json
+  createdAt DateTime            @default(now())
+
+  rule      AutomationRule       @relation(fields: [ruleId], references: [id])
+  approvals AutomationApproval[]
+
+  @@index([ruleId, createdAt])
+  @@index([createdAt])
+  @@map("automation_runs")
+}
+
+enum AutomationApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+/// An approval a rule asked for. Only `approverId` decides it; deciding is recorded here and tells the rule's creator.
+model AutomationApproval {
+  id         String                   @id @default(uuid())
+  ruleId     String
+  runId      String
+  subjectId  String
+  title      String
+  approverId String
+  status     AutomationApprovalStatus @default(PENDING)
+  note       String?
+  decidedAt  DateTime?
+  createdAt  DateTime                 @default(now())
+
+  rule     AutomationRule @relation(fields: [ruleId], references: [id])
+  run      AutomationRun  @relation(fields: [runId], references: [id])
+  approver User           @relation("AutomationApprover", fields: [approverId], references: [id])
+
+  @@index([approverId, status, createdAt])
+  @@index([ruleId])
+  @@index([runId])
+  @@map("automation_approvals")
 }

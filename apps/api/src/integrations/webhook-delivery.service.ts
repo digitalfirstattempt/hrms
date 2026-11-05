@@ -29,6 +29,12 @@ const DELIVERY_SELECT = {
 } as const;
 type Due = Prisma.WebhookDeliveryGetPayload<{ select: typeof DELIVERY_SELECT }>;
 
+/** Something else that reacts to an event once `emit` has queued it (workflow automation, T-871, D-319). */
+export type EventListener = (
+  event: WebhookEvent,
+  data: Prisma.InputJsonObject,
+) => Promise<void>;
+
 /**
  * Queues and sends webhook deliveries (T-872, D-305). `emit` writes one PENDING row per live integration that subscribed;
  * `runDue(now)` sends what is due, from one in-process timer (`WebhookRunner`, started from `main.ts`) that, like the other
@@ -45,8 +51,31 @@ export class WebhookDeliveryService {
     private readonly transport: WebhookTransport,
   ) {}
 
-  /** Queues `event` for every live integration subscribed to it. A failure is logged and swallowed: the business action already happened. */
+  private readonly listeners: EventListener[] = [];
+
+  /** Registers a reaction to every emitted event. It runs after the deliveries are queued; its failure never reaches the caller. */
+  listen(listener: EventListener): void {
+    this.listeners.push(listener);
+  }
+
+  /** Queues `event` for every live integration subscribed to it, then tells the listeners. A failure is logged and swallowed: the business action already happened. */
   async emit(event: WebhookEvent, data: Prisma.InputJsonObject): Promise<void> {
+    await this.queue(event, data);
+    for (const listener of this.listeners) {
+      try {
+        await listener(event, data);
+      } catch (error) {
+        this.logger.error(
+          `A listener failed on ${event}: ${error instanceof Error ? error.name : 'unknown error'}`,
+        );
+      }
+    }
+  }
+
+  private async queue(
+    event: WebhookEvent,
+    data: Prisma.InputJsonObject,
+  ): Promise<void> {
     try {
       const integrations = await this.prisma.integration.findMany({
         where: { active: true, archivedAt: null, events: { has: event } },

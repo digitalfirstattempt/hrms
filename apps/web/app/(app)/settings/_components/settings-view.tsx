@@ -10,6 +10,8 @@ import { DeductionOverridesSection } from "./deduction-overrides-section";
 import { DeductionsSection } from "./deductions-section";
 import { EarningsSection } from "./earnings-section";
 import { EmployerContributionsSection } from "./employer-contributions-section";
+import { AutomationApprovalsSection } from "./automation-approvals-section";
+import { AutomationSection } from "./automation-section";
 import { IntegrationsSection } from "./integrations-section";
 import { LeavePolicySection } from "./leave-policy-section";
 import { ManagedElsewhereSection } from "./managed-elsewhere-section";
@@ -32,6 +34,7 @@ const PERSONAL_SECTIONS: readonly Section[] = [
   { id: "password", label: "Change password", node: <PasswordSection /> },
   { id: "security", label: "Devices and sign-ins", node: <SessionSecuritySection /> },
   { id: "notifications", label: "Notifications", node: <NotificationPreferencesSection /> },
+  { id: "automation-approvals", label: "Approvals for you", node: <AutomationApprovalsSection /> },
 ];
 
 /** The Owner's sections in the order the Owner meets them: the company, then working time, then pay, then the rules, then the links. */
@@ -49,6 +52,7 @@ const OWNER_SECTIONS: readonly Section[] = [
   { id: "retention", label: "Data retention", node: <RetentionSection /> },
   { id: "privacy", label: "Candidate privacy", node: <PrivacySection /> },
   { id: "integrations", label: "Integrations and webhooks", node: <IntegrationsSection /> },
+  { id: "automation", label: "Workflow automation", node: <AutomationSection /> },
   { id: "recovery", label: "Data export and recovery", node: <DataRecoverySection /> },
   { id: "elsewhere", label: "Managed elsewhere", node: <ManagedElsewhereSection /> },
 ];
