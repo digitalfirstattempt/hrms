@@ -4,13 +4,8 @@ import {
   type Page,
 } from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
-import {
-  PayComponentChangeActor,
-  PayComponentFieldsResponse,
-} from '../../common/pay-component/pay-component.response.js';
-
-/** A component's fields as an audit row kept them (D-086). */
-export class EmployerContributionFieldsResponse extends PayComponentFieldsResponse {}
+import { PayComponentChangeActor } from '../../common/pay-component/pay-component.response.js';
+import { EmployerContributionFieldsResponse } from './employer-contribution-component.response.js';
 
 export class EmployerContributionChangeActor extends PayComponentChangeActor {}
 

@@ -18,7 +18,10 @@ import {
   ApiOkResponse,
   ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
-import { EMPLOYER_CONTRIBUTION_COMPONENT_ROLES } from '@fa/shared';
+import {
+  EMPLOYER_CONTRIBUTION_COMPONENT_ROLES,
+  EMPLOYER_CONTRIBUTION_READ_ROLES,
+} from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
@@ -30,14 +33,18 @@ import {
   EmployerContributionComponentPage,
   EmployerContributionComponentResponse,
 } from './dto/employer-contribution-component.response.js';
+import { PreviewEmployerCostQuery } from './dto/preview-employer-cost.query.js';
+import { EmployerCostPreviewResponse } from './dto/preview-employer-cost.response.js';
+import { ReviseEmployerContributionComponentDto } from './dto/revise-employer-contribution-component.dto.js';
 import { UpdateEmployerContributionComponentDto } from './dto/update-employer-contribution-component.dto.js';
 
 /**
- * Payroll employer contribution components (T-754, D-086). Owner only, read and write: they are the agency's
- * pay rules. One set for the whole agency, so nothing is row-scoped.
+ * Payroll employer cost components and their dated versions (T-754, D-086; T-900, D-357). The Owner reads and writes;
+ * Accounts reads (the list, the change log, the preview). They are the agency's pay rules: one set for the whole agency,
+ * so nothing is row-scoped.
  */
 @Controller('employer-contribution-components')
-@Roles(...EMPLOYER_CONTRIBUTION_COMPONENT_ROLES)
+@Roles(...EMPLOYER_CONTRIBUTION_READ_ROLES)
 export class EmployerContributionComponentsController {
   constructor(
     private readonly components: EmployerContributionComponentsService,
@@ -45,16 +52,31 @@ export class EmployerContributionComponentsController {
 
   @Get()
   @ApiOkResponse({ type: EmployerContributionComponentPage })
-  @ApiForbiddenResponse({ description: 'Only the Owner reads them.' })
+  @ApiForbiddenResponse({
+    description: 'Only the Owner and Accounts read them.',
+  })
   list(
     @Query() query: PaginationQuery,
   ): Promise<EmployerContributionComponentPage> {
     return this.components.list(query);
   }
 
+  @Get('preview')
+  @ApiOkResponse({ type: EmployerCostPreviewResponse })
+  @ApiForbiddenResponse({ description: 'Only the Owner and Accounts preview.' })
+  @ApiNotFoundResponse({ description: 'This person was not found.' })
+  @ApiUnprocessableEntityResponse({ description: 'The person has no salary.' })
+  preview(
+    @Query() query: PreviewEmployerCostQuery,
+  ): Promise<EmployerCostPreviewResponse> {
+    return this.components.preview(query);
+  }
+
   @Get('changes')
   @ApiOkResponse({ type: EmployerContributionComponentChangePage })
-  @ApiForbiddenResponse({ description: 'Only the Owner reads the log.' })
+  @ApiForbiddenResponse({
+    description: 'Only the Owner and Accounts read the log.',
+  })
   changes(
     @Query() query: PaginationQuery,
   ): Promise<EmployerContributionComponentChangePage> {
@@ -62,6 +84,7 @@ export class EmployerContributionComponentsController {
   }
 
   @Post()
+  @Roles(...EMPLOYER_CONTRIBUTION_COMPONENT_ROLES)
   @ApiCreatedResponse({ type: EmployerContributionComponentResponse })
   @ApiBadRequestResponse({ description: 'Invalid input.' })
   @ApiForbiddenResponse({ description: 'Only the Owner adds them.' })
@@ -77,6 +100,7 @@ export class EmployerContributionComponentsController {
   }
 
   @Patch(':id')
+  @Roles(...EMPLOYER_CONTRIBUTION_COMPONENT_ROLES)
   @ApiOkResponse({ type: EmployerContributionComponentResponse })
   @ApiBadRequestResponse({ description: 'Invalid input.' })
   @ApiForbiddenResponse({ description: 'Only the Owner changes them.' })
@@ -92,7 +116,28 @@ export class EmployerContributionComponentsController {
     return this.components.update(user, id, body);
   }
 
+  @Post(':id/versions')
+  @Roles(...EMPLOYER_CONTRIBUTION_COMPONENT_ROLES)
+  @ApiCreatedResponse({ type: EmployerContributionComponentResponse })
+  @ApiBadRequestResponse({ description: 'Invalid input.' })
+  @ApiForbiddenResponse({ description: 'Only the Owner adds a version.' })
+  @ApiNotFoundResponse({
+    description: 'This employer contribution was not found.',
+  })
+  @ApiConflictResponse({
+    description:
+      'The version already has an end day, or versions would overlap.',
+  })
+  revise(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: ReviseEmployerContributionComponentDto,
+  ): Promise<EmployerContributionComponentResponse> {
+    return this.components.revise(user, id, body);
+  }
+
   @Post(':id/archive')
+  @Roles(...EMPLOYER_CONTRIBUTION_COMPONENT_ROLES)
   @HttpCode(200)
   @ApiOkResponse({ type: EmployerContributionComponentResponse })
   @ApiForbiddenResponse({ description: 'Only the Owner archives them.' })

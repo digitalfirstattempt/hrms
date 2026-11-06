@@ -1199,6 +1199,10 @@ describe('PayrollService', () => {
         kind: 'PERCENT_OF_GROSS',
         value: 1200,
         capPaise: 180_000,
+        appliesToEmployeeTypes: [],
+        wageCeilingPaise: null,
+        ceilingRule: 'CAP_BASE',
+        rounding: 'PAISE_HALF_UP',
         sortOrder: 0,
       };
       const ESI = {
@@ -1207,6 +1211,10 @@ describe('PayrollService', () => {
         kind: 'PERCENT_OF_GROSS',
         value: 325,
         capPaise: null,
+        appliesToEmployeeTypes: [],
+        wageCeilingPaise: null,
+        ceilingRule: 'CAP_BASE',
+        rounding: 'PAISE_HALF_UP',
         sortOrder: 1,
       };
 
@@ -1216,7 +1224,16 @@ describe('PayrollService', () => {
           prisma.employerContributionComponent.findMany,
         ).toHaveBeenCalledWith(
           expect.objectContaining({
-            where: { archivedAt: null, active: true },
+            // The version in force on the period's last day (T-900, D-357): 31 October 2026.
+            where: {
+              archivedAt: null,
+              active: true,
+              effectiveFrom: { lte: new Date('2026-10-31T00:00:00.000Z') },
+              OR: [
+                { effectiveTo: null },
+                { effectiveTo: { gte: new Date('2026-10-31T00:00:00.000Z') } },
+              ],
+            },
             orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
           }),
         );
@@ -1866,6 +1883,24 @@ describe('PayrollService', () => {
       });
     });
 
+    it('prices a week that ends in the next month on its own month\'s version (T-900, D-357)', async () => {
+      // The week of Monday 26 October 2026 ends on 1 November: it is an October payslip, read on 31 October like the preview.
+      await service.runWeekly(
+        as('BOSS'),
+        '2026-10-26',
+        new Date('2026-11-02T06:30:00Z'),
+      );
+      expect(
+        prisma.employerContributionComponent.findMany,
+      ).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            effectiveFrom: { lte: new Date('2026-10-31T00:00:00.000Z') },
+          }),
+        }),
+      );
+    });
+
     it('writes nothing when nobody is due', async () => {
       const result = await service.runWeekly(as('BOSS'), WEEK, NOW);
       expect(prisma.$transaction).not.toHaveBeenCalled();
@@ -2005,6 +2040,10 @@ describe('PayrollService', () => {
         kind: 'PERCENT_OF_GROSS',
         value: 1300,
         capPaise: null,
+        appliesToEmployeeTypes: [],
+        wageCeilingPaise: null,
+        ceilingRule: 'CAP_BASE',
+        rounding: 'PAISE_HALF_UP',
         sortOrder: 0,
       };
       const firstData = (call = 0) =>
@@ -2409,6 +2448,10 @@ describe('PayrollService', () => {
       kind: 'PERCENT_OF_GROSS',
       value: 1300,
       capPaise: null,
+      appliesToEmployeeTypes: [],
+      wageCeilingPaise: null,
+      ceilingRule: 'CAP_BASE',
+      rounding: 'PAISE_HALF_UP',
       sortOrder: 0,
     };
     const written = (...userIds: string[]) =>

@@ -4372,6 +4372,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/employer-contribution-components/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["EmployerContributionComponentsController_preview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/employer-contribution-components/changes": {
         parameters: {
             query?: never;
@@ -4402,6 +4418,22 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["EmployerContributionComponentsController_update"];
+        trace?: never;
+    };
+    "/employer-contribution-components/{id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["EmployerContributionComponentsController_revise"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/employer-contribution-components/{id}/archive": {
@@ -12284,12 +12316,49 @@ export interface components {
             sortOrder: number;
             /** Format: date-time */
             updatedAt: string;
+            /** @enum {string} */
+            category: "EMPLOYER_PF" | "EMPLOYER_ESIC" | "GRATUITY" | "INSURANCE" | "OTHER";
+            /** @example 2026-04-01 */
+            effectiveFrom: string;
+            effectiveTo: string | null;
+            appliesToEmployeeTypes: ("FULL_TIME" | "INTERN")[];
+            wageCeilingPaise: number | null;
+            /** @enum {string} */
+            ceilingRule: "CAP_BASE" | "EXEMPT_ABOVE";
+            /** @enum {string} */
+            rounding: "PAISE_HALF_UP" | "RUPEE_NEAREST" | "RUPEE_UP" | "RUPEE_DOWN";
+            inUse: boolean;
         };
         EmployerContributionComponentPage: {
             items: components["schemas"]["EmployerContributionComponentResponse"][];
             total: number;
             page: number;
             pageSize: number;
+        };
+        EmployerCostPreviewLine: {
+            /** Format: uuid */
+            componentId: string;
+            name: string;
+            /** @enum {string} */
+            category: "EMPLOYER_PF" | "EMPLOYER_ESIC" | "GRATUITY" | "INSURANCE" | "OTHER";
+            /** @example 2026-04-01 */
+            effectiveFrom: string;
+            basePaise: number;
+            amountPaise: number;
+            /** @enum {string|null} */
+            skipped: "EMPLOYEE_TYPE" | "ABOVE_CEILING" | "ZERO" | null;
+        };
+        EmployerCostPreviewResponse: {
+            /** Format: uuid */
+            userId: string;
+            name: string;
+            /** @enum {string} */
+            employeeType: "FULL_TIME" | "INTERN";
+            /** @example 2026-10 */
+            month: string;
+            grossPaise: number;
+            lines: components["schemas"]["EmployerCostPreviewLine"][];
+            totalPaise: number;
         };
         EmployerContributionFieldsResponse: {
             name: string;
@@ -12299,6 +12368,17 @@ export interface components {
             capPaise: number | null;
             active: boolean;
             sortOrder: number;
+            /** @enum {string} */
+            category: "EMPLOYER_PF" | "EMPLOYER_ESIC" | "GRATUITY" | "INSURANCE" | "OTHER";
+            /** @example 2026-04-01 */
+            effectiveFrom: string;
+            effectiveTo: string | null;
+            appliesToEmployeeTypes: ("FULL_TIME" | "INTERN")[];
+            wageCeilingPaise: number | null;
+            /** @enum {string} */
+            ceilingRule: "CAP_BASE" | "EXEMPT_ABOVE";
+            /** @enum {string} */
+            rounding: "PAISE_HALF_UP" | "RUPEE_NEAREST" | "RUPEE_UP" | "RUPEE_DOWN";
         };
         EmployerContributionChangeActor: {
             /** Format: uuid */
@@ -12309,7 +12389,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            action: "CREATED" | "UPDATED" | "ARCHIVED";
+            action: "CREATED" | "UPDATED" | "ARCHIVED" | "REVISED";
             from: components["schemas"]["EmployerContributionFieldsResponse"] | null;
             to: components["schemas"]["EmployerContributionFieldsResponse"];
             changedBy: components["schemas"]["EmployerContributionChangeActor"];
@@ -12333,6 +12413,27 @@ export interface components {
             active: boolean;
             /** @default 0 */
             sortOrder: number;
+            /**
+             * @default OTHER
+             * @enum {string}
+             */
+            category: "EMPLOYER_PF" | "EMPLOYER_ESIC" | "GRATUITY" | "INSURANCE" | "OTHER";
+            /** @example 2026-04-01 */
+            effectiveFrom?: string;
+            /** @example 2027-03-31 */
+            effectiveTo?: string | null;
+            appliesToEmployeeTypes?: ("FULL_TIME" | "INTERN")[];
+            wageCeilingPaise?: number | null;
+            /**
+             * @default CAP_BASE
+             * @enum {string}
+             */
+            ceilingRule: "CAP_BASE" | "EXEMPT_ABOVE";
+            /**
+             * @default PAISE_HALF_UP
+             * @enum {string}
+             */
+            rounding: "PAISE_HALF_UP" | "RUPEE_NEAREST" | "RUPEE_UP" | "RUPEE_DOWN";
         };
         UpdateEmployerContributionComponentDto: {
             name?: string;
@@ -12345,6 +12446,62 @@ export interface components {
             active: boolean;
             /** @default 0 */
             sortOrder: number;
+            /**
+             * @default OTHER
+             * @enum {string}
+             */
+            category: "EMPLOYER_PF" | "EMPLOYER_ESIC" | "GRATUITY" | "INSURANCE" | "OTHER";
+            /** @example 2026-04-01 */
+            effectiveFrom?: string;
+            /** @example 2027-03-31 */
+            effectiveTo?: string | null;
+            appliesToEmployeeTypes?: ("FULL_TIME" | "INTERN")[];
+            wageCeilingPaise?: number | null;
+            /**
+             * @default CAP_BASE
+             * @enum {string}
+             */
+            ceilingRule: "CAP_BASE" | "EXEMPT_ABOVE";
+            /**
+             * @default PAISE_HALF_UP
+             * @enum {string}
+             */
+            rounding: "PAISE_HALF_UP" | "RUPEE_NEAREST" | "RUPEE_UP" | "RUPEE_DOWN";
+        };
+        ReviseEmployerContributionComponentDto: {
+            /** @enum {string} */
+            kind?: "PERCENT_OF_GROSS" | "FLAT_PAISE";
+            /** @example 1200 */
+            value?: number;
+            capPaise?: number | null;
+            /** @default true */
+            active: boolean;
+            /** @default 0 */
+            sortOrder: number;
+            /**
+             * @default OTHER
+             * @enum {string}
+             */
+            category: "EMPLOYER_PF" | "EMPLOYER_ESIC" | "GRATUITY" | "INSURANCE" | "OTHER";
+            /** @example 2027-03-31 */
+            effectiveTo?: string | null;
+            appliesToEmployeeTypes?: ("FULL_TIME" | "INTERN")[];
+            wageCeilingPaise?: number | null;
+            /**
+             * @default CAP_BASE
+             * @enum {string}
+             */
+            ceilingRule: "CAP_BASE" | "EXEMPT_ABOVE";
+            /**
+             * @default PAISE_HALF_UP
+             * @enum {string}
+             */
+            rounding: "PAISE_HALF_UP" | "RUPEE_NEAREST" | "RUPEE_UP" | "RUPEE_DOWN";
+            /**
+             * @description First day of the new version.
+             * @example 2026-10-01
+             */
+            effectiveFrom: string;
         };
         InvoiceClient: {
             /** Format: uuid */
@@ -27522,7 +27679,7 @@ export interface operations {
                     "application/json": components["schemas"]["EmployerContributionComponentPage"];
                 };
             };
-            /** @description Only the Owner reads them. */
+            /** @description Only the Owner and Accounts read them. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -27582,6 +27739,51 @@ export interface operations {
             };
         };
     };
+    EmployerContributionComponentsController_preview: {
+        parameters: {
+            query: {
+                /** @description The person. */
+                userId: string;
+                /** @description YYYY-MM. */
+                month: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmployerCostPreviewResponse"];
+                };
+            };
+            /** @description Only the Owner and Accounts preview. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This person was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The person has no salary. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     EmployerContributionComponentsController_changes: {
         parameters: {
             query?: {
@@ -27604,7 +27806,7 @@ export interface operations {
                     "application/json": components["schemas"]["EmployerContributionComponentChangePage"];
                 };
             };
-            /** @description Only the Owner reads the log. */
+            /** @description Only the Owner and Accounts read the log. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -27658,6 +27860,59 @@ export interface operations {
                 content?: never;
             };
             /** @description The name is already used. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    EmployerContributionComponentsController_revise: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviseEmployerContributionComponentDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmployerContributionComponentResponse"];
+                };
+            };
+            /** @description Invalid input. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the Owner adds a version. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This employer contribution was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The version already has an end day, or versions would overlap. */
             409: {
                 headers: {
                     [name: string]: unknown;

@@ -2902,6 +2902,17 @@ model EmployerContributionComponent {
   kind        EmployerContributionKind
   value       Int
   capPaise    Int?
+  /// T-900 (D-357): the statutory kind, a label that groups. Payroll reads the fields below, never this.
+  category    EmployerCostCategory     @default(OTHER)
+  /// First and last day this version is in force (India business dates). A payslip uses the version in force on its period's last day.
+  effectiveFrom DateTime               @default(dbgenerated("'2000-01-01'::date")) @db.Date
+  effectiveTo   DateTime?              @db.Date
+  /// Employee types it applies to; none listed = every type.
+  appliesToEmployeeTypes EmployeeType[] @default([])
+  /// Monthly wage in paise, or null for none; `ceilingRule` says what it does.
+  wageCeilingPaise Int?
+  ceilingRule WageCeilingRule          @default(CAP_BASE)
+  rounding    EmployerCostRounding     @default(PAISE_HALF_UP)
   active      Boolean                  @default(true)
   /// Order on the payslip, lowest first.
   sortOrder   Int                      @default(0)
@@ -2914,9 +2925,32 @@ model EmployerContributionComponent {
   changes   EmployerContributionComponentChange[]
   lines     PayslipEmployerContribution[]
 
-  @@unique([name], where: raw("\"archivedAt\" IS NULL"))
+  @@unique([name, effectiveFrom], where: raw("\"archivedAt\" IS NULL"))
   @@index([createdById])
   @@map("employer_contribution_components")
+}
+
+/// The statutory kind of an employer cost (T-900, D-357). Matches `EMPLOYER_COST_CATEGORIES` in @fa/shared.
+enum EmployerCostCategory {
+  EMPLOYER_PF
+  EMPLOYER_ESIC
+  GRATUITY
+  INSURANCE
+  OTHER
+}
+
+/// What a wage ceiling does (T-900, D-357). Matches `WAGE_CEILING_RULES` in @fa/shared.
+enum WageCeilingRule {
+  CAP_BASE
+  EXEMPT_ABOVE
+}
+
+/// How a month's employer cost is rounded (T-900, D-357). Matches `EMPLOYER_COST_ROUNDINGS` in @fa/shared.
+enum EmployerCostRounding {
+  PAISE_HALF_UP
+  RUPEE_NEAREST
+  RUPEE_UP
+  RUPEE_DOWN
 }
 
 /// What an employer contribution component audit row records.
@@ -2924,6 +2958,8 @@ enum EmployerContributionComponentAction {
   CREATED
   UPDATED
   ARCHIVED
+  /// A new version replaced this one from a date (T-900, D-357): written on the new row, `from` = the version it follows.
+  REVISED
 }
 
 /// Audit of `employer_contribution_components` (T-754, D-086): one row per Owner create, edit that changed something, or

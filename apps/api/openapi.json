@@ -15928,7 +15928,7 @@
             }
           },
           "403": {
-            "description": "Only the Owner reads them."
+            "description": "Only the Owner and Accounts read them."
           }
         },
         "tags": [
@@ -15970,6 +15970,57 @@
           },
           "422": {
             "description": "Too many employer contributions."
+          }
+        },
+        "tags": [
+          "EmployerContributionComponents"
+        ]
+      }
+    },
+    "/employer-contribution-components/preview": {
+      "get": {
+        "operationId": "EmployerContributionComponentsController_preview",
+        "parameters": [
+          {
+            "name": "userId",
+            "required": true,
+            "in": "query",
+            "description": "The person.",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "month",
+            "required": true,
+            "in": "query",
+            "description": "YYYY-MM.",
+            "schema": {
+              "example": "2026-10",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployerCostPreviewResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner and Accounts preview."
+          },
+          "404": {
+            "description": "This person was not found."
+          },
+          "422": {
+            "description": "The person has no salary."
           }
         },
         "tags": [
@@ -16025,7 +16076,7 @@
             }
           },
           "403": {
-            "description": "Only the Owner reads the log."
+            "description": "Only the Owner and Accounts read the log."
           }
         },
         "tags": [
@@ -16078,6 +16129,58 @@
           },
           "409": {
             "description": "The name is already used."
+          }
+        },
+        "tags": [
+          "EmployerContributionComponents"
+        ]
+      }
+    },
+    "/employer-contribution-components/{id}/versions": {
+      "post": {
+        "operationId": "EmployerContributionComponentsController_revise",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviseEmployerContributionComponentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployerContributionComponentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input."
+          },
+          "403": {
+            "description": "Only the Owner adds a version."
+          },
+          "404": {
+            "description": "This employer contribution was not found."
+          },
+          "409": {
+            "description": "The version already has an end day, or versions would overlap."
           }
         },
         "tags": [
@@ -44835,6 +44938,57 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "EMPLOYER_PF",
+              "EMPLOYER_ESIC",
+              "GRATUITY",
+              "INSURANCE",
+              "OTHER"
+            ]
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "example": "2026-04-01"
+          },
+          "effectiveTo": {
+            "type": "string",
+            "nullable": true
+          },
+          "appliesToEmployeeTypes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "FULL_TIME",
+                "INTERN"
+              ]
+            }
+          },
+          "wageCeilingPaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "ceilingRule": {
+            "type": "string",
+            "enum": [
+              "CAP_BASE",
+              "EXEMPT_ABOVE"
+            ]
+          },
+          "rounding": {
+            "type": "string",
+            "enum": [
+              "PAISE_HALF_UP",
+              "RUPEE_NEAREST",
+              "RUPEE_UP",
+              "RUPEE_DOWN"
+            ]
+          },
+          "inUse": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -44845,7 +44999,15 @@
           "capPaise",
           "active",
           "sortOrder",
-          "updatedAt"
+          "updatedAt",
+          "category",
+          "effectiveFrom",
+          "effectiveTo",
+          "appliesToEmployeeTypes",
+          "wageCeilingPaise",
+          "ceilingRule",
+          "rounding",
+          "inUse"
         ]
       },
       "EmployerContributionComponentPage": {
@@ -44874,6 +45036,100 @@
           "pageSize"
         ]
       },
+      "EmployerCostPreviewLine": {
+        "type": "object",
+        "properties": {
+          "componentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "EMPLOYER_PF",
+              "EMPLOYER_ESIC",
+              "GRATUITY",
+              "INSURANCE",
+              "OTHER"
+            ]
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "example": "2026-04-01"
+          },
+          "basePaise": {
+            "type": "number"
+          },
+          "amountPaise": {
+            "type": "number"
+          },
+          "skipped": {
+            "type": "string",
+            "enum": [
+              "EMPLOYEE_TYPE",
+              "ABOVE_CEILING",
+              "ZERO"
+            ],
+            "nullable": true
+          }
+        },
+        "required": [
+          "componentId",
+          "name",
+          "category",
+          "effectiveFrom",
+          "basePaise",
+          "amountPaise",
+          "skipped"
+        ]
+      },
+      "EmployerCostPreviewResponse": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "employeeType": {
+            "type": "string",
+            "enum": [
+              "FULL_TIME",
+              "INTERN"
+            ]
+          },
+          "month": {
+            "type": "string",
+            "example": "2026-10"
+          },
+          "grossPaise": {
+            "type": "number"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EmployerCostPreviewLine"
+            }
+          },
+          "totalPaise": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "userId",
+          "name",
+          "employeeType",
+          "month",
+          "grossPaise",
+          "lines",
+          "totalPaise"
+        ]
+      },
       "EmployerContributionFieldsResponse": {
         "type": "object",
         "properties": {
@@ -44899,6 +45155,54 @@
           },
           "sortOrder": {
             "type": "number"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "EMPLOYER_PF",
+              "EMPLOYER_ESIC",
+              "GRATUITY",
+              "INSURANCE",
+              "OTHER"
+            ]
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "example": "2026-04-01"
+          },
+          "effectiveTo": {
+            "type": "string",
+            "nullable": true
+          },
+          "appliesToEmployeeTypes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "FULL_TIME",
+                "INTERN"
+              ]
+            }
+          },
+          "wageCeilingPaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "ceilingRule": {
+            "type": "string",
+            "enum": [
+              "CAP_BASE",
+              "EXEMPT_ABOVE"
+            ]
+          },
+          "rounding": {
+            "type": "string",
+            "enum": [
+              "PAISE_HALF_UP",
+              "RUPEE_NEAREST",
+              "RUPEE_UP",
+              "RUPEE_DOWN"
+            ]
           }
         },
         "required": [
@@ -44907,7 +45211,14 @@
           "value",
           "capPaise",
           "active",
-          "sortOrder"
+          "sortOrder",
+          "category",
+          "effectiveFrom",
+          "effectiveTo",
+          "appliesToEmployeeTypes",
+          "wageCeilingPaise",
+          "ceilingRule",
+          "rounding"
         ]
       },
       "EmployerContributionChangeActor": {
@@ -44938,7 +45249,8 @@
             "enum": [
               "CREATED",
               "UPDATED",
-              "ARCHIVED"
+              "ARCHIVED",
+              "REVISED"
             ]
           },
           "from": {
@@ -45030,6 +45342,59 @@
             "minimum": 0,
             "maximum": 1000,
             "default": 0
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "EMPLOYER_PF",
+              "EMPLOYER_ESIC",
+              "GRATUITY",
+              "INSURANCE",
+              "OTHER"
+            ],
+            "default": "OTHER"
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "example": "2026-04-01"
+          },
+          "effectiveTo": {
+            "type": "string",
+            "nullable": true,
+            "example": "2027-03-31"
+          },
+          "appliesToEmployeeTypes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "FULL_TIME",
+                "INTERN"
+              ]
+            }
+          },
+          "wageCeilingPaise": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1
+          },
+          "ceilingRule": {
+            "type": "string",
+            "enum": [
+              "CAP_BASE",
+              "EXEMPT_ABOVE"
+            ],
+            "default": "CAP_BASE"
+          },
+          "rounding": {
+            "type": "string",
+            "enum": [
+              "PAISE_HALF_UP",
+              "RUPEE_NEAREST",
+              "RUPEE_UP",
+              "RUPEE_DOWN"
+            ],
+            "default": "PAISE_HALF_UP"
           }
         },
         "required": [
@@ -45072,8 +45437,151 @@
             "minimum": 0,
             "maximum": 1000,
             "default": 0
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "EMPLOYER_PF",
+              "EMPLOYER_ESIC",
+              "GRATUITY",
+              "INSURANCE",
+              "OTHER"
+            ],
+            "default": "OTHER"
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "example": "2026-04-01"
+          },
+          "effectiveTo": {
+            "type": "string",
+            "nullable": true,
+            "example": "2027-03-31"
+          },
+          "appliesToEmployeeTypes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "FULL_TIME",
+                "INTERN"
+              ]
+            }
+          },
+          "wageCeilingPaise": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1
+          },
+          "ceilingRule": {
+            "type": "string",
+            "enum": [
+              "CAP_BASE",
+              "EXEMPT_ABOVE"
+            ],
+            "default": "CAP_BASE"
+          },
+          "rounding": {
+            "type": "string",
+            "enum": [
+              "PAISE_HALF_UP",
+              "RUPEE_NEAREST",
+              "RUPEE_UP",
+              "RUPEE_DOWN"
+            ],
+            "default": "PAISE_HALF_UP"
           }
         }
+      },
+      "ReviseEmployerContributionComponentDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "PERCENT_OF_GROSS",
+              "FLAT_PAISE"
+            ]
+          },
+          "value": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 2147483647,
+            "example": 1200
+          },
+          "capPaise": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1
+          },
+          "active": {
+            "type": "boolean",
+            "default": true
+          },
+          "sortOrder": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000,
+            "default": 0
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "EMPLOYER_PF",
+              "EMPLOYER_ESIC",
+              "GRATUITY",
+              "INSURANCE",
+              "OTHER"
+            ],
+            "default": "OTHER"
+          },
+          "effectiveTo": {
+            "type": "string",
+            "nullable": true,
+            "example": "2027-03-31"
+          },
+          "appliesToEmployeeTypes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "FULL_TIME",
+                "INTERN"
+              ]
+            }
+          },
+          "wageCeilingPaise": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1
+          },
+          "ceilingRule": {
+            "type": "string",
+            "enum": [
+              "CAP_BASE",
+              "EXEMPT_ABOVE"
+            ],
+            "default": "CAP_BASE"
+          },
+          "rounding": {
+            "type": "string",
+            "enum": [
+              "PAISE_HALF_UP",
+              "RUPEE_NEAREST",
+              "RUPEE_UP",
+              "RUPEE_DOWN"
+            ],
+            "default": "PAISE_HALF_UP"
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "example": "2026-10-01",
+            "description": "First day of the new version."
+          }
+        },
+        "required": [
+          "effectiveFrom"
+        ]
       },
       "InvoiceClient": {
         "type": "object",

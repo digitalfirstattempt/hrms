@@ -1,13 +1,96 @@
-import type { EmployerContributionKind } from '@fa/shared';
+import type {
+  EmployeeType,
+  EmployerContributionKind,
+  EmployerCostRounding,
+  WageCeilingRule,
+} from '@fa/shared';
 import { deductionAmount } from './deductions.js';
 import { shareOfMonth, WHOLE_MONTH, type MonthShare } from './month-share.js';
 
-/** The fields of an employer contribution component that decide its amount (T-754, D-086). Same maths as an earning. */
+/** The fields of an employer contribution component that decide its amount (T-754, D-086; T-900, D-357). */
 export interface EmployerContributionRule {
   kind: EmployerContributionKind;
   /** Basis points for PERCENT_OF_GROSS, paise for FLAT_PAISE. */
   value: number;
   capPaise: number | null;
+  /** Employee types it applies to; empty = every type. */
+  appliesToEmployeeTypes: readonly EmployeeType[];
+  /** Monthly wage in paise, or null for none; `ceilingRule` says what it does. */
+  wageCeilingPaise: number | null;
+  ceilingRule: WageCeilingRule;
+  rounding: EmployerCostRounding;
+}
+
+/** Why a component gives nothing for a person, or null when it applies (T-900, D-357). */
+export type EmployerContributionSkip =
+  'EMPLOYEE_TYPE' | 'ABOVE_CEILING' | 'ZERO';
+
+export interface EmployerContributionBreakdown {
+  /** The wage the percentage is worked out on, after a CAP_BASE ceiling; the gross for a flat amount. */
+  basePaise: number;
+  /** The month's amount, 0 when skipped. */
+  amountPaise: number;
+  skipped: EmployerContributionSkip | null;
+}
+
+/** Rounds a month's amount in paise by the rule (T-900, D-357). */
+export function roundEmployerCost(
+  amountPaise: number,
+  rounding: EmployerCostRounding,
+): number {
+  const rupee = 100;
+  switch (rounding) {
+    case 'PAISE_HALF_UP':
+      return amountPaise;
+    case 'RUPEE_NEAREST':
+      return Math.floor((amountPaise + rupee / 2) / rupee) * rupee;
+    case 'RUPEE_UP':
+      return Math.ceil(amountPaise / rupee) * rupee;
+    case 'RUPEE_DOWN':
+      return Math.floor(amountPaise / rupee) * rupee;
+  }
+}
+
+/**
+ * One component's amount for one person's month gross, and why it is nothing when it is (T-900, D-357). The one place the
+ * ceiling, the cap and the rounding meet: applicability by employee type, then the wage ceiling, then `deductionAmount`
+ * (basis points half-up), then the cap, then the rounding. The cap always holds after rounding up.
+ */
+export function employerContributionBreakdown(
+  rule: EmployerContributionRule,
+  grossPaise: number,
+  employeeType: EmployeeType,
+): EmployerContributionBreakdown {
+  if (
+    rule.appliesToEmployeeTypes.length > 0 &&
+    !rule.appliesToEmployeeTypes.includes(employeeType)
+  ) {
+    return { basePaise: grossPaise, amountPaise: 0, skipped: 'EMPLOYEE_TYPE' };
+  }
+  const ceiling = rule.wageCeilingPaise;
+  if (
+    ceiling !== null &&
+    rule.ceilingRule === 'EXEMPT_ABOVE' &&
+    grossPaise > ceiling
+  ) {
+    return { basePaise: grossPaise, amountPaise: 0, skipped: 'ABOVE_CEILING' };
+  }
+  const basePaise =
+    ceiling !== null && rule.ceilingRule === 'CAP_BASE'
+      ? Math.min(grossPaise, ceiling)
+      : grossPaise;
+  const worked = deductionAmount(
+    { kind: rule.kind, value: rule.value, capPaise: null },
+    basePaise,
+  );
+  const rounded = roundEmployerCost(worked, rule.rounding);
+  const amountPaise =
+    rule.capPaise === null ? rounded : Math.min(rounded, rule.capPaise);
+  return {
+    basePaise,
+    amountPaise,
+    skipped: amountPaise > 0 ? null : 'ZERO',
+  };
 }
 
 export interface ComputedEmployerContribution<C> {
@@ -22,22 +105,27 @@ export interface EmployerContributionResult<C> {
 }
 
 /**
- * Works out every employer contribution component for one month's gross pay (D-086). A percentage is of gross (the
- * salary), never of an earning; the amount is `deductionAmount`, the one place a percentage becomes money.
- * A component that comes to 0 writes no line. The result never touches net pay: the agency pays it.
- * A weekly payslip passes the monthly-equivalent gross and its week's `share` of each amount (D-101).
+ * Works out every employer contribution component in force for one person's month gross pay (D-086, D-357). A percentage is
+ * of gross (the salary, up to a wage ceiling), never of an earning. A component that comes to 0 writes no line. The result
+ * never touches net pay: the agency pays it. A weekly payslip passes the monthly-equivalent gross and its week's `share` of
+ * each amount (D-101).
  */
 export function computeEmployerContributions<
   C extends EmployerContributionRule,
 >(
   components: readonly C[],
   grossPaise: number,
+  employeeType: EmployeeType,
   share: MonthShare = WHOLE_MONTH,
 ): EmployerContributionResult<C> {
   const lines = components
     .map((component) => ({
       component,
-      amountPaise: shareOfMonth(deductionAmount(component, grossPaise), share),
+      amountPaise: shareOfMonth(
+        employerContributionBreakdown(component, grossPaise, employeeType)
+          .amountPaise,
+        share,
+      ),
     }))
     .filter((line) => line.amountPaise > 0);
   return {
