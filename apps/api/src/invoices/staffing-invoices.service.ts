@@ -7,14 +7,22 @@ import {
   ignoredMinimumNote,
   MAX_INVOICE_LINES,
   isStaffingFeeModel,
+  monthSettledBy,
+  siteBillingError,
+  siteKeyOf,
   staffingExtraMarkup,
   type CommercialTerms,
+  type SiteBillingMode,
 } from '@fa/shared';
 import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import {
   ClientBillingMinimumService,
   type MinimumForMonth,
 } from '../clients/client-billing-minimum.service.js';
+import {
+  ClientSiteBillingService,
+  type SiteDetails,
+} from '../clients/client-site-billing.service.js';
 import { lockClient } from '../clients/lock-client.js';
 import { FeeRevisionsService } from '../clients/fee-revisions.service.js';
 import {
@@ -28,21 +36,26 @@ import { payrollCtes, type Caller } from '../cost-sheet/cost-sheet-sql.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { InvoiceResponse } from './dto/invoice.response.js';
-import type { StaffingInvoiceDto } from './dto/staffing-invoice.dto.js';
+import type {
+  StaffingInvoiceDto,
+  StaffingSitesQuery,
+} from './dto/staffing-invoice.dto.js';
 import type {
   StaffingInvoicePreview,
   StaffingPreviewExtra,
+  StaffingSites,
 } from './dto/staffing-invoice.response.js';
 import { gstSplit, isInterState } from './gst.js';
 import { InvoicesService } from './invoices.service.js';
 import { StaffingExtrasService } from './staffing-extras.service.js';
 import {
   planStaffingLines,
+  type SiteSplit,
   type StaffingExtraInput,
   type StaffingGroup,
   type StaffingPlan,
 } from './staffing-invoice.js';
-import type { StaffingBasis } from './staffing-basis.js';
+import { toStaffingBasis, type StaffingBasis } from './staffing-basis.js';
 
 /** The figures a month's invoice was built from: the same standing figures and the same live exception, or it is stale. */
 function sameMinimum(a: MinimumForMonth, b: MinimumForMonth): boolean {
@@ -52,6 +65,47 @@ function sameMinimum(a: MinimumForMonth, b: MinimumForMonth): boolean {
     (a.exception?.kind ?? null) === (b.exception?.kind ?? null)
   );
 }
+
+/** What one other site's live invoice of a split month already billed (D-406), read from the basis it stored. */
+interface Sibling {
+  siteKey: string;
+  headcount: number;
+  serviceFeePaise: number;
+  commitmentPaise: number;
+  topUpPaise: number;
+}
+
+/** The live staffing invoices of a month: the one that blocks this raise, and the other sites' shares of a split month. */
+interface MonthState {
+  blocking: { id: string; number: string; site: string | null } | null;
+  siblings: Sibling[];
+}
+
+/** How the month is split and what the invoice carries from the site (D-405 to D-407); site '' = every site on one invoice. */
+interface SplitContext {
+  mode: SiteBillingMode;
+  site: string | null;
+  siteKey: string;
+  costCentre: string | null;
+  details: SiteDetails | null;
+  state: MonthState;
+  sitesLeft: number;
+  /** The client as the invoice states it: the site's GSTIN and address replace the client's where the site has them. */
+  client: {
+    id: string;
+    name: string;
+    gstin: string | null;
+    address: string | null;
+  };
+}
+
+const sameSiblings = (a: Sibling[], b: Sibling[]) =>
+  JSON.stringify(a) === JSON.stringify(b);
+
+const sameDetails = (a: SiteDetails | null, b: SiteDetails | null) =>
+  (a?.costCentre ?? null) === (b?.costCentre ?? null) &&
+  (a?.gstin ?? null) === (b?.gstin ?? null) &&
+  (a?.address ?? null) === (b?.address ?? null);
 
 interface RawGroup {
   site: string;
@@ -77,6 +131,7 @@ export class StaffingInvoicesService {
     private readonly minimums: ClientBillingMinimumService,
     private readonly settings: AppSettingsService,
     private readonly extras: StaffingExtrasService,
+    private readonly siteBilling: ClientSiteBillingService,
   ) {}
 
   async preview(
@@ -107,12 +162,13 @@ export class StaffingInvoicesService {
       plan,
       minimum,
       billedExtras,
+      split,
     } = await this.build(caller, dto, now, true);
     if (preview.existingInvoice) throw this.alreadyBilled(preview);
     return this.invoices.issue(
       caller,
       {
-        client,
+        client: split.client,
         company,
         today: indiaDay(now),
         invoiceDate: preview.invoiceDate,
@@ -129,6 +185,7 @@ export class StaffingInvoicesService {
               'The minimum billing for this month changed while the invoice was being raised. Refresh and try again.',
             );
           }
+          await this.assertSplitUnchanged(client.id, dto.month, split, tx);
         },
         lines: plan.lines.map((line) => ({
           candidateName: line.title,
@@ -145,6 +202,9 @@ export class StaffingInvoicesService {
           billingMonth: toDbDate(preview.billingMonth),
           feeRevisionId: revisionId,
           staffingBasis: basis as unknown as Prisma.InputJsonObject,
+          site: split.site,
+          siteKey: split.siteKey,
+          costCentre: split.costCentre,
         },
       },
       async (tx, invoiceId) => {
@@ -184,13 +244,112 @@ export class StaffingInvoicesService {
       StaffingInvoicePreview,
       'client' | 'billingMonth' | 'existingInvoice'
     >,
+    site: string | null = null,
   ): ConflictException {
     const existing = preview.existingInvoice;
+    const what = site ? ` (${site})` : '';
     return new ConflictException(
       existing
-        ? `${preview.client.name} already has staffing invoice ${existing.number} for ${monthLabel(preview.billingMonth.slice(0, 7))}. Void it first to raise another.`
-        : `${preview.client.name} was just invoiced for ${monthLabel(preview.billingMonth.slice(0, 7))}. Refresh and try again.`,
+        ? `${preview.client.name} already has staffing invoice ${existing.number} for ${monthLabel(preview.billingMonth.slice(0, 7))}${what}. Void it first to raise another.`
+        : `${preview.client.name} was just invoiced for ${monthLabel(preview.billingMonth.slice(0, 7))}${what}. Refresh and try again.`,
     );
+  }
+
+  /**
+   * The month's live staffing invoices for a client: the one that stops this raise (any invoice stops the one for every
+   * site; a site's invoice is stopped by the one for every site or by its own) and, for a split month, the other
+   * sites' shares of it, read from the basis each stored (D-405, D-406). One read, so the preview and the check under
+   * the lock agree.
+   */
+  private async monthState(
+    clientId: string,
+    monthFirst: string,
+    siteKey: string,
+    db: Pick<Prisma.TransactionClient, 'invoice'>,
+  ): Promise<MonthState> {
+    const rows = await db.invoice.findMany({
+      where: {
+        clientId,
+        kind: 'STAFFING',
+        status: 'ISSUED',
+        billingMonth: toDbDate(monthFirst),
+      },
+      select: {
+        id: true,
+        number: true,
+        site: true,
+        siteKey: true,
+        staffingBasis: true,
+      },
+      orderBy: [{ siteKey: 'asc' }, { number: 'asc' }],
+    });
+    const blocking =
+      rows.find(
+        (r) => siteKey === '' || r.siteKey === '' || r.siteKey === siteKey,
+      ) ?? null;
+    const siblings = rows
+      .filter((r) => r.siteKey !== '' && r.siteKey !== siteKey)
+      .map((r) => {
+        const basis = toStaffingBasis(r.staffingBasis);
+        return {
+          siteKey: r.siteKey,
+          headcount: basis?.headcount ?? 0,
+          serviceFeePaise: basis?.serviceFeePaise ?? 0,
+          commitmentPaise: basis?.minimum?.commitmentPaise ?? 0,
+          topUpPaise: basis?.minimum?.topUpPaise ?? 0,
+        };
+      });
+    return {
+      blocking: blocking && {
+        id: blocking.id,
+        number: blocking.number,
+        site: blocking.site,
+      },
+      siblings,
+    };
+  }
+
+  /**
+   * Under the client lock: the mode, the site's details and the month's other invoices are what the lines were built
+   * from, and nothing now blocks the raise. Another site raised or voided in between would change who settles the
+   * minimum (D-406), so it is a 409 to refresh rather than a wrong total.
+   */
+  private async assertSplitUnchanged(
+    clientId: string,
+    month: string,
+    split: SplitContext,
+    tx: Prisma.TransactionClient,
+  ): Promise<void> {
+    const mode = await this.siteBilling.modeOf(clientId, tx);
+    const details =
+      split.siteKey === ''
+        ? null
+        : await this.siteBilling.detailsFor(clientId, split.siteKey, tx);
+    const state = await this.monthState(
+      clientId,
+      `${month}-01`,
+      split.siteKey,
+      tx,
+    );
+    if (state.blocking) {
+      throw this.alreadyBilled(
+        {
+          client: { id: clientId, name: split.client.name },
+          billingMonth: `${month}-01`,
+          existingInvoice: state.blocking,
+        },
+        state.blocking.site,
+      );
+    }
+    if (
+      mode !== split.mode ||
+      !sameDetails(details, split.details) ||
+      !sameSiblings(state.siblings, split.state.siblings)
+    ) {
+      throw new ConflictException(
+        'How this client is billed, the site details or another site’s invoice changed while the invoice was being raised. Refresh and try again.',
+      );
+    }
   }
 
   private async build(
@@ -237,34 +396,31 @@ export class StaffingInvoicesService {
       );
     }
 
-    const { groups, excludedHeadcount } = await this.groups(
+    const { groups: monthGroups, excluded } = await this.groups(
       client.id,
       dto.month,
     );
-    if (groups.length === 0) {
+    if (monthGroups.length === 0) {
       throw new BadRequestException(
         `${client.name} has no approved cost for ${monthLabel(dto.month)}: nobody has both a client-approved timesheet and a payslip.`,
       );
     }
-    // A raise on a month that already has its invoice is 409 naming it, before the chosen amounts are checked (they are
-    // billed on that invoice, so they would otherwise read as unavailable).
-    if (raising) {
-      const live = await this.prisma.invoice.findFirst({
-        where: {
-          clientId: client.id,
-          kind: 'STAFFING',
-          status: 'ISSUED',
-          billingMonth: toDbDate(monthFirst),
-        },
-        select: { id: true, number: true },
-      });
-      if (live) {
-        throw this.alreadyBilled({
+    const split = await this.splitFor(client, terms, dto, monthFirst, monthGroups);
+    const groups = split.groups;
+    const excludedHeadcount = split.siteKey
+      ? (excluded.get(split.siteKey) ?? 0)
+      : [...excluded.values()].reduce((n, v) => n + v, 0);
+    // A raise on a month (or site) that is already invoiced is 409 naming the invoice, before the chosen amounts are
+    // checked (they are billed on that invoice, so they would otherwise read as unavailable).
+    if (raising && split.context.state.blocking) {
+      throw this.alreadyBilled(
+        {
           client: { id: client.id, name: client.name },
           billingMonth: monthFirst,
-          existingInvoice: live,
-        });
-      }
+          existingInvoice: split.context.state.blocking,
+        },
+        split.context.state.blocking.site,
+      );
     }
     const adjustments = dto.adjustments ?? [];
     const { available, billed: billedExtras } = await this.pickExtras(
@@ -281,6 +437,7 @@ export class StaffingInvoicesService {
       adjustments,
       minimum.effective,
       billedExtras,
+      split.siteSplit,
     );
     if (!plan) {
       throw new BadRequestException('These terms cannot price this month.');
@@ -299,17 +456,14 @@ export class StaffingInvoicesService {
     const gstRatePercent = Number(
       await this.settings.get('invoices.gstRatePercent'),
     );
-    const interState = isInterState(company.gstin, client.gstin);
+    // The tax place is the site's own GSTIN when it has one, else the client's (D-407).
+    const taxGstin = split.context.client.gstin ?? client.gstin;
+    const interState = isInterState(company.gstin, taxGstin);
     const gst = gstSplit(plan.subtotalPaise, gstRatePercent, interState);
-    const existing = await this.prisma.invoice.findFirst({
-      where: {
-        clientId: client.id,
-        kind: 'STAFFING',
-        status: 'ISSUED',
-        billingMonth: toDbDate(monthFirst),
-      },
-      select: { id: true, number: true },
-    });
+    const existing = split.context.state.blocking && {
+      id: split.context.state.blocking.id,
+      number: split.context.state.blocking.number,
+    };
     const basis = this.basisOf(
       dto.month,
       terms,
@@ -340,10 +494,22 @@ export class StaffingInvoicesService {
       igstPaise: gst.igstPaise,
       totalPaise: gst.totalPaise,
       existingInvoice: existing,
+      siteBilling:
+        split.context.site === null
+          ? null
+          : {
+              site: split.context.site,
+              costCentre: split.context.costCentre,
+              gstin: taxGstin,
+              sitesLeft: split.context.sitesLeft,
+            },
       warning:
         [
           this.revisionWarning(atFirst, atLast),
           ignoredMinimumNote(terms.model, minimum.standing),
+          plan.minimumDeferred
+            ? `The client's minimum billing is charged on the invoice that completes the month, once every site is invoiced (${split.context.sitesLeft} site${split.context.sitesLeft === 1 ? '' : 's'} left).`
+            : null,
         ]
           .filter(Boolean)
           .join(' ') || null,
@@ -357,6 +523,7 @@ export class StaffingInvoicesService {
       plan,
       minimum,
       billedExtras,
+      split: split.context,
     };
   }
 
@@ -471,14 +638,165 @@ export class StaffingInvoicesService {
   }
 
   /**
+   * Which people this invoice bills and how the month is split (D-405, D-406). A client billed one invoice for every
+   * site bills every site; one billed per site names the site (400 without it or for a site nobody is billable at) and
+   * gets the other sites' billed shares, so that only the invoice completing the month bills the minimum.
+   */
+  private async splitFor(
+    client: { id: string; name: string; gstin: string | null; address: string | null },
+    terms: CommercialTerms,
+    dto: StaffingInvoiceDto,
+    monthFirst: string,
+    monthGroups: StaffingGroup[],
+  ): Promise<{
+    groups: StaffingGroup[];
+    siteKey: string;
+    siteSplit: SiteSplit | null;
+    context: SplitContext;
+  }> {
+    const mode = await this.siteBilling.modeOf(client.id);
+    const error = siteBillingError(terms.model, mode);
+    if (error) throw new BadRequestException(error);
+    const who = {
+      id: client.id,
+      name: client.name,
+      gstin: client.gstin,
+      address: client.address,
+    };
+    if (mode === 'CONSOLIDATED') {
+      if (dto.site) {
+        throw new BadRequestException(
+          `${client.name} is billed one invoice for every site. Leave the site out.`,
+        );
+      }
+      const state = await this.monthState(client.id, monthFirst, '', this.prisma);
+      return {
+        groups: monthGroups,
+        siteKey: '',
+        siteSplit: null,
+        context: {
+          mode,
+          site: null,
+          siteKey: '',
+          costCentre: null,
+          details: null,
+          state,
+          sitesLeft: 0,
+          client: who,
+        },
+      };
+    }
+    if (!dto.site) {
+      throw new BadRequestException('Choose the site to invoice.');
+    }
+    const siteKey = siteKeyOf(dto.site);
+    const mine = monthGroups.find((g) => siteKeyOf(g.site) === siteKey);
+    if (!mine) {
+      throw new BadRequestException(
+        `${client.name} has nobody to bill at ${dto.site} for ${monthLabel(monthFirst.slice(0, 7))}: nobody there has both a client-approved timesheet and a payslip.`,
+      );
+    }
+    const [details, state] = await Promise.all([
+      this.siteBilling.detailsFor(client.id, siteKey),
+      this.monthState(client.id, monthFirst, siteKey, this.prisma),
+    ]);
+    const { settles, sitesLeft } = monthSettledBy(
+      siteKey,
+      monthGroups.map((g) => siteKeyOf(g.site)),
+      state.siblings.map((x) => x.siteKey),
+    );
+    const sum = (pick: (x: Sibling) => number) =>
+      state.siblings.reduce((n, x) => n + pick(x), 0);
+    return {
+      groups: [mine],
+      siteKey,
+      siteSplit: {
+        otherHeadcount: sum((x) => x.headcount),
+        otherFeePaise: sum((x) => x.serviceFeePaise),
+        billedCommitmentPaise: sum((x) => x.commitmentPaise),
+        billedTopUpPaise: sum((x) => x.topUpPaise),
+        settles,
+      },
+      context: {
+        mode,
+        site: mine.site,
+        siteKey,
+        costCentre: details?.costCentre ?? null,
+        details,
+        state,
+        sitesLeft,
+        client: {
+          ...who,
+          gstin: details?.gstin ?? client.gstin,
+          address: details?.address ?? client.address,
+        },
+      },
+    };
+  }
+
+  /** The month's sites, how the client is billed and which invoice already bills each (T-910, D-405). */
+  async sites(caller: Caller, query: StaffingSitesQuery): Promise<StaffingSites> {
+    const client = await this.invoices.clientForBilling(caller, query.clientId);
+    const [mode, { all }, saved, live] = await Promise.all([
+      this.siteBilling.modeOf(client.id),
+      this.groups(client.id, query.month),
+      this.siteBilling.allDetails(client.id),
+      this.prisma.invoice.findMany({
+        where: {
+          clientId: client.id,
+          kind: 'STAFFING',
+          status: 'ISSUED',
+          billingMonth: toDbDate(`${query.month}-01`),
+        },
+        select: { id: true, number: true, site: true, siteKey: true },
+      }),
+    ]);
+    const consolidated = live.find((r) => r.siteKey === '') ?? null;
+    const rows = new Map(all.map((r) => [r.key, r]));
+    // A site that was invoiced and has no one billable now still shows, with its invoice.
+    for (const r of live) {
+      if (r.siteKey !== '' && r.site && !rows.has(r.siteKey)) {
+        rows.set(r.siteKey, {
+          key: r.siteKey,
+          site: r.site,
+          headcount: 0,
+          excluded: 0,
+        });
+      }
+    }
+    const brief = (r: { id: string; number: string } | null | undefined) =>
+      r ? { id: r.id, number: r.number } : null;
+    return {
+      mode,
+      consolidatedInvoice: brief(consolidated),
+      sites: [...rows.values()].map((r) => {
+        const own = saved.find((d) => d.siteKey === r.key);
+        return {
+          site: r.site,
+          headcount: r.headcount,
+          excludedHeadcount: r.excluded,
+          costCentre: own?.costCentre ?? null,
+          gstin: own?.gstin ?? null,
+          invoice: brief(consolidated ?? live.find((l) => l.siteKey === r.key)),
+        };
+      }),
+    };
+  }
+
+  /**
    * The month's people on one client, by site, from the cost sheet's CTEs (D-316). A person counts when their main
    * deployment has a CLIENT_APPROVED timesheet for the month and they have a live monthly payslip; the rest are only counted
-   * (`excludedHeadcount`). Gross is salary plus benefits and adjustments, as the cost sheet adds them (D-307).
+   * (`excluded`, by site key). Gross is salary plus benefits and adjustments, as the cost sheet adds them (D-307). Two
+   * spellings of one site (`siteKeyOf`) are one group, so the sites of a split month add up to the one invoice's.
    */
   private async groups(
     clientId: string,
     month: string,
-  ): Promise<{ groups: StaffingGroup[]; excludedHeadcount: number }> {
+  ): Promise<{
+    groups: StaffingGroup[];
+    excluded: Map<string, number>;
+    all: { key: string; site: string; headcount: number; excluded: number }[];
+  }> {
     const first = toDbDate(`${month}-01`);
     const rows = await this.prisma.$queryRaw<RawGroup[]>(Prisma.sql`
       ${payrollCtes(month)},
@@ -501,16 +819,43 @@ export class StaffingInvoicesService {
       FROM per
       GROUP BY lower("site")
       ORDER BY lower("site")`);
+    const merged = new Map<
+      string,
+      StaffingGroup & { key: string; excluded: number }
+    >();
+    for (const r of rows) {
+      const key = siteKeyOf(r.site);
+      const at = merged.get(key) ?? {
+        key,
+        site: r.site,
+        headcount: 0,
+        grossPaise: 0,
+        employerContributionsPaise: 0,
+        excluded: 0,
+      };
+      at.headcount += Number(r.headcount);
+      at.excluded += Number(r.excluded);
+      at.grossPaise += Number(r.grossPaise);
+      at.employerContributionsPaise += Number(r.employerContributionsPaise);
+      merged.set(key, at);
+    }
+    const all = [...merged.values()];
     return {
-      groups: rows
-        .filter((r) => Number(r.headcount) > 0)
-        .map((r) => ({
-          site: r.site,
-          headcount: Number(r.headcount),
-          grossPaise: Number(r.grossPaise),
-          employerContributionsPaise: Number(r.employerContributionsPaise),
+      groups: all
+        .filter((g) => g.headcount > 0)
+        .map(({ site, headcount, grossPaise, employerContributionsPaise }) => ({
+          site,
+          headcount,
+          grossPaise,
+          employerContributionsPaise,
         })),
-      excludedHeadcount: rows.reduce((n, r) => n + Number(r.excluded), 0),
+      excluded: new Map(all.map((g) => [g.key, g.excluded])),
+      all: all.map(({ key, site, headcount, excluded }) => ({
+        key,
+        site,
+        headcount,
+        excluded,
+      })),
     };
   }
 }

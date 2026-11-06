@@ -1,8 +1,10 @@
 import {
   INVOICE_LINE_KINDS,
+  SITE_BILLING_MODES,
   STAFFING_EXTRA_KINDS,
   STAFFING_EXTRA_TREATMENTS,
   type InvoiceLineKind,
+  type SiteBillingMode,
   type StaffingExtraKind,
   type StaffingExtraTreatment,
 } from '@fa/shared';
@@ -70,13 +72,67 @@ export class StaffingPreviewExtra {
   included: boolean;
 }
 
-/** The live staffing invoice that already covers the month. */
+/** The live staffing invoice that already covers the month (or, for a split month, the site). */
 export class StaffingExistingInvoice {
   @ApiProperty({ format: 'uuid' })
   id: string;
 
   @ApiProperty()
   number: string;
+}
+
+/** The site an invoice bills and what it carries, for a client billed one invoice per site (T-910, D-405). */
+export class StaffingSiteBilling {
+  @ApiProperty()
+  site: string;
+
+  @ApiProperty({ type: String, nullable: true })
+  costCentre: string | null;
+
+  /** The GSTIN the tax place follows: the site's own, else the client's. */
+  @ApiProperty()
+  gstin: string;
+
+  /** Sites of the month with nobody billed yet besides this one. Above 0, the client's minimum waits (D-406). */
+  @ApiProperty()
+  sitesLeft: number;
+}
+
+/** One site of the month, for choosing which to invoice. */
+export class StaffingSiteRow {
+  @ApiProperty()
+  site: string;
+
+  /** People with a client-approved timesheet and a payslip. */
+  @ApiProperty()
+  headcount: number;
+
+  /** People deployed there left out for a missing approval or payslip. */
+  @ApiProperty()
+  excludedHeadcount: number;
+
+  @ApiProperty({ type: String, nullable: true })
+  costCentre: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  gstin: string | null;
+
+  /** The live invoice that bills this site: its own, or the one for every site. */
+  @ApiProperty({ type: StaffingExistingInvoice, nullable: true })
+  invoice: StaffingExistingInvoice | null;
+}
+
+/** `GET /invoices/staffing/sites` (T-910). */
+export class StaffingSites {
+  @ApiProperty({ enum: SITE_BILLING_MODES })
+  mode: SiteBillingMode;
+
+  @ApiProperty({ type: [StaffingSiteRow] })
+  sites: StaffingSiteRow[];
+
+  /** The live invoice for every site, when the month has one. */
+  @ApiProperty({ type: StaffingExistingInvoice, nullable: true })
+  consolidatedInvoice: StaffingExistingInvoice | null;
 }
 
 /** What `POST /invoices/staffing` would raise, with nothing written (D-348). */
@@ -128,6 +184,10 @@ export class StaffingInvoicePreview {
   /** Set when fee terms changed inside the month: the whole month is still priced on the first day's terms (D-349). */
   @ApiProperty({ type: String, nullable: true })
   warning: string | null;
+
+  /** The site and its details, when the client is billed one invoice per site; null for the one invoice for every site. */
+  @ApiProperty({ type: StaffingSiteBilling, nullable: true })
+  siteBilling: StaffingSiteBilling | null;
 
   /** Set when the month already has a live staffing invoice: the raise would be refused (409). */
   @ApiProperty({ type: StaffingExistingInvoice, nullable: true })

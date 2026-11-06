@@ -118,6 +118,8 @@ const SUMMARY_SELECT = {
   status: true,
   kind: true,
   billingMonth: true,
+  site: true,
+  costCentre: true,
   createdAt: true,
   _count: { select: { lines: true } },
   lines: {
@@ -214,6 +216,8 @@ function toSummary(row: SummaryRow, today: string): InvoiceSummary {
     status: row.status,
     kind: row.kind,
     billingMonth: fromDbDate(row.billingMonth),
+    site: row.site,
+    costCentre: row.costCentre,
     standing: standingOf({ ...row, dueDate }, today),
     lineCount: row._count.lines,
     firstLine: row.lines[0] ?? null,
@@ -1246,7 +1250,13 @@ export class InvoicesService {
       } | null;
       extra?: Pick<
         Prisma.InvoiceUncheckedCreateInput,
-        'kind' | 'billingMonth' | 'feeRevisionId' | 'staffingBasis'
+        | 'kind'
+        | 'billingMonth'
+        | 'feeRevisionId'
+        | 'staffingBasis'
+        | 'site'
+        | 'siteKey'
+        | 'costCentre'
       >;
     },
     fromDraft?: (

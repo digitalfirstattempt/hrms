@@ -773,6 +773,15 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     detail: '"note"',
   },
   {
+    key: 'site-billing',
+    table: 'client_site_billing_changes',
+    area: 'CLIENTS',
+    actor: ACTOR,
+    action: `'Site billing: ' || lower(replace("action"::text, '_', ' '))`,
+    subject: lookup('clients', 'clientId'),
+    detail: `COALESCE("site", "toMode"::text)`,
+  },
+  {
     key: 'staffing-extra',
     table: 'staffing_extra_changes',
     area: 'FINANCE',

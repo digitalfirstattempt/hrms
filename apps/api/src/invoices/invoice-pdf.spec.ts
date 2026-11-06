@@ -88,6 +88,8 @@ function invoice(overrides: Partial<InvoiceResponse> = {}): InvoiceResponse {
     status: 'ISSUED',
     kind: 'PLACEMENT',
     billingMonth: null,
+    site: null,
+    costCentre: null,
     standing: 'OPEN',
     lineCount: 1,
     firstLine: { candidateName: 'Deepa 1', requirementTitle: 'Telecaller' },

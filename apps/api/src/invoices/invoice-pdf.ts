@@ -190,6 +190,8 @@ export function invoicePdf(invoice: InvoiceResponse): Buffer {
   meta('Invoice date', sentenceDay(invoice.invoiceDate));
   meta('Due date', sentenceDay(invoice.dueDate));
   if (st.placeOfSupply) meta('Place of supply', st.placeOfSupply);
+  if (invoice.site) meta('Site', invoice.site);
+  if (invoice.costCentre) meta('Cost centre', invoice.costCentre);
   if (hasStatutory) meta('Reverse charge', 'No');
   y = Math.min(fromEnd, y + 16) - 28;
   rule(y);

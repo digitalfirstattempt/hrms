@@ -2868,6 +2868,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/clients/{clientId}/site-billing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientSiteBillingController_get"];
+        put: operations["ClientSiteBillingController_set"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/site-billing/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientSiteBillingController_changes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/clients/{clientId}/fee-revisions": {
         parameters: {
             query?: never;
@@ -4958,6 +4990,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["InvoiceEmailsController_remind"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/invoices/staffing/sites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["StaffingInvoicesController_sites"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -11519,6 +11567,63 @@ export interface components {
             page: number;
             pageSize: number;
         };
+        BillingSiteResponse: {
+            site: string;
+            costCentre: string | null;
+            gstin: string | null;
+            address: string | null;
+        };
+        SiteBillingResponse: {
+            /** @enum {string} */
+            mode: "CONSOLIDATED" | "PER_SITE";
+            sites: components["schemas"]["BillingSiteResponse"][];
+            /** Format: date-time */
+            updatedAt: string | null;
+            updatedBy: components["schemas"]["ClientManager"] | null;
+            warning: string | null;
+        };
+        BillingSiteDto: {
+            /** @description The site as written on the deployments. Spelling in capitals or with extra spaces is the same site. */
+            site: string;
+            /** @description Printed on the site’s invoice. */
+            costCentre?: string | null;
+            /**
+             * @description The site’s own GSTIN when it is registered in another state: it sets the place of supply and CGST + SGST or IGST. Empty = the client’s.
+             * @example 29AAPFU0939F1ZV
+             */
+            gstin?: string | null;
+            /** @description The billing address of that registration. Empty = the client’s. */
+            address?: string | null;
+        };
+        SetSiteBillingDto: {
+            /** @enum {string} */
+            mode: "CONSOLIDATED" | "PER_SITE";
+            sites: components["schemas"]["BillingSiteDto"][];
+        };
+        SiteBillingChangeResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            action: "MODE_SET" | "SITE_SET" | "SITE_REMOVED";
+            /** @enum {string|null} */
+            fromMode: "CONSOLIDATED" | "PER_SITE" | null;
+            /** @enum {string|null} */
+            toMode: "CONSOLIDATED" | "PER_SITE" | null;
+            site: string | null;
+            fromCostCentre: string | null;
+            toCostCentre: string | null;
+            fromGstin: string | null;
+            toGstin: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            changedBy: components["schemas"]["ClientManager"];
+        };
+        SiteBillingChangePage: {
+            items: components["schemas"]["SiteBillingChangeResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
         FeeRevisionResponse: {
             /** @enum {string} */
             model: "FLAT" | "PERCENT_OF_CTC" | "SLAB" | "MILESTONE" | "PER_HEAD" | "RETAINER" | "MARKUP" | "COST_PLUS";
@@ -13615,6 +13720,8 @@ export interface components {
             kind: "PLACEMENT" | "STAFFING";
             /** Format: date */
             billingMonth: string | null;
+            site: string | null;
+            costCentre: string | null;
             /** @enum {string} */
             standing: "OPEN" | "PART_PAID" | "PAID" | "OVERDUE" | "VOID";
             lineCount: number;
@@ -13837,6 +13944,8 @@ export interface components {
             kind: "PLACEMENT" | "STAFFING";
             /** Format: date */
             billingMonth: string | null;
+            site: string | null;
+            costCentre: string | null;
             /** @enum {string} */
             standing: "OPEN" | "PART_PAID" | "PAID" | "OVERDUE" | "VOID";
             lineCount: number;
@@ -13928,6 +14037,25 @@ export interface components {
             page: number;
             pageSize: number;
         };
+        StaffingExistingInvoice: {
+            /** Format: uuid */
+            id: string;
+            number: string;
+        };
+        StaffingSiteRow: {
+            site: string;
+            headcount: number;
+            excludedHeadcount: number;
+            costCentre: string | null;
+            gstin: string | null;
+            invoice: components["schemas"]["StaffingExistingInvoice"] | null;
+        };
+        StaffingSites: {
+            /** @enum {string} */
+            mode: "CONSOLIDATED" | "PER_SITE";
+            sites: components["schemas"]["StaffingSiteRow"][];
+            consolidatedInvoice: components["schemas"]["StaffingExistingInvoice"] | null;
+        };
         StaffingAdjustmentDto: {
             description: string;
             /** @description Integer paise before GST. Negative takes money off (a credit), positive adds a charge. Not zero. */
@@ -13941,6 +14069,8 @@ export interface components {
              * @example 2026-10
              */
             month: string;
+            /** @description The site to invoice, for a client billed one invoice per site (T-910, D-405): required then, refused for a client billed one invoice for every site. */
+            site?: string | null;
             /** Format: date */
             invoiceDate?: string | null;
             /** Format: date */
@@ -13976,10 +14106,11 @@ export interface components {
             billedPaise: number;
             included: boolean;
         };
-        StaffingExistingInvoice: {
-            /** Format: uuid */
-            id: string;
-            number: string;
+        StaffingSiteBilling: {
+            site: string;
+            costCentre: string | null;
+            gstin: string;
+            sitesLeft: number;
         };
         StaffingInvoicePreview: {
             client: components["schemas"]["InvoiceClient"];
@@ -14000,6 +14131,7 @@ export interface components {
             igstPaise: number;
             totalPaise: number;
             warning: string | null;
+            siteBilling: components["schemas"]["StaffingSiteBilling"] | null;
             existingInvoice: components["schemas"]["StaffingExistingInvoice"] | null;
         };
         StaffingExtraInvoice: {
@@ -25245,6 +25377,106 @@ export interface operations {
             };
         };
     };
+    ClientSiteBillingController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteBillingResponse"];
+                };
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientSiteBillingController_set: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetSiteBillingDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteBillingResponse"];
+                };
+            };
+            /** @description The mode does not fit the fee model. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientSiteBillingController_changes: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteBillingChangePage"];
+                };
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     FeeRevisionsController_list: {
         parameters: {
             query?: {
@@ -30764,6 +30996,36 @@ export interface operations {
             };
             /** @description The mail server did not accept the mail. */
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    StaffingInvoicesController_sites: {
+        parameters: {
+            query: {
+                clientId: string;
+                /** @description The month, YYYY-MM. */
+                month: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffingSites"];
+                };
+            };
+            /** @description The client was not found. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

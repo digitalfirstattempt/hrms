@@ -10433,6 +10433,147 @@
         ]
       }
     },
+    "/clients/{clientId}/site-billing": {
+      "get": {
+        "operationId": "ClientSiteBillingController_get",
+        "parameters": [
+          {
+            "name": "clientId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteBillingResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your clients."
+          }
+        },
+        "tags": [
+          "ClientSiteBilling"
+        ]
+      },
+      "put": {
+        "operationId": "ClientSiteBillingController_set",
+        "parameters": [
+          {
+            "name": "clientId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetSiteBillingDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteBillingResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The mode does not fit the fee model."
+          },
+          "404": {
+            "description": "Not found or outside your clients."
+          }
+        },
+        "tags": [
+          "ClientSiteBilling"
+        ]
+      }
+    },
+    "/clients/{clientId}/site-billing/changes": {
+      "get": {
+        "operationId": "ClientSiteBillingController_changes",
+        "parameters": [
+          {
+            "name": "clientId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteBillingChangePage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your clients."
+          }
+        },
+        "tags": [
+          "ClientSiteBilling"
+        ]
+      }
+    },
     "/clients/{clientId}/fee-revisions": {
       "get": {
         "operationId": "FeeRevisionsController_list",
@@ -18240,6 +18381,50 @@
         },
         "tags": [
           "InvoiceEmails"
+        ]
+      }
+    },
+    "/invoices/staffing/sites": {
+      "get": {
+        "operationId": "StaffingInvoicesController_sites",
+        "parameters": [
+          {
+            "name": "clientId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "month",
+            "required": true,
+            "in": "query",
+            "description": "The month, YYYY-MM.",
+            "schema": {
+              "example": "2026-10",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffingSites"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The client was not found."
+          }
+        },
+        "tags": [
+          "StaffingInvoices"
         ]
       }
     },
@@ -42120,6 +42305,228 @@
           "pageSize"
         ]
       },
+      "BillingSiteResponse": {
+        "type": "object",
+        "properties": {
+          "site": {
+            "type": "string"
+          },
+          "costCentre": {
+            "type": "string",
+            "nullable": true
+          },
+          "gstin": {
+            "type": "string",
+            "nullable": true
+          },
+          "address": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "site",
+          "costCentre",
+          "gstin",
+          "address"
+        ]
+      },
+      "SiteBillingResponse": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "CONSOLIDATED",
+              "PER_SITE"
+            ]
+          },
+          "sites": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BillingSiteResponse"
+            }
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "updatedBy": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ClientManager"
+              }
+            ]
+          },
+          "warning": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "mode",
+          "sites",
+          "updatedAt",
+          "updatedBy",
+          "warning"
+        ]
+      },
+      "BillingSiteDto": {
+        "type": "object",
+        "properties": {
+          "site": {
+            "type": "string",
+            "maxLength": 120,
+            "description": "The site as written on the deployments. Spelling in capitals or with extra spaces is the same site."
+          },
+          "costCentre": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40,
+            "description": "Printed on the site’s invoice."
+          },
+          "gstin": {
+            "type": "string",
+            "nullable": true,
+            "example": "29AAPFU0939F1ZV",
+            "description": "The site’s own GSTIN when it is registered in another state: it sets the place of supply and CGST + SGST or IGST. Empty = the client’s."
+          },
+          "address": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500,
+            "description": "The billing address of that registration. Empty = the client’s."
+          }
+        },
+        "required": [
+          "site"
+        ]
+      },
+      "SetSiteBillingDto": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "CONSOLIDATED",
+              "PER_SITE"
+            ]
+          },
+          "sites": {
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BillingSiteDto"
+            }
+          }
+        },
+        "required": [
+          "mode",
+          "sites"
+        ]
+      },
+      "SiteBillingChangeResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "MODE_SET",
+              "SITE_SET",
+              "SITE_REMOVED"
+            ]
+          },
+          "fromMode": {
+            "type": "string",
+            "enum": [
+              "CONSOLIDATED",
+              "PER_SITE"
+            ],
+            "nullable": true
+          },
+          "toMode": {
+            "type": "string",
+            "enum": [
+              "CONSOLIDATED",
+              "PER_SITE"
+            ],
+            "nullable": true
+          },
+          "site": {
+            "type": "string",
+            "nullable": true
+          },
+          "fromCostCentre": {
+            "type": "string",
+            "nullable": true
+          },
+          "toCostCentre": {
+            "type": "string",
+            "nullable": true
+          },
+          "fromGstin": {
+            "type": "string",
+            "nullable": true
+          },
+          "toGstin": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "changedBy": {
+            "$ref": "#/components/schemas/ClientManager"
+          }
+        },
+        "required": [
+          "id",
+          "action",
+          "fromMode",
+          "toMode",
+          "site",
+          "fromCostCentre",
+          "toCostCentre",
+          "fromGstin",
+          "toGstin",
+          "createdAt",
+          "changedBy"
+        ]
+      },
+      "SiteBillingChangePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SiteBillingChangeResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
       "FeeRevisionResponse": {
         "type": "object",
         "properties": {
@@ -49770,6 +50177,14 @@
             "format": "date",
             "nullable": true
           },
+          "site": {
+            "type": "string",
+            "nullable": true
+          },
+          "costCentre": {
+            "type": "string",
+            "nullable": true
+          },
           "standing": {
             "type": "string",
             "enum": [
@@ -49814,6 +50229,8 @@
           "status",
           "kind",
           "billingMonth",
+          "site",
+          "costCentre",
           "standing",
           "lineCount",
           "firstLine",
@@ -50654,6 +51071,14 @@
             "format": "date",
             "nullable": true
           },
+          "site": {
+            "type": "string",
+            "nullable": true
+          },
+          "costCentre": {
+            "type": "string",
+            "nullable": true
+          },
           "standing": {
             "type": "string",
             "enum": [
@@ -50764,6 +51189,8 @@
           "status",
           "kind",
           "billingMonth",
+          "site",
+          "costCentre",
           "standing",
           "lineCount",
           "firstLine",
@@ -51051,6 +51478,93 @@
           "pageSize"
         ]
       },
+      "StaffingExistingInvoice": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "number"
+        ]
+      },
+      "StaffingSiteRow": {
+        "type": "object",
+        "properties": {
+          "site": {
+            "type": "string"
+          },
+          "headcount": {
+            "type": "number"
+          },
+          "excludedHeadcount": {
+            "type": "number"
+          },
+          "costCentre": {
+            "type": "string",
+            "nullable": true
+          },
+          "gstin": {
+            "type": "string",
+            "nullable": true
+          },
+          "invoice": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StaffingExistingInvoice"
+              }
+            ]
+          }
+        },
+        "required": [
+          "site",
+          "headcount",
+          "excludedHeadcount",
+          "costCentre",
+          "gstin",
+          "invoice"
+        ]
+      },
+      "StaffingSites": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "CONSOLIDATED",
+              "PER_SITE"
+            ]
+          },
+          "sites": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StaffingSiteRow"
+            }
+          },
+          "consolidatedInvoice": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StaffingExistingInvoice"
+              }
+            ]
+          }
+        },
+        "required": [
+          "mode",
+          "sites",
+          "consolidatedInvoice"
+        ]
+      },
       "StaffingAdjustmentDto": {
         "type": "object",
         "properties": {
@@ -51079,6 +51593,12 @@
             "type": "string",
             "example": "2026-10",
             "description": "The month to bill, YYYY-MM."
+          },
+          "site": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 120,
+            "description": "The site to invoice, for a client billed one invoice per site (T-910, D-405): required then, refused for a client billed one invoice for every site."
           },
           "invoiceDate": {
             "type": "string",
@@ -51219,20 +51739,28 @@
           "included"
         ]
       },
-      "StaffingExistingInvoice": {
+      "StaffingSiteBilling": {
         "type": "object",
         "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "number": {
+          "site": {
             "type": "string"
+          },
+          "costCentre": {
+            "type": "string",
+            "nullable": true
+          },
+          "gstin": {
+            "type": "string"
+          },
+          "sitesLeft": {
+            "type": "number"
           }
         },
         "required": [
-          "id",
-          "number"
+          "site",
+          "costCentre",
+          "gstin",
+          "sitesLeft"
         ]
       },
       "StaffingInvoicePreview": {
@@ -51293,6 +51821,15 @@
             "type": "string",
             "nullable": true
           },
+          "siteBilling": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StaffingSiteBilling"
+              }
+            ]
+          },
           "existingInvoice": {
             "nullable": true,
             "type": "object",
@@ -51319,6 +51856,7 @@
           "igstPaise",
           "totalPaise",
           "warning",
+          "siteBilling",
           "existingInvoice"
         ]
       },

@@ -1,0 +1,102 @@
+import {
+  COST_CENTRE_MAX,
+  MAX_BILLING_SITES,
+  SITE_ADDRESS_MAX,
+  SITE_BILLING_MODES,
+  SITE_NAME_MAX,
+  type SiteBillingMode,
+} from '@fa/shared';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Transform, Type } from 'class-transformer';
+import {
+  ArrayMaxSize,
+  IsArray,
+  IsIn,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  Matches,
+  MaxLength,
+  ValidateNested,
+} from 'class-validator';
+import { trim, trimOrNull } from '../../common/text.js';
+import { GSTIN_PATTERN } from './create-client.dto.js';
+
+/** What an invoice for one site carries (T-910, D-405, D-407). A field left out or null means "as the client's". */
+export class BillingSiteDto {
+  @ApiProperty({
+    maxLength: SITE_NAME_MAX,
+    description:
+      'The site as written on the deployments. Spelling in capitals or with extra spaces is the same site.',
+  })
+  @Transform(trim)
+  @IsString({ message: 'Enter the site name.' })
+  @IsNotEmpty({ message: 'Enter the site name.' })
+  @MaxLength(SITE_NAME_MAX, {
+    message: `Keep the site name to ${SITE_NAME_MAX} characters.`,
+  })
+  site: string;
+
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    maxLength: COST_CENTRE_MAX,
+    description: 'Printed on the site’s invoice.',
+  })
+  @Transform(trimOrNull)
+  @IsOptional()
+  @IsString()
+  @MaxLength(COST_CENTRE_MAX, {
+    message: `Keep the cost centre to ${COST_CENTRE_MAX} characters.`,
+  })
+  costCentre?: string | null;
+
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    example: '29AAPFU0939F1ZV',
+    description:
+      'The site’s own GSTIN when it is registered in another state: it sets the place of supply and CGST + SGST or IGST. Empty = the client’s.',
+  })
+  @Transform(({ value }: { value: unknown }) => {
+    const text = trimOrNull({ value });
+    return typeof text === 'string' ? text.toUpperCase() : text;
+  })
+  @IsOptional()
+  @Matches(GSTIN_PATTERN, {
+    message: 'Enter a valid 15-character GSTIN, such as 27AAPFU0939F1ZV.',
+  })
+  gstin?: string | null;
+
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    maxLength: SITE_ADDRESS_MAX,
+    description: 'The billing address of that registration. Empty = the client’s.',
+  })
+  @Transform(trimOrNull)
+  @IsOptional()
+  @IsString()
+  @MaxLength(SITE_ADDRESS_MAX, {
+    message: `Keep the address to ${SITE_ADDRESS_MAX} characters.`,
+  })
+  address?: string | null;
+}
+
+/** `PUT /clients/:clientId/site-billing`: the whole setting. Sites not listed are removed. */
+export class SetSiteBillingDto {
+  @ApiProperty({ enum: SITE_BILLING_MODES })
+  @IsIn(SITE_BILLING_MODES, {
+    message: 'Choose one invoice for every site, or one per site.',
+  })
+  mode: SiteBillingMode;
+
+  @ApiProperty({ type: [BillingSiteDto], maxItems: MAX_BILLING_SITES })
+  @IsArray({ message: 'Sites must be a list.' })
+  @ArrayMaxSize(MAX_BILLING_SITES, {
+    message: `Add details for at most ${MAX_BILLING_SITES} sites.`,
+  })
+  @ValidateNested({ each: true })
+  @Type(() => BillingSiteDto)
+  sites: BillingSiteDto[];
+}
