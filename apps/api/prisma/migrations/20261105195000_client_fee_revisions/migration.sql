@@ -93,9 +93,27 @@ ALTER TABLE "client_fee_revisions" ADD CONSTRAINT "client_fee_revisions_decision
   AND ("status" IN ('APPROVED', 'REJECTED')) = ("decidedAt" IS NOT NULL)
 );
 
--- Every client that already has terms starts with one APPROVED revision of them from the day it
--- was created, so "the fee in force on a day" has an answer for every past month (D-336). No row
--- is changed or deleted.
+-- BACKFILL (T-895, D-336). Every client gets approved revisions from its saved history, so "the fee
+-- in force on a day" has the right answer for past months. A client with snapshots (T-893, D-268)
+-- gets one revision per snapshot, starting on the India day the snapshot was taken; the first one
+-- starts on the day the client was created, because the terms before it are not recorded. A client
+-- with no snapshot gets one revision of its live terms from its created day. Nothing is changed or
+-- deleted. Guarded so running it again adds nothing.
+INSERT INTO "client_fee_revisions" (
+  "id", "clientId", "effectiveFrom", "model", "feePaise", "feeBasisPoints", "minFeePaise", "feeBase",
+  "feeRules", "status", "reason", "requestedById", "decidedById", "decidedAt", "createdAt", "updatedAt"
+)
+SELECT gen_random_uuid(), s."clientId",
+  CASE WHEN s."version" = (SELECT MIN(f."version") FROM "client_commercial_snapshots" f WHERE f."clientId" = s."clientId")
+    THEN LEAST((c."createdAt" AT TIME ZONE 'Asia/Kolkata')::date, (s."createdAt" AT TIME ZONE 'Asia/Kolkata')::date)
+    ELSE (s."createdAt" AT TIME ZONE 'Asia/Kolkata')::date END,
+  s."model", s."feePaise", s."feeBasisPoints", s."minFeePaise", s."feeBase", s."feeRules", 'APPROVED',
+  'Terms saved before dated revisions began (version ' || s."version" || ').',
+  s."changedById", s."changedById", s."createdAt", s."createdAt", now()
+FROM "client_commercial_snapshots" s
+JOIN "clients" c ON c."id" = s."clientId"
+WHERE NOT EXISTS (SELECT 1 FROM "client_fee_revisions" r WHERE r."clientId" = s."clientId");
+
 INSERT INTO "client_fee_revisions" (
   "id", "clientId", "effectiveFrom", "model", "feePaise", "feeBasisPoints", "minFeePaise", "feeBase",
   "feeRules", "status", "reason", "requestedById", "decidedById", "decidedAt", "createdAt", "updatedAt"
@@ -103,8 +121,10 @@ INSERT INTO "client_fee_revisions" (
 SELECT gen_random_uuid(), c."id", (c."createdAt" AT TIME ZONE 'Asia/Kolkata')::date, c."commercialModel",
   c."feePaise", c."feeBasisPoints", c."minFeePaise", c."feeBase", c."feeRules", 'APPROVED',
   'Terms in place when dated revisions began.', c."createdById", c."createdById", c."createdAt", c."createdAt", now()
-FROM "clients" c;
+FROM "clients" c
+WHERE NOT EXISTS (SELECT 1 FROM "client_fee_revisions" r WHERE r."clientId" = c."id");
 
 INSERT INTO "client_fee_revision_changes" ("id", "revisionId", "fromStatus", "toStatus", "note", "changedById", "createdAt", "updatedAt")
 SELECT gen_random_uuid(), r."id", NULL, 'APPROVED', r."reason", r."requestedById", r."createdAt", now()
-FROM "client_fee_revisions" r;
+FROM "client_fee_revisions" r
+WHERE NOT EXISTS (SELECT 1 FROM "client_fee_revision_changes" h WHERE h."revisionId" = r."id");

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
 import request from 'supertest';
@@ -23,7 +24,7 @@ describe('Fee revisions (e2e)', () => {
 
   function build(
     cookie: string,
-    method: 'get' | 'post' | 'put',
+    method: 'get' | 'post' | 'put' | 'patch',
     path: string,
     body?: object,
   ): request.Test {
@@ -36,7 +37,7 @@ describe('Fee revisions (e2e)', () => {
   /** Signs in first (a supertest request is a thenable); `await` it for the response or call `expect(status)`. */
   const send = (
     user: TestUser,
-    method: 'get' | 'post' | 'put',
+    method: 'get' | 'post' | 'put' | 'patch',
     path: string,
     body?: object,
   ) => ({
@@ -453,5 +454,167 @@ describe('Fee revisions (e2e)', () => {
       effectiveFrom: later,
       effectiveTo: addDays(laterStill, -1),
     });
+  });
+
+  it('backfills a client with two snapshots one revision each, so a past day answers with the terms then', async () => {
+    const { boss, manager } = await org();
+    const client = await seedClient(manager);
+    const snapshot = (version: number, at: string, feePaise: number) => ({
+      clientId: client.id,
+      version,
+      model: 'RETAINER' as const,
+      feePaise,
+      changedById: boss.id,
+      createdAt: new Date(at),
+    });
+    await prisma.clientCommercialSnapshot.createMany({
+      data: [
+        snapshot(1, '2026-03-10T08:00:00.000Z', 4000000),
+        snapshot(2, '2026-08-20T08:00:00.000Z', 5000000),
+      ],
+    });
+    await prisma.client.update({
+      where: { id: client.id },
+      data: {
+        commercialModel: 'RETAINER',
+        feePaise: 5000000,
+        createdAt: new Date('2026-03-01T08:00:00.000Z'),
+      },
+    });
+    // Run the migration's backfill (guarded: it only touches clients with no revision yet).
+    const sql = readFileSync(
+      new URL(
+        '../prisma/migrations/20261105195000_client_fee_revisions/migration.sql',
+        import.meta.url,
+      ),
+      'utf8',
+    ).split('-- BACKFILL')[1]!;
+    for (const statement of sql.split(/;\s*\n/).filter((t) => /INSERT/.test(t))) {
+      await prisma.$executeRawUnsafe(statement.slice(statement.indexOf('INSERT')));
+    }
+    const on = async (day: string) =>
+      (
+        await send(
+          manager,
+          'get',
+          `/clients/${client.id}/fee-revisions/in-force?on=${day}`,
+        ).expect(200)
+      ).body;
+    // The first snapshot's terms run from the day the client was created.
+    expect((await on('2026-03-01')).terms.feePaise).toBe(4000000);
+    expect((await on('2026-08-19')).terms.feePaise).toBe(4000000);
+    const later = await on('2026-08-20');
+    expect(later.terms.feePaise).toBe(5000000);
+    expect(later.effectiveFrom).toBe('2026-08-20');
+    expect((await on('2026-08-19')).effectiveTo).toBe('2026-08-19');
+    expect((await on('2026-02-28')).terms).toBeNull();
+    expect(
+      await prisma.clientFeeRevision.count({ where: { clientId: client.id } }),
+    ).toBe(2);
+  });
+
+  it('a revision replaced by a later decision for the same day is superseded, and the list and the lookup agree', async () => {
+    const { boss, manager } = await org();
+    const client = await seedClient(manager);
+    const base = `/clients/${client.id}/fee-revisions`;
+    const first = await ask(manager, client.id, later, retainer(6000000)).then(
+      (r) => r.body,
+    );
+    await send(boss, 'post', `${base}/${first.id}/approve`).expect(200);
+    const second = await ask(manager, client.id, later, retainer(7000000)).then(
+      (r) => r.body,
+    );
+    await send(boss, 'post', `${base}/${second.id}/approve`).expect(200);
+
+    const list = await send(manager, 'get', base).expect(200);
+    const byId = new Map(
+      list.body.items.map(
+        (i: { id: string; superseded: boolean; effectiveTo: string | null }) => [
+          i.id,
+          i,
+        ],
+      ),
+    );
+    expect(byId.get(first.id)).toMatchObject({
+      superseded: true,
+      effectiveTo: null,
+    });
+    expect(byId.get(second.id)).toMatchObject({
+      superseded: false,
+      effectiveTo: null,
+    });
+    const inForce = await send(
+      manager,
+      'get',
+      `${base}/in-force?on=${later}`,
+    ).expect(200);
+    expect(inForce.body.revisionId).toBe(second.id);
+    // The baseline now ends the day before they start.
+    const baseline = list.body.items.find(
+      (i: { reason: string }) => i.reason === 'Terms in place when dated revisions began.',
+    );
+    expect(baseline.effectiveTo).toBe(addDays(later, -1));
+  });
+
+  it('reading the terms never writes, even when an approved revision is due and not on the row', async () => {
+    const { boss, manager, tl } = await org();
+    const client = await seedClient(manager);
+    await send(
+      boss,
+      'put',
+      `/clients/${client.id}/commercial-terms`,
+      retainer(5000000),
+    ).expect(200);
+    await prisma.clientFeeRevision.create({
+      data: {
+        clientId: client.id,
+        effectiveFrom: new Date(`${today}T00:00:00.000Z`),
+        model: 'RETAINER',
+        feePaise: 6000000,
+        status: 'APPROVED',
+        reason: 'Due today, never synced.',
+        requestedById: boss.id,
+        decidedById: boss.id,
+        decidedAt: new Date(),
+      },
+    });
+    const snapshots = () =>
+      prisma.clientCommercialSnapshot.count({ where: { clientId: client.id } });
+    const before = await snapshots();
+    const read = await send(
+      tl,
+      'get',
+      `/clients/${client.id}/commercial-terms`,
+    ).expect(200);
+    expect(read.body.feePaise).toBe(6000000);
+    expect(await snapshots()).toBe(before);
+    expect(
+      (
+        await prisma.client.findUniqueOrThrow({
+          where: { id: client.id },
+          select: { feePaise: true },
+        })
+      ).feePaise,
+    ).toBe(5000000);
+    // A write path syncs first, so it compares against what is in force.
+    await send(boss, 'put', `/clients/${client.id}/commercial-terms`, retainer(6000000)).expect(200);
+    expect(await snapshots()).toBe(before + 1);
+  });
+
+  it('a flat fee changed on the client record is a revision too, so billing follows it', async () => {
+    const { boss, manager } = await org();
+    const client = await seedClient(manager);
+    await send(boss, 'patch', `/clients/${client.id}`, {
+      feePaise: 4200000,
+    }).expect(200);
+    const inForce = await send(
+      manager,
+      'get',
+      `/clients/${client.id}/fee-revisions/in-force?on=${today}`,
+    ).expect(200);
+    expect(inForce.body.terms.feePaise).toBe(4200000);
+    expect(
+      await prisma.clientFeeRevision.count({ where: { clientId: client.id } }),
+    ).toBe(2);
   });
 });

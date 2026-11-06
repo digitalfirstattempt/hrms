@@ -9731,6 +9731,7 @@ export interface components {
             effectiveFrom: string;
             /** Format: date */
             effectiveTo: string | null;
+            superseded: boolean;
             /** @enum {string} */
             status: "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED";
             reason: string;

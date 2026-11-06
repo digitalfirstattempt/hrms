@@ -55,29 +55,23 @@ export class ClientCommercialService {
     caller: Caller,
     clientId: string,
   ): Promise<ClientCommercialResponse> {
-    const read = () =>
-      this.prisma.client.findFirst({
-        where: { AND: [{ id: clientId }, clientScope(caller)] },
-        select: {
-          ...TERMS_SELECT,
-          commercialSnapshots: {
-            select: { version: true },
-            orderBy: { version: 'desc' },
-            take: 1,
-          },
+    const row = await this.prisma.client.findFirst({
+      where: { AND: [{ id: clientId }, clientScope(caller)] },
+      select: {
+        ...TERMS_SELECT,
+        commercialSnapshots: {
+          select: { version: true },
+          orderBy: { version: 'desc' },
+          take: 1,
         },
-      });
-    let row = await read();
+      },
+    });
     if (!row) throw new NotFoundException(CLIENT_NOT_FOUND);
-    // A revision that started on a later day reaches the live row when its day arrives (D-336).
+    // The terms in force today: a revision that started on a later day is not on the row until a
+    // write runs, so a read answers from the revisions and never writes (D-337).
     const due = await this.revisions.inForce(clientId, indiaDay(new Date()));
-    if (due?.revisionId && !sameTerms(termsOf(row), due.terms)) {
-      await this.revisions.syncToday(clientId);
-      row = await read();
-      if (!row) throw new NotFoundException(CLIENT_NOT_FOUND);
-    }
     return {
-      ...termsOf(row),
+      ...(due && due.revisionId !== null ? due.terms : termsOf(row)),
       version: row.commercialSnapshots[0]?.version ?? 0,
     };
   }
@@ -91,8 +85,8 @@ export class ClientCommercialService {
     const problem = commercialTermsError(next);
     if (problem) throw new BadRequestException(problem);
     await this.editable(caller, clientId);
-    // Read first so a revision whose day has come is in the row before it is compared (D-336).
-    await this.get(caller, clientId);
+    // A revision whose day has come is put on the row before it is compared (D-336).
+    await this.revisions.syncToday(clientId);
     await this.prisma.$transaction(async (tx) => {
       await lockClient(tx, clientId);
       // Scope was checked before the lock; the client may have moved to another manager since.

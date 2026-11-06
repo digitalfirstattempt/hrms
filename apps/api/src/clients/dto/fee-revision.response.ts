@@ -48,11 +48,14 @@ export class FeeRevisionResponse extends FeeTermsBody {
 
   /**
    * Last day the terms apply: the day before the next approved revision starts; null while nothing
-   * follows it, and always null unless APPROVED. A day before `effectiveFrom` means a later
-   * revision starting the same day replaced it, so it was never in force.
+   * follows it, and always null unless APPROVED and not superseded.
    */
   @ApiProperty({ type: String, format: 'date', nullable: true })
   effectiveTo: string | null;
+
+  /** True when a later decision for the same `effectiveFrom` replaced this approved revision, so it was never in force. */
+  @ApiProperty()
+  superseded: boolean;
 
   @ApiProperty({ enum: FEE_REVISION_STATUSES })
   status: FeeRevisionStatus;

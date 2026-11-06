@@ -23,7 +23,7 @@ const TONE: Record<FeeRevisionStatus, Tone> = { PENDING: "warning", APPROVED: "s
 
 /** "From 1 Dec 2026", "1 Dec 2026 to 31 Dec 2026", or "Replaced before it started" when a later revision took its day. */
 function period(r: FeeRevision) {
-  if (r.effectiveTo !== null && r.effectiveTo < r.effectiveFrom) return "Replaced the day it started";
+  if (r.superseded) return "Replaced the day it started";
   if (r.effectiveTo) return `${formatBusinessDate(r.effectiveFrom)} to ${formatBusinessDate(r.effectiveTo)}`;
   return `From ${formatBusinessDate(r.effectiveFrom)}`;
 }

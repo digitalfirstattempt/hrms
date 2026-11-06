@@ -1,4 +1,11 @@
-import { creatorCovers, recipientOf } from './incentive-raise.service.js';
+import { describe, expect, it, vi } from 'vitest';
+import type { FeeRevisionsService } from '../clients/fee-revisions.service.js';
+import type { PrismaService } from '../prisma/prisma.service.js';
+import {
+  IncentiveRaiseService,
+  creatorCovers,
+  recipientOf,
+} from './incentive-raise.service.js';
 
 const tl = {
   id: 'tl',
@@ -74,5 +81,66 @@ describe('creatorCovers', () => {
     expect(
       creatorCovers({ id: 'x', role: 'TL', archivedAt: null }, person),
     ).toBe(false);
+  });
+});
+
+describe('IncentiveRaiseService fee', () => {
+  it('prices a percent rule on the fee in force today, not the client column (T-895, D-337)', async () => {
+    const created = vi.fn().mockResolvedValue([]);
+    const joiningDate = new Date('2026-01-05T00:00:00.000Z');
+    const prisma = {
+      incentiveRule: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            id: 'rule',
+            name: 'Deepa rule',
+            roleScope: 'RECRUITER',
+            kind: 'PERCENT_OF_FEE',
+            amountPaise: null,
+            basisPoints: 1000,
+            clientId: null,
+            activeFrom: new Date('2026-01-01T00:00:00.000Z'),
+            createdBy: { id: 'boss', role: 'BOSS', archivedAt: null },
+            slabs: [],
+          },
+        ]),
+      },
+      joining: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            id: 'joining',
+            joiningDate,
+            submission: {
+              owner: { ...recruiter(), reportsTo: tl },
+              requirement: {
+                feePaise: null,
+                // The column still holds the old fee.
+                client: { id: 'client', feePaise: 3_600_000, billingDays: 0 },
+              },
+            },
+          },
+        ]),
+      },
+      $transaction: (fn: (tx: unknown) => unknown) =>
+        fn({
+          incentive: { createManyAndReturn: created },
+          incentiveEvent: { createMany: vi.fn() },
+        }),
+    };
+    const revisions = {
+      applyInForce: (clients: { feePaise: number | null }[]) => {
+        for (const c of clients) c.feePaise = 5_000_000;
+        return Promise.resolve();
+      },
+    } as unknown as FeeRevisionsService;
+    await new IncentiveRaiseService(
+      prisma as unknown as PrismaService,
+      revisions,
+    ).raise(new Date('2026-11-05T06:00:00.000Z'));
+    expect(created).toHaveBeenCalledOnce();
+    const [{ data }] = created.mock.calls[0] as [
+      { data: { feePaise: number; amountPaise: number }[] },
+    ];
+    expect(data[0]).toMatchObject({ feePaise: 5_000_000, amountPaise: 500_000 });
   });
 });

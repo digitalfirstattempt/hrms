@@ -11,6 +11,7 @@ import {
 } from '@fa/shared';
 import type { AppSettingsService } from '../app-settings/app-settings.service.js';
 import { Prisma } from '../generated/prisma/client.js';
+import type { FeeRevisionsService } from '../clients/fee-revisions.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import {
   billableFrom,
@@ -68,6 +69,11 @@ function joining(
     invoiceLines: [],
   } as unknown as Parameters<typeof feeFor>[0];
 }
+
+/** The fee in force is not under test here; the e2e specs cover it. */
+const noRevisions = {
+  applyInForce: () => Promise.resolve(),
+} as unknown as FeeRevisionsService;
 
 describe('feeFor', () => {
   it("prefers the requirement's own fee over the client's", () => {
@@ -150,7 +156,7 @@ describe('selectionBillableFrom', () => {
 
 describe('InvoicesService.raise', () => {
   function service(prisma: object) {
-    return new InvoicesService(prisma as unknown as PrismaService, settings);
+    return new InvoicesService(prisma as unknown as PrismaService, settings, noRevisions);
   }
   const dto = { clientId: CLIENT, joiningIds: [JOINING] };
 
@@ -409,7 +415,7 @@ function raiseMock(
 }
 
 const raiseService = (prisma: object) =>
-  new InvoicesService(prisma as unknown as PrismaService, settings);
+  new InvoicesService(prisma as unknown as PrismaService, settings, noRevisions);
 
 /** The `data` of the nth `invoice.create` call. */
 function written(prisma: ReturnType<typeof raiseMock>, call = 0) {
@@ -473,7 +479,11 @@ describe('InvoicesService.raise: the invoice it writes', () => {
         ),
       ),
     } as unknown as AppSettingsService;
-    await new InvoicesService(prisma as unknown as PrismaService, custom).raise(
+    await new InvoicesService(
+      prisma as unknown as PrismaService,
+      custom,
+      noRevisions,
+    ).raise(
       ACCOUNTS,
       dto,
       NOW,
@@ -507,6 +517,7 @@ describe('InvoicesService.raise: the invoice it writes', () => {
     await new InvoicesService(
       first as unknown as PrismaService,
       changing,
+      noRevisions,
     ).raise(ACCOUNTS, dto, NOW);
     const issued = structuredClone(written(first));
 
@@ -516,6 +527,7 @@ describe('InvoicesService.raise: the invoice it writes', () => {
     await new InvoicesService(
       second as unknown as PrismaService,
       changing,
+      noRevisions,
     ).raise(ACCOUNTS, dto, NOW);
 
     expect(issued).toMatchObject({
@@ -1440,7 +1452,7 @@ describe('InvoicesService.list', () => {
       },
       $transaction: vi.fn((promises: unknown[]) => Promise.all(promises)),
     } as unknown as PrismaService;
-    service = new InvoicesService(prisma, settings);
+    service = new InvoicesService(prisma, settings, noRevisions);
   });
 
   it('returns formatted invoices and totals for default query', async () => {
@@ -1638,7 +1650,7 @@ describe('InvoicesService.findOne', () => {
       invoice: { findFirst },
       payment: { aggregate: paymentAggregate },
     } as unknown as PrismaService;
-    service = new InvoicesService(prisma, settings);
+    service = new InvoicesService(prisma, settings, noRevisions);
   });
 
   it('returns invoice detail including line items and payment totals', async () => {
@@ -1749,7 +1761,7 @@ describe('InvoicesService.billable', () => {
       $transaction: vi.fn((fn: (t: typeof tx) => unknown) => fn(tx)),
     } as unknown as PrismaService;
 
-    const service = new InvoicesService(prisma, settings);
+    const service = new InvoicesService(prisma, settings, noRevisions);
     const result = await service.billable(
       ACCOUNTS,
       { page: 1, pageSize: 10 },
@@ -1867,7 +1879,7 @@ describe('InvoicesService.billable', () => {
       $transaction: vi.fn((fn: (t: typeof tx) => unknown) => fn(tx)),
     } as unknown as PrismaService;
 
-    const service = new InvoicesService(prisma, settings);
+    const service = new InvoicesService(prisma, settings, noRevisions);
     const result = await service.billable(
       ACCOUNTS,
       { page: 1, pageSize: 10 },
@@ -2002,6 +2014,7 @@ describe('InvoicesService.accountingExport', () => {
     const svc = new InvoicesService(
       { invoice: { findMany } } as unknown as PrismaService,
       settings,
+      noRevisions,
     );
     return {
       findMany,

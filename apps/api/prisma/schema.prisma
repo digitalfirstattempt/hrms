@@ -98,7 +98,6 @@ enum InvoiceDraftStatus {
   CANCELLED
 }
 
-/// Matches `WRITE_OFF_STATUSES` in @fa/shared (T-862, D-204).
 /// A fee revision waits PENDING for a decision (T-895, D-336). Same four states as a write-off.
 enum FeeRevisionStatus {
   PENDING
@@ -107,6 +106,7 @@ enum FeeRevisionStatus {
   CANCELLED
 }
 
+/// Matches `WRITE_OFF_STATUSES` in @fa/shared (T-862, D-204).
 enum WriteOffStatus {
   PENDING
   APPROVED

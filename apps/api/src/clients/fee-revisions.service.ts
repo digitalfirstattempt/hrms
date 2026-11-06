@@ -86,6 +86,13 @@ const SELECT = {
 
 type Row = Prisma.ClientFeeRevisionGetPayload<{ select: typeof SELECT }>;
 
+/** Where an approved revision ends: the day the next one starts, or `superseded` when a later decision for the same day replaced it. */
+interface Ending {
+  nextFrom: string | null;
+  superseded: boolean;
+}
+const OPEN: Ending = { nextFrom: null, superseded: false };
+
 const TERMS_SELECT = {
   commercialModel: true,
   feePaise: true,
@@ -95,14 +102,18 @@ const TERMS_SELECT = {
   feeRules: true,
 } satisfies Prisma.ClientSelect;
 
-function respond(row: Row, nextFrom: string | null): FeeRevisionResponse {
+function respond(row: Row, end: Ending): FeeRevisionResponse {
   const { feeRules, effectiveFrom, decidedAt, createdAt, ...rest } = row;
   const terms = termsOf({ ...row, feeRules });
   return {
     id: rest.id,
     clientId: rest.clientId,
     effectiveFrom: fromDbDate(effectiveFrom),
-    effectiveTo: rest.status === 'APPROVED' ? endsOnBefore(nextFrom) : null,
+    effectiveTo:
+      rest.status === 'APPROVED' && !end.superseded
+        ? endsOnBefore(end.nextFrom)
+        : null,
+    superseded: rest.status === 'APPROVED' && end.superseded,
     status: rest.status,
     reason: rest.reason,
     decisionNote: rest.decisionNote,
@@ -142,7 +153,7 @@ export class FeeRevisionsService {
       clientId,
       ...(query.status ? { status: query.status } : {}),
     };
-    const { rows, total, nextFrom } = await this.prisma.$transaction(
+    const { rows, total, endings } = await this.prisma.$transaction(
       async (tx) => {
         const [rows, total] = await Promise.all([
           tx.clientFeeRevision.findMany({
@@ -153,12 +164,12 @@ export class FeeRevisionsService {
           }),
           tx.clientFeeRevision.count({ where }),
         ]);
-        return { rows, total, nextFrom: await this.nextFroms(tx, clientId, rows) };
+        return { rows, total, endings: await this.endings(tx, rows) };
       },
       READ_TRANSACTION,
     );
     return {
-      items: rows.map((r) => respond(r, nextFrom.get(r.id) ?? null)),
+      items: rows.map((r) => respond(r, endings.get(r.id) ?? OPEN)),
       total,
       page: query.page,
       pageSize: query.pageSize,
@@ -216,7 +227,7 @@ export class FeeRevisionsService {
           select: SELECT,
         });
       });
-      return respond(row, null);
+      return respond(row, OPEN);
     } catch (error) {
       if (isUniqueViolation(error)) {
         throw new ConflictException(
@@ -278,7 +289,7 @@ export class FeeRevisionsService {
         status: 'APPROVED',
         effectiveFrom: { lte: toDbDate(on) },
       },
-      orderBy: [{ effectiveFrom: 'desc' }, { decidedAt: 'desc' }],
+      orderBy: [{ effectiveFrom: 'desc' }, { decidedAt: 'desc' }, { id: 'desc' }],
       select: { ...SELECT, decidedById: true },
     });
     if (!current) {
@@ -337,10 +348,31 @@ export class FeeRevisionsService {
   }
 
   /**
+   * Sets each client's `feePaise` in place to the fee in force on `day`, for callers that bill from a
+   * loaded row (invoices, incentives): the `clients` column only follows a later-dated revision when
+   * a write runs, so a reader must not trust it (D-337). Reads only. A client with no answer keeps
+   * its column. Pass `tx` inside a transaction.
+   */
+  async applyInForce(
+    clients: { id: string; feePaise: number | null }[],
+    day: string,
+    db: Db = this.prisma,
+  ): Promise<void> {
+    const fees = new Map<string, number | null>();
+    for (const client of clients) {
+      if (!fees.has(client.id)) {
+        const found = await this.inForce(client.id, day, db);
+        fees.set(client.id, found ? found.terms.feePaise : client.feePaise);
+      }
+      client.feePaise = fees.get(client.id) ?? null;
+    }
+  }
+
+  /**
    * Makes the client's live terms the ones in force today. A revision that starts on a later day
-   * only reaches the `clients` row when its day arrives, so readers of the row call this first
-   * (`ClientCommercialService.get`). Under the client lock the row is compared again, so two
-   * readers at once write one snapshot.
+   * only reaches the `clients` row when its day arrives; the write paths (`ClientCommercialService.set`,
+   * a revision request) call this first so they compare against the right terms. Reads never write
+   * (D-337). Under the client lock the row is compared again, so two callers write one snapshot.
    */
   async syncToday(clientId: string): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
@@ -366,6 +398,22 @@ export class FeeRevisionsService {
     terms: CommercialTerms,
     caller: Caller,
   ): Promise<void> {
+    await this.recordApprovedToday(tx, clientId, terms, caller, 'Set directly by the Owner.');
+    await applyTerms(tx, clientId, terms, caller.id);
+  }
+
+  /**
+   * Records `terms` as an APPROVED revision starting today without touching the `clients` row: for
+   * a write that has already changed the row itself (the client edit's flat fee). The caller holds
+   * the client lock.
+   */
+  async recordApprovedToday(
+    tx: Prisma.TransactionClient,
+    clientId: string,
+    terms: CommercialTerms,
+    caller: Caller,
+    reason: string,
+  ): Promise<void> {
     await this.ensureBaseline(tx, clientId);
     await tx.clientFeeRevision.create({
       data: {
@@ -373,7 +421,7 @@ export class FeeRevisionsService {
         clientId,
         effectiveFrom: toDbDate(indiaDay(new Date())),
         status: 'APPROVED',
-        reason: 'Set directly by the Owner.',
+        reason,
         requestedById: caller.id,
         decidedById: caller.id,
         decidedAt: new Date(),
@@ -381,14 +429,13 @@ export class FeeRevisionsService {
           create: {
             fromStatus: null,
             toStatus: 'APPROVED',
-            note: 'Set directly by the Owner.',
+            note: reason,
             changedById: caller.id,
           },
         },
       },
       select: { id: true },
     });
-    await applyTerms(tx, clientId, terms, caller.id);
   }
 
   private columns(terms: CommercialTerms) {
@@ -407,7 +454,7 @@ export class FeeRevisionsService {
    * created, so every earlier day has an answer. The migration did this for existing clients; new
    * ones get it here the first time their terms are revised. The caller holds the client lock.
    */
-  private async ensureBaseline(
+  async ensureBaseline(
     tx: Prisma.TransactionClient,
     clientId: string,
   ): Promise<void> {
@@ -520,28 +567,42 @@ export class FeeRevisionsService {
         where: { id: found.id },
         select: SELECT,
       });
-      const nextFrom = await this.nextFroms(tx, found.clientId, [updated]);
-      return { updated, nextFrom: nextFrom.get(found.id) ?? null };
+      const endings = await this.endings(tx, [updated]);
+      return { updated, end: endings.get(found.id) ?? OPEN };
     });
-    return respond(row.updated, row.nextFrom);
+    return respond(row.updated, row.end);
   }
 
-  /** For each approved row, the day the next approved revision of the client starts (null when none). */
-  private async nextFroms(
+  /**
+   * For each approved row: the day the next approved revision of the client starts, and whether a
+   * later decision for the same day replaced it. The order is `inForce`'s (day, decision time, id),
+   * so the list and the lookup agree.
+   */
+  private async endings(
     tx: Db,
-    clientId: string,
     rows: { id: string; status: FeeRevisionStatus }[],
-  ): Promise<Map<string, string | null>> {
+  ): Promise<Map<string, Ending>> {
     const ids = rows.filter((r) => r.status === 'APPROVED').map((r) => r.id);
     if (ids.length === 0) return new Map();
-    const found = await tx.$queryRaw<{ id: string; nextFrom: string | null }[]>`
-      SELECT "id", "nextFrom"::text AS "nextFrom" FROM (
-        SELECT "id", LEAD("effectiveFrom") OVER (ORDER BY "effectiveFrom", "decidedAt") AS "nextFrom"
-        FROM "client_fee_revisions"
-        WHERE "clientId" = ${clientId} AND "status" = 'APPROVED'
-      ) AS ordered
-      WHERE "id" IN (${Prisma.join(ids)})`;
-    return new Map(found.map((r) => [r.id, r.nextFrom]));
+    const found = await tx.$queryRaw<
+      { id: string; nextFrom: string | null; superseded: boolean }[]
+    >`
+      SELECT r."id",
+        (SELECT MIN(n."effectiveFrom") FROM "client_fee_revisions" n
+          WHERE n."clientId" = r."clientId" AND n."status" = 'APPROVED'
+            AND n."effectiveFrom" > r."effectiveFrom")::text AS "nextFrom",
+        EXISTS (SELECT 1 FROM "client_fee_revisions" o
+          WHERE o."clientId" = r."clientId" AND o."status" = 'APPROVED'
+            AND o."effectiveFrom" = r."effectiveFrom"
+            AND (o."decidedAt", o."id") > (r."decidedAt", r."id")) AS "superseded"
+      FROM "client_fee_revisions" r
+      WHERE r."id" IN (${Prisma.join(ids)})`;
+    return new Map(
+      found.map((r) => [
+        r.id,
+        { nextFrom: r.nextFrom, superseded: r.superseded },
+      ]),
+    );
   }
 
   /** The revision, 404 unless its client is in the caller's scope. */

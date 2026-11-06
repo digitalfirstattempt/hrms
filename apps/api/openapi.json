@@ -35583,6 +35583,9 @@
             "format": "date",
             "nullable": true
           },
+          "superseded": {
+            "type": "boolean"
+          },
           "status": {
             "type": "string",
             "enum": [
@@ -35633,6 +35636,7 @@
           "clientId",
           "effectiveFrom",
           "effectiveTo",
+          "superseded",
           "status",
           "reason",
           "decisionNote",

@@ -35,6 +35,7 @@ import { PERSON_SELECT } from '../common/person-summary.response.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
 import { Prisma } from '../generated/prisma/client.js';
+import { FeeRevisionsService } from '../clients/fee-revisions.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type {
   BillableJoiningPage,
@@ -462,7 +463,19 @@ export class InvoicesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly settings: AppSettingsService,
+    private readonly revisions: FeeRevisionsService,
   ) {}
+
+  /** Puts the client's fee in force on `today` on the loaded rows: the `clients` column can lag a later-dated revision (D-337). */
+  private async applyFees(
+    requirements: BillingRequirement[],
+    today: string,
+  ): Promise<void> {
+    await this.revisions.applyInForce(
+      requirements.map((r) => r.client),
+      today,
+    );
+  }
 
   /** Cash received and TDS withheld over an invoice's live payments. */
   private async paymentTotals(invoiceId: string): Promise<PaymentTotals> {
@@ -603,6 +616,13 @@ export class InvoicesService {
         : [];
       return { refs, joinings, selections, total };
     }, READ_TRANSACTION);
+    await this.applyFees(
+      [
+        ...page.joinings.map((r) => r.submission.requirement),
+        ...page.selections.map((r) => r.requirement),
+      ],
+      today,
+    );
     const joinings = new Map(page.joinings.map((row) => [row.id, row]));
     const selections = new Map(page.selections.map((row) => [row.id, row]));
     const items = page.refs.flatMap((ref): BillableJoiningResponse[] => {
@@ -655,6 +675,10 @@ export class InvoicesService {
         : [];
       return { ids, rows, total, counts };
     }, READ_TRANSACTION);
+    await this.applyFees(
+      found.rows.map((r) => r.submission.requirement),
+      today,
+    );
     const byId = new Map(found.rows.map((row) => [row.id, row]));
     return {
       items: found.ids.flatMap((id) => {
@@ -830,6 +854,10 @@ export class InvoicesService {
       },
       select: JOINING_SELECT,
     });
+    await this.applyFees(
+      found.map((r) => r.submission.requirement),
+      today,
+    );
     const byId = new Map(found.map((row) => [row.id, row]));
     const rows = joiningIds.map((id) => {
       const row = byId.get(id);
@@ -890,6 +918,10 @@ export class InvoicesService {
       },
       select: SELECTION_SELECT,
     });
+    await this.applyFees(
+      found.map((r) => r.requirement),
+      today,
+    );
     const byId = new Map(found.map((row) => [row.id, row]));
     const rows = submissionIds.map((id) => {
       const row = byId.get(id);

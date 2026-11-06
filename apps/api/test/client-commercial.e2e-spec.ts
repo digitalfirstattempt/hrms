@@ -193,7 +193,7 @@ describe('Client commercial terms (e2e)', () => {
   });
 
   it('creating a client and the client form changing the flat amount each add a snapshot', async () => {
-    const { boss, manager } = await org();
+    const { manager } = await org();
     const cookie = await sessionFor(manager);
     const created = await http()
       .post('/api/v1/clients')
