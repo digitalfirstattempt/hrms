@@ -27,6 +27,7 @@ import { RequirementPriorityBadge } from "./requirement-priority-badge";
 import { RequirementStatusBadge } from "./requirement-status-badge";
 import { RequirementVendorResponses } from "./requirement-vendor-responses";
 import { RequirementVendorVisibility } from "./requirement-vendor-visibility";
+import { RequirementVisibilityAccess } from "./requirement-visibility-access";
 
 /** One requirement in a right-hand sheet: every field and who is assigned. Edit and archive for the Owner and Managers. */
 export function RequirementDetailSheet({
@@ -179,6 +180,7 @@ function RequirementDetail({
         {canSeeRequirementFee(me.role) && <RequirementChanges requirementId={req.id} />}
         <RequirementApproval requirement={req} canSubmit={canWrite} archived={archived} />
         <RequirementVendorVisibility requirement={req} canEdit={canWrite} />
+        {canWrite && req.publishedToVendors && <RequirementVisibilityAccess requirementId={req.id} />}
         <RequirementVendorResponses requirementId={req.id} />
         <PrescreenQuestions requirementId={req.id} canEdit={canWrite} />
         <RequirementAssignments requirement={req} canAssign={canAssign} />

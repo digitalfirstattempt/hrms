@@ -21451,6 +21451,213 @@
         ]
       }
     },
+    "/vendor-visibility/ranking": {
+      "get": {
+        "operationId": "VendorVisibilityController_ranking",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorRankingPage"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "vendor-visibility"
+        ]
+      }
+    },
+    "/requirements/{id}/vendor-visibility": {
+      "get": {
+        "operationId": "VendorVisibilityController_forJob",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobVisibilityResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          }
+        },
+        "tags": [
+          "vendor-visibility"
+        ]
+      },
+      "put": {
+        "operationId": "VendorVisibilityController_set",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetVisibilityOverrideDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobVisibilityResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Job or vendor not found or outside your scope."
+          },
+          "409": {
+            "description": "The job is not published, or the override is already in place."
+          }
+        },
+        "tags": [
+          "vendor-visibility"
+        ]
+      }
+    },
+    "/requirements/{id}/vendor-visibility/clear": {
+      "post": {
+        "operationId": "VendorVisibilityController_clear",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClearVisibilityOverrideDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobVisibilityResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Job or vendor not found or outside your scope."
+          },
+          "409": {
+            "description": "There is no override to clear."
+          }
+        },
+        "tags": [
+          "vendor-visibility"
+        ]
+      }
+    },
     "/vendor-broadcasts": {
       "get": {
         "operationId": "VendorBroadcastsController_list",
@@ -51576,6 +51783,255 @@
           "vendorType",
           "status",
           "steps"
+        ]
+      },
+      "VendorRankingRow": {
+        "type": "object",
+        "properties": {
+          "rank": {
+            "type": "number",
+            "minimum": 1,
+            "description": "Position by success rate over the whole list."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "supplied": {
+            "type": "number"
+          },
+          "placed": {
+            "type": "number"
+          },
+          "successPercent": {
+            "type": "number",
+            "nullable": true
+          },
+          "tier": {
+            "type": "string",
+            "enum": [
+              "PRIORITY",
+              "STANDARD"
+            ]
+          }
+        },
+        "required": [
+          "rank",
+          "id",
+          "code",
+          "name",
+          "supplied",
+          "placed",
+          "successPercent",
+          "tier"
+        ]
+      },
+      "VendorVisibilityRule": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "headStartHours": {
+            "type": "number"
+          },
+          "minSuccessPercent": {
+            "type": "number"
+          },
+          "minSupplied": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "enabled",
+          "headStartHours",
+          "minSuccessPercent",
+          "minSupplied"
+        ]
+      },
+      "VendorRankingPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VendorRankingRow"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          },
+          "rule": {
+            "$ref": "#/components/schemas/VendorVisibilityRule"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize",
+          "rule"
+        ]
+      },
+      "VisibilityOverrideRow": {
+        "type": "object",
+        "properties": {
+          "vendorId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "vendorCode": {
+            "type": "number",
+            "nullable": true
+          },
+          "vendorName": {
+            "type": "string",
+            "nullable": true
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "FORCE_VISIBLE",
+              "HOLD"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "setByName": {
+            "type": "string"
+          },
+          "setAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "vendorId",
+          "vendorCode",
+          "vendorName",
+          "mode",
+          "reason",
+          "setByName",
+          "setAt"
+        ]
+      },
+      "JobVisibilityResponse": {
+        "type": "object",
+        "properties": {
+          "requirementId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "published": {
+            "type": "boolean"
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "rule": {
+            "$ref": "#/components/schemas/VendorVisibilityRule"
+          },
+          "standardFromAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "When standard vendors see the job: publication plus the head start. Null while the rule is off or the job is not published."
+          },
+          "jobOverride": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/VisibilityOverrideRow"
+              }
+            ]
+          },
+          "items": {
+            "description": "Vendor overrides of this page.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VisibilityOverrideRow"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "requirementId",
+          "published",
+          "publishedAt",
+          "rule",
+          "standardFromAt",
+          "jobOverride",
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "SetVisibilityOverrideDto": {
+        "type": "object",
+        "properties": {
+          "vendorId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The vendor the override is for; leave out for the whole job."
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "FORCE_VISIBLE",
+              "HOLD"
+            ]
+          }
+        },
+        "required": [
+          "reason",
+          "mode"
+        ]
+      },
+      "ClearVisibilityOverrideDto": {
+        "type": "object",
+        "properties": {
+          "vendorId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The vendor the override is for; leave out for the whole job."
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 300
+          }
+        },
+        "required": [
+          "reason"
         ]
       },
       "VendorBroadcastSummary": {

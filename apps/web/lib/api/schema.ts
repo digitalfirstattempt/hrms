@@ -5796,6 +5796,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/vendor-visibility/ranking": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorVisibilityController_ranking"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/requirements/{id}/vendor-visibility": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorVisibilityController_forJob"];
+        put: operations["VendorVisibilityController_set"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/requirements/{id}/vendor-visibility/clear": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["VendorVisibilityController_clear"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/vendor-broadcasts": {
         parameters: {
             query?: never;
@@ -14075,6 +14123,81 @@ export interface components {
             /** @enum {string} */
             status: "PENDING_REVIEW" | "IN_VERIFICATION" | "APPROVED" | "REJECTED";
             steps: components["schemas"]["PortalVerificationStep"][];
+        };
+        VendorRankingRow: {
+            /** @description Position by success rate over the whole list. */
+            rank: number;
+            /** Format: uuid */
+            id: string;
+            code: number;
+            name: string;
+            supplied: number;
+            placed: number;
+            successPercent: number | null;
+            /** @enum {string} */
+            tier: "PRIORITY" | "STANDARD";
+        };
+        VendorVisibilityRule: {
+            enabled: boolean;
+            headStartHours: number;
+            minSuccessPercent: number;
+            minSupplied: number;
+        };
+        VendorRankingPage: {
+            items: components["schemas"]["VendorRankingRow"][];
+            total: number;
+            page: number;
+            pageSize: number;
+            rule: components["schemas"]["VendorVisibilityRule"];
+        };
+        VisibilityOverrideRow: {
+            /** Format: uuid */
+            vendorId: string | null;
+            vendorCode: number | null;
+            vendorName: string | null;
+            /** @enum {string} */
+            mode: "FORCE_VISIBLE" | "HOLD";
+            reason: string;
+            setByName: string;
+            /** Format: date-time */
+            setAt: string;
+        };
+        JobVisibilityResponse: {
+            /** Format: uuid */
+            requirementId: string;
+            published: boolean;
+            /** Format: date-time */
+            publishedAt: string | null;
+            rule: components["schemas"]["VendorVisibilityRule"];
+            /**
+             * Format: date-time
+             * @description When standard vendors see the job: publication plus the head start. Null while the rule is off or the job is not published.
+             */
+            standardFromAt: string | null;
+            jobOverride: components["schemas"]["VisibilityOverrideRow"] | null;
+            /** @description Vendor overrides of this page. */
+            items: components["schemas"]["VisibilityOverrideRow"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        SetVisibilityOverrideDto: {
+            /**
+             * Format: uuid
+             * @description The vendor the override is for; leave out for the whole job.
+             */
+            vendorId?: string;
+            reason: string;
+            /** @enum {string} */
+            mode: "FORCE_VISIBLE" | "HOLD";
+        };
+        ClearVisibilityOverrideDto: {
+            /**
+             * Format: uuid
+             * @description The vendor the override is for; leave out for the whole job.
+             */
+            vendorId?: string;
+            reason: string;
         };
         VendorBroadcastSummary: {
             /** Format: uuid */
@@ -31633,6 +31756,141 @@ export interface operations {
             };
             /** @description No valid vendor session. */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorVisibilityController_ranking: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorRankingPage"];
+                };
+            };
+        };
+    };
+    VendorVisibilityController_forJob: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobVisibilityResponse"];
+                };
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorVisibilityController_set: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetVisibilityOverrideDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobVisibilityResponse"];
+                };
+            };
+            /** @description Job or vendor not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The job is not published, or the override is already in place. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorVisibilityController_clear: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClearVisibilityOverrideDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobVisibilityResponse"];
+                };
+            };
+            /** @description Job or vendor not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description There is no override to clear. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

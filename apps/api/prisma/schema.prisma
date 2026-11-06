@@ -333,6 +333,12 @@ enum RequirementApprovalStatus {
   REJECTED
 }
 
+/// What a staff override does to one published job for a vendor, or for every vendor (T-883, D-361). Matches VENDOR_VISIBILITY_MODES in @fa/shared.
+enum VendorVisibilityMode {
+  FORCE_VISIBLE
+  HOLD
+}
+
 /// How urgent a requirement is. Matches REQUIREMENT_PRIORITIES in @fa/shared.
 enum RequirementPriority {
   LOW
@@ -542,6 +548,8 @@ model User {
   assignmentChangesMade           RequirementAssignmentChange[]        @relation("AssignmentChangeBy")
   requirementChangesMade          RequirementChange[]                  @relation("RequirementChangeBy")
   vendorPublicationChangesMade    RequirementVendorPublicationChange[] @relation("VendorPublicationChangeBy")
+  vendorVisibilityOverridesMade   VendorVisibilityOverride[]           @relation("VendorVisibilityOverrideBy")
+  vendorVisibilityChangesMade     VendorVisibilityChange[]             @relation("VendorVisibilityChangeBy")
   requirementApprovalChangesMade  RequirementApprovalChange[]          @relation("RequirementApprovalChangeBy")
   clientsArchived                 Client[]                             @relation("ClientArchivedBy")
   clientsApprovalDecided          Client[]                             @relation("ClientApprovalDecidedBy")
@@ -1515,6 +1523,8 @@ model Requirement {
   autoStatusAt       DateTime?
   /// Published by the agency to every active vendor (T-848, D-210); false = only the vendors it is shared with (`vendor_requirements`).
   publishedToVendors Boolean                   @default(false)
+  /// When it was last published to every vendor (T-883, D-360): the start of the head-start window. Null while unpublished, and for rows published before this column or by a writer that never sets it (no window then).
+  publishedAt        DateTime?
   /// Review before release (T-837, D-234). The column default is APPROVED so every writer that never asks (seed, tests, rows from before) stays released; `RequirementsService.create` sets NOT_SUBMITTED.
   approvalStatus     RequirementApprovalStatus @default(APPROVED)
   /// The reason of the latest rejection; null in every other state.
@@ -1541,6 +1551,9 @@ model Requirement {
   assignmentChanges        RequirementAssignmentChange[]
   /// When it was published to all vendors and when that was withdrawn (T-848, D-210).
   vendorPublicationChanges RequirementVendorPublicationChange[]
+  /// Staff overrides of who sees this published job now (T-883, D-361) and their log.
+  visibilityOverrides      VendorVisibilityOverride[]
+  visibilityChanges        VendorVisibilityChange[]
   /// Submit, approve and reject steps (T-837, D-236).
   approvalChanges          RequirementApprovalChange[]
   /// Status, openings, priority and fee edits (T-460, D-067).
@@ -1642,6 +1655,55 @@ model RequirementVendorPublicationChange {
   @@index([changedById])
   @@index([createdAt])
   @@map("requirement_vendor_publication_changes")
+}
+
+/// A staff override of who sees a published job right now (T-883, D-361): `vendorId` null = every vendor, else that vendor
+/// alone (it wins over the job-wide one). FORCE_VISIBLE skips the head-start window, HOLD hides the job. One row in force per
+/// job and vendor (two partial unique indexes: a plain one would let two job-wide rows through, null is never equal).
+/// Cleared by deleting the row; `vendor_visibility_changes` keeps who set and cleared it and why.
+model VendorVisibilityOverride {
+  id            String               @id @default(uuid())
+  requirementId String
+  vendorId      String?
+  mode          VendorVisibilityMode
+  reason        String
+  createdById   String
+  createdAt     DateTime             @default(now())
+  updatedAt     DateTime             @updatedAt
+
+  requirement Requirement @relation(fields: [requirementId], references: [id])
+  vendor      Vendor?     @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  createdBy   User        @relation("VendorVisibilityOverrideBy", fields: [createdById], references: [id])
+
+  @@unique([requirementId, vendorId], where: raw("\"vendorId\" IS NOT NULL"))
+  @@unique([requirementId], where: raw("\"vendorId\" IS NULL"))
+  @@index([vendorId])
+  @@index([createdById])
+  @@map("vendor_visibility_overrides")
+}
+
+/// Audit log of `vendor_visibility_overrides` (T-883, D-361): one row per set, change or clear. `fromMode` null = none
+/// before, `toMode` null = cleared. `reason` is the person's, or a fixed sentence when the publication change cleared it.
+model VendorVisibilityChange {
+  id            String                @id @default(uuid())
+  requirementId String
+  vendorId      String?
+  fromMode      VendorVisibilityMode?
+  toMode        VendorVisibilityMode?
+  reason        String
+  changedById   String
+  createdAt     DateTime              @default(now())
+  updatedAt     DateTime              @updatedAt
+
+  requirement Requirement @relation(fields: [requirementId], references: [id])
+  vendor      Vendor?     @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  changedBy   User        @relation("VendorVisibilityChangeBy", fields: [changedById], references: [id])
+
+  @@index([requirementId, createdAt])
+  @@index([vendorId])
+  @@index([changedById])
+  @@index([createdAt])
+  @@map("vendor_visibility_changes")
 }
 
 /// Audit log: one row per approval step on a requirement (T-837, D-236): submit, approve, reject.
@@ -3915,6 +3977,9 @@ model Vendor {
   documents             VendorDocument[]
   /// Its answers to jobs (T-879, D-258).
   jobResponses          VendorJobResponse[]
+  /// Staff overrides of which published jobs it sees now, and their log (T-883, D-361).
+  visibilityOverrides   VendorVisibilityOverride[]
+  visibilityChanges     VendorVisibilityChange[]
   /// The broadcasts it was sent (T-890, D-300).
   broadcasts            VendorBroadcastRecipient[]
   /// Encrypted identity and bank details (T-846, D-294).

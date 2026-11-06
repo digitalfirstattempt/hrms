@@ -23,6 +23,7 @@ import { createNotifications } from '../common/create-notifications.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { clearOverridesOnPublication } from '../vendor-visibility/clear-overrides.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { applyFilledRule, JOINED_LIVE } from './filled-rule.js';
 import type { AssignmentChangePage } from './dto/assignment-change.response.js';
@@ -378,7 +379,11 @@ export class RequirementsService {
           publishedToVendors: !dto.published,
           ...(dto.published ? { approvalStatus: 'APPROVED' as const } : {}),
         },
-        data: { publishedToVendors: dto.published },
+        data: {
+          publishedToVendors: dto.published,
+          // The head-start window of the visibility rule starts here (T-883, D-360).
+          publishedAt: dto.published ? new Date() : null,
+        },
       });
       if (count === 0) {
         const now = await tx.requirement.findFirst({
@@ -399,6 +404,7 @@ export class RequirementsService {
           changedById: caller.id,
         },
       });
+      await clearOverridesOnPublication(tx, id, caller.id);
     });
     return this.read(caller, id);
   }

@@ -4,7 +4,7 @@ import { pageArgs } from '../common/pagination.query.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { visibleTo } from '../vendor-portal/vendor-portal-requirements.service.js';
+import { VendorVisibilityService } from '../vendor-visibility/vendor-visibility.service.js';
 import type { ListPortalBroadcastsQuery } from './dto/list-vendor-broadcasts.query.js';
 import type {
   PortalBroadcast,
@@ -12,6 +12,7 @@ import type {
 } from './dto/vendor-broadcast.response.js';
 
 const NOT_FOUND = 'This broadcast was not found.';
+const HELD_TITLE = 'A job that is not open to you yet';
 
 const SELECT = {
   broadcastId: true,
@@ -37,7 +38,10 @@ type Row = Prisma.VendorBroadcastRecipientGetPayload<{ select: typeof SELECT }>;
  */
 @Injectable()
 export class VendorPortalBroadcastsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly visibility: VendorVisibilityService,
+  ) {}
 
   async list(
     vendor: VendorSession,
@@ -47,6 +51,7 @@ export class VendorPortalBroadcastsService {
       vendorId: vendor.id,
     };
     const where = query.unread ? { ...own, seenAt: null } : own;
+    const visible = await this.visibility.visibleWhere(vendor);
     return this.prisma.$transaction(async (tx) => {
       const rows = await tx.vendorBroadcastRecipient.findMany({
         where,
@@ -62,14 +67,18 @@ export class VendorPortalBroadcastsService {
         where: {
           AND: [
             { id: { in: rows.map((r) => r.broadcast.requirementId) } },
-            visibleTo(vendor),
+            visible,
           ],
         },
         select: { id: true },
       });
       const openIds = new Set(open.map((r) => r.id));
+      const held = await this.visibility.heldJobIds(
+        vendor,
+        rows.map((r) => r.broadcast.requirementId),
+      );
       return {
-        items: rows.map((r) => this.toPortal(r, openIds)),
+        items: rows.map((r) => this.toPortal(r, openIds, held)),
         total,
         page: query.page,
         pageSize: query.pageSize,
@@ -91,20 +100,35 @@ export class VendorPortalBroadcastsService {
     if (!row) throw new NotFoundException(NOT_FOUND);
     const open = await this.prisma.requirement.findFirst({
       where: {
-        AND: [{ id: row.broadcast.requirementId }, visibleTo(vendor)],
+        AND: [
+          { id: row.broadcast.requirementId },
+          await this.visibility.visibleWhere(vendor),
+        ],
       },
       select: { id: true },
     });
-    return this.toPortal(row, new Set(open ? [open.id] : []));
+    const held = await this.visibility.heldJobIds(vendor, [
+      row.broadcast.requirementId,
+    ]);
+    return this.toPortal(row, new Set(open ? [open.id] : []), held);
   }
 
-  private toPortal(row: Row, openIds: Set<string>): PortalBroadcast {
+  /**
+   * `held` jobs are ones the visibility rule hides from this vendor now (a hold may start after the notice was sent):
+   * their title and message are blanked, so the notice reveals nothing the vendor may not open (D-362).
+   */
+  private toPortal(
+    row: Row,
+    openIds: Set<string>,
+    held: Set<string>,
+  ): PortalBroadcast {
     const { broadcast } = row;
+    const hidden = held.has(broadcast.requirementId);
     return {
       id: row.broadcastId,
       kind: broadcast.kind,
-      jobTitle: broadcast.jobTitle,
-      message: broadcast.message,
+      jobTitle: hidden ? HELD_TITLE : broadcast.jobTitle,
+      message: hidden ? null : broadcast.message,
       sentAt: broadcast.createdAt,
       seenAt: row.seenAt,
       requirementId: openIds.has(broadcast.requirementId)

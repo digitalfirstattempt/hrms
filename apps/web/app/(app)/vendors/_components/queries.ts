@@ -1,4 +1,4 @@
-import { MAX_PAGE_SIZE } from "@fa/shared";
+import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from "@fa/shared";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
@@ -581,5 +581,15 @@ export function useVoidVendorAgreement(id: string) {
     mutationFn: ({ agreementId, reason }: { agreementId: string; reason: string }) =>
       unwrap(api.POST("/vendors/{id}/agreements/{agreementId}/void", { params: { path: { id, agreementId } }, body: { reason } })),
     onSuccess: () => Promise.all([queryClient.invalidateQueries({ queryKey: [VENDORS] }), queryClient.invalidateQueries({ queryKey: ["payments"] })]),
+  });
+}
+
+/** The vendors by success rate with their tier under the Owner's visibility rule (`GET /vendor-visibility/ranking`, T-883, D-360). Owner and Manager. */
+export function useVisibilityRanking(page: number, enabled: boolean) {
+  return useQuery({
+    queryKey: [VENDORS, "visibility-ranking", page],
+    queryFn: () => unwrap(api.GET("/vendor-visibility/ranking", { params: { query: { page, pageSize: DEFAULT_PAGE_SIZE } } })),
+    enabled,
+    placeholderData: keepPreviousData,
   });
 }
