@@ -20733,6 +20733,368 @@
         ]
       }
     },
+    "/vendors/drafts": {
+      "post": {
+        "operationId": "VendorDraftsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveVendorDraftDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorDraftResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Too many open drafts."
+          }
+        },
+        "tags": [
+          "VendorDrafts"
+        ]
+      },
+      "get": {
+        "operationId": "VendorDraftsController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "required": false,
+            "in": "query",
+            "description": "Default OPEN.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "OPEN",
+                "EXPIRED",
+                "SUBMITTED",
+                "DISCARDED"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorDraftPage"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "VendorDrafts"
+        ]
+      }
+    },
+    "/vendors/drafts/resume": {
+      "post": {
+        "operationId": "VendorDraftsController_resume",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResumeVendorDraftDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorDraftResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The link is not valid."
+          }
+        },
+        "tags": [
+          "VendorDrafts"
+        ]
+      }
+    },
+    "/vendors/drafts/{id}": {
+      "get": {
+        "operationId": "VendorDraftsController_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorDraftResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or not yours."
+          }
+        },
+        "tags": [
+          "VendorDrafts"
+        ]
+      },
+      "put": {
+        "operationId": "VendorDraftsController_save",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveVendorDraftDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorDraftResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or not yours."
+          },
+          "409": {
+            "description": "The draft is submitted, discarded or expired."
+          }
+        },
+        "tags": [
+          "VendorDrafts"
+        ]
+      }
+    },
+    "/vendors/drafts/{id}/link": {
+      "post": {
+        "operationId": "VendorDraftsController_issueLink",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorDraftLinkResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or not yours."
+          },
+          "409": {
+            "description": "The draft is submitted, discarded or expired."
+          }
+        },
+        "tags": [
+          "VendorDrafts"
+        ]
+      }
+    },
+    "/vendors/drafts/{id}/link/revoke": {
+      "post": {
+        "operationId": "VendorDraftsController_revokeLink",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorDraftResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or not yours."
+          }
+        },
+        "tags": [
+          "VendorDrafts"
+        ]
+      }
+    },
+    "/vendors/drafts/{id}/discard": {
+      "post": {
+        "operationId": "VendorDraftsController_discard",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorDraftResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or not yours."
+          },
+          "409": {
+            "description": "The draft is submitted, discarded or expired."
+          }
+        },
+        "tags": [
+          "VendorDrafts"
+        ]
+      }
+    },
+    "/vendors/drafts/{id}/submit": {
+      "post": {
+        "operationId": "VendorDraftsController_submit",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateVendorDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or not yours."
+          },
+          "409": {
+            "description": "The draft is submitted, discarded or expired."
+          }
+        },
+        "tags": [
+          "VendorDrafts"
+        ]
+      }
+    },
     "/vendors": {
       "get": {
         "operationId": "VendorsController_list",
@@ -53184,6 +53546,405 @@
           "reason"
         ]
       },
+      "VendorDraftData": {
+        "type": "object",
+        "properties": {
+          "vendorType": {
+            "type": "string",
+            "enum": [
+              "FREELANCER",
+              "AGENCY"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "ON_HOLD",
+              "INACTIVE"
+            ]
+          },
+          "payoutKind": {
+            "type": "string",
+            "enum": [
+              "PERCENT_OF_CTC",
+              "FLAT"
+            ],
+            "nullable": true
+          },
+          "specialties": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "BFSI",
+                "BPO",
+                "IT",
+                "SALES"
+              ]
+            }
+          },
+          "name": {
+            "type": "string",
+            "example": "Deepa Staffing Services",
+            "maxLength": 500
+          },
+          "city": {
+            "type": "string",
+            "example": "Pune",
+            "maxLength": 500
+          },
+          "contactName": {
+            "type": "string",
+            "example": "Deepa",
+            "maxLength": 500
+          },
+          "contactPhone": {
+            "type": "string",
+            "example": "+91 98765 43210",
+            "maxLength": 500
+          },
+          "contactEmail": {
+            "type": "string",
+            "example": "contact@agency.example",
+            "maxLength": 500
+          },
+          "gstin": {
+            "type": "string",
+            "example": "27AAPFU0939F1ZV",
+            "maxLength": 500
+          },
+          "preferredCities": {
+            "type": "string",
+            "example": "Pune, Mumbai",
+            "maxLength": 500
+          },
+          "sourcingCapacity": {
+            "type": "string",
+            "example": "40",
+            "maxLength": 500
+          },
+          "maxActiveJobs": {
+            "type": "string",
+            "example": "5",
+            "maxLength": 500
+          },
+          "maxOpenPerJob": {
+            "type": "string",
+            "example": "10",
+            "maxLength": 500
+          },
+          "payoutPercent": {
+            "type": "string",
+            "example": "8.33",
+            "maxLength": 500
+          },
+          "payoutFlat": {
+            "type": "string",
+            "example": "50000",
+            "maxLength": 500
+          },
+          "payoutDays": {
+            "type": "string",
+            "example": "30",
+            "maxLength": 500
+          },
+          "payoutTerms": {
+            "type": "string",
+            "example": "Paid monthly",
+            "maxLength": 500
+          },
+          "replacementDays": {
+            "type": "string",
+            "example": "90",
+            "maxLength": 500
+          }
+        }
+      },
+      "SaveVendorDraftDto": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/VendorDraftData"
+          },
+          "step": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 3,
+            "description": "The wizard step the person is on, 0-based."
+          }
+        },
+        "required": [
+          "data",
+          "step"
+        ]
+      },
+      "VendorDraftResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "OPEN",
+              "EXPIRED",
+              "SUBMITTED",
+              "DISCARDED"
+            ]
+          },
+          "step": {
+            "type": "number"
+          },
+          "data": {
+            "$ref": "#/components/schemas/VendorDraftData"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/PersonSummary"
+          },
+          "hasLink": {
+            "type": "boolean"
+          },
+          "linkExpiresAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "vendorId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid",
+            "description": "The vendor it became."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "state",
+          "step",
+          "data",
+          "owner",
+          "hasLink",
+          "linkExpiresAt",
+          "expiresAt",
+          "vendorId",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "VendorDraftPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VendorDraftResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "ResumeVendorDraftDto": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "The token from the resume link."
+          }
+        },
+        "required": [
+          "token"
+        ]
+      },
+      "VendorDraftLinkResponse": {
+        "type": "object",
+        "properties": {
+          "draft": {
+            "$ref": "#/components/schemas/VendorDraftResponse"
+          },
+          "token": {
+            "type": "string",
+            "description": "The random token for the link. Put it in the link and nowhere else."
+          }
+        },
+        "required": [
+          "draft",
+          "token"
+        ]
+      },
+      "CreateVendorDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Deepa Staffing Services"
+          },
+          "city": {
+            "type": "string",
+            "example": "Pune"
+          },
+          "contactName": {
+            "type": "string",
+            "example": "Deepa"
+          },
+          "contactPhone": {
+            "type": "string",
+            "example": "+91 98765 43210"
+          },
+          "contactEmail": {
+            "type": "string",
+            "nullable": true,
+            "example": "contact@agency.example"
+          },
+          "gstin": {
+            "type": "string",
+            "nullable": true,
+            "example": "27AAPFU0939F1ZV"
+          },
+          "payoutTerms": {
+            "type": "string",
+            "nullable": true
+          },
+          "payoutKind": {
+            "type": "string",
+            "enum": [
+              "PERCENT_OF_CTC",
+              "FLAT"
+            ],
+            "nullable": true,
+            "example": "PERCENT_OF_CTC"
+          },
+          "payoutBasisPoints": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 10000,
+            "example": 833
+          },
+          "payoutFlatPaise": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 2147483647,
+            "example": 500000
+          },
+          "payoutDays": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 3650,
+            "example": 30
+          },
+          "replacementDays": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 3650,
+            "example": 90
+          },
+          "specialties": {
+            "type": "array",
+            "example": [
+              "BFSI",
+              "IT"
+            ],
+            "items": {
+              "type": "string",
+              "enum": [
+                "BFSI",
+                "BPO",
+                "IT",
+                "SALES"
+              ]
+            }
+          },
+          "preferredCities": {
+            "maxItems": 10,
+            "example": [
+              "Pune",
+              "Mumbai"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "sourcingCapacity": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 10000,
+            "example": 40
+          },
+          "maxActiveJobs": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 1000,
+            "example": 5
+          },
+          "maxOpenPerJob": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 1000,
+            "example": 10
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "ON_HOLD",
+              "INACTIVE"
+            ]
+          },
+          "ownerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "vendorType": {
+            "type": "string",
+            "enum": [
+              "FREELANCER",
+              "AGENCY"
+            ],
+            "default": "AGENCY"
+          }
+        },
+        "required": [
+          "name",
+          "city",
+          "contactName",
+          "contactPhone"
+        ]
+      },
       "VendorAgreementResponse": {
         "type": "object",
         "properties": {
@@ -53670,152 +54431,6 @@
           "maxOpenPerJob",
           "activeJobs",
           "jobs"
-        ]
-      },
-      "CreateVendorDto": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "example": "Deepa Staffing Services"
-          },
-          "city": {
-            "type": "string",
-            "example": "Pune"
-          },
-          "contactName": {
-            "type": "string",
-            "example": "Deepa"
-          },
-          "contactPhone": {
-            "type": "string",
-            "example": "+91 98765 43210"
-          },
-          "contactEmail": {
-            "type": "string",
-            "nullable": true,
-            "example": "contact@agency.example"
-          },
-          "gstin": {
-            "type": "string",
-            "nullable": true,
-            "example": "27AAPFU0939F1ZV"
-          },
-          "payoutTerms": {
-            "type": "string",
-            "nullable": true
-          },
-          "payoutKind": {
-            "type": "string",
-            "enum": [
-              "PERCENT_OF_CTC",
-              "FLAT"
-            ],
-            "nullable": true,
-            "example": "PERCENT_OF_CTC"
-          },
-          "payoutBasisPoints": {
-            "type": "integer",
-            "nullable": true,
-            "minimum": 1,
-            "maximum": 10000,
-            "example": 833
-          },
-          "payoutFlatPaise": {
-            "type": "integer",
-            "nullable": true,
-            "minimum": 1,
-            "maximum": 2147483647,
-            "example": 500000
-          },
-          "payoutDays": {
-            "type": "integer",
-            "nullable": true,
-            "minimum": 0,
-            "maximum": 3650,
-            "example": 30
-          },
-          "replacementDays": {
-            "type": "integer",
-            "nullable": true,
-            "minimum": 0,
-            "maximum": 3650,
-            "example": 90
-          },
-          "specialties": {
-            "type": "array",
-            "example": [
-              "BFSI",
-              "IT"
-            ],
-            "items": {
-              "type": "string",
-              "enum": [
-                "BFSI",
-                "BPO",
-                "IT",
-                "SALES"
-              ]
-            }
-          },
-          "preferredCities": {
-            "maxItems": 10,
-            "example": [
-              "Pune",
-              "Mumbai"
-            ],
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "sourcingCapacity": {
-            "type": "integer",
-            "nullable": true,
-            "minimum": 1,
-            "maximum": 10000,
-            "example": 40
-          },
-          "maxActiveJobs": {
-            "type": "integer",
-            "nullable": true,
-            "minimum": 1,
-            "maximum": 1000,
-            "example": 5
-          },
-          "maxOpenPerJob": {
-            "type": "integer",
-            "nullable": true,
-            "minimum": 1,
-            "maximum": 1000,
-            "example": 10
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "ACTIVE",
-              "ON_HOLD",
-              "INACTIVE"
-            ]
-          },
-          "ownerId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "vendorType": {
-            "type": "string",
-            "enum": [
-              "FREELANCER",
-              "AGENCY"
-            ],
-            "default": "AGENCY"
-          }
-        },
-        "required": [
-          "name",
-          "city",
-          "contactName",
-          "contactPhone"
         ]
       },
       "UpdateVendorDto": {

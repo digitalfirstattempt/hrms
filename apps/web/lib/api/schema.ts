@@ -5540,6 +5540,118 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/vendors/drafts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorDraftsController_list"];
+        put?: never;
+        post: operations["VendorDraftsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendors/drafts/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["VendorDraftsController_resume"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendors/drafts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorDraftsController_findOne"];
+        put: operations["VendorDraftsController_save"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendors/drafts/{id}/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["VendorDraftsController_issueLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendors/drafts/{id}/link/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["VendorDraftsController_revokeLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendors/drafts/{id}/discard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["VendorDraftsController_discard"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendors/drafts/{id}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["VendorDraftsController_submit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/vendors": {
         parameters: {
             query?: never;
@@ -14448,6 +14560,145 @@ export interface components {
             /** @example Entered twice. */
             reason: string;
         };
+        VendorDraftData: {
+            /** @enum {string} */
+            vendorType?: "FREELANCER" | "AGENCY";
+            /** @enum {string} */
+            status?: "ACTIVE" | "ON_HOLD" | "INACTIVE";
+            /** @enum {string|null} */
+            payoutKind?: "PERCENT_OF_CTC" | "FLAT" | null;
+            specialties?: ("BFSI" | "BPO" | "IT" | "SALES")[];
+            /** @example Deepa Staffing Services */
+            name?: string;
+            /** @example Pune */
+            city?: string;
+            /** @example Deepa */
+            contactName?: string;
+            /** @example +91 98765 43210 */
+            contactPhone?: string;
+            /** @example contact@agency.example */
+            contactEmail?: string;
+            /** @example 27AAPFU0939F1ZV */
+            gstin?: string;
+            /** @example Pune, Mumbai */
+            preferredCities?: string;
+            /** @example 40 */
+            sourcingCapacity?: string;
+            /** @example 5 */
+            maxActiveJobs?: string;
+            /** @example 10 */
+            maxOpenPerJob?: string;
+            /** @example 8.33 */
+            payoutPercent?: string;
+            /** @example 50000 */
+            payoutFlat?: string;
+            /** @example 30 */
+            payoutDays?: string;
+            /** @example Paid monthly */
+            payoutTerms?: string;
+            /** @example 90 */
+            replacementDays?: string;
+        };
+        SaveVendorDraftDto: {
+            data: components["schemas"]["VendorDraftData"];
+            /** @description The wizard step the person is on, 0-based. */
+            step: number;
+        };
+        VendorDraftResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            state: "OPEN" | "EXPIRED" | "SUBMITTED" | "DISCARDED";
+            step: number;
+            data: components["schemas"]["VendorDraftData"];
+            owner: components["schemas"]["PersonSummary"];
+            hasLink: boolean;
+            /** Format: date-time */
+            linkExpiresAt: string | null;
+            /** Format: date-time */
+            expiresAt: string;
+            /**
+             * Format: uuid
+             * @description The vendor it became.
+             */
+            vendorId: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        VendorDraftPage: {
+            items: components["schemas"]["VendorDraftResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        ResumeVendorDraftDto: {
+            /** @description The token from the resume link. */
+            token: string;
+        };
+        VendorDraftLinkResponse: {
+            draft: components["schemas"]["VendorDraftResponse"];
+            /** @description The random token for the link. Put it in the link and nowhere else. */
+            token: string;
+        };
+        CreateVendorDto: {
+            /** @example Deepa Staffing Services */
+            name: string;
+            /** @example Pune */
+            city: string;
+            /** @example Deepa */
+            contactName: string;
+            /** @example +91 98765 43210 */
+            contactPhone: string;
+            /** @example contact@agency.example */
+            contactEmail?: string | null;
+            /** @example 27AAPFU0939F1ZV */
+            gstin?: string | null;
+            payoutTerms?: string | null;
+            /**
+             * @example PERCENT_OF_CTC
+             * @enum {string|null}
+             */
+            payoutKind?: "PERCENT_OF_CTC" | "FLAT" | null;
+            /** @example 833 */
+            payoutBasisPoints?: number | null;
+            /** @example 500000 */
+            payoutFlatPaise?: number | null;
+            /** @example 30 */
+            payoutDays?: number | null;
+            /** @example 90 */
+            replacementDays?: number | null;
+            /**
+             * @example [
+             *       "BFSI",
+             *       "IT"
+             *     ]
+             */
+            specialties?: ("BFSI" | "BPO" | "IT" | "SALES")[];
+            /**
+             * @example [
+             *       "Pune",
+             *       "Mumbai"
+             *     ]
+             */
+            preferredCities?: string[];
+            /** @example 40 */
+            sourcingCapacity?: number | null;
+            /** @example 5 */
+            maxActiveJobs?: number | null;
+            /** @example 10 */
+            maxOpenPerJob?: number | null;
+            /** @enum {string} */
+            status?: "ACTIVE" | "ON_HOLD" | "INACTIVE";
+            /** Format: uuid */
+            ownerId?: string;
+            /**
+             * @default AGENCY
+             * @enum {string}
+             */
+            vendorType: "FREELANCER" | "AGENCY";
+        };
         VendorAgreementResponse: {
             fileName: string;
             /** @enum {string} */
@@ -14562,63 +14813,6 @@ export interface components {
             maxOpenPerJob: number | null;
             activeJobs: number;
             jobs: components["schemas"]["VendorUsedJobResponse"][];
-        };
-        CreateVendorDto: {
-            /** @example Deepa Staffing Services */
-            name: string;
-            /** @example Pune */
-            city: string;
-            /** @example Deepa */
-            contactName: string;
-            /** @example +91 98765 43210 */
-            contactPhone: string;
-            /** @example contact@agency.example */
-            contactEmail?: string | null;
-            /** @example 27AAPFU0939F1ZV */
-            gstin?: string | null;
-            payoutTerms?: string | null;
-            /**
-             * @example PERCENT_OF_CTC
-             * @enum {string|null}
-             */
-            payoutKind?: "PERCENT_OF_CTC" | "FLAT" | null;
-            /** @example 833 */
-            payoutBasisPoints?: number | null;
-            /** @example 500000 */
-            payoutFlatPaise?: number | null;
-            /** @example 30 */
-            payoutDays?: number | null;
-            /** @example 90 */
-            replacementDays?: number | null;
-            /**
-             * @example [
-             *       "BFSI",
-             *       "IT"
-             *     ]
-             */
-            specialties?: ("BFSI" | "BPO" | "IT" | "SALES")[];
-            /**
-             * @example [
-             *       "Pune",
-             *       "Mumbai"
-             *     ]
-             */
-            preferredCities?: string[];
-            /** @example 40 */
-            sourcingCapacity?: number | null;
-            /** @example 5 */
-            maxActiveJobs?: number | null;
-            /** @example 10 */
-            maxOpenPerJob?: number | null;
-            /** @enum {string} */
-            status?: "ACTIVE" | "ON_HOLD" | "INACTIVE";
-            /** Format: uuid */
-            ownerId?: string;
-            /**
-             * @default AGENCY
-             * @enum {string}
-             */
-            vendorType: "FREELANCER" | "AGENCY";
         };
         UpdateVendorDto: {
             /** @example Deepa Staffing Services */
@@ -32021,6 +32215,296 @@ export interface operations {
                 content?: never;
             };
             /** @description The receipt is already voided or still allocated. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorDraftsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                /** @description Default OPEN. */
+                state?: "OPEN" | "EXPIRED" | "SUBMITTED" | "DISCARDED";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorDraftPage"];
+                };
+            };
+        };
+    };
+    VendorDraftsController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveVendorDraftDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorDraftResponse"];
+                };
+            };
+            /** @description Too many open drafts. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorDraftsController_resume: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResumeVendorDraftDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorDraftResponse"];
+                };
+            };
+            /** @description The link is not valid. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorDraftsController_findOne: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorDraftResponse"];
+                };
+            };
+            /** @description Not found or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorDraftsController_save: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveVendorDraftDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorDraftResponse"];
+                };
+            };
+            /** @description Not found or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The draft is submitted, discarded or expired. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorDraftsController_issueLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorDraftLinkResponse"];
+                };
+            };
+            /** @description Not found or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The draft is submitted, discarded or expired. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorDraftsController_revokeLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorDraftResponse"];
+                };
+            };
+            /** @description Not found or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorDraftsController_discard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorDraftResponse"];
+                };
+            };
+            /** @description Not found or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The draft is submitted, discarded or expired. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorDraftsController_submit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateVendorDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorResponse"];
+                };
+            };
+            /** @description Not found or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The draft is submitted, discarded or expired. */
             409: {
                 headers: {
                     [name: string]: unknown;

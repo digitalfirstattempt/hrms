@@ -7,13 +7,16 @@ import { VendorPerformanceService } from './vendor-performance.service.js';
 import { VendorIdentityService } from './vendor-identity.service.js';
 import { VendorCommercialService } from './vendor-commercial.service.js';
 import { VendorVerificationService } from './vendor-verification.service.js';
+import { VendorDraftsController } from './vendor-drafts.controller.js';
+import { VendorDraftsService } from './vendor-drafts.service.js';
 import { VendorsController } from './vendors.controller.js';
 import { VendorsService } from './vendors.service.js';
 
 @Module({
-  controllers: [VendorsController],
+  controllers: [VendorDraftsController, VendorsController],
   providers: [
     VendorsService,
+    VendorDraftsService,
     VendorPerformanceService,
     VendorAgreementService,
     VendorDocumentsService,
