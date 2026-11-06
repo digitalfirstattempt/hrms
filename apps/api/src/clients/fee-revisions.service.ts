@@ -13,7 +13,13 @@ import {
 } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { clientScope } from '../common/data-scope.js';
-import { fromDbDate, indiaDay, toDbDate } from '../common/date-only.js';
+import { createNotifications } from '../common/create-notifications.js';
+import {
+  fromDbDate,
+  indiaDay,
+  sentenceDay,
+  toDbDate,
+} from '../common/date-only.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
@@ -40,7 +46,9 @@ import type {
 import { effectiveFromError, endsOnBefore } from './fee-revisions.js';
 import { CLIENT_NOT_FOUND, lockClient } from './lock-client.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
+type Caller = Pick<SessionUser, 'id' | 'name' | 'role' | 'reportsToId'>;
+/** Who made a direct write: the two that only record an approved row never announce, so they need no name. */
+type Actor = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
 type Db = Pick<
   Prisma.TransactionClient,
   'client' | 'clientFeeRevision' | '$queryRaw'
@@ -238,7 +246,7 @@ export class FeeRevisionsService {
         'This client already has a fee revision waiting for a decision.',
       );
     }
-    return tx.clientFeeRevision.create({
+    const row = await tx.clientFeeRevision.create({
       data: {
         ...this.columns(terms),
         clientId,
@@ -256,6 +264,8 @@ export class FeeRevisionsService {
       },
       select: SELECT,
     });
+    await this.notifyAsked(tx, caller, clientId, effectiveFrom);
+    return row;
   }
 
   approve(
@@ -420,7 +430,7 @@ export class FeeRevisionsService {
     tx: Prisma.TransactionClient,
     clientId: string,
     terms: CommercialTerms,
-    caller: Caller,
+    caller: Actor,
   ): Promise<void> {
     await this.recordApprovedToday(
       tx,
@@ -441,7 +451,7 @@ export class FeeRevisionsService {
     tx: Prisma.TransactionClient,
     clientId: string,
     terms: CommercialTerms,
-    caller: Caller,
+    caller: Actor,
     reason: string,
   ): Promise<void> {
     await this.ensureBaseline(tx, clientId);
@@ -597,10 +607,83 @@ export class FeeRevisionsService {
         where: { id: found.id },
         select: SELECT,
       });
+      if (to === 'APPROVED' || to === 'REJECTED') {
+        await this.notifyDecided(tx, caller, updated, to);
+      }
       const endings = await this.endings(tx, [updated]);
       return { updated, end: endings.get(found.id) ?? OPEN };
     });
     return respond(row.updated, row.end);
+  }
+
+  /**
+   * Tells the Owners and the client's Manager that a revision waits for a decision (T-1016, D-470): the
+   * caller never hears of their own request, an archived person is skipped, and another Manager hears
+   * nothing. The message names the client and the day, never a rate. Runs in the request's transaction.
+   */
+  private async notifyAsked(
+    tx: Prisma.TransactionClient,
+    caller: Caller,
+    clientId: string,
+    effectiveFrom: string,
+  ): Promise<void> {
+    const client = await tx.client.findUniqueOrThrow({
+      where: { id: clientId },
+      select: { name: true, managerId: true },
+    });
+    const people = await tx.user.findMany({
+      where: {
+        archivedAt: null,
+        id: { not: caller.id },
+        OR: [{ role: 'BOSS' }, { id: client.managerId }],
+      },
+      select: { id: true },
+    });
+    await createNotifications(
+      tx,
+      people.map((p) => ({
+        userId: p.id,
+        kind: 'FEE_REVISION_ASKED' as const,
+        clientId,
+        message: `${caller.name} asked to change the fee terms of ${client.name} from ${sentenceDay(effectiveFrom)}.`,
+      })),
+    );
+  }
+
+  /**
+   * Tells the requester the decision (T-1016, D-470): nobody when they decided it themselves (a solo
+   * Owner), when they are archived, or when they are a Manager who no longer runs the client (it was
+   * reassigned, so the notice's link would open a sheet outside their scope). The Owner is always told.
+   */
+  private async notifyDecided(
+    tx: Prisma.TransactionClient,
+    caller: Caller,
+    revision: Row,
+    to: 'APPROVED' | 'REJECTED',
+  ): Promise<void> {
+    const requesterId = revision.requestedBy.id;
+    if (requesterId === caller.id) return;
+    const [client, requester] = await Promise.all([
+      tx.client.findUniqueOrThrow({
+        where: { id: revision.clientId },
+        select: { name: true, managerId: true },
+      }),
+      tx.user.findUniqueOrThrow({
+        where: { id: requesterId },
+        select: { role: true, archivedAt: true },
+      }),
+    ]);
+    if (requester.archivedAt) return;
+    if (!isOwner(requester.role) && client.managerId !== requesterId) return;
+    const note = revision.decisionNote ? ` ${revision.decisionNote}` : '';
+    await createNotifications(tx, [
+      {
+        userId: requesterId,
+        kind: 'FEE_REVISION_DECIDED' as const,
+        clientId: revision.clientId,
+        message: `${caller.name} ${to === 'APPROVED' ? 'approved' : 'rejected'} your fee revision for ${client.name} from ${sentenceDay(fromDbDate(revision.effectiveFrom))}.${note}`,
+      },
+    ]);
   }
 
   /**

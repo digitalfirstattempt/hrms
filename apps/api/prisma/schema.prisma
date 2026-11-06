@@ -1125,6 +1125,7 @@ model Client {
   changes                  ClientChange[]
   commercialSnapshots      ClientCommercialSnapshot[]
   feeRevisions             ClientFeeRevision[]
+  notifications            Notification[]
   rateEscalations          ClientRateEscalation[]
   billingMinimum           ClientBillingMinimum?
   billingMinimumExceptions ClientBillingMinimumException[]
@@ -2751,6 +2752,8 @@ enum NotificationKind {
   AUTOMATION_APPROVAL_DECIDED
   DISBURSEMENT_FAILED
   DISBURSEMENT_REVERSED
+  FEE_REVISION_ASKED
+  FEE_REVISION_DECIDED
 }
 
 /// A to-do given to one person: a task, or a call / WhatsApp follow-up due on a date.
@@ -2849,6 +2852,8 @@ model Notification {
   documentKey    String?
   /// The payment a `DISBURSEMENT_FAILED` or `DISBURSEMENT_REVERSED` notice is about; with `userId` and `kind` it is unique, so a person hears of each failure and each reversal once (T-1024, D-417). Null on every other kind.
   disbursementId String?
+  /// The client a `FEE_REVISION_ASKED` or `FEE_REVISION_DECIDED` notice is about, so it opens that client's sheet (T-1016, D-470). Null on every other kind.
+  clientId       String?
   readAt         DateTime?
   createdAt      DateTime         @default(now())
   updatedAt      DateTime         @updatedAt
@@ -2861,12 +2866,15 @@ model Notification {
   invoice      Invoice?             @relation(fields: [invoiceId], references: [id])
   /// Cascade: the notice is disposable and a spec that deletes its payments must not be blocked by it.
   disbursement PayslipDisbursement? @relation(fields: [disbursementId], references: [id], onDelete: Cascade)
+  /// Cascade: the notice is disposable and a spec that deletes its client must not be blocked by it.
+  client       Client?              @relation(fields: [clientId], references: [id], onDelete: Cascade)
 
   @@unique([userId, interviewId, kind])
   @@unique([userId, disbursementId, kind])
   @@unique([userId, slaKey])
   @@unique([userId, documentKey])
   @@unique([userId, invoiceId, kind])
+  @@index([clientId])
   @@index([disbursementId])
   @@index([invoiceId])
   @@index([userId, createdAt])

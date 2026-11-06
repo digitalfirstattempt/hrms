@@ -14799,7 +14799,9 @@
                 "AUTOMATION_APPROVAL_ASKED",
                 "AUTOMATION_APPROVAL_DECIDED",
                 "DISBURSEMENT_FAILED",
-                "DISBURSEMENT_REVERSED"
+                "DISBURSEMENT_REVERSED",
+                "FEE_REVISION_ASKED",
+                "FEE_REVISION_DECIDED"
               ]
             }
           }
@@ -46600,7 +46602,9 @@
               "AUTOMATION_APPROVAL_ASKED",
               "AUTOMATION_APPROVAL_DECIDED",
               "DISBURSEMENT_FAILED",
-              "DISBURSEMENT_REVERSED"
+              "DISBURSEMENT_REVERSED",
+              "FEE_REVISION_ASKED",
+              "FEE_REVISION_DECIDED"
             ]
           },
           "message": {
@@ -46631,6 +46635,12 @@
             "nullable": true,
             "description": "The clock an SLA_BREACHED notice is about"
           },
+          "clientId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "The client a fee revision notice is about; it opens that client's sheet"
+          },
           "readAt": {
             "type": "string",
             "format": "date-time",
@@ -46649,6 +46659,7 @@
           "meetingId",
           "month",
           "slaClock",
+          "clientId",
           "readAt",
           "createdAt"
         ]
@@ -46736,7 +46747,9 @@
                 "AUTOMATION_APPROVAL_ASKED",
                 "AUTOMATION_APPROVAL_DECIDED",
                 "DISBURSEMENT_FAILED",
-                "DISBURSEMENT_REVERSED"
+                "DISBURSEMENT_REVERSED",
+                "FEE_REVISION_ASKED",
+                "FEE_REVISION_DECIDED"
               ]
             }
           }
@@ -46791,7 +46804,9 @@
                 "AUTOMATION_APPROVAL_ASKED",
                 "AUTOMATION_APPROVAL_DECIDED",
                 "DISBURSEMENT_FAILED",
-                "DISBURSEMENT_REVERSED"
+                "DISBURSEMENT_REVERSED",
+                "FEE_REVISION_ASKED",
+                "FEE_REVISION_DECIDED"
               ]
             }
           }

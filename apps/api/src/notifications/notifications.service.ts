@@ -37,6 +37,7 @@ const NOTIFICATION_SELECT = {
   taskId: true,
   meetingId: true,
   month: true,
+  clientId: true,
   slaKey: true,
   readAt: true,
   createdAt: true,

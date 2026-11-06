@@ -27,6 +27,15 @@ describe("notificationHref", () => {
     expect(notificationHref({ kind: "STAGE_CHANGE_DECIDED", month: null })).toBe("/candidates/requests");
   });
 
+  it("opens a fee revision notice on the client's sheet", () => {
+    expect(notificationHref({ kind: "FEE_REVISION_ASKED", month: null, clientId: "c-1" })).toBe("/clients?open=c-1");
+    expect(notificationHref({ kind: "FEE_REVISION_DECIDED", month: null, clientId: "c-1" })).toBe("/clients?open=c-1");
+  });
+
+  it("opens the Clients page when a fee revision notice has no client", () => {
+    expect(notificationHref({ kind: "FEE_REVISION_ASKED", month: null })).toBe("/clients");
+  });
+
   it("opens an SLA breach on the clock it is about", () => {
     expect(notificationHref({ kind: "SLA_BREACHED", month: null, slaClock: "JOINING" })).toBe("/sla?state=BREACHED&clock=JOINING");
     expect(notificationHref({ kind: "SLA_BREACHED", month: null, slaClock: null })).toBe("/sla?state=BREACHED");
