@@ -8404,6 +8404,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/vendor-onboarding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorOnboardingController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendor-onboarding/{vendorId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorOnboardingController_detail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendor-onboarding/{vendorId}/timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorOnboardingController_timeline"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -17452,6 +17500,112 @@ export interface components {
         };
         PortalDocRequestPage: {
             items: components["schemas"]["PortalDocRequestResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        VendorOnboardingItem: {
+            /**
+             * @description A DRAFT row has no vendor: `id` is the draft id.
+             * @enum {string}
+             */
+            kind: "VENDOR" | "DRAFT";
+            /** Format: uuid */
+            id: string;
+            /** @description The number of the code VEN-0001; null for a draft. */
+            code: number | null;
+            /** @description The agency name; "Untitled draft" for a draft with no name typed. */
+            name: string;
+            city: string | null;
+            /**
+             * @description Null for a draft that has not chosen one.
+             * @enum {string|null}
+             */
+            vendorType: "FREELANCER" | "AGENCY" | null;
+            /** @enum {string} */
+            state: "DRAFT" | "SUBMITTED" | "IN_VERIFICATION" | "CORRECTION" | "APPROVED" | "REJECTED";
+            ownerName: string;
+            /**
+             * Format: date-time
+             * @description When the vendor was added, or the draft started.
+             */
+            startedAt: string;
+        };
+        VendorOnboardingStateCount: {
+            /** @enum {string} */
+            state: "DRAFT" | "SUBMITTED" | "IN_VERIFICATION" | "CORRECTION" | "APPROVED" | "REJECTED";
+            count: number;
+        };
+        VendorOnboardingPage: {
+            items: components["schemas"]["VendorOnboardingItem"][];
+            total: number;
+            page: number;
+            pageSize: number;
+            counts: components["schemas"]["VendorOnboardingStateCount"][];
+        };
+        VendorOnboardingStep: {
+            /** @enum {string} */
+            step: "IDENTITY" | "TAX" | "BANK";
+            /** @enum {string} */
+            status: "PENDING" | "VERIFIED" | "FAILED";
+        };
+        VendorOnboardingOpenRequests: {
+            /** @description Asked for, not sent yet. */
+            requested: number;
+            /** @description Sent, waiting for staff to review. */
+            submitted: number;
+            /** @description Sent and sent back: waiting for a corrected file. */
+            correctionNeeded: number;
+        };
+        VendorOnboardingDetail: {
+            /** Format: uuid */
+            vendorId: string;
+            code: number;
+            name: string;
+            city: string;
+            /** @enum {string} */
+            vendorType: "FREELANCER" | "AGENCY";
+            /** @enum {string} */
+            state: "DRAFT" | "SUBMITTED" | "IN_VERIFICATION" | "CORRECTION" | "APPROVED" | "REJECTED";
+            ownerName: string;
+            archived: boolean;
+            /**
+             * Format: date-time
+             * @description When the add-vendor draft was started, or the vendor was added when there was no draft.
+             */
+            startedAt: string;
+            /**
+             * Format: date-time
+             * @description When the vendor was added and its review opened.
+             */
+            submittedAt: string;
+            /**
+             * Format: date-time
+             * @description When the review was approved or rejected; null while it is open.
+             */
+            decidedAt: string | null;
+            /** @description The three checks, in order. */
+            steps: components["schemas"]["VendorOnboardingStep"][];
+            openRequests: components["schemas"]["VendorOnboardingOpenRequests"];
+        };
+        VendorOnboardingEvent: {
+            /** @description The id of the source record. */
+            id: string;
+            /** @enum {string} */
+            source: "DRAFT" | "REVIEW" | "DOCUMENT" | "STATUS";
+            /** @enum {string} */
+            kind: "DRAFT_STARTED" | "SUBMITTED" | "VERIFICATION_STARTED" | "STEP_VERIFIED" | "STEP_FAILED" | "DOCUMENT_REQUESTED" | "DOCUMENT_SENT" | "DOCUMENT_COMMENTED" | "CORRECTION_ASKED" | "DOCUMENT_ACCEPTED" | "DOCUMENT_CANCELLED" | "APPROVED" | "REJECTED" | "REOPENED" | "SUSPENDED" | "REINSTATED";
+            /** Format: date-time */
+            at: string;
+            /** @description The review step or the document the line is about. */
+            subject: string | null;
+            /** @description The reason or comment written with it. */
+            note: string | null;
+            /** @description Who did it; null when the vendor did. */
+            actorName: string | null;
+        };
+        VendorOnboardingEventPage: {
+            items: components["schemas"]["VendorOnboardingEvent"][];
             total: number;
             page: number;
             pageSize: number;
@@ -39978,6 +40132,93 @@ export interface operations {
                 content?: never;
             };
             /** @description No such request or file. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorOnboardingController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                /** @description Only this state. The counts in the response ignore it, so the filter chips keep their numbers. */
+                state?: "DRAFT" | "SUBMITTED" | "IN_VERIFICATION" | "CORRECTION" | "APPROVED" | "REJECTED";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorOnboardingPage"];
+                };
+            };
+        };
+    };
+    VendorOnboardingController_detail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vendorId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorOnboardingDetail"];
+                };
+            };
+            /** @description Not found or outside your vendors. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorOnboardingController_timeline: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                vendorId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorOnboardingEventPage"];
+                };
+            };
+            /** @description Not found or outside your vendors. */
             404: {
                 headers: {
                     [name: string]: unknown;

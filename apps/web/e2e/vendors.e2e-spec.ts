@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { consoleErrors } from "./console";
 import { API_URL, WRITE_HEADERS } from "./env";
 import { signInAs, userFor } from "./users";
 
@@ -302,4 +303,52 @@ test("a half-filled add-vendor wizard is saved as a draft and resumed from the D
   await expect(page.getByRole("dialog", { name: "Add vendor" })).toHaveCount(0);
   await page.getByRole("button", { name: "Drafts" }).click();
   await expect(page.getByRole("dialog", { name: "Saved drafts" }).getByText(name)).toHaveCount(0);
+});
+
+test("the onboarding tracker shows a new vendor as Submitted, its timeline, a draft as Draft, and a TL has no access", async ({ page }) => {
+  const errors = consoleErrors(page);
+  const run = Date.now().toString(36);
+  const name = `Deepa Tracker ${run}`;
+  const draftName = `Deepa Tracker Draft ${run}`;
+  await signInAs(page, "MANAGER");
+  const created = await page.request.post(`${API_URL}/vendors`, {
+    data: { name, city: "Pune", contactName: "Deepa", contactPhone: "9876543210" },
+    headers: WRITE_HEADERS,
+  });
+  expect(created.ok(), "add vendor").toBe(true);
+  const draft = await page.request.post(`${API_URL}/vendors/drafts`, { data: { data: { name: draftName, city: "Kochi" }, step: 0 }, headers: WRITE_HEADERS });
+  expect(draft.ok(), "save draft").toBe(true);
+
+  await page.goto("/vendors");
+  const views = page.getByRole("navigation", { name: "Vendors views" });
+  await views.getByRole("link", { name: "Onboarding" }).click();
+  await expect(page).toHaveURL(/\/vendors\/onboarding$/);
+  await expect(page.getByRole("heading", { name: "Vendor onboarding" })).toBeVisible();
+
+  await page.getByRole("textbox", { name: "Search vendor onboarding" }).fill(name);
+  await page.getByRole("textbox", { name: "Search vendor onboarding" }).press("Enter");
+  const row = page.getByRole("row").filter({ hasText: name });
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText("Submitted");
+  await expect(page.getByRole("button", { name: /^Submitted \d+$/ })).toHaveAttribute("aria-pressed", "false");
+
+  await row.getByRole("button", { name: `Open onboarding of ${name}` }).click();
+  const sheet = page.getByRole("dialog", { name });
+  await expect(sheet.getByText("Waiting for staff to start the review.")).toBeVisible();
+  await expect(sheet.getByText("Submitted for review")).toBeVisible();
+  await expect(sheet.getByText("Step 2 of 4: Submitted")).toBeVisible();
+  await sheet.getByRole("button", { name: "Close" }).click();
+
+  await page.getByRole("textbox", { name: "Search vendor onboarding" }).fill(draftName);
+  await page.getByRole("textbox", { name: "Search vendor onboarding" }).press("Enter");
+  await page.getByRole("button", { name: /^Draft \d+$/ }).click();
+  await expect(page).toHaveURL(/state=DRAFT/);
+  const draftRow = page.getByRole("row").filter({ hasText: draftName });
+  await expect(draftRow).toHaveCount(1);
+  await expect(draftRow).toContainText("Not a vendor yet");
+  expect(errors).toEqual([]);
+
+  await signInAs(page, "TL");
+  await page.goto("/vendors/onboarding");
+  await expect(page.getByText("No access")).toBeVisible();
 });
