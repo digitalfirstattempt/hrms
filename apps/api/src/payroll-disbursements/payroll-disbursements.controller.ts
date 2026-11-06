@@ -18,10 +18,12 @@ import { DISBURSEMENT_ROLES } from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
+import { ApprovePayslipsDto } from './dto/approve-payslips.dto.js';
 import { BatchDisbursementDto } from './dto/batch-disbursement.dto.js';
 import { ListDisbursementsQuery } from './dto/list-disbursements.query.js';
 import { ListReconciliationQuery } from './dto/list-reconciliation.query.js';
 import {
+  ApprovePayslipsResponse,
   BatchDisbursementResponse,
   DisbursementPage,
   DisbursementResponse,
@@ -60,6 +62,17 @@ export class PayrollDisbursementsController {
     return this.disbursements.list(user, query);
   }
 
+  @Post('approve')
+  @HttpCode(200)
+  @ApiOkResponse({ type: ApprovePayslipsResponse })
+  @ApiBadRequestResponse({ description: 'A bad month.' })
+  approve(
+    @CurrentUser() user: SessionUser,
+    @Body() body: ApprovePayslipsDto,
+  ): Promise<ApprovePayslipsResponse> {
+    return this.disbursements.approve(user, body);
+  }
+
   @Post()
   @ApiOkResponse({ type: DisbursementResponse })
   @ApiBadRequestResponse({
@@ -67,7 +80,8 @@ export class PayrollDisbursementsController {
   })
   @ApiNotFoundResponse({ description: 'This payslip was not found.' })
   @ApiConflictResponse({
-    description: 'More than is owed, or the reference is already recorded.',
+    description:
+      'The payslip is not approved, more than is owed, or the reference is already recorded.',
   })
   record(
     @CurrentUser() user: SessionUser,
@@ -81,7 +95,9 @@ export class PayrollDisbursementsController {
   @ApiOkResponse({ type: BatchDisbursementResponse })
   @ApiBadRequestResponse({ description: 'A bad field or a future date.' })
   @ApiNotFoundResponse({ description: 'A payslip was not found.' })
-  @ApiConflictResponse({ description: 'A payslip is already paid in full.' })
+  @ApiConflictResponse({
+    description: 'A payslip is not approved or is already paid in full.',
+  })
   batch(
     @CurrentUser() user: SessionUser,
     @Body() body: BatchDisbursementDto,

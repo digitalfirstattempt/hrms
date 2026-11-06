@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   DISBURSEMENT_ROLES,
+  canApprovePayslip,
   disbursementExceptionOf,
   disbursementStateOf,
   netPayPaise,
@@ -18,6 +19,10 @@ describe("disbursementStateOf", () => {
     expect(disbursementStateOf(95_000, 1)).toBe("PART_PAID");
     expect(disbursementStateOf(95_000, 94_999)).toBe("PART_PAID");
     expect(disbursementStateOf(95_000, 95_000)).toBe("PAID");
+  });
+  it("treats a payslip with no net pay as paid", () => {
+    expect(disbursementStateOf(0, 0)).toBe("PAID");
+    expect(disbursementStateOf(-1, 0)).toBe("PAID");
   });
 });
 
@@ -38,5 +43,13 @@ describe("disbursementExceptionOf", () => {
 describe("DISBURSEMENT_ROLES", () => {
   it("is the Owner and Accounts", () => {
     expect([...DISBURSEMENT_ROLES].sort()).toEqual(["ACCOUNTS", "BOSS"]);
+  });
+});
+
+describe("canApprovePayslip", () => {
+  it("lets the Owner approve anything and Accounts only a run it did not generate", () => {
+    expect(canApprovePayslip({ id: "a", role: "BOSS" }, "a")).toBe(true);
+    expect(canApprovePayslip({ id: "a", role: "ACCOUNTS" }, "b")).toBe(true);
+    expect(canApprovePayslip({ id: "a", role: "ACCOUNTS" }, "a")).toBe(false);
   });
 });

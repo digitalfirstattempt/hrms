@@ -787,9 +787,17 @@ export class PayrollService {
         monthGrossPaise,
         share,
       );
+      // Nothing is owed on a payslip with no net pay, so it is paid from the start (T-902, D-340).
+      const netPaise =
+        person.salaryPaise +
+        earnings.totalPaise +
+        incentivePaise -
+        unpaidLeavePaise -
+        deductions.totalPaise;
       data.push({
         userId: person.id,
         month: monthDate,
+        ...(netPaise <= 0 && { disbursementState: 'PAID' as const }),
         ...(weekStart && { weekStart: toDbDate(weekStart) }),
         grossPaise: person.salaryPaise,
         earningsPaise: earnings.totalPaise + incentivePaise,

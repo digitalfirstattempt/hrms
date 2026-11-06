@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  canApprovePayslip,
   disbursementExceptionOf,
   disbursementStateOf,
   netPayPaise,
@@ -18,10 +19,12 @@ import { READ_TRANSACTION } from '../common/transaction-options.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { monthBounds } from '../payroll/payroll.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import type { ApprovePayslipsDto } from './dto/approve-payslips.dto.js';
 import type { BatchDisbursementDto } from './dto/batch-disbursement.dto.js';
 import type { ListDisbursementsQuery } from './dto/list-disbursements.query.js';
 import type { ListReconciliationQuery } from './dto/list-reconciliation.query.js';
 import type {
+  ApprovePayslipsResponse,
   BatchDisbursementResponse,
   DisbursementPage,
   DisbursementResponse,
@@ -32,6 +35,9 @@ import type { RecordDisbursementDto } from './dto/record-disbursement.dto.js';
 import type { ReverseDisbursementDto } from './dto/reverse-disbursement.dto.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
+
+/** Most payslips one approval touches; a larger month is approved by approving again. */
+const MAX_APPROVE_BATCH = 5000;
 
 const PAYSLIP_NOT_FOUND = 'This payslip was not found.';
 const DISBURSEMENT_NOT_FOUND = 'This payment was not found.';
@@ -76,6 +82,9 @@ const RECONCILIATION_SELECT = {
   deductionsPaise: true,
   disbursedPaise: true,
   disbursementState: true,
+  approvedAt: true,
+  generatedById: true,
+  approvedBy: { select: { id: true, name: true } },
   failedDisbursements: true,
   reversedDisbursements: true,
   user: { select: { id: true, name: true } },
@@ -85,7 +94,7 @@ type ReconciliationSource = Prisma.PayslipGetPayload<{
   select: typeof RECONCILIATION_SELECT;
 }>;
 
-function toRow(row: ReconciliationSource): ReconciliationRow {
+function toRow(row: ReconciliationSource, caller: Caller): ReconciliationRow {
   const netPaise = netPayPaise(row);
   return {
     id: row.id,
@@ -95,13 +104,17 @@ function toRow(row: ReconciliationSource): ReconciliationRow {
     weekStart: fromDbDate(row.weekStart),
     netPaise,
     disbursedPaise: row.disbursedPaise,
-    balancePaise: netPaise - row.disbursedPaise,
+    balancePaise: Math.max(0, netPaise - row.disbursedPaise),
     state: row.disbursementState,
     exception: disbursementExceptionOf({
       state: row.disbursementState,
       failedCount: row.failedDisbursements,
       reversedCount: row.reversedDisbursements,
     }),
+    approvedAt: row.approvedAt?.toISOString() ?? null,
+    approvedBy: row.approvedBy,
+    canApprove:
+      row.approvedAt === null && canApprovePayslip(caller, row.generatedById),
     failedCount: row.failedDisbursements,
     reversedCount: row.reversedDisbursements,
   };
@@ -124,6 +137,8 @@ interface LockedPayslip {
   unpaidLeavePaise: number;
   deductionsPaise: number;
   disbursedPaise: number;
+  month: Date;
+  approvedAt: Date | null;
 }
 
 /**
@@ -137,7 +152,7 @@ async function lockPayslip(
   { inForce }: { inForce: boolean },
 ): Promise<LockedPayslip> {
   const rows = await tx.$queryRaw<LockedPayslip[]>`
-    SELECT "code", "grossPaise", "earningsPaise", "unpaidLeavePaise", "deductionsPaise", "disbursedPaise"
+    SELECT "code", "grossPaise", "earningsPaise", "unpaidLeavePaise", "deductionsPaise", "disbursedPaise", "month", "approvedAt"
     FROM "payslips" WHERE "id" = ${id} AND (NOT ${inForce} OR "archivedAt" IS NULL) FOR UPDATE`;
   const row = rows[0];
   if (!row) throw new NotFoundException(PAYSLIP_NOT_FOUND);
@@ -170,7 +185,7 @@ export class PayrollDisbursementsService {
     if (query.exceptionsOnly) filters.push(EXCEPTION_WHERE);
     const where: Prisma.PayslipWhereInput = { AND: filters };
 
-    const [rows, total, sum, byState, exceptionCount] =
+    const [rows, total, sum, byState, exceptionCount, unapprovedCount] =
       await this.prisma.$transaction(
         [
           this.prisma.payslip.findMany({
@@ -199,6 +214,9 @@ export class PayrollDisbursementsService {
           this.prisma.payslip.count({
             where: { AND: [where, EXCEPTION_WHERE] },
           }),
+          this.prisma.payslip.count({
+            where: { AND: [where, { approvedAt: null }] },
+          }),
         ],
         READ_TRANSACTION,
       );
@@ -212,7 +230,7 @@ export class PayrollDisbursementsService {
     const countOf = (state: DisbursementState) =>
       byState.find((g) => g.disbursementState === state)?._count._all ?? 0;
     return {
-      items: rows.map(toRow),
+      items: rows.map((row) => toRow(row, caller)),
       total,
       page: query.page,
       pageSize: query.pageSize,
@@ -221,6 +239,7 @@ export class PayrollDisbursementsService {
         disbursedPaise,
         balancePaise: duePaise - disbursedPaise,
         exceptionCount,
+        unapprovedCount,
         pendingCount: countOf('PENDING'),
         partPaidCount: countOf('PART_PAID'),
         paidCount: countOf('PAID'),
@@ -274,6 +293,7 @@ export class PayrollDisbursementsService {
     await this.assertPayslip(caller, [dto.payslipId]);
     return this.prisma.$transaction(async (tx) => {
       const payslip = await lockPayslip(tx, dto.payslipId, { inForce: true });
+      this.assertPayable(payslip, dto.paidOn);
       const net = netPayPaise(payslip);
       if (dto.amountPaise > net) {
         throw new BadRequestException(
@@ -313,7 +333,10 @@ export class PayrollDisbursementsService {
       const written: DisbursementResponse[] = [];
       for (const payslipId of ids) {
         const payslip = await lockPayslip(tx, payslipId, { inForce: true });
+        this.assertPayable(payslip, dto.paidOn);
         const net = netPayPaise(payslip);
+        // A payslip with no net pay owes nothing: the batch passes it by (D-340).
+        if (net <= 0) continue;
         const owed = net - payslip.disbursedPaise;
         if (owed <= 0) {
           throw new ConflictException(
@@ -388,6 +411,62 @@ export class PayrollDisbursementsService {
     if (day > indiaDay(new Date())) {
       throw new BadRequestException("The date can't be in the future.");
     }
+  }
+
+  /** The payslip must be approved, and the bank cannot have paid it before its month began (409, 400). */
+  private assertPayable(
+    payslip: Pick<LockedPayslip, 'code' | 'month' | 'approvedAt'>,
+    paidOn: string,
+  ): void {
+    if (!payslip.approvedAt) {
+      throw new ConflictException(
+        `PAY-${String(payslip.code).padStart(4, '0')} has not been approved for payment yet.`,
+      );
+    }
+    if (paidOn < fromDbDate(payslip.month)) {
+      throw new BadRequestException(
+        "The date can't be before the month this payslip is for.",
+      );
+    }
+  }
+
+  /**
+   * Approves the month's payslips in force that are not approved yet (D-339). Whoever ran a payslip cannot approve it
+   * unless they are the Owner, so a payslip the caller generated is counted in `needOtherApprover` and left alone.
+   * The write is guarded on `approvedAt IS NULL`, so two approvers racing approve each payslip once.
+   */
+  async approve(
+    caller: Caller,
+    dto: ApprovePayslipsDto,
+  ): Promise<ApprovePayslipsResponse> {
+    const open = await this.prisma.payslip.findMany({
+      where: {
+        AND: [
+          payslipScope(caller),
+          { archivedAt: null, approvedAt: null },
+          { month: monthBounds(dto.month).first },
+        ],
+      },
+      select: { id: true, generatedById: true },
+      take: MAX_APPROVE_BATCH,
+    });
+    const mine = open.filter((p) => canApprovePayslip(caller, p.generatedById));
+    const approved = await this.prisma.$transaction(async (tx) => {
+      const rows = await tx.payslip.updateManyAndReturn({
+        where: {
+          id: { in: mine.map((p) => p.id) },
+          archivedAt: null,
+          approvedAt: null,
+        },
+        data: { approvedAt: new Date(), approvedById: caller.id },
+        select: { id: true },
+      });
+      await tx.payslipApprovalEvent.createMany({
+        data: rows.map((row) => ({ payslipId: row.id, byId: caller.id })),
+      });
+      return rows.length;
+    });
+    return { approved, needOtherApprover: open.length - mine.length };
   }
 
   /** 404 unless every payslip is in the caller's scope and in force; the scope itself is `payslipScope`. */

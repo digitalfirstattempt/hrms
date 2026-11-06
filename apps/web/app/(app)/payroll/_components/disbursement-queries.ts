@@ -54,3 +54,12 @@ export function useReverseDisbursement() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: [PAYROLL] }),
   });
 }
+
+/** Approves the month's payslips for payment (`POST /payroll-disbursements/approve`); the API leaves out the ones the caller ran unless they are the Owner. */
+export function useApprovePayslips() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (month: string) => unwrap(api.POST("/payroll-disbursements/approve", { body: { month } })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [PAYROLL] }),
+  });
+}

@@ -21,6 +21,10 @@ import {
 } from 'class-validator';
 import { trim, trimOrNull } from '../../common/text.js';
 
+/** A bank reference is compared and stored trimmed and upper-case, so `utr1` and `UTR1 ` are the same payment (D-339). */
+const reference = ({ value }: { value: unknown }) =>
+  typeof value === 'string' ? value.trim().toUpperCase() : value;
+
 /** The day format every disbursement date travels as. */
 export const DAY = /^\d{4}-\d{2}-\d{2}$/;
 /** More than any one person's monthly net, so a typo of extra zeros is refused before the payslip is read. */
@@ -32,7 +36,7 @@ export class DisbursementReferenceFields {
     example: 'UTR2026110512345',
     maxLength: MAX_DISBURSEMENT_REFERENCE,
   })
-  @Transform(trim)
+  @Transform(reference)
   @IsString({ message: 'Enter the bank reference.' })
   @IsNotEmpty({ message: 'Enter the bank reference.' })
   @MaxLength(MAX_DISBURSEMENT_REFERENCE, {

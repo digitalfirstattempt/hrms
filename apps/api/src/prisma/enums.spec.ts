@@ -268,16 +268,8 @@ describe('Prisma enums match @fa/shared', () => {
     ['DisbursementStatus', DisbursementStatus, DISBURSEMENT_STATUSES],
     ['WriteOffStatus', WriteOffStatus, WRITE_OFF_STATUSES],
     ['InvoiceNoteKind', InvoiceNoteKind, INVOICE_NOTE_KINDS],
-    [
-      'AutomationApprovalStatus',
-      AutomationApprovalStatus,
-      AUTOMATION_APPROVAL_STATUSES,
-    ],
-    [
-      'AutomationRuleChangeKind',
-      AutomationRuleChangeKind,
-      AUTOMATION_RULE_CHANGE_KINDS,
-    ],
+    ['AutomationApprovalStatus', AutomationApprovalStatus, AUTOMATION_APPROVAL_STATUSES],
+    ['AutomationRuleChangeKind', AutomationRuleChangeKind, AUTOMATION_RULE_CHANGE_KINDS],
     ['AutomationRunStatus', AutomationRunStatus, AUTOMATION_RUN_STATUSES],
     ['InvoiceNoteReason', InvoiceNoteReason, INVOICE_NOTE_REASONS],
     ['InvoiceDraftStatus', InvoiceDraftStatus, INVOICE_DRAFT_STATUSES],

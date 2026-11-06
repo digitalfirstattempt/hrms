@@ -1140,6 +1140,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/payroll-disbursements/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PayrollDisbursementsController_approve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/payroll-disbursements/batch": {
         parameters: {
             query?: never;
@@ -8044,6 +8060,14 @@ export interface components {
             state: "PENDING" | "PART_PAID" | "PAID";
             /** @enum {string|null} */
             exception: "FAILED" | "REVERSED" | "PART_PAID" | null;
+            /**
+             * Format: date-time
+             * @description When the payslip was approved for payment; null until then.
+             */
+            approvedAt: string | null;
+            approvedBy: components["schemas"]["DisbursementPerson"] | null;
+            /** @description Whether the caller may approve it: not their own run, unless they are the Owner. */
+            canApprove: boolean;
             failedCount: number;
             reversedCount: number;
         };
@@ -8054,6 +8078,8 @@ export interface components {
             balancePaise: number;
             /** @description Payslips with a failed, reversed or part payment. */
             exceptionCount: number;
+            /** @description Payslips not yet approved for payment. */
+            unapprovedCount: number;
             pendingCount: number;
             partPaidCount: number;
             paidCount: number;
@@ -8092,6 +8118,17 @@ export interface components {
             total: number;
             page: number;
             pageSize: number;
+        };
+        ApprovePayslipsDto: {
+            /**
+             * @description YYYY-MM.
+             * @example 2026-10
+             */
+            month: string;
+        };
+        ApprovePayslipsResponse: {
+            approved: number;
+            needOtherApprover: number;
         };
         RecordDisbursementDto: {
             /** @example UTR2026110512345 */
@@ -17385,8 +17422,38 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description More than is owed, or the reference is already recorded. */
+            /** @description The payslip is not approved, more than is owed, or the reference is already recorded. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PayrollDisbursementsController_approve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApprovePayslipsDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovePayslipsResponse"];
+                };
+            };
+            /** @description A bad month. */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -17429,7 +17496,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description A payslip is already paid in full. */
+            /** @description A payslip is not approved or is already paid in full. */
             409: {
                 headers: {
                     [name: string]: unknown;

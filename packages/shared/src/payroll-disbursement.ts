@@ -1,4 +1,4 @@
-import type { Role } from "./roles.js";
+import { isOwner, type Role } from "./roles.js";
 
 /**
  * Salary disbursement reconciliation (T-902, F-169, D-339 to D-341): the bank payments, failures and reversals recorded
@@ -13,6 +13,14 @@ export const canDisburse = (role: Role) => (DISBURSEMENT_ROLES as readonly Role[
 /** What happened to one bank payment. PAID may become REVERSED; FAILED is final. */
 export const DISBURSEMENT_STATUSES = ["PAID", "FAILED", "REVERSED"] as const;
 export type DisbursementStatus = (typeof DISBURSEMENT_STATUSES)[number];
+
+/**
+ * May this person approve a payslip for payment (D-339)? A second pair of eyes: whoever ran the payroll cannot approve
+ * their own run, except the Owner, who may approve anything. Accounts approves what the Owner ran, or another Accounts person ran.
+ */
+export function canApprovePayslip(approver: { id: string; role: Role }, generatedById: string): boolean {
+  return isOwner(approver.role) || approver.id !== generatedById;
+}
 
 /** What may be recorded: the bank paid it, or refused it (with a reason). A reversal is a separate step on a PAID one. */
 export const DISBURSEMENT_OUTCOMES = ["PAID", "FAILED"] as const satisfies readonly DisbursementStatus[];
@@ -59,8 +67,9 @@ export function netPayPaise(parts: {
   return parts.grossPaise + parts.earningsPaise - parts.unpaidLeavePaise - parts.deductionsPaise;
 }
 
-/** The state of a payslip from what was paid against its net. */
+/** The state of a payslip from what was paid against its net. A payslip with no net pay owes nothing, so it is PAID. */
 export function disbursementStateOf(netPaise: number, disbursedPaise: number): DisbursementState {
+  if (netPaise <= 0) return "PAID";
   if (disbursedPaise <= 0) return "PENDING";
   return disbursedPaise >= netPaise ? "PAID" : "PART_PAID";
 }

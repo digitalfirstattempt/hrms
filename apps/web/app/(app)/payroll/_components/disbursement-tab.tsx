@@ -1,8 +1,9 @@
 "use client";
 
 import { DEFAULT_PAGE_SIZE, DISBURSEMENT_STATES, isMonth, type DisbursementState } from "@fa/shared";
-import { Banknote, History, Layers, Plus } from "lucide-react";
+import { Banknote, CheckCheck, History, Layers, Plus } from "lucide-react";
 import { useState } from "react";
+import { toast } from "sonner";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { LoadError } from "@/components/patterns/load-error";
 import { MonthSwitch } from "@/components/patterns/month-switch";
@@ -21,7 +22,8 @@ import { useClampPage } from "@/lib/pagination";
 import { BatchDisbursementDialog } from "./batch-disbursement-dialog";
 import { DISBURSEMENT_EXCEPTION_LABEL, DISBURSEMENT_STATE_LABEL, EXCEPTION_TONE, STATE_TONE } from "./disbursement";
 import { DisbursementHistoryDialog } from "./disbursement-history-dialog";
-import { useReconciliation, type ReconciliationRow } from "./disbursement-queries";
+import { errorMessage } from "@/lib/api/errors";
+import { useApprovePayslips, useReconciliation, type ReconciliationRow } from "./disbursement-queries";
 import { payslipCode, payslipPeriod } from "./format";
 import { RecordDisbursementDialog } from "./record-disbursement-dialog";
 
@@ -44,6 +46,7 @@ export function DisbursementTab() {
   const [viewing, setViewing] = useState<ReconciliationRow | null>(null);
   const [selected, setSelected] = useState<ReadonlyMap<string, number>>(new Map());
   const [batching, setBatching] = useState(false);
+  const approve = useApprovePayslips();
 
   const { data, isPending, error, isFetching } = useReconciliation({ month, q: q || undefined, state, exceptionsOnly: exceptionsOnly || undefined, page, pageSize: DEFAULT_PAGE_SIZE });
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
@@ -61,14 +64,29 @@ export function DisbursementTab() {
   const owedPaise = [...selected.values()].reduce((sum, paise) => sum + paise, 0);
   const totals = data?.totals;
   const filtered = Boolean(q || state || exceptionsOnly);
+  const unapproved = totals?.unapprovedCount ?? 0;
+
+  const onApprove = () =>
+    approve.mutate(month, {
+      onSuccess: (result) => {
+        const left = result.needOtherApprover > 0 ? ` ${result.needOtherApprover} you ran yourself need another approver.` : "";
+        toast.success(`${result.approved} payslips approved for payment.${left}`);
+      },
+      onError: (err) => toast.error(errorMessage(err)),
+    });
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <MonthSwitch month={month} onChange={(m) => change({ month: m })} />
-        <Button variant="outline" disabled={selected.size === 0} onClick={() => setBatching(true)}>
-          <Layers /> Record batch payment{selected.size > 0 ? ` (${selected.size})` : ""}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button onClick={onApprove} disabled={unapproved === 0 || approve.isPending}>
+            <CheckCheck /> {approve.isPending ? "Approving…" : `Approve for payment${unapproved > 0 ? ` (${unapproved})` : ""}`}
+          </Button>
+          <Button variant="outline" disabled={selected.size === 0} onClick={() => setBatching(true)}>
+            <Layers /> Record batch payment{selected.size > 0 ? ` (${selected.size})` : ""}
+          </Button>
+        </div>
       </div>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -136,7 +154,7 @@ export function DisbursementTab() {
                     <input
                       type="checkbox"
                       checked={selected.has(row.id)}
-                      disabled={row.balancePaise === 0}
+                      disabled={row.balancePaise === 0 || !row.approvedAt}
                       onChange={() => toggle(row)}
                       aria-label={`Select ${payslipCode(row.code)} for ${row.employee.name} for a batch payment`}
                     />
@@ -144,6 +162,7 @@ export function DisbursementTab() {
                   <TableCell>
                     <span className="block font-medium">{row.employee.name}</span>
                     <span className="block font-mono text-xs text-muted-foreground">{payslipCode(row.code)}</span>
+                    {row.approvedBy && <span className="block text-xs text-muted-foreground">Approved by {row.approvedBy.name}</span>}
                   </TableCell>
                   <TableCell className="whitespace-nowrap">{payslipPeriod(row)}</TableCell>
                   <TableCell className="tabular text-right whitespace-nowrap">{formatPaise(row.netPaise)}</TableCell>
@@ -152,12 +171,13 @@ export function DisbursementTab() {
                   <TableCell>
                     <div className="flex flex-wrap gap-1">
                       <StatusBadge tone={STATE_TONE[row.state]}>{DISBURSEMENT_STATE_LABEL[row.state]}</StatusBadge>
+                      {!row.approvedAt && <StatusBadge tone="info">Awaiting approval</StatusBadge>}
                       {row.exception && row.exception !== "PART_PAID" && <StatusBadge tone={EXCEPTION_TONE[row.exception]}>{DISBURSEMENT_EXCEPTION_LABEL[row.exception]}</StatusBadge>}
                     </div>
                   </TableCell>
                   <TableCell className="text-right">
                     <div className="flex flex-wrap justify-end gap-2">
-                      <Button variant="outline" size="sm" onClick={() => setRecording(row)} disabled={row.balancePaise === 0 && row.state === "PAID"} aria-label={`Record a payment for ${payslipCode(row.code)} for ${row.employee.name}`}>
+                      <Button variant="outline" size="sm" onClick={() => setRecording(row)} disabled={!row.approvedAt || row.state === "PAID"} aria-label={`Record a payment for ${payslipCode(row.code)} for ${row.employee.name}`}>
                         <Plus /> Record
                       </Button>
                       <Button variant="ghost" size="sm" onClick={() => setViewing(row)} aria-label={`Payment history of ${payslipCode(row.code)} for ${row.employee.name}`}>

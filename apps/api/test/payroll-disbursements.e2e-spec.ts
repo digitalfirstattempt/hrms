@@ -12,10 +12,10 @@ import {
 } from './helpers.js';
 
 /** Months no other spec file uses. */
-const MONTH = '2003-02';
-const MONTH_DATE = new Date('2003-02-01T00:00:00.000Z');
-const TOTALS_MONTH = '2003-03';
-const TOTALS_MONTH_DATE = new Date('2003-03-01T00:00:00.000Z');
+const MONTH = '2005-02';
+const MONTH_DATE = new Date('2005-02-01T00:00:00.000Z');
+const TOTALS_MONTH = '2005-03';
+const TOTALS_MONTH_DATE = new Date('2005-03-01T00:00:00.000Z');
 /** Net = 1,000,000 + 50,000 - 20,000 - 30,000 = 1,000,000 paise. */
 const NET = 1_000_000;
 
@@ -55,6 +55,8 @@ describe('Salary disbursement reconciliation (e2e)', () => {
         earningsPaise: 50_000,
         unpaidLeavePaise: 20_000,
         deductionsPaise: 30_000,
+        approvedAt: new Date(),
+        approvedById: boss.id,
         ...extra,
       },
       select: { id: true, code: true },
@@ -72,7 +74,7 @@ describe('Salary disbursement reconciliation (e2e)', () => {
       outcome: 'PAID',
       amountPaise: NET,
       reference: `UTR-${randomUUID().slice(0, 8)}`,
-      paidOn: '2003-03-01',
+      paidOn: '2005-03-01',
       ...body,
     });
 
@@ -99,6 +101,7 @@ describe('Salary disbursement reconciliation (e2e)', () => {
       where: { disbursement: mine },
     });
     await prisma.payslipDisbursement.deleteMany({ where: mine });
+    await prisma.payslipApprovalEvent.deleteMany({ where: mine });
     await prisma.payslipVoid.deleteMany({
       where: { payslip: { userId: { in: userIds } } },
     });
@@ -129,10 +132,14 @@ describe('Salary disbursement reconciliation (e2e)', () => {
       ).toBe(403);
       expect((await pay(slip.id, {}, user)).status).toBe(403);
       expect(
+        (await post(user, '/payroll-disbursements/approve', { month: MONTH }))
+          .status,
+      ).toBe(403);
+      expect(
         (
           await post(user, '/payroll-disbursements/batch', {
             reference: 'X',
-            paidOn: '2003-03-01',
+            paidOn: '2005-03-01',
             payslipIds: [slip.id],
           })
         ).status,
@@ -160,7 +167,7 @@ describe('Salary disbursement reconciliation (e2e)', () => {
     expect(
       (
         await http().get(
-          '/api/v1/payroll-disbursements/reconciliation?month=2003-02',
+          '/api/v1/payroll-disbursements/reconciliation?month=2005-02',
         )
       ).status,
     ).toBe(401);
@@ -185,7 +192,7 @@ describe('Salary disbursement reconciliation (e2e)', () => {
       status: 'PAID',
       amountPaise: 400_000,
       reference: 'UTR-A',
-      paidOn: '2003-03-01',
+      paidOn: '2005-03-01',
       recordedBy: { id: accounts.id },
       reversedBy: null,
     });
@@ -232,7 +239,7 @@ describe('Salary disbursement reconciliation (e2e)', () => {
     await bad({ amountPaise: NET + 1 }, 400);
     await bad({ reference: '   ' }, 400);
     await bad({ reference: 'x'.repeat(65) }, 400);
-    await bad({ paidOn: '2003-02-31' }, 400);
+    await bad({ paidOn: '2005-02-31' }, 400);
     await bad({ paidOn: '2999-01-01' }, 400);
     await bad({ outcome: 'REVERSED' }, 400);
     await bad({ reason: 'Not for a payment.' }, 400);
@@ -356,7 +363,7 @@ describe('Salary disbursement reconciliation (e2e)', () => {
     await pay(b.id, { amountPaise: 250_000, reference: 'UTR-PART' });
     const res = await post(accounts, '/payroll-disbursements/batch', {
       reference: 'UTR-BATCH',
-      paidOn: '2003-03-01',
+      paidOn: '2005-03-01',
       payslipIds: [a.id, b.id],
     });
     expect(res.status).toBe(200);
@@ -386,7 +393,7 @@ describe('Salary disbursement reconciliation (e2e)', () => {
     const c = await payslip();
     const refused = await post(accounts, '/payroll-disbursements/batch', {
       reference: 'UTR-BATCH-2',
-      paidOn: '2003-03-01',
+      paidOn: '2005-03-01',
       payslipIds: [c.id, a.id],
     });
     expect(refused.status).toBe(409);
@@ -396,14 +403,14 @@ describe('Salary disbursement reconciliation (e2e)', () => {
     const bad = (body: object) =>
       post(accounts, '/payroll-disbursements/batch', body);
     expect(
-      (await bad({ reference: 'X', paidOn: '2003-03-01', payslipIds: [] }))
+      (await bad({ reference: 'X', paidOn: '2005-03-01', payslipIds: [] }))
         .status,
     ).toBe(400);
     expect(
       (
         await bad({
           reference: 'X',
-          paidOn: '2003-03-01',
+          paidOn: '2005-03-01',
           payslipIds: [c.id, c.id],
         })
       ).status,
@@ -412,7 +419,7 @@ describe('Salary disbursement reconciliation (e2e)', () => {
       (
         await bad({
           reference: 'X',
-          paidOn: '2003-03-01',
+          paidOn: '2005-03-01',
           payslipIds: ['nope'],
         })
       ).status,
@@ -421,7 +428,7 @@ describe('Salary disbursement reconciliation (e2e)', () => {
       (
         await bad({
           reference: 'X',
-          paidOn: '2003-03-01',
+          paidOn: '2005-03-01',
           payslipIds: [c.id, randomUUID()],
         })
       ).status,
@@ -482,6 +489,7 @@ describe('Salary disbursement reconciliation (e2e)', () => {
       disbursedPaise: 300_000 + NET,
       balancePaise: 4 * NET - 300_000 - NET,
       exceptionCount: 2,
+      unapprovedCount: 0,
       pendingCount: 2,
       partPaidCount: 1,
       paidCount: 1,
@@ -521,7 +529,7 @@ describe('Salary disbursement reconciliation (e2e)', () => {
 
     for (const q of [
       '',
-      'month=2003-13',
+      'month=2005-13',
       `month=${TOTALS_MONTH}&state=NOPE`,
       `month=${TOTALS_MONTH}&exceptionsOnly=maybe`,
       `month=${TOTALS_MONTH}&pageSize=0`,
@@ -533,6 +541,161 @@ describe('Salary disbursement reconciliation (e2e)', () => {
     expect(
       (await get(boss, '/payroll-disbursements?payslipId=nope')).status,
     ).toBe(400);
+  });
+
+  it('refuses payment until a second person approves, then pays', async () => {
+    const approvalMonth = new Date('2005-04-01T00:00:00.000Z');
+    const unapproved = { approvedAt: null, approvedById: null };
+    // Run by Accounts: Accounts may not approve it, the Owner may.
+    const byAccounts = await payslip(approvalMonth, {
+      ...unapproved,
+      generatedById: accounts.id,
+    });
+    // Run by the Owner: Accounts approves it, and the Owner could approve their own.
+    const byBoss = await payslip(approvalMonth, unapproved);
+    const row = async (id: string) => {
+      const res = await get(
+        accounts,
+        '/payroll-disbursements/reconciliation?month=2005-04&pageSize=100',
+      );
+      return (res.body.items as Record<string, unknown>[]).find(
+        (r) => r.id === id,
+      );
+    };
+    expect(await row(byBoss.id)).toMatchObject({
+      approvedAt: null,
+      approvedBy: null,
+      canApprove: true,
+    });
+    expect(await row(byAccounts.id)).toMatchObject({ canApprove: false });
+
+    // Not approved: record and batch are 409 and write nothing.
+    const early = await pay(byBoss.id, { paidOn: '2005-04-02' });
+    expect(early.status).toBe(409);
+    expect(early.body.message).toBe(
+      `PAY-${String(byBoss.code).padStart(4, '0')} has not been approved for payment yet.`,
+    );
+    const batched = await post(accounts, '/payroll-disbursements/batch', {
+      reference: 'X',
+      paidOn: '2005-04-02',
+      payslipIds: [byBoss.id],
+    });
+    expect(batched.status).toBe(409);
+    expect(
+      await prisma.payslipDisbursement.count({
+        where: { payslipId: { in: [byBoss.id, byAccounts.id] } },
+      }),
+    ).toBe(0);
+
+    const bad = await post(accounts, '/payroll-disbursements/approve', {
+      month: 'nope',
+    });
+    expect(bad.status).toBe(400);
+
+    // Accounts approves what it did not run, and is told about the one it did.
+    const first = await post(accounts, '/payroll-disbursements/approve', {
+      month: '2005-04',
+    });
+    expect(first.status).toBe(200);
+    expect(first.body.needOtherApprover).toBeGreaterThanOrEqual(1);
+    expect(await row(byBoss.id)).toMatchObject({
+      approvedBy: { id: accounts.id },
+      canApprove: false,
+    });
+    expect((await row(byBoss.id))?.approvedAt).toEqual(expect.any(String));
+    expect(await row(byAccounts.id)).toMatchObject({ approvedAt: null });
+    expect((await pay(byBoss.id, { paidOn: '2005-04-02' })).status).toBe(201);
+    expect((await pay(byAccounts.id, { paidOn: '2005-04-02' })).status).toBe(
+      409,
+    );
+
+    // The Owner approves the rest, including a payslip they ran themselves; approving again changes nothing.
+    const second = await post(boss, '/payroll-disbursements/approve', {
+      month: '2005-04',
+    });
+    expect(second.body).toMatchObject({ needOtherApprover: 0 });
+    expect(second.body.approved).toBeGreaterThanOrEqual(1);
+    expect(
+      (await post(boss, '/payroll-disbursements/approve', { month: '2005-04' }))
+        .body,
+    ).toEqual({ approved: 0, needOtherApprover: 0 });
+    expect(await row(byAccounts.id)).toMatchObject({
+      approvedBy: { id: boss.id },
+    });
+    expect((await pay(byAccounts.id, { paidOn: '2005-04-02' })).status).toBe(
+      201,
+    );
+    // One audit event per approved payslip.
+    expect(
+      await prisma.payslipApprovalEvent.count({
+        where: { payslipId: { in: [byBoss.id, byAccounts.id] } },
+      }),
+    ).toBe(2);
+    const totals = (
+      await get(boss, '/payroll-disbursements/reconciliation?month=2005-04')
+    ).body.totals;
+    expect(totals.unapprovedCount).toBe(0);
+  });
+
+  it('compares references without case or spaces', async () => {
+    const slip = await payslip();
+    const first = await pay(slip.id, {
+      amountPaise: 100,
+      reference: '  utr-case-1 ',
+    });
+    expect(first.status).toBe(201);
+    expect(first.body.reference).toBe('UTR-CASE-1');
+    const again = await pay(slip.id, {
+      amountPaise: 100,
+      reference: 'UTR-case-1',
+    });
+    expect(again.status).toBe(409);
+  });
+
+  it('treats a payslip with no net pay as paid and passes it by in a batch', async () => {
+    const zero = await payslip(MONTH_DATE, {
+      grossPaise: 100,
+      earningsPaise: 0,
+      unpaidLeavePaise: 0,
+      deductionsPaise: 100,
+      disbursementState: 'PAID',
+    });
+    const owed = await payslip();
+    const res = await post(accounts, '/payroll-disbursements/batch', {
+      reference: 'UTR-ZERO',
+      paidOn: '2005-02-10',
+      payslipIds: [zero.id, owed.id],
+    });
+    expect(res.status).toBe(200);
+    expect(
+      res.body.items.map((i: { payslipId: string }) => i.payslipId),
+    ).toEqual([owed.id]);
+    expect(await rowOf(zero.id)).toMatchObject({
+      netPaise: 0,
+      balancePaise: 0,
+      state: 'PAID',
+      exception: null,
+    });
+    // Nothing can be recorded against it.
+    expect(
+      (await pay(zero.id, { amountPaise: 1, paidOn: '2005-02-10' })).status,
+    ).toBe(400);
+  });
+
+  it('refuses a date before the payslip month', async () => {
+    const slip = await payslip();
+    const early = await pay(slip.id, { paidOn: '2005-01-31' });
+    expect(early.status).toBe(400);
+    expect(early.body.message).toBe(
+      "The date can't be before the month this payslip is for.",
+    );
+    const batch = await post(accounts, '/payroll-disbursements/batch', {
+      reference: 'UTR-EARLY',
+      paidOn: '2005-01-31',
+      payslipIds: [slip.id],
+    });
+    expect(batch.status).toBe(400);
+    expect((await pay(slip.id, { paidOn: '2005-02-01' })).status).toBe(201);
   });
 
   it('keeps the database rule: paid never passes the net', async () => {

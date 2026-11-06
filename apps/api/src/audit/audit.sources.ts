@@ -299,6 +299,15 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     detail: '"note"',
   },
   {
+    key: 'payslip-approval',
+    table: 'payslip_approval_events',
+    area: 'FINANCE',
+    actor: '"byId"',
+    action: `'Payslip approved for payment'`,
+    subject: `(SELECT 'PAY-' || lpad(p."code"::text, 4, '0') FROM "payslips" p WHERE p."id" = t."payslipId")`,
+    detail: null,
+  },
+  {
     key: 'salary-disbursement',
     table: 'payslip_disbursement_events',
     area: 'FINANCE',

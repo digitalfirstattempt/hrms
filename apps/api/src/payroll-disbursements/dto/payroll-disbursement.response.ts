@@ -49,6 +49,23 @@ export class ReconciliationRow {
   @ApiProperty({ enum: DISBURSEMENT_EXCEPTIONS, nullable: true })
   exception: DisbursementException | null;
 
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description: 'When the payslip was approved for payment; null until then.',
+  })
+  approvedAt: string | null;
+
+  @ApiProperty({ type: DisbursementPerson, nullable: true })
+  approvedBy: DisbursementPerson | null;
+
+  @ApiProperty({
+    description:
+      'Whether the caller may approve it: not their own run, unless they are the Owner.',
+  })
+  canApprove: boolean;
+
   @ApiProperty()
   failedCount: number;
 
@@ -71,6 +88,9 @@ export class ReconciliationTotals {
     description: 'Payslips with a failed, reversed or part payment.',
   })
   exceptionCount: number;
+
+  @ApiProperty({ description: 'Payslips not yet approved for payment.' })
+  unapprovedCount: number;
 
   @ApiProperty()
   pendingCount: number;
@@ -160,4 +180,13 @@ export class DisbursementPage implements Page<DisbursementResponse> {
 export class BatchDisbursementResponse {
   @ApiProperty({ type: [DisbursementResponse] })
   items: DisbursementResponse[];
+}
+
+/** What approving a month did: how many payslips were approved, and how many the caller ran themselves and a second person must approve. */
+export class ApprovePayslipsResponse {
+  @ApiProperty()
+  approved: number;
+
+  @ApiProperty()
+  needOtherApprover: number;
 }

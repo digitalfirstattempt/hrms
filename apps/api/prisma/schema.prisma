@@ -574,6 +574,8 @@ model User {
   payslipsVoided                        PayslipVoid[]                         @relation("PayslipVoidedBy")
   payslipDisbursementsRecorded          PayslipDisbursement[]                 @relation("PayslipDisbursementRecordedBy")
   payslipDisbursementsReversed          PayslipDisbursement[]                 @relation("PayslipDisbursementReversedBy")
+  payslipsApproved                      Payslip[]                             @relation("PayslipApprovedBy")
+  payslipApprovalEvents                 PayslipApprovalEvent[]                @relation("PayslipApprovalEventBy")
   payslipDisbursementEvents             PayslipDisbursementEvent[]            @relation("PayslipDisbursementEventBy")
   createdInvoices                       Invoice[]                             @relation("InvoiceCreatedBy")
   invoicesVoided                        InvoiceVoid[]                         @relation("InvoiceVoidedBy")
@@ -2423,6 +2425,9 @@ model Payslip {
   disbursedPaise             Int               @default(0)
   /// PENDING (nothing paid), PART_PAID or PAID (the net paid in full); follows `disbursedPaise` (D-339).
   disbursementState          DisbursementState @default(PENDING)
+  /// When the payslip was approved for payment, and by whom (T-902, D-339): both set or both null. No bank payment is recorded against an unapproved payslip.
+  approvedAt                 DateTime?
+  approvedById               String?
   /// How many FAILED and REVERSED disbursements the payslip has, kept so the exceptions list is one indexed filter (D-340).
   failedDisbursements        Int               @default(0)
   reversedDisbursements      Int               @default(0)
@@ -2435,6 +2440,8 @@ model Payslip {
 
   user                  User                          @relation("PayslipEmployee", fields: [userId], references: [id])
   generatedBy           User                          @relation("PayslipGeneratedBy", fields: [generatedById], references: [id])
+  approvedBy            User?                         @relation("PayslipApprovedBy", fields: [approvedById], references: [id])
+  approvalEvents        PayslipApprovalEvent[]
   /// The void of this payslip, when it was voided.
   voided                PayslipVoid?                  @relation("PayslipVoided")
   /// The void this payslip re-issues, when a run wrote it after one.
@@ -2455,6 +2462,7 @@ model Payslip {
   @@index([month])
   @@index([generatedById])
   @@index([disbursementState])
+  @@index([approvedById])
   @@map("payslips")
 }
 
@@ -5830,4 +5838,21 @@ model PayslipDisbursementEvent {
   @@index([byId])
   @@index([createdAt])
   @@map("payslip_disbursement_events")
+}
+
+/// Audit log of a payslip's approval for payment (T-902, D-339): one row per payslip approved, with who and when. Append only.
+model PayslipApprovalEvent {
+  id        String   @id @default(uuid())
+  payslipId String
+  byId      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  payslip Payslip @relation(fields: [payslipId], references: [id])
+  by      User    @relation("PayslipApprovalEventBy", fields: [byId], references: [id])
+
+  @@index([payslipId])
+  @@index([byId])
+  @@index([createdAt])
+  @@map("payslip_approval_events")
 }
