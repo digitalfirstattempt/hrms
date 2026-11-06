@@ -3,6 +3,7 @@ import {
   ALERTS,
   alertsForRole,
   clientAlertHref,
+  isOwner,
   type AlertKind,
 } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
@@ -17,7 +18,12 @@ import {
 } from '../common/data-scope.js';
 import { renewalOpenWhere } from '../clients/agreement-expiry.js';
 import { readyToPropose } from '../clients/client-rate-escalations.service.js';
-import { addDays, toDbDate } from '../common/date-only.js';
+import {
+  addDays,
+  fromDbDate,
+  sentenceDay,
+  toDbDate,
+} from '../common/date-only.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { billableTotal } from '../invoices/billable-page.js';
@@ -117,6 +123,10 @@ const COUNTS: Record<
       },
     }),
 
+  // The PENDING fee revisions the caller may decide, on the clients in their scope (T-1370).
+  FEE_REVISIONS_PENDING: (db, user) =>
+    db.clientFeeRevision.count({ where: pendingFeeRevisions(user) }),
+
   // Live policies whose current version the caller has not ticked. Prisma cannot compare a row's
   // version with a related row's, so this is one SQL count.
   POLICIES_TO_READ: async (db, user) => {
@@ -143,6 +153,24 @@ function openEscalations(user: Caller): Prisma.ClientEscalationWhereInput {
 }
 
 /**
+ * The PENDING fee revisions the caller may decide (T-1370, D-480): on a client in their `clientScope` that is
+ * not archived (the Owner all, a Manager the clients they run), and not their own request unless they are
+ * the Owner, the rule `FeeRevisionsService.decide` applies. The Clients page opens the sheet that decides them.
+ */
+function pendingFeeRevisions(
+  user: Caller,
+): Prisma.ClientFeeRevisionWhereInput {
+  return {
+    AND: [
+      { client: clientScope(user) },
+      { client: { archivedAt: null } },
+      { status: 'PENDING' },
+      isOwner(user.role) ? {} : { requestedById: { not: user.id } },
+    ],
+  };
+}
+
+/**
  * The newest few things behind an alert, for the kinds that list them (T-785b). A kind not here sends
  * no `items`. Same filter and scope as its count, newest first.
  */
@@ -164,6 +192,25 @@ const ITEMS: Partial<
       id: row.id,
       label: row.client.name,
       detail: row.note,
+      href: clientAlertHref(row.client.id),
+    }));
+  },
+  FEE_REVISIONS_PENDING: async (db, user) => {
+    const rows = await db.clientFeeRevision.findMany({
+      where: pendingFeeRevisions(user),
+      select: {
+        id: true,
+        effectiveFrom: true,
+        client: { select: { id: true, name: true } },
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+      take: ALERT_ITEMS_MAX,
+    });
+    // The line names the day, never a rate: the dashboard is not a place for fee terms.
+    return rows.map((row) => ({
+      id: row.id,
+      label: row.client.name,
+      detail: `Fee change from ${sentenceDay(fromDbDate(row.effectiveFrom))}`,
       href: clientAlertHref(row.client.id),
     }));
   },

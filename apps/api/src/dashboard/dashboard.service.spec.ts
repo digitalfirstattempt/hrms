@@ -40,6 +40,7 @@ function setup() {
     clientEscalation: model(),
     clientAgreement: model(),
     clientRateEscalation: model(),
+    clientFeeRevision: model(),
     payment: model(),
     performanceTarget: model(),
     client: { ...model(), findMany: vi.fn().mockResolvedValue([]) },

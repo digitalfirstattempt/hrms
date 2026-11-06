@@ -14,6 +14,7 @@ import {
   indiaDay,
   indiaDayStart,
   nextMonthStartOf,
+  sentenceDay,
   toDbDate,
 } from './../src/common/date-only.js';
 import type { DashboardResponse } from './../src/dashboard/dto/dashboard.response.js';
@@ -1225,6 +1226,190 @@ describe('Dashboard (e2e, T-601)', () => {
       );
       expect(afterBoth?.count).toBe(0);
       expect(afterBoth?.items).toBeUndefined();
+    },
+    WAIT_FOR_QUIET,
+  );
+
+  it(
+    "alerts (T-1370): fee revisions to decide are the pending ones in the caller's clients, a Manager's own requests left out, and a decision removes one",
+    async () => {
+      const otherManager = await createDeepa('MANAGER', fx.boss.id);
+      const client = async (managerId: string) => {
+        const row = await prisma.client.create({
+          data: {
+            name: `Deepa Mills ${randomUUID().slice(0, 8)}`,
+            managerId,
+            createdById: fx.boss.id,
+          },
+          select: { id: true, name: true },
+        });
+        clientIds.push(row.id);
+        return row;
+      };
+      const mine = await client(fx.manager.id);
+      const mineOwn = await client(fx.manager.id);
+      const archived = await client(fx.manager.id);
+      const theirs = await client(otherManager.id);
+      const tomorrow = addDays(periods.today, 1);
+      const revision = (clientId: string, requestedById: string) =>
+        prisma.clientFeeRevision.create({
+          data: {
+            clientId,
+            effectiveFrom: toDbDate(tomorrow),
+            model: 'FLAT',
+            feePaise: 5_000_000,
+            reason: 'Annual rate review.',
+            requestedById,
+          },
+          select: { id: true },
+        });
+      const asked = await revision(mine.id, fx.boss.id);
+      await revision(mineOwn.id, fx.manager.id);
+      await revision(archived.id, fx.boss.id);
+      await revision(theirs.id, fx.boss.id);
+      await prisma.client.update({
+        where: { id: archived.id },
+        data: { archivedAt: now, archivedById: fx.boss.id },
+      });
+
+      // The Manager decides only what the Owner asked on their own clients: one, not their own request.
+      await settled(async () => {
+        const own = alertOf(
+          await dashboard(fx.manager),
+          'FEE_REVISIONS_PENDING',
+        );
+        expect(own).toMatchObject({
+          label: ALERTS.FEE_REVISIONS_PENDING.label,
+          href: '/clients',
+          count: 1,
+        });
+        expect(own?.items).toEqual([
+          {
+            id: asked.id,
+            label: mine.name,
+            detail: `Fee change from ${sentenceDay(tomorrow)}`,
+            href: `/clients?open=${mine.id}`,
+          },
+        ]);
+        expect(
+          alertOf(await dashboard(otherManager), 'FEE_REVISIONS_PENDING')
+            ?.count,
+        ).toBe(1);
+      });
+
+      // The Owner may decide every pending revision on a live client, their own requests too.
+      await settled(async () => {
+        const alert = alertOf(
+          await dashboard(fx.boss),
+          'FEE_REVISIONS_PENDING',
+        );
+        expect(alert?.count).toBe(
+          await prisma.clientFeeRevision.count({
+            where: { status: 'PENDING', client: { archivedAt: null } },
+          }),
+        );
+        expect(alert?.count).toBeGreaterThanOrEqual(3);
+        expect(alert?.items?.length).toBeLessThanOrEqual(3);
+      });
+
+      // Roles that do not decide fee revisions get no such alert.
+      for (const user of [fx.tl, fx.recruiter, fx.accounts]) {
+        expect(alertOf(await dashboard(user), 'FEE_REVISIONS_PENDING')).toBe(
+          undefined,
+        );
+      }
+
+      // Deciding it removes it from the Manager's alert.
+      await request(app.getHttpServer())
+        .post(`/api/v1/clients/${mine.id}/fee-revisions/${asked.id}/reject`)
+        .set('Cookie', await sessionFor(fx.manager))
+        .set('X-Requested-With', 'e2e')
+        .send({ note: 'Not this year.' })
+        .expect(200);
+      await settled(async () => {
+        const after = alertOf(
+          await dashboard(fx.manager),
+          'FEE_REVISIONS_PENDING',
+        );
+        expect(after?.count).toBe(0);
+        expect(after?.items).toBeUndefined();
+      });
+    },
+    WAIT_FOR_QUIET,
+  );
+
+  it(
+    "alerts (T-1370): the alert follows a client's Manager, and the Owner counts their own requests while a Manager does not",
+    async () => {
+      const managerA = await createDeepa('MANAGER', fx.boss.id);
+      const managerB = await createDeepa('MANAGER', fx.boss.id);
+      const client = async (managerId: string) => {
+        const row = await prisma.client.create({
+          data: {
+            name: `Deepa Mills ${randomUUID().slice(0, 8)}`,
+            managerId,
+            createdById: fx.boss.id,
+          },
+          select: { id: true },
+        });
+        clientIds.push(row.id);
+        return row;
+      };
+      const revision = (clientId: string, requestedById: string) =>
+        prisma.clientFeeRevision.create({
+          data: {
+            clientId,
+            effectiveFrom: toDbDate(addDays(periods.today, 1)),
+            model: 'FLAT',
+            feePaise: 5_000_000,
+            reason: 'Annual rate review.',
+            requestedById,
+          },
+          select: { id: true },
+        });
+      const count = async (user: TestUser) =>
+        alertOf(await dashboard(user), 'FEE_REVISIONS_PENDING')?.count;
+
+      // A's client has an Owner request; B's client has a request B made themself.
+      const moving = await client(managerA.id);
+      const bOwn = await client(managerB.id);
+      await revision(moving.id, fx.boss.id);
+      await revision(bOwn.id, managerB.id);
+      await settled(async () => {
+        expect(await count(managerA)).toBe(1);
+        // B's own request is not B's to decide.
+        expect(await count(managerB)).toBe(0);
+      });
+
+      // The Owner may decide every pending revision, a request they made themself too: asked by the Owner
+      // on a client of B, it counts for the Owner and for B alike.
+      const ownerAsked = await client(managerB.id);
+      await revision(ownerAsked.id, fx.boss.id);
+      await settled(async () => {
+        const all = await prisma.clientFeeRevision.count({
+          where: { status: 'PENDING', client: { archivedAt: null } },
+        });
+        const notOwners = await prisma.clientFeeRevision.count({
+          where: {
+            status: 'PENDING',
+            client: { archivedAt: null },
+            requestedById: { not: fx.boss.id },
+          },
+        });
+        expect(all).toBeGreaterThan(notOwners);
+        expect(await count(fx.boss)).toBe(all);
+        expect(await count(managerB)).toBe(1);
+      });
+
+      // Reassigned from A to B: A's count drops, B's rises.
+      await prisma.client.update({
+        where: { id: moving.id },
+        data: { managerId: managerB.id },
+      });
+      await settled(async () => {
+        expect(await count(managerA)).toBe(0);
+        expect(await count(managerB)).toBe(2);
+      });
     },
     WAIT_FOR_QUIET,
   );

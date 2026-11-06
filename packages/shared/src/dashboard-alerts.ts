@@ -1,3 +1,4 @@
+import { FEE_REVISION_DECIDE_ROLES } from "./fee-revisions.js";
 import { INVOICE_WRITE_ROLES } from "./invoices.js";
 import { JOINING_WRITE_ROLES } from "./joinings.js";
 import { RENEWAL_WRITE_ROLES } from "./client-renewals.js";
@@ -29,6 +30,7 @@ export const ALERT_KINDS = [
   "CLIENT_ESCALATIONS_OPEN",
   "AGREEMENT_RENEWALS_OPEN",
   "RATE_ESCALATIONS_DUE",
+  "FEE_REVISIONS_PENDING",
 ] as const;
 export type AlertKind = (typeof ALERT_KINDS)[number];
 
@@ -62,6 +64,7 @@ export const ALERTS: Record<AlertKind, AlertInfo> = {
   CLIENT_ESCALATIONS_OPEN: { label: "Open client escalations", slug: "clients", href: "/clients", roles: MANAGEMENT_ROLES },
   AGREEMENT_RENEWALS_OPEN: { label: "Agreements to renew", slug: "clients", href: "/clients/renewals", roles: RENEWAL_WRITE_ROLES },
   RATE_ESCALATIONS_DUE: { label: "Rate escalations to propose", slug: "clients", href: "/clients/renewals?tab=escalations&due=1", roles: RENEWAL_WRITE_ROLES },
+  FEE_REVISIONS_PENDING: { label: "Fee revisions to decide", slug: "clients", href: "/clients", roles: FEE_REVISION_DECIDE_ROLES },
 };
 
 /** The alerts `role` sees, in `ALERT_KINDS` order: the role acts on it, and the page is in its nav. */
