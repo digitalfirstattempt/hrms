@@ -773,6 +773,15 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     detail: '"note"',
   },
   {
+    key: 'staffing-extra',
+    table: 'staffing_extra_changes',
+    area: 'FINANCE',
+    actor: ACTOR,
+    action: `'Staffing extra: ' || lower(replace("action"::text, '_', ' '))`,
+    subject: lookup('clients', 'clientId'),
+    detail: '"note"',
+  },
+  {
     // The actor is a vendor login, not a staff user, so the Owner sees who by in `detail`.
     key: 'vendor-seat',
     table: 'vendor_seat_events',

@@ -6,6 +6,7 @@ import {
   MAX_STAFFING_ADJUSTMENTS,
   ROLE_LABEL,
   STAFFING_ADJUSTMENT_TEXT_MAX,
+  STAFFING_EXTRA_KIND_LABEL,
   canAccess,
   canWriteInvoices,
   findNavItem,
@@ -32,6 +33,7 @@ import { useListParams } from "@/lib/list-params";
 import { formatPaise, rupeeInputToPaise } from "@/lib/money";
 import { useCurrentUser } from "@/lib/session";
 import { usePreviewStaffingInvoice, useRaiseStaffingInvoice, type Invoice, type StaffingInvoiceBody } from "./queries";
+import { StaffingExtrasPanel } from "./staffing-extras-panel";
 import { InvoicesViewSwitch } from "./view-switch";
 
 type AdjustmentRow = { key: number; description: string; amount: string; direction: "CREDIT" | "CHARGE" };
@@ -66,6 +68,8 @@ function StaffingInvoiceForm() {
   const [nextKey, setNextKey] = useState(1);
   const [adjustmentError, setAdjustmentError] = useState<string | null>(null);
   const [raised, setRaised] = useState<Invoice | null>(null);
+  /** The approved extras to bill, as unticked in the preview; null = every approved one (what the API does when the list is left out). */
+  const [extraIds, setExtraIds] = useState<string[] | null>(null);
   const preview = usePreviewStaffingInvoice();
   const raise = useRaiseStaffingInvoice();
 
@@ -95,6 +99,7 @@ function StaffingInvoiceForm() {
       dueDate: dueDate || null,
       notes: notes.trim() || null,
       adjustments,
+      ...(extraIds ? { extraIds } : {}),
     };
   };
 
@@ -116,6 +121,17 @@ function StaffingInvoiceForm() {
     });
   };
 
+  /** Ticking or unticking an amount re-previews at once, so the lines and the total always match what a raise would write. */
+  const toggleExtra = (id: string, included: boolean) => {
+    const current = (preview.data?.availableExtras ?? []).filter((e) => e.included).map((e) => e.id);
+    const next = included ? [...current, id] : current.filter((x) => x !== id);
+    setExtraIds(next);
+    raise.reset();
+    if (!client) return;
+    const body = bodyOrNull();
+    if (body) preview.mutate({ ...body, extraIds: next });
+  };
+
   const result = preview.data;
   return (
     <>
@@ -133,6 +149,7 @@ function StaffingInvoiceForm() {
             selected={client}
             onSelect={(option) => {
               setClient(option);
+              setExtraIds(null);
               changed();
             }}
             typed={search.typed}
@@ -148,6 +165,7 @@ function StaffingInvoiceForm() {
               month={month}
               onChange={(next) => {
                 setParams({ month: next });
+                setExtraIds(null);
                 changed();
               }}
             />
@@ -275,6 +293,7 @@ function StaffingInvoiceForm() {
         </Form>
 
         <div className="grid grid-cols-[minmax(0,1fr)] content-start gap-4">
+          {client && <StaffingExtrasPanel clientId={client.id} month={month} />}
           {raised && (
             <div role="status" className="rounded-xl border border-success/40 bg-success/10 p-4 text-sm">
               <p className="font-medium">
@@ -326,6 +345,20 @@ function StaffingInvoiceForm() {
                 contributions {formatPaise(result.basis.employerContributionsPaise)}.
                 {result.basis.effectiveFrom && ` Terms in force since ${formatBusinessDate(result.basis.effectiveFrom)}.`}
               </p>
+              {result.availableExtras.length > 0 && (
+                <fieldset className="grid gap-1 rounded-lg border p-3">
+                  <legend className="px-1 text-sm font-medium">Client-approved amounts to bill</legend>
+                  {result.availableExtras.map((e) => (
+                    <label key={e.id} className="flex items-start gap-2 text-sm">
+                      <input type="checkbox" className="mt-1" checked={e.included} disabled={preview.isPending} onChange={(ev) => toggleExtra(e.id, ev.target.checked)} />
+                      <span className="min-w-0 break-words">
+                        {STAFFING_EXTRA_KIND_LABEL[e.kind]}: {e.description}
+                        {e.employeeName && ` (${e.employeeName})`} <span className="tabular text-muted-foreground">{formatPaise(e.billedPaise)}</span>
+                      </span>
+                    </label>
+                  ))}
+                </fieldset>
+              )}
               <div className="overflow-x-auto rounded-lg border">
                 <Table>
                   <TableHeader>

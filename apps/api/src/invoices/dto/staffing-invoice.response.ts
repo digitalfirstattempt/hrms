@@ -1,5 +1,12 @@
-import { INVOICE_LINE_KINDS, type InvoiceLineKind } from '@fa/shared';
-import { ApiProperty } from '@nestjs/swagger';
+import {
+  INVOICE_LINE_KINDS,
+  STAFFING_EXTRA_KINDS,
+  STAFFING_EXTRA_TREATMENTS,
+  type InvoiceLineKind,
+  type StaffingExtraKind,
+  type StaffingExtraTreatment,
+} from '@fa/shared';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { InvoiceClient, StaffingBasisResponse } from './invoice.response.js';
 
 /** One line the invoice would have, in print order. */
@@ -23,6 +30,44 @@ export class StaffingPreviewLine {
   /** Integer paise; negative on an adjustment. */
   @ApiProperty()
   amountPaise: number;
+
+  /** An overtime, incentive or reimbursement line: what it cost, before markup. Absent on other lines. */
+  @ApiPropertyOptional()
+  costPaise?: number;
+
+  /** An overtime, incentive or reimbursement line: the markup, basis points; 0 = at cost. Absent on other lines. */
+  @ApiPropertyOptional()
+  markupBasisPoints?: number;
+}
+
+/** An approved amount the month could bill, and whether this preview includes it. */
+export class StaffingPreviewExtra {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty({ enum: STAFFING_EXTRA_KINDS })
+  kind: StaffingExtraKind;
+
+  @ApiProperty()
+  description: string;
+
+  @ApiProperty({ type: String, nullable: true })
+  employeeName: string | null;
+
+  @ApiProperty()
+  costPaise: number;
+
+  @ApiProperty({ enum: STAFFING_EXTRA_TREATMENTS })
+  treatment: StaffingExtraTreatment;
+
+  @ApiProperty({ type: Number, nullable: true })
+  markupBasisPoints: number | null;
+
+  @ApiProperty()
+  billedPaise: number;
+
+  @ApiProperty()
+  included: boolean;
 }
 
 /** The live staffing invoice that already covers the month. */
@@ -54,6 +99,10 @@ export class StaffingInvoicePreview {
 
   @ApiProperty({ type: [StaffingPreviewLine] })
   lines: StaffingPreviewLine[];
+
+  /** Every client-approved, unbilled overtime, incentive and reimbursement of the month, ticked or not (T-906). */
+  @ApiProperty({ type: [StaffingPreviewExtra] })
+  availableExtras: StaffingPreviewExtra[];
 
   @ApiProperty()
   subtotalPaise: number;

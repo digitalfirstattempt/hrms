@@ -21,6 +21,8 @@ function line(i: number) {
     lineKind: null,
     site: null,
     headcount: null,
+    costPaise: null,
+    markupBasisPoints: null,
   };
 }
 
