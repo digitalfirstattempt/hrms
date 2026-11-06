@@ -101,7 +101,7 @@ export class InvoiceReconciliationResponse {
   @ApiProperty({ type: 'integer', minimum: 0 })
   voidedPaise: number;
 
-  /** What the invoice still owes; equals `outstandingPaise` of `GET /invoices/:id`. */
+  /** What the invoice still owes, debit notes excluded (they are billed on their own, see `debitNotesPaise`); equals `outstandingPaise` of `GET /invoices/:id`. */
   @ApiProperty({ type: 'integer', minimum: 0 })
   owedPaise: number;
 

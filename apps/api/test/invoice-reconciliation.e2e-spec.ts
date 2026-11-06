@@ -190,6 +190,7 @@ describe('Invoice reconciliation (e2e)', () => {
     await prisma.billingDisputeChange.deleteMany({ where: { dispute: mine } });
     await prisma.billingDispute.deleteMany({ where: mine });
     await prisma.invoiceNote.deleteMany({ where: mine });
+    await prisma.invoiceWriteOff.deleteMany({ where: mine });
     await prisma.invoice.deleteMany({ where: { id: { in: invoiceIds } } });
     await prisma.client.deleteMany({ where: { id: { in: clientIds } } });
     for (const role of [...ROLES].reverse()) {
@@ -326,6 +327,76 @@ describe('Invoice reconciliation (e2e)', () => {
       owedPaise: 0,
     });
     expect(adds(body)).toBe(0);
+  });
+
+  it('an invoice settled by a cancellation credit note owes nothing and paid nothing', async () => {
+    const id = await invoice(own, 100_000, 0);
+    const res = await send(cookies.accounts, '/invoice-notes', {
+      invoiceId: id,
+      kind: 'CREDIT',
+      reason: 'CANCELLATION',
+      description: 'Placement cancelled by the client.',
+    });
+    expect(res.status).toBe(201);
+    const body = (await reconciliation(cookies.accounts, id)).body as Recon;
+    expect(body).toMatchObject({
+      billedPaise: 100_000,
+      creditedPaise: 100_000,
+      paidPaise: 0,
+      voidedPaise: 0,
+      owedPaise: 0,
+      notesTotal: 1,
+      disputeCount: 0,
+    });
+    expect(adds(body)).toBe(0);
+  });
+
+  it('paid covers everything settled that is not a credit note, a write-off included', async () => {
+    // 100,000 billed; 30,000 settled by an approved write-off of 10,000 and 20,000 of payments and TDS.
+    const id = await invoice(own, 100_000, 30_000);
+    await prisma.invoiceWriteOff.create({
+      data: {
+        invoiceId: id,
+        amountPaise: 10_000,
+        reason: 'Client is closing down.',
+        status: 'APPROVED',
+        requestedById: accounts.id,
+        decidedById: boss.id,
+        decidedAt: new Date(),
+      },
+    });
+    const body = (await reconciliation(cookies.boss, id)).body as Recon;
+    expect(body).toMatchObject({
+      creditedPaise: 0,
+      paidPaise: 30_000,
+      owedPaise: 70_000,
+    });
+    expect(adds(body)).toBe(70_000);
+    const detail = (await call(cookies.boss, `/invoices/${id}`)).body as {
+      outstandingPaise: number;
+    };
+    expect(body.owedPaise).toBe(detail.outstandingPaise);
+  });
+
+  it('lists the latest 50 disputes while the figures and the total cover them all', async () => {
+    const id = await invoice(own, 100_000);
+    await prisma.billingDispute.createMany({
+      data: Array.from({ length: 55 }, (_, i) => ({
+        invoiceId: id,
+        kind: 'DISPUTE' as const,
+        reason: 'OTHER' as const,
+        amountPaise: 1_000,
+        description: `Deepa dispute ${i}`,
+        raisedById: accounts.id,
+      })),
+    });
+    const body = (await reconciliation(cookies.boss, id)).body as Recon;
+    expect(body.disputes).toHaveLength(50);
+    expect(body.disputesTotal).toBe(55);
+    expect(body.disputeCount).toBe(55);
+    expect(body.contestedPaise).toBe(55_000);
+    expect(body.openCount).toBe(55);
+    expect(body.openPaise).toBe(55_000);
   });
 
   it('the Owner and Accounts read any invoice; a Manager only their clients', async () => {

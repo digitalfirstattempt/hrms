@@ -47,7 +47,7 @@ export function InvoiceReconciliation({ invoiceId }: { invoiceId: string }) {
             <dd className="tabular text-right">− {formatPaise(data.voidedPaise)}</dd>
           </>
         )}
-        <dt className="border-t pt-1 font-medium">Still owed</dt>
+        <dt className="border-t pt-1 font-medium">Still owed on this invoice (debit notes excluded)</dt>
         <dd className="tabular border-t pt-1 text-right font-semibold">{formatPaise(data.owedPaise)}</dd>
       </dl>
       {data.debitNotesPaise > 0 && (
