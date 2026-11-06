@@ -1,4 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import type { components, operations } from "@/lib/api/schema";
@@ -57,21 +58,32 @@ export function useRevokeOnboardingInvite() {
   });
 }
 
-/** Approves into a client. The new client shows in Clients, so that list is refreshed too. */
+/**
+ * Approves into a client. The new client shows in Clients, so that list is refreshed too. The toast is here, not in the caller's `mutate`
+ * options: the refresh turns the submission Approved and unmounts the decision buttons, and callbacks given to `mutate` do not run once
+ * the component that made the call is gone.
+ */
 export function useApproveOnboarding(id: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (body: components["schemas"]["ApproveOnboardingDto"]) =>
       unwrap(api.POST("/client-onboarding/submissions/{id}/approve", { params: { path: { id } }, body })),
-    onSuccess: () => Promise.all([queryClient.invalidateQueries({ queryKey: [ONBOARDING] }), queryClient.invalidateQueries({ queryKey: ["clients"] })]),
+    onSuccess: () => {
+      toast.success("Approved. The client was added.");
+      return Promise.all([queryClient.invalidateQueries({ queryKey: [ONBOARDING] }), queryClient.invalidateQueries({ queryKey: ["clients"] })]);
+    },
   });
 }
 
+/** Rejects with a reason. The toast is here for the same reason as in `useApproveOnboarding`. */
 export function useRejectOnboarding(id: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (reason: string) => unwrap(api.POST("/client-onboarding/submissions/{id}/reject", { params: { path: { id } }, body: { reason } })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [ONBOARDING] }),
+    onSuccess: () => {
+      toast.success("Submission rejected.");
+      return queryClient.invalidateQueries({ queryKey: [ONBOARDING] });
+    },
   });
 }
 
