@@ -1,5 +1,5 @@
 import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from "@fa/shared";
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import type { components, operations } from "@/lib/api/schema";
@@ -16,6 +16,11 @@ export type VendorListParams = NonNullable<operations["VendorsController_list"][
 
 export type VendorStatementParams = NonNullable<operations["VendorStatementController_statement"]["parameters"]["query"]>;
 
+export type VendorOnboardingParams = NonNullable<operations["VendorOnboardingController_list"]["parameters"]["query"]>;
+export type VendorOnboardingTimelineParams = NonNullable<operations["VendorOnboardingController_timeline"]["parameters"]["query"]>;
+export type VendorOnboardingItem = components["schemas"]["VendorOnboardingItem"];
+export type VendorOnboardingDetail = components["schemas"]["VendorOnboardingDetail"];
+
 export type VendorPerformanceParams = NonNullable<operations["VendorsController_performanceList"]["parameters"]["query"]>;
 
 /** Every key of this module starts with the slug, so one invalidation refreshes the list and the open vendor. */
@@ -23,6 +28,11 @@ const VENDORS = "vendors";
 
 /** Shared requirements shown at once in the vendor sheet. */
 const REQUIREMENTS_PAGE_SIZE = 5;
+
+/** A draft write changes the Drafts list and the onboarding tracker (open drafts are its Draft rows, T-878). */
+function refreshDrafts(queryClient: QueryClient) {
+  return Promise.all([queryClient.invalidateQueries({ queryKey: [VENDORS, "drafts"] }), queryClient.invalidateQueries({ queryKey: [VENDORS, "onboarding"] })]);
+}
 
 /** One page of vendors (`GET /vendors`). The previous page stays on screen while the next loads. */
 export function useVendors(params: VendorListParams) {
@@ -105,7 +115,7 @@ export function useSaveVendorDraft() {
   return useMutation({
     mutationFn: ({ id, body }: { id: string | null; body: SaveVendorDraftBody }) =>
       id === null ? unwrap(api.POST("/vendors/drafts", { body })) : unwrap(api.PUT("/vendors/drafts/{id}", { params: { path: { id } }, body })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [VENDORS, "drafts"] }),
+    onSuccess: () => refreshDrafts(queryClient),
   });
 }
 
@@ -114,7 +124,7 @@ export function useIssueVendorDraftLink() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => unwrap(api.POST("/vendors/drafts/{id}/link", { params: { path: { id } } })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [VENDORS, "drafts"] }),
+    onSuccess: () => refreshDrafts(queryClient),
   });
 }
 
@@ -122,7 +132,7 @@ export function useRevokeVendorDraftLink() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => unwrap(api.POST("/vendors/drafts/{id}/link/revoke", { params: { path: { id } } })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [VENDORS, "drafts"] }),
+    onSuccess: () => refreshDrafts(queryClient),
   });
 }
 
@@ -130,7 +140,7 @@ export function useDiscardVendorDraft() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => unwrap(api.POST("/vendors/drafts/{id}/discard", { params: { path: { id } } })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [VENDORS, "drafts"] }),
+    onSuccess: () => refreshDrafts(queryClient),
   });
 }
 
@@ -653,6 +663,32 @@ export function useVisibilityRanking(page: number, enabled: boolean) {
     queryKey: [VENDORS, "visibility-ranking", page],
     queryFn: () => unwrap(api.GET("/vendor-visibility/ranking", { params: { query: { page, pageSize: DEFAULT_PAGE_SIZE } } })),
     enabled,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** The onboarding tracker (`GET /vendor-onboarding`, T-878): one page and the count of every state. */
+export function useVendorOnboarding(params: VendorOnboardingParams) {
+  return useQuery({
+    queryKey: [VENDORS, "onboarding", "list", params],
+    queryFn: () => unwrap(api.GET("/vendor-onboarding", { params: { query: params } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** One vendor's progress (`GET /vendor-onboarding/:vendorId`). */
+export function useVendorOnboardingDetail(vendorId: string) {
+  return useQuery({
+    queryKey: [VENDORS, "onboarding", "detail", vendorId],
+    queryFn: () => unwrap(api.GET("/vendor-onboarding/{vendorId}", { params: { path: { vendorId } } })),
+  });
+}
+
+/** One vendor's onboarding timeline, newest first (`GET /vendor-onboarding/:vendorId/timeline`). */
+export function useVendorOnboardingTimeline(vendorId: string, params: VendorOnboardingTimelineParams) {
+  return useQuery({
+    queryKey: [VENDORS, "onboarding", "timeline", vendorId, params],
+    queryFn: () => unwrap(api.GET("/vendor-onboarding/{vendorId}/timeline", { params: { path: { vendorId }, query: params } })),
     placeholderData: keepPreviousData,
   });
 }

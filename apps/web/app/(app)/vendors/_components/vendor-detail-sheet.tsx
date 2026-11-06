@@ -1,7 +1,7 @@
 "use client";
 
-import { canWriteVendors, VENDOR_SPECIALTY_LABEL } from "@fa/shared";
-import { Archive, Pencil, ScrollText } from "lucide-react";
+import { canViewVendorOnboarding, canWriteVendors, VENDOR_SPECIALTY_LABEL } from "@fa/shared";
+import { Archive, ListChecks, Pencil, ScrollText } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -136,6 +136,11 @@ function VendorDetail({ vendorId, onClose, onEdit }: { vendorId: string; onClose
           <Link href={`/vendors/statement?vendor=${vendor.id}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
             <ScrollText /> Statement
           </Link>
+          {canViewVendorOnboarding(me.role) && (
+            <Link href={`/vendors/onboarding?open=${vendor.id}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+              <ListChecks /> Onboarding
+            </Link>
+          )}
           {canWrite && (
             <>
               <Button type="button" variant="outline" size="sm" onClick={() => onEdit(vendor)}>

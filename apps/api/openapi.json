@@ -31063,6 +31063,173 @@
           "VendorPortalDocumentRequests"
         ]
       }
+    },
+    "/vendor-onboarding": {
+      "get": {
+        "operationId": "VendorOnboardingController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "required": false,
+            "in": "query",
+            "description": "Only this state. The counts in the response ignore it, so the filter chips keep their numbers.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "DRAFT",
+                "SUBMITTED",
+                "IN_VERIFICATION",
+                "CORRECTION",
+                "APPROVED",
+                "REJECTED"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorOnboardingPage"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "VendorOnboarding"
+        ]
+      }
+    },
+    "/vendor-onboarding/{vendorId}": {
+      "get": {
+        "operationId": "VendorOnboardingController_detail",
+        "parameters": [
+          {
+            "name": "vendorId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorOnboardingDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your vendors."
+          }
+        },
+        "tags": [
+          "VendorOnboarding"
+        ]
+      }
+    },
+    "/vendor-onboarding/{vendorId}/timeline": {
+      "get": {
+        "operationId": "VendorOnboardingController_timeline",
+        "parameters": [
+          {
+            "name": "vendorId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorOnboardingEventPage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your vendors."
+          }
+        },
+        "tags": [
+          "VendorOnboarding"
+        ]
+      }
     }
   },
   "info": {
@@ -64485,6 +64652,381 @@
           },
           "pageSize": {
             "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "VendorOnboardingItem": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "VENDOR",
+              "DRAFT"
+            ],
+            "description": "A DRAFT row has no vendor: `id` is the draft id."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "number",
+            "nullable": true,
+            "description": "The number of the code VEN-0001; null for a draft."
+          },
+          "name": {
+            "type": "string",
+            "description": "The agency name; \"Untitled draft\" for a draft with no name typed."
+          },
+          "city": {
+            "type": "string",
+            "nullable": true
+          },
+          "vendorType": {
+            "type": "string",
+            "enum": [
+              "FREELANCER",
+              "AGENCY"
+            ],
+            "nullable": true,
+            "description": "Null for a draft that has not chosen one."
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "SUBMITTED",
+              "IN_VERIFICATION",
+              "CORRECTION",
+              "APPROVED",
+              "REJECTED"
+            ]
+          },
+          "ownerName": {
+            "type": "string"
+          },
+          "vendorStatus": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "ON_HOLD",
+              "INACTIVE",
+              "SUSPENDED"
+            ],
+            "nullable": true,
+            "description": "The vendor's own status (active, on hold, inactive, suspended); null for a draft. An approved review does not mean an active vendor."
+          },
+          "waitingOnVendor": {
+            "type": "number",
+            "description": "Document requests waiting on the vendor: asked for and not sent, or sent back for correction. 0 for a draft."
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the vendor was added, or the draft started."
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "code",
+          "name",
+          "city",
+          "vendorType",
+          "state",
+          "ownerName",
+          "vendorStatus",
+          "waitingOnVendor",
+          "startedAt"
+        ]
+      },
+      "VendorOnboardingStateCount": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "SUBMITTED",
+              "IN_VERIFICATION",
+              "CORRECTION",
+              "APPROVED",
+              "REJECTED"
+            ]
+          },
+          "count": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "state",
+          "count"
+        ]
+      },
+      "VendorOnboardingPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VendorOnboardingItem"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          },
+          "counts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VendorOnboardingStateCount"
+            }
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize",
+          "counts"
+        ]
+      },
+      "VendorOnboardingStep": {
+        "type": "object",
+        "properties": {
+          "step": {
+            "type": "string",
+            "enum": [
+              "IDENTITY",
+              "TAX",
+              "BANK"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "VERIFIED",
+              "FAILED"
+            ]
+          }
+        },
+        "required": [
+          "step",
+          "status"
+        ]
+      },
+      "VendorOnboardingOpenRequests": {
+        "type": "object",
+        "properties": {
+          "requested": {
+            "type": "number",
+            "description": "Asked for, not sent yet."
+          },
+          "submitted": {
+            "type": "number",
+            "description": "Sent, waiting for staff to review."
+          },
+          "correctionNeeded": {
+            "type": "number",
+            "description": "Sent and sent back: waiting for a corrected file."
+          }
+        },
+        "required": [
+          "requested",
+          "submitted",
+          "correctionNeeded"
+        ]
+      },
+      "VendorOnboardingDetail": {
+        "type": "object",
+        "properties": {
+          "vendorId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "city": {
+            "type": "string"
+          },
+          "vendorType": {
+            "type": "string",
+            "enum": [
+              "FREELANCER",
+              "AGENCY"
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "SUBMITTED",
+              "IN_VERIFICATION",
+              "CORRECTION",
+              "APPROVED",
+              "REJECTED"
+            ]
+          },
+          "ownerName": {
+            "type": "string"
+          },
+          "vendorStatus": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "ON_HOLD",
+              "INACTIVE",
+              "SUSPENDED"
+            ]
+          },
+          "archived": {
+            "type": "boolean"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the add-vendor draft was started, or the vendor was added when there was no draft."
+          },
+          "submittedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the vendor was added and its review opened."
+          },
+          "decidedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time",
+            "description": "When the review was approved or rejected; null while it is open."
+          },
+          "steps": {
+            "description": "The three checks, in order.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VendorOnboardingStep"
+            }
+          },
+          "openRequests": {
+            "$ref": "#/components/schemas/VendorOnboardingOpenRequests"
+          }
+        },
+        "required": [
+          "vendorId",
+          "code",
+          "name",
+          "city",
+          "vendorType",
+          "state",
+          "ownerName",
+          "vendorStatus",
+          "archived",
+          "startedAt",
+          "submittedAt",
+          "decidedAt",
+          "steps",
+          "openRequests"
+        ]
+      },
+      "VendorOnboardingEvent": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The id of the source record."
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "REVIEW",
+              "DOCUMENT",
+              "STATUS"
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "DRAFT_STARTED",
+              "SUBMITTED",
+              "VERIFICATION_STARTED",
+              "STEP_VERIFIED",
+              "STEP_FAILED",
+              "DOCUMENT_REQUESTED",
+              "DOCUMENT_SENT",
+              "DOCUMENT_COMMENTED",
+              "CORRECTION_ASKED",
+              "DOCUMENT_ACCEPTED",
+              "DOCUMENT_CANCELLED",
+              "APPROVED",
+              "REJECTED",
+              "REOPENED",
+              "SUSPENDED",
+              "REINSTATED"
+            ]
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "subject": {
+            "type": "string",
+            "nullable": true,
+            "description": "The review step or the document the line is about."
+          },
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "description": "The reason or comment written with it."
+          },
+          "actorName": {
+            "type": "string",
+            "nullable": true,
+            "description": "Who did it; null when the vendor did."
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "kind",
+          "at",
+          "subject",
+          "note",
+          "actorName"
+        ]
+      },
+      "VendorOnboardingEventPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VendorOnboardingEvent"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
           }
         },
         "required": [
