@@ -500,4 +500,59 @@ describe('Vendor replacement liability (e2e)', () => {
       403,
     );
   });
+
+  it('an adjustment between record and approve shrinks the liability to what is owed, never a phantom claw-back', async () => {
+    const p = await payout();
+    const made = await record(c.boss, p.id, {
+      reason: 'REPLACED',
+      droppedOn: '2026-11-04',
+    });
+    expect(made.body.amountPaise).toBe(5_000_000);
+    await post(c.accounts, `/vendor-payouts/${p.id}/adjust`, {
+      amountPaise: -3_000_000,
+      reason: 'Held back.',
+    }).expect(200);
+    const approved = await post(
+      c.manager,
+      `/vendor-payouts/liabilities/${made.body.id}/approve`,
+    );
+    expect(approved.status, JSON.stringify(approved.body)).toBe(200);
+    expect(approved.body).toMatchObject({
+      amountPaise: 2_000_000,
+      reducedPaise: 2_000_000,
+      clawbackPaise: 0,
+    });
+    expect(await reread(p.id)).toMatchObject({
+      status: 'CANCELLED',
+      outstandingPaise: 0,
+    });
+    await expectConsistent(p.id);
+  });
+
+  it('a payment cannot be reversed while a claw-back is open on the payout', async () => {
+    const p = await payout();
+    expect((await pay(c.accounts, p.id)).status).toBe(200);
+    const made = await record(c.boss, p.id, {
+      reason: 'DROPOUT',
+      droppedOn: '2026-11-05',
+    });
+    await post(
+      c.boss,
+      `/vendor-payouts/liabilities/${made.body.id}/approve`,
+    ).expect(200);
+    const refused = await post(c.accounts, `/vendor-payouts/${p.id}/reverse`, {
+      reason: 'Wrong account.',
+    });
+    expect(refused.status).toBe(409);
+    expect(refused.body.message).toContain('claw-back');
+    expect((await reread(p.id)).status).toBe('PAID');
+    await post(
+      c.accounts,
+      `/vendor-payouts/liabilities/${made.body.id}/recover`,
+    ).expect(200);
+    await post(c.accounts, `/vendor-payouts/${p.id}/reverse`, {
+      reason: 'Wrong account.',
+    }).expect(200);
+    await expectConsistent(p.id);
+  });
 });

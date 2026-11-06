@@ -490,6 +490,22 @@ export class VendorPayoutsService {
       if (payment.reversedAt) {
         throw new ConflictException('This payment is already reversed.');
       }
+      // A claw-back still to recover rests on money that was paid (T-851, D-352): reversing a payment would leave it
+      // claiming money that never left, so recover or settle it first.
+      const openClawback = await tx.vendorPayoutLiability.findFirst({
+        where: {
+          payoutId: id,
+          status: 'APPROVED',
+          recoveredAt: null,
+          clawbackPaise: { gt: 0 },
+        },
+        select: { id: true },
+      });
+      if (openClawback) {
+        throw new ConflictException(
+          'This payout has a claw-back still to recover. Mark it recovered before reversing a payment.',
+        );
+      }
       const marked = await tx.vendorPayoutPayment.updateMany({
         where: { id: payment.id, reversedAt: null },
         data: {

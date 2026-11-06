@@ -112,16 +112,6 @@ export class PayoutLiabilityService {
     const daysServed = daysBetween(joiningDay, dto.droppedOn);
     const rule: VendorLiabilityRule =
       dto.reason === 'REPLACED' ? 'FULL' : 'PRO_RATA';
-    const stands = payout.amountPaise + payout.adjustmentPaise;
-    const amountPaise = Math.min(
-      liabilityAmountPaise(rule, payout.amountPaise, daysServed, periodDays),
-      stands,
-    );
-    if (amountPaise <= 0) {
-      throw new BadRequestException(
-        'Nothing is left on this payout to hold back or take back.',
-      );
-    }
     const live = await this.prisma.vendorPayoutLiability.findFirst({
       where: { payoutId, status: { not: 'REJECTED' } },
       select: { id: true },
@@ -133,6 +123,22 @@ export class PayoutLiabilityService {
         const locked = await lockPayout(tx, payoutId);
         if (locked.status === 'CANCELLED') {
           throw new ConflictException(PAYOUT_CHANGED);
+        }
+        // The amount is worked out on the locked row, never on the earlier read: an adjustment may have landed since.
+        const stands = locked.amountPaise + locked.adjustmentPaise;
+        const amountPaise = Math.min(
+          liabilityAmountPaise(
+            rule,
+            locked.amountPaise,
+            daysServed,
+            periodDays,
+          ),
+          stands,
+        );
+        if (amountPaise <= 0) {
+          throw new BadRequestException(
+            'Nothing is left on this payout to hold back or take back.',
+          );
         }
         const row = await tx.vendorPayoutLiability.create({
           data: {
@@ -205,9 +211,13 @@ export class PayoutLiabilityService {
         throw new ConflictException(PAYOUT_CHANGED);
       }
       const owed = locked.amountPaise + locked.adjustmentPaise;
+      // What was recorded may be more than the payout stands at now (an adjustment since): settle only what is owed, never
+      // a claw-back of money that was not paid (D-352). The row keeps the amount it was settled at.
+      const effectivePaise = Math.min(liability.amountPaise, owed);
+      if (effectivePaise <= 0) throw new ConflictException(LIABILITY_CHANGED);
       const unpaid = Math.max(owed - locked.paidPaise, 0);
-      const reducedPaise = Math.min(liability.amountPaise, unpaid);
-      const clawbackPaise = liability.amountPaise - reducedPaise;
+      const reducedPaise = Math.min(effectivePaise, unpaid);
+      const clawbackPaise = effectivePaise - reducedPaise;
       let adjustmentId: string | null = null;
       let status: VendorPayoutStatus = locked.status;
       if (reducedPaise > 0) {
@@ -304,6 +314,7 @@ export class PayoutLiabilityService {
           decidedById: caller.id,
           decidedAt: now,
           decisionNote: dto.note ?? null,
+          amountPaise: effectivePaise,
           adjustmentId,
           reducedPaise,
           clawbackPaise,
@@ -316,7 +327,7 @@ export class PayoutLiabilityService {
           kind: 'LIABILITY_APPROVED',
           fromStatus: locked.status,
           toStatus: status,
-          note: `${formatRupees(liability.amountPaise)}: ${formatRupees(reducedPaise)} held back, ${formatRupees(clawbackPaise)} to recover${dto.note ? `. ${dto.note}` : ''}`,
+          note: `${formatRupees(effectivePaise)}${effectivePaise < liability.amountPaise ? ` of ${formatRupees(liability.amountPaise)} recorded` : ''}: ${formatRupees(reducedPaise)} held back, ${formatRupees(clawbackPaise)} to recover${dto.note ? `. ${dto.note}` : ''}`,
           byId: caller.id,
         },
         select: { id: true },
