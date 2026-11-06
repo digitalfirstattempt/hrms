@@ -1,4 +1,9 @@
-import { INVOICE_STANDINGS, type InvoiceStanding } from '@fa/shared';
+import {
+  INVOICE_KINDS,
+  INVOICE_STANDINGS,
+  type InvoiceKind,
+  type InvoiceStanding,
+} from '@fa/shared';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
@@ -24,6 +29,12 @@ export class ListInvoicesQuery extends PaginationQuery {
   @IsOptional()
   @IsUUID('all', { message: 'Choose a valid client.' })
   clientId?: string;
+
+  /** `STAFFING` keeps the monthly payroll staffing invoices (D-348), `PLACEMENT` the others. */
+  @ApiPropertyOptional({ enum: INVOICE_KINDS })
+  @IsOptional()
+  @IsIn(INVOICE_KINDS, { message: 'Choose a valid invoice kind.' })
+  kind?: InvoiceKind;
 
   @ApiPropertyOptional({ enum: INVOICE_STANDINGS })
   @IsOptional()

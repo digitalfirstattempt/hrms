@@ -26,6 +26,8 @@ export type CloseCommitmentBody = components["schemas"]["CloseCommitmentDto"];
 export type WriteOff = components["schemas"]["WriteOffResponse"];
 export type WriteOffsParams = NonNullable<operations["WriteOffsController_list"]["parameters"]["query"]>;
 export type RequestWriteOffBody = components["schemas"]["CreateWriteOffDto"];
+export type StaffingInvoiceBody = components["schemas"]["StaffingInvoiceDto"];
+export type StaffingInvoicePreview = components["schemas"]["StaffingInvoicePreview"];
 export type InvoiceNote = components["schemas"]["InvoiceNoteResponse"];
 export type InvoiceNotesParams = NonNullable<operations["InvoiceNotesController_list"]["parameters"]["query"]>;
 export type RaiseInvoiceNoteBody = components["schemas"]["CreateInvoiceNoteDto"];
@@ -254,6 +256,22 @@ export function useRaiseInvoiceNote() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (body: RaiseInvoiceNoteBody) => unwrap(api.POST("/invoice-notes", { body })),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: [INVOICES] }),
+  });
+}
+
+/** What a staffing invoice would be, nothing written (`POST /invoices/staffing/preview`, T-901). A read, so a mutation only to send a body. */
+export function usePreviewStaffingInvoice() {
+  return useMutation({
+    mutationFn: (body: StaffingInvoiceBody) => unwrap(api.POST("/invoices/staffing/preview", { body })),
+  });
+}
+
+/** Raises the staffing invoice (`POST /invoices/staffing`); an invoice and the numbers around it changed, so the module refreshes. */
+export function useRaiseStaffingInvoice() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: StaffingInvoiceBody) => unwrap(api.POST("/invoices/staffing", { body })),
     onSettled: () => queryClient.invalidateQueries({ queryKey: [INVOICES] }),
   });
 }

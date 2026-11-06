@@ -4484,6 +4484,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/invoices/staffing/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["StaffingInvoicesController_preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/invoices/staffing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["StaffingInvoicesController_raise"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/collections": {
         parameters: {
             query?: never;
@@ -12025,6 +12057,10 @@ export interface components {
             /** @enum {string} */
             status: "ISSUED" | "VOID";
             /** @enum {string} */
+            kind: "PLACEMENT" | "STAFFING";
+            /** Format: date */
+            billingMonth: string | null;
+            /** @enum {string} */
             standing: "OPEN" | "PART_PAID" | "PAID" | "OVERDUE" | "VOID";
             lineCount: number;
             firstLine: components["schemas"]["InvoiceFirstLine"] | null;
@@ -12136,6 +12172,25 @@ export interface components {
             buckets: components["schemas"]["AgingBucketTotal"][];
             outstandingPaise: number;
         };
+        StaffingBasisResponse: {
+            month: string;
+            /** @enum {string} */
+            model: "FLAT" | "PERCENT_OF_CTC" | "SLAB" | "MILESTONE" | "PER_HEAD" | "RETAINER" | "MARKUP" | "COST_PLUS";
+            ratePaise: number | null;
+            rateBasisPoints: number | null;
+            /** @enum {string|null} */
+            feeBase: "GROSS_PAY" | "EMPLOYER_COST" | null;
+            /** Format: date */
+            effectiveFrom: string | null;
+            headcount: number;
+            excludedHeadcount: number;
+            grossPaise: number;
+            employerContributionsPaise: number;
+            basePaise: number;
+            serviceFeePaise: number;
+            passThroughPaise: number;
+            adjustmentsPaise: number;
+        };
         InvoiceStatutoryResponse: {
             companyName: string | null;
             companyAddress: string | null;
@@ -12168,6 +12223,10 @@ export interface components {
             /** Format: date */
             selectedOn: string | null;
             feePaise: number;
+            /** @enum {string|null} */
+            lineKind: "STAFFING_COST" | "STAFFING_FEE" | "ADJUSTMENT" | null;
+            site: string | null;
+            headcount: number | null;
         };
         InvoiceVoidResponse: {
             reason: string;
@@ -12206,6 +12265,10 @@ export interface components {
             /** @enum {string} */
             status: "ISSUED" | "VOID";
             /** @enum {string} */
+            kind: "PLACEMENT" | "STAFFING";
+            /** Format: date */
+            billingMonth: string | null;
+            /** @enum {string} */
             standing: "OPEN" | "PART_PAID" | "PAID" | "OVERDUE" | "VOID";
             lineCount: number;
             firstLine: components["schemas"]["InvoiceFirstLine"] | null;
@@ -12218,6 +12281,9 @@ export interface components {
             interState: boolean;
             gstRatePercent: number;
             notes: string | null;
+            /** Format: uuid */
+            feeRevisionId: string | null;
+            staffingBasis: components["schemas"]["StaffingBasisResponse"] | null;
             statutory: components["schemas"]["InvoiceStatutoryResponse"];
             createdBy: components["schemas"]["PersonSummary"];
             lines: components["schemas"]["InvoiceLineResponse"][];
@@ -12292,6 +12358,60 @@ export interface components {
             total: number;
             page: number;
             pageSize: number;
+        };
+        StaffingAdjustmentDto: {
+            description: string;
+            /** @description Integer paise before GST. Negative takes money off (a credit), positive adds a charge. Not zero. */
+            amountPaise: number;
+        };
+        StaffingInvoiceDto: {
+            /** Format: uuid */
+            clientId: string;
+            /**
+             * @description The month to bill, YYYY-MM.
+             * @example 2026-10
+             */
+            month: string;
+            /** Format: date */
+            invoiceDate?: string | null;
+            /** Format: date */
+            dueDate?: string | null;
+            notes?: string | null;
+            /** @description Signed lines on top of the cost and fee, taxed with the rest. Credit and debit notes are not carried (D-350). */
+            adjustments?: components["schemas"]["StaffingAdjustmentDto"][];
+        };
+        StaffingPreviewLine: {
+            /** @enum {string} */
+            lineKind: "STAFFING_COST" | "STAFFING_FEE" | "ADJUSTMENT";
+            title: string;
+            description: string;
+            site: string | null;
+            headcount: number | null;
+            amountPaise: number;
+        };
+        StaffingExistingInvoice: {
+            /** Format: uuid */
+            id: string;
+            number: string;
+        };
+        StaffingInvoicePreview: {
+            client: components["schemas"]["InvoiceClient"];
+            /** Format: date */
+            billingMonth: string;
+            /** Format: date */
+            invoiceDate: string;
+            /** Format: date */
+            dueDate: string;
+            basis: components["schemas"]["StaffingBasisResponse"];
+            lines: components["schemas"]["StaffingPreviewLine"][];
+            subtotalPaise: number;
+            gstRatePercent: number;
+            interState: boolean;
+            cgstPaise: number;
+            sgstPaise: number;
+            igstPaise: number;
+            totalPaise: number;
+            existingInvoice: components["schemas"]["StaffingExistingInvoice"] | null;
         };
         ReminderSummary: {
             count: number;
@@ -26916,6 +27036,7 @@ export interface operations {
                 /** @description Search text. */
                 q?: string;
                 clientId?: string;
+                kind?: "PLACEMENT" | "STAFFING";
                 standing?: "OPEN" | "PART_PAID" | "PAID" | "OVERDUE" | "VOID";
                 outstanding?: boolean;
                 from?: string;
@@ -27367,6 +27488,87 @@ export interface operations {
             };
             /** @description The mail server did not accept the mail. */
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    StaffingInvoicesController_preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StaffingInvoiceDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffingInvoicePreview"];
+                };
+            };
+            /** @description No staffing fee terms in force that month, no approved cost, a client or company GSTIN missing, or a total not above zero. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The client was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    StaffingInvoicesController_raise: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StaffingInvoiceDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceResponse"];
+                };
+            };
+            /** @description As the preview. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The client was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The month already has a live staffing invoice, or approval is required. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

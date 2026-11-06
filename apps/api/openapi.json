@@ -15817,6 +15817,18 @@
             }
           },
           {
+            "name": "kind",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PLACEMENT",
+                "STAFFING"
+              ]
+            }
+          },
+          {
             "name": "standing",
             "required": false,
             "in": "query",
@@ -16474,6 +16486,83 @@
         },
         "tags": [
           "InvoiceEmails"
+        ]
+      }
+    },
+    "/invoices/staffing/preview": {
+      "post": {
+        "operationId": "StaffingInvoicesController_preview",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffingInvoiceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffingInvoicePreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No staffing fee terms in force that month, no approved cost, a client or company GSTIN missing, or a total not above zero."
+          },
+          "404": {
+            "description": "The client was not found."
+          }
+        },
+        "tags": [
+          "StaffingInvoices"
+        ]
+      }
+    },
+    "/invoices/staffing": {
+      "post": {
+        "operationId": "StaffingInvoicesController_raise",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffingInvoiceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "As the preview."
+          },
+          "404": {
+            "description": "The client was not found."
+          },
+          "409": {
+            "description": "The month already has a live staffing invoice, or approval is required."
+          }
+        },
+        "tags": [
+          "StaffingInvoices"
         ]
       }
     },
@@ -44109,6 +44198,18 @@
               "VOID"
             ]
           },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "PLACEMENT",
+              "STAFFING"
+            ]
+          },
+          "billingMonth": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
           "standing": {
             "type": "string",
             "enum": [
@@ -44151,6 +44252,8 @@
           "settledPaise",
           "outstandingPaise",
           "status",
+          "kind",
+          "billingMonth",
           "standing",
           "lineCount",
           "firstLine",
@@ -44560,6 +44663,88 @@
           "outstandingPaise"
         ]
       },
+      "StaffingBasisResponse": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string",
+            "enum": [
+              "FLAT",
+              "PERCENT_OF_CTC",
+              "SLAB",
+              "MILESTONE",
+              "PER_HEAD",
+              "RETAINER",
+              "MARKUP",
+              "COST_PLUS"
+            ]
+          },
+          "ratePaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "rateBasisPoints": {
+            "type": "number",
+            "nullable": true
+          },
+          "feeBase": {
+            "type": "string",
+            "enum": [
+              "GROSS_PAY",
+              "EMPLOYER_COST"
+            ],
+            "nullable": true
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "headcount": {
+            "type": "number"
+          },
+          "excludedHeadcount": {
+            "type": "number"
+          },
+          "grossPaise": {
+            "type": "number"
+          },
+          "employerContributionsPaise": {
+            "type": "number"
+          },
+          "basePaise": {
+            "type": "number"
+          },
+          "serviceFeePaise": {
+            "type": "number"
+          },
+          "passThroughPaise": {
+            "type": "number"
+          },
+          "adjustmentsPaise": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "month",
+          "model",
+          "ratePaise",
+          "rateBasisPoints",
+          "feeBase",
+          "effectiveFrom",
+          "headcount",
+          "excludedHeadcount",
+          "grossPaise",
+          "employerContributionsPaise",
+          "basePaise",
+          "serviceFeePaise",
+          "passThroughPaise",
+          "adjustmentsPaise"
+        ]
+      },
       "InvoiceStatutoryResponse": {
         "type": "object",
         "properties": {
@@ -44682,6 +44867,23 @@
           },
           "feePaise": {
             "type": "number"
+          },
+          "lineKind": {
+            "type": "string",
+            "enum": [
+              "STAFFING_COST",
+              "STAFFING_FEE",
+              "ADJUSTMENT"
+            ],
+            "nullable": true
+          },
+          "site": {
+            "type": "string",
+            "nullable": true
+          },
+          "headcount": {
+            "type": "number",
+            "nullable": true
           }
         },
         "required": [
@@ -44692,7 +44894,10 @@
           "requirementTitle",
           "joiningDate",
           "selectedOn",
-          "feePaise"
+          "feePaise",
+          "lineKind",
+          "site",
+          "headcount"
         ]
       },
       "InvoiceVoidResponse": {
@@ -44809,6 +45014,18 @@
               "VOID"
             ]
           },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "PLACEMENT",
+              "STAFFING"
+            ]
+          },
+          "billingMonth": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
           "standing": {
             "type": "string",
             "enum": [
@@ -44857,6 +45074,20 @@
             "type": "string",
             "nullable": true
           },
+          "feeRevisionId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "staffingBasis": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StaffingBasisResponse"
+              }
+            ]
+          },
           "statutory": {
             "$ref": "#/components/schemas/InvoiceStatutoryResponse"
           },
@@ -44903,6 +45134,8 @@
           "settledPaise",
           "outstandingPaise",
           "status",
+          "kind",
+          "billingMonth",
           "standing",
           "lineCount",
           "firstLine",
@@ -44914,6 +45147,8 @@
           "interState",
           "gstRatePercent",
           "notes",
+          "feeRevisionId",
+          "staffingBasis",
           "statutory",
           "createdBy",
           "lines",
@@ -45186,6 +45421,193 @@
           "total",
           "page",
           "pageSize"
+        ]
+      },
+      "StaffingAdjustmentDto": {
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "amountPaise": {
+            "type": "number",
+            "description": "Integer paise before GST. Negative takes money off (a credit), positive adds a charge. Not zero."
+          }
+        },
+        "required": [
+          "description",
+          "amountPaise"
+        ]
+      },
+      "StaffingInvoiceDto": {
+        "type": "object",
+        "properties": {
+          "clientId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "month": {
+            "type": "string",
+            "example": "2026-10",
+            "description": "The month to bill, YYYY-MM."
+          },
+          "invoiceDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "dueDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "notes": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 1000
+          },
+          "adjustments": {
+            "maxItems": 20,
+            "description": "Signed lines on top of the cost and fee, taxed with the rest. Credit and debit notes are not carried (D-350).",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StaffingAdjustmentDto"
+            }
+          }
+        },
+        "required": [
+          "clientId",
+          "month"
+        ]
+      },
+      "StaffingPreviewLine": {
+        "type": "object",
+        "properties": {
+          "lineKind": {
+            "type": "string",
+            "enum": [
+              "STAFFING_COST",
+              "STAFFING_FEE",
+              "ADJUSTMENT"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "site": {
+            "type": "string",
+            "nullable": true
+          },
+          "headcount": {
+            "type": "number",
+            "nullable": true
+          },
+          "amountPaise": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "lineKind",
+          "title",
+          "description",
+          "site",
+          "headcount",
+          "amountPaise"
+        ]
+      },
+      "StaffingExistingInvoice": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "number"
+        ]
+      },
+      "StaffingInvoicePreview": {
+        "type": "object",
+        "properties": {
+          "client": {
+            "$ref": "#/components/schemas/InvoiceClient"
+          },
+          "billingMonth": {
+            "type": "string",
+            "format": "date"
+          },
+          "invoiceDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "dueDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "basis": {
+            "$ref": "#/components/schemas/StaffingBasisResponse"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StaffingPreviewLine"
+            }
+          },
+          "subtotalPaise": {
+            "type": "number"
+          },
+          "gstRatePercent": {
+            "type": "number"
+          },
+          "interState": {
+            "type": "boolean"
+          },
+          "cgstPaise": {
+            "type": "number"
+          },
+          "sgstPaise": {
+            "type": "number"
+          },
+          "igstPaise": {
+            "type": "number"
+          },
+          "totalPaise": {
+            "type": "number"
+          },
+          "existingInvoice": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StaffingExistingInvoice"
+              }
+            ]
+          }
+        },
+        "required": [
+          "client",
+          "billingMonth",
+          "invoiceDate",
+          "dueDate",
+          "basis",
+          "lines",
+          "subtotalPaise",
+          "gstRatePercent",
+          "interState",
+          "cgstPaise",
+          "sgstPaise",
+          "igstPaise",
+          "totalPaise",
+          "existingInvoice"
         ]
       },
       "ReminderSummary": {

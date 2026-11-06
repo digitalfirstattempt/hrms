@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
-import { formatBusinessDate, formatDateTime } from "@/lib/datetime";
+import { formatBusinessDate, formatDateTime, formatMonth } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
 import { paymentCode } from "@/lib/codes";
 import { cn } from "@/lib/utils";
@@ -88,7 +88,10 @@ function InvoiceBody({ invoice, canWrite, onVoid }: { invoice: Invoice; canWrite
       <div className="grid grid-cols-[minmax(0,1fr)] gap-5 px-4">
         <div className="flex items-center justify-between gap-3">
           <p className="tabular text-2xl font-semibold tracking-tight">{formatPaise(invoice.totalPaise)}</p>
-          <InvoiceStandingBadge standing={invoice.standing} />
+          <span className="flex items-center gap-2">
+            {invoice.kind === "STAFFING" && invoice.billingMonth && <StatusBadge>Staffing · {formatMonth(invoice.billingMonth.slice(0, 7))}</StatusBadge>}
+            <InvoiceStandingBadge standing={invoice.standing} />
+          </span>
         </div>
 
         <section aria-label="Amounts" className="rounded-md bg-muted px-3 py-2 text-sm">
@@ -129,7 +132,7 @@ function InvoiceBody({ invoice, canWrite, onVoid }: { invoice: Invoice; canWrite
 
         <section aria-labelledby="invoice-lines" className="grid grid-cols-[minmax(0,1fr)] gap-2">
           <h3 id="invoice-lines" className="text-overline uppercase text-muted-foreground">
-            Billed candidates
+            {invoice.kind === "STAFFING" ? "Billed staffing" : "Billed candidates"}
           </h3>
           <ul className="grid grid-cols-[minmax(0,1fr)] gap-1.5">
             {invoice.lines.map((line) => (
@@ -137,7 +140,7 @@ function InvoiceBody({ invoice, canWrite, onVoid }: { invoice: Invoice; canWrite
                 <span className="min-w-0">
                   <span className="block truncate font-medium">{line.candidateName}</span>
                   <span className="block truncate text-xs text-muted-foreground">
-                    {line.requirementTitle} · {line.submissionId ? "selected" : "joined"} {formatBusinessDate(line.selectedOn ?? line.joiningDate)}
+                    {line.lineKind ? line.requirementTitle : `${line.requirementTitle} · ${line.submissionId ? "selected" : "joined"} ${formatBusinessDate(line.selectedOn ?? line.joiningDate)}`}
                   </span>
                 </span>
                 <span className="tabular shrink-0 font-medium">{formatPaise(line.feePaise)}</span>

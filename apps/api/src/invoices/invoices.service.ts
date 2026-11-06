@@ -89,6 +89,7 @@ import {
   statutoryDetails,
   toStatutory,
 } from './statutory.js';
+import { toStaffingBasis } from './staffing-basis.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role'>;
 
@@ -115,6 +116,8 @@ const SUMMARY_SELECT = {
   totalPaise: true,
   settledPaise: true,
   status: true,
+  kind: true,
+  billingMonth: true,
   createdAt: true,
   _count: { select: { lines: true } },
   lines: {
@@ -142,9 +145,12 @@ const DETAIL_SELECT = {
   ...STATUTORY_SELECT,
   createdBy: { select: PERSON_SELECT },
   lines: {
+    // Staffing lines (T-901): by site, the cost then the fee, adjustments last; placement lines have no site.
     orderBy: [
       { joiningDate: 'asc' },
       { selectedOn: 'asc' },
+      { site: { sort: 'asc', nulls: 'last' } },
+      { lineKind: 'asc' },
       { candidateName: 'asc' },
       { id: 'asc' },
     ],
@@ -157,8 +163,13 @@ const DETAIL_SELECT = {
       joiningDate: true,
       selectedOn: true,
       feePaise: true,
+      lineKind: true,
+      site: true,
+      headcount: true,
     },
   },
+  feeRevisionId: true,
+  staffingBasis: true,
   voided: {
     select: {
       reason: true,
@@ -199,6 +210,8 @@ function toSummary(row: SummaryRow, today: string): InvoiceSummary {
     settledPaise: row.settledPaise,
     outstandingPaise: outstandingOf(row),
     status: row.status,
+    kind: row.kind,
+    billingMonth: fromDbDate(row.billingMonth),
     standing: standingOf({ ...row, dueDate }, today),
     lineCount: row._count.lines,
     firstLine: row.lines[0] ?? null,
@@ -219,6 +232,8 @@ function toResponse(
     interState: row.interState,
     gstRatePercent: row.gstRatePercent,
     notes: row.notes,
+    feeRevisionId: row.feeRevisionId,
+    staffingBasis: toStaffingBasis(row.staffingBasis),
     statutory: toStatutory(row),
     createdBy: row.createdBy,
     lines: row.lines.map((line) => ({
@@ -497,6 +512,7 @@ export class InvoicesService {
     const today = indiaDay(now);
     const filters: Prisma.InvoiceWhereInput[] = [invoiceScope(caller)];
     if (query.clientId) filters.push({ clientId: query.clientId });
+    if (query.kind) filters.push({ kind: query.kind });
     if (query.standing) {
       filters.push(
         standingWhere(query.standing, today, this.prisma.invoice.fields),
@@ -969,8 +985,49 @@ export class InvoicesService {
     });
   }
 
+  /**
+   * The invoice and due dates of a raise: today and the client's credit days (else the default due days) after it, unless sent.
+   * Shared by every kind of invoice (D-348), so the future-date and due-before-invoice rules exist once.
+   */
+  async datesFor(
+    client: { creditDays: number | null },
+    dto: { invoiceDate?: string | null; dueDate?: string | null },
+    today: string,
+  ): Promise<{ invoiceDate: string; dueDate: string }> {
+    const invoiceDate = dto.invoiceDate ?? today;
+    if (invoiceDate > today) {
+      throw new BadRequestException("The invoice date can't be in the future.");
+    }
+    const dueDate =
+      dto.dueDate ??
+      defaultDueDate(
+        invoiceDate,
+        client.creditDays ??
+          (await this.settings.get('invoices.defaultDueDays')),
+      );
+    if (dueDate < invoiceDate) {
+      throw new BadRequestException(
+        "The due date can't be before the invoice date.",
+      );
+    }
+    return { invoiceDate, dueDate };
+  }
+
+  /** First Attempt's own statutory details, or the 400 that says to set them (every raise needs them). */
+  async companyForRaise() {
+    const company = await this.prisma.companySettings.findFirst({
+      select: COMPANY_STATUTORY_SELECT,
+    });
+    if (!company) {
+      throw new BadRequestException(
+        "Set First Attempt's GSTIN and state before raising an invoice. The Owner can do this on the Invoices page.",
+      );
+    }
+    return company;
+  }
+
   /** The client an invoice is for, in the caller's scope; 404 when it is not. */
-  private async clientForBilling(caller: Caller, clientId: string) {
+  async clientForBilling(caller: Caller, clientId: string) {
     const client = await this.prisma.client.findFirst({
       where: { AND: [{ id: clientId }, invoiceClientScope(caller)] },
       select: {
@@ -1115,14 +1172,7 @@ export class InvoicesService {
       );
     }
     const today = indiaDay(now);
-    const company = await this.prisma.companySettings.findFirst({
-      select: COMPANY_STATUTORY_SELECT,
-    });
-    if (!company) {
-      throw new BadRequestException(
-        "Set First Attempt's GSTIN and state before raising an invoice. The Owner can do this on the Invoices page.",
-      );
-    }
+    const company = await this.companyForRaise();
     const client = await this.clientForBilling(caller, dto.clientId);
     if (!client.gstin) {
       throw new BadRequestException(
@@ -1130,22 +1180,7 @@ export class InvoicesService {
       );
     }
 
-    const invoiceDate = dto.invoiceDate ?? today;
-    if (invoiceDate > today) {
-      throw new BadRequestException("The invoice date can't be in the future.");
-    }
-    const dueDate =
-      dto.dueDate ??
-      defaultDueDate(
-        invoiceDate,
-        client.creditDays ??
-          (await this.settings.get('invoices.defaultDueDays')),
-      );
-    if (dueDate < invoiceDate) {
-      throw new BadRequestException(
-        "The due date can't be before the invoice date.",
-      );
-    }
+    const { invoiceDate, dueDate } = await this.datesFor(client, dto, today);
 
     const assessed = await this.assess(caller, client, dto, today);
     const overridden = this.settleEligibility(
@@ -1154,7 +1189,73 @@ export class InvoicesService {
       dto.overrideReason,
     );
     const lines = assessed.map((item) => item.line);
+    return this.issue(
+      caller,
+      {
+        client,
+        company,
+        today,
+        invoiceDate,
+        dueDate,
+        lines,
+        notes: dto.notes ?? null,
+        eligibilityOverride:
+          overridden.length > 0 && dto.overrideReason
+            ? {
+                reason: dto.overrideReason,
+                failures: overridden.map(({ code, message }) => ({
+                  code,
+                  message,
+                })),
+              }
+            : null,
+      },
+      fromDraft,
+    );
+  }
 
+  /**
+   * What the dates, the client and the company checks of a raise leave to do: tax, the statutory snapshot, the gapless
+   * number and the write (D-097, D-098). **Every kind of invoice is written here** (placement `raise`, staffing, T-901,
+   * D-348), so the series, the GST rule and the snapshot exist once. `extra` carries a kind's own columns.
+   */
+  async issue(
+    caller: Caller,
+    input: {
+      client: {
+        id: string;
+        name: string;
+        gstin: string | null;
+        address: string | null;
+      };
+      company: Awaited<ReturnType<InvoicesService['companyForRaise']>>;
+      today: string;
+      invoiceDate: string;
+      dueDate: string;
+      lines: Prisma.InvoiceLineUncheckedCreateWithoutInvoiceInput[];
+      notes: string | null;
+      /** The 409 sentence when a unique index stops the write (a line or a month already billed). */
+      conflict?: string;
+      eligibilityOverride?: {
+        reason: string;
+        failures: { code: string; message: string }[];
+      } | null;
+      extra?: Pick<
+        Prisma.InvoiceUncheckedCreateInput,
+        'kind' | 'billingMonth' | 'feeRevisionId' | 'staffingBasis'
+      >;
+    },
+    fromDraft?: (
+      tx: Prisma.TransactionClient,
+      invoiceId: string,
+    ) => Promise<void>,
+  ): Promise<InvoiceResponse> {
+    const { client, company, today, invoiceDate, dueDate, lines } = input;
+    if (!client.gstin) {
+      throw new BadRequestException(
+        `Add ${client.name}'s GSTIN on the client before raising an invoice.`,
+      );
+    }
     const subtotalPaise = lines.reduce((sum, line) => sum + line.feePaise, 0);
     const interState = isInterState(company.gstin, client.gstin);
     const gstRatePercent = Number(
@@ -1175,6 +1276,7 @@ export class InvoicesService {
       { name: client.name, gstin: client.gstin, address: client.address },
       gst.totalPaise,
     );
+    const override = input.eligibilityOverride ?? null;
 
     try {
       const row = await this.prisma.$transaction(async (tx) => {
@@ -1183,6 +1285,7 @@ export class InvoicesService {
         const created = await tx.invoice.create({
           data: {
             ...statutory,
+            ...input.extra,
             financialYear,
             seq,
             number: invoiceNumber(financialYear, seq, numberPrefix),
@@ -1199,18 +1302,15 @@ export class InvoicesService {
             sgstPaise: gst.sgstPaise,
             igstPaise: gst.igstPaise,
             totalPaise: gst.totalPaise,
-            notes: dto.notes ?? null,
+            notes: input.notes,
             createdById: caller.id,
             lines: { create: lines },
-            ...(overridden.length > 0 && dto.overrideReason
+            ...(override
               ? {
                   eligibilityOverride: {
                     create: {
-                      reason: dto.overrideReason,
-                      failures: overridden.map(({ code, message }) => ({
-                        code,
-                        message,
-                      })),
+                      reason: override.reason,
+                      failures: override.failures,
                       overriddenById: caller.id,
                     },
                   },
@@ -1226,7 +1326,8 @@ export class InvoicesService {
     } catch (error) {
       if (isUniqueViolation(error)) {
         throw new ConflictException(
-          'One of these candidates was just billed on another invoice. Refresh and try again.',
+          input.conflict ??
+            'One of these candidates was just billed on another invoice. Refresh and try again.',
         );
       }
       throw error;

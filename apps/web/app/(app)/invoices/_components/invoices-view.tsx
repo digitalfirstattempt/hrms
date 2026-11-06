@@ -21,7 +21,7 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { formatBusinessDate, monthRange } from "@/lib/datetime";
+import { formatBusinessDate, formatMonth, monthRange } from "@/lib/datetime";
 import { useListParams } from "@/lib/list-params";
 import { useOpenCreateFromUrl } from "@/lib/quick-action";
 import { formatPaise } from "@/lib/money";
@@ -191,7 +191,8 @@ function InvoiceList({ title, purpose }: { title: string; purpose: string }) {
                         <span className="block font-medium whitespace-normal hover:underline">{invoice.client.name}</span>
                         <span className="block text-xs whitespace-normal text-muted-foreground">
                           <span className="font-mono">{invoice.number}</span>
-                          {invoice.firstLine && (
+                          {invoice.kind === "STAFFING" && invoice.billingMonth && ` · Staffing ${formatMonth(invoice.billingMonth.slice(0, 7))}`}
+                          {invoice.firstLine && invoice.kind !== "STAFFING" && (
                             <>
                               {" · "}
                               {invoice.firstLine.candidateName}, {invoice.firstLine.requirementTitle}

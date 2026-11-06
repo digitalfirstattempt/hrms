@@ -1,0 +1,58 @@
+import { Body, Controller, HttpCode, Post } from '@nestjs/common';
+import {
+  ApiBadRequestResponse,
+  ApiConflictResponse,
+  ApiCreatedResponse,
+  ApiNotFoundResponse,
+  ApiOkResponse,
+} from '@nestjs/swagger';
+import { INVOICE_WRITE_ROLES } from '@fa/shared';
+import { CurrentUser } from '../auth/current-user.decorator.js';
+import { SessionUser } from '../auth/dto/session-user.response.js';
+import { Roles } from '../auth/roles.decorator.js';
+import { InvoiceResponse } from './dto/invoice.response.js';
+import { StaffingInvoiceDto } from './dto/staffing-invoice.dto.js';
+import { StaffingInvoicePreview } from './dto/staffing-invoice.response.js';
+import { StaffingInvoicesService } from './staffing-invoices.service.js';
+
+/**
+ * Monthly payroll staffing invoice (T-901, F-168, D-348). The Owner and Accounts preview and raise; a Manager reads the
+ * raised invoice through `GET /invoices` under `invoiceScope`. A client outside the caller's scope is 404.
+ */
+@Controller('invoices/staffing')
+@Roles(...INVOICE_WRITE_ROLES)
+export class StaffingInvoicesController {
+  constructor(private readonly staffing: StaffingInvoicesService) {}
+
+  /** What the raise would write, with nothing written. */
+  @Post('preview')
+  @HttpCode(200)
+  @ApiOkResponse({ type: StaffingInvoicePreview })
+  @ApiBadRequestResponse({
+    description:
+      'No staffing fee terms in force that month, no approved cost, a client or company GSTIN missing, or a total not above zero.',
+  })
+  @ApiNotFoundResponse({ description: 'The client was not found.' })
+  preview(
+    @CurrentUser() user: SessionUser,
+    @Body() body: StaffingInvoiceDto,
+  ): Promise<StaffingInvoicePreview> {
+    return this.staffing.preview(user, body);
+  }
+
+  /** Raises the invoice the preview shows, on the shared gapless number series. */
+  @Post()
+  @ApiCreatedResponse({ type: InvoiceResponse })
+  @ApiBadRequestResponse({ description: 'As the preview.' })
+  @ApiNotFoundResponse({ description: 'The client was not found.' })
+  @ApiConflictResponse({
+    description:
+      'The month already has a live staffing invoice, or approval is required.',
+  })
+  raise(
+    @CurrentUser() user: SessionUser,
+    @Body() body: StaffingInvoiceDto,
+  ): Promise<InvoiceResponse> {
+    return this.staffing.raise(user, body);
+  }
+}
