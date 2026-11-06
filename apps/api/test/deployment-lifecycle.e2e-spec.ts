@@ -177,6 +177,9 @@ describe('Deployment lifecycle and settlement (e2e)', () => {
     await post(manager, path, to(second.id, { startsOn: START })).then((r) =>
       r.expect(400),
     );
+    await post(manager, path, to(second.id, { startsOn: '2999-01-01' })).then(
+      (r) => r.expect(400),
+    );
     // A client the Manager does not run is 404 and nothing moves.
     await post(manager, path, to(foreign.id)).then((r) => r.expect(404));
     const still = await prisma.employeeDeployment.findUniqueOrThrow({
@@ -230,6 +233,11 @@ describe('Deployment lifecycle and settlement (e2e)', () => {
       related: { id: dep.id },
     });
 
+    // A transfer is not an exit: no settlement can be drafted for the ended row.
+    await setSalary(recruiter.id, 3_000_000);
+    await post(accounts, `/deployments/${dep.id}/settlement/calculate`).then(
+      (r) => r.expect(409),
+    );
     // The ended one is final; the transfer cannot run twice.
     await post(manager, path, to(second.id)).then((r) => r.expect(409));
     // An ON_HOLD deployment is not transferred.
@@ -415,6 +423,15 @@ describe('Deployment lifecycle and settlement (e2e)', () => {
     }).then((r) => r.expect(201));
     expect(none.body.settlement).toBeNull();
     expect(none.body.settlementNote).toMatch(/No salary/);
+    // A Manager is told nothing about pay frequency or salary.
+    const quiet = await createDeepa('RECRUITER', manager.id);
+    const quietDep = await deploy(manager, quiet.id, client.id);
+    const hidden = await post(manager, `/deployments/${quietDep.id}/exit`, {
+      lastWorkingDay: LAST,
+      reason: 'Left.',
+    }).then((r) => r.expect(201));
+    expect(hidden.body.settlement).toBeNull();
+    expect(hidden.body.settlementNote).toBeNull();
     await get(boss, `/deployments/${noSalaryDep.id}/settlement`).then((r) =>
       r.expect(404),
     );
@@ -497,5 +514,37 @@ describe('Deployment lifecycle and settlement (e2e)', () => {
       agreementHeadcount: 1,
       agreementHeadcountAfterExit: 1,
     });
+  });
+
+  it('approve refuses a draft when a payslip now pays the month; recalculating clears it', async () => {
+    const { boss, manager, accounts } = await org();
+    const client = await seedClient(manager);
+    const person = await createDeepa('RECRUITER', manager.id);
+    await setSalary(person.id, 2_000_000);
+    const dep = await deploy(manager, person.id, client.id);
+    await post(manager, `/deployments/${dep.id}/exit`, {
+      lastWorkingDay: LAST,
+      reason: 'Left.',
+    }).then((r) => r.expect(201));
+    await prisma.payslip.create({
+      data: {
+        userId: person.id,
+        month: new Date('2026-01-01'),
+        grossPaise: 2_000_000,
+        generatedById: boss.id,
+      },
+    });
+    await post(accounts, `/deployments/${dep.id}/settlement/approve`).then(
+      (r) => r.expect(409),
+    );
+    const again = await post(
+      accounts,
+      `/deployments/${dep.id}/settlement/calculate`,
+    ).then((r) => r.expect(201));
+    expect(again.body).toMatchObject({ coveredByPayslip: true, netPaise: 0 });
+    await post(accounts, `/deployments/${dep.id}/settlement/approve`).then(
+      (r) => r.expect(201),
+    );
+    await prisma.payslip.deleteMany({ where: { userId: person.id } });
   });
 });

@@ -87,6 +87,10 @@ const TRANSFER_BEFORE_START =
 const EXIT_BEFORE_START = 'The last working day cannot be before the start.';
 const NO_SETTLEMENT = 'This deployment has no settlement yet.';
 const NOT_ENDED = 'The deployment has not ended.';
+const NOT_AN_EXIT =
+  'This deployment ended in a transfer, not an exit. A settlement is drafted when the person exits.';
+const PAYSLIP_NOW_COVERS =
+  'A payslip now pays this month. Recalculate the settlement first.';
 const SETTLEMENT_LOCKED = 'An approved settlement cannot be changed.';
 const WEEKLY_NOTE = 'Weekly-paid people have no settlement draft.';
 const NO_SALARY_NOTE = 'No salary is set, so no settlement draft was made.';
@@ -97,7 +101,8 @@ function toSettlement(row: SettlementRow): SettlementResponse {
     ...rest,
     lastWorkingDay: fromDbDate(lastWorkingDay),
     month: fromDbDate(month).slice(0, 7),
-    deductionLines: row.deductionLines as unknown as SettlementResponse['deductionLines'],
+    deductionLines:
+      row.deductionLines as unknown as SettlementResponse['deductionLines'],
     computedAt: computedAt.toISOString(),
     approvedAt: approvedAt?.toISOString() ?? null,
   };
@@ -174,6 +179,9 @@ export class EmployeeDeploymentLifecycleService {
         const oldStart = fromDbDate(locked.startsOn);
         if (dto.startsOn <= oldStart) {
           throw new BadRequestException(TRANSFER_BEFORE_START);
+        }
+        if (dto.startsOn > indiaDay(new Date())) {
+          throw new BadRequestException(FUTURE_DAY);
         }
         const lastDay = addDays(dto.startsOn, -1);
         await this.deployments.assertTimesheetsHold(
@@ -310,7 +318,8 @@ export class EmployeeDeploymentLifecycleService {
         settlement && canSeeSettlement(caller.role)
           ? toSettlement(settlement)
           : null,
-      settlementNote: settlement ? null : note,
+      settlementNote:
+        !settlement && canSeeSettlement(caller.role) ? note : null,
     };
   }
 
@@ -450,6 +459,10 @@ export class EmployeeDeploymentLifecycleService {
     const lastDay = fromDbDate(dep.endsOn);
     const result = await this.prisma.$transaction(async (tx) => {
       await lockClient(tx, dep.clientId);
+      const exit = await tx.employeeDeploymentEvent.count({
+        where: { deploymentId: id, kind: 'EXIT' },
+      });
+      if (exit === 0) throw new ConflictException(NOT_AN_EXIT);
       const existing = await tx.deploymentSettlement.findUnique({
         where: { deploymentId: id },
         select: { status: true },
@@ -469,6 +482,21 @@ export class EmployeeDeploymentLifecycleService {
     const dep = await this.visible(caller, id);
     const row = await this.prisma.$transaction(async (tx) => {
       await lockClient(tx, dep.clientId);
+      const draft = await tx.deploymentSettlement.findUnique({
+        where: { deploymentId: id },
+        select: { status: true, month: true, coveredByPayslip: true },
+      });
+      if (draft?.status === 'DRAFT' && !draft.coveredByPayslip) {
+        const covered = await tx.payslip.count({
+          where: {
+            userId: dep.userId,
+            month: draft.month,
+            weekStart: null,
+            archivedAt: null,
+          },
+        });
+        if (covered > 0) throw new ConflictException(PAYSLIP_NOW_COVERS);
+      }
       const done = await tx.deploymentSettlement.updateMany({
         where: { deploymentId: id, status: 'DRAFT' },
         data: {
