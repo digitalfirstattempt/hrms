@@ -65,6 +65,18 @@ export function useApprovePayslips() {
   });
 }
 
+export type ReconciliationExportParams = Omit<ReconciliationParams, "page" | "pageSize">;
+
+/** Downloads the month's reconciliation CSV (`GET /payroll-disbursements/reconciliation/export`) for the filters on screen: the same rows and totals as the table (T-1024). */
+export function useDownloadReconciliation() {
+  return useMutation({
+    mutationFn: async (query: ReconciliationExportParams) => {
+      const blob = await unwrap(api.GET("/payroll-disbursements/reconciliation/export", { params: { query }, parseAs: "blob" }));
+      saveBlob(blob, `disbursement-reconciliation-${query.month}.csv`);
+    },
+  });
+}
+
 export type BankFilePreview = components["schemas"]["BankFilePreviewResponse"];
 export type StatementImport = components["schemas"]["StatementImportResponse"];
 

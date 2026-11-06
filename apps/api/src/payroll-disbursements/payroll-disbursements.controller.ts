@@ -33,6 +33,7 @@ import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
 import { ApprovePayslipsDto } from './dto/approve-payslips.dto.js';
 import { BatchDisbursementDto } from './dto/batch-disbursement.dto.js';
+import { ExportReconciliationQuery } from './dto/export-reconciliation.query.js';
 import { ListDisbursementsQuery } from './dto/list-disbursements.query.js';
 import { ListReconciliationQuery } from './dto/list-reconciliation.query.js';
 import {
@@ -70,6 +71,30 @@ export class PayrollDisbursementsController {
     @Query() query: ListReconciliationQuery,
   ): Promise<ReconciliationPage> {
     return this.disbursements.reconciliation(user, query);
+  }
+
+  /** Declared before `:id/reverse` and next to the screen's read: it uses the same query (T-1024, D-417). */
+  @Get('reconciliation/export')
+  @ApiProduces('text/csv')
+  @ApiOkResponse({
+    description:
+      "The month's reconciliation (net, paid, owed, exception per payslip, then totals) as a CSV, the same rows and totals as the screen.",
+    schema: { type: 'string', format: 'binary' },
+  })
+  @ApiBadRequestResponse({
+    description: 'A bad month or filter, or too many payslips.',
+  })
+  async reconciliationExport(
+    @CurrentUser() user: SessionUser,
+    @Query() query: ExportReconciliationQuery,
+  ): Promise<StreamableFile> {
+    const file = await this.disbursements.reconciliationExport(user, query);
+    const bytes = Buffer.from(file.csv, 'utf8');
+    return new StreamableFile(bytes, {
+      type: 'text/csv; charset=utf-8',
+      length: bytes.length,
+      disposition: attachmentDisposition(file.fileName),
+    });
   }
 
   @Get()

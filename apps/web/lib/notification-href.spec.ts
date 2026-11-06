@@ -35,4 +35,9 @@ describe("notificationHref", () => {
   it("ignores the month on other kinds", () => {
     expect(notificationHref({ kind: "TASK_ASSIGNED", month: "2026-08" })).toBe("/tasks");
   });
+
+  it("opens the disbursement exceptions on the month of a failed or reversed payment", () => {
+    expect(notificationHref({ kind: "DISBURSEMENT_FAILED", month: "2026-10" })).toBe("/payroll?tab=disbursement&exceptions=1&month=2026-10");
+    expect(notificationHref({ kind: "DISBURSEMENT_REVERSED", month: null })).toBe("/payroll?tab=disbursement&exceptions=1");
+  });
 });

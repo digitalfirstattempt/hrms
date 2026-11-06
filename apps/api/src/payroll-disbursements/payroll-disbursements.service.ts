@@ -7,6 +7,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  DISBURSEMENT_ROLES,
   canApprovePayslip,
   disbursementExceptionOf,
   disbursementStateOf,
@@ -16,6 +17,7 @@ import {
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { payslipScope } from '../common/data-scope.js';
 import { fromDbDate, indiaDay, toDbDate } from '../common/date-only.js';
+import { createNotifications } from '../common/create-notifications.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
 import { Prisma } from '../generated/prisma/client.js';
@@ -32,6 +34,7 @@ import {
   type BankFileRow,
   type StatementLine,
 } from './bank-file.js';
+import { reconciliationCsv } from './reconciliation-csv.js';
 import type { BankFilePreviewResponse } from './dto/bank-file.response.js';
 import type {
   StatementImportResponse,
@@ -41,6 +44,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import type { ApprovePayslipsDto } from './dto/approve-payslips.dto.js';
 import type { BatchDisbursementDto } from './dto/batch-disbursement.dto.js';
 import type { ListDisbursementsQuery } from './dto/list-disbursements.query.js';
+import type { ExportReconciliationQuery } from './dto/export-reconciliation.query.js';
 import type { ListReconciliationQuery } from './dto/list-reconciliation.query.js';
 import type {
   ApprovePayslipsResponse,
@@ -49,6 +53,7 @@ import type {
   DisbursementResponse,
   ReconciliationPage,
   ReconciliationRow,
+  ReconciliationTotals,
 } from './dto/payroll-disbursement.response.js';
 import type { RecordDisbursementDto } from './dto/record-disbursement.dto.js';
 import type { ReverseDisbursementDto } from './dto/reverse-disbursement.dto.js';
@@ -192,10 +197,54 @@ export class PayrollDisbursementsService {
     private readonly identity: EmployeeIdentityService,
   ) {}
 
+  /** One page of the month's reconciliation with the totals over every match (the screen). */
   async reconciliation(
     caller: Caller,
     query: ListReconciliationQuery,
   ): Promise<ReconciliationPage> {
+    const { items, total, totals } = await this.readReconciliation(
+      caller,
+      query,
+      pageArgs(query),
+    );
+    return { items, total, page: query.page, pageSize: query.pageSize, totals };
+  }
+
+  /**
+   * The month's reconciliation as a CSV (T-1024, D-417): every payslip the filters match, from the same
+   * `readReconciliation` as the screen, so rows and totals are the screen's. 400 past `PAYROLL_RUN_MAX`, never a
+   * cut-short file. Carries no account number.
+   */
+  async reconciliationExport(
+    caller: Caller,
+    query: ExportReconciliationQuery,
+  ): Promise<{ fileName: string; csv: string }> {
+    const { items, total, totals } = await this.readReconciliation(
+      caller,
+      query,
+      { skip: 0, take: PAYROLL_RUN_MAX + 1 },
+    );
+    if (total > PAYROLL_RUN_MAX) {
+      throw new BadRequestException(
+        `This month has more than ${PAYROLL_RUN_MAX} payslips and a file holds at most that many. Narrow the filters.`,
+      );
+    }
+    return {
+      fileName: `disbursement-reconciliation-${query.month}.csv`,
+      csv: reconciliationCsv(query.month, items, totals),
+    };
+  }
+
+  /** The one read of the reconciliation: rows for `paging`, and the count and totals over every match. */
+  private async readReconciliation(
+    caller: Caller,
+    query: ExportReconciliationQuery,
+    paging: { skip: number; take: number },
+  ): Promise<{
+    items: ReconciliationRow[];
+    total: number;
+    totals: ReconciliationTotals;
+  }> {
     const filters: Prisma.PayslipWhereInput[] = [
       payslipScope(caller),
       { archivedAt: null },
@@ -216,7 +265,7 @@ export class PayrollDisbursementsService {
             where,
             select: RECONCILIATION_SELECT,
             orderBy: [{ code: 'desc' }],
-            ...pageArgs(query),
+            ...paging,
           }),
           this.prisma.payslip.count({ where }),
           this.prisma.payslip.aggregate({
@@ -256,8 +305,6 @@ export class PayrollDisbursementsService {
     return {
       items: rows.map((row) => toRow(row, caller)),
       total,
-      page: query.page,
-      pageSize: query.pageSize,
       totals: {
         duePaise,
         disbursedPaise,
@@ -315,7 +362,7 @@ export class PayrollDisbursementsService {
       throw new BadRequestException('A reason is only for a failed payment.');
     }
     await this.assertPayslip(caller, [dto.payslipId]);
-    return this.prisma.$transaction(async (tx) => {
+    const row = await this.prisma.$transaction(async (tx) => {
       const payslip = await lockPayslip(tx, dto.payslipId, { inForce: true });
       this.assertPayable(payslip, dto.paidOn);
       const net = netPayPaise(payslip);
@@ -342,6 +389,8 @@ export class PayrollDisbursementsService {
         reason: dto.reason ?? null,
       });
     });
+    if (row.status === 'FAILED') await this.notifyPaymentProblem(caller, row);
+    return row;
   }
 
   /** One bank file paid several payslips: each is paid what is still owed on it, in full, under one reference. */
@@ -395,7 +444,7 @@ export class PayrollDisbursementsService {
       select: { payslipId: true },
     });
     if (!found) throw new NotFoundException(DISBURSEMENT_NOT_FOUND);
-    return this.prisma.$transaction(async (tx) => {
+    const row = await this.prisma.$transaction(async (tx) => {
       const payslip = await lockPayslip(tx, found.payslipId, {
         inForce: false,
       });
@@ -428,6 +477,55 @@ export class PayrollDisbursementsService {
       });
       return toResponse(row);
     });
+    await this.notifyPaymentProblem(caller, row);
+    return row;
+  }
+
+  /**
+   * Tells the Owner and Accounts that a payment failed or was taken back (T-1024, D-417). Both ways in a payment
+   * problem is recorded, `record` (FAILED) and `reverse`, call it once the transaction has committed (a statement
+   * import and a batch only record PAID, so they have none). It names the person and the payslip code, never an
+   * amount or an account number, and never the caller. The unique key `(userId, disbursementId, kind)` makes it once
+   * per payment, person and kind. **A notice never fails the payment:** any error is logged by name and swallowed.
+   */
+  private async notifyPaymentProblem(
+    caller: Caller,
+    payment: DisbursementResponse,
+  ): Promise<void> {
+    if (payment.status !== 'FAILED' && payment.status !== 'REVERSED') return;
+    try {
+      const payslip = await this.prisma.payslip.findUniqueOrThrow({
+        where: { id: payment.payslipId },
+        select: { code: true, month: true, user: { select: { name: true } } },
+      });
+      const people = await this.prisma.user.findMany({
+        where: {
+          role: { in: [...DISBURSEMENT_ROLES] },
+          archivedAt: null,
+          id: { not: caller.id },
+        },
+        select: { id: true },
+        orderBy: { id: 'asc' },
+      });
+      const failed = payment.status === 'FAILED';
+      const month = payslip.month.toISOString().slice(0, 7);
+      const message = `The salary payment for ${payslip.user.name} (${payslipCodeText(payslip.code)}, ${month}) ${failed ? 'failed' : 'was reversed'}. It needs to be paid again.`;
+      await createNotifications(
+        this.prisma,
+        people.map((person) => ({
+          userId: person.id,
+          kind: failed ? 'DISBURSEMENT_FAILED' : 'DISBURSEMENT_REVERSED',
+          message,
+          month,
+          disbursementId: payment.id,
+        })),
+        { skipDuplicates: true },
+      );
+    } catch (error) {
+      this.logger.error(
+        `Could not raise the notice for payment ${payment.id} (${error instanceof Error ? error.name : 'unknown error'}).`,
+      );
+    }
   }
 
   /**
