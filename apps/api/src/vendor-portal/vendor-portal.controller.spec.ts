@@ -1,6 +1,7 @@
 import { AUDIENCE_KEY } from '../auth/audience.decorator.js';
 import type { VendorSession } from '../auth/vendor-session.js';
 import { VendorPortalController } from './vendor-portal.controller.js';
+import type { WebhookDeliveryService } from '../integrations/webhook-delivery.service.js';
 import type { VendorPortalService } from './vendor-portal.service.js';
 
 const vendor = { id: 'vendor-1' } as unknown as VendorSession;
@@ -9,14 +10,17 @@ const ID = '00000000-0000-4000-8000-0000000000c1';
 function setup() {
   const portal = {
     list: vi.fn().mockResolvedValue('page'),
-    submit: vi.fn().mockResolvedValue('saved'),
+    submit: vi.fn().mockResolvedValue({ id: 'candidate-1' }),
     submitToRequirement: vi.fn().mockResolvedValue('forward'),
     uploadResume: vi.fn().mockResolvedValue('resume'),
   };
+  const webhooks = { emit: vi.fn().mockResolvedValue(undefined) };
   return {
     portal,
+    webhooks,
     controller: new VendorPortalController(
       portal as unknown as VendorPortalService,
+      webhooks as unknown as WebhookDeliveryService,
     ),
   };
 }
@@ -36,12 +40,24 @@ describe('VendorPortalController', () => {
   });
 
   it('submits the body for the signed-in vendor', async () => {
-    const { controller, portal } = setup();
+    const { controller, portal, webhooks } = setup();
     const body = { name: 'Deepa' };
-    await expect(controller.submit(vendor, body as never)).resolves.toBe(
-      'saved',
-    );
+    await expect(controller.submit(vendor, body as never)).resolves.toEqual({
+      id: 'candidate-1',
+    });
     expect(portal.submit).toHaveBeenCalledWith(vendor, body);
+    expect(webhooks.emit).toHaveBeenCalledWith('candidate.created', {
+      candidateId: 'candidate-1',
+    });
+  });
+
+  it('announces nothing when the add is refused', async () => {
+    const { controller, portal, webhooks } = setup();
+    portal.submit.mockRejectedValue(new Error('taken'));
+    await expect(controller.submit(vendor, {} as never)).rejects.toThrow(
+      'taken',
+    );
+    expect(webhooks.emit).not.toHaveBeenCalled();
   });
 
   it('puts one of the vendor’s own candidates forward for a requirement', async () => {

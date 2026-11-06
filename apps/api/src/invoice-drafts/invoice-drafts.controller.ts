@@ -36,6 +36,7 @@ import {
   InvoiceDraftPage,
   InvoiceDraftResponse,
 } from './dto/invoice-draft.response.js';
+import { WebhookDeliveryService } from '../integrations/webhook-delivery.service.js';
 import { IssueInvoiceDraftDto } from './dto/issue-invoice-draft.dto.js';
 import { ListInvoiceDraftsQuery } from './dto/list-invoice-drafts.query.js';
 import { UpdateInvoiceDraftDto } from './dto/update-invoice-draft.dto.js';
@@ -49,7 +50,10 @@ import { InvoiceDraftsService } from './invoice-drafts.service.js';
 @Controller('invoice-drafts')
 @Roles(...INVOICE_DRAFT_READ_ROLES)
 export class InvoiceDraftsController {
-  constructor(private readonly drafts: InvoiceDraftsService) {}
+  constructor(
+    private readonly drafts: InvoiceDraftsService,
+    private readonly webhooks: WebhookDeliveryService,
+  ) {}
 
   @Get()
   @ApiOkResponse({ type: InvoiceDraftPage })
@@ -175,11 +179,17 @@ export class InvoiceDraftsController {
   @ApiConflictResponse({
     description: 'Not approved, or a candidate was billed meanwhile.',
   })
-  issue(
+  async issue(
     @CurrentUser() user: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: IssueInvoiceDraftDto,
   ): Promise<InvoiceResponse> {
-    return this.drafts.issue(user, id, body);
+    const raised = await this.drafts.issue(user, id, body);
+    // Approving a draft issues nothing; this is the moment the invoice exists (T-989).
+    await this.webhooks.emit('invoice.issued', {
+      invoiceId: raised.id,
+      clientId: raised.client.id,
+    });
+    return raised;
   }
 }

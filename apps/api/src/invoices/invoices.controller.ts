@@ -23,6 +23,7 @@ import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
 import { attachmentDisposition } from '../common/content-disposition.js';
+import { WebhookDeliveryService } from '../integrations/webhook-delivery.service.js';
 import { AccountingExportQuery } from './dto/accounting-export.query.js';
 import { BillableJoiningPage } from './dto/billable-joining.response.js';
 import { BillingDuePage } from './dto/billing-due.response.js';
@@ -47,7 +48,10 @@ import { InvoicesService } from './invoices.service.js';
 @Controller('invoices')
 @Roles('BOSS', 'MANAGER', 'ACCOUNTS')
 export class InvoicesController {
-  constructor(private readonly invoices: InvoicesService) {}
+  constructor(
+    private readonly invoices: InvoicesService,
+    private readonly webhooks: WebhookDeliveryService,
+  ) {}
 
   @Get()
   @ApiOkResponse({ type: InvoicePage })
@@ -182,11 +186,16 @@ export class InvoicesController {
   @ApiConflictResponse({
     description: 'A joining is already on a live invoice.',
   })
-  raise(
+  async raise(
     @CurrentUser() user: SessionUser,
     @Body() body: CreateInvoiceDto,
   ): Promise<InvoiceResponse> {
-    return this.invoices.raise(user, body);
+    const raised = await this.invoices.raise(user, body);
+    await this.webhooks.emit('invoice.issued', {
+      invoiceId: raised.id,
+      clientId: raised.client.id,
+    });
+    return raised;
   }
 
   @Post(':id/void')
