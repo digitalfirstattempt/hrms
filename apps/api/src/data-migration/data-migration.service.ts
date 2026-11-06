@@ -1,5 +1,7 @@
 import {
   CANDIDATE_IMPORT_SAMPLE_ROWS,
+  MANAGEMENT_ROLES,
+  RECRUITING_ROLES,
   DATA_MIGRATION_ENTITIES,
   DATA_MIGRATION_ENTITY_LABEL,
   DATA_MIGRATION_EXTERNAL_ID_MAX,
@@ -7,6 +9,7 @@ import {
   suggestMapping,
   type DataMigrationEntity,
   type DataMigrationOutcome,
+  type Role,
 } from '@fa/shared';
 import {
   BadRequestException,
@@ -69,7 +72,13 @@ const NOUN: Record<DataMigrationEntity, string> = {
 
 /** What a stored failed row shows instead of a phone, email or pay cell: the run keeps who and why, not the personal data. */
 export const MASKED = '(hidden)';
-const MASKED_FIELDS = ['phone', 'email', 'currentCtc', 'expectedCtc'] as const;
+const MASKED_FIELDS = [
+  'phone',
+  'email',
+  'currentCtc',
+  'expectedCtc',
+  'ownerEmail',
+] as const;
 
 /** Positions of the columns that hold personal or pay data, by the Owner's own mapping. */
 function maskedColumns(
@@ -118,12 +127,30 @@ export const MIGRATION_ID_TOO_LONG = `An id can be at most ${DATA_MIGRATION_EXTE
 export const MIGRATION_CLIENT_FIRST =
   'This client id has not been imported yet. Import the clients file first.';
 
+export const NOT_A_MANAGER =
+  'No active Manager or Owner has this email. Fix the email, or leave it empty so the Owner runs the client.';
+export const NOT_AN_OWNER =
+  'No active Manager, Team Lead or Recruiter has this email. Fix the email, or leave it empty so the Owner owns the candidate.';
+
+/** The row's owner email resolved against the allowed people: nobody named = the caller keeps it, an email that matches nobody = the sentence. */
+function pickPerson(
+  people: Map<string, { id: string; name: string }>,
+  email: string | undefined,
+  notFound: string,
+): { id: string | null; name: string } | { reason: string } {
+  if (!email) return { id: null, name: '' };
+  const person = people.get(email.toLowerCase());
+  return person ?? { reason: notFound };
+}
+
 /** A row ready to write: how to check it without writing, how to write it, and what it must not repeat in the file. */
 type Prepared = {
   /** Throws the sentence for a 409 or 400 when a dry run (or the write) would refuse the row. */
   check: () => Promise<void>;
   /** Writes the record in the caller's transaction and returns its id. */
   create: (tx: Prisma.TransactionClient) => Promise<string>;
+  /** Name of the person the row's owner email resolved to; empty when the row has none. */
+  person: string;
   /** Values that must be unique inside the file, each with the word the sentence uses ("phone number"). */
   unique: { key: string; label: string }[];
 };
@@ -229,12 +256,17 @@ export class DataMigrationService {
     try {
       for (const row of rows) {
         const externalId = row.cells.externalId;
-        const record = (outcome: DataMigrationOutcome, reason = ''): void => {
+        const record = (
+          outcome: DataMigrationOutcome,
+          reason = '',
+          person = '',
+        ): void => {
           results.push({
             row: row.line,
             externalId,
             outcome,
             reason,
+            person,
             cells:
               outcome === 'FAILED'
                 ? padded(row.fields, read.headers.length)
@@ -286,7 +318,7 @@ export class DataMigrationService {
           for (const { key } of prepared.unique) {
             seenUnique.set(key, row.line);
           }
-          record('CREATED');
+          record('CREATED', '', prepared.person);
         } catch (error) {
           if (error instanceof HttpException && error.getStatus() < 500) {
             record('FAILED', error.message);
@@ -430,6 +462,29 @@ export class DataMigrationService {
     };
   }
 
+  /**
+   * The active people the file's owner emails name, by lower-case email (one read for the whole file). Emails are stored in
+   * lower case (`users.email`). Only the `roles` allowed for this entity count; anyone else is "not found" to the row.
+   */
+  private async people(
+    rows: { cells: Record<string, string> }[],
+    roles: readonly Role[],
+  ): Promise<Map<string, { id: string; name: string }>> {
+    const emails = [
+      ...new Set(
+        rows
+          .map((row) => row.cells.ownerEmail?.toLowerCase() ?? '')
+          .filter((email) => email !== ''),
+      ),
+    ];
+    if (emails.length === 0) return new Map();
+    const users = await this.prisma.user.findMany({
+      where: { email: { in: emails }, role: { in: [...roles] }, archivedAt: null },
+      select: { id: true, name: true, email: true },
+    });
+    return new Map(users.map((u) => [u.email, { id: u.id, name: u.name }]));
+  }
+
   /** The strategy for one entity: turns a row's cells into a `Prepared` write, or the sentence that refuses it. */
   private async preparer(
     caller: Caller,
@@ -438,13 +493,20 @@ export class DataMigrationService {
     dto: MigrationImportDto,
   ): Promise<Prepare> {
     if (entity === 'CLIENT') {
+      const managers = await this.people(rows, MANAGEMENT_ROLES);
       return async (cells) => {
         const converted = await convertClientRow(cells as ClientCells);
         if ('reason' in converted) return converted;
+        const manager = pickPerson(managers, cells.ownerEmail, NOT_A_MANAGER);
+        if ('reason' in manager) return manager;
+        // ClientsService.create applies the same manager rules as POST /clients (D-016).
+        const dto = manager.id
+          ? { ...converted.dto, managerId: manager.id }
+          : converted.dto;
         return {
           check: async () => undefined,
-          create: async (tx) =>
-            (await this.clients.create(caller, converted.dto, tx)).id,
+          create: async (tx) => (await this.clients.create(caller, dto, tx)).id,
+          person: manager.name,
           unique: [],
         };
       };
@@ -474,11 +536,15 @@ export class DataMigrationService {
           },
           create: async (tx) =>
             (await this.requirements.create(caller, converted.dto, tx)).id,
+          person: '',
           unique: [],
         };
       };
     }
+    const owners = await this.people(rows, RECRUITING_ROLES);
     return async (cells) => {
+      const owner = pickPerson(owners, cells.ownerEmail, NOT_AN_OWNER);
+      if ('reason' in owner) return owner;
       const converted = await convertRow({
         ...cells,
       } as Parameters<typeof convertRow>[0]);
@@ -488,7 +554,11 @@ export class DataMigrationService {
         check: () =>
           this.candidates.assertUnique(candidate.phone, candidate.email),
         create: async (tx) => {
-          const saved = await this.candidates.create(caller, candidate, tx);
+          const saved = await this.candidates.create(
+            { id: owner.id ?? caller.id },
+            candidate,
+            tx,
+          );
           if (consent && dto.consentSource) {
             await tx.candidateConsentEvent.create({
               data: {
@@ -503,6 +573,7 @@ export class DataMigrationService {
           }
           return saved.id;
         },
+        person: owner.name,
         unique: [
           { key: `phone:${candidate.phone}`, label: 'phone number' },
           ...(candidate.email

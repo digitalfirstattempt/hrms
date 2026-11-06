@@ -10,6 +10,7 @@ type Row = {
   externalId: string;
   outcome: string;
   reason: string;
+  person: string;
   cells: string[];
 };
 type Result = {
@@ -432,5 +433,143 @@ describe('Data migration (e2e)', () => {
     });
     expect(res.status).toBe(400);
     expect(res.body.message).toContain('Import at most 500 clients at a time.');
+  });
+
+  // T-1029 (D-396): a mapped owner email names who the record starts with.
+  describe('owner column', () => {
+    const OWNER_CLIENT_MAP = mapping({
+      externalId: 'Id',
+      name: 'Company',
+      ownerEmail: 'Manager',
+    });
+    const OWNER_CAND_MAP = mapping({
+      externalId: 'Id',
+      name: 'Name',
+      phone: 'Mobile',
+      ownerEmail: 'Owner',
+    });
+
+    it('gives a client to the Manager its email names, in the first change row, and shows the person in the dry run', async () => {
+      const cookie = await owner();
+      const boss = await createDeepa('BOSS');
+      const manager = await createDeepa('MANAGER', boss.id);
+      const csv = `Id,Company,Manager\nO-${tag}-1,Deepa Owned ${tag},${manager.email.toUpperCase()}\nO-${tag}-2,Deepa Plain ${tag},`;
+      const dry = (
+        await post('/import', cookie, csv, {
+          entity: 'CLIENT',
+          mapping: OWNER_CLIENT_MAP,
+          validateOnly: 'true',
+        })
+      ).body as Result;
+      expect(dry.rows.map((r) => [r.outcome, r.person])).toEqual([
+        ['CREATED', 'Deepa'],
+        ['CREATED', ''],
+      ]);
+      expect(
+        await prisma.migrationRecord.count({
+          where: { externalId: `O-${tag}-1` },
+        }),
+      ).toBe(0);
+
+      const res = (
+        await post('/import', cookie, csv, {
+          entity: 'CLIENT',
+          mapping: OWNER_CLIENT_MAP,
+        })
+      ).body as Result;
+      expect(res.created).toBe(2);
+      const links = await prisma.migrationRecord.findMany({
+        where: { externalId: { startsWith: `O-${tag}-` } },
+        orderBy: { externalId: 'asc' },
+      });
+      const clients = await prisma.client.findMany({
+        where: { id: { in: links.map((l) => l.recordId) } },
+        include: { changes: true },
+      });
+      const byId = new Map(clients.map((c) => [c.id, c]));
+      const first = byId.get(links[0].recordId);
+      const second = byId.get(links[1].recordId);
+      expect(first?.managerId).toBe(manager.id);
+      expect(first?.changes[0].toManagerId).toBe(manager.id);
+      expect(second?.managerId).not.toBe(manager.id);
+    });
+
+    it('fails a client row whose email is a Recruiter, an unknown address or an archived Manager', async () => {
+      const cookie = await owner();
+      const boss = await createDeepa('BOSS');
+      const recruiter = await createDeepa('RECRUITER', boss.id);
+      const gone = await createDeepa('MANAGER', boss.id, {
+        archivedAt: new Date(),
+      });
+      const csv = [
+        'Id,Company,Manager',
+        `F-${tag}-1,Deepa A ${tag},${recruiter.email}`,
+        `F-${tag}-2,Deepa B ${tag},nobody-${tag}@example.test`,
+        `F-${tag}-3,Deepa C ${tag},${gone.email}`,
+      ].join('\n');
+      const res = (
+        await post('/import', cookie, csv, {
+          entity: 'CLIENT',
+          mapping: OWNER_CLIENT_MAP,
+        })
+      ).body as Result;
+      expect(res.failed).toBe(3);
+      expect(res.created).toBe(0);
+      expect(res.rows[0].reason).toContain('No active Manager or Owner');
+      expect(res.rows[0].person).toBe('');
+      expect(
+        await prisma.migrationRecord.count({
+          where: { externalId: { startsWith: `F-${tag}-` } },
+        }),
+      ).toBe(0);
+    });
+
+    it('gives a candidate to the Recruiter its email names and hides the email of a failed row in the stored run', async () => {
+      const cookie = await owner();
+      const boss = await createDeepa('BOSS');
+      const recruiter = await createDeepa('RECRUITER', boss.id);
+      const a = phone();
+      const b = phone();
+      phones.push(a, b);
+      const csv = [
+        'Id,Name,Mobile,Owner',
+        `OC-${tag}-1,Deepa One,${a},${recruiter.email}`,
+        `OC-${tag}-2,Deepa Two,${b},stranger-${tag}@example.test`,
+      ].join('\n');
+      const res = (
+        await post('/import', cookie, csv, {
+          entity: 'CANDIDATE',
+          mapping: OWNER_CAND_MAP,
+        })
+      ).body as Result;
+      expect([res.created, res.failed]).toEqual([1, 1]);
+      expect(res.rows[0].person).toBe('Deepa');
+      expect(res.rows[1].reason).toContain('No active Manager, Team Lead');
+      const link = await prisma.migrationRecord.findFirstOrThrow({
+        where: { entity: 'CANDIDATE', externalId: `OC-${tag}-1` },
+      });
+      const candidate = await prisma.candidate.findUniqueOrThrow({
+        where: { id: link.recordId },
+      });
+      expect(candidate.ownerId).toBe(recruiter.id);
+      const run = await prisma.migrationRun.findUniqueOrThrow({
+        where: { id: res.runId as string },
+      });
+      expect(JSON.stringify(run.outcomes)).not.toContain('stranger-');
+    });
+
+    it('rejects an owner column in a jobs file', async () => {
+      const cookie = await owner();
+      const res = await post('/import', cookie, 'Id,Client,Title,Owner\n1,2,x,y', {
+        entity: 'REQUIREMENT',
+        mapping: mapping({
+          externalId: 'Id',
+          clientExternalId: 'Client',
+          title: 'Title',
+          ownerEmail: 'Owner',
+        }),
+      });
+      expect(res.status).toBe(400);
+    });
   });
 });

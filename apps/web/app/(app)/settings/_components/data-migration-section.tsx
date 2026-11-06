@@ -185,7 +185,7 @@ function ImportCard() {
             </p>
             <p>
               CSV (UTF-8) or Excel .xlsx, up to {CANDIDATE_IMPORT_MAX_MB} MB and {CANDIDATE_IMPORT_MAX_ROWS} rows a file. Split a bigger export into several files and import them one after the
-              other. Jobs name their client by the client&apos;s id in the old system, so import the clients file first. Records are added in your name.
+              other. Jobs name their client by the client&apos;s id in the old system, so import the clients file first. Records start with you unless you map a column with the email of the Manager (clients) or the owner (candidates) who should have them.
             </p>
           </div>
           <FormErrorNote />
@@ -295,8 +295,10 @@ const OUTCOME_STYLE = { CREATED: "text-success", SKIPPED: "text-muted-foreground
 const OUTCOME_WORD = { CREATED: "Created", SKIPPED: "Skipped", FAILED: "Failed" } as const;
 
 function ResultView({ result, headers, onReport, reporting }: { result: MigrationResult; headers: string[]; onReport: (id: string) => void; reporting: boolean }) {
-  const notCreated = result.rows.filter((row) => row.outcome !== "CREATED");
-  const shown = notCreated.slice(0, ROWS_SHOWN);
+  // With an owner column mapped, every row is listed so the Owner sees who each record would start with (T-1029); otherwise only the rows that were not added.
+  const hasPerson = result.rows.some((row) => row.person !== "");
+  const listed = hasPerson ? result.rows : result.rows.filter((row) => row.outcome !== "CREATED");
+  const shown = listed.slice(0, ROWS_SHOWN);
   const failed = result.rows.filter((row) => row.outcome === "FAILED");
   return (
     <section aria-live="polite" className="grid gap-3">
@@ -338,6 +340,7 @@ function ResultView({ result, headers, onReport, reporting }: { result: Migratio
                 <TableHead className="text-overline text-right uppercase">Row</TableHead>
                 <TableHead className="text-overline uppercase">Id</TableHead>
                 <TableHead className="text-overline uppercase">Result</TableHead>
+                {hasPerson && <TableHead className="text-overline uppercase">{result.entity === "CLIENT" ? "Manager" : "Owner"}</TableHead>}
                 <TableHead className="text-overline uppercase">Why</TableHead>
               </TableRow>
             </TableHeader>
@@ -347,6 +350,7 @@ function ResultView({ result, headers, onReport, reporting }: { result: Migratio
                   <TableCell className="tabular text-right">{row.row}</TableCell>
                   <TableCell className="font-mono text-xs whitespace-nowrap">{row.externalId || <span className="text-muted-foreground">—</span>}</TableCell>
                   <TableCell className={OUTCOME_STYLE[row.outcome]}>{OUTCOME_WORD[row.outcome]}</TableCell>
+                  {hasPerson && <TableCell className="whitespace-nowrap">{row.person || <span className="text-muted-foreground">{row.outcome === "CREATED" ? "Owner (you)" : "—"}</span>}</TableCell>}
                   <TableCell className="min-w-56 whitespace-normal">{row.reason}</TableCell>
                 </TableRow>
               ))}
@@ -354,9 +358,9 @@ function ResultView({ result, headers, onReport, reporting }: { result: Migratio
           </Table>
         </div>
       )}
-      {notCreated.length > shown.length && (
+      {listed.length > shown.length && (
         <p className="text-xs text-muted-foreground">
-          Showing the first {ROWS_SHOWN} of {notCreated.length} rows that were not added. The report lists every row.
+          Showing the first {ROWS_SHOWN} of {listed.length} {hasPerson ? "rows" : "rows that were not added"}. The report lists every row.
         </p>
       )}
     </section>

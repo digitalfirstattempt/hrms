@@ -63,4 +63,32 @@ describe("DataMigrationSection", () => {
     expect(run).toHaveBeenCalledOnce();
     expect(run.mock.calls[0][0]).toMatchObject({ entity: "CLIENT", mapping: { externalId: "Id", name: "Company" }, validateOnly: true });
   });
+
+  it("lists every row with the resolved Manager when an owner column is mapped", async () => {
+    const user = userEvent.setup();
+    preview.mockImplementation((_input: unknown, options: { onSuccess: (data: unknown) => void }) => options.onSuccess(read));
+    run.mockImplementation((_input: unknown, options: { onSuccess: (data: unknown) => void }) =>
+      options.onSuccess({
+        validateOnly: true,
+        entity: "CLIENT",
+        runId: null,
+        total: 2,
+        created: 1,
+        skipped: 0,
+        failed: 1,
+        warnings: [],
+        rows: [
+          { row: 2, externalId: "A1", outcome: "CREATED", reason: "", person: "Deepa", cells: [] },
+          { row: 3, externalId: "A2", outcome: "FAILED", reason: "No active Manager or Owner has this email.", person: "", cells: ["A2", "x"] },
+        ],
+      }),
+    );
+    render(<DataMigrationSection />);
+    await user.upload(screen.getByLabelText(/^File/), new File(["Id,Company\nA1,Deepa Ltd"], "clients.csv", { type: "text/csv" }));
+    await user.click(screen.getByRole("button", { name: /read file/i }));
+    await user.click(await screen.findByRole("button", { name: /check rows/i }));
+    expect(screen.getByRole("columnheader", { name: "Manager" })).toBeTruthy();
+    expect(screen.getByText("Deepa")).toBeTruthy();
+    expect(screen.getByText(/No active Manager or Owner/)).toBeTruthy();
+  });
 });

@@ -39,6 +39,17 @@ export type DataMigrationField = {
   readonly aliases: readonly string[];
 };
 
+/**
+ * The column that names who the record starts with (T-1029, D-396): the email of an active person. A client takes an active
+ * Manager or the Owner, a candidate an active person who may own candidates. Left unmapped or empty, the Owner keeps it.
+ */
+const owner = (label: string): DataMigrationField => ({
+  key: "ownerEmail",
+  label,
+  required: false,
+  aliases: ["owneremail", "manageremail", "accountmanageremail", "recruiteremail", "assignedtoemail", "assigneeemail", "ownermail", "managermail"],
+});
+
 const EXTERNAL_ID: DataMigrationField = {
   key: "externalId",
   label: "Id in the old system",
@@ -57,6 +68,7 @@ export const DATA_MIGRATION_FIELDS: Record<DataMigrationEntity, readonly DataMig
     { key: "address", label: "Address", required: false, aliases: ["address", "streetaddress", "billingaddress"] },
     { key: "city", label: "City", required: false, aliases: ["city", "town", "location"] },
     { key: "state", label: "State", required: false, aliases: ["state", "province"] },
+    owner("Manager's email (an active Manager or the Owner)"),
   ],
   REQUIREMENT: [
     EXTERNAL_ID,
@@ -68,5 +80,5 @@ export const DATA_MIGRATION_FIELDS: Record<DataMigrationEntity, readonly DataMig
     { key: "location", label: "Location", required: false, aliases: ["location", "joblocation", "city", "worklocation"] },
     { key: "description", label: "Job description", required: false, aliases: ["description", "jobdescription", "jd", "details", "notes"] },
   ],
-  CANDIDATE: [EXTERNAL_ID, ...CANDIDATE_IMPORT_FIELDS],
+  CANDIDATE: [EXTERNAL_ID, ...CANDIDATE_IMPORT_FIELDS, owner("Owner's email (an active Manager, Team Lead or Recruiter)")],
 };

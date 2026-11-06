@@ -16139,6 +16139,8 @@ export interface components {
             outcome: "CREATED" | "SKIPPED" | "FAILED";
             /** @example This id was already imported. */
             reason: string;
+            /** @example Deepa */
+            person: string;
             cells: string[];
         };
         MigrationResultResponse: {

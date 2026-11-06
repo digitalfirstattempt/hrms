@@ -5,12 +5,13 @@ describe('reconciliationCsv', () => {
     const csv = reconciliationCsv(
       ['Id', 'Company'],
       [
-        { row: 2, externalId: 'A1', outcome: 'CREATED', reason: '', cells: [] },
+        { row: 2, externalId: 'A1', outcome: 'CREATED', reason: '', person: '', cells: [] },
         {
           row: 3,
           externalId: 'A2',
           outcome: 'SKIPPED',
           reason: 'This id was imported before, so nothing was added.',
+          person: '',
           cells: [],
         },
         {
@@ -18,6 +19,7 @@ describe('reconciliationCsv', () => {
           externalId: 'A3',
           outcome: 'FAILED',
           reason: 'Enter the client name.',
+          person: '',
           cells: ['A3', ''],
         },
       ],
@@ -39,6 +41,7 @@ describe('reconciliationCsv', () => {
           externalId: '=1+1',
           outcome: 'FAILED',
           reason: 'x',
+          person: '',
           cells: ['@SUM(A1)'],
         },
       ],
