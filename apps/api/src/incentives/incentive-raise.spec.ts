@@ -141,6 +141,9 @@ describe('IncentiveRaiseService fee', () => {
     const [{ data }] = created.mock.calls[0] as [
       { data: { feePaise: number; amountPaise: number }[] },
     ];
-    expect(data[0]).toMatchObject({ feePaise: 5_000_000, amountPaise: 500_000 });
+    expect(data[0]).toMatchObject({
+      feePaise: 5_000_000,
+      amountPaise: 500_000,
+    });
   });
 });

@@ -10,7 +10,7 @@ import {
   VENDOR_PAYOUT_STATUSES,
   VENDOR_PAYOUT_STATUS_LABEL,
 } from "@fa/shared";
-import { Ban, Check, CircleCheck, Handshake, ListChecks, Pause, Play, Undo2, X } from "lucide-react";
+import { Ban, Check, CircleCheck, Handshake, ListChecks, Scale, Pause, Play, Undo2, X } from "lucide-react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { InvoiceStandingBadge } from "@/components/patterns/invoice-standing-badge";
@@ -20,6 +20,7 @@ import { PayoutTiles } from "@/components/patterns/payout-tiles";
 import { SearchBox } from "@/components/patterns/search-box";
 import { StatCard } from "@/components/patterns/stat-card";
 import { StatusBadge, type Tone } from "@/components/patterns/status-badge";
+import { VendorLiabilityBadge } from "@/components/patterns/vendor-liability-badge";
 import { VendorPayoutStatusBadge } from "@/components/patterns/vendor-payout-status-badge";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -73,6 +74,9 @@ export function VendorPaymentsTab({
   onReverse,
   onCancel,
   onLedger,
+  onLiability,
+  canRecordLiability,
+  canDecideLiability,
 }: {
   canWrite: boolean;
   canApprove: boolean;
@@ -83,6 +87,9 @@ export function VendorPaymentsTab({
   onReverse: (payout: VendorPayout) => void;
   onCancel: (payout: VendorPayout) => void;
   onLedger: (payout: VendorPayout) => void;
+  onLiability: (payout: VendorPayout) => void;
+  canRecordLiability: boolean;
+  canDecideLiability: boolean;
 }) {
   const { searchParams, page } = useListParams();
   const q = searchParams.get("q") ?? "";
@@ -95,7 +102,7 @@ export function VendorPaymentsTab({
       { id: payout.id, step: which },
       { onSuccess: () => toast.success(`${vendorPayoutCode(payout.code)} ${STEP_DONE[which]}`), onError: (e) => toast.error(e.message) },
     );
-  const showActions = canWrite || canApprove || canHold;
+  const showActions = canWrite || canApprove || canHold || canRecordLiability || canDecideLiability;
   const { data, isPending, error, isFetching } = useVendorPayoutList({ q: q || undefined, status, eligibility, approval, page, pageSize: DEFAULT_PAGE_SIZE });
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
   const filtered = Boolean(q || status || eligibility || approval);
@@ -229,6 +236,11 @@ export function VendorPaymentsTab({
                       <span className="mt-1 block text-xs text-muted-foreground">Replacement period to {formatBusinessDate(payout.replacementEndsOn)}</span>
                     )}
                     {payout.status === "DUE" && payout.paidPaise > 0 && <span className="mt-1 block text-xs text-muted-foreground">Part paid {formatPaise(payout.paidPaise)}</span>}
+                    {payout.liability && payout.liability.status !== "REJECTED" && (
+                      <span className="mt-1 block">
+                        <VendorLiabilityBadge liability={payout.liability} />
+                      </span>
+                    )}
                     {payout.cancelledReason && <span className="mt-1 block max-w-56 text-xs whitespace-normal text-muted-foreground">{payout.cancelledReason}</span>}
                   </TableCell>
                   <TableCell className="min-w-32">
@@ -272,6 +284,11 @@ export function VendorPaymentsTab({
                         {canWrite && payout.status !== "CANCELLED" && (
                           <Button variant="ghost" size="sm" onClick={() => onLedger(payout)} aria-label={`Payments and adjustments of ${vendorPayoutCode(payout.code)} to ${payout.vendor.name}`}>
                             <ListChecks /> Ledger
+                          </Button>
+                        )}
+                        {payout.status !== "CANCELLED" && (canRecordLiability || canDecideLiability || payout.liability !== null) && (
+                          <Button variant="ghost" size="sm" onClick={() => onLiability(payout)} aria-label={`Replacement liability of ${vendorPayoutCode(payout.code)} to ${payout.vendor.name}`}>
+                            <Scale /> Liability
                           </Button>
                         )}
                         {canWrite && payout.status === "DUE" && payout.paidPaise === 0 && (

@@ -97,7 +97,8 @@ export class CandidatePrivacyController {
   @ApiBadRequestResponse({ description: 'A value is missing or not allowed.' })
   @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
   @ApiConflictResponse({
-    description: 'An open request of that kind exists, or the candidate was erased.',
+    description:
+      'An open request of that kind exists, or the candidate was erased.',
   })
   createRequest(
     @CurrentUser() user: SessionUser,

@@ -193,9 +193,7 @@ export class ClientCommercialService {
     }
     const { terms } = inForce;
     if (!isStaffingFeeModel(terms.model)) {
-      throw new BadRequestException(
-        'Set a payroll staffing fee model first.',
-      );
+      throw new BadRequestException('Set a payroll staffing fee model first.');
     }
     const first = toDbDate(monthFirst);
     const last = toDbDate(monthLast);

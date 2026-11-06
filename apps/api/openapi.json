@@ -21700,6 +21700,193 @@
         ]
       }
     },
+    "/vendor-payouts/{id}/liabilities": {
+      "post": {
+        "operationId": "VendorPayoutsController_recordLiability",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordLiabilityDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorPayoutLiabilityResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Outside the replacement period, or nothing to hold back."
+          },
+          "404": {
+            "description": "This vendor payout was not found."
+          },
+          "409": {
+            "description": "The payout is cancelled or already has a liability."
+          }
+        },
+        "tags": [
+          "VendorPayouts"
+        ]
+      }
+    },
+    "/vendor-payouts/liabilities/{id}/approve": {
+      "post": {
+        "operationId": "VendorPayoutsController_approveLiability",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LiabilityNoteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorPayoutLiabilityResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "This liability was not found."
+          },
+          "409": {
+            "description": "The liability is already decided."
+          }
+        },
+        "tags": [
+          "VendorPayouts"
+        ]
+      }
+    },
+    "/vendor-payouts/liabilities/{id}/reject": {
+      "post": {
+        "operationId": "VendorPayoutsController_rejectLiability",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RejectLiabilityDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorPayoutLiabilityResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "This liability was not found."
+          },
+          "409": {
+            "description": "The liability is already decided."
+          }
+        },
+        "tags": [
+          "VendorPayouts"
+        ]
+      }
+    },
+    "/vendor-payouts/liabilities/{id}/recover": {
+      "post": {
+        "operationId": "VendorPayoutsController_recoverLiability",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LiabilityNoteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorPayoutLiabilityResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "This liability was not found."
+          },
+          "409": {
+            "description": "There is no open claw-back."
+          }
+        },
+        "tags": [
+          "VendorPayouts"
+        ]
+      }
+    },
     "/vendor-payouts/{id}/adjust": {
       "post": {
         "operationId": "VendorPayoutsController_adjust",
@@ -50381,6 +50568,43 @@
           "name"
         ]
       },
+      "VendorPayoutLiabilitySummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "DROPOUT",
+              "REPLACED"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PROPOSED",
+              "APPROVED",
+              "REJECTED"
+            ]
+          },
+          "amountPaise": {
+            "type": "integer"
+          },
+          "clawbackOpenPaise": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "reason",
+          "status",
+          "amountPaise",
+          "clawbackOpenPaise"
+        ]
+      },
       "VendorPayoutCandidate": {
         "type": "object",
         "properties": {
@@ -50440,6 +50664,15 @@
           },
           "vendor": {
             "$ref": "#/components/schemas/VendorPayoutVendor"
+          },
+          "liability": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/VendorPayoutLiabilitySummary"
+              }
+            ]
           },
           "candidate": {
             "$ref": "#/components/schemas/VendorPayoutCandidate"
@@ -50610,6 +50843,7 @@
           "id",
           "code",
           "vendor",
+          "liability",
           "candidate",
           "joiningDate",
           "kind",
@@ -50889,6 +51123,126 @@
           "note"
         ]
       },
+      "VendorPayoutLiabilityResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "DROPOUT",
+              "REPLACED"
+            ]
+          },
+          "rule": {
+            "type": "string",
+            "enum": [
+              "PRO_RATA",
+              "FULL"
+            ]
+          },
+          "droppedOn": {
+            "type": "string",
+            "example": "2026-11-20"
+          },
+          "daysServed": {
+            "type": "integer"
+          },
+          "periodDays": {
+            "type": "integer"
+          },
+          "amountPaise": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PROPOSED",
+              "APPROVED",
+              "REJECTED"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "recordedBy": {
+            "$ref": "#/components/schemas/PersonSummary"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decidedBy": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PersonSummary"
+              }
+            ]
+          },
+          "decidedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "decisionNote": {
+            "type": "string",
+            "nullable": true
+          },
+          "reducedPaise": {
+            "type": "integer",
+            "nullable": true
+          },
+          "clawbackPaise": {
+            "type": "integer",
+            "nullable": true
+          },
+          "recoveredAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "recoveredBy": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PersonSummary"
+              }
+            ]
+          },
+          "recoveryNote": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "reason",
+          "rule",
+          "droppedOn",
+          "daysServed",
+          "periodDays",
+          "amountPaise",
+          "status",
+          "note",
+          "recordedBy",
+          "recordedAt",
+          "decidedBy",
+          "decidedAt",
+          "decisionNote",
+          "reducedPaise",
+          "clawbackPaise",
+          "recoveredAt",
+          "recoveredBy",
+          "recoveryNote"
+        ]
+      },
       "VendorPayoutPaymentResponse": {
         "type": "object",
         "properties": {
@@ -50997,6 +51351,12 @@
       "VendorPayoutLedgerResponse": {
         "type": "object",
         "properties": {
+          "liabilities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VendorPayoutLiabilityResponse"
+            }
+          },
           "payments": {
             "type": "array",
             "items": {
@@ -51011,6 +51371,7 @@
           }
         },
         "required": [
+          "liabilities",
           "payments",
           "adjustments"
         ]
@@ -51026,6 +51387,54 @@
         },
         "required": [
           "reason"
+        ]
+      },
+      "RecordLiabilityDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "enum": [
+              "DROPOUT",
+              "REPLACED"
+            ]
+          },
+          "droppedOn": {
+            "type": "string",
+            "example": "2026-11-20",
+            "description": "The day the candidate left, or the placement was replaced."
+          },
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "reason",
+          "droppedOn"
+        ]
+      },
+      "LiabilityNoteDto": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          }
+        }
+      },
+      "RejectLiabilityDto": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "note"
         ]
       },
       "AdjustPayoutDto": {
@@ -51276,6 +51685,8 @@
               "CANCELLATION",
               "TDS",
               "PAYMENT",
+              "LIABILITY",
+              "RECOVERY",
               "TICKET"
             ]
           },

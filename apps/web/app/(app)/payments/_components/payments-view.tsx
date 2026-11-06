@@ -9,6 +9,8 @@ import {
   canAccess,
   canWriteInvoices,
   canApproveVendorPayouts,
+  canDecideVendorLiability,
+  canRecordVendorLiability,
   canHoldVendorPayouts,
   canWriteVendorPayouts,
   findNavItem,
@@ -48,6 +50,7 @@ import { CancelPayoutDialog } from "./cancel-payout-dialog";
 import { PayoutApprovalDialog, type ReasonStep } from "./payout-approval-dialog";
 import { ReversePaymentDialog } from "./reverse-payment-dialog";
 import { PayoutLedgerSheet } from "./payout-ledger-sheet";
+import { PayoutLiabilitySheet } from "./payout-liability-sheet";
 import { ReversePayoutDialog } from "./reverse-payout-dialog";
 import { PaymentOverviewStrip } from "./payment-overview-strip";
 import { PayoutForecastTab } from "./payout-forecast-tab";
@@ -96,6 +99,7 @@ function PaymentsBody({ title, purpose }: { title: string; purpose: string }) {
   const [reversingPayout, setReversingPayout] = useState<VendorPayout | null>(null);
   const [cancellingPayout, setCancellingPayout] = useState<VendorPayout | null>(null);
   const [ledgerPayout, setLedgerPayout] = useState<VendorPayout | null>(null);
+  const [liabilityPayout, setLiabilityPayout] = useState<VendorPayout | null>(null);
   const [reasonStep, setReasonStep] = useState<ReasonStep | null>(null);
   const [reversingPayment, setReversingPayment] = useState<{ id: string; amountPaise: number } | null>(null);
 
@@ -148,7 +152,7 @@ function PaymentsBody({ title, purpose }: { title: string; purpose: string }) {
       ) : tab === "forecast" ? (
         <PayoutForecastTab setParams={setParams} />
       ) : (
-        <VendorPaymentsTab canWrite={canWriteVendorPayouts(me.role)} canApprove={canApproveVendorPayouts(me.role)} canHold={canHoldVendorPayouts(me.role)} setParams={setParams} onReasonStep={setReasonStep} onPay={setPaying} onReverse={setReversingPayout} onCancel={setCancellingPayout} onLedger={setLedgerPayout} />
+        <VendorPaymentsTab canWrite={canWriteVendorPayouts(me.role)} canApprove={canApproveVendorPayouts(me.role)} canHold={canHoldVendorPayouts(me.role)} setParams={setParams} onReasonStep={setReasonStep} onPay={setPaying} onReverse={setReversingPayout} onCancel={setCancellingPayout} onLedger={setLedgerPayout} onLiability={setLiabilityPayout} canRecordLiability={canRecordVendorLiability(me.role)} canDecideLiability={canDecideVendorLiability(me.role)} />
       )}
       <RecordPaymentSheet open={sheetOpen} onOpenChange={(open) => !open && closeSheet()} invoice={sheetInvoice} />
       <RecordReceiptSheet
@@ -164,6 +168,7 @@ function PaymentsBody({ title, purpose }: { title: string; purpose: string }) {
       <ReversePaymentDialog payment={reversing} onOpenChange={(open) => !open && setReversing(null)} />
       <InvoiceEmailDialog invoice={reminding} kind="REMINDER" onOpenChange={(open) => !open && setReminding(null)} />
       <MarkPayoutPaidSheet payout={paying} onOpenChange={(open) => !open && setPaying(null)} />
+      <PayoutLiabilitySheet payout={liabilityPayout} canRecord={canRecordVendorLiability(me.role)} canDecide={canDecideVendorLiability(me.role)} onOpenChange={(open) => !open && setLiabilityPayout(null)} />
       <PayoutLedgerSheet
         payout={ledgerPayout}
         canWrite={canWriteVendorPayouts(me.role)}

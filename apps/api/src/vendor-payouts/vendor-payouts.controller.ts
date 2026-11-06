@@ -17,6 +17,8 @@ import {
 import {
   VENDOR_PAYOUT_APPROVE_ROLES,
   VENDOR_PAYOUT_HOLD_ROLES,
+  VENDOR_LIABILITY_DECIDE_ROLES,
+  VENDOR_LIABILITY_RECORD_ROLES,
   VENDOR_PAYOUT_READ_ROLES,
   VENDOR_PAYOUT_WRITE_ROLES,
 } from '@fa/shared';
@@ -33,9 +35,16 @@ import { PayoutApprovalReasonDto } from './dto/payout-approval-reason.dto.js';
 import { ReversePayoutDto } from './dto/reverse-payout.dto.js';
 import {
   VendorPayoutLedgerResponse,
+  VendorPayoutLiabilityResponse,
   VendorPayoutPage,
   VendorPayoutResponse,
 } from './dto/vendor-payout.response.js';
+import { PayoutLiabilityService } from './payout-liability.service.js';
+import {
+  LiabilityNoteDto,
+  RecordLiabilityDto,
+  RejectLiabilityDto,
+} from './dto/record-liability.dto.js';
 import { PayoutForecastService } from './payout-forecast.service.js';
 import { VendorPayoutsService } from './vendor-payouts.service.js';
 
@@ -51,6 +60,7 @@ export class VendorPayoutsController {
   constructor(
     private readonly payouts: VendorPayoutsService,
     private readonly forecasts: PayoutForecastService,
+    private readonly liabilities: PayoutLiabilityService,
   ) {}
 
   @Get()
@@ -143,6 +153,67 @@ export class VendorPayoutsController {
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<VendorPayoutResponse> {
     return this.payouts.release(user, id);
+  }
+
+  /** Records a replacement liability on a payout (T-851, F-118, D-351). */
+  @Post(':id/liabilities')
+  @Roles(...VENDOR_LIABILITY_RECORD_ROLES)
+  @ApiOkResponse({ type: VendorPayoutLiabilityResponse })
+  @ApiBadRequestResponse({
+    description: 'Outside the replacement period, or nothing to hold back.',
+  })
+  @ApiNotFoundResponse({ description: 'This vendor payout was not found.' })
+  @ApiConflictResponse({
+    description: 'The payout is cancelled or already has a liability.',
+  })
+  recordLiability(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: RecordLiabilityDto,
+  ): Promise<VendorPayoutLiabilityResponse> {
+    return this.liabilities.record(user, id, body);
+  }
+
+  @Post('liabilities/:id/approve')
+  @Roles(...VENDOR_LIABILITY_DECIDE_ROLES)
+  @HttpCode(200)
+  @ApiOkResponse({ type: VendorPayoutLiabilityResponse })
+  @ApiNotFoundResponse({ description: 'This liability was not found.' })
+  @ApiConflictResponse({ description: 'The liability is already decided.' })
+  approveLiability(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: LiabilityNoteDto,
+  ): Promise<VendorPayoutLiabilityResponse> {
+    return this.liabilities.approve(user, id, body);
+  }
+
+  @Post('liabilities/:id/reject')
+  @Roles(...VENDOR_LIABILITY_DECIDE_ROLES)
+  @HttpCode(200)
+  @ApiOkResponse({ type: VendorPayoutLiabilityResponse })
+  @ApiNotFoundResponse({ description: 'This liability was not found.' })
+  @ApiConflictResponse({ description: 'The liability is already decided.' })
+  rejectLiability(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: RejectLiabilityDto,
+  ): Promise<VendorPayoutLiabilityResponse> {
+    return this.liabilities.reject(user, id, body);
+  }
+
+  @Post('liabilities/:id/recover')
+  @Roles(...VENDOR_LIABILITY_RECORD_ROLES)
+  @HttpCode(200)
+  @ApiOkResponse({ type: VendorPayoutLiabilityResponse })
+  @ApiNotFoundResponse({ description: 'This liability was not found.' })
+  @ApiConflictResponse({ description: 'There is no open claw-back.' })
+  recoverLiability(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: LiabilityNoteDto,
+  ): Promise<VendorPayoutLiabilityResponse> {
+    return this.liabilities.recover(user, id, body);
   }
 
   @Post(':id/adjust')

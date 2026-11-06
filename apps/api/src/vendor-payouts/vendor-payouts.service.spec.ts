@@ -236,6 +236,7 @@ describe('VendorPayoutsService.reverse', () => {
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
         update: vi.fn(),
       },
+      vendorPayoutLiability: { findFirst: vi.fn().mockResolvedValue(null) },
       vendorPayoutPayment: {
         findFirst: vi
           .fn()

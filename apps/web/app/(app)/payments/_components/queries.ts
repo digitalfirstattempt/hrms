@@ -20,6 +20,8 @@ export type PaymentOverview = components["schemas"]["PaymentOverviewResponse"];
 export type MarkPayoutPaidBody = components["schemas"]["MarkPayoutPaidDto"];
 export type VendorPayoutLedger = components["schemas"]["VendorPayoutLedgerResponse"];
 export type VendorPayoutPayment = components["schemas"]["VendorPayoutPaymentResponse"];
+export type RecordLiabilityBody = components["schemas"]["RecordLiabilityDto"];
+export type PayoutLiability = components["schemas"]["VendorPayoutLiabilityResponse"];
 export type AdjustPayoutBody = components["schemas"]["AdjustPayoutDto"];
 
 const PAYMENTS = "payments";
@@ -225,6 +227,36 @@ export function useCancelPayout() {
   return useMutation({
     mutationFn: ({ id, reason }: { id: string; reason: string }) =>
       unwrap(api.POST("/vendor-payouts/{id}/cancel", { params: { path: { id } }, body: { reason } })),
+    onSuccess: refresh,
+  });
+}
+
+/** Records a replacement liability on a payout (`POST /vendor-payouts/:id/liabilities`, T-851): the API works the amount out. */
+export function useRecordLiability() {
+  const refresh = useRefreshPayouts();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: RecordLiabilityBody }) => unwrap(api.POST("/vendor-payouts/{id}/liabilities", { params: { path: { id } }, body })),
+    onSuccess: refresh,
+  });
+}
+
+/** Approve, reject (note required) or mark the claw-back recovered on a liability (T-851). */
+export type LiabilityStep = "approve" | "reject" | "recover";
+
+export function useLiabilityStep() {
+  const refresh = useRefreshPayouts();
+  return useMutation({
+    mutationFn: ({ id, step, note }: { id: string; step: LiabilityStep; note?: string }) => {
+      const params = { params: { path: { id } } };
+      switch (step) {
+        case "approve":
+          return unwrap(api.POST("/vendor-payouts/liabilities/{id}/approve", { ...params, body: { note: note ?? null } }));
+        case "reject":
+          return unwrap(api.POST("/vendor-payouts/liabilities/{id}/reject", { ...params, body: { note: note ?? "" } }));
+        case "recover":
+          return unwrap(api.POST("/vendor-payouts/liabilities/{id}/recover", { ...params, body: { note: note ?? null } }));
+      }
+    },
     onSuccess: refresh,
   });
 }

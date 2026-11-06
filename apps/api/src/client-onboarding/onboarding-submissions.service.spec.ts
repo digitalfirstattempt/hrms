@@ -70,32 +70,28 @@ describe('OnboardingSubmissionsService', () => {
 
   beforeEach(() => {
     findFirst = vi.fn().mockResolvedValue(detail);
-    findMany = vi
-      .fn()
-      .mockResolvedValue([
-        {
-          id: id(10),
-          code: 3,
-          status: 'PENDING',
-          companyName: 'Deepa Textiles',
-          city: null,
-          createdAt: NOW,
-          contacts: [],
-          _count: { documents: 2 },
-        },
-      ]);
+    findMany = vi.fn().mockResolvedValue([
+      {
+        id: id(10),
+        code: 3,
+        status: 'PENDING',
+        companyName: 'Deepa Textiles',
+        city: null,
+        createdAt: NOW,
+        contacts: [],
+        _count: { documents: 2 },
+      },
+    ]);
     findUniqueOrThrow = vi.fn().mockResolvedValue(pending);
     update = vi.fn().mockResolvedValue({});
     eventCreate = vi.fn().mockResolvedValue({});
     contactCreateMany = vi.fn().mockResolvedValue({ count: 1 });
-    docFindFirst = vi
-      .fn()
-      .mockResolvedValue({
-        id: id(20),
-        key: 'k.pdf',
-        fileName: 'a.pdf',
-        mimeType: 'application/pdf',
-      });
+    docFindFirst = vi.fn().mockResolvedValue({
+      id: id(20),
+      key: 'k.pdf',
+      fileName: 'a.pdf',
+      mimeType: 'application/pdf',
+    });
     clientsCreate = vi.fn().mockResolvedValue({ id: id(40) });
     storageRead = vi.fn().mockResolvedValue({ stream: {}, size: 5 });
     const tx = {

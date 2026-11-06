@@ -271,6 +271,29 @@ enum VendorPayoutEventKind {
   APPROVAL_REVOKED
   HELD
   RELEASED
+  LIABILITY_RECORDED
+  LIABILITY_APPROVED
+  LIABILITY_REJECTED
+  CLAWBACK_RECOVERED
+}
+
+/// Matches `VENDOR_LIABILITY_REASONS` in @fa/shared (T-851, D-351).
+enum VendorLiabilityReason {
+  DROPOUT
+  REPLACED
+}
+
+/// Matches `VENDOR_LIABILITY_RULES` in @fa/shared.
+enum VendorLiabilityRule {
+  PRO_RATA
+  FULL
+}
+
+/// Matches `VENDOR_LIABILITY_STATUSES` in @fa/shared.
+enum VendorLiabilityStatus {
+  PROPOSED
+  APPROVED
+  REJECTED
 }
 
 enum RequirementStatus {
@@ -627,6 +650,9 @@ model User {
   vendorPayoutPayments                  VendorPayoutPayment[]                 @relation("VendorPayoutPaymentBy")
   vendorPayoutPaymentReversals          VendorPayoutPayment[]                 @relation("VendorPayoutPaymentReversedBy")
   vendorPayoutAdjustments               VendorPayoutAdjustment[]              @relation("VendorPayoutAdjustmentBy")
+  vendorLiabilitiesRecorded             VendorPayoutLiability[]               @relation("VendorLiabilityRecordedBy")
+  vendorLiabilitiesDecided              VendorPayoutLiability[]               @relation("VendorLiabilityDecidedBy")
+  vendorLiabilitiesRecovered            VendorPayoutLiability[]               @relation("VendorLiabilityRecoveredBy")
   ownedLeads                            Lead[]                                @relation("LeadOwner")
   ownedVendors                          Vendor[]                              @relation("VendorOwner")
   createdVendors                        Vendor[]                              @relation("VendorCreatedBy")
@@ -4376,6 +4402,7 @@ model VendorPayout {
   tickets     VendorTicket[]
   payments    VendorPayoutPayment[]
   adjustments VendorPayoutAdjustment[]
+  liabilities VendorPayoutLiability[]
 
   @@unique([joiningId], where: raw("\"status\" <> 'CANCELLED'"))
   @@index([vendorId, status])
@@ -4457,9 +4484,56 @@ model VendorPayoutAdjustment {
   payout VendorPayout @relation(fields: [payoutId], references: [id])
   by     User         @relation("VendorPayoutAdjustmentBy", fields: [byId], references: [id])
 
+  liability VendorPayoutLiability?
+
   @@index([payoutId, createdAt])
   @@index([byId])
   @@map("vendor_payout_adjustments")
+}
+
+/// A vendor's replacement liability on one payout (T-851, F-118, D-351 to D-353): a placed candidate left inside the
+/// replacement period. `amountPaise` is worked out by the API when it is recorded. On approval the part that can still
+/// be held back is applied as a negative `vendor_payout_adjustments` row (`adjustmentId`, `reducedPaise`) and the rest
+/// (`clawbackPaise`, money already paid) stays an open claw-back until `recoveredAt`. One live row per payout.
+model VendorPayoutLiability {
+  id            String                @id @default(uuid())
+  payoutId      String
+  reason        VendorLiabilityReason
+  rule          VendorLiabilityRule
+  /// The day the candidate left (or the replacement was agreed); not before the joining, not in the future.
+  droppedOn     DateTime              @db.Date
+  daysServed    Int
+  /// The replacement period in days the payout was raised under.
+  periodDays    Int
+  amountPaise   Int
+  status        VendorLiabilityStatus @default(PROPOSED)
+  note          String?
+  recordedById  String
+  decidedById   String?
+  decidedAt     DateTime?
+  decisionNote  String?
+  /// Set on approval: the negative adjustment applied (null when nothing could be held back), the part it took and the part left to recover.
+  adjustmentId  String?               @unique
+  reducedPaise  Int?
+  clawbackPaise Int?
+  recoveredAt   DateTime?
+  recoveredById String?
+  recoveryNote  String?
+  createdAt     DateTime              @default(now())
+  updatedAt     DateTime              @updatedAt
+
+  payout      VendorPayout            @relation(fields: [payoutId], references: [id])
+  adjustment  VendorPayoutAdjustment? @relation(fields: [adjustmentId], references: [id])
+  recordedBy  User                    @relation("VendorLiabilityRecordedBy", fields: [recordedById], references: [id])
+  decidedBy   User?                   @relation("VendorLiabilityDecidedBy", fields: [decidedById], references: [id])
+  recoveredBy User?                   @relation("VendorLiabilityRecoveredBy", fields: [recoveredById], references: [id])
+
+  @@unique([payoutId], where: raw("\"status\" <> 'REJECTED'"))
+  @@index([recordedById])
+  @@index([decidedById])
+  @@index([recoveredById])
+  @@index([status])
+  @@map("vendor_payout_liabilities")
 }
 
 /// How an incentive rule works out an amount (T-783, D-119). Matches `INCENTIVE_RULE_KINDS` in @fa/shared.

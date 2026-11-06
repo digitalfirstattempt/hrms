@@ -156,7 +156,11 @@ describe('selectionBillableFrom', () => {
 
 describe('InvoicesService.raise', () => {
   function service(prisma: object) {
-    return new InvoicesService(prisma as unknown as PrismaService, settings, noRevisions);
+    return new InvoicesService(
+      prisma as unknown as PrismaService,
+      settings,
+      noRevisions,
+    );
   }
   const dto = { clientId: CLIENT, joiningIds: [JOINING] };
 
@@ -415,7 +419,11 @@ function raiseMock(
 }
 
 const raiseService = (prisma: object) =>
-  new InvoicesService(prisma as unknown as PrismaService, settings, noRevisions);
+  new InvoicesService(
+    prisma as unknown as PrismaService,
+    settings,
+    noRevisions,
+  );
 
 /** The `data` of the nth `invoice.create` call. */
 function written(prisma: ReturnType<typeof raiseMock>, call = 0) {
@@ -483,11 +491,7 @@ describe('InvoicesService.raise: the invoice it writes', () => {
       prisma as unknown as PrismaService,
       custom,
       noRevisions,
-    ).raise(
-      ACCOUNTS,
-      dto,
-      NOW,
-    );
+    ).raise(ACCOUNTS, dto, NOW);
     expect(written(prisma)).toMatchObject({
       gstRatePercent: 5,
       cgstPaise: 87_500,

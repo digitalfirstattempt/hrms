@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { PayoutLiabilityService } from './payout-liability.service.js';
 import { PayoutForecastService } from './payout-forecast.service.js';
 import { VendorPayoutsController } from './vendor-payouts.controller.js';
 import { VendorPayoutsService } from './vendor-payouts.service.js';
@@ -16,6 +17,7 @@ import { VendorPortalPayoutsService } from './vendor-portal-payouts.service.js';
     VendorPayoutsService,
     VendorPortalPayoutsService,
     PayoutForecastService,
+    PayoutLiabilityService,
   ],
   exports: [PayoutForecastService],
 })
