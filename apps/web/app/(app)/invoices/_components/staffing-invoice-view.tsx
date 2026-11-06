@@ -112,7 +112,9 @@ function StaffingInvoiceForm() {
   const onRaise = () => {
     const body = bodyOrNull();
     if (!body) return;
-    raise.mutate(body, {
+    // Raise exactly the amounts the preview shows ticked: the API refuses a raise that does not name them.
+    const shown = (preview.data?.availableExtras ?? []).filter((e) => e.included).map((e) => e.id);
+    raise.mutate({ ...body, extraIds: shown }, {
       onSuccess: (invoice) => {
         toast.success(`${invoice.number} raised for ${invoice.client.name}.`);
         setRaised(invoice);

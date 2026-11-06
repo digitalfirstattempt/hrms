@@ -84,7 +84,9 @@ export class StaffingExtrasController {
   @HttpCode(200)
   @Roles(...INVOICE_WRITE_ROLES)
   @ApiOkResponse({ type: StaffingExtraResponse })
-  @ApiConflictResponse({ description: 'Already approved, cancelled or billed.' })
+  @ApiConflictResponse({
+    description: 'Already approved, cancelled or billed.',
+  })
   @ApiNotFoundResponse({ description: 'Not found or outside your clients.' })
   approve(
     @CurrentUser() user: SessionUser,

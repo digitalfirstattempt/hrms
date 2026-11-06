@@ -107,75 +107,84 @@ export class StaffingInvoicesService {
       plan,
       minimum,
       billedExtras,
-    } = await this.build(caller, dto, now);
+    } = await this.build(caller, dto, now, true);
     if (preview.existingInvoice) throw this.alreadyBilled(preview);
-    return this.invoices.issue(caller, {
-      client,
-      company,
-      today: indiaDay(now),
-      invoiceDate: preview.invoiceDate,
-      dueDate: preview.dueDate,
-      notes: dto.notes ?? null,
-      conflict: this.alreadyBilled(preview).message,
-      // An exception added or cancelled since the preview must not be missed: under the client lock (which every exception
-      // write takes) the month's figures are read again and must be the ones the lines were built from (D-374).
-      beforeWrite: async (tx) => {
-        await lockClient(tx, client.id);
-        const now = await this.minimums.forMonth(client.id, dto.month, tx);
-        if (!sameMinimum(minimum, now)) {
+    return this.invoices.issue(
+      caller,
+      {
+        client,
+        company,
+        today: indiaDay(now),
+        invoiceDate: preview.invoiceDate,
+        dueDate: preview.dueDate,
+        notes: dto.notes ?? null,
+        conflict: this.alreadyBilled(preview).message,
+        // An exception added or cancelled since the preview must not be missed: under the client lock (which every exception
+        // write takes) the month's figures are read again and must be the ones the lines were built from (D-374).
+        beforeWrite: async (tx) => {
+          await lockClient(tx, client.id);
+          const now = await this.minimums.forMonth(client.id, dto.month, tx);
+          if (!sameMinimum(minimum, now)) {
+            throw new ConflictException(
+              'The minimum billing for this month changed while the invoice was being raised. Refresh and try again.',
+            );
+          }
+        },
+        lines: plan.lines.map((line) => ({
+          candidateName: line.title,
+          requirementTitle: line.description,
+          feePaise: line.amountPaise,
+          lineKind: line.lineKind,
+          site: line.site,
+          headcount: line.headcount,
+          costPaise: line.costPaise ?? null,
+          markupBasisPoints: line.markupBasisPoints ?? null,
+        })),
+        extra: {
+          kind: 'STAFFING',
+          billingMonth: toDbDate(preview.billingMonth),
+          feeRevisionId: revisionId,
+          staffingBasis: basis as unknown as Prisma.InputJsonObject,
+        },
+      },
+      async (tx, invoiceId) => {
+        // Mark what the lines bill, in the invoice's own transaction: an amount cancelled or billed elsewhere since the
+        // preview matches no row, and the whole raise rolls back (D-387).
+        if (billedExtras.length === 0) return;
+        const ids = billedExtras.map((e) => e.id);
+        const done = await tx.staffingExtra.updateMany({
+          where: {
+            id: { in: ids },
+            clientId: client.id,
+            status: 'CLIENT_APPROVED',
+            invoiceId: null,
+          },
+          data: { invoiceId },
+        });
+        if (done.count !== ids.length) {
           throw new ConflictException(
-            'The minimum billing for this month changed while the invoice was being raised. Refresh and try again.',
+            'An overtime, incentive or reimbursement was cancelled or billed while the invoice was being raised. Refresh and try again.',
           );
         }
+        await tx.staffingExtraChange.createMany({
+          data: ids.map((extraId) => ({
+            extraId,
+            clientId: client.id,
+            action: 'BILLED' as const,
+            note: preview.billingMonth.slice(0, 7),
+            changedById: caller.id,
+          })),
+        });
       },
-      lines: plan.lines.map((line) => ({
-        candidateName: line.title,
-        requirementTitle: line.description,
-        feePaise: line.amountPaise,
-        lineKind: line.lineKind,
-        site: line.site,
-        headcount: line.headcount,
-        costPaise: line.costPaise ?? null,
-        markupBasisPoints: line.markupBasisPoints ?? null,
-      })),
-      extra: {
-        kind: 'STAFFING',
-        billingMonth: toDbDate(preview.billingMonth),
-        feeRevisionId: revisionId,
-        staffingBasis: basis as unknown as Prisma.InputJsonObject,
-      },
-    }, async (tx, invoiceId) => {
-      // Mark what the lines bill, in the invoice's own transaction: an amount cancelled or billed elsewhere since the
-      // preview matches no row, and the whole raise rolls back (D-387).
-      if (billedExtras.length === 0) return;
-      const ids = billedExtras.map((e) => e.id);
-      const done = await tx.staffingExtra.updateMany({
-        where: {
-          id: { in: ids },
-          clientId: client.id,
-          status: 'CLIENT_APPROVED',
-          invoiceId: null,
-        },
-        data: { invoiceId },
-      });
-      if (done.count !== ids.length) {
-        throw new ConflictException(
-          'An overtime, incentive or reimbursement was cancelled or billed while the invoice was being raised. Refresh and try again.',
-        );
-      }
-      await tx.staffingExtraChange.createMany({
-        data: ids.map((extraId) => ({
-          extraId,
-          clientId: client.id,
-          action: 'BILLED' as const,
-          note: preview.billingMonth.slice(0, 7),
-          changedById: caller.id,
-        })),
-      });
-    });
+    );
   }
 
-  private alreadyBilled(preview: StaffingInvoicePreview): ConflictException {
+  private alreadyBilled(
+    preview: Pick<
+      StaffingInvoicePreview,
+      'client' | 'billingMonth' | 'existingInvoice'
+    >,
+  ): ConflictException {
     const existing = preview.existingInvoice;
     return new ConflictException(
       existing
@@ -184,7 +193,12 @@ export class StaffingInvoicesService {
     );
   }
 
-  private async build(caller: Caller, dto: StaffingInvoiceDto, now: Date) {
+  private async build(
+    caller: Caller,
+    dto: StaffingInvoiceDto,
+    now: Date,
+    raising = false,
+  ) {
     const today = indiaDay(now);
     if (dto.month > today.slice(0, 7)) {
       throw new BadRequestException(
@@ -232,10 +246,31 @@ export class StaffingInvoicesService {
         `${client.name} has no approved cost for ${monthLabel(dto.month)}: nobody has both a client-approved timesheet and a payslip.`,
       );
     }
+    // A raise on a month that already has its invoice is 409 naming it, before the chosen amounts are checked (they are
+    // billed on that invoice, so they would otherwise read as unavailable).
+    if (raising) {
+      const live = await this.prisma.invoice.findFirst({
+        where: {
+          clientId: client.id,
+          kind: 'STAFFING',
+          status: 'ISSUED',
+          billingMonth: toDbDate(monthFirst),
+        },
+        select: { id: true, number: true },
+      });
+      if (live) {
+        throw this.alreadyBilled({
+          client: { id: client.id, name: client.name },
+          billingMonth: monthFirst,
+          existingInvoice: live,
+        });
+      }
+    }
     const adjustments = dto.adjustments ?? [];
     const { available, billed: billedExtras } = await this.pickExtras(
       client.id,
       dto,
+      raising,
     );
     // Minimum billing is the client's, for this month, with any exception (D-372 to D-374); the figures are copied into the basis below.
     const minimum = await this.minimums.forMonth(client.id, dto.month);
@@ -294,8 +329,7 @@ export class StaffingInvoicesService {
       availableExtras: available.map((e) => ({
         ...e,
         employeeName: e.employeeName,
-        billedPaise:
-          e.costPaise + staffingExtraMarkup(e.costPaise, e),
+        billedPaise: e.costPaise + staffingExtraMarkup(e.costPaise, e),
         included: includedIds.has(e.id),
       })),
       subtotalPaise: plan.subtotalPaise,
@@ -327,23 +361,21 @@ export class StaffingInvoicesService {
   }
 
   /**
-   * The month's client-approved, unbilled extras (D-387) and the ones this invoice bills: all of them when the body does
-   * not say, else the listed ones, each of which must still be available (400 names it). At most one invoice's worth.
+   * The month's client-approved, unbilled extras (D-387) and the ones this invoice bills. A preview leaves `extraIds` out to
+   * tick every available amount; a raise must name them (400 when amounts are available and it does not), so it bills exactly
+   * what its preview showed and never one approved since. Chosen ids are looked up directly, each must still be available.
    */
   private async pickExtras(
     clientId: string,
     dto: StaffingInvoiceDto,
+    raising: boolean,
   ): Promise<{
     available: (StaffingExtraInput & StaffingPreviewExtra)[];
     billed: StaffingExtraInput[];
   }> {
-    const rows = await this.extras.billable(
-      clientId,
-      dto.month,
-      this.prisma,
-      MAX_INVOICE_LINES,
-    );
-    const available = rows.map((r) => ({
+    const toInput = (
+      r: Awaited<ReturnType<StaffingExtrasService['billable']>>[number],
+    ) => ({
       id: r.id,
       kind: r.kind,
       description: r.description,
@@ -353,19 +385,40 @@ export class StaffingInvoicesService {
       markupBasisPoints: r.markupBasisPoints,
       billedPaise: 0,
       included: false,
-    }));
-    if (!dto.extraIds) return { available, billed: available };
-    const byId = new Map(available.map((e) => [e.id, e]));
-    const billed = dto.extraIds.map((id) => {
-      const found = byId.get(id);
-      if (!found) {
+    });
+    const available = (
+      await this.extras.billable(
+        clientId,
+        dto.month,
+        this.prisma,
+        MAX_INVOICE_LINES,
+      )
+    ).map(toInput);
+    if (!dto.extraIds) {
+      if (raising && available.length > 0) {
         throw new BadRequestException(
-          'One of the chosen amounts is not approved by the client for this month, or is already billed.',
+          'Say which approved amounts to bill (extraIds), as the preview shows them.',
         );
       }
-      return found;
-    });
-    return { available, billed };
+      return { available, billed: available };
+    }
+    const chosen = (
+      await this.extras.billable(
+        clientId,
+        dto.month,
+        this.prisma,
+        undefined,
+        dto.extraIds,
+      )
+    ).map(toInput);
+    if (chosen.length !== dto.extraIds.length) {
+      throw new BadRequestException(
+        'One of the chosen amounts is not approved by the client for this month, or is already billed.',
+      );
+    }
+    const order = new Map(dto.extraIds.map((id, i) => [id, i]));
+    chosen.sort((x, y) => (order.get(x.id) ?? 0) - (order.get(y.id) ?? 0));
+    return { available, billed: chosen };
   }
 
   /** The whole month is priced on the first day's terms (D-349, T-1017): say so when a revision starts inside the month. */

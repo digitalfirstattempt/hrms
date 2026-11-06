@@ -106,7 +106,7 @@ export class StaffingInvoiceDto {
     format: 'uuid',
     maxItems: MAX_INVOICE_LINES,
     description:
-      'The client-approved overtime, incentives and reimbursements of the month to bill (T-906, D-387). Leave it out to bill every approved one not yet billed; send an empty list to bill none.',
+      'The client-approved overtime, incentives and reimbursements of the month to bill (T-906, D-387). A preview leaves it out to tick every available one. A raise must send it (the previewed ones; an empty list bills none) when any are available, else 400.',
   })
   @IsOptional()
   @IsArray({ message: 'Extras must be a list.' })

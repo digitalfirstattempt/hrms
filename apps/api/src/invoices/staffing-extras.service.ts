@@ -197,11 +197,39 @@ export class StaffingExtrasService {
     now: Date = new Date(),
   ): Promise<StaffingExtraResponse> {
     if (dto.approvedOn > indiaDay(now)) {
-      throw new BadRequestException('The approval date can not be in the future.');
+      throw new BadRequestException(
+        'The approval date can not be in the future.',
+      );
     }
     await this.prisma.$transaction(async (tx) => {
       await lockClient(tx, clientId);
       await this.assertInScope(caller, clientId, tx);
+      const row = await tx.staffingExtra.findFirst({
+        where: { id, clientId },
+        select: { month: true },
+      });
+      if (!row) throw new NotFoundException(NOT_FOUND);
+      const monthFirst = fromDbDate(row.month);
+      if (dto.approvedOn < monthFirst) {
+        throw new BadRequestException(
+          `The client can not have approved it before ${monthFirst.slice(0, 7)}, the month it is for.`,
+        );
+      }
+      // A month with a live staffing invoice takes no new amount: it could only be billed by voiding that invoice (D-387).
+      const invoiced = await tx.invoice.findFirst({
+        where: {
+          clientId,
+          kind: 'STAFFING',
+          status: 'ISSUED',
+          billingMonth: row.month,
+        },
+        select: { number: true },
+      });
+      if (invoiced) {
+        throw new ConflictException(
+          `Staffing invoice ${invoiced.number} already covers that month. Void it first to bill this amount with the rest.`,
+        );
+      }
       const done = await tx.staffingExtra.updateMany({
         where: { id, clientId, status: 'PENDING' },
         data: {
@@ -286,6 +314,7 @@ export class StaffingExtrasService {
     month: string,
     db: Pick<Prisma.TransactionClient, 'staffingExtra'> = this.prisma,
     take?: number,
+    ids?: string[],
   ) {
     return db.staffingExtra.findMany({
       where: {
@@ -293,6 +322,7 @@ export class StaffingExtrasService {
         month: toDbDate(`${month}-01`),
         status: 'CLIENT_APPROVED',
         invoiceId: null,
+        ...(ids ? { id: { in: ids } } : {}),
       },
       select: {
         id: true,

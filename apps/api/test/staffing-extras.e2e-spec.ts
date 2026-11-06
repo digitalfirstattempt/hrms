@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto';
+import { vi } from 'vitest';
 import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
 import request from 'supertest';
 import { InvoicesService } from './../src/invoices/invoices.service.js';
+import { StaffingExtrasService } from './../src/invoices/staffing-extras.service.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import {
   ensureCompanySettings,
@@ -182,6 +184,9 @@ describe('Overtime, incentive and reimbursement billing (e2e)', () => {
   afterAll(async () => {
     await restoreCompanySettings(prisma);
     const mine = { clientId: { in: clientIds } };
+    await prisma.clientBillingMinimumChange.deleteMany({ where: mine });
+    await prisma.clientBillingMinimumException.deleteMany({ where: mine });
+    await prisma.clientBillingMinimum.deleteMany({ where: mine });
     await prisma.staffingExtraChange.deleteMany({ where: mine });
     await prisma.staffingExtra.deleteMany({ where: mine });
     await prisma.invoiceVoid.deleteMany({ where: { invoice: mine } });
@@ -210,7 +215,7 @@ describe('Overtime, incentive and reimbursement billing (e2e)', () => {
     await app.close();
   });
 
-  it('writes are Owner and Accounts, reads add the client\'s own Manager; others are refused', async () => {
+  it("writes are Owner and Accounts, reads add the client's own Manager; others are refused", async () => {
     const { client } = await setup();
     expect((await record(client.id, {}, cookies.boss)).status).toBe(201);
     expect((await record(client.id, {}, cookies.accounts)).status).toBe(201);
@@ -286,8 +291,9 @@ describe('Overtime, incentive and reimbursement billing (e2e)', () => {
       month: MONTH,
     });
     expect(pre.status).toBe(200);
-    expect(pre.body.availableExtras.map((e: { id: string }) => e.id).sort())
-      .toEqual([overtime.id, reimbursement.id].sort());
+    expect(
+      pre.body.availableExtras.map((e: { id: string }) => e.id).sort(),
+    ).toEqual([overtime.id, reimbursement.id].sort());
     // fee 200,000 + overtime 100,000 + 10,000 markup + reimbursement 55,555
     expect(pre.body.subtotalPaise).toBe(365_555);
     expect(pre.body.basis).toMatchObject({
@@ -295,9 +301,16 @@ describe('Overtime, incentive and reimbursement billing (e2e)', () => {
       extrasMarkupPaise: 10_000,
     });
 
+    const noIds = await raise(cookies.accounts, {
+      clientId: client.id,
+      month: MONTH,
+    });
+    expect(noIds.status).toBe(400);
+    expect(JSON.stringify(noIds.body)).toMatch(/extraIds/);
     const res = await raise(cookies.accounts, {
       clientId: client.id,
       month: MONTH,
+      extraIds: [overtime.id, reimbursement.id],
     });
     expect(res.status).toBe(201);
     expect(res.body.subtotalPaise).toBe(365_555);
@@ -310,11 +323,13 @@ describe('Overtime, incentive and reimbursement billing (e2e)', () => {
     );
     expect(
       lines
-        .map((l: { feePaise: number; costPaise: number; markupBasisPoints: number }) => [
-          l.feePaise,
-          l.costPaise,
-          l.markupBasisPoints,
-        ])
+        .map(
+          (l: {
+            feePaise: number;
+            costPaise: number;
+            markupBasisPoints: number;
+          }) => [l.feePaise, l.costPaise, l.markupBasisPoints],
+        )
         .sort(),
     ).toEqual([
       [110_000, 100_000, 1000],
@@ -322,7 +337,10 @@ describe('Overtime, incentive and reimbursement billing (e2e)', () => {
     ]);
 
     // Billed: tied to the invoice, not offered again, not cancellable.
-    const list = await get(cookies.boss, extras(client.id, '?status=CLIENT_APPROVED'));
+    const list = await get(
+      cookies.boss,
+      extras(client.id, '?status=CLIENT_APPROVED'),
+    );
     expect(list.body.items).toHaveLength(2);
     expect(
       list.body.items.every(
@@ -346,10 +364,16 @@ describe('Overtime, incentive and reimbursement billing (e2e)', () => {
   it('a raised invoice keeps its treatment when nothing else may change it', async () => {
     const { client } = await setup();
     const e = await recordApproved(client.id);
-    const res = await raise(cookies.boss, { clientId: client.id, month: MONTH });
+    const res = await raise(cookies.boss, {
+      clientId: client.id,
+      month: MONTH,
+      extraIds: [e.id],
+    });
     expect(res.status).toBe(201);
     // No endpoint edits the treatment; the stored line is what the invoice shows later.
-    const row = await prisma.staffingExtra.findUniqueOrThrow({ where: { id: e.id } });
+    const row = await prisma.staffingExtra.findUniqueOrThrow({
+      where: { id: e.id },
+    });
     await prisma.$executeRaw`UPDATE "staffing_extras" SET "markupBasisPoints" = 5000 WHERE "id" = ${e.id}`;
     const again = await get(cookies.boss, `/invoices/${res.body.id}`);
     const line = again.body.lines.find(
@@ -392,7 +416,10 @@ describe('Overtime, incentive and reimbursement billing (e2e)', () => {
     });
     expect(res.status).toBe(201);
     expect(res.body.subtotalPaise).toBe(200_000);
-    const after = await get(cookies.boss, extras(client.id, '?status=CLIENT_APPROVED'));
+    const after = await get(
+      cookies.boss,
+      extras(client.id, '?status=CLIENT_APPROVED'),
+    );
     expect(after.body.items[0].invoice).toBeNull();
   });
 
@@ -403,35 +430,57 @@ describe('Overtime, incentive and reimbursement billing (e2e)', () => {
     const approve = (body: object) =>
       post(cookies.accounts, extras(client.id, `/${id}/approve`), body);
     expect((await approve({ ...approveBody, note: ' ' })).status).toBe(400);
-    expect((await approve({ ...approveBody, approvedOn: '2999-01-01' })).status).toBe(400);
+    expect(
+      (await approve({ ...approveBody, approvedOn: '2999-01-01' })).status,
+    ).toBe(400);
     expect((await approve(approveBody)).status).toBe(200);
     expect((await approve(approveBody)).status).toBe(409);
     expect(
-      (await post(cookies.boss, extras(client.id, `/${id}/cancel`), { reason: '' })).status,
+      (
+        await post(cookies.boss, extras(client.id, `/${id}/cancel`), {
+          reason: '',
+        })
+      ).status,
     ).toBe(400);
-    const cancelled = await post(cookies.boss, extras(client.id, `/${id}/cancel`), {
-      reason: 'Client withdrew it',
-    });
+    const cancelled = await post(
+      cookies.boss,
+      extras(client.id, `/${id}/cancel`),
+      {
+        reason: 'Client withdrew it',
+      },
+    );
     expect(cancelled.status).toBe(200);
     expect(cancelled.body.status).toBe('CANCELLED');
     expect(
-      (await post(cookies.boss, extras(client.id, `/${id}/cancel`), { reason: 'Again' })).status,
+      (
+        await post(cookies.boss, extras(client.id, `/${id}/cancel`), {
+          reason: 'Again',
+        })
+      ).status,
     ).toBe(409);
     expect((await approve(approveBody)).status).toBe(409);
     // Another client's route does not reach it.
     const other = await makeClient();
     expect(
-      (await post(cookies.boss, extras(other.id, `/${id}/cancel`), { reason: 'x' })).status,
+      (
+        await post(cookies.boss, extras(other.id, `/${id}/cancel`), {
+          reason: 'x',
+        })
+      ).status,
     ).toBe(404);
     // A cancelled amount is not billed.
-    const pre = await preview(cookies.boss, { clientId: client.id, month: MONTH });
+    const pre = await preview(cookies.boss, {
+      clientId: client.id,
+      month: MONTH,
+    });
     expect(pre.body.availableExtras).toEqual([]);
   });
 
   it('voiding the invoice frees the amounts so they bill again, and the log shows it', async () => {
     const { client } = await setup();
-    await recordApproved(client.id);
-    const first = await raise(cookies.boss, { clientId: client.id, month: MONTH });
+    const e = await recordApproved(client.id);
+    const body = { clientId: client.id, month: MONTH, extraIds: [e.id] };
+    const first = await raise(cookies.boss, body);
     expect(first.status).toBe(201);
     const voided = await post(cookies.boss, `/invoices/${first.body.id}/void`, {
       reason: 'Wrong month',
@@ -439,9 +488,23 @@ describe('Overtime, incentive and reimbursement billing (e2e)', () => {
     expect(voided.status).toBe(200);
     const list = await get(cookies.boss, extras(client.id));
     expect(list.body.items[0].invoice).toBeNull();
-    const second = await raise(cookies.boss, { clientId: client.id, month: MONTH });
+    const second = await raise(cookies.boss, body);
     expect(second.status).toBe(201);
     expect(second.body.subtotalPaise).toBe(310_000);
+    // Void again: released again, billable again.
+    expect(
+      (
+        await post(cookies.boss, `/invoices/${second.body.id}/void`, {
+          reason: 'Again',
+        })
+      ).status,
+    ).toBe(200);
+    expect(
+      (await get(cookies.boss, extras(client.id))).body.items[0].invoice,
+    ).toBeNull();
+    const third = await raise(cookies.boss, body);
+    expect(third.status).toBe(201);
+    expect(third.body.subtotalPaise).toBe(310_000);
     const actions = (
       await prisma.staffingExtraChange.findMany({
         where: { clientId: client.id },
@@ -455,7 +518,205 @@ describe('Overtime, incentive and reimbursement billing (e2e)', () => {
       'BILLED',
       'RELEASED',
       'BILLED',
+      'RELEASED',
+      'BILLED',
     ]);
+  });
+
+  it("refuses an approval dated before the amount's month and one for a month that is already invoiced", async () => {
+    const { client } = await setup();
+    const made = await record(client.id);
+    const approve = (id: string, body: object) =>
+      post(cookies.accounts, extras(client.id, `/${id}/approve`), body);
+    const early = await approve(made.body.id, {
+      ...approveBody,
+      approvedOn: '2026-08-31',
+    });
+    expect(early.status).toBe(400);
+    expect(JSON.stringify(early.body)).toMatch(/before 2026-09/);
+    const invoice = await raise(cookies.boss, {
+      clientId: client.id,
+      month: MONTH,
+      extraIds: [],
+    });
+    expect(invoice.status).toBe(201);
+    const late = await approve(made.body.id, approveBody);
+    expect(late.status).toBe(409);
+    expect(JSON.stringify(late.body)).toContain(invoice.body.number);
+    // Void frees the month: the approval then goes through.
+    await post(cookies.boss, `/invoices/${invoice.body.id}/void`, {
+      reason: 'Redo',
+    });
+    expect((await approve(made.body.id, approveBody)).status).toBe(200);
+  });
+
+  it('a raise bills exactly the amounts named, never one approved after the preview', async () => {
+    const { client } = await setup();
+    const first = await recordApproved(client.id);
+    const pre = await preview(cookies.boss, {
+      clientId: client.id,
+      month: MONTH,
+    });
+    expect(pre.body.availableExtras).toHaveLength(1);
+    const later = await recordApproved(client.id, {
+      description: 'Approved after the preview',
+    });
+    const res = await raise(cookies.boss, {
+      clientId: client.id,
+      month: MONTH,
+      extraIds: [first.id],
+    });
+    expect(res.status).toBe(201);
+    expect(res.body.subtotalPaise).toBe(310_000);
+    const left = await get(
+      cookies.boss,
+      extras(client.id, '?status=CLIENT_APPROVED'),
+    );
+    const open = left.body.items.filter(
+      (e: { invoice: unknown }) => e.invoice === null,
+    );
+    expect(open.map((e: { id: string }) => e.id)).toEqual([later.id]);
+  });
+
+  it('chosen amounts of another client or another month are refused', async () => {
+    const { client } = await setup();
+    const { client: other } = await setup();
+    const theirs = await recordApproved(other.id);
+    const augustMade = await record(client.id, { month: '2026-08' });
+    const august = await post(
+      cookies.accounts,
+      extras(client.id, `/${augustMade.body.id}/approve`),
+      {
+        ...approveBody,
+        approvedOn: '2026-08-31',
+      },
+    );
+    expect(august.status).toBe(200);
+    for (const id of [theirs.id, august.body.id]) {
+      const res = await raise(cookies.boss, {
+        clientId: client.id,
+        month: MONTH,
+        extraIds: [id],
+      });
+      expect(res.status).toBe(400);
+      expect(JSON.stringify(res.body)).toMatch(
+        /not approved by the client for this month/,
+      );
+    }
+    expect(await prisma.invoice.count({ where: { clientId: client.id } })).toBe(
+      0,
+    );
+  });
+
+  it('an amount cancelled or billed after the preview is refused: 409, nothing written, the raise rolled back', async () => {
+    const { client } = await setup();
+    const e = await recordApproved(client.id);
+    // Cancel it, then make the raise's lookup return it as the preview had (stale), as a race would.
+    const stale = await prisma.staffingExtra.findUniqueOrThrow({
+      where: { id: e.id },
+      select: {
+        id: true,
+        kind: true,
+        description: true,
+        costPaise: true,
+        treatment: true,
+        markupBasisPoints: true,
+        employee: { select: { name: true } },
+      },
+    });
+    expect(
+      (
+        await post(cookies.boss, extras(client.id, `/${e.id}/cancel`), {
+          reason: 'Withdrawn',
+        })
+      ).status,
+    ).toBe(200);
+    const service = app.get(StaffingExtrasService);
+    const spy = vi.spyOn(service, 'billable').mockResolvedValue([stale]);
+    let res;
+    try {
+      res = await raise(cookies.boss, {
+        clientId: client.id,
+        month: MONTH,
+        extraIds: [e.id],
+      });
+    } finally {
+      spy.mockRestore();
+    }
+    expect(res.status).toBe(409);
+    expect(JSON.stringify(res.body)).toMatch(/cancelled or billed/);
+    expect(await prisma.invoice.count({ where: { clientId: client.id } })).toBe(
+      0,
+    );
+    // The number comes from the same transaction, so the rollback gives it back (D-097); the series is shared with parallel specs, so it is not compared.
+    expect(
+      (await prisma.staffingExtra.findUniqueOrThrow({ where: { id: e.id } }))
+        .invoiceId,
+    ).toBeNull();
+
+    // Billed already: a second raise for the month names the invoice (409) and takes no number either.
+    const e2 = await recordApproved(client.id, { description: 'Second' });
+    const first = await raise(cookies.boss, {
+      clientId: client.id,
+      month: MONTH,
+      extraIds: [e2.id],
+    });
+    expect(first.status).toBe(201);
+    const again = await raise(cookies.boss, {
+      clientId: client.id,
+      month: MONTH,
+      extraIds: [e2.id],
+    });
+    expect(again.status).toBe(409);
+    expect(JSON.stringify(again.body)).toContain(first.body.number);
+  });
+
+  it('extras sit beside a monthly minimum top-up and never change it', async () => {
+    const { client } = await setup();
+    const put = await http()
+      .put(`/api/v1/clients/${client.id}/billing-minimum`)
+      .set('Cookie', cookies.boss)
+      .set('X-Requested-With', 'e2e')
+      .send({ minMonthlyPaise: 300_000 });
+    expect(put.status).toBe(200);
+    const e = await recordApproved(client.id);
+    const res = await raise(cookies.boss, {
+      clientId: client.id,
+      month: MONTH,
+      extraIds: [e.id],
+    });
+    expect(res.status).toBe(201);
+    // fee 200,000 topped up by 100,000 to the minimum, plus the overtime 110,000: the extra is not in the comparison.
+    expect(res.body.subtotalPaise).toBe(410_000);
+    expect(res.body.staffingBasis.minimum).toMatchObject({
+      topUpPaise: 100_000,
+    });
+    expect(res.body.staffingBasis).toMatchObject({
+      extrasCostPaise: 100_000,
+      extrasMarkupPaise: 10_000,
+    });
+  });
+
+  it('rounds a half-paisa markup up and keeps cost and basis points on the line', async () => {
+    const { client } = await setup();
+    const e = await recordApproved(client.id, {
+      costPaise: 1,
+      markupBasisPoints: 5000,
+    });
+    const res = await raise(cookies.boss, {
+      clientId: client.id,
+      month: MONTH,
+      extraIds: [e.id],
+    });
+    expect(res.status).toBe(201);
+    const line = res.body.lines.find(
+      (l: { lineKind: string }) => l.lineKind === 'STAFFING_EXTRA',
+    );
+    expect(line).toMatchObject({
+      feePaise: 2,
+      costPaise: 1,
+      markupBasisPoints: 5000,
+    });
   });
 
   it('the Audit Center reads the extras log', async () => {
@@ -466,6 +727,8 @@ describe('Overtime, incentive and reimbursement billing (e2e)', () => {
       `/audit-events?actorId=${accounts.id}&area=FINANCE`,
     );
     expect(res.status).toBe(200);
-    expect(JSON.stringify(res.body)).toContain('Staffing extra: client approved');
+    expect(JSON.stringify(res.body)).toContain(
+      'Staffing extra: client approved',
+    );
   });
 });
