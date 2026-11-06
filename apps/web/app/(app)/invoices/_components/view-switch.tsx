@@ -1,5 +1,5 @@
-import { canExportAccounting } from "@fa/shared";
-import { BookOpenCheck, CalendarClock, FileDiff, FileMinus, FilePen, FileText, Hourglass, PhoneCall, PiggyBank } from "lucide-react";
+import { canExportAccounting, canWriteInvoices } from "@fa/shared";
+import { BookOpenCheck, CalendarClock, FileDiff, FileMinus, FilePen, FileText, Hourglass, PhoneCall, PiggyBank, UsersRound } from "lucide-react";
 import { ViewSwitch } from "@/components/patterns/view-switch";
 import { useCurrentUser } from "@/lib/session";
 
@@ -10,14 +10,15 @@ const VIEWS = [
   { key: "aging", label: "Receivables aging", href: "/invoices/receivables-aging", icon: Hourglass },
   { key: "collections", label: "Collections", href: "/invoices/collections", icon: PhoneCall },
   { key: "write-offs", label: "Write-offs", href: "/invoices/write-offs", icon: FileMinus },
+  { key: "staffing", label: "Staffing", href: "/invoices/staffing", icon: UsersRound },
   { key: "notes", label: "Credit & debit notes", href: "/invoices/notes", icon: FileDiff },
   { key: "deposits", label: "Deposits", href: "/invoices/deposits", icon: PiggyBank },
   { key: "export", label: "Accounting export", href: "/invoices/accounting-export", icon: BookOpenCheck },
 ] as const;
 
-/** The screens of Invoices: the invoices (T-802), the drafts waiting for approval (T-856), the placements still to bill, the receivables aging (T-860), the collections follow-up (T-861), write-off approval (T-862), credit and debit notes (T-858), deposits and advances (T-907) and the export for the books (T-863, Owner and Accounts only). */
+/** The screens of Invoices: the invoices (T-802), the drafts waiting for approval (T-856), the placements still to bill, the receivables aging (T-860), the collections follow-up (T-861), write-off approval (T-862), the monthly payroll staffing invoice (T-901, Owner and Accounts only), credit and debit notes (T-858), deposits and advances (T-907) and the export for the books (T-863, Owner and Accounts only). */
 export function InvoicesViewSwitch({ current }: { current: (typeof VIEWS)[number]["key"] }) {
   const { role } = useCurrentUser();
-  const views = canExportAccounting(role) ? VIEWS : VIEWS.filter((v) => v.key !== "export");
+  const views = VIEWS.filter((v) => (v.key !== "export" || canExportAccounting(role)) && (v.key !== "staffing" || canWriteInvoices(role)));
   return <ViewSwitch label="Invoices views" views={views} current={current} />;
 }

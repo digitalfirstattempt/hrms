@@ -1,0 +1,308 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+} from '@nestjs/common';
+import {
+  MAX_INVOICE_LINES,
+  isStaffingFeeModel,
+  type CommercialTerms,
+} from '@fa/shared';
+import { AppSettingsService } from '../app-settings/app-settings.service.js';
+import { FeeRevisionsService } from '../clients/fee-revisions.service.js';
+import {
+  indiaDay,
+  monthEndOf,
+  monthLabel,
+  sentenceDay,
+  toDbDate,
+} from '../common/date-only.js';
+import { payrollCtes, type Caller } from '../cost-sheet/cost-sheet-sql.js';
+import { Prisma } from '../generated/prisma/client.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import type { InvoiceResponse } from './dto/invoice.response.js';
+import type { StaffingInvoiceDto } from './dto/staffing-invoice.dto.js';
+import type { StaffingInvoicePreview } from './dto/staffing-invoice.response.js';
+import { gstSplit, isInterState } from './gst.js';
+import { InvoicesService } from './invoices.service.js';
+import {
+  planStaffingLines,
+  type StaffingGroup,
+  type StaffingPlan,
+} from './staffing-invoice.js';
+import type { StaffingBasis } from './staffing-basis.js';
+
+interface RawGroup {
+  site: string;
+  headcount: number | bigint;
+  excluded: number | bigint;
+  grossPaise: number | bigint;
+  employerContributionsPaise: number | bigint;
+}
+
+/**
+ * Monthly payroll staffing invoice (T-901, F-168, D-348 to D-350). The API builds it from the cost sheet's rule (D-316: one
+ * main deployment per person, the live monthly payslip), counting only people whose deployment has a CLIENT_APPROVED
+ * timesheet for the month (D-310), priced on the fee terms in force on that month (`FeeRevisionsService.inForce`, D-337)
+ * and written by `InvoicesService.issue`, the same path as a placement invoice: gapless number, GST, statutory snapshot, PDF.
+ * `preview` and `raise` share `build`, so what the screen shows is what is raised.
+ */
+@Injectable()
+export class StaffingInvoicesService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly invoices: InvoicesService,
+    private readonly revisions: FeeRevisionsService,
+    private readonly settings: AppSettingsService,
+  ) {}
+
+  async preview(
+    caller: Caller,
+    dto: StaffingInvoiceDto,
+    now: Date = new Date(),
+  ): Promise<StaffingInvoicePreview> {
+    const built = await this.build(caller, dto, now);
+    return built.preview;
+  }
+
+  async raise(
+    caller: Caller,
+    dto: StaffingInvoiceDto,
+    now: Date = new Date(),
+  ): Promise<InvoiceResponse> {
+    if (await this.settings.get('invoices.requireApproval')) {
+      throw new ConflictException(
+        'Invoices need approval before they are issued, and a staffing invoice can not go through a draft yet.',
+      );
+    }
+    const { preview, client, company, basis, revisionId, plan } =
+      await this.build(caller, dto, now);
+    if (preview.existingInvoice) throw this.alreadyBilled(preview);
+    return this.invoices.issue(caller, {
+      client,
+      company,
+      today: indiaDay(now),
+      invoiceDate: preview.invoiceDate,
+      dueDate: preview.dueDate,
+      notes: dto.notes ?? null,
+      conflict: this.alreadyBilled(preview).message,
+      lines: plan.lines.map((line) => ({
+        candidateName: line.title,
+        requirementTitle: line.description,
+        feePaise: line.amountPaise,
+        lineKind: line.lineKind,
+        site: line.site,
+        headcount: line.headcount,
+      })),
+      extra: {
+        kind: 'STAFFING',
+        billingMonth: toDbDate(preview.billingMonth),
+        feeRevisionId: revisionId,
+        staffingBasis: basis as unknown as Prisma.InputJsonObject,
+      },
+    });
+  }
+
+  private alreadyBilled(preview: StaffingInvoicePreview): ConflictException {
+    const existing = preview.existingInvoice;
+    return new ConflictException(
+      existing
+        ? `${preview.client.name} already has staffing invoice ${existing.number} for ${monthLabel(preview.billingMonth.slice(0, 7))}. Void it first to raise another.`
+        : `${preview.client.name} was just invoiced for ${monthLabel(preview.billingMonth.slice(0, 7))}. Refresh and try again.`,
+    );
+  }
+
+  private async build(caller: Caller, dto: StaffingInvoiceDto, now: Date) {
+    const today = indiaDay(now);
+    if (dto.month > today.slice(0, 7)) {
+      throw new BadRequestException(
+        "A month that has not started can't be invoiced.",
+      );
+    }
+    const company = await this.invoices.companyForRaise();
+    const client = await this.invoices.clientForBilling(caller, dto.clientId);
+    if (!client.gstin) {
+      throw new BadRequestException(
+        `Add ${client.name}'s GSTIN on the client before raising an invoice.`,
+      );
+    }
+    const { invoiceDate, dueDate } = await this.invoices.datesFor(
+      client,
+      dto,
+      today,
+    );
+
+    const monthFirst = `${dto.month}-01`;
+    const atFirst = await this.revisions.inForce(client.id, monthFirst);
+    const atLast = await this.revisions.inForce(
+      client.id,
+      monthEndOf(monthFirst),
+    );
+    const found = atFirst ?? atLast;
+    if (!found) {
+      throw new BadRequestException(
+        'No fee terms were in force in that month.',
+      );
+    }
+    const { terms } = found;
+    if (!isStaffingFeeModel(terms.model)) {
+      throw new BadRequestException(
+        `Set a payroll staffing fee model for ${client.name} first.`,
+      );
+    }
+
+    const { groups, excludedHeadcount } = await this.groups(
+      client.id,
+      dto.month,
+    );
+    if (groups.length === 0) {
+      throw new BadRequestException(
+        `${client.name} has no approved cost for ${monthLabel(dto.month)}: nobody has both a client-approved timesheet and a payslip.`,
+      );
+    }
+    const adjustments = dto.adjustments ?? [];
+    const plan = planStaffingLines(terms, dto.month, groups, adjustments);
+    if (!plan) {
+      throw new BadRequestException('These terms cannot price this month.');
+    }
+    if (plan.lines.length > MAX_INVOICE_LINES) {
+      throw new BadRequestException(
+        `This invoice would have over ${MAX_INVOICE_LINES} lines. Group the sites on the deployments first.`,
+      );
+    }
+    if (plan.subtotalPaise <= 0) {
+      throw new BadRequestException(
+        'The invoice total must be above zero after the adjustments.',
+      );
+    }
+
+    const gstRatePercent = Number(
+      await this.settings.get('invoices.gstRatePercent'),
+    );
+    const interState = isInterState(company.gstin, client.gstin);
+    const gst = gstSplit(plan.subtotalPaise, gstRatePercent, interState);
+    const existing = await this.prisma.invoice.findFirst({
+      where: {
+        clientId: client.id,
+        kind: 'STAFFING',
+        status: 'ISSUED',
+        billingMonth: toDbDate(monthFirst),
+      },
+      select: { id: true, number: true },
+    });
+    const basis = this.basisOf(
+      dto.month,
+      terms,
+      found.effectiveFrom,
+      plan,
+      excludedHeadcount,
+    );
+    const preview: StaffingInvoicePreview = {
+      client: { id: client.id, name: client.name },
+      billingMonth: monthFirst,
+      invoiceDate,
+      dueDate,
+      basis,
+      lines: plan.lines,
+      subtotalPaise: plan.subtotalPaise,
+      gstRatePercent,
+      interState,
+      cgstPaise: gst.cgstPaise,
+      sgstPaise: gst.sgstPaise,
+      igstPaise: gst.igstPaise,
+      totalPaise: gst.totalPaise,
+      existingInvoice: existing,
+      warning: this.revisionWarning(atFirst, atLast),
+    };
+    return {
+      preview,
+      client,
+      company,
+      basis,
+      revisionId: found.revisionId,
+      plan,
+    };
+  }
+
+  /** The whole month is priced on the first day's terms (D-349, T-1017): say so when a revision starts inside the month. */
+  private revisionWarning(
+    atFirst: { revisionId: string | null; effectiveFrom: string | null } | null,
+    atLast: { revisionId: string | null; effectiveFrom: string | null } | null,
+  ): string | null {
+    if (!atFirst || !atLast || atFirst.revisionId === atLast.revisionId) {
+      return null;
+    }
+    const day = (d: string | null) => (d ? sentenceDay(d) : 'the start');
+    return `The fee terms changed during this month (in force from ${day(atFirst.effectiveFrom)}, then from ${day(atLast.effectiveFrom)}). The whole month is priced on the first set.`;
+  }
+
+  private basisOf(
+    month: string,
+    terms: CommercialTerms,
+    effectiveFrom: string | null,
+    plan: StaffingPlan,
+    excludedHeadcount: number,
+  ): StaffingBasis {
+    const percent = terms.model === 'MARKUP' || terms.model === 'COST_PLUS';
+    return {
+      month,
+      model: terms.model,
+      ratePaise: percent ? null : terms.feePaise,
+      rateBasisPoints: percent ? terms.feeBasisPoints : null,
+      feeBase: terms.feeBase,
+      effectiveFrom,
+      headcount: plan.headcount,
+      excludedHeadcount,
+      grossPaise: plan.grossPaise,
+      employerContributionsPaise: plan.employerContributionsPaise,
+      basePaise: plan.basePaise,
+      serviceFeePaise: plan.serviceFeePaise,
+      passThroughPaise: plan.passThroughPaise,
+      adjustmentsPaise: plan.adjustmentsPaise,
+    };
+  }
+
+  /**
+   * The month's people on one client, by site, from the cost sheet's CTEs (D-316). A person counts when their main
+   * deployment has a CLIENT_APPROVED timesheet for the month and they have a live monthly payslip; the rest are only counted
+   * (`excludedHeadcount`). Gross is salary plus benefits and adjustments, as the cost sheet adds them (D-307).
+   */
+  private async groups(
+    clientId: string,
+    month: string,
+  ): Promise<{ groups: StaffingGroup[]; excludedHeadcount: number }> {
+    const first = toDbDate(`${month}-01`);
+    const rows = await this.prisma.$queryRaw<RawGroup[]>(Prisma.sql`
+      ${payrollCtes(month)},
+      per AS (
+        SELECT COALESCE(NULLIF(btrim(m."site"), ''), 'No site') AS "site",
+          (t."id" IS NOT NULL AND pay."userId" IS NOT NULL) AS "billable",
+          COALESCE(pay."grossPaise" + pay."earningsPaise" - pay."unpaidLeavePaise", 0) AS "gross",
+          COALESCE(pay."employerContributionsPaise", 0) AS "employer"
+        FROM main m
+        LEFT JOIN pay ON pay."userId" = m."userId"
+        LEFT JOIN "deployment_timesheets" t
+          ON t."deploymentId" = m."id" AND t."month" = ${first}::date AND t."status" = 'CLIENT_APPROVED'
+        WHERE m."clientId" = ${clientId}
+      )
+      SELECT MIN("site") AS "site",
+        (COUNT(*) FILTER (WHERE "billable"))::int AS "headcount",
+        (COUNT(*) FILTER (WHERE NOT "billable"))::int AS "excluded",
+        COALESCE(SUM("gross") FILTER (WHERE "billable"), 0)::bigint AS "grossPaise",
+        COALESCE(SUM("employer") FILTER (WHERE "billable"), 0)::bigint AS "employerContributionsPaise"
+      FROM per
+      GROUP BY lower("site")
+      ORDER BY lower("site")`);
+    return {
+      groups: rows
+        .filter((r) => Number(r.headcount) > 0)
+        .map((r) => ({
+          site: r.site,
+          headcount: Number(r.headcount),
+          grossPaise: Number(r.grossPaise),
+          employerContributionsPaise: Number(r.employerContributionsPaise),
+        })),
+      excludedHeadcount: rows.reduce((n, r) => n + Number(r.excluded), 0),
+    };
+  }
+}

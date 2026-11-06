@@ -1,4 +1,4 @@
-import { sentenceDay } from '../common/date-only.js';
+import { monthLabel, sentenceDay } from '../common/date-only.js';
 import {
   A4,
   fitText,
@@ -88,11 +88,15 @@ export function invoicePdf(invoice: InvoiceResponse): Buffer {
     y = TOP;
   };
   // Lines billed per selection carry the selection day, not a joining date (D-052).
-  const dateTitle = invoice.lines.every((line) => line.submissionId)
-    ? 'Selected on'
-    : invoice.lines.some((line) => line.submissionId)
-      ? 'Date'
-      : 'Joined on';
+  // A staffing invoice (D-348) bills one month: the column says which, on every line.
+  const staffing = invoice.kind === 'STAFFING' && invoice.billingMonth !== null;
+  const dateTitle = staffing
+    ? 'Month'
+    : invoice.lines.every((line) => line.submissionId)
+      ? 'Selected on'
+      : invoice.lines.some((line) => line.submissionId)
+        ? 'Date'
+        : 'Joined on';
   const tableHeader = () => {
     text(LEFT, 9, '#', { bold: true });
     text(DESCRIPTION_X, 9, 'Description', { bold: true });
@@ -230,7 +234,9 @@ export function invoicePdf(invoice: InvoiceResponse): Buffer {
     text(
       JOINED_X,
       9,
-      sentenceDay((line.joiningDate ?? line.selectedOn) as string),
+      staffing && invoice.billingMonth
+        ? monthLabel(invoice.billingMonth.slice(0, 7))
+        : sentenceDay((line.joiningDate ?? line.selectedOn) as string),
     );
     text(RIGHT, 10, formatInr(line.feePaise), { right: true });
     y -= ROW_HEIGHT - 10;

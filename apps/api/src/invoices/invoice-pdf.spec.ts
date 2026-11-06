@@ -18,6 +18,9 @@ function line(i: number) {
     joiningDate: '2026-10-05' as string | null,
     selectedOn: null as string | null,
     feePaise: 3_600_000,
+    lineKind: null,
+    site: null,
+    headcount: null,
   };
 }
 
@@ -81,6 +84,8 @@ function invoice(overrides: Partial<InvoiceResponse> = {}): InvoiceResponse {
     settledPaise: 0,
     outstandingPaise: 4_248_000,
     status: 'ISSUED',
+    kind: 'PLACEMENT',
+    billingMonth: null,
     standing: 'OPEN',
     lineCount: 1,
     firstLine: { candidateName: 'Deepa 1', requirementTitle: 'Telecaller' },
@@ -92,6 +97,8 @@ function invoice(overrides: Partial<InvoiceResponse> = {}): InvoiceResponse {
     interState: false,
     gstRatePercent: 18,
     notes: null,
+    feeRevisionId: null,
+    staffingBasis: null,
     statutory: NO_STATUTORY,
     createdBy: PERSON,
     lines: [line(1)],
@@ -172,6 +179,33 @@ describe('invoicePdf', () => {
     expect(pdf).toContain('(2 Oct 2026)');
     expect(pdf).not.toContain('(Joined on)');
     expect(text(invoice())).toContain('(Joined on)');
+  });
+
+  it('titles the date column "Month" and prints the month on every line of a staffing invoice (D-348)', () => {
+    const staffing = {
+      ...line(1),
+      joiningId: null,
+      joiningDate: null,
+      candidateName: 'Pune plant',
+      requirementTitle: 'October 2026: service fee per head, 4 people',
+      lineKind: 'STAFFING_FEE' as const,
+      site: 'Pune plant',
+      headcount: 4,
+    };
+    const pdf = text(
+      invoice({
+        kind: 'STAFFING',
+        billingMonth: '2026-10-01',
+        lines: [
+          staffing,
+          { ...staffing, feePaise: -500_000, lineKind: 'ADJUSTMENT' },
+        ],
+      }),
+    );
+    expect(pdf).toContain('(Month)');
+    expect(pdf).toContain('(October 2026)');
+    expect(pdf).toContain('(Pune plant)');
+    expect(pdf).not.toContain('(Joined on)');
   });
 
   it('says so at the top of a void invoice', () => {

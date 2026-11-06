@@ -6,11 +6,17 @@ import { InvoiceEmailsController } from './invoice-emails.controller.js';
 import { InvoiceEmailsService } from './invoice-emails.service.js';
 import { InvoicesController } from './invoices.controller.js';
 import { InvoicesService } from './invoices.service.js';
+import { StaffingInvoicesController } from './staffing-invoices.controller.js';
+import { StaffingInvoicesService } from './staffing-invoices.service.js';
 
 @Module({
   imports: [MailModule, AppSettingsModule, ClientsModule],
-  controllers: [InvoicesController, InvoiceEmailsController],
-  providers: [InvoicesService, InvoiceEmailsService],
+  controllers: [
+    InvoicesController,
+    InvoiceEmailsController,
+    StaffingInvoicesController,
+  ],
+  providers: [InvoicesService, InvoiceEmailsService, StaffingInvoicesService],
   exports: [InvoicesService],
 })
 export class InvoicesModule {}

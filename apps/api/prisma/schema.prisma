@@ -3280,6 +3280,19 @@ enum InvoiceStatus {
   VOID
 }
 
+/// Matches `INVOICE_KINDS` in `@fa/shared` (T-901, D-348).
+enum InvoiceKind {
+  PLACEMENT
+  STAFFING
+}
+
+/// Matches `INVOICE_LINE_KINDS` in `@fa/shared` (T-901, D-348).
+enum InvoiceLineKind {
+  STAFFING_COST
+  STAFFING_FEE
+  ADJUSTMENT
+}
+
 /// First Attempt's own GST details, one row for the whole agency (T-501, D-038). The unique `singleton`
 /// column and its CHECK keep the table to one row. Invoicing refuses to run until it is set.
 model CompanySettings {
@@ -3409,6 +3422,15 @@ model Invoice {
   settledPaise      Int           @default(0)
   notes             String?
   status            InvoiceStatus @default(ISSUED)
+  /// PLACEMENT (joinings and selections) or STAFFING (one month of payroll staffing, T-901, D-348). Both share `seq`.
+  kind              InvoiceKind   @default(PLACEMENT)
+  /// STAFFING only: the first day of the month billed (CHECK: set exactly when `kind` is STAFFING). One live
+  /// (ISSUED) staffing invoice per client and month is a partial unique index.
+  billingMonth      DateTime?     @db.Date
+  /// STAFFING only: the fee revision the month was priced on (null when the client never had a dated revision) and the
+  /// terms and figures used, as `{ terms, headcount, costs, ... }`, so a later revision never recomputes a past invoice (D-349).
+  feeRevisionId     String?
+  staffingBasis     Json?
   createdById       String
   createdAt         DateTime      @default(now())
   updatedAt         DateTime      @updatedAt
@@ -3437,6 +3459,7 @@ model Invoice {
   @@index([invoiceDate])
   @@index([dueDate])
   @@index([status])
+  @@unique([clientId, billingMonth], where: raw("\"kind\" = 'STAFFING' AND \"status\" = 'ISSUED'"))
   @@map("invoices")
 }
 
@@ -3470,8 +3493,15 @@ model InvoiceLine {
   requirementTitle String
   joiningDate      DateTime? @db.Date
   selectedOn       DateTime? @db.Date
-  /// The fee for this line: the requirement's own fee, else the client's, integer paise, > 0 (CHECK).
+  /// The fee for this line: the requirement's own fee, else the client's, integer paise, > 0 (CHECK; an ADJUSTMENT line
+  /// may be negative but never zero).
   feePaise         Int
+  /// A staffing line (T-901, D-348): neither joining nor selection is set, `lineKind` says what it is, and `candidateName`
+  /// / `requirementTitle` carry the two print lines (the site, then what is charged). `site` and `headcount` are the
+  /// cost-sheet group the line comes from (null on an adjustment, and `site` null for a retainer's one line).
+  lineKind         InvoiceLineKind?
+  site             String?
+  headcount        Int?
   archivedAt       DateTime?
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt

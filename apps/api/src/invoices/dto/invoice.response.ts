@@ -1,6 +1,14 @@
 import {
+  CLIENT_COMMERCIAL_MODELS,
+  INVOICE_KINDS,
+  INVOICE_LINE_KINDS,
   INVOICE_STANDINGS,
   INVOICE_STATUSES,
+  STAFFING_FEE_BASES,
+  type ClientCommercialModel,
+  type InvoiceKind,
+  type InvoiceLineKind,
+  type StaffingFeeBase,
   type InvoiceStanding,
   type InvoiceStatus,
   type Page,
@@ -25,6 +33,65 @@ export class InvoiceFirstLine {
 
   @ApiProperty()
   requirementTitle: string;
+}
+
+/**
+ * What a staffing invoice was priced on (T-901, D-349), stored with it: the fee terms in force on the month (the rate, not
+ * today's), the people and costs counted, and the fee worked out. A later fee revision never changes it.
+ */
+export class StaffingBasisResponse {
+  /** The month billed, `YYYY-MM`. */
+  @ApiProperty()
+  month: string;
+
+  @ApiProperty({ enum: CLIENT_COMMERCIAL_MODELS })
+  model: ClientCommercialModel;
+
+  /** The per-head rate, the retainer or the margin amount of the terms, integer paise. */
+  @ApiProperty({ type: Number, nullable: true })
+  ratePaise: number | null;
+
+  /** The markup or margin of the terms, basis points. */
+  @ApiProperty({ type: Number, nullable: true })
+  rateBasisPoints: number | null;
+
+  @ApiProperty({ enum: STAFFING_FEE_BASES, nullable: true })
+  feeBase: StaffingFeeBase | null;
+
+  /** The day the terms in force began; null when the client never had a dated revision. */
+  @ApiProperty({ type: String, format: 'date', nullable: true })
+  effectiveFrom: string | null;
+
+  /** People billed: client-approved timesheet and a payslip for the month. */
+  @ApiProperty()
+  headcount: number;
+
+  /** People on the client that month who were left out (no client-approved timesheet or no payslip). */
+  @ApiProperty()
+  excludedHeadcount: number;
+
+  /** Gross pay: salary, benefits and adjustments of the billed people, integer paise. */
+  @ApiProperty()
+  grossPaise: number;
+
+  @ApiProperty()
+  employerContributionsPaise: number;
+
+  /** What the percentage was taken of; 0 for per head and retainer. */
+  @ApiProperty()
+  basePaise: number;
+
+  /** The service fee over every site. */
+  @ApiProperty()
+  serviceFeePaise: number;
+
+  /** The employer cost passed through at cost (cost plus only). */
+  @ApiProperty()
+  passThroughPaise: number;
+
+  /** The signed adjustments typed in when it was raised. */
+  @ApiProperty()
+  adjustmentsPaise: number;
 }
 
 /** An invoice in the list. */
@@ -82,6 +149,14 @@ export class InvoiceSummary {
   @ApiProperty({ enum: INVOICE_STATUSES })
   status: InvoiceStatus;
 
+  /** `PLACEMENT` (joinings and selections) or `STAFFING` (one month of payroll staffing, D-348). */
+  @ApiProperty({ enum: INVOICE_KINDS })
+  kind: InvoiceKind;
+
+  /** Staffing only: the first day of the month billed, `YYYY-MM-01`. */
+  @ApiProperty({ type: String, format: 'date', nullable: true })
+  billingMonth: string | null;
+
   /** Void, paid, overdue, part paid or open, worked out by the API. */
   @ApiProperty({ enum: INVOICE_STANDINGS })
   standing: InvoiceStanding;
@@ -123,9 +198,21 @@ export class InvoiceLineResponse {
   @ApiProperty({ type: String, format: 'date', nullable: true })
   selectedOn: string | null;
 
-  /** Integer paise. */
+  /** Integer paise. Negative on an adjustment line. */
   @ApiProperty()
   feePaise: number;
+
+  /** Staffing only (D-348): what the line is; null on a placement line. `candidateName` is then the site and `requirementTitle` what is charged. */
+  @ApiProperty({ enum: INVOICE_LINE_KINDS, nullable: true })
+  lineKind: InvoiceLineKind | null;
+
+  /** Staffing only: the cost-sheet site the line comes from; null on an adjustment and on a retainer's line. */
+  @ApiProperty({ type: String, nullable: true })
+  site: string | null;
+
+  /** Staffing only: people at that site. */
+  @ApiProperty({ type: Number, nullable: true })
+  headcount: number | null;
 }
 
 /** Why and by whom an invoice was voided. */
@@ -261,6 +348,14 @@ export class InvoiceResponse extends InvoiceSummary {
 
   @ApiProperty({ type: String, nullable: true })
   notes: string | null;
+
+  /** Staffing only: the fee revision the month was priced on; null before a dated revision exists. */
+  @ApiProperty({ type: String, format: 'uuid', nullable: true })
+  feeRevisionId: string | null;
+
+  /** Staffing only: the terms and figures it was priced on. */
+  @ApiProperty({ type: StaffingBasisResponse, nullable: true })
+  staffingBasis: StaffingBasisResponse | null;
 
   @ApiProperty({ type: InvoiceStatutoryResponse })
   statutory: InvoiceStatutoryResponse;

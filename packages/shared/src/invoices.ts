@@ -56,6 +56,36 @@ export type AgingBucketKey = (typeof AGING_BUCKETS)[number]["key"];
  */
 export const INVOICE_PREFIX_PATTERN = /^[A-Z0-9]{1,4}$/;
 
+/**
+ * What an invoice bills (T-901, F-168, D-348): `PLACEMENT` is the recruitment fee for joinings or selections (every invoice
+ * before T-901); `STAFFING` is one month of a payroll staffing client, built from the cost sheet and the fee in force. Both
+ * share the gapless number series. The API's Prisma enum `InvoiceKind` uses this list.
+ */
+export const INVOICE_KINDS = ["PLACEMENT", "STAFFING"] as const;
+export type InvoiceKind = (typeof INVOICE_KINDS)[number];
+
+export const INVOICE_KIND_LABEL: Record<InvoiceKind, string> = {
+  PLACEMENT: "Placement",
+  STAFFING: "Staffing",
+};
+
+/**
+ * The kinds of line on a staffing invoice (T-901, D-348): the payroll cost passed through (COST_PLUS only), the service fee,
+ * and a signed adjustment the person raising it types in. Null on a placement line. Prisma enum `InvoiceLineKind`.
+ */
+export const INVOICE_LINE_KINDS = ["STAFFING_COST", "STAFFING_FEE", "ADJUSTMENT"] as const;
+export type InvoiceLineKind = (typeof INVOICE_LINE_KINDS)[number];
+
+export const INVOICE_LINE_KIND_LABEL: Record<InvoiceLineKind, string> = {
+  STAFFING_COST: "Payroll cost",
+  STAFFING_FEE: "Service fee",
+  ADJUSTMENT: "Adjustment",
+};
+
+/** Most adjustment lines on one staffing invoice, and the longest description of one. */
+export const MAX_STAFFING_ADJUSTMENTS = 20;
+export const STAFFING_ADJUSTMENT_TEXT_MAX = 120;
+
 /** Most joinings one invoice can bill. */
 export const MAX_INVOICE_LINES = 100;
 
