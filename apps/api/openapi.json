@@ -14873,7 +14873,8 @@
                 "DISBURSEMENT_FAILED",
                 "DISBURSEMENT_REVERSED",
                 "FEE_REVISION_ASKED",
-                "FEE_REVISION_DECIDED"
+                "FEE_REVISION_DECIDED",
+                "VENDOR_FILE_SUBMITTED"
               ]
             }
           }
@@ -22106,6 +22107,14 @@
             }
           },
           {
+            "name": "filesWaiting",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "ownerId",
             "required": false,
             "in": "query",
@@ -22263,6 +22272,14 @@
           },
           {
             "name": "reviewDue",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "filesWaiting",
             "required": false,
             "in": "query",
             "schema": {
@@ -47033,7 +47050,8 @@
               "DISBURSEMENT_FAILED",
               "DISBURSEMENT_REVERSED",
               "FEE_REVISION_ASKED",
-              "FEE_REVISION_DECIDED"
+              "FEE_REVISION_DECIDED",
+              "VENDOR_FILE_SUBMITTED"
             ]
           },
           "message": {
@@ -47178,7 +47196,8 @@
                 "DISBURSEMENT_FAILED",
                 "DISBURSEMENT_REVERSED",
                 "FEE_REVISION_ASKED",
-                "FEE_REVISION_DECIDED"
+                "FEE_REVISION_DECIDED",
+                "VENDOR_FILE_SUBMITTED"
               ]
             }
           }
@@ -47235,7 +47254,8 @@
                 "DISBURSEMENT_FAILED",
                 "DISBURSEMENT_REVERSED",
                 "FEE_REVISION_ASKED",
-                "FEE_REVISION_DECIDED"
+                "FEE_REVISION_DECIDED",
+                "VENDOR_FILE_SUBMITTED"
               ]
             }
           }
@@ -56600,6 +56620,9 @@
           "documentsDueCount": {
             "type": "integer"
           },
+          "filesWaitingCount": {
+            "type": "integer"
+          },
           "agreement": {
             "nullable": true,
             "type": "object",
@@ -56700,6 +56723,7 @@
           "maxActiveJobs",
           "maxOpenPerJob",
           "documentsDueCount",
+          "filesWaitingCount",
           "agreement",
           "status",
           "vendorType",

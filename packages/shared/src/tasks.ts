@@ -69,6 +69,7 @@ const NOTIFICATION_KIND_DEFS = {
   DISBURSEMENT_REVERSED: { label: "Salary payment reversed", href: "/payroll?tab=disbursement&exceptions=1", required: "The bank took a salary payment back and it needs to be paid again." },
   FEE_REVISION_ASKED: { label: "Fee revision asked", href: "/clients", required: "A fee revision is waiting for your approval." },
   FEE_REVISION_DECIDED: { label: "Fee revision decided", href: "/clients", required: "It tells you the decision on your fee revision." },
+  VENDOR_FILE_SUBMITTED: { label: "Vendor file sent", href: "/vendors?filesWaiting=true" },
 } as const satisfies Record<string, NotificationKindDef>;
 export type NotificationKind = keyof typeof NOTIFICATION_KIND_DEFS;
 

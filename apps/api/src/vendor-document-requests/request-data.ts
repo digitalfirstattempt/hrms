@@ -14,6 +14,7 @@ import {
   type VendorDocRequestStatus,
 } from '@fa/shared';
 import { storedFileName } from '../candidates/resume-file.js';
+import { createNotifications } from '../common/create-notifications.js';
 import { FileStorageService } from '../common/file-storage.service.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
 import type { StoredFile } from '../common/stored-file-download.js';
@@ -154,19 +155,27 @@ export function portalRequestResponse(
 /**
  * Locks the vendor row (the lock the review's own steps take) and 409s when its review is rejected (D-334). A request
  * is created or a file stored only after this, so a rejection that commits first is always seen. Take it before
- * `lockRequest`, never after.
+ * `lockRequest`, never after. Returns what a notice about the vendor needs.
  */
 export async function lockVendorOpen(
   tx: Prisma.TransactionClient,
   vendorId: string,
-): Promise<void> {
-  const [row] = await tx.$queryRaw<{ verificationStatus: string }[]>`
-    SELECT "verificationStatus" FROM "vendors"
+): Promise<{ name: string; code: number; ownerId: string }> {
+  const [row] = await tx.$queryRaw<
+    {
+      verificationStatus: string;
+      name: string;
+      code: number;
+      ownerId: string;
+    }[]
+  >`
+    SELECT "verificationStatus", "name", "code", "ownerId" FROM "vendors"
     WHERE "id" = ${vendorId} AND "archivedAt" IS NULL FOR UPDATE`;
   if (!row) throw new NotFoundException(VENDOR_NOT_FOUND);
   if (row.verificationStatus === 'REJECTED') {
     throw new ConflictException(VENDOR_DOC_REQUEST_REJECTED_MESSAGE);
   }
+  return { name: row.name, code: row.code, ownerId: row.ownerId };
 }
 
 /**
@@ -177,15 +186,69 @@ export async function lockRequest(
   tx: Prisma.TransactionClient,
   id: string,
   vendorId: string,
-): Promise<{ status: VendorDocRequestStatus; fileCount: number }> {
+): Promise<{
+  status: VendorDocRequestStatus;
+  fileCount: number;
+  label: string;
+}> {
   const [row] = await tx.$queryRaw<
-    { status: VendorDocRequestStatus; fileCount: number; vendorId: string }[]
-  >`SELECT "status", "fileCount", "vendorId" FROM "vendor_document_requests"
+    {
+      status: VendorDocRequestStatus;
+      fileCount: number;
+      label: string;
+      vendorId: string;
+    }[]
+  >`SELECT "status", "fileCount", "label", "vendorId" FROM "vendor_document_requests"
     WHERE "id" = ${id} FOR UPDATE`;
   if (!row || row.vendorId !== vendorId) {
     throw new NotFoundException(REQUEST_NOT_FOUND);
   }
-  return { status: row.status, fileCount: row.fileCount };
+  return { status: row.status, fileCount: row.fileCount, label: row.label };
+}
+
+/**
+ * Tells the people who review a vendor's documents that it sent or resent a file (T-1011, D-570): the vendor's own
+ * manager (a Manager, or the Owner when the Owner runs the vendor) and every active Owner, the same people as a vendor
+ * ticket. A Manager of another vendor is never told, and nobody is told twice about a vendor until they read the first
+ * notice (D-570). Written in the file's own transaction, so the notice and the
+ * `SUBMITTED` status stand or fall together. The sentence holds the vendor, the request and the version, never a file.
+ */
+async function notifyFileSent(
+  tx: Prisma.TransactionClient,
+  vendor: { name: string; code: number; ownerId: string },
+  request: { label: string },
+  resent: boolean,
+): Promise<void> {
+  const people = await tx.user.findMany({
+    where: {
+      archivedAt: null,
+      OR: [{ role: 'BOSS' }, { id: vendor.ownerId }],
+    },
+    select: { id: true },
+  });
+  const who = `${vendor.name} (VEN-${String(vendor.code).padStart(4, '0')})`;
+  // A person with an unread notice about this vendor is not told again until they open it (the vendor row is locked
+  // by the caller, so two files cannot both pass this check). The sentence starts with `who`, which is the match.
+  const told = await tx.notification.findMany({
+    where: {
+      kind: 'VENDOR_FILE_SUBMITTED',
+      readAt: null,
+      userId: { in: people.map((p) => p.id) },
+      message: { startsWith: `${who} ` },
+    },
+    select: { userId: true },
+  });
+  const unread = new Set(told.map((n) => n.userId));
+  await createNotifications(
+    tx,
+    people
+      .filter((p) => !unread.has(p.id))
+      .map((p) => ({
+        userId: p.id,
+        kind: 'VENDOR_FILE_SUBMITTED' as const,
+        message: `${who} ${resent ? 'sent a corrected file' : 'sent a file'} for ${request.label}.`,
+      })),
+  );
 }
 
 /**
@@ -251,7 +314,7 @@ export async function addVersion(
   await storage.write(key, file.buffer);
   try {
     await prisma.$transaction(async (tx) => {
-      await lockVendorOpen(tx, request.vendorId);
+      const vendor = await lockVendorOpen(tx, request.vendorId);
       const locked = await lockRequest(tx, request.id, request.vendorId);
       if (locked.fileCount >= VENDOR_DOC_REQUEST_MAX_FILES) {
         throw new ConflictException(
@@ -259,6 +322,7 @@ export async function addVersion(
         );
       }
       const version = locked.fileCount + 1;
+      const resent = locked.status !== 'REQUESTED';
       await recordStep(tx, {
         requestId: request.id,
         vendorId: request.vendorId,
@@ -269,7 +333,7 @@ export async function addVersion(
             ? 'Your file is already with staff for review.'
             : 'This request is closed; it takes no more files.',
         to: 'SUBMITTED',
-        kind: locked.status === 'REQUESTED' ? 'SUBMITTED' : 'RESUBMITTED',
+        kind: resent ? 'RESUBMITTED' : 'SUBMITTED',
         comment: null,
         fileVersion: version,
         actorId: null,
@@ -289,6 +353,7 @@ export async function addVersion(
           sizeBytes: file.size,
         },
       });
+      await notifyFileSent(tx, vendor, locked, resent);
     });
   } catch (error) {
     await storage.remove(key);

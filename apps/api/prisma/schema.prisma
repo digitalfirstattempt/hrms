@@ -2756,6 +2756,7 @@ enum NotificationKind {
   DISBURSEMENT_REVERSED
   FEE_REVISION_ASKED
   FEE_REVISION_DECIDED
+  VENDOR_FILE_SUBMITTED
 }
 
 /// A to-do given to one person: a task, or a call / WhatsApp follow-up due on a date.

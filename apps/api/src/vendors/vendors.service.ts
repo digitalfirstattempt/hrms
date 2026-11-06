@@ -143,6 +143,24 @@ async function dueCountsByVendor(
   return new Map(rows.map((row) => [row.vendorId, row._count._all]));
 }
 
+/** Document requests with a file waiting for staff: the vendor sent it and nobody has accepted or corrected it (T-1011). */
+const FILE_WAITING: Prisma.VendorDocumentRequestWhereInput = {
+  status: 'SUBMITTED',
+};
+
+/** How many requests wait on staff's review for each vendor, in one grouped query for the page; a vendor with none has no entry (T-1011, D-571). */
+async function filesWaitingByVendor(
+  prisma: PrismaService,
+  vendorIds: string[],
+): Promise<Map<string, number>> {
+  const rows = await prisma.vendorDocumentRequest.groupBy({
+    by: ['vendorId'],
+    where: { vendorId: { in: vendorIds }, ...FILE_WAITING },
+    _count: { _all: true },
+  });
+  return new Map(rows.map((row) => [row.vendorId, row._count._all]));
+}
+
 const ORDER_BY: Record<VendorSort, Prisma.VendorOrderByWithRelationInput> = {
   name: { name: 'asc' },
   '-name': { name: 'desc' },
@@ -266,6 +284,7 @@ function toResponse(
   row: VendorRow,
   payouts: PayoutTotals,
   due: Map<string, number>,
+  waiting: Map<string, number>,
 ): VendorResponse {
   const {
     _count,
@@ -310,6 +329,7 @@ function toResponse(
     },
     agreement,
     documentsDueCount: due.get(row.id) ?? 0,
+    filesWaitingCount: waiting.get(row.id) ?? 0,
     payoutDuePaise: totals?.duePaise ?? 0,
     payoutDueCount: totals?.dueCount ?? 0,
     payoutPaidPaise: totals?.paidPaise ?? 0,
@@ -350,6 +370,9 @@ export class VendorsService {
     if (query.reviewDue) {
       extra.push({ documents: { some: dueDocuments(today) } });
     }
+    if (query.filesWaiting) {
+      extra.push({ documentRequests: { some: FILE_WAITING } });
+    }
     const where: Prisma.VendorWhereInput =
       extra.length > 0 ? { AND: [base, ...extra] } : base;
     const [rows, total] = await this.prisma.$transaction([
@@ -364,8 +387,9 @@ export class VendorsService {
     const ids = rows.map((row) => row.id);
     const payouts = await payoutTotalsByVendor(this.prisma, ids);
     const due = await dueCountsByVendor(this.prisma, ids, today);
+    const waiting = await filesWaitingByVendor(this.prisma, ids);
     return {
-      items: rows.map((row) => toResponse(row, payouts, due)),
+      items: rows.map((row) => toResponse(row, payouts, due, waiting)),
       total,
       page: query.page,
       pageSize: query.pageSize,
@@ -718,6 +742,7 @@ export class VendorsService {
       row,
       await payoutTotalsByVendor(this.prisma, [row.id]),
       await dueCountsByVendor(this.prisma, [row.id], today),
+      await filesWaitingByVendor(this.prisma, [row.id]),
     );
   }
 

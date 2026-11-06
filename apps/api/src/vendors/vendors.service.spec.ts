@@ -135,6 +135,8 @@ describe('VendorsService', () => {
   };
   // How many documents are due per vendor (T-885): none unless a test says so.
   const vendorDocument = { groupBy: vi.fn() };
+  // How many requests wait on staff per vendor (T-1011): none unless a test says so.
+  const vendorDocumentRequest = { groupBy: vi.fn() };
   const documents = {
     ensure: vi.fn().mockResolvedValue(undefined),
     flagChanged: vi.fn().mockResolvedValue(undefined),
@@ -152,6 +154,7 @@ describe('VendorsService', () => {
     vendor,
     vendorPayout,
     vendorDocument,
+    vendorDocumentRequest,
     user,
     vendorUser,
     vendorStatusChange,
@@ -166,6 +169,7 @@ describe('VendorsService', () => {
     vi.clearAllMocks();
     vendorPayout.groupBy.mockResolvedValue([]);
     vendorDocument.groupBy.mockResolvedValue([]);
+    vendorDocumentRequest.groupBy.mockResolvedValue([]);
     service = new VendorsService(
       prisma,
       documents as unknown as VendorDocumentsService,
@@ -212,6 +216,25 @@ describe('VendorsService', () => {
     const where = vendor.findMany.mock.calls[0][0].where;
     expect(where.AND[1]).toEqual({
       documents: { some: { dueOn: { lte: expect.any(Date) } } },
+    });
+  });
+
+  it('filesWaiting keeps vendors with a Submitted request and counts them in one grouped query (D-571)', async () => {
+    vendor.findMany.mockResolvedValue([row]);
+    vendor.count.mockResolvedValue(1);
+    vendorDocumentRequest.groupBy.mockResolvedValue([
+      { vendorId: row.id, _count: { _all: 3 } },
+    ]);
+    const page = await service.list(boss, query({ filesWaiting: true }));
+    expect(page.items[0].filesWaitingCount).toBe(3);
+    expect(vendorDocumentRequest.groupBy).toHaveBeenCalledTimes(1);
+    expect(vendorDocumentRequest.groupBy.mock.calls[0][0].where).toEqual({
+      vendorId: { in: [row.id] },
+      status: 'SUBMITTED',
+    });
+    const where = vendor.findMany.mock.calls[0][0].where;
+    expect(where.AND[1]).toEqual({
+      documentRequests: { some: { status: 'SUBMITTED' } },
     });
   });
 

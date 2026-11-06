@@ -55,6 +55,15 @@ export class ListVendorsQuery extends PaginationQuery {
   @IsBoolean({ message: 'Review due must be true or false.' })
   reviewDue?: boolean;
 
+  /** `true`: only vendors with a document request in Submitted, a file waiting for staff's review (T-1011, D-571). */
+  @ApiPropertyOptional({ type: Boolean })
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    value === 'true' ? true : value === 'false' ? false : value,
+  )
+  @IsBoolean({ message: 'Files waiting must be true or false.' })
+  filesWaiting?: boolean;
+
   @ApiPropertyOptional({ format: 'uuid' })
   @IsOptional()
   @IsUUID('all', { message: 'Choose a valid manager.' })
