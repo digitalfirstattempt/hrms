@@ -24,6 +24,18 @@ const LOCKED = {
   heldAt: null as Date | null,
 };
 
+/** What the eligibility re-read under the lock answers: due, no replacement period, client paid, no open liability. */
+const ELIGIBLE_FACTS = {
+  status: 'DUE',
+  dueOn: new Date('2026-10-01T00:00:00.000Z'),
+  replacementEndsOn: null,
+  liabilities: [],
+  joining: {
+    _count: { invoiceLines: 1 },
+    submission: { _count: { invoiceLines: 0 } },
+  },
+};
+
 /** A prisma whose `findFirst` answers `payout` and whose transaction runs on `tx`. */
 function prismaWith(payout: object | null, tx: object = {}) {
   return {
@@ -109,7 +121,12 @@ describe('VendorPayoutsService.markPaid', () => {
           .fn()
           .mockResolvedValue({ verificationStatus: 'APPROVED' }),
       },
-      vendorPayout: { update: vi.fn(), updateMany: vi.fn() },
+      invoice: { fields: {} },
+      vendorPayout: {
+        update: vi.fn(),
+        updateMany: vi.fn(),
+        findUniqueOrThrow: vi.fn().mockResolvedValue(ELIGIBLE_FACTS),
+      },
       vendorPayoutPayment: {
         create: vi.fn(),
         aggregate: vi.fn().mockResolvedValue({ _sum: { tdsPaise: 0 } }),
@@ -233,9 +250,11 @@ describe('VendorPayoutsService.reverse', () => {
         .fn()
         .mockResolvedValueOnce([])
         .mockResolvedValueOnce([locked]),
+      invoice: { fields: {} },
       vendorPayout: {
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
         update: vi.fn(),
+        findUniqueOrThrow: vi.fn().mockResolvedValue(ELIGIBLE_FACTS),
       },
       vendorPayoutLiability: { findFirst: vi.fn().mockResolvedValue(null) },
       vendorPayoutPayment: {
@@ -371,6 +390,34 @@ describe('VendorPayoutsService.reverse', () => {
         '3b7f0c1e-9a2d-4e6b-8d1f-5a4c3b2e1d0f',
       ),
     ).rejects.toThrow(new NotFoundException('This payment was not found.'));
+  });
+});
+
+describe('VendorPayoutsService.markPaid eligibility', () => {
+  it('refuses to pay an approved payout whose client invoice is no longer paid', async () => {
+    const tx = {
+      $queryRaw: vi.fn().mockResolvedValue([LOCKED]),
+      vendor: {
+        findUnique: vi
+          .fn()
+          .mockResolvedValue({ verificationStatus: 'APPROVED' }),
+      },
+      invoice: { fields: {} },
+      vendorPayout: {
+        findUniqueOrThrow: vi.fn().mockResolvedValue({
+          ...ELIGIBLE_FACTS,
+          joining: {
+            _count: { invoiceLines: 0 },
+            submission: { _count: { invoiceLines: 0 } },
+          },
+        }),
+      },
+      vendorPayoutPayment: { create: vi.fn() },
+    };
+    await expect(
+      service(prismaWith(DUE, tx)).markPaid(ACCOUNTS, PAYOUT, dto, NOW),
+    ).rejects.toThrow("can't be paid yet: client invoice not paid in full");
+    expect(tx.vendorPayoutPayment.create).not.toHaveBeenCalled();
   });
 });
 

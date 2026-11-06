@@ -11,6 +11,7 @@ import {
   createDeepa,
   sessionFor,
   userIds,
+  deleteHelperInvoices,
 } from './helpers.js';
 
 function randomPhone(): string {
@@ -100,14 +101,29 @@ describe('Vendor replacement liability (e2e)', () => {
   }
 
   // A payout is paid only once approved (T-850): the helper approves it first.
-  const pay = (cookie: string, id: string, body: object = {}) =>
-    payAfterApproval(prisma, boss.id, (c, i, b) =>
+  // Commission is payable only after the replacement period (T-995, D-390), so a payment inside it, which these cases
+  // need to put a claw-back behind, first lifts the stored end (as a payout paid before the gate existed would have).
+  const pay = (cookie: string, id: string, body: object = {}) => {
+    const paid = payAfterApproval(prisma, boss.id, (c, i, b) =>
       post(c, `/vendor-payouts/${i}/pay`, {
         paidOn: TODAY,
         method: 'BANK_TRANSFER',
         ...b,
       }),
-    )(cookie, id, body);
+    );
+    const lifted = prisma.vendorPayout
+      .update({ where: { id }, data: { replacementEndsOn: null } })
+      .then(() => paid(cookie, id, body));
+    return Object.assign(lifted, {
+      expect: async (status: number) => {
+        const res = await lifted;
+        if (res.status !== status) {
+          throw new Error(`expected ${status}, got ${res.status}`);
+        }
+        return res;
+      },
+    });
+  };
 
   const reread = async (id: string): Promise<PayoutBody> =>
     (
@@ -206,6 +222,7 @@ describe('Vendor replacement liability (e2e)', () => {
     await prisma.joiningChange.deleteMany({
       where: { joiningId: { in: joiningIds } },
     });
+    await deleteHelperInvoices(prisma);
     await prisma.joining.deleteMany({ where: { id: { in: joiningIds } } });
     await prisma.submissionStageChange.deleteMany({
       where: { submission: { candidateId: { in: candidateIds } } },

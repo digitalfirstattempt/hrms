@@ -12,6 +12,7 @@ import {
   createDeepa,
   sessionFor,
   userIds,
+  deleteHelperInvoices,
 } from './helpers.js';
 
 function randomPhone(): string {
@@ -270,6 +271,7 @@ describe('Vendor commission engine (e2e)', () => {
     await prisma.joiningChange.deleteMany({
       where: { joiningId: { in: joiningIds } },
     });
+    await deleteHelperInvoices(prisma);
     await prisma.joining.deleteMany({ where: { id: { in: joiningIds } } });
     await prisma.submissionStageChange.deleteMany({
       where: { submission: { candidateId: { in: candidateIds } } },
@@ -503,6 +505,76 @@ describe('Vendor commission engine (e2e)', () => {
           .sort(),
       );
     }
+  });
+
+  const payRaw = (id: string) =>
+    post(c.accounts, `/vendor-payouts/${id}/pay`, {
+      paidOn: TODAY,
+      method: 'BANK_TRANSFER',
+    });
+
+  it('refuses to approve a payout that is not eligible, naming why (T-995, D-391)', async () => {
+    const early = await payout(laterVendorId, 60_000_000);
+    const tooEarly = await post(
+      c.manager,
+      `/vendor-payouts/${early.id}/approve`,
+    );
+    expect(tooEarly.status).toBe(409);
+    expect(tooEarly.body.message).toContain(
+      "can't be approved yet: its due day or replacement period has not ended",
+    );
+    const unpaid = await payout(vendorId, undefined, false);
+    const blocked = await post(
+      c.manager,
+      `/vendor-payouts/${unpaid.id}/approve`,
+    );
+    expect(blocked.status).toBe(409);
+    expect(blocked.body.message).toContain(
+      "can't be approved yet: client invoice not paid in full",
+    );
+    expect((await reread(unpaid.id)).approval).toBe('PENDING');
+  });
+
+  it('refuses to pay an approved payout once a liability is proposed on it', async () => {
+    const p = await payout(guardedVendorId);
+    await prisma.vendorPayout.update({
+      where: { id: p.id },
+      data: {
+        replacementEndsOn: new Date(`${addDays(TODAY, -1)}T00:00:00.000Z`),
+      },
+    });
+    await post(c.manager, `/vendor-payouts/${p.id}/approve`).expect(200);
+    await post(c.accounts, `/vendor-payouts/${p.id}/liabilities`, {
+      reason: 'DROPOUT',
+      droppedOn: '2026-11-04',
+    }).expect(201);
+    const refused = await payRaw(p.id);
+    expect(refused.status).toBe(409);
+    expect(refused.body.message).toContain(
+      "can't be paid yet: replacement liability awaiting a decision",
+    );
+    expect(await readFrom(guardedVendorId, p.id)).toMatchObject({
+      status: 'DUE',
+      paidPaise: 0,
+    });
+  });
+
+  it('refuses to pay an approved payout once the client invoice is voided', async () => {
+    const p = await payout();
+    await post(c.manager, `/vendor-payouts/${p.id}/approve`).expect(200);
+    const line = await prisma.invoiceLine.findFirstOrThrow({
+      where: { joining: { vendorPayouts: { some: { id: p.id } } } },
+      select: { invoiceId: true },
+    });
+    await prisma.invoice.update({
+      where: { id: line.invoiceId },
+      data: { status: 'VOID' },
+    });
+    const refused = await payRaw(p.id);
+    expect(refused.status).toBe(409);
+    expect(refused.body.message).toContain(
+      "can't be paid yet: client invoice not paid in full",
+    );
   });
 
   it('Accounts reads, a Manager reads only own vendors, others are refused or empty', async () => {

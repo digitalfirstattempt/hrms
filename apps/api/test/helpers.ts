@@ -10,6 +10,8 @@ import { hashPassword } from './../src/auth/password.js';
 import { indiaDay, toDbDate } from './../src/common/date-only.js';
 import { Prisma } from './../src/generated/prisma/client.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
+import { isUniqueViolation } from './../src/common/prisma-errors.js';
+import { deleteInvoices, invoiceJoining } from './payout-invoice-fixture.js';
 
 /** The one password every e2e test user signs in with. */
 export const PASSWORD = 'correct-horse-battery';
@@ -269,24 +271,82 @@ export async function createPaymentRow(
  * approved, so each call first approves the payout straight in the database (as `approverId`), then sends the
  * request. The result chains `.expect(status)` like a supertest request.
  */
+/** Invoices `ensureClientPaid` wrote; a spec deletes them with `deleteHelperInvoices` before its joinings. */
+const helperInvoiceIds: string[] = [];
+
+/**
+ * Pays are refused unless the payout is eligible (T-995, D-391): a payout whose joining has no client invoice gets a
+ * paid one here, so the specs that exercise payments need not each build one. A joining that already has an invoice
+ * line is left alone, so a spec that made an unpaid invoice on purpose still sees the refusal.
+ */
+async function ensureClientPaid(
+  prisma: PrismaService,
+  payoutId: string,
+  createdById: string,
+): Promise<void> {
+  const payout = await prisma.vendorPayout.findUnique({
+    where: { id: payoutId },
+    select: {
+      joiningId: true,
+      joining: {
+        select: {
+          invoiceLines: { select: { id: true }, take: 1 },
+          submission: {
+            select: {
+              invoiceLines: { select: { id: true }, take: 1 },
+              requirement: { select: { clientId: true } },
+            },
+          },
+        },
+      },
+    },
+  });
+  if (
+    !payout ||
+    payout.joining.invoiceLines.length > 0 ||
+    payout.joining.submission.invoiceLines.length > 0
+  ) {
+    return;
+  }
+  try {
+    helperInvoiceIds.push(
+      await invoiceJoining(prisma, {
+        clientId: payout.joining.submission.requirement.clientId,
+        joiningId: payout.joiningId,
+        createdById,
+        paid: true,
+      }),
+    );
+  } catch (error) {
+    // Two payments at once both find no invoice: the second hits the one-live-line index, and the first's invoice serves.
+    if (!isUniqueViolation(error)) throw error;
+  }
+}
+
+export async function deleteHelperInvoices(prisma: PrismaService) {
+  await deleteInvoices(prisma, helperInvoiceIds.splice(0));
+}
+
 export function payAfterApproval<T extends { status: number }>(
   prisma: PrismaService,
   approverId: string,
   send: (cookie: string, id: string, body: object) => PromiseLike<T>,
 ) {
   return (cookie: string, id: string, body: object = {}) => {
-    const run = prisma.vendorPayout
-      .updateMany({
-        where: {
-          id,
-          status: 'DUE',
-          approvedAt: null,
-          heldAt: null,
-          // The real rule: approval waits for the due day (India day), so a not-yet-due payout stays refused.
-          dueOn: { lte: toDbDate(indiaDay(new Date())) },
-        },
-        data: { approvedAt: new Date(), approvedById: approverId },
-      })
+    const run = ensureClientPaid(prisma, id, approverId)
+      .then(() =>
+        prisma.vendorPayout.updateMany({
+          where: {
+            id,
+            status: 'DUE',
+            approvedAt: null,
+            heldAt: null,
+            // The real rule: approval waits for the due day (India day), so a not-yet-due payout stays refused.
+            dueOn: { lte: toDbDate(indiaDay(new Date())) },
+          },
+          data: { approvedAt: new Date(), approvedById: approverId },
+        }),
+      )
       .then(() => send(cookie, id, body));
     return Object.assign(run, {
       expect: async (status: number) => {

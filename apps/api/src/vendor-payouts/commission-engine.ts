@@ -31,7 +31,7 @@ export type CommissionResult = {
  * `CANCELLED`, a paid one `SETTLED`; a `DUE` one is `NOT_YET_DUE` while its due day or the end of its replacement
  * period is still ahead; once both have come it is `BLOCKED` when the client invoice is not paid in full or a liability
  * is undecided, and `ELIGIBLE` otherwise. Pure; `eligibilityWhere` and `commissionTotals` are its database twins:
- * change the three together (`eligibility-agreement.spec.ts` fails when they differ).
+ * change the three together (`test/vendor-commission-gating.e2e-spec.ts` fails when they differ).
  */
 export function eligibilityOf(
   input: CommissionInput,
@@ -117,12 +117,29 @@ function timeReachedWhere(day: Date): Prisma.VendorPayoutWhereInput {
   };
 }
 
-/** An invoice line in force on an invoice paid in full; the one definition of "the client has paid" (T-995). */
+/**
+ * An invoice line in force on an invoice the client has paid in full with money (T-995, D-390): `ISSUED`, settled to
+ * the total, and no credit note and no approved write-off on it. Credit notes, write-offs and deposit offsets all raise
+ * `settledPaise` without cash arriving, and a sum of them against the total cannot be written in a Prisma `where`, so an
+ * invoice that has been credited or written off is never counted as paid: such a payout stays `BLOCKED` until the
+ * invoice is settled by hand (T-1210, T-1212). The one definition of "the client has paid".
+ */
 export function paidLineWhere(
   today: string,
   fields: Prisma.InvoiceFieldRefs,
 ): Prisma.InvoiceLineWhereInput {
-  return { archivedAt: null, invoice: standingWhere('PAID', today, fields) };
+  return {
+    archivedAt: null,
+    invoice: {
+      AND: [
+        standingWhere('PAID', today, fields),
+        {
+          creditDebitNotes: { none: { kind: 'CREDIT' } },
+          writeOffs: { none: { status: 'APPROVED' } },
+        },
+      ],
+    },
+  };
 }
 
 /** The placement's paid line is a joining line or a selection line on the same submission. */

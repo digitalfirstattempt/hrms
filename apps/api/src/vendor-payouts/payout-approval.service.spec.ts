@@ -20,10 +20,34 @@ const LOCKED = {
   heldAt: null as Date | null,
 };
 
-function setup(read: object | null, locked: object = LOCKED) {
+/** What the eligibility re-read under the lock answers, on the locked row's due day. */
+function factsFor(locked: object, clientPaid = true) {
+  return {
+    status: 'DUE',
+    dueOn: (locked as { dueOn: Date }).dueOn,
+    replacementEndsOn: null,
+    liabilities: [],
+    joining: {
+      _count: { invoiceLines: clientPaid ? 1 : 0 },
+      submission: { _count: { invoiceLines: 0 } },
+    },
+  };
+}
+
+function setup(
+  read: object | null,
+  locked: object = LOCKED,
+  clientPaid = true,
+) {
   const tx = {
     $queryRaw: vi.fn().mockResolvedValue([locked]),
-    vendorPayout: { update: vi.fn() },
+    invoice: { fields: {} },
+    vendorPayout: {
+      update: vi.fn(),
+      findUniqueOrThrow: vi
+        .fn()
+        .mockResolvedValue(factsFor(locked, clientPaid)),
+    },
     vendorPayoutEvent: { create: vi.fn() },
   };
   const prisma = {
@@ -90,7 +114,16 @@ describe('VendorPayoutsService approval steps', () => {
     const early = { ...LOCKED, dueOn: new Date('2026-10-14T00:00:00.000Z') };
     await expect(
       setup({ status: 'DUE' }, early).service.approve(MANAGER, PAYOUT, NOW),
-    ).rejects.toThrow('falls due on 14 Oct 2026');
+    ).rejects.toThrow(
+      "can't be approved yet: its due day or replacement period has not ended",
+    );
+    await expect(
+      setup({ status: 'DUE' }, LOCKED, false).service.approve(
+        MANAGER,
+        PAYOUT,
+        NOW,
+      ),
+    ).rejects.toThrow("can't be approved yet: client invoice not paid in full");
     const approved = { ...LOCKED, approvedAt: NOW };
     await expect(
       setup({ status: 'DUE' }, approved).service.approve(MANAGER, PAYOUT, NOW),

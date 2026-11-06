@@ -18,7 +18,11 @@ import { pageArgs } from '../common/pagination.query.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
 import type { Prisma } from '../generated/prisma/client.js';
-import { MAX_PAYOUT_PAISE, payoutOutstandingPaise } from '@fa/shared';
+import {
+  MAX_PAYOUT_PAISE,
+  payoutOutstandingPaise,
+  VENDOR_COMMISSION_BLOCKER_LABEL,
+} from '@fa/shared';
 import { standingOf } from '../invoices/gst.js';
 import { formatRupees } from '../payments/rupees.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -34,6 +38,7 @@ import type {
 import {
   approvalOf,
   approvalWhere,
+  type CommissionResult,
   eligibilityOf,
   eligibilityWhere,
   paidLineWhere,
@@ -77,6 +82,68 @@ export async function lockPayout(
   const row = rows[0];
   if (!row) throw new NotFoundException(NOT_FOUND);
   return row;
+}
+
+/** The facts `eligibilityOf` reads, as one `select`, the same for the list rows and the re-check under a lock (T-995). */
+function commissionFactsSelect(today: string, fields: Prisma.InvoiceFieldRefs) {
+  const paid = {
+    select: { invoiceLines: { where: paidLineWhere(today, fields) } },
+  } as const;
+  return {
+    status: true,
+    dueOn: true,
+    replacementEndsOn: true,
+    liabilities: {
+      where: { status: 'PROPOSED' },
+      select: { id: true },
+      take: 1,
+    },
+    joining: {
+      select: { _count: paid, submission: { select: { _count: paid } } },
+    },
+  } satisfies Prisma.VendorPayoutSelect;
+}
+
+/**
+ * Where a payout stands on `today`, read fresh inside the caller's transaction: approving and paying call it under the
+ * payout lock so a liability proposed or an invoice voided a moment ago is seen (T-995, D-391).
+ */
+async function eligibilityNow(
+  tx: Prisma.TransactionClient,
+  id: string,
+  today: string,
+): Promise<CommissionResult> {
+  const row = await tx.vendorPayout.findUniqueOrThrow({
+    where: { id },
+    select: commissionFactsSelect(today, tx.invoice.fields),
+  });
+  return eligibilityOf(
+    {
+      status: row.status,
+      dueOn: fromDbDate(row.dueOn),
+      replacementEndsOn: fromDbDate(row.replacementEndsOn),
+      clientPaid:
+        row.joining._count.invoiceLines +
+          row.joining.submission._count.invoiceLines >
+        0,
+      liabilityOpen: row.liabilities.length > 0,
+    },
+    today,
+  );
+}
+
+/** The 409 for an action that needs `ELIGIBLE` on a payout that is not (T-995, D-391). */
+function notEligible(
+  action: string,
+  result: CommissionResult,
+): ConflictException {
+  const why =
+    result.eligibility === 'BLOCKED'
+      ? result.blockedBy
+          .map((b) => VENDOR_COMMISSION_BLOCKER_LABEL[b].toLowerCase())
+          .join(' and ')
+      : 'its due day or replacement period has not ended';
+  return new ConflictException(`This payout can't be ${action} yet: ${why}.`);
 }
 
 /** The client invoice line in force for a placement, if its invoice is one the caller may read. */
@@ -384,6 +451,11 @@ export class VendorPayoutsService {
         throw new ConflictException(
           'This payout is not approved yet. Approve it before paying it.',
         );
+      }
+      // An approval does not outlive its grounds: a liability proposed or an invoice voided since is seen here (D-391).
+      const standing = await eligibilityNow(tx, id, today);
+      if (standing.eligibility !== 'ELIGIBLE') {
+        throw notEligible('paid', standing);
       }
       const owed = payoutOutstandingPaise(locked);
       if (owed <= 0) {
@@ -858,11 +930,9 @@ export class VendorPayoutsService {
           if (locked.approvedAt) {
             throw new ConflictException('This payout is already approved.');
           }
-          const dueDay = fromDbDate(locked.dueOn) as string;
-          if (dueDay > today) {
-            throw new ConflictException(
-              `This payout falls due on ${sentenceDay(dueDay)}, so it can't be approved yet.`,
-            );
+          const standing = await eligibilityNow(tx, id, today);
+          if (standing.eligibility !== 'ELIGIBLE') {
+            throw notEligible('approved', standing);
           }
           data = { approvedAt: now, approvedById: caller.id };
           break;

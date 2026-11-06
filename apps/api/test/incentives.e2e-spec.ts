@@ -20,6 +20,7 @@ import {
   createDeepa,
   sessionFor,
   userIds,
+  deleteHelperInvoices,
 } from './helpers.js';
 
 /** A month long past, so the payroll run in these tests can't touch real dev payslips or another spec's months. */
@@ -240,6 +241,7 @@ describe('Incentives (e2e)', () => {
     await prisma.payslip.deleteMany({ where: payslips });
     const joinings = { submission: { candidateId: { in: candidateIds } } };
     await prisma.joiningChange.deleteMany({ where: { joining: joinings } });
+    await deleteHelperInvoices(prisma);
     await prisma.joining.deleteMany({ where: joinings });
     await prisma.submissionStageChange.deleteMany({
       where: { submission: { candidateId: { in: candidateIds } } },

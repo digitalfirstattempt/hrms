@@ -11,6 +11,7 @@ import {
   createDeepa,
   sessionFor,
   userIds,
+  deleteHelperInvoices,
 } from './helpers.js';
 
 function randomPhone(): string {
@@ -254,6 +255,7 @@ describe('Vendor payout approval (e2e)', () => {
     await prisma.joiningChange.deleteMany({
       where: { joiningId: { in: joiningIds } },
     });
+    await deleteHelperInvoices(prisma);
     await prisma.joining.deleteMany({ where: { id: { in: joiningIds } } });
     await prisma.submissionStageChange.deleteMany({
       where: { submission: { candidateId: { in: candidateIds } } },
@@ -326,7 +328,9 @@ describe('Vendor payout approval (e2e)', () => {
     expect(later.approval).toBe('PENDING');
     const early = await step(c.boss, later.id, 'approve');
     expect(early.status).toBe(409);
-    expect(early.body.message).toContain('falls due on 3 Dec 2026');
+    expect(early.body.message).toContain(
+      "can't be approved yet: its due day or replacement period has not ended",
+    );
     await pay(c.accounts, p.id).expect(200);
     expect((await reread(p.id)).approval).toBe('PAID');
     expect((await step(c.boss, p.id, 'approve')).status).toBe(409);

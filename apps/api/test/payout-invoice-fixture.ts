@@ -11,7 +11,9 @@ export async function invoiceJoining(
   prisma: PrismaService,
   args: {
     clientId: string;
-    joiningId: string;
+    /** The line is on the joining, or (per-selection billing) on the submission when `submissionId` is given. */
+    joiningId: string | null;
+    submissionId?: string;
     createdById: string;
     paid: boolean;
   },
@@ -37,8 +39,12 @@ export async function invoiceJoining(
       createdById: args.createdById,
       lines: {
         create: {
-          joiningId: args.joiningId,
-          joiningDate: toDbDate(today),
+          ...(args.submissionId
+            ? { submissionId: args.submissionId, selectedOn: toDbDate(today) }
+            : {
+                joiningId: args.joiningId,
+                joiningDate: toDbDate(today),
+              }),
           candidateName: 'Deepa',
           requirementTitle: 'Telecaller',
           feePaise: 1_000_000,
@@ -50,11 +56,15 @@ export async function invoiceJoining(
   return invoice.id;
 }
 
-/** Deletes invoices made by `invoiceJoining`, lines first. */
+/** Deletes invoices made by `invoiceJoining`, with the notes and write-offs a spec added, lines first. */
 export async function deleteInvoices(
   prisma: PrismaService,
   ids: string[],
 ): Promise<void> {
+  await prisma.invoiceNote.deleteMany({ where: { invoiceId: { in: ids } } });
+  await prisma.invoiceWriteOff.deleteMany({
+    where: { invoiceId: { in: ids } },
+  });
   await prisma.invoiceLine.deleteMany({ where: { invoiceId: { in: ids } } });
   await prisma.invoice.deleteMany({ where: { id: { in: ids } } });
 }

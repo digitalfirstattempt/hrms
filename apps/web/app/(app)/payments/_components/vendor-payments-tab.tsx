@@ -235,7 +235,7 @@ export function VendorPaymentsTab({
                     {payout.approval === "HELD" && payout.holdReason && <span className="mt-1 block max-w-56 text-xs whitespace-normal text-muted-foreground">{payout.holdReason}</span>}
                     {payout.status === "DUE" && payout.approval === "APPROVED" && payout.approvedBy && <span className="mt-1 block text-xs text-muted-foreground">By {payout.approvedBy.name}</span>}
                     {payout.status === "DUE" && payout.replacementEndsOn && payout.replacementEndsOn > today && (
-                      <span className="mt-1 block text-xs text-muted-foreground">Replacement period to {formatBusinessDate(payout.replacementEndsOn)}</span>
+                      <span className="mt-1 block text-xs text-muted-foreground">Eligible from {formatBusinessDate(payout.replacementEndsOn)} (replacement period)</span>
                     )}
                     {payout.eligibility === "BLOCKED" && (
                       <span className="mt-1 block max-w-56 text-xs whitespace-normal text-muted-foreground">Blocked: {payout.blockedBy.map((b) => VENDOR_COMMISSION_BLOCKER_LABEL[b]).join("; ")}</span>
