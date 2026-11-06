@@ -60019,6 +60019,9 @@
           "heldBackPaise": {
             "type": "integer"
           },
+          "clawbackPaise": {
+            "type": "integer"
+          },
           "clawbackOpenPaise": {
             "type": "integer"
           },
@@ -60034,6 +60037,7 @@
           "droppedOn",
           "amountPaise",
           "heldBackPaise",
+          "clawbackPaise",
           "clawbackOpenPaise",
           "recoveredOn"
         ]

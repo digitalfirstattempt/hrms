@@ -16301,6 +16301,7 @@ export interface components {
             droppedOn: string;
             amountPaise: number;
             heldBackPaise: number;
+            clawbackPaise: number;
             clawbackOpenPaise: number;
             /** @example 2026-12-01 */
             recoveredOn: string | null;

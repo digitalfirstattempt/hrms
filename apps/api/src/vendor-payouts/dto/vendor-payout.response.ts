@@ -406,7 +406,11 @@ export class PortalPayoutLiability {
   @ApiProperty({ type: 'integer' })
   heldBackPaise: number;
 
-  /** The part of money already paid that the vendor is to refund; 0 once recovered. */
+  /** The part of money already paid that the vendor is to refund, whether or not it is refunded yet. */
+  @ApiProperty({ type: 'integer' })
+  clawbackPaise: number;
+
+  /** The part of that claw-back still to refund; 0 once recovered. */
   @ApiProperty({ type: 'integer' })
   clawbackOpenPaise: number;
 

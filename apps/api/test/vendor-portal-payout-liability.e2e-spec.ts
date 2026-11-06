@@ -62,13 +62,13 @@ describe('Vendor portal payout liability (e2e)', () => {
   let vendorId: string;
 
   /** A ₹50,000 flat payout (5,000,000 paise) raised by moving a vendor's candidate to Joined. */
-  async function payout(): Promise<PayoutBody> {
+  async function payout(forVendor = vendorId): Promise<PayoutBody> {
     const candidate = await prisma.candidate.create({
       data: {
         name: `Deepa ${run} ${randomUUID().slice(0, 6)}`,
         phone: randomPhone(),
         ownerId: manager.id,
-        vendorId,
+        vendorId: forVendor,
         vendorConsentAt: new Date(),
       },
       select: { id: true },
@@ -96,7 +96,7 @@ describe('Vendor portal payout liability (e2e)', () => {
     });
     const read = await get(
       c.boss,
-      `/vendor-payouts?vendorId=${vendorId}&pageSize=100`,
+      `/vendor-payouts?vendorId=${forVendor}&pageSize=100`,
     );
     return (read.body.items as PayoutBody[]).find((p) => p.id === found.id)!;
   }
@@ -299,6 +299,7 @@ describe('Vendor portal payout liability (e2e)', () => {
       droppedOn: '2026-11-04',
       amountPaise: 4_944_444,
       heldBackPaise: 4_944_444,
+      clawbackPaise: 0,
       clawbackOpenPaise: 0,
       recoveredOn: null,
     });
@@ -320,9 +321,15 @@ describe('Vendor portal payout liability (e2e)', () => {
       expect(text).not.toContain(secret);
     }
 
-    // Staff views are unchanged: the note and the people stay on the staff payout row.
-    const staff = await reread(p.id);
-    expect(staff.liability).toMatchObject({ status: 'APPROVED' });
+    // Staff views are unchanged: the note and the people stay on the staff ledger.
+    const ledger = await get(c.accounts, `/vendor-payouts/${p.id}/ledger`);
+    expect(ledger.body.liabilities[0]).toMatchObject({
+      status: 'APPROVED',
+      note: INTERNAL_NOTE,
+      decisionNote: DECISION_NOTE,
+      recordedBy: { id: accounts.id },
+      decidedBy: { id: manager.id },
+    });
   });
 
   it('a claw-back shows as to refund, then as refunded once recovered', async () => {
@@ -345,6 +352,7 @@ describe('Vendor portal payout liability (e2e)', () => {
       reasonLabel: 'Placement replaced',
       amountPaise: 5_000_000,
       heldBackPaise: 0,
+      clawbackPaise: 5_000_000,
       clawbackOpenPaise: 5_000_000,
       recoveredOn: null,
     });
@@ -354,6 +362,7 @@ describe('Vendor portal payout liability (e2e)', () => {
     }).expect(200);
     const after = (await portal(cookie)).items.find((i) => i.id === p.id)!;
     expect(after.liability).toMatchObject({
+      clawbackPaise: 5_000_000,
       clawbackOpenPaise: 0,
       recoveredOn: TODAY,
     });
@@ -382,10 +391,32 @@ describe('Vendor portal payout liability (e2e)', () => {
     const otherCookie = await vendorCookie(otherVendorId);
     const mine = await vendorCookie(vendorId);
 
-    // The other vendor has no payout at all: it sees no row and none of the first vendor's liabilities.
-    const none = await portal(otherCookie);
-    expect(none.items).toEqual([]);
-    expect(JSON.stringify(none)).not.toContain('liability":{');
+    // The other vendor has its own payout with its own approved liability (REPLACED, the whole payout).
+    const theirs = await payout(otherVendorId);
+    const theirLiability = await record(c.boss, theirs.id, {
+      reason: 'REPLACED',
+      droppedOn: '2026-11-06',
+      note: INTERNAL_NOTE,
+    });
+    expect(theirLiability.status).toBe(201);
+    await post(
+      c.boss,
+      `/vendor-payouts/liabilities/${theirLiability.body.id}/approve`,
+    ).expect(200);
+    const mineBefore = await portal(mine);
+    const theirList = await portal(otherCookie);
+    expect(theirList.items.map((i) => i.id)).toEqual([theirs.id]);
+    expect(theirList.items[0].liability).toMatchObject({
+      reason: 'REPLACED',
+      amountPaise: 5_000_000,
+    });
+    // None of vendor A's payouts, nor any liability of A's (DROPOUT), reaches B ...
+    expect(
+      theirList.items.some((i) => mineBefore.items.some((m) => m.id === i.id)),
+    ).toBe(false);
+    expect(JSON.stringify(theirList)).not.toContain('Candidate dropped out');
+    // ... and B's payout and liability do not reach A.
+    expect(mineBefore.items.some((i) => i.id === theirs.id)).toBe(false);
 
     const p = await payout();
     const made = await record(c.boss, p.id, {

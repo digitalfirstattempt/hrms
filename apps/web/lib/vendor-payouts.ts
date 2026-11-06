@@ -23,7 +23,7 @@ export function describePayoutTerms(terms: { kind: VendorPayoutKind | null; basi
 }
 
 /** The API's `PortalPayoutLiability`, the fields the lines below read. */
-type PortalLiabilityFacts = { reasonLabel: string; droppedOn: string; amountPaise: number; heldBackPaise: number; clawbackOpenPaise: number; recoveredOn: string | null };
+type PortalLiabilityFacts = { reasonLabel: string; droppedOn: string; amountPaise: number; heldBackPaise: number; clawbackPaise: number; clawbackOpenPaise: number; recoveredOn: string | null };
 
 /**
  * What the vendor is told about an approved replacement liability on a payout (T-1083, D-510): the headline (reason
@@ -32,7 +32,7 @@ type PortalLiabilityFacts = { reasonLabel: string; droppedOn: string; amountPais
 export function portalLiabilityText(liability: PortalLiabilityFacts): { headline: string; detail: string | null } {
   const parts: string[] = [];
   if (liability.heldBackPaise > 0) parts.push(`${formatPaise(liability.heldBackPaise)} held back from this payout`);
-  if (liability.recoveredOn) parts.push(`${formatPaise(liability.amountPaise - liability.heldBackPaise)} refunded on ${formatBusinessDate(liability.recoveredOn)}`);
+  if (liability.recoveredOn) parts.push(`${formatPaise(liability.clawbackPaise)} refunded on ${formatBusinessDate(liability.recoveredOn)}`);
   else if (liability.clawbackOpenPaise > 0) parts.push(`${formatPaise(liability.clawbackOpenPaise)} to refund`);
   return {
     headline: `${liability.reasonLabel} on ${formatBusinessDate(liability.droppedOn)}: ${formatPaise(liability.amountPaise)} liability`,

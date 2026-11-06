@@ -76,6 +76,7 @@ function toResponse(row: PortalRow): PortalPayoutResponse {
           droppedOn: fromDbDate(liability.droppedOn) as string,
           amountPaise: liability.amountPaise,
           heldBackPaise: liability.reducedPaise ?? 0,
+          clawbackPaise: liability.clawbackPaise ?? 0,
           clawbackOpenPaise: liability.recoveredAt
             ? 0
             : (liability.clawbackPaise ?? 0),
