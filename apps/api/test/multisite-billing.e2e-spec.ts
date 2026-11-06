@@ -115,8 +115,52 @@ describe('Multi-site payroll billing (e2e)', () => {
         },
       });
     }
-    return user;
+    return { ...user, deploymentId: deployment.id };
   }
+
+  /** Approves a person's month later, as the client does after the first site was invoiced. */
+  const approveLater = (deploymentId: string) =>
+    prisma.deploymentTimesheet.create({
+      data: {
+        deploymentId,
+        month: MONTH_DATE,
+        status: 'CLIENT_APPROVED',
+        verifiedAt: new Date(),
+        verifiedById: boss.id,
+        approverName: 'Deepa client',
+        approvedOn: day('2026-08-31'),
+        clientApprovedAt: new Date(),
+        clientApprovedById: boss.id,
+        createdById: boss.id,
+      },
+    });
+
+  /** A client-approved amount, optionally for one person, ready to bill. */
+  const approvedExtra = (
+    clientId: string,
+    userId: string | null,
+    costPaise: number,
+    description: string,
+  ) =>
+    prisma.staffingExtra.create({
+      data: {
+        clientId,
+        month: MONTH_DATE,
+        kind: 'OVERTIME',
+        description,
+        employeeId: userId,
+        costPaise,
+        treatment: 'PASS_THROUGH',
+        status: 'CLIENT_APPROVED',
+        approverName: 'Deepa client',
+        approvedOn: day('2026-08-31'),
+        approvalNote: 'Email from the client',
+        approvedAt: new Date(),
+        approvedById: boss.id,
+        createdById: boss.id,
+      },
+      select: { id: true },
+    });
 
   /** Pune (two spellings, two people), Nashik (one person), one person at Pune without approval. */
   async function threeSites() {
@@ -149,6 +193,8 @@ describe('Multi-site payroll billing (e2e)', () => {
   afterAll(async () => {
     await restoreCompanySettings(prisma);
     const mine = { clientId: { in: clientIds } };
+    await prisma.staffingExtraChange.deleteMany({ where: mine });
+    await prisma.staffingExtra.deleteMany({ where: mine });
     await prisma.invoiceVoid.deleteMany({ where: { invoice: mine } });
     await prisma.invoiceLine.deleteMany({ where: { invoice: mine } });
     await prisma.invoice.deleteMany({ where: mine });
@@ -570,6 +616,257 @@ describe('Multi-site payroll billing (e2e)', () => {
         `/invoices/staffing/sites?clientId=${randomUUID()}&month=${MONTH}`,
       );
       expect(unknown.status).toBe(404);
+    });
+  });
+  describe('review fixes (D-406)', () => {
+    const minimum = (clientId: string, figures: object) =>
+      prisma.clientBillingMinimum.create({
+        data: { clientId, updatedById: boss.id, ...figures },
+      });
+    const site = (clientId: string, name: string, over: object = {}) => ({
+      clientId,
+      month: MONTH,
+      site: name,
+      ...over,
+    });
+
+    it('offers and accepts only the amounts of the people at the site, and client-level ones on the invoice that completes the month', async () => {
+      const client = await makeClient();
+      const pune = await person(client.id, 'Pune');
+      const nashik = await person(client.id, 'Nashik');
+      const ePune = await approvedExtra(
+        client.id,
+        pune.id,
+        50_000,
+        'Pune overtime',
+      );
+      const eNashik = await approvedExtra(
+        client.id,
+        nashik.id,
+        70_000,
+        'Nashik overtime',
+      );
+      const eAll = await approvedExtra(
+        client.id,
+        null,
+        30_000,
+        'Client-wide bonus',
+      );
+      await setSites(client.id, 'PER_SITE', [
+        { site: 'Pune', costCentre: 'CC-P', gstin: KARNATAKA_GSTIN },
+        { site: 'Nashik', costCentre: 'CC-N' },
+      ]);
+
+      const seen = await preview(site(client.id, 'Pune'));
+      expect(seen.status, JSON.stringify(seen.body)).toBe(200);
+      expect(
+        seen.body.availableExtras.map((e: { id: string }) => e.id),
+      ).toEqual([ePune.id]);
+
+      // Another site's amount, and a client-level one before the month is complete, are refused with a sentence.
+      for (const wrong of [eNashik.id, eAll.id]) {
+        const refused = await raise(
+          site(client.id, 'Pune', { extraIds: [ePune.id, wrong] }),
+        );
+        expect(refused.status).toBe(400);
+        expect(refused.body.message).toContain('Take it off this invoice');
+      }
+      const punes = await raise(
+        site(client.id, 'Pune', { extraIds: [ePune.id] }),
+      );
+      expect(punes.status, JSON.stringify(punes.body)).toBe(201);
+      expect(punes.body.subtotalPaise).toBe(200_000 + 50_000);
+
+      const last = await preview(site(client.id, 'Nashik'));
+      expect(
+        last.body.availableExtras.map((e: { id: string }) => e.id).sort(),
+      ).toEqual([eNashik.id, eAll.id].sort());
+      const nashiks = await raise(
+        site(client.id, 'Nashik', { extraIds: [eNashik.id, eAll.id] }),
+      );
+      expect(nashiks.status, JSON.stringify(nashiks.body)).toBe(201);
+      expect(nashiks.body.subtotalPaise).toBe(200_000 + 70_000 + 30_000);
+      const billed = await prisma.staffingExtra.findMany({
+        where: { clientId: client.id },
+        select: { id: true, invoiceId: true },
+      });
+      expect(new Map(billed.map((b) => [b.id, b.invoiceId]))).toEqual(
+        new Map([
+          [ePune.id, punes.body.id],
+          [eNashik.id, nashiks.body.id],
+          [eAll.id, nashiks.body.id],
+        ]),
+      );
+    });
+
+    it('keeps the commitment open while a site has people nobody approved yet, then bills it once, for the whole month', async () => {
+      const client = await makeClient();
+      await minimum(client.id, { minHeadcount: 10 });
+      for (let i = 0; i < 3; i++) await person(client.id, 'Pune');
+      const late: { deploymentId: string }[] = [];
+      for (let i = 0; i < 5; i++)
+        late.push(await person(client.id, 'Nashik', false));
+      await setSites(client.id, 'PER_SITE');
+
+      const first = await raise(site(client.id, 'Pune'));
+      expect(first.status, JSON.stringify(first.body)).toBe(201);
+      expect(first.body.subtotalPaise).toBe(600_000);
+      expect(first.body.staffingBasis.minimum).toBeNull();
+      // Nobody can bill the people left out yet.
+      expect((await raise(site(client.id, 'Nashik'))).status).toBe(400);
+
+      for (const l of late) await approveLater(l.deploymentId);
+      const second = await raise(site(client.id, 'Nashik'));
+      expect(second.status, JSON.stringify(second.body)).toBe(201);
+      // 8 people at 200,000 and 2 short of the committed 10, as one invoice would bill them.
+      expect(second.body.subtotalPaise).toBe(1_000_000 + 400_000);
+      expect(second.body.staffingBasis.minimum).toMatchObject({
+        commitmentHeads: 2,
+        commitmentPaise: 400_000,
+      });
+      expect(first.body.subtotalPaise + second.body.subtotalPaise).toBe(
+        2_000_000,
+      );
+    });
+
+    it('does the same for a monthly top-up', async () => {
+      const client = await makeClient();
+      await minimum(client.id, { minMonthlyPaise: 3_000_000 });
+      for (let i = 0; i < 3; i++) await person(client.id, 'Pune');
+      const late: { deploymentId: string }[] = [];
+      for (let i = 0; i < 5; i++)
+        late.push(await person(client.id, 'Nashik', false));
+      await setSites(client.id, 'PER_SITE');
+      const first = await raise(site(client.id, 'Pune'));
+      expect(first.body.subtotalPaise).toBe(600_000);
+      for (const l of late) await approveLater(l.deploymentId);
+      const second = await raise(site(client.id, 'Nashik'));
+      expect(second.status, JSON.stringify(second.body)).toBe(201);
+      expect(first.body.subtotalPaise + second.body.subtotalPaise).toBe(
+        3_000_000,
+      );
+      expect(
+        second.body.lines.filter(
+          (l: { lineKind: string }) => l.lineKind === 'STAFFING_MINIMUM',
+        ),
+      ).toHaveLength(1);
+    });
+
+    it('bills the minimum once when two different sites are raised at the same moment', async () => {
+      const client = await makeClient();
+      await minimum(client.id, { minMonthlyPaise: 1_500_000 });
+      await person(client.id, 'Pune');
+      await person(client.id, 'Pune');
+      await person(client.id, 'Nashik');
+      await person(client.id, 'Nashik');
+      const whole = await preview({ clientId: client.id, month: MONTH });
+      expect(whole.body.subtotalPaise).toBe(1_500_000);
+      await setSites(client.id, 'PER_SITE');
+      const results = await Promise.all([
+        raise(site(client.id, 'Pune')),
+        raise(site(client.id, 'Nashik')),
+      ]);
+      // The one that lost the race is told to refresh; its retry completes the month.
+      const done = results.filter((r) => r.status === 201).map((r) => r.body);
+      const refused = results.filter((r) => r.status !== 201);
+      expect(refused.every((r) => r.status === 409)).toBe(true);
+      for (const r of refused) {
+        const name = r === results[0] ? 'Pune' : 'Nashik';
+        const retry = await raise(site(client.id, name));
+        expect(retry.status, JSON.stringify(retry.body)).toBe(201);
+        done.push(retry.body);
+      }
+      expect(done).toHaveLength(2);
+      const lines = done.flatMap((d) => d.lines as { lineKind: string }[]);
+      expect(
+        lines.filter((l) => l.lineKind === 'STAFFING_MINIMUM'),
+      ).toHaveLength(1);
+      expect(done.reduce((n, d) => n + d.subtotalPaise, 0)).toBe(
+        whole.body.subtotalPaise,
+      );
+    });
+
+    it('never bills a person on two site invoices when the site text changes or the person moves after invoicing', async () => {
+      const client = await makeClient();
+      const a = await person(client.id, 'Pune');
+      await person(client.id, 'Pune');
+      await person(client.id, 'Nashik');
+      await setSites(client.id, 'PER_SITE');
+      const pune = await raise(site(client.id, 'Pune'));
+      expect(pune.status, JSON.stringify(pune.body)).toBe(201);
+      // The invoice keeps who it billed, but the response does not show the ids.
+      expect(pune.body.staffingBasis.billedUserIds).toBeUndefined();
+      const stored = await prisma.invoice.findUniqueOrThrow({
+        where: { id: pune.body.id },
+        select: { staffingBasis: true },
+      });
+      expect(
+        (stored.staffingBasis as { billedUserIds: string[] }).billedUserIds,
+      ).toHaveLength(2);
+
+      // One of the billed people is moved to Nashik: Nashik would bill them again.
+      await prisma.employeeDeployment.updateMany({
+        where: { userId: a.id },
+        data: { site: 'Nashik' },
+      });
+      const moved = await raise(site(client.id, 'Nashik'));
+      expect(moved.status).toBe(409);
+      expect(moved.body.message).toContain(pune.body.number);
+
+      // A rename of the site after invoicing is the same: the new name has the same people.
+      await prisma.employeeDeployment.updateMany({
+        where: {
+          clientId: client.id,
+          site: { in: ['Pune', 'Nashik'] },
+          user: { id: a.id },
+        },
+        data: { site: 'Pune' },
+      });
+      await prisma.employeeDeployment.updateMany({
+        where: { clientId: client.id, site: 'Pune' },
+        data: { site: 'Pune HQ' },
+      });
+      await prisma.clientBillingSite.deleteMany({
+        where: { clientId: client.id },
+      });
+      const renamed = await raise(site(client.id, 'Pune HQ'));
+      expect(renamed.status).toBe(409);
+      expect(renamed.body.message).toContain(pune.body.number);
+    });
+
+    it('refuses the other kind of invoice after a mode flip, both ways, and still voids a site invoice of an archived client', async () => {
+      const client = await makeClient();
+      await person(client.id, 'Pune');
+      await person(client.id, 'Nashik');
+      // One invoice for every site is live: switching to per site changes the setting, not the live invoice.
+      const all = await raise({ clientId: client.id, month: MONTH });
+      expect(all.status, JSON.stringify(all.body)).toBe(201);
+      expect((await setSites(client.id, 'PER_SITE')).status).toBe(200);
+      const refusedSite = await raise(site(client.id, 'Pune'));
+      expect(refusedSite.status).toBe(409);
+      expect(refusedSite.body.message).toContain(all.body.number);
+      await post(cookies.boss, `/invoices/${all.body.id}/void`, {
+        reason: 'Switch',
+      });
+
+      // A site invoice is live: switching back to one invoice is refused the same way.
+      const pune = await raise(site(client.id, 'Pune'));
+      expect(pune.status, JSON.stringify(pune.body)).toBe(201);
+      expect((await setSites(client.id, 'CONSOLIDATED')).status).toBe(200);
+      const refusedAll = await raise({ clientId: client.id, month: MONTH });
+      expect(refusedAll.status).toBe(409);
+      expect(refusedAll.body.message).toContain(pune.body.number);
+
+      await prisma.client.update({
+        where: { id: client.id },
+        data: { archivedAt: new Date() },
+      });
+      const voided = await post(
+        cookies.boss,
+        `/invoices/${pune.body.id}/void`,
+        { reason: 'Client closed' },
+      );
+      expect(voided.status, JSON.stringify(voided.body)).toBe(200);
     });
   });
 });

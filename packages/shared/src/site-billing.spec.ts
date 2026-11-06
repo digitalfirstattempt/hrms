@@ -35,6 +35,10 @@ describe("monthSettledBy", () => {
     expect(monthSettledBy("c", ["a", "b", "c"], ["a"])).toEqual({ settles: false, sitesLeft: 1 });
     expect(monthSettledBy("c", ["a", "b", "c"], ["a", "b"])).toEqual({ settles: true, sitesLeft: 0 });
   });
+  it("a site that is deployed but not billable yet keeps the month open until it is invoiced", () => {
+    expect(monthSettledBy("a", ["a", "b"], [])).toEqual({ settles: false, sitesLeft: 1 });
+    expect(monthSettledBy("a", ["a", "b", "b"], ["b"])).toEqual({ settles: true, sitesLeft: 0 });
+  });
   it("ignores an invoice for a site that is no longer billable", () => {
     expect(monthSettledBy("a", ["a", "b"], ["b", "gone"])).toEqual({ settles: true, sitesLeft: 0 });
   });

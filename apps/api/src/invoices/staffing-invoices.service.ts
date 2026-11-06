@@ -69,6 +69,10 @@ function sameMinimum(a: MinimumForMonth, b: MinimumForMonth): boolean {
 /** What one other site's live invoice of a split month already billed (D-406), read from the basis it stored. */
 interface Sibling {
   siteKey: string;
+  site: string;
+  number: string;
+  /** The people that invoice billed (`staffingBasis.billedUserIds`; none on an invoice raised before T-910's review). */
+  userIds: string[];
   headcount: number;
   serviceFeePaise: number;
   commitmentPaise: number;
@@ -81,6 +85,23 @@ interface MonthState {
   siblings: Sibling[];
 }
 
+/** One site of the month from the cost sheet's rule: everyone deployed there, and the ones an invoice may bill. */
+interface SiteRow {
+  key: string;
+  site: string;
+  headcount: number;
+  excluded: number;
+  userIds: string[];
+  billedUserIds: string[];
+}
+
+/** Which approved extras a site's invoice may take (D-406): its own people's, and client-level ones only when it completes the month. */
+interface ExtraScope {
+  siteUserIds: Set<string>;
+  monthUserIds: Set<string>;
+  settles: boolean;
+}
+
 /** How the month is split and what the invoice carries from the site (D-405 to D-407); site '' = every site on one invoice. */
 interface SplitContext {
   mode: SiteBillingMode;
@@ -90,6 +111,10 @@ interface SplitContext {
   details: SiteDetails | null;
   state: MonthState;
   sitesLeft: number;
+  /** The people this invoice bills, stored in its basis so a sibling can never bill them again (D-406). */
+  billedUserIds: string[];
+  /** Per-site invoices only: which extras this site may take; null = every one (one invoice for every site). */
+  extraScope: ExtraScope | null;
   /** The client as the invoice states it: the site's GSTIN and address replace the client's where the site has them. */
   client: {
     id: string;
@@ -97,6 +122,17 @@ interface SplitContext {
     gstin: string | null;
     address: string | null;
   };
+}
+
+/** The `billedUserIds` kept next to the basis (not part of its response shape); none when absent. */
+function billedUserIdsOf(value: Prisma.JsonValue | null): string[] {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return [];
+  }
+  const ids = value.billedUserIds;
+  return Array.isArray(ids)
+    ? ids.filter((x): x is string => typeof x === 'string').sort()
+    : [];
 }
 
 const sameSiblings = (a: Sibling[], b: Sibling[]) =>
@@ -109,6 +145,8 @@ const sameDetails = (a: SiteDetails | null, b: SiteDetails | null) =>
 
 interface RawGroup {
   site: string;
+  userIds: string[] | null;
+  billedUserIds: string[] | null;
   headcount: number | bigint;
   excluded: number | bigint;
   grossPaise: number | bigint;
@@ -201,7 +239,10 @@ export class StaffingInvoicesService {
           kind: 'STAFFING',
           billingMonth: toDbDate(preview.billingMonth),
           feeRevisionId: revisionId,
-          staffingBasis: basis as unknown as Prisma.InputJsonObject,
+          staffingBasis: {
+            ...basis,
+            billedUserIds: split.billedUserIds,
+          } as unknown as Prisma.InputJsonObject,
           site: split.site,
           siteKey: split.siteKey,
           costCentre: split.costCentre,
@@ -293,6 +334,9 @@ export class StaffingInvoicesService {
         const basis = toStaffingBasis(r.staffingBasis);
         return {
           siteKey: r.siteKey,
+          site: r.site ?? r.siteKey,
+          number: r.number,
+          userIds: billedUserIdsOf(r.staffingBasis),
           headcount: basis?.headcount ?? 0,
           serviceFeePaise: basis?.serviceFeePaise ?? 0,
           commitmentPaise: basis?.minimum?.commitmentPaise ?? 0,
@@ -396,10 +440,11 @@ export class StaffingInvoicesService {
       );
     }
 
-    const { groups: monthGroups, excluded } = await this.groups(
-      client.id,
-      dto.month,
-    );
+    const {
+      groups: monthGroups,
+      excluded,
+      all,
+    } = await this.groups(client.id, dto.month);
     if (monthGroups.length === 0) {
       throw new BadRequestException(
         `${client.name} has no approved cost for ${monthLabel(dto.month)}: nobody has both a client-approved timesheet and a payslip.`,
@@ -411,6 +456,7 @@ export class StaffingInvoicesService {
       dto,
       monthFirst,
       monthGroups,
+      all,
     );
     const groups = split.groups;
     const excludedHeadcount = split.siteKey
@@ -433,6 +479,7 @@ export class StaffingInvoicesService {
       client.id,
       dto,
       raising,
+      split.context.extraScope,
     );
     // Minimum billing is the client's, for this month, with any exception (D-372 to D-374); the figures are copied into the basis below.
     const minimum = await this.minimums.forMonth(client.id, dto.month);
@@ -514,7 +561,7 @@ export class StaffingInvoicesService {
           this.revisionWarning(atFirst, atLast),
           ignoredMinimumNote(terms.model, minimum.standing),
           plan.minimumDeferred
-            ? `The client's minimum billing is charged on the invoice that completes the month, once every site is invoiced (${split.context.sitesLeft} site${split.context.sitesLeft === 1 ? '' : 's'} left).`
+            ? `The client's minimum billing is charged on the invoice that completes the month, once every site with people deployed is invoiced (${split.context.sitesLeft} site${split.context.sitesLeft === 1 ? '' : 's'} left).`
             : null,
         ]
           .filter(Boolean)
@@ -542,13 +589,22 @@ export class StaffingInvoicesService {
     clientId: string,
     dto: StaffingInvoiceDto,
     raising: boolean,
+    scope: ExtraScope | null,
   ): Promise<{
     available: (StaffingExtraInput & StaffingPreviewExtra)[];
     billed: StaffingExtraInput[];
   }> {
-    const toInput = (
-      r: Awaited<ReturnType<StaffingExtrasService['billable']>>[number],
-    ) => ({
+    type Row = Awaited<ReturnType<StaffingExtrasService['billable']>>[number];
+    // A site's invoice takes its own people's amounts; an amount for nobody at this client this month, or for no one in
+    // particular, goes on the invoice that completes the month (D-406).
+    const offered = (r: Row) => {
+      if (!scope) return true;
+      if (r.employeeId && scope.siteUserIds.has(r.employeeId)) return true;
+      const ofAnotherSite =
+        r.employeeId && scope.monthUserIds.has(r.employeeId);
+      return !ofAnotherSite && scope.settles;
+    };
+    const toInput = (r: Row) => ({
       id: r.id,
       kind: r.kind,
       description: r.description,
@@ -564,9 +620,12 @@ export class StaffingInvoicesService {
         clientId,
         dto.month,
         this.prisma,
-        MAX_INVOICE_LINES,
+        scope ? undefined : MAX_INVOICE_LINES,
       )
-    ).map(toInput);
+    )
+      .filter(offered)
+      .slice(0, MAX_INVOICE_LINES)
+      .map(toInput);
     if (!dto.extraIds) {
       if (raising && available.length > 0) {
         throw new BadRequestException(
@@ -575,20 +634,25 @@ export class StaffingInvoicesService {
       }
       return { available, billed: available };
     }
-    const chosen = (
-      await this.extras.billable(
-        clientId,
-        dto.month,
-        this.prisma,
-        undefined,
-        dto.extraIds,
-      )
-    ).map(toInput);
-    if (chosen.length !== dto.extraIds.length) {
+    const rows = await this.extras.billable(
+      clientId,
+      dto.month,
+      this.prisma,
+      undefined,
+      dto.extraIds,
+    );
+    if (rows.length !== dto.extraIds.length) {
       throw new BadRequestException(
         'One of the chosen amounts is not approved by the client for this month, or is already billed.',
       );
     }
+    const stray = rows.find((r) => !offered(r));
+    if (stray) {
+      throw new BadRequestException(
+        `"${stray.description}" belongs to another site, or is not for one person and goes on the invoice that completes the month. Take it off this invoice.`,
+      );
+    }
+    const chosen = rows.map(toInput);
     const order = new Map(dto.extraIds.map((id, i) => [id, i]));
     chosen.sort((x, y) => (order.get(x.id) ?? 0) - (order.get(y.id) ?? 0));
     return { available, billed: chosen };
@@ -659,6 +723,7 @@ export class StaffingInvoicesService {
     dto: StaffingInvoiceDto,
     monthFirst: string,
     monthGroups: StaffingGroup[],
+    all: SiteRow[],
   ): Promise<{
     groups: StaffingGroup[];
     siteKey: string;
@@ -698,6 +763,8 @@ export class StaffingInvoicesService {
           details: null,
           state,
           sitesLeft: 0,
+          billedUserIds: all.flatMap((r) => r.billedUserIds).sort(),
+          extraScope: null,
           client: who,
         },
       };
@@ -716,11 +783,25 @@ export class StaffingInvoicesService {
       this.siteBilling.detailsFor(client.id, siteKey),
       this.monthState(client.id, monthFirst, siteKey, this.prisma),
     ]);
+    // Everyone deployed this month counts, approved or not: a site whose people are not billable yet keeps the month
+    // open, or the minimum would be billed on the first site and could never be given back (D-406).
     const { settles, sitesLeft } = monthSettledBy(
       siteKey,
-      monthGroups.map((g) => siteKeyOf(g.site)),
+      all.map((r) => r.key),
       state.siblings.map((x) => x.siteKey),
     );
+    const mineRow = all.find((r) => r.key === siteKey);
+    const billedUserIds = [...(mineRow?.billedUserIds ?? [])].sort();
+    // A person on a live invoice of another site can not be billed again: a deployment's site text changed, or the
+    // person moved, after that invoice was raised (D-406).
+    for (const sibling of state.siblings) {
+      const clash = billedUserIds.some((id) => sibling.userIds.includes(id));
+      if (clash) {
+        throw new ConflictException(
+          `${dto.site} includes someone already billed on ${sibling.number} (${sibling.site}) for ${monthLabel(monthFirst.slice(0, 7))}. Void that invoice first, or correct the deployment sites.`,
+        );
+      }
+    }
     const sum = (pick: (x: Sibling) => number) =>
       state.siblings.reduce((n, x) => n + pick(x), 0);
     return {
@@ -741,6 +822,12 @@ export class StaffingInvoicesService {
         details,
         state,
         sitesLeft,
+        billedUserIds,
+        extraScope: {
+          siteUserIds: new Set(mineRow?.userIds ?? []),
+          monthUserIds: new Set(all.flatMap((r) => r.userIds)),
+          settles,
+        },
         client: {
           ...who,
           gstin: details?.gstin ?? client.gstin,
@@ -780,6 +867,8 @@ export class StaffingInvoicesService {
           site: r.site,
           headcount: 0,
           excluded: 0,
+          userIds: [],
+          billedUserIds: [],
         });
       }
     }
@@ -814,13 +903,14 @@ export class StaffingInvoicesService {
   ): Promise<{
     groups: StaffingGroup[];
     excluded: Map<string, number>;
-    all: { key: string; site: string; headcount: number; excluded: number }[];
+    all: SiteRow[];
   }> {
     const first = toDbDate(`${month}-01`);
     const rows = await this.prisma.$queryRaw<RawGroup[]>(Prisma.sql`
       ${payrollCtes(month)},
       per AS (
         SELECT COALESCE(NULLIF(btrim(m."site"), ''), 'No site') AS "site",
+          m."userId" AS "userId",
           (t."id" IS NOT NULL AND pay."userId" IS NOT NULL) AS "billable",
           COALESCE(pay."grossPaise" + pay."earningsPaise" - pay."unpaidLeavePaise", 0) AS "gross",
           COALESCE(pay."employerContributionsPaise", 0) AS "employer"
@@ -833,6 +923,8 @@ export class StaffingInvoicesService {
       SELECT MIN("site") AS "site",
         (COUNT(*) FILTER (WHERE "billable"))::int AS "headcount",
         (COUNT(*) FILTER (WHERE NOT "billable"))::int AS "excluded",
+        COALESCE(array_agg("userId"::text), '{}')::text[] AS "userIds",
+        COALESCE(array_agg("userId"::text) FILTER (WHERE "billable"), '{}')::text[] AS "billedUserIds",
         COALESCE(SUM("gross") FILTER (WHERE "billable"), 0)::bigint AS "grossPaise",
         COALESCE(SUM("employer") FILTER (WHERE "billable"), 0)::bigint AS "employerContributionsPaise"
       FROM per
@@ -840,7 +932,12 @@ export class StaffingInvoicesService {
       ORDER BY lower("site")`);
     const merged = new Map<
       string,
-      StaffingGroup & { key: string; excluded: number }
+      StaffingGroup & {
+        key: string;
+        excluded: number;
+        userIds: string[];
+        billedUserIds: string[];
+      }
     >();
     for (const r of rows) {
       const key = siteKeyOf(r.site);
@@ -851,9 +948,13 @@ export class StaffingInvoicesService {
         grossPaise: 0,
         employerContributionsPaise: 0,
         excluded: 0,
+        userIds: [],
+        billedUserIds: [],
       };
       at.headcount += Number(r.headcount);
       at.excluded += Number(r.excluded);
+      at.userIds.push(...(r.userIds ?? []));
+      at.billedUserIds.push(...(r.billedUserIds ?? []));
       at.grossPaise += Number(r.grossPaise);
       at.employerContributionsPaise += Number(r.employerContributionsPaise);
       merged.set(key, at);
@@ -869,12 +970,16 @@ export class StaffingInvoicesService {
           employerContributionsPaise,
         })),
       excluded: new Map(all.map((g) => [g.key, g.excluded])),
-      all: all.map(({ key, site, headcount, excluded }) => ({
-        key,
-        site,
-        headcount,
-        excluded,
-      })),
+      all: all.map(
+        ({ key, site, headcount, excluded, userIds, billedUserIds }) => ({
+          key,
+          site,
+          headcount,
+          excluded,
+          userIds,
+          billedUserIds,
+        }),
+      ),
     };
   }
 }

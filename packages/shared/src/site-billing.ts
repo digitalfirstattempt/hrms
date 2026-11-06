@@ -53,15 +53,17 @@ export function siteBillingError(
   return null;
 }
 
-/** The sites of a split month: the key of each billable site, and the shares already billed by the others. */
+/**
+ * Whether the invoice being raised for `siteKey` completes a split month (D-406): every other site that has people
+ * deployed this month (`deployedKeys`, billable or not) already has a live invoice (`billedKeys`). A site whose people
+ * have no approved timesheet or payslip yet is still deployed, so it keeps the month open until it is invoiced.
+ */
 export function monthSettledBy(
   siteKey: string,
-  billableKeys: readonly string[],
+  deployedKeys: readonly string[],
   billedKeys: readonly string[],
 ): { settles: boolean; sitesLeft: number } {
   const billed = new Set(billedKeys);
-  const left = billableKeys.filter(
-    (k) => k !== siteKey && !billed.has(k),
-  ).length;
+  const left = new Set(deployedKeys.filter((k) => k !== siteKey && !billed.has(k))).size;
   return { settles: left === 0, sitesLeft: left };
 }

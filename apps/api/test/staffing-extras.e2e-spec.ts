@@ -621,6 +621,7 @@ describe('Overtime, incentive and reimbursement billing (e2e)', () => {
         costPaise: true,
         treatment: true,
         markupBasisPoints: true,
+        employeeId: true,
         employee: { select: { name: true } },
       },
     });
