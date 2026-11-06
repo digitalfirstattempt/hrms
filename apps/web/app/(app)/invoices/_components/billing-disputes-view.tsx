@@ -61,7 +61,7 @@ import { InvoicesViewSwitch } from "./view-switch";
 
 const ALL = "all";
 
-const TONE: Record<BillingDisputeStatus, "info" | "warning" | "success" | "neutral"> = {
+export const DISPUTE_TONE: Record<BillingDisputeStatus, "info" | "warning" | "success" | "neutral"> = {
   OPEN: "info",
   PENDING_APPROVAL: "warning",
   RESOLVED: "success",
@@ -237,7 +237,7 @@ function DisputesList() {
                         </span>
                       </TableCell>
                       <TableCell className="min-w-32">
-                        <StatusBadge tone={TONE[row.status]}>{BILLING_DISPUTE_STATUS_LABEL[row.status]}</StatusBadge>
+                        <StatusBadge tone={DISPUTE_TONE[row.status]}>{BILLING_DISPUTE_STATUS_LABEL[row.status]}</StatusBadge>
                         {row.proposedOutcome && (
                           <span className="mt-1 block text-xs whitespace-normal text-muted-foreground">
                             {BILLING_DISPUTE_OUTCOME_LABEL[row.proposedOutcome]}

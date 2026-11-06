@@ -17,6 +17,7 @@ import { InvoiceEmailDialog } from "@/components/patterns/invoice-email-dialog";
 import { InvoiceStandingBadge } from "@/components/patterns/invoice-standing-badge";
 import { LoadError } from "@/components/patterns/load-error";
 import { StatusBadge } from "@/components/patterns/status-badge";
+import { InvoiceReconciliation } from "./invoice-reconciliation";
 import { EMAILS_SHOWN, useDownloadInvoice, useInvoice, useInvoiceEmails, useInvoicePayments, type Invoice } from "./queries";
 
 /** One invoice: amounts with the GST split, the billed joinings, and (for the Owner and Accounts) void. */
@@ -152,6 +153,8 @@ function InvoiceBody({ invoice, canWrite, onVoid }: { invoice: Invoice; canWrite
         </section>
 
         <PaymentList invoiceId={invoice.id} />
+
+        <InvoiceReconciliation invoiceId={invoice.id} />
 
         {canWrite && <EmailList invoiceId={invoice.id} />}
 

@@ -71,6 +71,14 @@ export function useInvoice(id: string) {
   });
 }
 
+/** What one invoice billed, credited, paid and still owes, with its disputes and notes (`GET /invoices/:id/reconciliation`, T-1171). Dispute and note writes refresh it through the module slug. */
+export function useInvoiceReconciliation(invoiceId: string) {
+  return useQuery({
+    queryKey: [INVOICES, "reconciliation", invoiceId],
+    queryFn: () => unwrap(api.GET("/invoices/{id}/reconciliation", { params: { path: { id: invoiceId } } })),
+  });
+}
+
 /** An invoice's payments, reversed ones included (`GET /payments?invoiceId=&includeReversed=true`), latest first. */
 export function useInvoicePayments(invoiceId: string) {
   return useQuery({
