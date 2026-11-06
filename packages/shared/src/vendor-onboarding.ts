@@ -14,6 +14,10 @@ import { VENDOR_STATUS_LABEL, type VendorStatus } from "./vendors.js";
 export const VENDOR_ONBOARDING_STATES = ["DRAFT", "SUBMITTED", "IN_VERIFICATION", "CORRECTION", "APPROVED", "REJECTED"] as const;
 export type VendorOnboardingState = (typeof VENDOR_ONBOARDING_STATES)[number];
 
+/** The states a vendor can be in: all but `DRAFT`, which has no vendor yet. The vendor's own portal shows one of these (T-1260, D-652). */
+export const VENDOR_PORTAL_ONBOARDING_STATES = VENDOR_ONBOARDING_STATES.filter((state) => state !== "DRAFT");
+export type VendorPortalOnboardingState = Exclude<VendorOnboardingState, "DRAFT">;
+
 export const VENDOR_ONBOARDING_STATE_LABEL: Record<VendorOnboardingState, string> = {
   DRAFT: "Draft",
   SUBMITTED: "Submitted",
