@@ -188,14 +188,16 @@ describe('Vendor portal profile (e2e)', () => {
     await get(await sessionFor(boss)).expect(401);
   });
 
-  it('stops at once for a vendor that is suspended', async () => {
+  it.each([
+    ['inactive', { status: 'INACTIVE' as const }],
+    ['on hold', { status: 'ON_HOLD' as const }],
+    ['suspended', { status: 'SUSPENDED' as const }],
+    ['archived', { archivedAt: new Date() }],
+  ])('stops at once for a vendor that is %s', async (_label, change) => {
     const v = await vendorWithMain({ preferredCities: ['Pune'] });
     const cookie = await signIn(v.email);
     await get(cookie).expect(200);
-    await prisma.vendor.update({
-      where: { id: v.id },
-      data: { status: 'INACTIVE' },
-    });
+    await prisma.vendor.update({ where: { id: v.id }, data: change });
     await get(cookie).expect(401);
   });
 });

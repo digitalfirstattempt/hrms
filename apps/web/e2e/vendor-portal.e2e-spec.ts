@@ -343,3 +343,22 @@ test("a vendor sees its own specialties, cities and capacity read only, and not 
   await context.close();
   expect(other.id).not.toBe(mine.id);
 });
+
+test("a recruiter seat does not see the sourcing profile card; a vendor with nothing stated sees Not stated (T-960)", async ({ page, browser }) => {
+  await signInAs(page, "MANAGER");
+  const vendor = await createVendorWithLogin(page, "P3");
+
+  const { context, page: main } = await vendorPage(browser, vendor);
+  const card = main.locator('[data-slot="card"]', { has: main.getByText("Your sourcing profile", { exact: true }) });
+  await expect(card.getByText("Not stated")).toHaveCount(3);
+
+  const seatEmail = `deepa.seat.${randomUUID().slice(0, 8)}@agency.test`;
+  const made = await main.request.post(`${API_URL}/vendor-portal/seats`, { data: { name: "Deepa Seat", email: seatEmail, password: PASSWORD }, headers: WRITE_HEADERS });
+  expect(made.ok(), "add recruiter seat").toBe(true);
+
+  const { context: seatContext, page: seat } = await vendorPage(browser, { ...vendor, email: seatEmail });
+  await expect(seat.getByText("Your verification", { exact: true })).toHaveCount(0);
+  await expect(seat.getByText("Your sourcing profile", { exact: true })).toHaveCount(0);
+  await seatContext.close();
+  await context.close();
+});
