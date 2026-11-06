@@ -58,6 +58,7 @@ function VendorList({ title, purpose }: { title: string; purpose: string }) {
   const specialty = VENDOR_SPECIALTIES.find((s) => s === searchParams.get("specialty"));
   const verification = VENDOR_VERIFICATION_STATUSES.find((s) => s === searchParams.get("verification"));
   const reviewDue = searchParams.get("reviewDue") === "true" ? true : undefined;
+  const filesWaiting = searchParams.get("filesWaiting") === "true" ? true : undefined;
   const ownerId = meIsOwner ? (searchParams.get("manager") ?? undefined) : undefined;
 
   // `"new"` = the add form; a vendor = its edit form.
@@ -100,11 +101,11 @@ function VendorList({ title, purpose }: { title: string; purpose: string }) {
   }, [canWrite, redeem]);
 
   const managers = useManagerOptions(meIsOwner);
-  const { data, isPending, error, isFetching } = useVendors({ q: q || undefined, status, specialty, verification, reviewDue, ownerId, page, pageSize: DEFAULT_PAGE_SIZE });
+  const { data, isPending, error, isFetching } = useVendors({ q: q || undefined, status, specialty, verification, reviewDue, filesWaiting, ownerId, page, pageSize: DEFAULT_PAGE_SIZE });
 
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
 
-  const filtered = Boolean(q || status || specialty || verification || reviewDue || ownerId);
+  const filtered = Boolean(q || status || specialty || verification || reviewDue || filesWaiting || ownerId);
   const addButton = canWrite && (
     <Button onClick={() => setEditing("new")}>
       <Plus /> Add vendor
@@ -170,13 +171,14 @@ function VendorList({ title, purpose }: { title: string; purpose: string }) {
               ))}
             </SelectContent>
           </Select>
-          <Select value={reviewDue ? "DUE" : ALL} onValueChange={(v) => setParams({ reviewDue: v === ALL ? null : "true", page: null })}>
+          <Select value={filesWaiting ? "WAITING" : reviewDue ? "DUE" : ALL} onValueChange={(v) => setParams({ reviewDue: v === "DUE" ? "true" : null, filesWaiting: v === "WAITING" ? "true" : null, page: null })}>
             <SelectTrigger className="w-full sm:w-44" aria-label="Filter by document review">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value={ALL}>All documents</SelectItem>
               <SelectItem value="DUE">Review due or expired</SelectItem>
+              <SelectItem value="WAITING">Files waiting for review</SelectItem>
             </SelectContent>
           </Select>
           {meIsOwner && (
@@ -273,6 +275,11 @@ function VendorList({ title, purpose }: { title: string; purpose: string }) {
                       {vendor.verificationStatus !== "APPROVED" && (
                         <span className="mt-1 block">
                           <VendorVerificationBadge status={vendor.verificationStatus} />
+                        </span>
+                      )}
+                      {vendor.filesWaitingCount > 0 && (
+                        <span className="mt-1 block">
+                          <StatusBadge tone="info">{vendor.filesWaitingCount === 1 ? "1 file waiting" : `${vendor.filesWaitingCount} files waiting`}</StatusBadge>
                         </span>
                       )}
                       {vendor.documentsDueCount > 0 && (

@@ -149,6 +149,10 @@ export class VendorResponse {
   @ApiProperty({ type: 'integer' })
   documentsDueCount: number;
 
+  /** How many of its document requests have a file waiting for staff's review (status Submitted; T-1011, D-571). */
+  @ApiProperty({ type: 'integer' })
+  filesWaitingCount: number;
+
   /** The signed agreement (PDF), or null when none is uploaded. */
   @ApiProperty({ type: VendorAgreementResponse, nullable: true })
   agreement: VendorAgreementResponse | null;
