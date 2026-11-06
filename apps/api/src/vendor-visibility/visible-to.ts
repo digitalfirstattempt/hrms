@@ -19,6 +19,26 @@ export type VendorAccess = { cutoff: Date | null };
  * window (`access.cutoff`, D-360, D-361). Never call it without the vendor's `VendorAccess`
  * (`VendorVisibilityService.visibleWhere` builds both).
  */
+/**
+ * The jobs shared with the vendor (assigned or published), open, approved, not archived, client not archived, before the
+ * visibility rule: what `visibleTo` shows when no window or override applies. A job in this set but not in `visibleTo`
+ * is held back (D-360, D-361).
+ */
+export function sharedAndOpen(
+  vendor: Pick<VendorSession, 'id' | 'verificationStatus'>,
+): Prisma.RequirementWhereInput {
+  if (!isVendorApproved(vendor.verificationStatus)) return { id: { in: [] } };
+  return {
+    AND: [
+      vendorRequirementScope(vendor.id),
+      { archivedAt: null },
+      { status: 'OPEN' },
+      { approvalStatus: 'APPROVED' },
+      { client: { archivedAt: null } },
+    ],
+  };
+}
+
 export function visibleTo(
   vendor: Pick<VendorSession, 'id' | 'verificationStatus'>,
   access: VendorAccess,

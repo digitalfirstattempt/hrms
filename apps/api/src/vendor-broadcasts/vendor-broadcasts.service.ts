@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -13,6 +14,7 @@ import { pageArgs } from '../common/pagination.query.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { VendorVisibilityService } from '../vendor-visibility/vendor-visibility.service.js';
 import type { CreateVendorBroadcastDto } from './dto/create-vendor-broadcast.dto.js';
 import type {
   ListBroadcastRecipientsQuery,
@@ -55,7 +57,10 @@ function names(rows: { name: string }[]): string {
  */
 @Injectable()
 export class VendorBroadcastsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly visibility: VendorVisibilityService,
+  ) {}
 
   async create(
     caller: Caller,
@@ -102,7 +107,7 @@ export class VendorBroadcastsService {
           { archivedAt: null },
         ],
       },
-      select: { id: true, name: true, status: true },
+      select: { id: true, name: true, status: true, verificationStatus: true },
     });
     if (vendors.length !== dto.vendorIds.length) {
       throw new NotFoundException('A chosen vendor was not found.');
@@ -121,6 +126,16 @@ export class VendorBroadcastsService {
       throw new BadRequestException(
         `Share the job with these vendors first: ${names(unshared)}.`,
       );
+    }
+    // A notice carries the job's title: only vendors who may open the job now get one (D-362). A closure is
+    // about a job that is no longer open to anyone, so it is not held back.
+    if (dto.kind !== 'JOB_CLOSED') {
+      const hidden = await this.visibility.cannotSee(job.id, vendors);
+      if (hidden.size > 0) {
+        throw new ConflictException(
+          `These vendors cannot see this job yet, so they were not sent the notice: ${names(vendors.filter((v) => hidden.has(v.id)))}. Remove them, or show the job to them from its Priority access section.`,
+        );
+      }
     }
     const row = await this.prisma.vendorBroadcast.create({
       data: {

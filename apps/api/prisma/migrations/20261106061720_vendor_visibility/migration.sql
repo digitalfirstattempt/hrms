@@ -61,7 +61,7 @@ CREATE INDEX "vendor_visibility_changes_createdAt_idx" ON "vendor_visibility_cha
 ALTER TABLE "vendor_visibility_overrides" ADD CONSTRAINT "vendor_visibility_overrides_requirementId_fkey" FOREIGN KEY ("requirementId") REFERENCES "requirements"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "vendor_visibility_overrides" ADD CONSTRAINT "vendor_visibility_overrides_vendorId_fkey" FOREIGN KEY ("vendorId") REFERENCES "vendors"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "vendor_visibility_overrides" ADD CONSTRAINT "vendor_visibility_overrides_vendorId_fkey" FOREIGN KEY ("vendorId") REFERENCES "vendors"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "vendor_visibility_overrides" ADD CONSTRAINT "vendor_visibility_overrides_createdById_fkey" FOREIGN KEY ("createdById") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
@@ -70,7 +70,7 @@ ALTER TABLE "vendor_visibility_overrides" ADD CONSTRAINT "vendor_visibility_over
 ALTER TABLE "vendor_visibility_changes" ADD CONSTRAINT "vendor_visibility_changes_requirementId_fkey" FOREIGN KEY ("requirementId") REFERENCES "requirements"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "vendor_visibility_changes" ADD CONSTRAINT "vendor_visibility_changes_vendorId_fkey" FOREIGN KEY ("vendorId") REFERENCES "vendors"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "vendor_visibility_changes" ADD CONSTRAINT "vendor_visibility_changes_vendorId_fkey" FOREIGN KEY ("vendorId") REFERENCES "vendors"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "vendor_visibility_changes" ADD CONSTRAINT "vendor_visibility_changes_changedById_fkey" FOREIGN KEY ("changedById") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE CASCADE;

@@ -99,10 +99,10 @@ function PerformanceTable() {
         title="Vendor performance"
         description="How many candidates each partner agency supplied, how many were shortlisted and placed, and how fast they were put forward."
         actions={
-          <div className="flex flex-wrap items-center gap-2">
+          <>
             {canOverrideVendorVisibility(me.role) && <VisibilityRankingSheet />}
             <VendorsViewSwitch current="performance" />
-          </div>
+          </>
         }
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">

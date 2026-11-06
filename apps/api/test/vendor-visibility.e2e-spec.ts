@@ -179,6 +179,12 @@ describe('Vendor performance-based visibility (e2e)', () => {
 
   afterAll(async () => {
     await prisma.candidate.deleteMany({ where: { id: { in: candidateIds } } });
+    await prisma.vendorBroadcastRecipient.deleteMany({
+      where: { broadcast: { requirementId: { in: requirementIds } } },
+    });
+    await prisma.vendorBroadcast.deleteMany({
+      where: { requirementId: { in: requirementIds } },
+    });
     await prisma.vendorVisibilityChange.deleteMany({
       where: { requirementId: { in: requirementIds } },
     });
@@ -529,6 +535,61 @@ describe('Vendor performance-based visibility (e2e)', () => {
         ).status,
       ).toBe(200);
       expect((await get(c.boss, url)).status).toBe(200);
+    });
+  });
+
+  describe('broadcasts (D-362)', () => {
+    const broadcast = (id: string, vendorIds: string[]) =>
+      post(c.manager, '/vendor-broadcasts', {
+        requirementId: id,
+        kind: 'NEW_JOB',
+        vendorIds,
+        message: 'Secret opening.',
+      });
+    const notices = async (cookie: string) =>
+      (await get(cookie, '/vendor-portal/broadcasts')).body.items as {
+        jobTitle: string;
+        message: string | null;
+        requirementId: string | null;
+      }[];
+
+    it('refuses a notice to a vendor that cannot see the job yet, naming it, and sends once it can', async () => {
+      const id = await job(clientMine, 'Broadcastable');
+      await publish(id);
+      const refused = await broadcast(id, [priority, standard]);
+      expect(refused.status).toBe(409);
+      expect(refused.body.message).toContain(`Deepa ${run} Standard`);
+      expect(refused.body.message).not.toContain(`Deepa ${run} Priority`);
+      expect(await notices(standardCookie)).toHaveLength(0);
+      await put(c.manager, `/requirements/${id}/vendor-visibility`, {
+        vendorId: standard,
+        mode: 'FORCE_VISIBLE',
+        reason: 'Client wants them.',
+      });
+      expect((await broadcast(id, [priority, standard])).status).toBe(201);
+    });
+
+    it('blanks the title and message of a notice once the job is held from that vendor, and restores them after', async () => {
+      const id = await job(clientMine, 'Heldable');
+      await publish(id);
+      expect((await broadcast(id, [priority])).status).toBe(201);
+      const url = `/requirements/${id}/vendor-visibility`;
+      await put(c.manager, url, {
+        vendorId: priority,
+        mode: 'HOLD',
+        reason: 'Pause.',
+      });
+      const [held] = await notices(priorityCookie);
+      expect(JSON.stringify(held)).not.toContain('Heldable');
+      expect(held.message).toBeNull();
+      expect(held.requirementId).toBeNull();
+      await post(c.manager, `${url}/clear`, {
+        vendorId: priority,
+        reason: 'Resume.',
+      });
+      const [back] = await notices(priorityCookie);
+      expect(back.jobTitle).toBe(`Heldable ${run}`);
+      expect(back.message).toBe('Secret opening.');
     });
   });
 

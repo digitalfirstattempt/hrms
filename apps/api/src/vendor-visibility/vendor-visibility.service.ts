@@ -29,7 +29,7 @@ import type {
   VisibilityOverrideRow,
 } from './dto/vendor-visibility.response.js';
 import { cutoffFor, tierOf } from './vendor-tier.js';
-import { type VendorAccess, visibleTo } from './visible-to.js';
+import { type VendorAccess, sharedAndOpen, visibleTo } from './visible-to.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
 
@@ -110,9 +110,70 @@ export class VendorVisibilityService {
   }
 
   /**
+   * The vendors, of those given, that cannot see this job right now under `visibleTo` (rule, overrides, review
+   * status). Used before a broadcast so a notice never names a job the vendor may not open (D-362).
+   */
+  async cannotSee(
+    requirementId: string,
+    vendors: {
+      id: string;
+      verificationStatus: VendorSession['verificationStatus'];
+    }[],
+  ): Promise<Set<string>> {
+    const rule = await this.rule();
+    const scores = rule.enabled
+      ? await vendorScores(
+          this.prisma,
+          vendors.map((v) => v.id),
+        )
+      : new Map();
+    const now = new Date();
+    const hidden = new Set<string>();
+    for (const vendor of vendors) {
+      const cutoff = rule.enabled
+        ? cutoffFor(rule, tierOf(rule, scores.get(vendor.id)), now)
+        : null;
+      const found = await this.prisma.requirement.findFirst({
+        where: { AND: [{ id: requirementId }, visibleTo(vendor, { cutoff })] },
+        select: { id: true },
+      });
+      if (!found) hidden.add(vendor.id);
+    }
+    return hidden;
+  }
+
+  /**
+   * Of these jobs, the ones this vendor is shared with and that are open and approved but that the visibility rule
+   * hides from it now (a hold, or the head start). A closed or withdrawn job is not "held": its notice may still show.
+   */
+  async heldJobIds(
+    vendor: Pick<VendorSession, 'id' | 'verificationStatus'>,
+    jobIds: string[],
+  ): Promise<Set<string>> {
+    if (jobIds.length === 0) return new Set();
+    const base = sharedAndOpen(vendor);
+    const [shared, visible] = await Promise.all([
+      this.prisma.requirement.findMany({
+        where: { AND: [{ id: { in: jobIds } }, base] },
+        select: { id: true },
+      }),
+      this.prisma.requirement.findMany({
+        where: {
+          AND: [{ id: { in: jobIds } }, await this.visibleWhere(vendor)],
+        },
+        select: { id: true },
+      }),
+    ]);
+    const open = new Set(visible.map((r) => r.id));
+    return new Set(shared.map((r) => r.id).filter((id) => !open.has(id)));
+  }
+
+  /**
    * Vendors in the caller's scope by success rate, best first, each with its tier under the
    * current rule (shown even while the rule is off: what turning it on would do). The numbers are
-   * the performance page's (`VendorPerformanceService`), all time.
+   * the performance page's (`VendorPerformanceService`), all time. Equal success rates are ordered by
+   * name then id (the performance page's order, so the page is stable) and each vendor gets its own
+   * rank: the rank is the position in that list, never shared.
    */
   async ranking(
     caller: Caller,

@@ -1561,7 +1561,7 @@ model VendorVisibilityOverride {
   updatedAt     DateTime             @updatedAt
 
   requirement Requirement @relation(fields: [requirementId], references: [id])
-  vendor      Vendor?     @relation(fields: [vendorId], references: [id])
+  vendor      Vendor?     @relation(fields: [vendorId], references: [id], onDelete: Restrict)
   createdBy   User        @relation("VendorVisibilityOverrideBy", fields: [createdById], references: [id])
 
   @@unique([requirementId, vendorId], where: raw("\"vendorId\" IS NOT NULL"))
@@ -1585,7 +1585,7 @@ model VendorVisibilityChange {
   updatedAt     DateTime              @updatedAt
 
   requirement Requirement @relation(fields: [requirementId], references: [id])
-  vendor      Vendor?     @relation(fields: [vendorId], references: [id])
+  vendor      Vendor?     @relation(fields: [vendorId], references: [id], onDelete: Restrict)
   changedBy   User        @relation("VendorVisibilityChangeBy", fields: [changedById], references: [id])
 
   @@index([requirementId, createdAt])

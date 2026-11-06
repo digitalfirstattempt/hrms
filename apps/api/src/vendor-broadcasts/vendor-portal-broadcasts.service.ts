@@ -12,6 +12,7 @@ import type {
 } from './dto/vendor-broadcast.response.js';
 
 const NOT_FOUND = 'This broadcast was not found.';
+const HELD_TITLE = 'A job that is not open to you yet';
 
 const SELECT = {
   broadcastId: true,
@@ -72,8 +73,12 @@ export class VendorPortalBroadcastsService {
         select: { id: true },
       });
       const openIds = new Set(open.map((r) => r.id));
+      const held = await this.visibility.heldJobIds(
+        vendor,
+        rows.map((r) => r.broadcast.requirementId),
+      );
       return {
-        items: rows.map((r) => this.toPortal(r, openIds)),
+        items: rows.map((r) => this.toPortal(r, openIds, held)),
         total,
         page: query.page,
         pageSize: query.pageSize,
@@ -102,16 +107,28 @@ export class VendorPortalBroadcastsService {
       },
       select: { id: true },
     });
-    return this.toPortal(row, new Set(open ? [open.id] : []));
+    const held = await this.visibility.heldJobIds(vendor, [
+      row.broadcast.requirementId,
+    ]);
+    return this.toPortal(row, new Set(open ? [open.id] : []), held);
   }
 
-  private toPortal(row: Row, openIds: Set<string>): PortalBroadcast {
+  /**
+   * `held` jobs are ones the visibility rule hides from this vendor now (a hold may start after the notice was sent):
+   * their title and message are blanked, so the notice reveals nothing the vendor may not open (D-362).
+   */
+  private toPortal(
+    row: Row,
+    openIds: Set<string>,
+    held: Set<string>,
+  ): PortalBroadcast {
     const { broadcast } = row;
+    const hidden = held.has(broadcast.requirementId);
     return {
       id: row.broadcastId,
       kind: broadcast.kind,
-      jobTitle: broadcast.jobTitle,
-      message: broadcast.message,
+      jobTitle: hidden ? HELD_TITLE : broadcast.jobTitle,
+      message: hidden ? null : broadcast.message,
       sentAt: broadcast.createdAt,
       seenAt: row.seenAt,
       requirementId: openIds.has(broadcast.requirementId)

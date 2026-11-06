@@ -62,7 +62,7 @@ export function RequirementVisibilityAccess({ requirementId }: { requirementId: 
       {data.items.map((row) => (
         <OverrideLine key={row.vendorId} row={row} onClear={onClear} disabled={clear.isPending} />
       ))}
-      <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={setPage} />
+      {data.total > 0 && <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={setPage} />}
       {clearing && (
         <ClearForm
           row={clearing}
