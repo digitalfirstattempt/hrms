@@ -221,12 +221,12 @@ function Decision({ submission, meIsOwner }: { submission: OnboardingSubmission;
   const [managerId, setManagerId] = useState("");
 
   const onApprove = () =>
-    approve.mutate({ managerId: managerId || undefined }, { onSuccess: () => toast.success("Approved. The client was added.") });
+    approve.mutate({ managerId: managerId || undefined });
 
   const onReject = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const reason = String(new FormData(event.currentTarget).get("reason") ?? "").trim();
-    reject.mutate(reason, { onSuccess: () => toast.success("Submission rejected.") });
+    reject.mutate(reason);
   };
 
   return (
