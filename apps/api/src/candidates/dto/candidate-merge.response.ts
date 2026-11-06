@@ -93,6 +93,21 @@ export class CandidateMergeResponse {
 
   @ApiProperty({ type: String, format: 'date-time' })
   createdAt: string;
+
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description:
+      'When the Owner undid this merge (T-996); null while it stands.',
+  })
+  undoneAt: string | null;
+
+  @ApiProperty({ type: MergeMergedBy, nullable: true })
+  undoneBy: MergeMergedBy | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  undoneReason: string | null;
 }
 
 export class CandidateMergePage implements Page<CandidateMergeResponse> {

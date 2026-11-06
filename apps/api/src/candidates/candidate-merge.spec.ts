@@ -1,5 +1,11 @@
 import type { Prisma } from '../generated/prisma/client.js';
-import { countsOf, planMerge } from './candidate-merge.js';
+import {
+  adoptedCustomKeysOf,
+  countsOf,
+  movedIdsOf,
+  planMerge,
+  undoPlanOf,
+} from './candidate-merge.js';
 
 type Rows = {
   survivor?: object;
@@ -251,5 +257,60 @@ describe('countsOf', () => {
         Object.values(countsOf(bad as Prisma.JsonValue)).every((n) => n === 0),
       ).toBe(true);
     }
+  });
+});
+
+describe('the undo record of a merge (T-996)', () => {
+  const settledAt = '2026-11-06T10:00:00.000Z';
+
+  it('reads what a merge writes', () => {
+    const plan = undoPlanOf({
+      submissions: ['a'],
+      undo: {
+        settledAt,
+        survivorBefore: {
+          vendorConsentAt: '2026-10-01T05:00:00.000Z',
+          vendorRemark: 'Own remark',
+          submittedByVendorUserId: null,
+        },
+      },
+    });
+    expect(plan).toEqual({
+      settledAt: new Date(settledAt),
+      survivorBefore: {
+        vendorConsentAt: new Date('2026-10-01T05:00:00.000Z'),
+        vendorRemark: 'Own remark',
+        submittedByVendorUserId: null,
+      },
+    });
+    expect(undoPlanOf({ undo: { settledAt, survivorBefore: null } })).toEqual({
+      settledAt: new Date(settledAt),
+      survivorBefore: null,
+    });
+  });
+
+  it('has no plan for a merge from before T-996 or a record that does not read back', () => {
+    expect(undoPlanOf({ submissions: [] })).toBeNull();
+    expect(undoPlanOf(null)).toBeNull();
+    expect(undoPlanOf({ undo: 'x' })).toBeNull();
+    expect(undoPlanOf({ undo: { settledAt: 'not a day' } })).toBeNull();
+    expect(undoPlanOf({ undo: { settledAt, survivorBefore: 'x' } })).toBeNull();
+    expect(
+      undoPlanOf({
+        undo: { settledAt, survivorBefore: { vendorConsentAt: 'nope' } },
+      }),
+    ).toBeNull();
+  });
+
+  it('reads moved ids and adopted custom keys, and ignores what is not text', () => {
+    expect(
+      movedIdsOf({ submissions: ['a', 1, 'b'], notes: 'x' }),
+    ).toMatchObject({ submissions: ['a', 'b'], notes: [], leads: [] });
+    expect(movedIdsOf(null).tasks).toEqual([]);
+    expect(adoptedCustomKeysOf({ customFields: { f1: 'x', f2: 2 } })).toEqual([
+      'f1',
+      'f2',
+    ]);
+    expect(adoptedCustomKeysOf({})).toEqual([]);
   });
 });

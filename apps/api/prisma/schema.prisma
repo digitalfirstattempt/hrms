@@ -588,6 +588,7 @@ model User {
   consentEvents           CandidateConsentEvent[]   @relation("ConsentEventBy")
   privacyRequestsLogged   CandidatePrivacyRequest[] @relation("PrivacyRequestBy")
   candidateMerges         CandidateMerge[]          @relation("CandidateMergeBy")
+  candidateMergeUndos     CandidateMerge[]          @relation("CandidateMergeUndoBy")
   privacyRequestsResolved CandidatePrivacyRequest[] @relation("PrivacyRequestResolvedBy")
 
   // Deployed employee mapping (T-897, D-270).
@@ -1997,7 +1998,7 @@ model Candidate {
   contacts              CandidateContact[]
   /// Duplicates merged into this record, and the merge that made this record a duplicate (T-841, D-291).
   mergesIn              CandidateMerge[]   @relation("MergeSurvivor")
-  mergedInto            CandidateMerge?    @relation("MergeLoser")
+  mergedInto            CandidateMerge[]   @relation("MergeLoser")
 
   @@index([ownerId])
   @@index([currentLocation])
@@ -6211,25 +6212,35 @@ model ClientDepositEntry {
 /// re-pointed to the survivor and the loser is archived, never deleted. `moved` lists the ids that were re-pointed, by
 /// kind, so the merge can be reversed from this row. A record is merged away once (`loserId` unique).
 model CandidateMerge {
-  id              String   @id @default(uuid())
-  survivorId      String
-  loserId         String   @unique
-  mergedById      String
+  id         String @id @default(uuid())
+  survivorId String
+  loserId    String
+  mergedById String
   /// 1 to 500 characters, trimmed.
-  reason          String
-  /// `{ submissions, notes, contacts, consentEvents, privacyRequests, tasks, vendorTickets, leads }`: arrays of row ids.
-  moved           Json
+  reason     String
+  /// `{ submissions, notes, contacts, consentEvents, privacyRequests, tasks, vendorTickets, leads }`: arrays of row ids,
+  /// plus `customFields` (the adopted values, T-845) and, since T-996, `undo` (`{ settledAt, survivorBefore }`, D-411).
+  moved      Json
   /// The vendor the survivor took from the loser when it had none; null otherwise.
   adoptedVendorId String?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
+  /// Set when the Owner undid the merge (T-996, D-411): when, who, why. All three or none (CHECK). The row stays.
+  undoneAt     DateTime?
+  undoneById   String?
+  undoneReason String?
 
   survivor Candidate @relation("MergeSurvivor", fields: [survivorId], references: [id])
   loser    Candidate @relation("MergeLoser", fields: [loserId], references: [id])
   mergedBy User      @relation("CandidateMergeBy", fields: [mergedById], references: [id])
+  undoneBy User?     @relation("CandidateMergeUndoBy", fields: [undoneById], references: [id], onDelete: Restrict)
 
+  /// A record is merged away once at a time; an undone merge frees it (T-996).
+  @@unique([loserId], where: raw("\"undoneAt\" IS NULL"))
+  @@index([loserId])
   @@index([survivorId])
   @@index([mergedById])
+  @@index([undoneById])
   @@index([createdAt])
   @@map("candidate_merges")
 }

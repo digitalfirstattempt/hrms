@@ -16,6 +16,12 @@ type AuditSource = {
   /** Whose record it touched, as a name or code. Never a pay, tax or identity value. */
   subject: string | null;
   detail: string | null;
+  /**
+   * A second event kept on the same table (T-996: an undone merge): the column holding its time, and a SQL condition
+   * on the row `t` that picks the rows that have it. Without them the row's `createdAt` is the time and every row counts.
+   */
+  at?: string;
+  where?: string;
 };
 
 /** `FOO_BAR` as `Foo Bar`. */
@@ -497,6 +503,17 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     detail: '"reason"',
   },
   {
+    key: 'candidate-merge-undo',
+    table: 'candidate_merges',
+    area: 'PIPELINE',
+    actor: '"undoneById"',
+    action: `'Candidate merge undone'`,
+    subject: `(SELECT ${CANDIDATE_CODE} FROM "candidates" c WHERE c."id" = t."survivorId")`,
+    detail: '"undoneReason"',
+    at: '"undoneAt"',
+    where: '"undoneAt" IS NOT NULL',
+  },
+  {
     key: 'vendor-ticket',
     table: 'vendor_ticket_changes',
     area: 'VENDORS',
@@ -800,6 +817,6 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
 export const AUDIT_UNION = Prisma.raw(
   AUDIT_SOURCES.map(
     (s) =>
-      `SELECT '${s.key}:' || t."id" AS "id", t."createdAt" AS "at", '${s.area}' AS "area", ${s.action} AS "action", t.${s.actor} AS "actorId", ${s.subject ?? 'NULL::text'} AS "subject", ${s.detail ?? 'NULL::text'} AS "detail" FROM "${s.table}" t`,
+      `SELECT '${s.key}:' || t."id" AS "id", ${s.at ? `t.${s.at}` : 't."createdAt"'} AS "at", '${s.area}' AS "area", ${s.action} AS "action", t.${s.actor} AS "actorId", ${s.subject ?? 'NULL::text'} AS "subject", ${s.detail ?? 'NULL::text'} AS "detail" FROM "${s.table}" t${s.where ? ` WHERE t.${s.where}` : ''}`,
   ).join('\nUNION ALL\n'),
 );

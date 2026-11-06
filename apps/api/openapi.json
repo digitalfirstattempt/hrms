@@ -6796,6 +6796,66 @@
         ]
       }
     },
+    "/candidates/{candidateId}/merges/{mergeId}/undo": {
+      "post": {
+        "operationId": "CandidateMergeController_undo",
+        "parameters": [
+          {
+            "name": "candidateId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "mergeId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UndoMergeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CandidateMergeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The reason is missing."
+          },
+          "403": {
+            "description": "Only the Owner undoes a merge."
+          },
+          "404": {
+            "description": "The merge does not involve this candidate, or a candidate is missing."
+          },
+          "409": {
+            "description": "Already undone, made before undo existed, or a record or moved row changed after the merge."
+          }
+        },
+        "tags": [
+          "CandidateMerge"
+        ]
+      }
+    },
     "/re-engagement": {
       "get": {
         "operationId": "ReengagementController_list",
@@ -37991,6 +38051,25 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "undoneAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "When the Owner undid this merge (T-996); null while it stands."
+          },
+          "undoneBy": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MergeMergedBy"
+              }
+            ]
+          },
+          "undoneReason": {
+            "type": "string",
+            "nullable": true
           }
         },
         "required": [
@@ -38002,7 +38081,10 @@
           "adoptedVendor",
           "adoptedCustomFields",
           "mergedBy",
-          "createdAt"
+          "createdAt",
+          "undoneAt",
+          "undoneBy",
+          "undoneReason"
         ]
       },
       "CandidateMergePage": {
@@ -38029,6 +38111,19 @@
           "total",
           "page",
           "pageSize"
+        ]
+      },
+      "UndoMergeDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "example": "Merged the wrong pair: two different people.",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "reason"
         ]
       },
       "ReengagementLastSubmission": {

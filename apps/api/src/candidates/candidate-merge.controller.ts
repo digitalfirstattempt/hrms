@@ -15,7 +15,7 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
 } from '@nestjs/swagger';
-import { CANDIDATE_MERGE_ROLES } from '@fa/shared';
+import { CANDIDATE_MERGE_ROLES, CANDIDATE_MERGE_UNDO_ROLES } from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
@@ -28,8 +28,9 @@ import {
 } from './dto/candidate-merge.response.js';
 import { MergeCandidatesDto } from './dto/merge-candidates.dto.js';
 import { MergePreviewQuery } from './dto/merge-preview.query.js';
+import { UndoMergeDto } from './dto/undo-merge.dto.js';
 
-/** Candidate record merge (T-841, F-108, D-291 to D-293). Owner and Managers only. */
+/** Candidate record merge (T-841, F-108, D-291 to D-293). Owner and Managers; undo (T-996, D-411) the Owner only. */
 @Controller('candidates/:candidateId')
 @Roles(...CANDIDATE_MERGE_ROLES)
 export class CandidateMergeController {
@@ -84,5 +85,27 @@ export class CandidateMergeController {
     @Query() query: PaginationQuery,
   ): Promise<CandidateMergePage> {
     return this.merges.list(user, candidateId, query);
+  }
+
+  @Post('merges/:mergeId/undo')
+  @Roles(...CANDIDATE_MERGE_UNDO_ROLES)
+  @ApiCreatedResponse({ type: CandidateMergeResponse })
+  @ApiBadRequestResponse({ description: 'The reason is missing.' })
+  @ApiForbiddenResponse({ description: 'Only the Owner undoes a merge.' })
+  @ApiNotFoundResponse({
+    description:
+      'The merge does not involve this candidate, or a candidate is missing.',
+  })
+  @ApiConflictResponse({
+    description:
+      'Already undone, made before undo existed, or a record or moved row changed after the merge.',
+  })
+  undo(
+    @CurrentUser() user: SessionUser,
+    @Param('candidateId', ParseUUIDPipe) candidateId: string,
+    @Param('mergeId', ParseUUIDPipe) mergeId: string,
+    @Body() body: UndoMergeDto,
+  ): Promise<CandidateMergeResponse> {
+    return this.merges.undo(user, candidateId, mergeId, body);
   }
 }

@@ -1972,6 +1972,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/candidates/{candidateId}/merges/{mergeId}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CandidateMergeController_undo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/re-engagement": {
         parameters: {
             query?: never;
@@ -10414,12 +10430,23 @@ export interface components {
             mergedBy: components["schemas"]["MergeMergedBy"];
             /** Format: date-time */
             createdAt: string;
+            /**
+             * Format: date-time
+             * @description When the Owner undid this merge (T-996); null while it stands.
+             */
+            undoneAt: string | null;
+            undoneBy: components["schemas"]["MergeMergedBy"] | null;
+            undoneReason: string | null;
         };
         CandidateMergePage: {
             items: components["schemas"]["CandidateMergeResponse"][];
             total: number;
             page: number;
             pageSize: number;
+        };
+        UndoMergeDto: {
+            /** @example Merged the wrong pair: two different people. */
+            reason: string;
         };
         ReengagementLastSubmission: {
             requirementTitle: string;
@@ -22614,6 +22641,60 @@ export interface operations {
             };
             /** @description Not found or outside your scope. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CandidateMergeController_undo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                candidateId: string;
+                mergeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UndoMergeDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CandidateMergeResponse"];
+                };
+            };
+            /** @description The reason is missing. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the Owner undoes a merge. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The merge does not involve this candidate, or a candidate is missing. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already undone, made before undo existed, or a record or moved row changed after the merge. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -35,9 +35,11 @@ export type MergePlan = {
 
 const ids = (rows: { id: string }[]) => rows.map((r) => r.id);
 
+const asObject = (value: Prisma.JsonValue): Prisma.JsonObject =>
+  value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+
 export function countsOf(moved: Prisma.JsonValue): MergeCounts {
-  const source =
-    moved && typeof moved === 'object' && !Array.isArray(moved) ? moved : {};
+  const source = asObject(moved);
   const count = (kind: CandidateMergeKind): number => {
     const value = source[kind];
     return Array.isArray(value) ? value.length : 0;
@@ -54,14 +56,90 @@ export function countsOf(moved: Prisma.JsonValue): MergeCounts {
   };
 }
 
-/** How many custom field values the merge adopted, from the `customFields` key of `moved` (absent on merges before T-845). */
-export function adoptedCustomFieldsOf(moved: Prisma.JsonValue): number {
-  const source =
-    moved && typeof moved === 'object' && !Array.isArray(moved) ? moved : {};
-  const adopted = source['customFields'];
+/** Keys of the custom field values the merge adopted, from the `customFields` key of `moved` (absent before T-845). */
+export function adoptedCustomKeysOf(moved: Prisma.JsonValue): string[] {
+  const adopted = asObject(moved)['customFields'];
   return adopted && typeof adopted === 'object' && !Array.isArray(adopted)
-    ? Object.keys(adopted).length
-    : 0;
+    ? Object.keys(adopted)
+    : [];
+}
+
+/** How many custom field values the merge adopted (absent on merges before T-845). */
+export function adoptedCustomFieldsOf(moved: Prisma.JsonValue): number {
+  return adoptedCustomKeysOf(moved).length;
+}
+
+/**
+ * What a merge leaves in `moved.undo` so it can be reversed (T-996, D-411). `settledAt` is taken after every write of
+ * the merge: a record or moved row whose `updatedAt` is later was changed afterwards. `survivorBefore` holds the
+ * survivor's vendor columns as they were, written only when the merge adopted the duplicate's vendor.
+ */
+export type MergeUndoRecord = {
+  settledAt: string;
+  survivorBefore: {
+    vendorConsentAt: string | null;
+    vendorRemark: string | null;
+    submittedByVendorUserId: string | null;
+  } | null;
+};
+
+export type MergeUndoPlan = {
+  settledAt: Date;
+  survivorBefore: {
+    vendorConsentAt: Date | null;
+    vendorRemark: string | null;
+    submittedByVendorUserId: string | null;
+  } | null;
+};
+
+const textOrNull = (value: Prisma.JsonValue | undefined): string | null =>
+  typeof value === 'string' ? value : null;
+
+/**
+ * Reads `moved.undo`. Null for a merge made before T-996 (no `undo` key) or one whose record does not read back: such a
+ * merge cannot prove what changed since, so it is never undone.
+ */
+export function undoPlanOf(moved: Prisma.JsonValue): MergeUndoPlan | null {
+  const undo = asObject(moved)['undo'];
+  if (!undo || typeof undo !== 'object' || Array.isArray(undo)) return null;
+  const settledAt = new Date(textOrNull(undo['settledAt']) ?? '');
+  if (Number.isNaN(settledAt.getTime())) return null;
+  const before = undo['survivorBefore'];
+  if (before === null || before === undefined)
+    return { settledAt, survivorBefore: null };
+  if (typeof before !== 'object' || Array.isArray(before)) return null;
+  const consent = textOrNull(before['vendorConsentAt']);
+  const consentAt = consent === null ? null : new Date(consent);
+  if (consentAt && Number.isNaN(consentAt.getTime())) return null;
+  return {
+    settledAt,
+    survivorBefore: {
+      vendorConsentAt: consentAt,
+      vendorRemark: textOrNull(before['vendorRemark']),
+      submittedByVendorUserId: textOrNull(before['submittedByVendorUserId']),
+    },
+  };
+}
+
+/** The ids a merge moved, by kind. Anything that is not a list of text ids reads as none. */
+export function movedIdsOf(moved: Prisma.JsonValue): MovedIds {
+  const source = asObject(moved);
+  const read = (kind: CandidateMergeKind): string[] => {
+    const value = source[kind];
+    return Array.isArray(value)
+      ? value.filter((id): id is string => typeof id === 'string')
+      : [];
+  };
+  return {
+    submissions: read('submissions'),
+    notes: read('notes'),
+    contacts: read('contacts'),
+    consentEvents: read('consentEvents'),
+    privacyRequests: read('privacyRequests'),
+    tasks: read('tasks'),
+    vendorTickets: read('vendorTickets'),
+    leads: read('leads'),
+  };
 }
 
 const plural = (n: number, one: string, many: string) =>
