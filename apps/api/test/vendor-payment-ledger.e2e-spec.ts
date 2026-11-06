@@ -11,6 +11,7 @@ import {
   createDeepa,
   sessionFor,
   userIds,
+  deleteHelperInvoices,
 } from './helpers.js';
 
 function randomPhone(): string {
@@ -203,6 +204,7 @@ describe('Vendor payment ledger (e2e)', () => {
     await prisma.joiningChange.deleteMany({
       where: { joiningId: { in: joiningIds } },
     });
+    await deleteHelperInvoices(prisma);
     await prisma.joining.deleteMany({ where: { id: { in: joiningIds } } });
     await prisma.submissionStageChange.deleteMany({
       where: { submission: { candidateId: { in: candidateIds } } },

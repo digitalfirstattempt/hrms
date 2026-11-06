@@ -4,12 +4,14 @@ import { ROLES } from '@fa/shared';
 import request from 'supertest';
 import { indiaDay } from './../src/common/date-only.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
+import { deleteInvoices, invoiceJoining } from './payout-invoice-fixture.js';
 import {
   type TestUser,
   bootApp,
   createDeepa,
   sessionFor,
   userIds,
+  deleteHelperInvoices,
 } from './helpers.js';
 
 function randomPhone(): string {
@@ -45,6 +47,7 @@ describe('Vendor payout approval (e2e)', () => {
   const run = randomUUID().slice(0, 8);
   const vendorIds: string[] = [];
   const candidateIds: string[] = [];
+  const invoiceIds: string[] = [];
 
   const http = () => request(app.getHttpServer());
   const get = (cookie: string, path: string) =>
@@ -70,6 +73,7 @@ describe('Vendor payout approval (e2e)', () => {
   async function payout(
     forVendor: string = vendorId,
     ctc?: number,
+    clientPaid = true,
   ): Promise<PayoutBody> {
     const candidate = await prisma.candidate.create({
       data: {
@@ -101,8 +105,17 @@ describe('Vendor payout approval (e2e)', () => {
     }).expect(200);
     const found = await prisma.vendorPayout.findFirstOrThrow({
       where: { joining: { submissionId: submission.id } },
-      select: { id: true },
+      select: { id: true, joiningId: true },
     });
+    // The client's invoice for the placement: paid unless the case is about it not being (T-995, D-390).
+    invoiceIds.push(
+      await invoiceJoining(prisma, {
+        clientId,
+        joiningId: found.joiningId,
+        createdById: boss.id,
+        paid: clientPaid,
+      }),
+    );
     const read = await get(
       c.boss,
       `/vendor-payouts?vendorId=${forVendor}&pageSize=100`,
@@ -226,6 +239,7 @@ describe('Vendor payout approval (e2e)', () => {
   });
 
   afterAll(async () => {
+    await deleteInvoices(prisma, invoiceIds);
     const joinings = await prisma.joining.findMany({
       where: { submission: { candidateId: { in: candidateIds } } },
       select: { id: true },
@@ -241,6 +255,7 @@ describe('Vendor payout approval (e2e)', () => {
     await prisma.joiningChange.deleteMany({
       where: { joiningId: { in: joiningIds } },
     });
+    await deleteHelperInvoices(prisma);
     await prisma.joining.deleteMany({ where: { id: { in: joiningIds } } });
     await prisma.submissionStageChange.deleteMany({
       where: { submission: { candidateId: { in: candidateIds } } },
@@ -313,7 +328,9 @@ describe('Vendor payout approval (e2e)', () => {
     expect(later.approval).toBe('PENDING');
     const early = await step(c.boss, later.id, 'approve');
     expect(early.status).toBe(409);
-    expect(early.body.message).toContain('falls due on 3 Dec 2026');
+    expect(early.body.message).toContain(
+      "can't be approved yet: its due day or replacement period has not ended",
+    );
     await pay(c.accounts, p.id).expect(200);
     expect((await reread(p.id)).approval).toBe('PAID');
     expect((await step(c.boss, p.id, 'approve')).status).toBe(409);

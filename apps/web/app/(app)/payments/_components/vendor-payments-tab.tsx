@@ -3,6 +3,7 @@
 import {
   DEFAULT_PAGE_SIZE,
   PAYMENT_METHOD_LABEL,
+  VENDOR_COMMISSION_BLOCKER_LABEL,
   VENDOR_COMMISSION_ELIGIBILITIES,
   VENDOR_COMMISSION_ELIGIBILITY_LABEL,
   VENDOR_PAYOUT_APPROVAL_LABEL,
@@ -111,8 +112,9 @@ export function VendorPaymentsTab({
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <PayoutTiles totals={data?.totals} error={Boolean(error)} />
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <StatCard label={data ? `Past due day (${data.commission.eligibleCount})` : "Past due day"} value={data && formatPaise(data.commission.eligiblePaise)} error={Boolean(error)} />
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <StatCard label={data ? `Eligible (${data.commission.eligibleCount})` : "Eligible"} value={data && formatPaise(data.commission.eligiblePaise)} error={Boolean(error)} />
+        <StatCard label={data ? `Blocked (${data.commission.blockedCount})` : "Blocked"} value={data && formatPaise(data.commission.blockedPaise)} error={Boolean(error)} />
         <StatCard label={data ? `Coming up (${data.commission.upcomingCount})` : "Coming up"} value={data && formatPaise(data.commission.upcomingPaise)} error={Boolean(error)} />
       </div>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -232,8 +234,11 @@ export function VendorPaymentsTab({
                     )}
                     {payout.approval === "HELD" && payout.holdReason && <span className="mt-1 block max-w-56 text-xs whitespace-normal text-muted-foreground">{payout.holdReason}</span>}
                     {payout.status === "DUE" && payout.approval === "APPROVED" && payout.approvedBy && <span className="mt-1 block text-xs text-muted-foreground">By {payout.approvedBy.name}</span>}
-                    {payout.status === "DUE" && payout.replacementEndsOn && payout.replacementEndsOn >= today && (
-                      <span className="mt-1 block text-xs text-muted-foreground">Replacement period to {formatBusinessDate(payout.replacementEndsOn)}</span>
+                    {payout.status === "DUE" && payout.replacementEndsOn && payout.replacementEndsOn > today && (
+                      <span className="mt-1 block text-xs text-muted-foreground">Eligible from {formatBusinessDate(payout.replacementEndsOn)} (replacement period)</span>
+                    )}
+                    {payout.eligibility === "BLOCKED" && (
+                      <span className="mt-1 block max-w-56 text-xs whitespace-normal text-muted-foreground">Blocked: {payout.blockedBy.map((b) => VENDOR_COMMISSION_BLOCKER_LABEL[b]).join("; ")}</span>
                     )}
                     {payout.status === "DUE" && payout.paidPaise > 0 && <span className="mt-1 block text-xs text-muted-foreground">Part paid {formatPaise(payout.paidPaise)}</span>}
                     {payout.liability && payout.liability.status !== "REJECTED" && (

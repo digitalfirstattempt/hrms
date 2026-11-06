@@ -73,6 +73,7 @@ describe('syncVendorPayout', () => {
       amountPaise: 4_998_000,
     });
     expect(data.dueOn).toEqual(new Date('2026-12-03T00:00:00.000Z'));
+    expect(data.replacementEndsOn).toBeNull();
     expect(data.events.create).toEqual({
       kind: 'CREATED',
       fromStatus: null,
@@ -280,12 +281,19 @@ describe('moveDuePayout', () => {
   });
 
   it('moves the due day by as many days as the joining moved, and logs both days', async () => {
-    tx.vendorPayout.findFirst.mockResolvedValue({ id: 'p-1', dueOn });
+    tx.vendorPayout.findFirst.mockResolvedValue({
+      id: 'p-1',
+      dueOn,
+      replacementEndsOn: new Date('2027-02-01T00:00:00.000Z'),
+    });
     tx.vendorPayout.updateMany.mockResolvedValue({ count: 1 });
     await moveDuePayout(db, move);
     expect(tx.vendorPayout.updateMany).toHaveBeenCalledWith({
       where: { id: 'p-1', status: 'DUE', dueOn },
-      data: { dueOn: new Date('2026-12-10T00:00:00.000Z') },
+      data: {
+        dueOn: new Date('2026-12-10T00:00:00.000Z'),
+        replacementEndsOn: new Date('2027-02-08T00:00:00.000Z'),
+      },
     });
     expect(tx.vendorPayoutEvent.create).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -300,7 +308,11 @@ describe('moveDuePayout', () => {
   });
 
   it('is a 409 with no audit row when the payout was paid or moved meanwhile', async () => {
-    tx.vendorPayout.findFirst.mockResolvedValue({ id: 'p-1', dueOn });
+    tx.vendorPayout.findFirst.mockResolvedValue({
+      id: 'p-1',
+      dueOn,
+      replacementEndsOn: null,
+    });
     tx.vendorPayout.updateMany.mockResolvedValue({ count: 0 });
     await expect(moveDuePayout(db, move)).rejects.toThrow(ConflictException);
     expect(tx.vendorPayoutEvent.create).not.toHaveBeenCalled();

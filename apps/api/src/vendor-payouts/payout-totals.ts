@@ -1,7 +1,6 @@
 import type { Prisma } from '../generated/prisma/client.js';
 import { fromDbDate } from '../common/date-only.js';
-import { toDbDate } from '../common/date-only.js';
-import { approvalWhere } from './commission-engine.js';
+import { approvalWhere, eligibilityWhere } from './commission-engine.js';
 import type {
   VendorPayoutApprovals,
   VendorPayoutCommission,
@@ -85,19 +84,20 @@ export async function payoutTotalsByVendor(
 }
 
 /**
- * What the `DUE` payouts `where` matches can be paid now and what is coming (T-849, D-297): split at the due
- * day, each with what is still owed on it. Database sums over the same matches as the list's totals.
+ * What the `DUE` payouts `where` matches can be paid now, what is coming and what is blocked (T-849, D-297; T-995,
+ * D-390), each with what is still owed on it. Database sums over the same `eligibilityWhere` the list filter uses, so
+ * the tiles, the filter and `eligibilityOf` cannot differ.
  */
 export async function commissionTotals(
   db: Db,
   where: Prisma.VendorPayoutWhereInput,
   today: string,
+  fields: Prisma.InvoiceFieldRefs,
 ): Promise<VendorPayoutCommission> {
-  const day = toDbDate(today);
-  const [eligible, upcoming] = await Promise.all(
-    [{ lte: day }, { gt: day }].map((dueOn) =>
+  const [eligible, upcoming, blocked] = await Promise.all(
+    (['ELIGIBLE', 'NOT_YET_DUE', 'BLOCKED'] as const).map((state) =>
       db.vendorPayout.aggregate({
-        where: { AND: [where, { status: 'DUE', dueOn }] },
+        where: { AND: [where, eligibilityWhere(state, today, fields)] },
         _count: { _all: true },
         _sum: { amountPaise: true, adjustmentPaise: true, paidPaise: true },
       }),
@@ -108,6 +108,8 @@ export async function commissionTotals(
     eligiblePaise: owedOf(eligible._sum),
     upcomingCount: upcoming._count._all,
     upcomingPaise: owedOf(upcoming._sum),
+    blockedCount: blocked._count._all,
+    blockedPaise: owedOf(blocked._sum),
   };
 }
 
@@ -119,11 +121,12 @@ export async function approvalTotals(
   db: Db,
   where: Prisma.VendorPayoutWhereInput,
   today: string,
+  fields: Prisma.InvoiceFieldRefs,
 ): Promise<VendorPayoutApprovals> {
   const [pending, eligible, approved, held] = await Promise.all(
     (['PENDING', 'ELIGIBLE', 'APPROVED', 'HELD'] as const).map((state) =>
       db.vendorPayout.aggregate({
-        where: { AND: [where, approvalWhere(state, today)] },
+        where: { AND: [where, approvalWhere(state, today, fields)] },
         _count: { _all: true },
         _sum: { amountPaise: true, adjustmentPaise: true, paidPaise: true },
       }),

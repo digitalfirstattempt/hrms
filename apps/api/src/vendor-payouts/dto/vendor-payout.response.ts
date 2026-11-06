@@ -1,8 +1,10 @@
 import {
   INVOICE_STANDINGS,
+  VENDOR_COMMISSION_BLOCKERS,
   VENDOR_COMMISSION_ELIGIBILITIES,
   VENDOR_PAYOUT_APPROVAL_STATES,
   type VendorPayoutApprovalState,
+  type VendorCommissionBlocker,
   type VendorCommissionEligibility,
   PAYMENT_METHODS,
   type InvoiceStanding,
@@ -257,15 +259,19 @@ export class VendorPayoutResponse {
   @ApiProperty({ type: VendorPayoutInvoice, nullable: true })
   invoice: VendorPayoutInvoice | null;
 
-  /** Whether the commission can be paid today (T-849, D-297); worked out on read, never stored. */
+  /** Whether the commission is safe to pay today (T-849, D-297; gated T-995, D-390); worked out on read, never stored. */
   @ApiProperty({ enum: VENDOR_COMMISSION_ELIGIBILITIES })
   eligibility: VendorCommissionEligibility;
+
+  /** Why a `BLOCKED` payout is blocked (T-995); empty in every other state. */
+  @ApiProperty({ enum: VENDOR_COMMISSION_BLOCKERS, isArray: true })
+  blockedBy: VendorCommissionBlocker[];
 
   /** The commercial agreement version the payout was raised under (T-847, D-330); null = the vendor's standard terms. */
   @ApiProperty({ type: 'integer', nullable: true })
   agreementVersion: number | null;
 
-  /** `YYYY-MM-DD`: joining date plus the vendor's replacement days; null when none is agreed. Shown, it never blocks payment. */
+  /** `YYYY-MM-DD`: joining date plus the replacement days of the terms the payout was raised under; null when none is agreed. The payout is not eligible before it (T-995, D-390). */
   @ApiProperty({ type: String, nullable: true, example: '2027-02-01' })
   replacementEndsOn: string | null;
 
@@ -324,7 +330,7 @@ export class VendorPayoutApprovals {
 
 /** What the payouts a list matches come to by eligibility (T-849, D-297); cancelled and settled ones count in neither. */
 export class VendorPayoutCommission {
-  /** `DUE` payouts whose due day has come. */
+  /** `DUE` payouts safe to pay: due day and replacement period over, client invoice paid, no open liability (T-995, D-390). */
   @ApiProperty({ type: 'integer' })
   eligibleCount: number;
 
@@ -332,13 +338,21 @@ export class VendorPayoutCommission {
   @ApiProperty({ type: 'integer' })
   eligiblePaise: number;
 
-  /** `DUE` payouts whose due day is after today. */
+  /** `DUE` payouts whose due day or replacement period end is after today. */
   @ApiProperty({ type: 'integer' })
   upcomingCount: number;
 
   /** What is still owed on them, integer paise. */
   @ApiProperty({ type: 'integer' })
   upcomingPaise: number;
+
+  /** `DUE` payouts whose time has come but the client has not paid in full or a liability is undecided (T-995). */
+  @ApiProperty({ type: 'integer' })
+  blockedCount: number;
+
+  /** What is still owed on them, integer paise. */
+  @ApiProperty({ type: 'integer' })
+  blockedPaise: number;
 }
 
 export class VendorPayoutPage implements Page<VendorPayoutResponse> {

@@ -59,6 +59,7 @@ import {
   sessionFor,
   userIds,
   leaveFields,
+  deleteHelperInvoices,
 } from './helpers.js';
 
 /** A random Indian mobile number in its stored form (10 digits). */
@@ -864,6 +865,7 @@ describe('Data scope role matrix (e2e)', () => {
       where: { joining: { createdById: { in: userIds } } },
     });
     await prisma.offerLetter.deleteMany(where('createdById', userIds));
+    await deleteHelperInvoices(prisma);
     await prisma.joining.deleteMany(where('createdById', userIds));
     await prisma.interview.deleteMany(where('createdById', userIds));
     // A move on a submission with a pending request closes it and writes a status row (T-816).
@@ -1186,7 +1188,22 @@ describe('Data scope role matrix (e2e)', () => {
       [['payoutA', 'payoutB'], ['payoutA'], NO, NO, ['payoutA', 'payoutB']],
     );
     // Paying (T-514) is the Owner's and Accounts': a Manager is refused even on their own vendor's.
+    // Paying needs the client to have paid (T-995, D-391): settle both placements' invoices for these cases only.
+    const setSettled = async (paid: boolean) => {
+      for (const id of [fx.invoiceA, fx.invoiceB]) {
+        const invoice = await prisma.invoice.findUniqueOrThrow({
+          where: { id },
+          select: { totalPaise: true },
+        });
+        await prisma.invoice.update({
+          where: { id },
+          data: { settledPaise: paid ? invoice.totalPaise : 0 },
+        });
+      }
+    };
+    afterAll(() => setSettled(false));
     const resetPayouts = async () => {
+      await setSettled(true);
       const ids = [fx.payoutA, fx.payoutB];
       await prisma.vendorPayoutEvent.deleteMany({
         where: { payoutId: { in: ids } },

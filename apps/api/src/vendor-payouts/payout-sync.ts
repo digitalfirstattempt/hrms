@@ -139,6 +139,13 @@ async function raisePayout(
       dueOn: new Date(
         `${payoutDueOn(fromDbDate(joining.joiningDate), payoutDays)}T00:00:00.000Z`,
       ),
+      // The period the terms in force guard the placement for (T-995, D-390); none agreed means none.
+      replacementEndsOn:
+        terms.replacementDays === null
+          ? null
+          : toDbDate(
+              addDays(fromDbDate(joining.joiningDate), terms.replacementDays),
+            ),
       events: {
         create: {
           kind: 'CREATED',
@@ -212,14 +219,25 @@ export async function moveDuePayout(
 ): Promise<void> {
   const payout = await tx.vendorPayout.findFirst({
     where: { joiningId: move.joiningId, status: 'DUE' },
-    select: { id: true, dueOn: true },
+    select: { id: true, dueOn: true, replacementEndsOn: true },
   });
   if (!payout) return;
   const fromDue = fromDbDate(payout.dueOn);
   const toDue = addDays(fromDue, daysBetween(move.from, move.to));
   const { count } = await tx.vendorPayout.updateMany({
     where: { id: payout.id, status: 'DUE', dueOn: payout.dueOn },
-    data: { dueOn: toDbDate(toDue) },
+    data: {
+      dueOn: toDbDate(toDue),
+      // The replacement period is counted from the joining date, so it moves by the same days (T-995, D-390).
+      replacementEndsOn: payout.replacementEndsOn
+        ? toDbDate(
+            addDays(
+              fromDbDate(payout.replacementEndsOn),
+              daysBetween(move.from, move.to),
+            ),
+          )
+        : null,
+    },
   });
   if (count === 0) throw new ConflictException(PAYOUT_CHANGED);
   await tx.vendorPayoutEvent.create({

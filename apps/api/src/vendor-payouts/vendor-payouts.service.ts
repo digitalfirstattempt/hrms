@@ -18,7 +18,11 @@ import { pageArgs } from '../common/pagination.query.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
 import type { Prisma } from '../generated/prisma/client.js';
-import { MAX_PAYOUT_PAISE, payoutOutstandingPaise } from '@fa/shared';
+import {
+  MAX_PAYOUT_PAISE,
+  payoutOutstandingPaise,
+  VENDOR_COMMISSION_BLOCKER_LABEL,
+} from '@fa/shared';
 import { standingOf } from '../invoices/gst.js';
 import { formatRupees } from '../payments/rupees.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -34,8 +38,10 @@ import type {
 import {
   approvalOf,
   approvalWhere,
-  commissionOf,
+  type CommissionResult,
+  eligibilityOf,
   eligibilityWhere,
+  paidLineWhere,
 } from './commission-engine.js';
 import { LIABILITY_SELECT, liabilityResponse } from './payout-liability.js';
 import { LEFT_JOINED_REASON, PAYOUT_CHANGED } from './payout-sync.js';
@@ -78,6 +84,68 @@ export async function lockPayout(
   return row;
 }
 
+/** The facts `eligibilityOf` reads, as one `select`, the same for the list rows and the re-check under a lock (T-995). */
+function commissionFactsSelect(today: string, fields: Prisma.InvoiceFieldRefs) {
+  const paid = {
+    select: { invoiceLines: { where: paidLineWhere(today, fields) } },
+  } as const;
+  return {
+    status: true,
+    dueOn: true,
+    replacementEndsOn: true,
+    liabilities: {
+      where: { status: 'PROPOSED' },
+      select: { id: true },
+      take: 1,
+    },
+    joining: {
+      select: { _count: paid, submission: { select: { _count: paid } } },
+    },
+  } satisfies Prisma.VendorPayoutSelect;
+}
+
+/**
+ * Where a payout stands on `today`, read fresh inside the caller's transaction: approving and paying call it under the
+ * payout lock so a liability proposed or an invoice voided a moment ago is seen (T-995, D-391).
+ */
+async function eligibilityNow(
+  tx: Prisma.TransactionClient,
+  id: string,
+  today: string,
+): Promise<CommissionResult> {
+  const row = await tx.vendorPayout.findUniqueOrThrow({
+    where: { id },
+    select: commissionFactsSelect(today, tx.invoice.fields),
+  });
+  return eligibilityOf(
+    {
+      status: row.status,
+      dueOn: fromDbDate(row.dueOn),
+      replacementEndsOn: fromDbDate(row.replacementEndsOn),
+      clientPaid:
+        row.joining._count.invoiceLines +
+          row.joining.submission._count.invoiceLines >
+        0,
+      liabilityOpen: row.liabilities.length > 0,
+    },
+    today,
+  );
+}
+
+/** The 409 for an action that needs `ELIGIBLE` on a payout that is not (T-995, D-391). */
+function notEligible(
+  action: string,
+  result: CommissionResult,
+): ConflictException {
+  const why =
+    result.eligibility === 'BLOCKED'
+      ? result.blockedBy
+          .map((b) => VENDOR_COMMISSION_BLOCKER_LABEL[b].toLowerCase())
+          .join(' and ')
+      : 'its due day or replacement period has not ended';
+  return new ConflictException(`This payout can't be ${action} yet: ${why}.`);
+}
+
 /** The client invoice line in force for a placement, if its invoice is one the caller may read. */
 function invoiceLineSelect(caller: Caller) {
   return {
@@ -102,27 +170,37 @@ function invoiceLineSelect(caller: Caller) {
  * The fields of `VendorPayoutResponse`. The client invoice is looked up for the caller: a joining
  * line (client billed per joining) or a selection line on the same submission (per selection).
  */
-function payoutSelect(caller: Caller) {
+function payoutSelect(
+  caller: Caller,
+  today: string,
+  fields: Prisma.InvoiceFieldRefs,
+) {
+  // Whether the client has paid does not depend on who asks, so it is counted apart from the caller's invoice view (T-995).
+  const paid = {
+    select: { invoiceLines: { where: paidLineWhere(today, fields) } },
+  } as const;
   const lines = invoiceLineSelect(caller);
   return {
     id: true,
     code: true,
     vendor: {
-      select: { id: true, code: true, name: true, replacementDays: true },
+      select: { id: true, code: true, name: true },
     },
     joining: {
       select: {
         joiningDate: true,
         invoiceLines: lines,
+        _count: paid,
         submission: {
           select: {
             candidate: { select: { id: true, code: true, name: true } },
             invoiceLines: lines,
+            _count: paid,
           },
         },
       },
     },
-    agreement: { select: { version: true, replacementDays: true } },
+    agreement: { select: { version: true } },
     kind: true,
     basisPoints: true,
     flatPaise: true,
@@ -131,6 +209,7 @@ function payoutSelect(caller: Caller) {
     adjustmentPaise: true,
     paidPaise: true,
     dueOn: true,
+    replacementEndsOn: true,
     status: true,
     paidOn: true,
     method: true,
@@ -168,6 +247,7 @@ function toResponse(row: PayoutRow, today: string): VendorPayoutResponse {
   const {
     joining,
     dueOn,
+    replacementEndsOn,
     paidOn,
     createdAt,
     approvedAt,
@@ -177,15 +257,20 @@ function toResponse(row: PayoutRow, today: string): VendorPayoutResponse {
     liabilities,
     ...fields
   } = row;
-  const { replacementDays: standardReplacementDays, ...vendorSummary } = vendor;
-  // A payout raised under an agreement version keeps that version's replacement period, even when it is none (T-847, D-330).
-  const replacementDays = agreement
-    ? agreement.replacementDays
-    : standardReplacementDays;
   const joiningDate = fromDbDate(joining.joiningDate);
   const dueDay = fromDbDate(dueOn);
-  const commission = commissionOf(
-    { ...fields, dueOn: dueDay, joiningDate, replacementDays },
+  const replacementEnd = fromDbDate(replacementEndsOn);
+  const clientPaid =
+    joining._count.invoiceLines + joining.submission._count.invoiceLines > 0;
+  const liabilityOpen = liabilities[0]?.status === 'PROPOSED';
+  const commission = eligibilityOf(
+    {
+      status: fields.status,
+      dueOn: dueDay,
+      replacementEndsOn: replacementEnd,
+      clientPaid,
+      liabilityOpen,
+    },
     today,
   );
   const line = joining.invoiceLines[0] ?? joining.submission.invoiceLines[0];
@@ -203,7 +288,7 @@ function toResponse(row: PayoutRow, today: string): VendorPayoutResponse {
   }
   return {
     ...fields,
-    vendor: vendorSummary,
+    vendor,
     liability: liabilities[0]
       ? {
           id: liabilities[0].id,
@@ -223,11 +308,12 @@ function toResponse(row: PayoutRow, today: string): VendorPayoutResponse {
     invoice,
     outstandingPaise:
       fields.status === 'CANCELLED' ? 0 : payoutOutstandingPaise(fields),
+    replacementEndsOn: replacementEnd,
     ...commission,
     approval: approvalOf(
       {
         status: fields.status,
-        dueOn: dueDay,
+        eligible: commission.eligibility === 'ELIGIBLE',
         approved: approvedAt !== null,
         held: heldAt !== null,
       },
@@ -257,15 +343,16 @@ export class VendorPayoutsService {
     now: Date = new Date(),
   ): Promise<VendorPayoutPage> {
     const today = indiaDay(now);
+    const fields = this.prisma.invoice.fields;
     const filters: Prisma.VendorPayoutWhereInput[] = [
       vendorPayoutScope(caller),
     ];
     if (query.vendorId) filters.push({ vendorId: query.vendorId });
     if (query.eligibility) {
-      filters.push(eligibilityWhere(query.eligibility, today));
+      filters.push(eligibilityWhere(query.eligibility, today, fields));
     }
     if (query.approval) {
-      filters.push(approvalWhere(query.approval, today));
+      filters.push(approvalWhere(query.approval, today, fields));
     }
     if (query.status) filters.push({ status: query.status });
     if (query.q) {
@@ -285,14 +372,14 @@ export class VendorPayoutsService {
           Promise.all([
             tx.vendorPayout.findMany({
               where,
-              select: payoutSelect(caller),
+              select: payoutSelect(caller, today, fields),
               orderBy: [{ dueOn: 'desc' }, { id: 'asc' }],
               ...pageArgs(query),
             }),
             tx.vendorPayout.count({ where }),
             payoutTotals(tx, where),
-            commissionTotals(tx, where, today),
-            approvalTotals(tx, where, today),
+            commissionTotals(tx, where, today, fields),
+            approvalTotals(tx, where, today, fields),
           ]),
         READ_TRANSACTION,
       );
@@ -364,6 +451,11 @@ export class VendorPayoutsService {
         throw new ConflictException(
           'This payout is not approved yet. Approve it before paying it.',
         );
+      }
+      // An approval does not outlive its grounds: a liability proposed or an invoice voided since is seen here (D-391).
+      const standing = await eligibilityNow(tx, id, today);
+      if (standing.eligibility !== 'ELIGIBLE') {
+        throw notEligible('paid', standing);
       }
       const owed = payoutOutstandingPaise(locked);
       if (owed <= 0) {
@@ -838,11 +930,9 @@ export class VendorPayoutsService {
           if (locked.approvedAt) {
             throw new ConflictException('This payout is already approved.');
           }
-          const dueDay = fromDbDate(locked.dueOn) as string;
-          if (dueDay > today) {
-            throw new ConflictException(
-              `This payout falls due on ${sentenceDay(dueDay)}, so it can't be approved yet.`,
-            );
+          const standing = await eligibilityNow(tx, id, today);
+          if (standing.eligibility !== 'ELIGIBLE') {
+            throw notEligible('approved', standing);
           }
           data = { approvedAt: now, approvedById: caller.id };
           break;
@@ -900,7 +990,7 @@ export class VendorPayoutsService {
   ): Promise<VendorPayoutResponse> {
     const row = await this.prisma.vendorPayout.findFirst({
       where: { AND: [{ id }, vendorPayoutScope(caller)] },
-      select: payoutSelect(caller),
+      select: payoutSelect(caller, today, this.prisma.invoice.fields),
     });
     if (!row) throw new NotFoundException(NOT_FOUND);
     return toResponse(row, today);
