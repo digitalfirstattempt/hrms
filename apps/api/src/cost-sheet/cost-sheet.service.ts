@@ -1,19 +1,22 @@
-import { ForbiddenException, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { costSheetTotal } from '@fa/shared';
-import type { SessionUser } from '../auth/dto/session-user.response.js';
-import { monthEndOf, toDbDate } from '../common/date-only.js';
+import { toDbDate } from '../common/date-only.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import {
+  costClientScope,
+  likePattern,
+  payrollCtes,
+  type Caller,
+} from './cost-sheet-sql.js';
 import type {
   CostSheetFigures,
   CostSheetPage,
   CostSheetRow,
 } from './dto/cost-sheet.response.js';
 import type { ListCostSheetQuery } from './dto/list-cost-sheet.query.js';
-
-type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
 
 /** What the database sends back for a group: sums arrive as bigint or numeric strings. */
 interface RawFigures {
@@ -35,11 +38,6 @@ interface RawRow extends RawFigures {
 
 interface RawTotals extends RawFigures {
   groups: number | bigint;
-}
-
-/** `LIKE` text for a search: `%`, `_` and `\` in what the user typed match themselves. */
-export function likePattern(q: string): string {
-  return `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 }
 
 function figures(raw: RawFigures): CostSheetFigures {
@@ -110,25 +108,10 @@ export class CostSheetService {
     };
   }
 
-  /** Owner and Accounts see every client, a Manager the ones they run; any other role is refused. */
-  private clientScope(caller: Caller): Prisma.Sql {
-    switch (caller.role) {
-      case 'BOSS':
-      case 'ACCOUNTS':
-        return Prisma.empty;
-      case 'MANAGER':
-        return Prisma.sql`AND c."managerId" = ${caller.id}`;
-      default:
-        throw new ForbiddenException('You do not have permission to do this.');
-    }
-  }
-
   /** The CTEs up to `grouped`: one row per client and site the caller may see. */
   private scoped(caller: Caller, query: ListCostSheetQuery): Prisma.Sql {
     const first = toDbDate(`${query.month}-01`);
-    const last = toDbDate(monthEndOf(`${query.month}-01`));
-    // Same rule as `deploymentClientScope`: Owner and Accounts all, a Manager the clients they run.
-    const scope = this.clientScope(caller);
+    const scope = costClientScope(caller);
     const client = query.clientId
       ? Prisma.sql`AND c."id" = ${query.clientId}`
       : Prisma.empty;
@@ -136,29 +119,7 @@ export class CostSheetService {
       ? Prisma.sql`AND (c."name" ILIKE ${likePattern(query.q)} OR m."site" ILIKE ${likePattern(query.q)})`
       : Prisma.empty;
     return Prisma.sql`
-      WITH dep AS (
-        SELECT d."id", d."userId", d."clientId", d."site", d."startsOn",
-          (LEAST(COALESCE(d."endsOn", ${last}::date), ${last}::date)
-            - GREATEST(d."startsOn", ${first}::date) + 1) AS "days"
-        FROM "employee_deployments" d
-        WHERE d."startsOn" <= ${last}::date
-          AND (d."endsOn" IS NULL OR d."endsOn" >= ${first}::date)
-      ),
-      main AS (
-        SELECT DISTINCT ON ("userId") *
-        FROM dep
-        ORDER BY "userId", "days" DESC, "startsOn" DESC, "id"
-      ),
-      pay AS (
-        SELECT p."userId", p."grossPaise", p."earningsPaise", p."unpaidLeavePaise",
-          p."employerContributionsPaise",
-          COALESCE((
-            SELECT SUM(e."amountPaise") FROM "payslip_earnings" e
-            WHERE e."payslipId" = p."id" AND e."componentId" IS NULL
-          ), 0) AS "incentives"
-        FROM "payslips" p
-        WHERE p."month" = ${first}::date AND p."weekStart" IS NULL AND p."archivedAt" IS NULL
-      ),
+      ${payrollCtes(query.month)},
       grouped AS (
         SELECT c."id" AS "clientId", c."name" AS "clientName", c."code" AS "clientCode", MIN(btrim(m."site")) AS "site",
           COUNT(*)::int AS "headcount",
