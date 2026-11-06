@@ -209,7 +209,8 @@ export async function lockRequest(
 /**
  * Tells the people who review a vendor's documents that it sent or resent a file (T-1011, D-570): the vendor's own
  * manager (a Manager, or the Owner when the Owner runs the vendor) and every active Owner, the same people as a vendor
- * ticket. A Manager of another vendor is never told. Written in the file's own transaction, so the notice and the
+ * ticket. A Manager of another vendor is never told, and nobody is told twice about a vendor until they read the first
+ * notice (D-570). Written in the file's own transaction, so the notice and the
  * `SUBMITTED` status stand or fall together. The sentence holds the vendor, the request and the version, never a file.
  */
 async function notifyFileSent(
@@ -226,13 +227,27 @@ async function notifyFileSent(
     select: { id: true },
   });
   const who = `${vendor.name} (VEN-${String(vendor.code).padStart(4, '0')})`;
+  // A person with an unread notice about this vendor is not told again until they open it (the vendor row is locked
+  // by the caller, so two files cannot both pass this check). The sentence starts with `who`, which is the match.
+  const told = await tx.notification.findMany({
+    where: {
+      kind: 'VENDOR_FILE_SUBMITTED',
+      readAt: null,
+      userId: { in: people.map((p) => p.id) },
+      message: { startsWith: `${who} ` },
+    },
+    select: { userId: true },
+  });
+  const unread = new Set(told.map((n) => n.userId));
   await createNotifications(
     tx,
-    people.map((p) => ({
-      userId: p.id,
-      kind: 'VENDOR_FILE_SUBMITTED' as const,
-      message: `${who} ${resent ? 'sent a corrected file' : 'sent a file'} for ${request.label}.`,
-    })),
+    people
+      .filter((p) => !unread.has(p.id))
+      .map((p) => ({
+        userId: p.id,
+        kind: 'VENDOR_FILE_SUBMITTED' as const,
+        message: `${who} ${resent ? 'sent a corrected file' : 'sent a file'} for ${request.label}.`,
+      })),
   );
 }
 

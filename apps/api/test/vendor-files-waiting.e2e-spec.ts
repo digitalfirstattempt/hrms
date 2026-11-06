@@ -104,6 +104,13 @@ describe('Vendor files waiting (e2e)', () => {
       .filter((m) => m.includes(vendorName));
   }
 
+  /** The person opens their bell: every notice of this kind is read, so the next file tells them again. */
+  const markRead = (userId: string) =>
+    prisma.notification.updateMany({
+      where: { userId, kind: 'VENDOR_FILE_SUBMITTED' },
+      data: { readAt: new Date() },
+    });
+
   const listed = async (cookie: string, query: string) => {
     const res = await get(
       cookie,
@@ -228,6 +235,12 @@ describe('Vendor files waiting (e2e)', () => {
     expect(await notices(c.manager, `Deepa ${run} b`)).toEqual([]);
   });
 
+  it('a second file while the first notice is unread adds no notice', async () => {
+    // a sent PAN card and a GST certificate: the Manager and the Owner still hold the one notice from the first.
+    expect(await notices(c.manager, `Deepa ${run} a`)).toHaveLength(1);
+    expect(await notices(c.boss, `Deepa ${run} a`)).toHaveLength(1);
+  });
+
   it('a corrected file tells them again, and a reviewed request leaves the count', async () => {
     const reqs = await get(c.boss, `/vendors/${a.id}/document-requests`).expect(
       200,
@@ -247,9 +260,12 @@ describe('Vendor files waiting (e2e)', () => {
       id: a.id,
       filesWaitingCount: 1,
     });
+    await markRead(manager.id);
+    await markRead(boss.id);
     await send(a.cookie, pan.id, PDF2).expect(201);
     const mine = await notices(c.manager, `Deepa ${run} a`);
-    expect(mine).toHaveLength(3);
+    expect(mine).toHaveLength(2);
+    expect(await notices(c.boss, `Deepa ${run} a`)).toHaveLength(2);
     expect(
       mine.some((m) => m.endsWith('sent a corrected file for PAN card.')),
     ).toBe(true);
@@ -268,7 +284,7 @@ describe('Vendor files waiting (e2e)', () => {
     const id = await ask(a.id, 'AGREEMENT');
     await send(a.cookie, id, Buffer.alloc(0)).expect(400);
     const before = await notices(c.manager, `Deepa ${run} a`);
-    expect(before).toHaveLength(3);
+    expect(before).toHaveLength(2);
   });
 
   it('a muted kind writes no notice for that person', async () => {
@@ -282,8 +298,32 @@ describe('Vendor files waiting (e2e)', () => {
     const open = (
       list.body.items as { id: string; kind: string; status: string }[]
     ).find((r) => r.kind === 'AGREEMENT')!;
+    await markRead(boss.id);
     await send(a.cookie, open.id, PDF).expect(201);
-    expect(await notices(c.manager, `Deepa ${run} a`)).toHaveLength(3);
-    expect(await notices(c.boss, `Deepa ${run} a`)).toHaveLength(4);
+    expect(await notices(c.manager, `Deepa ${run} a`)).toHaveLength(2);
+    expect(await notices(c.boss, `Deepa ${run} a`)).toHaveLength(3);
+  });
+
+  it('an Owner who runs the vendor is told once, not twice', async () => {
+    const own = await vendorWithLogin('own', boss.id);
+    await send(own.cookie, await ask(own.id), PDF).expect(201);
+    expect(await notices(c.boss, `Deepa ${run} own`)).toHaveLength(1);
+    expect(await notices(c.manager, `Deepa ${run} own`)).toEqual([]);
+  });
+
+  it('an archived managing Manager is skipped without an error, and the Owner is still told', async () => {
+    const gone = await createDeepa('MANAGER', boss.id);
+    const orphan = await vendorWithLogin('orphan', gone.id);
+    await prisma.user.update({
+      where: { id: gone.id },
+      data: { archivedAt: new Date() },
+    });
+    await send(orphan.cookie, await ask(orphan.id), PDF).expect(201);
+    expect(await notices(c.boss, `Deepa ${run} orphan`)).toHaveLength(1);
+    expect(
+      await prisma.notification.count({
+        where: { userId: gone.id, kind: 'VENDOR_FILE_SUBMITTED' },
+      }),
+    ).toBe(0);
   });
 });

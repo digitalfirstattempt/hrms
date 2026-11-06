@@ -57,8 +57,9 @@ function VendorList({ title, purpose }: { title: string; purpose: string }) {
   const status = VENDOR_STATUSES.find((s) => s === searchParams.get("status"));
   const specialty = VENDOR_SPECIALTIES.find((s) => s === searchParams.get("specialty"));
   const verification = VENDOR_VERIFICATION_STATUSES.find((s) => s === searchParams.get("verification"));
-  const reviewDue = searchParams.get("reviewDue") === "true" ? true : undefined;
+  // The document review select holds one choice, so a URL with both keys shows and sends one: files waiting wins.
   const filesWaiting = searchParams.get("filesWaiting") === "true" ? true : undefined;
+  const reviewDue = !filesWaiting && searchParams.get("reviewDue") === "true" ? true : undefined;
   const ownerId = meIsOwner ? (searchParams.get("manager") ?? undefined) : undefined;
 
   // `"new"` = the add form; a vendor = its edit form.
