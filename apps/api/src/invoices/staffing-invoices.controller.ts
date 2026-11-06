@@ -10,6 +10,7 @@ import { INVOICE_WRITE_ROLES } from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
+import { WebhookDeliveryService } from '../integrations/webhook-delivery.service.js';
 import { InvoiceResponse } from './dto/invoice.response.js';
 import { StaffingInvoiceDto } from './dto/staffing-invoice.dto.js';
 import { StaffingInvoicePreview } from './dto/staffing-invoice.response.js';
@@ -22,7 +23,10 @@ import { StaffingInvoicesService } from './staffing-invoices.service.js';
 @Controller('invoices/staffing')
 @Roles(...INVOICE_WRITE_ROLES)
 export class StaffingInvoicesController {
-  constructor(private readonly staffing: StaffingInvoicesService) {}
+  constructor(
+    private readonly staffing: StaffingInvoicesService,
+    private readonly webhooks: WebhookDeliveryService,
+  ) {}
 
   /** What the raise would write, with nothing written. */
   @Post('preview')
@@ -49,10 +53,15 @@ export class StaffingInvoicesController {
     description:
       'The month already has a live staffing invoice, or approval is required.',
   })
-  raise(
+  async raise(
     @CurrentUser() user: SessionUser,
     @Body() body: StaffingInvoiceDto,
   ): Promise<InvoiceResponse> {
-    return this.staffing.raise(user, body);
+    const raised = await this.staffing.raise(user, body);
+    await this.webhooks.emit('invoice.issued', {
+      invoiceId: raised.id,
+      clientId: raised.client.id,
+    });
+    return raised;
   }
 }

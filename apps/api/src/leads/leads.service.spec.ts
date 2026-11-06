@@ -6,6 +6,7 @@ import {
 import type { ListLeadsQuery } from './dto/list-leads.query.js';
 import type { CandidatesService } from '../candidates/candidates.service.js';
 import { Prisma } from '../generated/prisma/client.js';
+import type { WebhookDeliveryService } from '../integrations/webhook-delivery.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { SubmissionsService } from '../submissions/submissions.service.js';
 import {
@@ -99,6 +100,7 @@ describe('LeadsService', () => {
   };
   let candidates: { create: ReturnType<typeof vi.fn> };
   let submissions: { create: ReturnType<typeof vi.fn> };
+  let webhooks: { emit: ReturnType<typeof vi.fn> };
   let service: LeadsService;
 
   const row = {
@@ -132,10 +134,12 @@ describe('LeadsService', () => {
     };
     candidates = { create: vi.fn().mockResolvedValue({ id: candidateId }) };
     submissions = { create: vi.fn().mockResolvedValue({ id: 'submission-1' }) };
+    webhooks = { emit: vi.fn().mockResolvedValue(undefined) };
     service = new LeadsService(
       prisma as unknown as PrismaService,
       candidates as unknown as CandidatesService,
       submissions as unknown as SubmissionsService,
+      webhooks as unknown as WebhookDeliveryService,
     );
   });
 
@@ -161,6 +165,29 @@ describe('LeadsService', () => {
       );
       expect(res.candidate).toEqual({ id: candidateId, code: 12 });
       expect(res.convertedAt).toBe('2026-10-10T10:00:00.000Z');
+      expect(webhooks.emit).toHaveBeenCalledWith('candidate.created', {
+        candidateId,
+      });
+    });
+
+    it('announces the candidate only after the transaction committed', async () => {
+      tx.lead.findUniqueOrThrow
+        .mockResolvedValueOnce(lead)
+        .mockResolvedValueOnce(row);
+      let committed = false;
+      prisma.$transaction.mockImplementation(
+        async (fn: (t: typeof tx) => unknown) => {
+          const out = await fn(tx);
+          committed = true;
+          return out;
+        },
+      );
+      webhooks.emit.mockImplementation(() => {
+        expect(committed).toBe(true);
+        return Promise.resolve();
+      });
+      await service.convert(caller, id);
+      expect(webhooks.emit).toHaveBeenCalledTimes(1);
     });
 
     it('is 404 outside the scope, before any write', async () => {
@@ -183,6 +210,7 @@ describe('LeadsService', () => {
       candidates.create.mockRejectedValue(new ConflictException('taken'));
       await expect(service.convert(caller, id)).rejects.toThrow('taken');
       expect(tx.lead.update).not.toHaveBeenCalled();
+      expect(webhooks.emit).not.toHaveBeenCalled();
     });
   });
 
@@ -205,6 +233,9 @@ describe('LeadsService', () => {
       );
       expect(res.submission).toEqual({ id: 'submission-1' });
       expect(res.lead.candidate).toEqual({ id: candidateId, code: 12 });
+      expect(webhooks.emit).toHaveBeenCalledWith('candidate.created', {
+        candidateId,
+      });
     });
 
     it('uses the existing candidate of a lead converted earlier, without creating another', async () => {
@@ -213,6 +244,8 @@ describe('LeadsService', () => {
       await service.assign(caller, id, { requirementId });
       expect(candidates.create).not.toHaveBeenCalled();
       expect(tx.lead.update).not.toHaveBeenCalled();
+      // No new candidate, so no `candidate.created`.
+      expect(webhooks.emit).not.toHaveBeenCalled();
       expect(submissions.create).toHaveBeenCalledWith(
         caller,
         { candidateId, requirementId },
@@ -244,6 +277,7 @@ describe('LeadsService', () => {
       await expect(
         service.assign(caller, id, { requirementId }),
       ).rejects.toThrow('in pipeline');
+      expect(webhooks.emit).not.toHaveBeenCalled();
     });
   });
 
@@ -364,6 +398,7 @@ describe('LeadsService reads and edits', () => {
         prisma as unknown as PrismaService,
         {} as unknown as CandidatesService,
         {} as unknown as SubmissionsService,
+        {} as unknown as WebhookDeliveryService,
       ),
     };
   }
@@ -566,6 +601,7 @@ describe('LeadsService.importCsv', () => {
         prisma as unknown as PrismaService,
         {} as unknown as CandidatesService,
         {} as unknown as SubmissionsService,
+        {} as unknown as WebhookDeliveryService,
       ),
     };
   }

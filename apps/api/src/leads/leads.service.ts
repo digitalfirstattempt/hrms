@@ -10,6 +10,7 @@ import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { CandidatesService } from '../candidates/candidates.service.js';
+import { WebhookDeliveryService } from '../integrations/webhook-delivery.service.js';
 import type { CreateCandidateDto } from '../candidates/dto/create-candidate.dto.js';
 import { normalizePhone, PHONE_MESSAGE } from '../candidates/phone.js';
 import { leadScope } from '../common/data-scope.js';
@@ -154,6 +155,7 @@ export class LeadsService {
     private readonly prisma: PrismaService,
     private readonly candidates: CandidatesService,
     private readonly submissions: SubmissionsService,
+    private readonly webhooks: WebhookDeliveryService,
   ) {}
 
   /** Leads in the caller's scope, newest first. Archived ones are left out. */
@@ -277,12 +279,15 @@ export class LeadsService {
    */
   async convert(caller: Caller, id: string): Promise<LeadResponse> {
     await this.findInScope(caller, id);
-    return this.prisma.$transaction(async (tx) => {
+    const { lead, candidateId } = await this.prisma.$transaction(async (tx) => {
       const locked = await this.lockActiveLead(tx, id);
       if (locked.candidateId) throw new ConflictException(ALREADY_CONVERTED);
-      await this.convertLocked(caller, tx, id);
-      return this.readLead(tx, id);
+      const candidateId = await this.convertLocked(caller, tx, id);
+      return { lead: await this.readLead(tx, id), candidateId };
     });
+    // After the commit (T-989): a failed queue never undoes the conversion.
+    await this.webhooks.emit('candidate.created', { candidateId });
+    return lead;
   }
 
   /**
@@ -300,18 +305,30 @@ export class LeadsService {
     dto: AssignLeadDto,
   ): Promise<LeadAssignResponse> {
     await this.findInScope(caller, id);
-    return this.prisma.$transaction(async (tx) => {
+    const { result, converted } = await this.prisma.$transaction(async (tx) => {
       const locked = await this.lockActiveLead(tx, id);
-      const candidateId =
-        locked.candidateId ?? (await this.convertLocked(caller, tx, id));
+      let converted: string | null = null;
+      let candidateId = locked.candidateId;
+      if (!candidateId) {
+        candidateId = await this.convertLocked(caller, tx, id);
+        converted = candidateId;
+      }
       const submission = await this.submissions.create(
         caller,
         { candidateId, requirementId: dto.requirementId },
         tx,
         ASSIGNED_FROM_LEAD,
       );
-      return { lead: await this.readLead(tx, id), submission };
+      return {
+        result: { lead: await this.readLead(tx, id), submission },
+        converted,
+      };
     });
+    // Only a lead this call converted announces a new candidate, and only after the commit (T-989).
+    if (converted) {
+      await this.webhooks.emit('candidate.created', { candidateId: converted });
+    }
+    return result;
   }
 
   /**

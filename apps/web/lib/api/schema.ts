@@ -10504,7 +10504,7 @@ export interface components {
             name: string;
             /** @description The https address events are sent to. */
             targetUrl: string;
-            events: ("candidate.created" | "submission.stage_changed")[];
+            events: ("candidate.created" | "submission.stage_changed" | "joining.scheduled" | "invoice.issued")[];
             /** @description The last four characters of the signing secret, to tell secrets apart. */
             secretHint: string;
             /** @description False while paused: nothing is sent and deliveries wait. */
@@ -10529,7 +10529,7 @@ export interface components {
             name: string;
             /** @example https://example.com/hooks/fa */
             targetUrl: string;
-            events: ("candidate.created" | "submission.stage_changed")[];
+            events: ("candidate.created" | "submission.stage_changed" | "joining.scheduled" | "invoice.issued")[];
         };
         IntegrationSecretResponse: {
             /** Format: uuid */
@@ -10537,7 +10537,7 @@ export interface components {
             name: string;
             /** @description The https address events are sent to. */
             targetUrl: string;
-            events: ("candidate.created" | "submission.stage_changed")[];
+            events: ("candidate.created" | "submission.stage_changed" | "joining.scheduled" | "invoice.issued")[];
             /** @description The last four characters of the signing secret, to tell secrets apart. */
             secretHint: string;
             /** @description False while paused: nothing is sent and deliveries wait. */
@@ -10558,7 +10558,7 @@ export interface components {
             name?: string;
             /** @example https://example.com/hooks/fa */
             targetUrl?: string;
-            events?: ("candidate.created" | "submission.stage_changed")[];
+            events?: ("candidate.created" | "submission.stage_changed" | "joining.scheduled" | "invoice.issued")[];
         };
         WebhookDeliveryResponse: {
             /** Format: uuid */

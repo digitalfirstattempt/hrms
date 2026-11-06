@@ -23,6 +23,7 @@ import {
 import { VendorPortal, VendorSeatAllowed } from '../auth/audience.decorator.js';
 import { CurrentVendor } from '../auth/current-vendor.decorator.js';
 import type { VendorSession } from '../auth/vendor-session.js';
+import { WebhookDeliveryService } from '../integrations/webhook-delivery.service.js';
 import { CandidateResumeResponse } from '../candidates/dto/candidate-resume.response.js';
 import type { UploadedResume } from '../candidates/resume-file.js';
 import { ResumeUploadInterceptor } from '../candidates/resume-upload.interceptor.js';
@@ -45,7 +46,10 @@ import { VendorPortalService } from './vendor-portal.service.js';
 @VendorPortal()
 @VendorSeatAllowed()
 export class VendorPortalController {
-  constructor(private readonly portal: VendorPortalService) {}
+  constructor(
+    private readonly portal: VendorPortalService,
+    private readonly webhooks: WebhookDeliveryService,
+  ) {}
 
   /** The vendor's own submissions, newest first. */
   @Get()
@@ -75,11 +79,14 @@ export class VendorPortalController {
     description:
       'We already have a candidate with this phone number or email, or submissions are not available right now.',
   })
-  submit(
+  async submit(
     @CurrentVendor() vendor: VendorSession,
     @Body() body: SubmitCandidateDto,
   ): Promise<VendorSubmissionResponse> {
-    return this.portal.submit(vendor, body);
+    const saved = await this.portal.submit(vendor, body);
+    // The response id is the new candidate's (T-989): announced after the add committed, like `POST /candidates`.
+    await this.webhooks.emit('candidate.created', { candidateId: saved.id });
+    return saved;
   }
 
   /**

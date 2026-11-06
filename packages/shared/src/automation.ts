@@ -1,14 +1,13 @@
 import type { Role } from "./roles.js";
 import { STAGES, type Stage } from "./stages.js";
-import { WEBHOOK_EVENTS, type WebhookEvent } from "./integrations.js";
 
 /**
  * Workflow automation (T-871, F-138, D-318 to D-321). A rule is one event, a few conditions and a few actions. The events are the ones
- * the webhooks already announce (`WEBHOOK_EVENTS`, T-872): a rule runs from the same emission point, after the business action has
- * committed, and never inside it. The Owner defines the rules; an approval is decided by the person the rule names.
+ * the webhooks announce (a subset of `WEBHOOK_EVENTS`, T-872; T-989 added events that rules do not take yet): a rule runs from the same
+ * emission point, after the business action has committed, and never inside it. The Owner defines the rules; an approval is decided by the person the rule names.
  */
-export const AUTOMATION_EVENTS = WEBHOOK_EVENTS;
-export type AutomationEvent = WebhookEvent;
+export const AUTOMATION_EVENTS = ["candidate.created", "submission.stage_changed"] as const;
+export type AutomationEvent = (typeof AUTOMATION_EVENTS)[number];
 
 export const AUTOMATION_EVENT_LABEL: Record<AutomationEvent, string> = {
   "candidate.created": "A candidate is added",

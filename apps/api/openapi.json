@@ -38371,7 +38371,9 @@
               "type": "string",
               "enum": [
                 "candidate.created",
-                "submission.stage_changed"
+                "submission.stage_changed",
+                "joining.scheduled",
+                "invoice.issued"
               ]
             }
           },
@@ -38462,7 +38464,9 @@
               "type": "string",
               "enum": [
                 "candidate.created",
-                "submission.stage_changed"
+                "submission.stage_changed",
+                "joining.scheduled",
+                "invoice.issued"
               ]
             }
           }
@@ -38493,7 +38497,9 @@
               "type": "string",
               "enum": [
                 "candidate.created",
-                "submission.stage_changed"
+                "submission.stage_changed",
+                "joining.scheduled",
+                "invoice.issued"
               ]
             }
           },
@@ -38563,7 +38569,9 @@
               "type": "string",
               "enum": [
                 "candidate.created",
-                "submission.stage_changed"
+                "submission.stage_changed",
+                "joining.scheduled",
+                "invoice.issued"
               ]
             }
           }

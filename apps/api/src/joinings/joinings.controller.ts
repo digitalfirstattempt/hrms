@@ -24,6 +24,7 @@ import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
 import { PaginationQuery } from '../common/pagination.query.js';
+import { WebhookDeliveryService } from '../integrations/webhook-delivery.service.js';
 import { CreateJoiningDto } from './dto/create-joining.dto.js';
 import {
   JoiningBillingDaysResponse,
@@ -43,7 +44,10 @@ import { JoiningsService } from './joinings.service.js';
  */
 @Controller('joinings')
 export class JoiningsController {
-  constructor(private readonly joinings: JoiningsService) {}
+  constructor(
+    private readonly joinings: JoiningsService,
+    private readonly webhooks: WebhookDeliveryService,
+  ) {}
 
   @Get()
   @Roles(...JOINING_READ_ROLES)
@@ -88,11 +92,17 @@ export class JoiningsController {
     description: 'The candidate is not found or outside your scope.',
   })
   @ApiConflictResponse({ description: 'The candidate already has a date.' })
-  create(
+  async create(
     @CurrentUser() user: SessionUser,
     @Body() body: CreateJoiningDto,
   ): Promise<JoiningResponse> {
-    return this.joinings.create(user, body);
+    const created = await this.joinings.create(user, body);
+    // Only a new date announces itself, after it committed; moving it later (PATCH) is not a new joining (T-989).
+    await this.webhooks.emit('joining.scheduled', {
+      joiningId: created.id,
+      submissionId: created.submission.id,
+    });
+    return created;
   }
 
   @Patch(':id')
