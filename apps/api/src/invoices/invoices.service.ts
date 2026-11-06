@@ -13,6 +13,7 @@ import {
   MAX_INVOICE_PAISE,
   accountingExportFileName,
   canOverrideEligibility,
+  siteKeyOf,
 } from '@fa/shared';
 import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
@@ -535,6 +536,26 @@ export class InvoicesService {
     if (query.from)
       filters.push({ invoiceDate: { gte: toDbDate(query.from) } });
     if (query.to) filters.push({ invoiceDate: { lte: toDbDate(query.to) } });
+    if (query.costCentre) {
+      filters.push({
+        costCentre: { equals: query.costCentre, mode: 'insensitive' },
+      });
+    }
+    if (query.site) {
+      // A site invoice carries its site's key; the one invoice for every site is found by the sites on its lines (T-1272, D-630).
+      filters.push({
+        OR: [
+          { siteKey: siteKeyOf(query.site) },
+          {
+            lines: {
+              some: {
+                site: { equals: query.site, mode: 'insensitive' },
+              },
+            },
+          },
+        ],
+      });
+    }
     if (query.q) {
       const contains = { contains: query.q, mode: 'insensitive' } as const;
       const code = codeFromSearch(query.q);
@@ -542,6 +563,8 @@ export class InvoicesService {
         OR: [
           { clientName: contains },
           { number: contains },
+          { site: contains },
+          { costCentre: contains },
           {
             lines: {
               some: {
@@ -797,6 +820,7 @@ export class InvoicesService {
           clientGstin: true,
           placeOfSupply: true,
           sacCode: true,
+          costCentre: true,
           subtotalPaise: true,
           cgstPaise: true,
           sgstPaise: true,

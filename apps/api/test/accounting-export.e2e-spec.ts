@@ -134,7 +134,7 @@ describe('Accounting export (e2e)', () => {
       expect(lines[1]).toContain(`10-04-2005,Sales,`);
       expect(lines[1]).toContain(`,${name},27BBBBB1111B1Z5,`);
       expect(lines[1]).toContain(',1180.00,');
-      expect(lines[2]).toMatch(/,Cancelled$/);
+      expect(lines[2]).toMatch(/,Cancelled,$/);
     }
   });
 

@@ -11,16 +11,20 @@ import {
   IsIn,
   IsISO8601,
   IsOptional,
+  IsString,
   IsUUID,
   Matches,
+  MaxLength,
 } from 'class-validator';
 import { PaginationQuery } from '../../common/pagination.query.js';
+import { trimOrNull } from '../../common/text.js';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const SITE_FILTER_MAX = 120;
 
 /**
  * `q` matches the client's name, the statutory number (`FA/26-27/0001`, `26-27`, `0001`), the internal
- * code (`INV-0001`, `1`) or a billed candidate or job. `from`
+ * code (`INV-0001`, `1`), a billed candidate or job, or a staffing invoice's site or cost centre. `from`
  * and `to` bound the invoice date, both inclusive. Newest invoice first. Void invoices are
  * listed (they show as Void); filter them out with `standing`.
  */
@@ -61,4 +65,24 @@ export class ListInvoicesQuery extends PaginationQuery {
   @Matches(DATE, { message: 'Enter the to date as YYYY-MM-DD.' })
   @IsISO8601({ strict: true }, { message: 'Enter a real to date.' })
   to?: string;
+
+  /** A staffing invoice's site, as the client's deployments write it; two spellings of one site match (`siteKeyOf`, T-1272). */
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Transform(trimOrNull)
+  @IsString({ message: 'Enter the site.' })
+  @MaxLength(SITE_FILTER_MAX, {
+    message: `Keep the site to ${SITE_FILTER_MAX} characters.`,
+  })
+  site?: string;
+
+  /** A staffing invoice's cost centre, matched whole and ignoring case (T-1272, D-630). */
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Transform(trimOrNull)
+  @IsString({ message: 'Enter the cost centre.' })
+  @MaxLength(SITE_FILTER_MAX, {
+    message: `Keep the cost centre to ${SITE_FILTER_MAX} characters.`,
+  })
+  costCentre?: string;
 }

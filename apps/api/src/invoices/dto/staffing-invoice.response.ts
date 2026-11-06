@@ -1,9 +1,11 @@
 import {
   INVOICE_LINE_KINDS,
+  MINIMUM_EXCEPTION_KINDS,
   SITE_BILLING_MODES,
   STAFFING_EXTRA_KINDS,
   STAFFING_EXTRA_TREATMENTS,
   type InvoiceLineKind,
+  type MinimumExceptionKind,
   type SiteBillingMode,
   type StaffingExtraKind,
   type StaffingExtraTreatment,
@@ -135,6 +137,16 @@ export class StaffingSites {
   consolidatedInvoice: StaffingExistingInvoice | null;
 }
 
+/** The month's minimum billing exception that applied to the preview (T-1153, D-630). */
+export class StaffingMinimumException {
+  @ApiProperty({ enum: MINIMUM_EXCEPTION_KINDS })
+  kind: MinimumExceptionKind;
+
+  /** The Owner's reason, as recorded with the exception. */
+  @ApiProperty()
+  reason: string;
+}
+
 /** What `POST /invoices/staffing` would raise, with nothing written (D-348). */
 export class StaffingInvoicePreview {
   @ApiProperty({ type: InvoiceClient })
@@ -184,6 +196,10 @@ export class StaffingInvoicePreview {
   /** Set when fee terms changed inside the month: the whole month is still priced on the first day's terms (D-349). */
   @ApiProperty({ type: String, nullable: true })
   warning: string | null;
+
+  /** The month's minimum billing exception that applied (waived or replaced figures), or null when the standing minimum, if any, applied (T-1153). */
+  @ApiProperty({ type: StaffingMinimumException, nullable: true })
+  minimumException: StaffingMinimumException | null;
 
   /** The site and its details, when the client is billed one invoice per site; null for the one invoice for every site. */
   @ApiProperty({ type: StaffingSiteBilling, nullable: true })
