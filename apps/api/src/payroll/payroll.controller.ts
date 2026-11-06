@@ -64,6 +64,29 @@ export class PayrollController {
     return this.payroll.costReport(user, query.month);
   }
 
+  /** The month's employer PF and ESIC per person as a CSV attachment (T-1102, D-381). Declared before `:id`. */
+  @Get('cost-report/statutory-export')
+  @ApiProduces('text/csv')
+  @ApiOkResponse({
+    description: 'Employer PF and ESIC per person for the month, as a CSV.',
+    schema: { type: 'string', format: 'binary' },
+  })
+  @ApiBadRequestResponse({
+    description: 'A bad month, or too many payslips to export.',
+  })
+  async statutoryExport(
+    @CurrentUser() user: SessionUser,
+    @Query() query: PayrollCostReportQuery,
+  ): Promise<StreamableFile> {
+    const file = await this.payroll.statutoryReturn(user, query.month);
+    const bytes = Buffer.from(file.csv, 'utf8');
+    return new StreamableFile(bytes, {
+      type: 'text/csv; charset=utf-8',
+      length: bytes.length,
+      disposition: attachmentDisposition(file.fileName),
+    });
+  }
+
   @Post('run')
   @HttpCode(200)
   @ApiOkResponse({ type: PayrollRunResponse })

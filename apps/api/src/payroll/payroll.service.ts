@@ -45,6 +45,7 @@ import {
   financialYearOf,
 } from './deductions.js';
 import { computeEarnings } from './earnings.js';
+import { statutoryReturnCsv } from './statutory-csv.js';
 import { monthlyTds, tdsLineName, type TaxRule } from './tds.js';
 import {
   INCENTIVE_LINE_NAME,
@@ -105,6 +106,15 @@ export const NEGATIVE_NET_NAMES_MAX = 20;
 
 /** Most contribution names the cost report lists; a contribution renamed over a month can add to the 12 allowed. */
 const COST_REPORT_CONTRIBUTIONS_MAX = 50;
+
+function sumCategory(
+  lines: readonly { amountPaise: number; component: { category: string } }[],
+  category: string,
+): number {
+  return lines
+    .filter((l) => l.component.category === category)
+    .reduce((sum, l) => sum + l.amountPaise, 0);
+}
 
 /** A void's audit row, with the voided payslip it records (T-507, D-030). */
 const VOID_SELECT = {
@@ -417,6 +427,57 @@ export class PayrollService {
         name: row.name,
         amountPaise: row._sum.amountPaise ?? 0,
       })),
+    };
+  }
+
+  /**
+   * The month's employer PF and ESIC per person for the filing portals (T-1102, D-381), from the payslip
+   * lines whose component is categorised EMPLOYER_PF or EMPLOYER_ESIC. Same payslips as the cost report
+   * (scope, not archived, the month), so the totals match its contribution lines. Bounded by one run.
+   */
+  async statutoryReturn(
+    caller: Caller,
+    month: string,
+  ): Promise<{ fileName: string; csv: string }> {
+    const payslips = await this.prisma.payslip.findMany({
+      where: {
+        AND: [
+          payslipScope(caller),
+          { archivedAt: null },
+          { month: monthBounds(month).first },
+        ],
+      },
+      select: {
+        user: { select: { name: true, email: true } },
+        employerContributions: {
+          where: {
+            component: { category: { in: ['EMPLOYER_PF', 'EMPLOYER_ESIC'] } },
+          },
+          select: {
+            amountPaise: true,
+            component: { select: { category: true } },
+          },
+        },
+      },
+      orderBy: [{ user: { name: 'asc' } }, { code: 'asc' }],
+      take: PAYROLL_RUN_MAX + 1,
+    });
+    if (payslips.length > PAYROLL_RUN_MAX) {
+      throw new BadRequestException(
+        `This month has more than ${PAYROLL_RUN_MAX} payslips and an export holds at most that many.`,
+      );
+    }
+    const rows = payslips
+      .map((p) => ({
+        name: p.user.name,
+        email: p.user.email,
+        pfPaise: sumCategory(p.employerContributions, 'EMPLOYER_PF'),
+        esicPaise: sumCategory(p.employerContributions, 'EMPLOYER_ESIC'),
+      }))
+      .filter((r) => r.pfPaise !== 0 || r.esicPaise !== 0);
+    return {
+      fileName: `statutory-returns-${month}.csv`,
+      csv: statutoryReturnCsv(month, rows),
     };
   }
 

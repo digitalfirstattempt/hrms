@@ -12152,6 +12152,42 @@
         ]
       }
     },
+    "/payslips/cost-report/statutory-export": {
+      "get": {
+        "operationId": "PayrollController_statutoryExport",
+        "parameters": [
+          {
+            "name": "month",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+              "example": "2026-10",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Employer PF and ESIC per person for the month, as a CSV.",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A bad month, or too many payslips to export."
+          }
+        },
+        "tags": [
+          "Payroll"
+        ]
+      }
+    },
     "/payslips/run": {
       "post": {
         "operationId": "PayrollController_run",
