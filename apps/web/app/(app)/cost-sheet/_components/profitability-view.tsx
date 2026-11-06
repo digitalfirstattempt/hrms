@@ -72,13 +72,13 @@ function Profitability() {
     <>
       <PageHeader
         title="Payroll profitability"
-        description="What each client was invoiced in the month against what payroll cost for the people deployed there."
+        description="What each client was invoiced by invoice date in the month against what payroll cost for the work of that month. Payroll is often invoiced the month after, so compare two months."
         actions={<CostSheetViewSwitch current="profitability" />}
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <MonthSwitch month={month} onChange={(next) => setParams({ month: next === currentMonthInIndia() ? null : next, page: null })} />
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <StatCard label="Revenue" value={data && formatPaise(data.totals.revenuePaise)} error={Boolean(error)} />
+          <StatCard label="Revenue by invoice date" value={data && formatPaise(data.totals.revenuePaise)} error={Boolean(error)} />
           <StatCard
             label="Total cost"
             value={data && formatPaise(data.totals.payrollCostPaise + data.totals.employerCostPaise)}
@@ -89,7 +89,7 @@ function Profitability() {
             value={data && `${formatPaise(data.totals.feeMarginPaise)} · ${percent(data.totals.marginBasisPoints)}`}
             error={Boolean(error)}
           />
-          <StatCard label="Outstanding" value={data && formatPaise(data.totals.outstandingPaise)} error={Boolean(error)} />
+          <StatCard label="Outstanding on this month's invoices" value={data && formatPaise(data.totals.outstandingPaise)} error={Boolean(error)} />
         </div>
         <SearchBox value={q} onSearch={(value) => setParams({ q: value, page: null })} placeholder="Search client" label="Search payroll profitability" />
 
@@ -113,11 +113,11 @@ function Profitability() {
               <TableHeader>
                 <TableRow>
                   <TableHead className="text-overline uppercase">Client</TableHead>
-                  <TableHead className="text-right text-overline uppercase">Revenue</TableHead>
+                  <TableHead className="text-right text-overline uppercase" title="Invoices dated in this month, before GST, less approved write-offs">Revenue by invoice date</TableHead>
                   <TableHead className="hidden text-right text-overline uppercase md:table-cell">Payroll</TableHead>
                   <TableHead className="hidden text-right text-overline uppercase md:table-cell">Employer</TableHead>
                   <TableHead className="text-right text-overline uppercase">Fee margin</TableHead>
-                  <TableHead className="hidden text-right text-overline uppercase sm:table-cell">Outstanding</TableHead>
+                  <TableHead className="hidden text-right text-overline uppercase sm:table-cell" title="Still owed today on the invoices dated in this month">Outstanding on this month&apos;s invoices</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -147,7 +147,7 @@ function Profitability() {
               <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={(p) => setParams({ page: p > 1 ? String(p) : null })} />
             </div>
             <p className="border-t px-4 py-3 text-xs text-muted-foreground">
-              Revenue is the month&apos;s issued invoices before GST, less approved write-offs. Payroll is salary, benefits and adjustments; employer is the
+              Revenue is the issued invoices dated in the month before GST, less approved write-offs; outstanding is what is still owed today on those invoices. Payroll is salary, benefits and adjustments; employer is the
               statutory share. Invoices do not record a site, so the figures are per client.
             </p>
           </div>
