@@ -6,7 +6,7 @@ import {
   clientOnboardingCode,
   isOwner,
 } from "@fa/shared";
-import { Check, Download, X } from "lucide-react";
+import { Check, Download, TriangleAlert, X } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -14,6 +14,7 @@ import { ErrorNote } from "@/components/patterns/error-note";
 import { Field } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
 import { LoadError } from "@/components/patterns/load-error";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -23,6 +24,7 @@ import { errorMessage } from "@/lib/api/errors";
 import { formatDateTimeWithYear } from "@/lib/datetime";
 import { formatFileSize } from "@/lib/file-size";
 import { saveBlob } from "@/lib/save-blob";
+import { clientCode } from "@/lib/codes";
 import { useCurrentUser } from "@/lib/session";
 import { OnboardingStatusBadge } from "./onboarding-status-badge";
 import { useApproveOnboarding, useDownloadOnboardingDocument, useOnboardingSubmission, useRejectOnboarding, type OnboardingSubmission } from "./onboarding-queries";
@@ -165,9 +167,47 @@ function Body({ submission }: { submission: OnboardingSubmission }) {
           )}
         </section>
 
+        {pending && submission.matches.length > 0 && <Matches matches={submission.matches} />}
+
         {pending && <Decision submission={submission} meIsOwner={isOwner(me.role)} />}
       </div>
     </>
+  );
+}
+
+const MATCH_FIELD_LABEL: Record<OnboardingSubmission["matches"][number]["matchedOn"][number], string> = { GSTIN: "same GSTIN", NAME: "same company name" };
+
+/**
+ * A warning, never a block (T-830e, D-580): clients you can see that share this company's GSTIN or name, so staff
+ * look before adding a duplicate. The API only lists clients in the caller's scope.
+ */
+function Matches({ matches }: { matches: OnboardingSubmission["matches"] }) {
+  return (
+    <section aria-labelledby="onb-matches" className="grid gap-2 rounded-md bg-warning-soft px-3 py-2">
+      <h3 id="onb-matches" className="flex items-center gap-2 text-sm font-medium text-warning">
+        <TriangleAlert className="size-4 shrink-0" aria-hidden /> May already be a client
+      </h3>
+      <p className="text-xs text-foreground">
+        {matches.length === 1 ? "This client has" : "These clients have"} the same GSTIN or company name. Check before you approve; you can still approve.
+      </p>
+      <ul className="grid gap-1.5">
+        {matches.map((m) => (
+          <li key={m.id} className="grid gap-0.5 text-sm">
+            <span className="flex flex-wrap items-center gap-x-2">
+              <Link className="font-medium text-primary underline-offset-4 hover:underline" href={`/clients?open=${m.id}`}>
+                {m.name}
+              </Link>
+              <span className="font-mono text-xs text-muted-foreground">{clientCode(m.code)}</span>
+              {m.archived && <Badge variant="outline">Archived</Badge>}
+            </span>
+            <span className="text-xs text-muted-foreground">
+              {m.matchedOn.map((f) => MATCH_FIELD_LABEL[f]).join(" and ")}
+              {m.gstin && <> · <span className="font-mono">{m.gstin}</span></>}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

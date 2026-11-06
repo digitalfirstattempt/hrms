@@ -65336,6 +65336,46 @@
           "uploadedAt"
         ]
       },
+      "OnboardingClientMatch": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "gstin": {
+            "type": "string",
+            "nullable": true
+          },
+          "matchedOn": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "GSTIN",
+                "NAME"
+              ]
+            }
+          },
+          "archived": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "gstin",
+          "matchedOn",
+          "archived"
+        ]
+      },
       "OnboardingSubmissionResponse": {
         "type": "object",
         "properties": {
@@ -65389,6 +65429,12 @@
               "$ref": "#/components/schemas/OnboardingDocumentResponse"
             }
           },
+          "matches": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OnboardingClientMatch"
+            }
+          },
           "submittedAt": {
             "type": "string",
             "format": "date-time"
@@ -65429,6 +65475,7 @@
           "state",
           "contacts",
           "documents",
+          "matches",
           "submittedAt",
           "decidedAt",
           "decidedBy",

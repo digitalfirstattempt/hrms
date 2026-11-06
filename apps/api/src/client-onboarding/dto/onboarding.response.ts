@@ -144,6 +144,33 @@ export class OnboardingSubmissionPage implements Page<OnboardingSubmissionSummar
   pageSize: number;
 }
 
+/** What matched an existing client (T-830e, D-580). */
+export const ONBOARDING_MATCH_FIELDS = ['GSTIN', 'NAME'] as const;
+export type OnboardingMatchField = (typeof ONBOARDING_MATCH_FIELDS)[number];
+
+/** An existing client in the caller's scope that shares a GSTIN or company name with a submission. */
+export class OnboardingClientMatch {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  /** Human code; show it as `CLI-0001`. */
+  @ApiProperty()
+  code: number;
+
+  @ApiProperty()
+  name: string;
+
+  @ApiProperty({ type: String, nullable: true })
+  gstin: string | null;
+
+  @ApiProperty({ enum: ONBOARDING_MATCH_FIELDS, isArray: true })
+  matchedOn: OnboardingMatchField[];
+
+  /** An archived client still matches, and is marked. */
+  @ApiProperty()
+  archived: boolean;
+}
+
 /** One submission with everything the client sent. */
 export class OnboardingSubmissionResponse {
   @ApiProperty({ format: 'uuid' })
@@ -178,6 +205,13 @@ export class OnboardingSubmissionResponse {
 
   @ApiProperty({ type: [OnboardingDocumentResponse] })
   documents: OnboardingDocumentResponse[];
+
+  /**
+   * Existing clients, in the caller's client scope only, with the same GSTIN or company name
+   * (T-830e, D-580). A warning for staff, never a block. Empty once the submission is decided.
+   */
+  @ApiProperty({ type: [OnboardingClientMatch] })
+  matches: OnboardingClientMatch[];
 
   @ApiProperty({ format: 'date-time' })
   submittedAt: string;

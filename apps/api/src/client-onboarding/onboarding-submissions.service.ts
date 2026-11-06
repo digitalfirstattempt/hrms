@@ -7,12 +7,14 @@ import {
 } from '@nestjs/common';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { ClientsService } from '../clients/clients.service.js';
-import { clientOnboardingScope } from '../common/data-scope.js';
+import { clientOnboardingScope, clientScope } from '../common/data-scope.js';
 import { FileStorageService } from '../common/file-storage.service.js';
 import { pageArgs } from '../common/pagination.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type {
+  OnboardingClientMatch,
+  OnboardingMatchField,
   OnboardingSubmissionPage,
   OnboardingSubmissionResponse,
 } from './dto/onboarding.response.js';
@@ -71,10 +73,14 @@ type DetailRow = Prisma.ClientOnboardingSubmissionGetPayload<{
   select: typeof DETAIL_SELECT;
 }>;
 
-function toDetail(row: DetailRow): OnboardingSubmissionResponse {
+function toDetail(
+  row: DetailRow,
+  matches: OnboardingClientMatch[],
+): OnboardingSubmissionResponse {
   const { createdAt, decidedAt, documents, ...rest } = row;
   return {
     ...rest,
+    matches,
     documents: documents.map(({ createdAt: at, ...d }) => ({
       ...d,
       uploadedAt: at.toISOString(),
@@ -83,6 +89,12 @@ function toDetail(row: DetailRow): OnboardingSubmissionResponse {
     decidedAt: decidedAt?.toISOString() ?? null,
   };
 }
+
+/** Most matches shown; a warning needs a few names, not a list. */
+const MAX_MATCHES = 10;
+
+const normalGstin = (v: string | null) => v?.trim().toUpperCase() || null;
+const normalName = (v: string) => v.trim().replace(/\s+/g, ' ').toLowerCase();
 
 export type OnboardingDownload = {
   stream: ReadStream;
@@ -183,7 +195,57 @@ export class OnboardingSubmissionsService {
       select: DETAIL_SELECT,
     });
     if (!row) throw new NotFoundException(NOT_FOUND);
-    return toDetail(row);
+    const matches =
+      row.status === 'PENDING' ? await this.matches(caller, row, db) : [];
+    return toDetail(row, matches);
+  }
+
+  /**
+   * Clients that look like the same company (T-830e, D-580): the same GSTIN (trimmed, upper case)
+   * or the same company name (trimmed, inner spaces collapsed, case ignored). Exact only, no fuzzy
+   * search. The candidates come from SQL over every client, but only ids; what is returned is read
+   * back through `clientScope`, so a client outside the caller's scope is never named. Archived
+   * clients are included and marked.
+   */
+  private async matches(
+    caller: Caller,
+    row: Pick<DetailRow, 'companyName' | 'gstin'>,
+    db: Prisma.TransactionClient | PrismaService,
+  ): Promise<OnboardingClientMatch[]> {
+    const gstin = normalGstin(row.gstin);
+    const name = normalName(row.companyName);
+    const candidates = await db.$queryRaw<{ id: string }[]>`
+      SELECT "id" FROM "clients"
+      WHERE lower(regexp_replace(btrim("name"), '[[:space:]]+', ' ', 'g')) = ${name}
+         OR (${gstin}::text IS NOT NULL AND upper(btrim("gstin")) = ${gstin})`;
+    if (candidates.length === 0) return [];
+    const clients = await db.client.findMany({
+      where: {
+        AND: [{ id: { in: candidates.map((c) => c.id) } }, clientScope(caller)],
+      },
+      select: {
+        id: true,
+        code: true,
+        name: true,
+        gstin: true,
+        archivedAt: true,
+      },
+      orderBy: [{ code: 'asc' }],
+      take: MAX_MATCHES,
+    });
+    return clients.map((c) => {
+      const matchedOn: OnboardingMatchField[] = [];
+      if (gstin && normalGstin(c.gstin) === gstin) matchedOn.push('GSTIN');
+      if (normalName(c.name) === name) matchedOn.push('NAME');
+      return {
+        id: c.id,
+        code: c.code,
+        name: c.name,
+        gstin: c.gstin,
+        matchedOn,
+        archived: c.archivedAt !== null,
+      };
+    });
   }
 
   /** One uploaded file, opened for streaming. The scope is checked first (404). */

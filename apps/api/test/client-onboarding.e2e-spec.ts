@@ -59,6 +59,7 @@ describe('Client self-onboarding (e2e)', () => {
   let uploadDir: string;
   const previousUploadDir = process.env.UPLOAD_DIR;
   const inviteIds: string[] = [];
+  const matchClientIds: string[] = [];
 
   let boss: TestUser;
   let manager: TestUser;
@@ -167,7 +168,9 @@ describe('Client self-onboarding (e2e)', () => {
     await prisma.clientContact.deleteMany({
       where: { clientId: { in: clientIds } },
     });
-    await prisma.client.deleteMany({ where: { id: { in: clientIds } } });
+    await prisma.client.deleteMany({
+      where: { id: { in: [...clientIds, ...matchClientIds] } },
+    });
     for (const role of [...ROLES].reverse()) {
       await prisma.user.deleteMany({
         where: { id: { in: userIds }, role, reportsToId: { not: null } },
@@ -492,6 +495,157 @@ describe('Client self-onboarding (e2e)', () => {
         .expect(200);
       expect(Buffer.from(file.body as Buffer).equals(PDF)).toBe(true);
       expect(file.headers['content-type']).toBe('application/pdf');
+    });
+
+    describe('duplicate warning (T-830e, D-580)', () => {
+      const uniq = () => String(Math.floor(Math.random() * 9000) + 1000);
+      const gstinOf = () => `27ABCDE${uniq()}F1Z5`;
+
+      async function existing(data: {
+        name: string;
+        gstin?: string;
+        managerId: string;
+        archivedAt?: Date;
+      }) {
+        const { managerId, ...rest } = data;
+        const row = await prisma.client.create({
+          data: {
+            ...rest,
+            manager: { connect: { id: managerId } },
+            createdBy: { connect: { id: boss.id } },
+          },
+          select: { id: true },
+        });
+        matchClientIds.push(row.id);
+        return row.id;
+      }
+
+      /** A submission by `cookie`'s link with these company details. */
+      async function submitWith(
+        cookie: string,
+        companyName: string,
+        gstin?: string,
+      ) {
+        const link = await issue(cookie);
+        await pubSubmit(link.token, {
+          ...DETAILS,
+          companyName,
+          gstin: gstin ?? null,
+        }).expect(201);
+        const sub = await prisma.clientOnboardingSubmission.findUniqueOrThrow({
+          where: { inviteId: link.id },
+          select: { id: true },
+        });
+        return sub.id;
+      }
+
+      const matchesOf = async (cookie: string, id: string) =>
+        (await staffGet(cookie, `/submissions/${id}`).expect(200)).body
+          .matches as {
+          id: string;
+          matchedOn: string[];
+          archived: boolean;
+          name: string;
+          gstin: string | null;
+        }[];
+
+      it('is an empty list when nothing matches', async () => {
+        const id = await submitWith(
+          c.manager!,
+          `Deepa Nomatch ${uniq()}${uniq()}`,
+          gstinOf(),
+        );
+        expect(await matchesOf(c.manager!, id)).toEqual([]);
+        expect(await matchesOf(c.boss!, id)).toEqual([]);
+      });
+
+      it('matches by GSTIN and by name, ignoring case and spacing, archived ones marked', async () => {
+        const tag = `${uniq()}${uniq()}`;
+        const gstin = gstinOf();
+        const byGstin = await existing({
+          name: `Other Name ${tag}`,
+          gstin,
+          managerId: manager.id,
+        });
+        const byName = await existing({
+          name: `Deepa Match ${tag}`,
+          managerId: manager.id,
+        });
+        const both = await existing({
+          name: `deepa   MATCH ${tag}`,
+          gstin,
+          managerId: manager.id,
+          archivedAt: new Date(),
+        });
+        const near = await existing({
+          name: `Deepa Match ${tag} Ltd`,
+          managerId: manager.id,
+        });
+        const id = await submitWith(c.manager!, ` Deepa  match ${tag} `, gstin);
+        const matches = await matchesOf(c.manager!, id);
+        const by = (cid: string) => matches.find((m) => m.id === cid);
+        expect(by(byGstin)).toMatchObject({
+          matchedOn: ['GSTIN'],
+          archived: false,
+          gstin,
+        });
+        expect(by(byName)).toMatchObject({
+          matchedOn: ['NAME'],
+          archived: false,
+          gstin: null,
+        });
+        expect(by(both)).toMatchObject({
+          matchedOn: ['GSTIN', 'NAME'],
+          archived: true,
+        });
+        expect(by(near)).toBeUndefined();
+        expect(matches).toHaveLength(3);
+        expect(matches[0]).toEqual(
+          expect.objectContaining({ code: expect.any(Number) }),
+        );
+      });
+
+      it('shows the Owner every match and a Manager only the clients they run', async () => {
+        const tag = `${uniq()}${uniq()}`;
+        const gstin = gstinOf();
+        const mine = await existing({
+          name: `Deepa Scope ${tag}`,
+          gstin,
+          managerId: manager.id,
+        });
+        const theirs = await existing({
+          name: `Deepa Scope ${tag}`,
+          gstin,
+          managerId: otherManager.id,
+        });
+        const id = await submitWith(c.manager!, `Deepa Scope ${tag}`, gstin);
+        const asManager = await matchesOf(c.manager!, id);
+        expect(asManager.map((m) => m.id)).toEqual([mine]);
+        const asOwner = await matchesOf(c.boss!, id);
+        expect(asOwner.map((m) => m.id).sort()).toEqual([mine, theirs].sort());
+        // Nothing of the other Manager's client leaks into the Manager's response.
+        const raw = await staffGet(c.manager!, `/submissions/${id}`);
+        expect(JSON.stringify(raw.body)).not.toContain(theirs);
+      });
+
+      it('keeps the warning off decided submissions and does not block approving', async () => {
+        const tag = `${uniq()}${uniq()}`;
+        const gstin = gstinOf();
+        await existing({
+          name: `Deepa Warn ${tag}`,
+          gstin,
+          managerId: manager.id,
+        });
+        const id = await submitWith(c.manager!, `Deepa Warn ${tag}`, gstin);
+        expect(await matchesOf(c.manager!, id)).toHaveLength(1);
+        const res = await staffPost(
+          c.manager!,
+          `/submissions/${id}/approve`,
+        ).expect(200);
+        expect(res.body.status).toBe('APPROVED');
+        expect(res.body.matches).toEqual([]);
+        expect(await matchesOf(c.manager!, id)).toEqual([]);
+      });
     });
 
     it('keeps a Manager to their own links (404 outside, Owner sees all)', async () => {

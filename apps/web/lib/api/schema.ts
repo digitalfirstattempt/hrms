@@ -17717,6 +17717,15 @@ export interface components {
             /** Format: date-time */
             uploadedAt: string;
         };
+        OnboardingClientMatch: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+            name: string;
+            gstin: string | null;
+            matchedOn: ("GSTIN" | "NAME")[];
+            archived: boolean;
+        };
         OnboardingSubmissionResponse: {
             /** Format: uuid */
             id: string;
@@ -17731,6 +17740,7 @@ export interface components {
             state: string | null;
             contacts: components["schemas"]["OnboardingContactResponse"][];
             documents: components["schemas"]["OnboardingDocumentResponse"][];
+            matches: components["schemas"]["OnboardingClientMatch"][];
             /** Format: date-time */
             submittedAt: string;
             /** Format: date-time */
