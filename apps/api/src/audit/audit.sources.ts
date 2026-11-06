@@ -460,6 +460,15 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     detail: `concat_ws(': ', CASE WHEN "step" IS NULL THEN NULL ELSE ${words('"step"')} END, "reason")`,
   },
   {
+    key: 'vendor-document-request',
+    table: 'vendor_document_request_events',
+    area: 'VENDORS',
+    actor: '"actorId"',
+    action: `'Vendor document request: ' || lower(replace("kind"::text, '_', ' '))`,
+    subject: lookup('vendors', 'vendorId'),
+    detail: '"comment"',
+  },
+  {
     key: 'candidate-consent',
     table: 'candidate_consent_events',
     area: 'PIPELINE',

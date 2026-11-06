@@ -19,6 +19,8 @@ import { formatReplacementDays, formatSourcingCapacity } from "./format";
 import { useArchiveVendor, useVendor, type Vendor } from "./queries";
 import { VendorCapsSection } from "./vendor-caps-section";
 import { VendorAgreement } from "./vendor-agreement";
+import { VendorDocumentRequests } from "./vendor-document-requests";
+
 import { VendorCommercial } from "./vendor-commercial";
 import { VendorDocuments } from "./vendor-documents";
 import { VendorIdentity } from "./vendor-identity";
@@ -161,6 +163,7 @@ function VendorDetail({ vendorId, onClose, onEdit }: { vendorId: string; onClose
           ))}
         </dl>
         <VendorVerification vendor={vendor} canWrite={canWrite} />
+        <VendorDocumentRequests vendor={vendor} canWrite={canWrite} />
         <VendorIdentity vendor={vendor} canWrite={canWrite} />
         <VendorCapsSection vendor={vendor} />
         <VendorPayouts vendorId={vendor.id} />

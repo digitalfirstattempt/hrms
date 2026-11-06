@@ -619,6 +619,8 @@ model User {
   vendorIdentityEventsMade              VendorIdentityEvent[]                 @relation("VendorIdentityEventBy")
   vendorVerificationStepsDecided        VendorVerificationStep[]              @relation("VendorVerificationStepBy")
   vendorVerificationEventsMade          VendorVerificationEvent[]             @relation("VendorVerificationEventBy")
+  vendorDocRequestsMade                 VendorDocumentRequest[]               @relation("VendorDocRequestBy")
+  vendorDocRequestEventsMade            VendorDocumentRequestEvent[]          @relation("VendorDocRequestEventBy")
   vendorAssignmentsMade                 VendorRequirement[]                   @relation("VendorRequirementAssignedBy")
   vendorLoginsMade                      VendorUser[]                          @relation("VendorUserCreatedBy")
   convertedLeads                        Lead[]                                @relation("LeadConvertedBy")
@@ -3629,30 +3631,32 @@ model Vendor {
   createdAt           DateTime                 @default(now())
   updatedAt           DateTime                 @updatedAt
 
-  owner                User                        @relation("VendorOwner", fields: [ownerId], references: [id])
-  createdBy            User                        @relation("VendorCreatedBy", fields: [createdById], references: [id])
-  login                VendorUser?
-  candidates           Candidate[]
+  owner                 User                         @relation("VendorOwner", fields: [ownerId], references: [id])
+  createdBy             User                         @relation("VendorCreatedBy", fields: [createdById], references: [id])
+  login                 VendorUser?
+  candidates            Candidate[]
   /// Requirements shared with this vendor (T-705, D-051).
-  requirements         VendorRequirement[]
+  requirements          VendorRequirement[]
   /// What this vendor is owed and has been paid, one row per placement (T-702, D-100).
-  payouts              VendorPayout[]
-  tickets              VendorTicket[]
+  payouts               VendorPayout[]
+  tickets               VendorTicket[]
   /// Suspend and reinstate log (T-854, D-168).
-  statusChanges        VendorStatusChange[]
+  statusChanges         VendorStatusChange[]
   /// Versioned commercial agreements (T-847, D-330).
-  commercialAgreements VendorCommercialAgreement[]
+  commercialAgreements  VendorCommercialAgreement[]
   /// The four documents staff re-verify on a schedule (T-885, D-249).
-  documents            VendorDocument[]
+  documents             VendorDocument[]
   /// Its answers to jobs (T-879, D-258).
-  jobResponses         VendorJobResponse[]
+  jobResponses          VendorJobResponse[]
   /// The broadcasts it was sent (T-890, D-300).
-  broadcasts           VendorBroadcastRecipient[]
+  broadcasts            VendorBroadcastRecipient[]
   /// Encrypted identity and bank details (T-846, D-294).
-  identity             VendorIdentity?
-  identityEvents       VendorIdentityEvent[]
-  verificationSteps    VendorVerificationStep[]
-  verificationEvents   VendorVerificationEvent[]
+  identity              VendorIdentity?
+  identityEvents        VendorIdentityEvent[]
+  verificationSteps     VendorVerificationStep[]
+  verificationEvents    VendorVerificationEvent[]
+  documentRequests      VendorDocumentRequest[]
+  documentRequestEvents VendorDocumentRequestEvent[]
 
   @@index([ownerId])
   @@index([createdById])
@@ -3810,6 +3814,102 @@ model VendorVerificationEvent {
   @@index([vendorId, createdAt])
   @@index([actorId])
   @@map("vendor_verification_events")
+}
+
+/// A document staff asked a vendor for during onboarding, or a sent file they want corrected (T-877, F-144, D-333).
+/// `kind` OTHER takes a `label`; every other kind has at most one open request per vendor (partial unique index). The
+/// state moves only through `VendorDocumentRequestsService` and `VendorPortalDocumentRequestsService`, each step under a
+/// row lock with one `vendor_document_request_events` row. `fileCount` is the highest file version.
+model VendorDocumentRequest {
+  id          String                 @id @default(uuid())
+  vendorId    String
+  kind        VendorDocRequestKind
+  label       String
+  status      VendorDocRequestStatus @default(REQUESTED)
+  fileCount   Int                    @default(0)
+  createdById String
+  createdAt   DateTime               @default(now())
+  updatedAt   DateTime               @updatedAt
+
+  /// Cascade: vendors are archived, never deleted; only specs hard-delete one, and its requests go with it.
+  vendor    Vendor                       @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  createdBy User                         @relation("VendorDocRequestBy", fields: [createdById], references: [id])
+  files     VendorDocumentRequestFile[]
+  events    VendorDocumentRequestEvent[]
+
+  @@unique([vendorId, kind], where: raw("\"status\" <> 'ACCEPTED' AND \"status\" <> 'CANCELLED' AND \"kind\" <> 'OTHER'"))
+  @@index([vendorId, status])
+  @@index([createdById])
+  @@map("vendor_document_requests")
+}
+
+/// One version of the file a vendor sent for a request (T-877, D-333): the first and every corrected one, never replaced
+/// or deleted. The storage `key` is never selected into a response.
+model VendorDocumentRequestFile {
+  id        String   @id @default(uuid())
+  requestId String
+  version   Int
+  key       String
+  fileName  String
+  mimeType  String
+  sizeBytes Int
+  createdAt DateTime @default(now())
+
+  request VendorDocumentRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+
+  @@unique([requestId, version])
+  @@map("vendor_document_request_files")
+}
+
+/// History of a document request (T-877, D-335): who, when and what, append only. `actorId` is null for the vendor.
+/// `vendorId` repeats the request's so the vendor's whole history is one indexed read.
+model VendorDocumentRequestEvent {
+  id          String                    @id @default(uuid())
+  requestId   String
+  vendorId    String
+  kind        VendorDocRequestEventKind
+  comment     String?
+  /// The file version the event is about (submit, resubmit, correction, accept); null otherwise.
+  fileVersion Int?
+  actorId     String?
+  createdAt   DateTime                  @default(now())
+
+  request VendorDocumentRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  vendor  Vendor                @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  actor   User?                 @relation("VendorDocRequestEventBy", fields: [actorId], references: [id])
+
+  @@index([requestId, createdAt])
+  @@index([vendorId, createdAt])
+  @@index([actorId])
+  @@map("vendor_document_request_events")
+}
+
+enum VendorDocRequestKind {
+  IDENTITY_PROOF
+  PAN_CARD
+  BANK_PROOF
+  GST_CERTIFICATE
+  COMPANY_REGISTRATION
+  AGREEMENT
+  OTHER
+}
+
+enum VendorDocRequestStatus {
+  REQUESTED
+  SUBMITTED
+  CORRECTION_NEEDED
+  ACCEPTED
+  CANCELLED
+}
+
+enum VendorDocRequestEventKind {
+  REQUESTED
+  SUBMITTED
+  RESUBMITTED
+  COMMENTED
+  CORRECTION_REQUESTED
+  ACCEPTED
+  CANCELLED
 }
 
 /// Audit log: one row per suspend or reinstate of a vendor (T-854, D-168): who, when, from, to, and why.

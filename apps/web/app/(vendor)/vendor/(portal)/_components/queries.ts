@@ -289,3 +289,44 @@ export function usePortalVerification() {
     queryFn: () => unwrap(api.GET("/vendor-portal/verification")),
   });
 }
+
+export type PortalDocRequest = components["schemas"]["PortalDocRequestResponse"];
+
+const DOC_REQUESTS = [VENDOR_PORTAL, "document-requests"] as const;
+
+/** The signed-in vendor's own document requests (`GET /vendor-portal/document-requests`, T-877). One page holds them: staff may have at most 20 open. */
+export function usePortalDocRequests() {
+  return useQuery({
+    queryKey: [...DOC_REQUESTS, "list"],
+    queryFn: () => unwrap(api.GET("/vendor-portal/document-requests", { params: { query: { pageSize: 50 } } })),
+  });
+}
+
+/** Sends the file, or a corrected one, for a request (`POST /vendor-portal/document-requests/:id/file`, multipart). */
+export function useUploadDocRequestFile() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, file }: { id: string; file: File }) =>
+      unwrap(
+        api.POST("/vendor-portal/document-requests/{id}/file", {
+          params: { path: { id } },
+          // The generated type says `string` (binary); the real body is the file, sent as multipart.
+          body: { file: "" },
+          bodySerializer: () => {
+            const form = new FormData();
+            form.append("file", file);
+            return form;
+          },
+        }),
+      ),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: DOC_REQUESTS }),
+  });
+}
+
+/** One of the vendor's own files as a blob, for a download link. */
+export function useDownloadDocRequestFile() {
+  return useMutation({
+    mutationFn: ({ id, fileId }: { id: string; fileId: string }) =>
+      unwrap(api.GET("/vendor-portal/document-requests/{id}/files/{fileId}", { params: { path: { id, fileId } }, parseAs: "blob" })),
+  });
+}

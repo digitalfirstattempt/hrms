@@ -492,6 +492,65 @@ export function useReopenVendor(id: string) {
   });
 }
 
+export type VendorDocRequest = components["schemas"]["VendorDocRequestResponse"];
+export type CreateVendorDocRequestBody = components["schemas"]["CreateVendorDocRequestDto"];
+
+/** Requests shown at once in a vendor's sheet; the API allows at most 20 open ones, so one page holds them. */
+const DOC_REQUESTS_PAGE_SIZE = 50;
+const DOC_HISTORY_PAGE_SIZE = 10;
+
+/** A vendor's document requests (`GET /vendors/:vendorId/document-requests`, T-877). */
+export function useVendorDocRequests(vendorId: string) {
+  return useQuery({
+    queryKey: [VENDORS, "doc-requests", vendorId],
+    queryFn: () => unwrap(api.GET("/vendors/{vendorId}/document-requests", { params: { path: { vendorId }, query: { pageSize: DOC_REQUESTS_PAGE_SIZE } } })),
+  });
+}
+
+/** The vendor's whole document history, newest first, a page at a time. */
+export function useVendorDocRequestHistory(vendorId: string, page: number) {
+  return useQuery({
+    queryKey: [VENDORS, "doc-request-history", vendorId, page],
+    queryFn: () => unwrap(api.GET("/vendors/{vendorId}/document-requests/history", { params: { path: { vendorId }, query: { page, pageSize: DOC_HISTORY_PAGE_SIZE } } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export type DocRequestStep = "comment" | "request-correction" | "accept" | "cancel";
+
+/**
+ * A staff write on a document request. It refreshes every vendors key: the review's approve button depends on the open
+ * requests, and the history and the list change too.
+ */
+export function useDocRequestWrite(vendorId: string) {
+  const refresh = useRefreshVendors();
+  return {
+    create: useMutation({
+      mutationFn: (body: CreateVendorDocRequestBody) => unwrap(api.POST("/vendors/{vendorId}/document-requests", { params: { path: { vendorId } }, body })),
+      onSuccess: refresh,
+    }),
+    step: useMutation({
+      mutationFn: ({ id, step, comment }: { id: string; step: DocRequestStep; comment: string | null }) => {
+        const params = { params: { path: { vendorId, id } } };
+        if (step === "comment") return unwrap(api.POST("/vendors/{vendorId}/document-requests/{id}/comment", { ...params, body: { comment: comment ?? "" } }));
+        if (step === "request-correction") return unwrap(api.POST("/vendors/{vendorId}/document-requests/{id}/request-correction", { ...params, body: { comment: comment ?? "" } }));
+        if (step === "accept") return unwrap(api.POST("/vendors/{vendorId}/document-requests/{id}/accept", { ...params, body: { comment } }));
+        return unwrap(api.POST("/vendors/{vendorId}/document-requests/{id}/cancel", { ...params, body: { comment } }));
+      },
+      onSuccess: refresh,
+    }),
+  };
+}
+
+/** One version of a request's file as a blob, for a download link. */
+export function useDownloadDocRequestFile(vendorId: string) {
+  return useMutation({
+    mutationFn: ({ id, fileId }: { id: string; fileId: string }) =>
+      unwrap(api.GET("/vendors/{vendorId}/document-requests/{id}/files/{fileId}", { params: { path: { vendorId, id, fileId } }, parseAs: "blob" })),
+  });
+}
+
+
 export type VendorAgreementVersion = components["schemas"]["VendorAgreementVersionResponse"];
 export type VendorAgreementBody = components["schemas"]["CreateVendorAgreementDto"];
 
