@@ -1076,6 +1076,8 @@ model ClientRateEscalation {
   minFeePaise    Int?
   feeBase        StaffingFeeBase?
   feeRules       Json?
+  /// The first effective day, kept so a repeating schedule steps from it (31 Jan + 1 month = 28 Feb, then 31 Mar) instead of from a clamped day.
+  anchorOn       DateTime               @db.Date
   /// The next effective day. A repeating schedule moves it on by `repeatMonths` when an occurrence is proposed or skipped.
   nextOn         DateTime               @db.Date
   /// Null = happens once (always for FIXED_TERMS); else the months between occurrences.
@@ -1125,16 +1127,18 @@ model ClientRateEscalationChange {
 
 /// Audit log: one row per renewal decision on an agreement (T-908, D-364). A RENEWED row names the version it added and the dates before and after.
 model ClientAgreementRenewalChange {
-  id                String                  @id @default(uuid())
-  agreementId       String
-  fromStatus        AgreementRenewalStatus?
-  toStatus          AgreementRenewalStatus
-  previousExpiresOn DateTime?               @db.Date
-  newExpiresOn      DateTime?               @db.Date
-  versionNumber     Int?
-  note              String?
-  changedById       String
-  createdAt         DateTime                @default(now())
+  id                  String                  @id @default(uuid())
+  agreementId         String
+  fromStatus          AgreementRenewalStatus?
+  toStatus            AgreementRenewalStatus
+  previousExpiresOn   DateTime?               @db.Date
+  newExpiresOn        DateTime?               @db.Date
+  previousEffectiveOn DateTime?               @db.Date
+  newEffectiveOn      DateTime?               @db.Date
+  versionNumber       Int?
+  note                String?
+  changedById         String
+  createdAt           DateTime                @default(now())
 
   agreement ClientAgreement @relation(fields: [agreementId], references: [id], onDelete: Cascade)
   changedBy User            @relation("AgreementRenewalChangeBy", fields: [changedById], references: [id])

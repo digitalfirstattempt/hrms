@@ -2804,6 +2804,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/clients/{clientId}/escalations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientEscalationsController_list"];
+        put?: never;
+        post: operations["ClientEscalationsController_raise"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/escalations/{id}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ClientEscalationsController_resolve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/client-escalations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AllClientEscalationsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/clients/{clientId}/agreements/{id}/renew": {
         parameters: {
             query?: never;
@@ -2956,54 +3004,6 @@ export interface paths {
             cookie?: never;
         };
         get: operations["RateEscalationsController_list"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/clients/{clientId}/escalations": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["ClientEscalationsController_list"];
-        put?: never;
-        post: operations["ClientEscalationsController_raise"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/clients/{clientId}/escalations/{id}/resolve": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["ClientEscalationsController_resolve"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/client-escalations": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["AllClientEscalationsController_list"];
         put?: never;
         post?: never;
         delete?: never;
@@ -10664,6 +10664,35 @@ export interface components {
             page: number;
             pageSize: number;
         };
+        ClientEscalationResponse: {
+            /** Format: uuid */
+            id: string;
+            client: components["schemas"]["ClientEscalationClient"];
+            /** @enum {string} */
+            status: "OPEN" | "RESOLVED";
+            note: string;
+            raisedBy: components["schemas"]["ClientManager"];
+            /** Format: date-time */
+            createdAt: string;
+            resolutionNote: string | null;
+            resolvedBy: components["schemas"]["ClientManager"] | null;
+            /** Format: date-time */
+            resolvedAt: string | null;
+        };
+        ClientEscalationPage: {
+            items: components["schemas"]["ClientEscalationResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        RaiseClientEscalationDto: {
+            /** @example Client reports two joiners did not report today and wants a call. */
+            note: string;
+        };
+        ResolveClientEscalationDto: {
+            /** @example Called the client; replacements start on Monday. */
+            note: string;
+        };
         MarkAgreementRenewalDto: {
             /**
              * @description RENEWED is set only by renewing with a new file.
@@ -10683,6 +10712,10 @@ export interface components {
             previousExpiresOn: string | null;
             /** Format: date */
             newExpiresOn: string | null;
+            /** Format: date */
+            previousEffectiveOn: string | null;
+            /** Format: date */
+            newEffectiveOn: string | null;
             versionNumber: number | null;
             note: string | null;
             changedBy: components["schemas"]["ClientManager"];
@@ -10861,35 +10894,6 @@ export interface components {
             total: number;
             page: number;
             pageSize: number;
-        };
-        ClientEscalationResponse: {
-            /** Format: uuid */
-            id: string;
-            client: components["schemas"]["ClientEscalationClient"];
-            /** @enum {string} */
-            status: "OPEN" | "RESOLVED";
-            note: string;
-            raisedBy: components["schemas"]["ClientManager"];
-            /** Format: date-time */
-            createdAt: string;
-            resolutionNote: string | null;
-            resolvedBy: components["schemas"]["ClientManager"] | null;
-            /** Format: date-time */
-            resolvedAt: string | null;
-        };
-        ClientEscalationPage: {
-            items: components["schemas"]["ClientEscalationResponse"][];
-            total: number;
-            page: number;
-            pageSize: number;
-        };
-        RaiseClientEscalationDto: {
-            /** @example Client reports two joiners did not report today and wants a call. */
-            note: string;
-        };
-        ResolveClientEscalationDto: {
-            /** @example Called the client; replacements start on Monday. */
-            note: string;
         };
         ExpensePerson: {
             /** Format: uuid */
@@ -23385,6 +23389,137 @@ export interface operations {
             };
         };
     };
+    ClientEscalationsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                status?: "OPEN" | "RESOLVED";
+            };
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientEscalationPage"];
+                };
+            };
+            /** @description Client not found or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientEscalationsController_raise: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RaiseClientEscalationDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientEscalationResponse"];
+                };
+            };
+            /** @description Client not found or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientEscalationsController_resolve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResolveClientEscalationDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientEscalationResponse"];
+                };
+            };
+            /** @description Escalation not found or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already resolved. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AllClientEscalationsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                status?: "OPEN" | "RESOLVED";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientEscalationPage"];
+                };
+            };
+        };
+    };
     ClientAgreementRenewalsController_renew: {
         parameters: {
             query?: never;
@@ -23797,137 +23932,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RateEscalationItemPage"];
-                };
-            };
-        };
-    };
-    ClientEscalationsController_list: {
-        parameters: {
-            query?: {
-                page?: number;
-                pageSize?: number;
-                /** @description Search text. */
-                q?: string;
-                status?: "OPEN" | "RESOLVED";
-            };
-            header?: never;
-            path: {
-                clientId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ClientEscalationPage"];
-                };
-            };
-            /** @description Client not found or not yours. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ClientEscalationsController_raise: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                clientId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RaiseClientEscalationDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ClientEscalationResponse"];
-                };
-            };
-            /** @description Client not found or not yours. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ClientEscalationsController_resolve: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                clientId: string;
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ResolveClientEscalationDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ClientEscalationResponse"];
-                };
-            };
-            /** @description Escalation not found or not yours. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Already resolved. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    AllClientEscalationsController_list: {
-        parameters: {
-            query?: {
-                page?: number;
-                pageSize?: number;
-                /** @description Search text. */
-                q?: string;
-                status?: "OPEN" | "RESOLVED";
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ClientEscalationPage"];
                 };
             };
         };

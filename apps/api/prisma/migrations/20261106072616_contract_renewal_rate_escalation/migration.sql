@@ -25,8 +25,10 @@ CREATE TABLE "client_rate_escalations" (
     "minFeePaise" INTEGER,
     "feeBase" "StaffingFeeBase",
     "feeRules" JSONB,
+    "anchorOn" DATE NOT NULL,
     "nextOn" DATE NOT NULL,
     "repeatMonths" INTEGER,
+    "proposeFrom" DATE NOT NULL,
     "leadDays" INTEGER NOT NULL DEFAULT 30,
     "status" "RateEscalationStatus" NOT NULL DEFAULT 'ACTIVE',
     "reason" TEXT NOT NULL,
@@ -59,6 +61,8 @@ CREATE TABLE "client_agreement_renewal_changes" (
     "toStatus" "AgreementRenewalStatus" NOT NULL,
     "previousExpiresOn" DATE,
     "newExpiresOn" DATE,
+    "previousEffectiveOn" DATE,
+    "newEffectiveOn" DATE,
     "versionNumber" INTEGER,
     "note" TEXT,
     "changedById" TEXT NOT NULL,
@@ -71,7 +75,7 @@ CREATE TABLE "client_agreement_renewal_changes" (
 CREATE INDEX "client_rate_escalations_clientId_status_idx" ON "client_rate_escalations"("clientId", "status");
 
 -- CreateIndex
-CREATE INDEX "client_rate_escalations_status_nextOn_idx" ON "client_rate_escalations"("status", "nextOn");
+CREATE INDEX "client_rate_escalations_status_proposeFrom_idx" ON "client_rate_escalations"("status", "proposeFrom");
 
 -- CreateIndex
 CREATE INDEX "client_rate_escalations_createdById_idx" ON "client_rate_escalations"("createdById");

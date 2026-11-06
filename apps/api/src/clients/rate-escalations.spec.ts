@@ -31,8 +31,18 @@ describe('nextEscalationDay', () => {
       '2027-04-01',
     );
   });
-  it('steps from the original day so month ends survive', () => {
-    expect(nextEscalationDay('2026-01-31', 1, '2026-02-28')).toBe('2026-03-31');
+  it('chains advances from the anchor so the day comes back where the month allows', () => {
+    let day = '2027-01-31';
+    const seen: string[] = [];
+    for (let i = 0; i < 3; i += 1) {
+      day = nextEscalationDay('2027-01-31', 1, day) as string;
+      seen.push(day);
+    }
+    expect(seen).toEqual(['2027-02-28', '2027-03-31', '2027-04-30']);
+    let leap = '2028-02-29';
+    for (let i = 0; i < 4; i += 1)
+      leap = nextEscalationDay('2028-02-29', 12, leap) as string;
+    expect(leap).toBe('2032-02-29');
   });
 });
 

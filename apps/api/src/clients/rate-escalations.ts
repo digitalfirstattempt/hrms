@@ -22,20 +22,21 @@ export function proposeFromOf(nextOn: string, leadDays: number): string {
 }
 
 /**
- * The next escalation day after `from` for a schedule repeating every `repeatMonths`, moved on until
- * it falls after `after` (the day just handled), so a long-missed schedule does not hand out several
- * past days. `null` for a schedule that happens once.
+ * The next escalation day of a schedule repeating every `repeatMonths`, counted from `anchor` (its
+ * first day) and falling after `after` (the day just handled, never before the current day), so a
+ * long-missed schedule does not hand out past days. Stepping from the anchor, not from the stored
+ * day, restores the day of the month where the month allows (31 Jan, 28 Feb, 31 Mar). `null` for a
+ * schedule that happens once.
  */
 export function nextEscalationDay(
-  from: string,
+  anchor: string,
   repeatMonths: number | null,
   after: string,
 ): string | null {
   if (repeatMonths === null) return null;
-  let next = addMonths(from, repeatMonths);
-  // Step from the original day, never from the previous result, so 31 Jan stays on the month's end.
+  let next = addMonths(anchor, repeatMonths);
   for (let n = 2; next <= after; n += 1)
-    next = addMonths(from, repeatMonths * n);
+    next = addMonths(anchor, repeatMonths * n);
   return next;
 }
 

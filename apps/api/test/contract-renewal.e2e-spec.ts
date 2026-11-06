@@ -213,6 +213,8 @@ describe('Contract renewal and rate escalation (e2e)', () => {
         fromStatus: null,
         toStatus: 'RENEWED',
         newExpiresOn: newEnd,
+        previousEffectiveOn: addDays(today, -300),
+        newEffectiveOn: addDays(today, -300),
         versionNumber: 1,
         note: 'Signed for another year.',
       });
@@ -594,6 +596,47 @@ describe('Contract renewal and rate escalation (e2e)', () => {
           (i: { id: string }) => i.id === made.body.id,
         ).nextOn,
       ).toBe(addDays(today, 10));
+    });
+
+    it('refuses an effective date earlier than the schedule day', async () => {
+      const o = await org();
+      const day = addDays(today, 10);
+      const made = await post(o.manager, url(o.client.id), percent(day));
+      const early = await post(
+        o.manager,
+        url(o.client.id, made.body.id, '/propose'),
+        { effectiveFrom: addDays(today, 2) },
+      );
+      expect(early.status).toBe(400);
+      expect(early.body.message).toMatch(/earlier than the schedule/);
+      const later = await post(
+        o.manager,
+        url(o.client.id, made.body.id, '/propose'),
+        { effectiveFrom: addDays(day, 3) },
+      );
+      expect(later.status).toBe(200);
+    });
+
+    it('does not list a schedule as ready while a revision waits for a decision', async () => {
+      const o = await org();
+      await post(o.manager, url(o.client.id), percent(addDays(today, 10)));
+      const q = encodeURIComponent(o.client.name);
+      const before = await get(
+        o.boss,
+        `/api/v1/rate-escalations?due=true&q=${q}`,
+      );
+      expect(before.body.total).toBe(1);
+      await post(o.manager, `/api/v1/clients/${o.client.id}/fee-revisions`, {
+        model: 'FLAT',
+        feePaise: 1_200_000,
+        effectiveFrom: addDays(today, 20),
+        reason: 'Manual ask.',
+      }).expect(201);
+      const after = await get(
+        o.boss,
+        `/api/v1/rate-escalations?due=true&q=${q}`,
+      );
+      expect(after.body.total).toBe(0);
     });
 
     it('lets an overdue schedule propose from a day not in the past, and refuses a past day', async () => {

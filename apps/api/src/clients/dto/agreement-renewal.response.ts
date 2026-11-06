@@ -60,6 +60,12 @@ export class AgreementRenewalChangeResponse {
   @ApiProperty({ type: String, format: 'date', nullable: true })
   newExpiresOn: string | null;
 
+  @ApiProperty({ type: String, format: 'date', nullable: true })
+  previousEffectiveOn: string | null;
+
+  @ApiProperty({ type: String, format: 'date', nullable: true })
+  newEffectiveOn: string | null;
+
   @ApiProperty({ type: Number, nullable: true })
   versionNumber: number | null;
 

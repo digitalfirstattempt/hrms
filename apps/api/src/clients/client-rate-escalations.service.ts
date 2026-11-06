@@ -60,6 +60,7 @@ const SELECT = {
   minFeePaise: true,
   feeBase: true,
   feeRules: true,
+  anchorOn: true,
   nextOn: true,
   proposeFrom: true,
   repeatMonths: true,
@@ -77,6 +78,17 @@ const SELECT = {
 } satisfies Prisma.ClientRateEscalationSelect;
 
 type Row = Prisma.ClientRateEscalationGetPayload<{ select: typeof SELECT }>;
+
+/** Active schedules that may propose now: their lead window has opened and the client has no revision waiting (a proposal would be refused). One rule for the worklist filter and the dashboard alert. */
+export function readyToPropose(
+  today: string,
+): Prisma.ClientRateEscalationWhereInput {
+  return {
+    status: 'ACTIVE',
+    proposeFrom: { lte: toDbDate(today) },
+    client: { feeRevisions: { none: { status: 'PENDING' } } },
+  };
+}
 
 function respond(row: Row, today: string): RateEscalationResponse {
   const { changes, model, feeRules, ...rest } = row;
@@ -163,7 +175,7 @@ export class ClientRateEscalationsService {
       { client: { archivedAt: null } },
       { status },
     ];
-    if (query.due) filters.push({ proposeFrom: { lte: toDbDate(today) } });
+    if (query.due) filters.push(readyToPropose(today));
     if (query.clientId) filters.push({ clientId: query.clientId });
     if (query.q) {
       filters.push({
@@ -234,6 +246,7 @@ export class ClientRateEscalationsService {
                   feeRules: rulesJson(fixed) ?? Prisma.DbNull,
                 }
               : {}),
+            anchorOn: toDbDate(dto.nextOn),
             nextOn: toDbDate(dto.nextOn),
             proposeFrom: toDbDate(proposeFromOf(dto.nextOn, leadDays)),
             repeatMonths: fixed ? null : (dto.repeatMonths ?? null),
@@ -280,6 +293,11 @@ export class ClientRateEscalationsService {
         }
         const nextOn = fromDbDate(current.nextOn);
         const effectiveFrom = dto.effectiveFrom ?? nextOn;
+        if (effectiveFrom < nextOn) {
+          throw new BadRequestException(
+            `The effective date cannot be earlier than the schedule's day, ${nextOn}.`,
+          );
+        }
         const problem = effectiveFromError(effectiveFrom, today);
         if (problem) {
           throw new BadRequestException(
@@ -465,7 +483,7 @@ export class ClientRateEscalationsService {
     step: StepLog,
   ): Promise<void> {
     const following = nextEscalationDay(
-      nextOn,
+      fromDbDate(current.anchorOn),
       current.repeatMonths,
       handledThrough,
     );

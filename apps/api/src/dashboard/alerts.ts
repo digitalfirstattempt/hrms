@@ -16,6 +16,7 @@ import {
   vendorPayoutScope,
 } from '../common/data-scope.js';
 import { renewalOpenWhere } from '../clients/agreement-expiry.js';
+import { readyToPropose } from '../clients/client-rate-escalations.service.js';
 import { addDays, toDbDate } from '../common/date-only.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -111,7 +112,7 @@ const COUNTS: Record<
         AND: [
           { client: clientScope(user) },
           { client: { archivedAt: null } },
-          { status: 'ACTIVE', proposeFrom: { lte: toDbDate(ctx.today) } },
+          readyToPropose(ctx.today),
         ],
       },
     }),
