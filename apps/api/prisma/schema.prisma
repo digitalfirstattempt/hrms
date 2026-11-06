@@ -149,6 +149,35 @@ enum AgreementRenewalStatus {
   LAPSED
 }
 
+/// Match the `BILLING_DISPUTE_*` lists in @fa/shared (T-909, D-378).
+enum BillingDisputeKind {
+  DISPUTE
+  DEDUCTION
+}
+
+enum BillingDisputeReason {
+  RATE
+  DAYS
+  DUPLICATE
+  QUALITY
+  TAX
+  OTHER
+}
+
+enum BillingDisputeStatus {
+  OPEN
+  PENDING_APPROVAL
+  RESOLVED
+  UPHELD
+  WITHDRAWN
+}
+
+enum BillingDisputeOutcome {
+  CREDIT
+  DEBIT
+  NO_CHANGE
+}
+
 /// Matches `WRITE_OFF_STATUSES` in @fa/shared (T-862, D-204).
 enum WriteOffStatus {
   PENDING
@@ -599,6 +628,10 @@ model User {
   invoiceNotesRaised                    InvoiceNote[]                         @relation("InvoiceNoteCreatedBy")
   writeOffsDecided                      InvoiceWriteOff[]                     @relation("WriteOffDecidedBy")
   writeOffChangesMade                   InvoiceWriteOffChange[]               @relation("WriteOffChangeBy")
+  billingDisputesRaised                 BillingDispute[]                      @relation("BillingDisputeRaisedBy")
+  billingDisputesProposed               BillingDispute[]                      @relation("BillingDisputeProposedBy")
+  billingDisputesDecided                BillingDispute[]                      @relation("BillingDisputeDecidedBy")
+  billingDisputeChangesMade             BillingDisputeChange[]                @relation("BillingDisputeChangeBy")
   feeRevisionsRequested                 ClientFeeRevision[]                   @relation("FeeRevisionRequestedBy")
   feeRevisionsDecided                   ClientFeeRevision[]                   @relation("FeeRevisionDecidedBy")
   feeRevisionChangesMade                ClientFeeRevisionChange[]             @relation("FeeRevisionChangeBy")
@@ -2640,6 +2673,8 @@ enum NotificationKind {
   INVOICE_OVERDUE
   WRITE_OFF_ASKED
   WRITE_OFF_DECIDED
+  DISPUTE_ASKED
+  DISPUTE_DECIDED
   REQUIREMENT_APPROVAL_ASKED
   REQUIREMENT_APPROVAL_DECIDED
   VENDOR_DOCUMENT_DUE
@@ -3779,6 +3814,7 @@ model Invoice {
   collectionEscalations CollectionEscalation[]
   notifications         Notification[]
   writeOffs             InvoiceWriteOff[]
+  billingDisputes       BillingDispute[]
   creditDebitNotes      InvoiceNote[]
   depositEntries        ClientDepositEntry[]
   draft                 InvoiceDraft?
@@ -5687,8 +5723,9 @@ model InvoiceNote {
   createdAt      DateTime          @default(now())
   updatedAt      DateTime          @updatedAt
 
-  invoice   Invoice @relation(fields: [invoiceId], references: [id])
-  createdBy User    @relation("InvoiceNoteCreatedBy", fields: [createdById], references: [id])
+  invoice   Invoice         @relation(fields: [invoiceId], references: [id])
+  dispute   BillingDispute?
+  createdBy User            @relation("InvoiceNoteCreatedBy", fields: [createdById], references: [id])
 
   @@unique([financialYear, kind, seq])
   @@index([invoiceId, createdAt])
@@ -5708,6 +5745,69 @@ model InvoiceNoteSeries {
 
   @@id([financialYear, kind])
   @@map("invoice_note_series")
+}
+
+/// A client's dispute of an invoice, or a deduction it made when paying (T-909, F-176, D-378 to D-380). `amountPaise` is the
+/// taxable value contested (CHECK > 0), like a note's. A person proposes an outcome (`proposed*`), another approves it:
+/// CREDIT or DEBIT raise a note through `InvoiceNotesService` in the same transaction and link it in `noteId`
+/// (RESOLVED only, CHECK), NO_CHANGE ends UPHELD. Every step writes `billing_dispute_changes`. Never deleted.
+model BillingDispute {
+  id                  String                 @id @default(uuid())
+  invoiceId           String
+  kind                BillingDisputeKind
+  reason              BillingDisputeReason
+  amountPaise         Int
+  description         String
+  status              BillingDisputeStatus   @default(OPEN)
+  raisedById          String
+  proposedOutcome     BillingDisputeOutcome?
+  /// Taxable paise the note will carry (CHECK > 0); null for NO_CHANGE.
+  proposedAmountPaise Int?
+  proposedNote        String?
+  proposedById        String?
+  proposedAt          DateTime?
+  decisionNote        String?
+  decidedById         String?
+  decidedAt           DateTime?
+  /// The credit or debit note a RESOLVED dispute raised.
+  noteId              String?                @unique
+  createdAt           DateTime               @default(now())
+  updatedAt           DateTime               @updatedAt
+
+  invoice    Invoice                @relation(fields: [invoiceId], references: [id])
+  raisedBy   User                   @relation("BillingDisputeRaisedBy", fields: [raisedById], references: [id])
+  proposedBy User?                  @relation("BillingDisputeProposedBy", fields: [proposedById], references: [id])
+  decidedBy  User?                  @relation("BillingDisputeDecidedBy", fields: [decidedById], references: [id])
+  note       InvoiceNote?           @relation(fields: [noteId], references: [id])
+  changes    BillingDisputeChange[]
+
+  @@index([invoiceId, createdAt])
+  @@index([status, createdAt])
+  @@index([raisedById])
+  @@index([proposedById])
+  @@index([decidedById])
+  @@index([createdAt])
+  @@map("billing_disputes")
+}
+
+/// Audit log: one row per dispute step, recorded (`fromStatus` null), proposed, declined, decided or withdrawn (T-909, D-378).
+model BillingDisputeChange {
+  id          String                @id @default(uuid())
+  disputeId   String
+  fromStatus  BillingDisputeStatus?
+  toStatus    BillingDisputeStatus
+  note        String?
+  changedById String
+  createdAt   DateTime              @default(now())
+  updatedAt   DateTime              @updatedAt
+
+  dispute   BillingDispute @relation(fields: [disputeId], references: [id])
+  changedBy User           @relation("BillingDisputeChangeBy", fields: [changedById], references: [id])
+
+  @@index([disputeId])
+  @@index([changedById])
+  @@index([createdAt])
+  @@map("billing_dispute_changes")
 }
 
 /// What a candidate agrees to (T-839, D-261). Mirrors `CONSENT_PURPOSES` in `@fa/shared`.

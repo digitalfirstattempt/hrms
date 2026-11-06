@@ -164,6 +164,74 @@ export class InvoiceNotesService {
     caller: Caller,
     dto: CreateInvoiceNoteDto,
   ): Promise<InvoiceNoteResponse> {
+    this.assertShape(dto);
+    await this.visibleInvoice(caller, dto.invoiceId);
+    const id = await this.prisma.$transaction((tx) =>
+      this.raiseIn(tx, caller, dto),
+    );
+    const row = await this.prisma.invoiceNote.findUniqueOrThrow({
+      where: { id },
+      select: SELECT,
+    });
+    return respond(row);
+  }
+
+  /**
+   * Raises a note inside the caller's transaction and returns its id: the one place a note is written (T-909,
+   * D-379: a dispute's resolution calls it, so a note never has a second writer). Locks the invoice row, re-checks
+   * scope under the lock, numbers the note and, for a credit note, settles its total on the invoice.
+   */
+  async raiseIn(
+    tx: Prisma.TransactionClient,
+    caller: Caller,
+    dto: CreateInvoiceNoteDto,
+  ): Promise<string> {
+    this.assertShape(dto);
+    const locked = await this.lock(tx, caller, dto.invoiceId);
+    if (locked.status !== 'ISSUED') {
+      throw new ConflictException(`${locked.number} is void.`);
+    }
+    const tax = this.taxFor(locked, dto);
+    if (dto.kind === 'CREDIT') this.assertCreditFits(locked, tax, dto.reason);
+    const financialYear = financialYearOf(indiaDay(new Date()));
+    const seq = await this.nextSeq(tx, financialYear, dto.kind);
+    // Read after the counter row is locked, so numbers and dates keep the same order across India midnight.
+    const noteDate = indiaDay(new Date());
+    if (financialYearOf(noteDate) !== financialYear) {
+      throw new ConflictException(
+        'The financial year changed while this note was being raised. Try again.',
+      );
+    }
+    const created = await tx.invoiceNote.create({
+      data: {
+        invoiceId: dto.invoiceId,
+        kind: dto.kind,
+        reason: dto.reason,
+        financialYear,
+        seq,
+        number: invoiceNoteNumber(dto.kind, financialYear, seq),
+        noteDate: toDbDate(noteDate),
+        description: dto.description,
+        subtotalPaise: tax.subtotalPaise,
+        gstRatePercent: locked.gstRatePercent,
+        cgstPaise: tax.cgstPaise,
+        sgstPaise: tax.sgstPaise,
+        igstPaise: tax.igstPaise,
+        totalPaise: tax.totalPaise,
+        createdById: caller.id,
+      },
+      select: { id: true },
+    });
+    if (dto.kind === 'CREDIT') {
+      await tx.invoice.update({
+        where: { id: dto.invoiceId },
+        data: { settledPaise: { increment: tax.totalPaise } },
+      });
+    }
+    return created.id;
+  }
+
+  private assertShape(dto: CreateInvoiceNoteDto): void {
     if (!reasonsForKind(dto.kind).includes(dto.reason)) {
       throw new BadRequestException(
         'A debit note can only correct an invoice.',
@@ -178,56 +246,6 @@ export class InvoiceNotesService {
     } else if (dto.amountPaise === undefined) {
       throw new BadRequestException('Enter the amount before tax.');
     }
-    await this.visibleInvoice(caller, dto.invoiceId);
-
-    const row = await this.prisma.$transaction(async (tx) => {
-      const locked = await this.lock(tx, caller, dto.invoiceId);
-      if (locked.status !== 'ISSUED') {
-        throw new ConflictException(`${locked.number} is void.`);
-      }
-      const tax = this.taxFor(locked, dto);
-      if (dto.kind === 'CREDIT') this.assertCreditFits(locked, tax, dto.reason);
-      const financialYear = financialYearOf(indiaDay(new Date()));
-      const seq = await this.nextSeq(tx, financialYear, dto.kind);
-      // Read after the counter row is locked, so numbers and dates keep the same order across India midnight.
-      const noteDate = indiaDay(new Date());
-      if (financialYearOf(noteDate) !== financialYear) {
-        throw new ConflictException(
-          'The financial year changed while this note was being raised. Try again.',
-        );
-      }
-      const created = await tx.invoiceNote.create({
-        data: {
-          invoiceId: dto.invoiceId,
-          kind: dto.kind,
-          reason: dto.reason,
-          financialYear,
-          seq,
-          number: invoiceNoteNumber(dto.kind, financialYear, seq),
-          noteDate: toDbDate(noteDate),
-          description: dto.description,
-          subtotalPaise: tax.subtotalPaise,
-          gstRatePercent: locked.gstRatePercent,
-          cgstPaise: tax.cgstPaise,
-          sgstPaise: tax.sgstPaise,
-          igstPaise: tax.igstPaise,
-          totalPaise: tax.totalPaise,
-          createdById: caller.id,
-        },
-        select: { id: true },
-      });
-      if (dto.kind === 'CREDIT') {
-        await tx.invoice.update({
-          where: { id: dto.invoiceId },
-          data: { settledPaise: { increment: tax.totalPaise } },
-        });
-      }
-      return tx.invoiceNote.findUniqueOrThrow({
-        where: { id: created.id },
-        select: SELECT,
-      });
-    });
-    return respond(row);
   }
 
   /** The note's tax: a cancellation copies the invoice's, anything else is worked out on the amount at the invoice's rate (D-286). */

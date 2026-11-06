@@ -1,0 +1,527 @@
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import {
+  BILLING_DISPUTE_LIVE_STATUSES,
+  isOwner,
+  type BillingDisputeStatus,
+} from '@fa/shared';
+import type { SessionUser } from '../auth/dto/session-user.response.js';
+import { createNotifications } from '../common/create-notifications.js';
+import { invoiceScope } from '../common/data-scope.js';
+import { pageArgs } from '../common/pagination.query.js';
+import { READ_TRANSACTION } from '../common/transaction-options.js';
+import type { Prisma } from '../generated/prisma/client.js';
+import { InvoiceNotesService } from '../invoice-notes/invoice-notes.service.js';
+import { outstandingOf } from '../invoices/gst.js';
+import { formatRupees } from '../payments/rupees.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import type {
+  BillingDisputeDetailResponse,
+  BillingDisputePage,
+  BillingDisputeResponse,
+} from './dto/billing-disputes.response.js';
+import type { CreateBillingDisputeDto } from './dto/create-billing-dispute.dto.js';
+import type {
+  ApproveBillingDisputeDto,
+  DeclineBillingDisputeDto,
+  ProposeBillingDisputeDto,
+} from './dto/decide-billing-dispute.dto.js';
+import type { ListBillingDisputesQuery } from './dto/list-billing-disputes.query.js';
+
+type Caller = Pick<SessionUser, 'id' | 'role' | 'name'>;
+
+const INVOICE_NOT_FOUND = 'This invoice was not found.';
+const DISPUTE_NOT_FOUND = 'This dispute was not found.';
+const WHO = { select: { id: true, name: true } } as const;
+
+const SELECT = {
+  id: true,
+  invoiceId: true,
+  kind: true,
+  reason: true,
+  amountPaise: true,
+  description: true,
+  status: true,
+  createdAt: true,
+  raisedBy: WHO,
+  proposedOutcome: true,
+  proposedAmountPaise: true,
+  proposedNote: true,
+  proposedBy: WHO,
+  proposedAt: true,
+  decisionNote: true,
+  decidedBy: WHO,
+  decidedAt: true,
+  noteId: true,
+  note: {
+    select: {
+      number: true,
+      kind: true,
+      subtotalPaise: true,
+      totalPaise: true,
+    },
+  },
+  invoice: {
+    select: {
+      number: true,
+      clientId: true,
+      clientName: true,
+      status: true,
+      totalPaise: true,
+      settledPaise: true,
+    },
+  },
+} satisfies Prisma.BillingDisputeSelect;
+
+type Row = Prisma.BillingDisputeGetPayload<{ select: typeof SELECT }>;
+
+function respond(row: Row): BillingDisputeResponse {
+  const { invoice, note, ...rest } = row;
+  return {
+    ...rest,
+    number: invoice.number,
+    clientId: invoice.clientId,
+    clientName: invoice.clientName,
+    outstandingPaise: outstandingOf(invoice),
+    createdAt: row.createdAt.toISOString(),
+    proposedAt: row.proposedAt?.toISOString() ?? null,
+    decidedAt: row.decidedAt?.toISOString() ?? null,
+    noteNumber: note?.number ?? null,
+    noteKind: note?.kind ?? null,
+    noteSubtotalPaise: note?.subtotalPaise ?? null,
+    noteTotalPaise: note?.totalPaise ?? null,
+  };
+}
+
+/**
+ * Billing disputes and adjustments (T-909, F-176, D-378 to D-380). A dispute is recorded against an issued invoice,
+ * a proposal names the outcome, a different person approves it, and approving a credit or debit raises the note through
+ * `InvoiceNotesService.raiseIn` in the same transaction (D-379), so there is no second adjustment table. Every read
+ * goes through `invoiceScope`; every step is a guarded `updateMany` on the status it leaves plus a
+ * `billing_dispute_changes` row.
+ */
+@Injectable()
+export class BillingDisputesService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notes: InvoiceNotesService,
+  ) {}
+
+  async list(
+    caller: Caller,
+    query: ListBillingDisputesQuery,
+  ): Promise<BillingDisputePage> {
+    const filters: Prisma.BillingDisputeWhereInput[] = [
+      { invoice: invoiceScope(caller) },
+    ];
+    if (query.invoiceId) filters.push({ invoiceId: query.invoiceId });
+    if (query.q) {
+      const contains = { contains: query.q, mode: 'insensitive' } as const;
+      filters.push({
+        OR: [
+          { description: contains },
+          { invoice: { OR: [{ clientName: contains }, { number: contains }] } },
+        ],
+      });
+    }
+    const base: Prisma.BillingDisputeWhereInput = { AND: filters };
+    const narrow: Prisma.BillingDisputeWhereInput[] = [base];
+    if (query.status) narrow.push({ status: query.status });
+    if (query.kind) narrow.push({ kind: query.kind });
+    const where: Prisma.BillingDisputeWhereInput = { AND: narrow };
+    const live = [...BILLING_DISPUTE_LIVE_STATUSES];
+
+    const found = await this.prisma.$transaction(async (tx) => {
+      const [rows, total, open, pending, credited, debited, upheld] =
+        await Promise.all([
+          tx.billingDispute.findMany({
+            where,
+            select: SELECT,
+            orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+            ...pageArgs(query),
+          }),
+          tx.billingDispute.count({ where }),
+          tx.billingDispute.aggregate({
+            where: { AND: [base, { status: { in: live } }] },
+            _count: { _all: true },
+            _sum: { amountPaise: true },
+          }),
+          tx.billingDispute.count({
+            where: { AND: [base, { status: 'PENDING_APPROVAL' }] },
+          }),
+          tx.invoiceNote.aggregate({
+            where: { kind: 'CREDIT', dispute: { is: base } },
+            _sum: { subtotalPaise: true },
+          }),
+          tx.invoiceNote.aggregate({
+            where: { kind: 'DEBIT', dispute: { is: base } },
+            _sum: { subtotalPaise: true },
+          }),
+          tx.billingDispute.aggregate({
+            where: { AND: [base, { status: 'UPHELD' }] },
+            _sum: { amountPaise: true },
+          }),
+        ]);
+      return { rows, total, open, pending, credited, debited, upheld };
+    }, READ_TRANSACTION);
+
+    return {
+      items: found.rows.map(respond),
+      total: found.total,
+      page: query.page,
+      pageSize: query.pageSize,
+      openCount: found.open._count._all,
+      openPaise: found.open._sum.amountPaise ?? 0,
+      pendingApprovalCount: found.pending,
+      creditedPaise: found.credited._sum.subtotalPaise ?? 0,
+      debitedPaise: found.debited._sum.subtotalPaise ?? 0,
+      upheldPaise: found.upheld._sum.amountPaise ?? 0,
+    };
+  }
+
+  async get(caller: Caller, id: string): Promise<BillingDisputeDetailResponse> {
+    const row = await this.prisma.billingDispute.findFirst({
+      where: { AND: [{ id }, { invoice: invoiceScope(caller) }] },
+      select: {
+        ...SELECT,
+        changes: {
+          select: {
+            id: true,
+            fromStatus: true,
+            toStatus: true,
+            note: true,
+            createdAt: true,
+            changedBy: WHO,
+          },
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        },
+      },
+    });
+    if (!row) throw new NotFoundException(DISPUTE_NOT_FOUND);
+    const { changes, ...rest } = row;
+    return {
+      ...respond(rest),
+      trail: changes.map((c) => ({
+        ...c,
+        createdAt: c.createdAt.toISOString(),
+      })),
+    };
+  }
+
+  async record(
+    caller: Caller,
+    dto: CreateBillingDisputeDto,
+  ): Promise<BillingDisputeResponse> {
+    const invoice = await this.prisma.invoice.findFirst({
+      where: { AND: [{ id: dto.invoiceId }, invoiceScope(caller)] },
+      select: { number: true, status: true, subtotalPaise: true },
+    });
+    if (!invoice) throw new NotFoundException(INVOICE_NOT_FOUND);
+    if (invoice.status !== 'ISSUED') {
+      throw new ConflictException(`${invoice.number} is void.`);
+    }
+    if (dto.amountPaise > invoice.subtotalPaise) {
+      throw new BadRequestException(
+        `The amount can not be more than the ${formatRupees(invoice.subtotalPaise)} before tax on ${invoice.number}.`,
+      );
+    }
+    const row = await this.prisma.billingDispute.create({
+      data: {
+        invoiceId: dto.invoiceId,
+        kind: dto.kind,
+        reason: dto.reason,
+        amountPaise: dto.amountPaise,
+        description: dto.description,
+        raisedById: caller.id,
+        changes: {
+          create: {
+            fromStatus: null,
+            toStatus: 'OPEN',
+            note: dto.description,
+            changedById: caller.id,
+          },
+        },
+      },
+      select: SELECT,
+    });
+    return respond(row);
+  }
+
+  async propose(
+    caller: Caller,
+    id: string,
+    dto: ProposeBillingDisputeDto,
+  ): Promise<BillingDisputeResponse> {
+    const found = await this.visible(caller, id);
+    if (dto.outcome === 'NO_CHANGE') {
+      if (dto.amountPaise !== undefined) {
+        throw new BadRequestException(
+          'No change to the invoice takes no amount; leave it out.',
+        );
+      }
+    } else if (dto.amountPaise === undefined) {
+      throw new BadRequestException('Enter the amount before tax.');
+    } else if (
+      dto.outcome === 'CREDIT' &&
+      dto.amountPaise > found.amountPaise
+    ) {
+      throw new BadRequestException(
+        `A credit can not be more than the ${formatRupees(found.amountPaise)} before tax that is disputed.`,
+      );
+    }
+    const row = await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.billingDispute.updateMany({
+        where: { id, status: 'OPEN' },
+        data: {
+          status: 'PENDING_APPROVAL',
+          proposedOutcome: dto.outcome,
+          proposedAmountPaise:
+            dto.outcome === 'NO_CHANGE' ? null : dto.amountPaise,
+          proposedNote: dto.note,
+          proposedById: caller.id,
+          proposedAt: new Date(),
+          decisionNote: null,
+        },
+      });
+      if (count === 0) {
+        throw new ConflictException(
+          'Only an open dispute can have a resolution proposed.',
+        );
+      }
+      await this.log(tx, id, 'OPEN', 'PENDING_APPROVAL', dto.note, caller.id);
+      await this.notifyAsked(tx, caller, found);
+      return tx.billingDispute.findUniqueOrThrow({
+        where: { id },
+        select: SELECT,
+      });
+    });
+    return respond(row);
+  }
+
+  /** Approving a credit or debit raises its note in this transaction; no change upholds the invoice. */
+  async approve(
+    caller: Caller,
+    id: string,
+    dto: ApproveBillingDisputeDto,
+  ): Promise<BillingDisputeResponse> {
+    const found = await this.visible(caller, id);
+    this.assertNotOwnProposal(caller, found);
+    const note = dto.note ?? null;
+    const to = found.proposedOutcome === 'NO_CHANGE' ? 'UPHELD' : 'RESOLVED';
+    const row = await this.prisma.$transaction(async (tx) => {
+      // The note is raised first (it locks the invoice), then the guarded update links it. The guard repeats the
+      // proposal's time, so a proposal changed since it was read matches nothing and the whole transaction, note
+      // included, rolls back.
+      const noteId =
+        to === 'RESOLVED' ? await this.raiseNote(tx, caller, found) : null;
+      const { count } = await tx.billingDispute.updateMany({
+        where: {
+          id,
+          status: 'PENDING_APPROVAL',
+          proposedAt: found.proposedAt,
+        },
+        data: {
+          status: to,
+          noteId,
+          decisionNote: note,
+          decidedById: caller.id,
+          decidedAt: new Date(),
+        },
+      });
+      if (count === 0) {
+        throw new ConflictException(
+          'This dispute is not waiting for approval.',
+        );
+      }
+      await this.log(tx, id, 'PENDING_APPROVAL', to, note, caller.id);
+      const updated = await tx.billingDispute.findUniqueOrThrow({
+        where: { id },
+        select: SELECT,
+      });
+      await this.notifyDecided(tx, caller, updated, 'approved');
+      return updated;
+    });
+    return respond(row);
+  }
+
+  /** The proposal goes back to open with the reason, so someone can put forward another. */
+  async decline(
+    caller: Caller,
+    id: string,
+    dto: DeclineBillingDisputeDto,
+  ): Promise<BillingDisputeResponse> {
+    const found = await this.visible(caller, id);
+    this.assertNotOwnProposal(caller, found);
+    const row = await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.billingDispute.updateMany({
+        where: { id, status: 'PENDING_APPROVAL' },
+        data: { status: 'OPEN', decisionNote: dto.note },
+      });
+      if (count === 0) {
+        throw new ConflictException(
+          'This dispute is not waiting for approval.',
+        );
+      }
+      await this.log(tx, id, 'PENDING_APPROVAL', 'OPEN', dto.note, caller.id);
+      const updated = await tx.billingDispute.findUniqueOrThrow({
+        where: { id },
+        select: SELECT,
+      });
+      await this.notifyDecided(tx, caller, updated, 'declined');
+      return updated;
+    });
+    return respond(row);
+  }
+
+  /** The person who recorded it takes it back while it is not decided. */
+  async withdraw(caller: Caller, id: string): Promise<BillingDisputeResponse> {
+    const found = await this.visible(caller, id);
+    if (found.raisedById !== caller.id) {
+      throw new ForbiddenException(
+        'Only the person who recorded a dispute can withdraw it.',
+      );
+    }
+    const row = await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.billingDispute.updateMany({
+        where: { id, status: { in: [...BILLING_DISPUTE_LIVE_STATUSES] } },
+        data: { status: 'WITHDRAWN' },
+      });
+      if (count === 0) {
+        throw new ConflictException('This dispute is already decided.');
+      }
+      await this.log(tx, id, found.status, 'WITHDRAWN', null, caller.id);
+      return tx.billingDispute.findUniqueOrThrow({
+        where: { id },
+        select: SELECT,
+      });
+    });
+    return respond(row);
+  }
+
+  /** Nobody above the Owner can check the Owner's own proposal; everyone else is checked by someone else (D-378, as D-204). */
+  private assertNotOwnProposal(
+    caller: Caller,
+    found: { proposedById: string | null },
+  ): void {
+    if (found.proposedById === caller.id && !isOwner(caller.role)) {
+      throw new ForbiddenException(
+        'You can not decide a resolution you proposed.',
+      );
+    }
+  }
+
+  private async raiseNote(
+    tx: Prisma.TransactionClient,
+    caller: Caller,
+    found: {
+      invoiceId: string;
+      proposedOutcome: 'CREDIT' | 'DEBIT' | 'NO_CHANGE' | null;
+      proposedAmountPaise: number | null;
+      proposedNote: string | null;
+    },
+  ): Promise<string> {
+    if (
+      found.proposedOutcome === null ||
+      found.proposedOutcome === 'NO_CHANGE' ||
+      found.proposedAmountPaise === null ||
+      found.proposedNote === null
+    ) {
+      throw new Error('A dispute resolved with a note must carry a proposal.');
+    }
+    return this.notes.raiseIn(tx, caller, {
+      invoiceId: found.invoiceId,
+      kind: found.proposedOutcome,
+      reason: 'CORRECTION',
+      amountPaise: found.proposedAmountPaise,
+      description: found.proposedNote,
+    });
+  }
+
+  private log(
+    tx: Prisma.TransactionClient,
+    disputeId: string,
+    from: BillingDisputeStatus,
+    to: BillingDisputeStatus,
+    note: string | null,
+    changedById: string,
+  ) {
+    return tx.billingDisputeChange.create({
+      data: { disputeId, fromStatus: from, toStatus: to, note, changedById },
+    });
+  }
+
+  /** Tells the Owners and the client's Manager (never the caller) that a resolution waits for approval. */
+  private async notifyAsked(
+    tx: Prisma.TransactionClient,
+    caller: Caller,
+    found: { invoiceId: string },
+  ) {
+    const invoice = await tx.invoice.findUniqueOrThrow({
+      where: { id: found.invoiceId },
+      select: {
+        number: true,
+        clientName: true,
+        client: { select: { managerId: true } },
+      },
+    });
+    const people = await tx.user.findMany({
+      where: {
+        archivedAt: null,
+        OR: [{ role: 'BOSS' }, { id: invoice.client.managerId }],
+      },
+      select: { id: true },
+    });
+    await createNotifications(
+      tx,
+      people
+        .filter((p) => p.id !== caller.id)
+        .map((p) => ({
+          userId: p.id,
+          kind: 'DISPUTE_ASKED' as const,
+          message: `${caller.name} proposed a resolution of the dispute on invoice ${invoice.number} of ${invoice.clientName}.`,
+        })),
+    );
+  }
+
+  private async notifyDecided(
+    tx: Prisma.TransactionClient,
+    caller: Caller,
+    row: Row,
+    verb: 'approved' | 'declined',
+  ) {
+    if (!row.proposedBy || row.proposedBy.id === caller.id) return;
+    await createNotifications(tx, [
+      {
+        userId: row.proposedBy.id,
+        kind: 'DISPUTE_DECIDED' as const,
+        message: `${caller.name} ${verb} the resolution of the dispute on invoice ${row.invoice.number} of ${row.invoice.clientName}.`,
+      },
+    ]);
+  }
+
+  /** The dispute, 404 unless its invoice is in the caller's scope. */
+  private async visible(caller: Caller, id: string) {
+    const found = await this.prisma.billingDispute.findFirst({
+      where: { AND: [{ id }, { invoice: invoiceScope(caller) }] },
+      select: {
+        id: true,
+        invoiceId: true,
+        status: true,
+        amountPaise: true,
+        raisedById: true,
+        proposedById: true,
+        proposedAt: true,
+        proposedOutcome: true,
+        proposedAmountPaise: true,
+        proposedNote: true,
+      },
+    });
+    if (!found) throw new NotFoundException(DISPUTE_NOT_FOUND);
+    return found;
+  }
+}

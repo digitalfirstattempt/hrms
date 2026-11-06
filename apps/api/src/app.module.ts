@@ -39,6 +39,7 @@ import { SlaModule } from './sla/sla.module.js';
 import { InvoiceDraftsModule } from './invoice-drafts/invoice-drafts.module.js';
 import { InvoiceNotesModule } from './invoice-notes/invoice-notes.module.js';
 import { ClientDepositsModule } from './client-deposits/client-deposits.module.js';
+import { BillingDisputesModule } from './billing-disputes/billing-disputes.module.js';
 import { WriteOffsModule } from './write-offs/write-offs.module.js';
 import { InvoicesModule } from './invoices/invoices.module.js';
 import { JoiningsModule } from './joinings/joinings.module.js';
@@ -130,6 +131,7 @@ import { VendorsModule } from './vendors/vendors.module.js';
     InvoiceNotesModule,
     ClientDepositsModule,
     WriteOffsModule,
+    BillingDisputesModule,
     PaymentsModule,
     VendorsModule,
     VendorPortalModule,

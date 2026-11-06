@@ -13858,6 +13858,8 @@
                 "INVOICE_OVERDUE",
                 "WRITE_OFF_ASKED",
                 "WRITE_OFF_DECIDED",
+                "DISPUTE_ASKED",
+                "DISPUTE_DECIDED",
                 "REQUIREMENT_APPROVAL_ASKED",
                 "REQUIREMENT_APPROVAL_DECIDED",
                 "VENDOR_DOCUMENT_DUE",
@@ -19417,6 +19419,352 @@
         },
         "tags": [
           "WriteOffs"
+        ]
+      }
+    },
+    "/billing-disputes": {
+      "get": {
+        "operationId": "BillingDisputesController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "OPEN",
+                "PENDING_APPROVAL",
+                "RESOLVED",
+                "UPHELD",
+                "WITHDRAWN"
+              ]
+            }
+          },
+          {
+            "name": "kind",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "DISPUTE",
+                "DEDUCTION"
+              ]
+            }
+          },
+          {
+            "name": "invoiceId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingDisputePage"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "BillingDisputes"
+        ]
+      },
+      "post": {
+        "operationId": "BillingDisputesController_record",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateBillingDisputeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingDisputeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The amount is more than the invoice."
+          },
+          "404": {
+            "description": "Invoice not found or not yours."
+          },
+          "409": {
+            "description": "The invoice is void."
+          }
+        },
+        "tags": [
+          "BillingDisputes"
+        ]
+      }
+    },
+    "/billing-disputes/{id}": {
+      "get": {
+        "operationId": "BillingDisputesController_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingDisputeDetailResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Dispute not found or not yours."
+          }
+        },
+        "tags": [
+          "BillingDisputes"
+        ]
+      }
+    },
+    "/billing-disputes/{id}/propose": {
+      "post": {
+        "operationId": "BillingDisputesController_propose",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProposeBillingDisputeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingDisputeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The amount does not fit the outcome."
+          },
+          "404": {
+            "description": "Dispute not found or not yours."
+          },
+          "409": {
+            "description": "The dispute is not open."
+          }
+        },
+        "tags": [
+          "BillingDisputes"
+        ]
+      }
+    },
+    "/billing-disputes/{id}/approve": {
+      "post": {
+        "operationId": "BillingDisputesController_approve",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveBillingDisputeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingDisputeResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Your own proposal."
+          },
+          "404": {
+            "description": "Dispute not found or not yours."
+          },
+          "409": {
+            "description": "Not waiting for approval, or the note does not fit the invoice."
+          }
+        },
+        "tags": [
+          "BillingDisputes"
+        ]
+      }
+    },
+    "/billing-disputes/{id}/decline": {
+      "post": {
+        "operationId": "BillingDisputesController_decline",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeclineBillingDisputeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingDisputeResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Your own proposal."
+          },
+          "404": {
+            "description": "Dispute not found or not yours."
+          },
+          "409": {
+            "description": "Not waiting for approval."
+          }
+        },
+        "tags": [
+          "BillingDisputes"
+        ]
+      }
+    },
+    "/billing-disputes/{id}/withdraw": {
+      "post": {
+        "operationId": "BillingDisputesController_withdraw",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingDisputeResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not the person who recorded it."
+          },
+          "404": {
+            "description": "Dispute not found or not yours."
+          },
+          "409": {
+            "description": "Already decided."
+          }
+        },
+        "tags": [
+          "BillingDisputes"
         ]
       }
     },
@@ -43257,6 +43605,8 @@
               "INVOICE_OVERDUE",
               "WRITE_OFF_ASKED",
               "WRITE_OFF_DECIDED",
+              "DISPUTE_ASKED",
+              "DISPUTE_DECIDED",
               "REQUIREMENT_APPROVAL_ASKED",
               "REQUIREMENT_APPROVAL_DECIDED",
               "VENDOR_DOCUMENT_DUE",
@@ -43389,6 +43739,8 @@
                 "INVOICE_OVERDUE",
                 "WRITE_OFF_ASKED",
                 "WRITE_OFF_DECIDED",
+                "DISPUTE_ASKED",
+                "DISPUTE_DECIDED",
                 "REQUIREMENT_APPROVAL_ASKED",
                 "REQUIREMENT_APPROVAL_DECIDED",
                 "VENDOR_DOCUMENT_DUE",
@@ -43440,6 +43792,8 @@
                 "INVOICE_OVERDUE",
                 "WRITE_OFF_ASKED",
                 "WRITE_OFF_DECIDED",
+                "DISPUTE_ASKED",
+                "DISPUTE_DECIDED",
                 "REQUIREMENT_APPROVAL_ASKED",
                 "REQUIREMENT_APPROVAL_DECIDED",
                 "VENDOR_DOCUMENT_DUE",
@@ -50534,6 +50888,568 @@
         }
       },
       "RejectWriteOffDto": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "note"
+        ]
+      },
+      "BillingDisputePerson": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "BillingDisputeResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "invoiceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "string"
+          },
+          "clientId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "clientName": {
+            "type": "string"
+          },
+          "outstandingPaise": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "DISPUTE",
+              "DEDUCTION"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "RATE",
+              "DAYS",
+              "DUPLICATE",
+              "QUALITY",
+              "TAX",
+              "OTHER"
+            ]
+          },
+          "amountPaise": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "description": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "OPEN",
+              "PENDING_APPROVAL",
+              "RESOLVED",
+              "UPHELD",
+              "WITHDRAWN"
+            ]
+          },
+          "raisedBy": {
+            "$ref": "#/components/schemas/BillingDisputePerson"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "proposedOutcome": {
+            "type": "string",
+            "enum": [
+              "CREDIT",
+              "DEBIT",
+              "NO_CHANGE"
+            ],
+            "nullable": true
+          },
+          "proposedAmountPaise": {
+            "type": "integer",
+            "nullable": true
+          },
+          "proposedNote": {
+            "type": "string",
+            "nullable": true
+          },
+          "proposedBy": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BillingDisputePerson"
+              }
+            ]
+          },
+          "proposedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "decisionNote": {
+            "type": "string",
+            "nullable": true
+          },
+          "decidedBy": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BillingDisputePerson"
+              }
+            ]
+          },
+          "decidedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "noteId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "noteNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "noteKind": {
+            "type": "string",
+            "enum": [
+              "CREDIT",
+              "DEBIT"
+            ],
+            "nullable": true
+          },
+          "noteSubtotalPaise": {
+            "type": "integer",
+            "nullable": true
+          },
+          "noteTotalPaise": {
+            "type": "integer",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "invoiceId",
+          "number",
+          "clientId",
+          "clientName",
+          "outstandingPaise",
+          "kind",
+          "reason",
+          "amountPaise",
+          "description",
+          "status",
+          "raisedBy",
+          "createdAt",
+          "proposedOutcome",
+          "proposedAmountPaise",
+          "proposedNote",
+          "proposedBy",
+          "proposedAt",
+          "decisionNote",
+          "decidedBy",
+          "decidedAt",
+          "noteId",
+          "noteNumber",
+          "noteKind",
+          "noteSubtotalPaise",
+          "noteTotalPaise"
+        ]
+      },
+      "BillingDisputePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BillingDisputeResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          },
+          "openCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "openPaise": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "pendingApprovalCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "creditedPaise": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "debitedPaise": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "upheldPaise": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize",
+          "openCount",
+          "openPaise",
+          "pendingApprovalCount",
+          "creditedPaise",
+          "debitedPaise",
+          "upheldPaise"
+        ]
+      },
+      "BillingDisputeChangeResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fromStatus": {
+            "type": "string",
+            "enum": [
+              "OPEN",
+              "PENDING_APPROVAL",
+              "RESOLVED",
+              "UPHELD",
+              "WITHDRAWN"
+            ],
+            "nullable": true
+          },
+          "toStatus": {
+            "type": "string",
+            "enum": [
+              "OPEN",
+              "PENDING_APPROVAL",
+              "RESOLVED",
+              "UPHELD",
+              "WITHDRAWN"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "changedBy": {
+            "$ref": "#/components/schemas/BillingDisputePerson"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "fromStatus",
+          "toStatus",
+          "note",
+          "changedBy",
+          "createdAt"
+        ]
+      },
+      "BillingDisputeDetailResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "invoiceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "string"
+          },
+          "clientId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "clientName": {
+            "type": "string"
+          },
+          "outstandingPaise": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "DISPUTE",
+              "DEDUCTION"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "RATE",
+              "DAYS",
+              "DUPLICATE",
+              "QUALITY",
+              "TAX",
+              "OTHER"
+            ]
+          },
+          "amountPaise": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "description": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "OPEN",
+              "PENDING_APPROVAL",
+              "RESOLVED",
+              "UPHELD",
+              "WITHDRAWN"
+            ]
+          },
+          "raisedBy": {
+            "$ref": "#/components/schemas/BillingDisputePerson"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "proposedOutcome": {
+            "type": "string",
+            "enum": [
+              "CREDIT",
+              "DEBIT",
+              "NO_CHANGE"
+            ],
+            "nullable": true
+          },
+          "proposedAmountPaise": {
+            "type": "integer",
+            "nullable": true
+          },
+          "proposedNote": {
+            "type": "string",
+            "nullable": true
+          },
+          "proposedBy": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BillingDisputePerson"
+              }
+            ]
+          },
+          "proposedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "decisionNote": {
+            "type": "string",
+            "nullable": true
+          },
+          "decidedBy": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BillingDisputePerson"
+              }
+            ]
+          },
+          "decidedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "noteId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "noteNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "noteKind": {
+            "type": "string",
+            "enum": [
+              "CREDIT",
+              "DEBIT"
+            ],
+            "nullable": true
+          },
+          "noteSubtotalPaise": {
+            "type": "integer",
+            "nullable": true
+          },
+          "noteTotalPaise": {
+            "type": "integer",
+            "nullable": true
+          },
+          "trail": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BillingDisputeChangeResponse"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "invoiceId",
+          "number",
+          "clientId",
+          "clientName",
+          "outstandingPaise",
+          "kind",
+          "reason",
+          "amountPaise",
+          "description",
+          "status",
+          "raisedBy",
+          "createdAt",
+          "proposedOutcome",
+          "proposedAmountPaise",
+          "proposedNote",
+          "proposedBy",
+          "proposedAt",
+          "decisionNote",
+          "decidedBy",
+          "decidedAt",
+          "noteId",
+          "noteNumber",
+          "noteKind",
+          "noteSubtotalPaise",
+          "noteTotalPaise",
+          "trail"
+        ]
+      },
+      "CreateBillingDisputeDto": {
+        "type": "object",
+        "properties": {
+          "invoiceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "DISPUTE",
+              "DEDUCTION"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "RATE",
+              "DAYS",
+              "DUPLICATE",
+              "QUALITY",
+              "TAX",
+              "OTHER"
+            ]
+          },
+          "amountPaise": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "description": {
+            "type": "string",
+            "example": "Client says 3 of the 20 people were not deployed in October.",
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "invoiceId",
+          "kind",
+          "reason",
+          "amountPaise",
+          "description"
+        ]
+      },
+      "ProposeBillingDisputeDto": {
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "CREDIT",
+              "DEBIT",
+              "NO_CHANGE"
+            ]
+          },
+          "amountPaise": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "outcome",
+          "note"
+        ]
+      },
+      "ApproveBillingDisputeDto": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string",
+            "maxLength": 1000,
+            "nullable": true
+          }
+        }
+      },
+      "DeclineBillingDisputeDto": {
         "type": "object",
         "properties": {
           "note": {

@@ -55,6 +55,8 @@ const NOTIFICATION_KIND_DEFS = {
   INVOICE_OVERDUE: { label: "Invoice overdue", href: "/invoices/collections" },
   WRITE_OFF_ASKED: { label: "Write-off asked", href: "/invoices/write-offs?status=PENDING", required: "A write-off is waiting for your approval." },
   WRITE_OFF_DECIDED: { label: "Write-off decided", href: "/invoices/write-offs", required: "It tells you the decision on your write-off request." },
+  DISPUTE_ASKED: { label: "Dispute resolution asked", href: "/invoices/disputes?status=PENDING_APPROVAL", required: "A billing dispute resolution is waiting for your approval." },
+  DISPUTE_DECIDED: { label: "Dispute decided", href: "/invoices/disputes", required: "It tells you the decision on your dispute resolution." },
   REQUIREMENT_APPROVAL_ASKED: { label: "Job approval asked", href: "/requirements?approval=PENDING", required: "A job is waiting for your approval before it is released." },
   REQUIREMENT_APPROVAL_DECIDED: { label: "Job approval decided", href: "/requirements", required: "It tells you the decision on your job." },
   VENDOR_DOCUMENT_DUE: { label: "Vendor document due", href: "/vendors?reviewDue=true" },
