@@ -7,6 +7,10 @@ import { trimOrNull } from '../../common/text.js';
 export const AADHAAR_PATTERN = /^[2-9][0-9]{11}$/;
 /** PAN: five letters, four digits, one letter (upper case). */
 export const PAN_PATTERN = /^[A-Z]{5}[0-9]{4}[A-Z]$/;
+/** UAN (PF portal): 12 digits (T-1180, D-440). */
+export const UAN_PATTERN = /^[0-9]{12}$/;
+/** ESIC insurance number: 10 digits, or the older 17 (T-1180, D-440). */
+export const ESIC_NUMBER_PATTERN = /^(?:[0-9]{10}|[0-9]{17})$/;
 /** Bank account number: 9 to 18 digits. */
 export const BANK_ACCOUNT_PATTERN = /^[0-9]{9,18}$/;
 /** IFSC: four letters, a zero, six letters or digits (upper case). */
@@ -65,6 +69,30 @@ export class UpdateEmployeeIdentityDto {
     message: 'Enter the bank account number as 9 to 18 digits.',
   })
   bankAccount?: string | null;
+
+  /** 12 digits. Spaces are ignored. */
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    pattern: UAN_PATTERN.source,
+  })
+  @IsOptional()
+  @Transform(compact)
+  @Matches(UAN_PATTERN, { message: 'Enter the UAN as 12 digits.' })
+  uan?: string | null;
+
+  /** 10 digits, or 17 for an older number. Spaces are ignored. */
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    pattern: ESIC_NUMBER_PATTERN.source,
+  })
+  @IsOptional()
+  @Transform(compact)
+  @Matches(ESIC_NUMBER_PATTERN, {
+    message: 'Enter the ESIC number as 10 digits, or 17 for an older number.',
+  })
+  esicNumber?: string | null;
 
   @ApiPropertyOptional({ type: String, nullable: true, maxLength: 80 })
   @IsOptional()

@@ -45,6 +45,8 @@ function setup(stored: Record<string, unknown> | null = null) {
           aadhaarCipher: null,
           panCipher: null,
           bankAccountCipher: null,
+          uanCipher: null,
+          esicNumberCipher: null,
           bankName: null,
           ifsc: null,
           accountHolderName: null,
@@ -80,6 +82,8 @@ const row = (over: Record<string, unknown> = {}) => ({
   aadhaarCipher: cipher('aadhaarCipher', '234567890123'),
   panCipher: cipher('panCipher', 'ABCDE1234F'),
   bankAccountCipher: cipher('bankAccountCipher', '12345678901234'),
+  uanCipher: cipher('uanCipher', '100123456789'),
+  esicNumberCipher: cipher('esicNumberCipher', '1234567890'),
   bankName: 'Example Bank',
   ifsc: 'HDFC0001234',
   accountHolderName: 'Deepa',
@@ -108,6 +112,8 @@ describe('EmployeeIdentityService', () => {
         aadhaar: 'XXXX XXXX 0123',
         pan: 'XXXXXX234F',
         bankAccount: 'XXXXXX1234',
+        uan: 'XXXXXXXX6789',
+        esicNumber: 'XXXXXX7890',
         bankName: 'Example Bank',
         ifsc: 'HDFC0001234',
         accountHolderName: 'Deepa',
@@ -151,6 +157,96 @@ describe('EmployeeIdentityService', () => {
       const error = await service.read(owner, EMP).catch((e: unknown) => e);
       expect(error).toBeInstanceOf(InternalServerErrorException);
       expect(JSON.stringify((error as Error).message)).not.toContain('AAAA');
+    });
+  });
+
+  describe('UAN and ESIC number (T-1180)', () => {
+    it('encrypts them, logs CHANGED per field, masks them, and clears one with null', async () => {
+      const { service, tx } = setup(null);
+      const result = await service.update(owner, EMP, {
+        uan: '100123456789',
+        esicNumber: '12345678901234567',
+      });
+      expect(result).toMatchObject({
+        uan: 'XXXXXXXX6789',
+        esicNumber: 'XXXXXX4567',
+      });
+      const create = tx.employeeIdentity.upsert.mock.calls[0]?.[0].create;
+      expect(create.uanCipher).toMatch(/^1\./);
+      expect(JSON.stringify(create)).not.toContain('100123456789');
+      expect(JSON.stringify(create)).not.toContain('12345678901234567');
+      expect(tx.employeeIdentityEvent.createMany).toHaveBeenCalledWith({
+        data: [
+          { employeeId: EMP, field: 'UAN', kind: 'CHANGED', actorId: owner.id },
+          {
+            employeeId: EMP,
+            field: 'ESIC_NUMBER',
+            kind: 'CHANGED',
+            actorId: owner.id,
+          },
+        ],
+      });
+
+      const cleared = setup(row());
+      await cleared.service.update(owner, EMP, { uan: null });
+      expect(
+        cleared.tx.employeeIdentity.upsert.mock.calls[0]?.[0].update,
+      ).toMatchObject({ uanCipher: null });
+      const same = setup(row());
+      await same.service.update(owner, EMP, { uan: '100123456789' });
+      expect(same.tx.employeeIdentity.upsert).not.toHaveBeenCalled();
+    });
+
+    it('reveals one value and logs it', async () => {
+      const { service, tx } = setup(row());
+      await expect(service.reveal(owner, EMP, 'UAN')).resolves.toEqual({
+        field: 'UAN',
+        value: '100123456789',
+      });
+      expect(tx.employeeIdentityEvent.create).toHaveBeenCalledWith({
+        data: {
+          employeeId: EMP,
+          field: 'UAN',
+          kind: 'REVEALED',
+          actorId: owner.id,
+        },
+      });
+    });
+
+    it('reveals both for several people in one transaction, one REVEALED row per value, and refuses other roles', async () => {
+      const { service, tx } = setup(null);
+      tx.employeeIdentity = {
+        ...tx.employeeIdentity,
+        findMany: vi.fn().mockResolvedValue([
+          { ...row({ esicNumberCipher: null }), userId: EMP },
+          {
+            ...row({
+              uanCipher: null,
+              esicNumberCipher: encryptField(
+                ring,
+                '1234567890',
+                'employee_identities.esicNumberCipher.00000000-0000-4000-8000-0000000000e2',
+              ),
+            }),
+            userId: '00000000-0000-4000-8000-0000000000e2',
+          },
+        ]),
+      } as typeof tx.employeeIdentity;
+      const found = await service.revealStatutoryIds(accounts, [EMP]);
+      expect(found.get(EMP)).toEqual({
+        uan: '100123456789',
+        esicNumber: null,
+      });
+      expect(found.get('00000000-0000-4000-8000-0000000000e2')).toEqual({
+        uan: null,
+        esicNumber: '1234567890',
+      });
+      expect(
+        tx.employeeIdentityEvent.createMany.mock.calls[0]?.[0].data,
+      ).toHaveLength(2);
+      await expect(
+        service.revealStatutoryIds(manager, [EMP]),
+      ).rejects.toBeInstanceOf(ForbiddenException);
     });
   });
 
@@ -316,6 +412,8 @@ describe('EmployeeIdentityService.rotateKeys', () => {
     aadhaarCipher: '234567890123',
     panCipher: 'ABCDE1234F',
     bankAccountCipher: '12345678901234',
+    uanCipher: '100123456789',
+    esicNumberCipher: '1234567890',
   } as const;
   const UPDATED = new Date('2026-10-01T10:00:00Z');
 
@@ -325,10 +423,12 @@ describe('EmployeeIdentityService.rotateKeys', () => {
     aadhaarCipher: string | null;
     panCipher: string | null;
     bankAccountCipher: string | null;
+    uanCipher: string | null;
+    esicNumberCipher: string | null;
     updatedAt: Date;
   };
 
-  /** A row whose three values were written with `ring`; `over` replaces columns. */
+  /** A row whose three main values were written with `ring`; `over` replaces columns. */
   const stored = (
     n: number,
     ring: typeof oldRing,
@@ -347,6 +447,8 @@ describe('EmployeeIdentityService.rotateKeys', () => {
       aadhaarCipher: enc('aadhaarCipher'),
       panCipher: enc('panCipher'),
       bankAccountCipher: enc('bankAccountCipher'),
+      uanCipher: null,
+      esicNumberCipher: null,
       updatedAt: UPDATED,
       ...over,
     };
@@ -378,7 +480,9 @@ describe('EmployeeIdentityService.rotateKeys', () => {
             r.id === where.id &&
             r.aadhaarCipher === where.aadhaarCipher &&
             r.panCipher === where.panCipher &&
-            r.bankAccountCipher === where.bankAccountCipher,
+            r.bankAccountCipher === where.bankAccountCipher &&
+            r.uanCipher === where.uanCipher &&
+            r.esicNumberCipher === where.esicNumberCipher,
         );
         if (target) Object.assign(target, data);
         return Promise.resolve({ count: target ? 1 : 0 });
@@ -402,6 +506,7 @@ describe('EmployeeIdentityService.rotateKeys', () => {
   const decrypts = (r: Stored) =>
     (Object.keys(SECRETS) as (keyof typeof SECRETS)[]).every(
       (column) =>
+        r[column] === null ||
         decryptField(
           parseKeyRing(`old:${OLD},1:${KEY}`, '1'),
           r[column] ?? '',

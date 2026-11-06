@@ -6,7 +6,7 @@ import { IsIn } from 'class-validator';
 export class RevealIdentityDto {
   @ApiProperty({ enum: IDENTITY_SECRET_FIELDS })
   @IsIn(IDENTITY_SECRET_FIELDS, {
-    message: 'Choose Aadhaar, PAN or bank account.',
+    message: 'Choose Aadhaar, PAN, bank account, UAN or ESIC number.',
   })
   field: IdentitySecretField;
 }

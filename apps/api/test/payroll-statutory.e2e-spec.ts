@@ -7,6 +7,9 @@ import { bootApp, createDeepa, sessionFor, userIds } from './helpers.js';
 
 const MONTH = '2033-04';
 const MONTH_DATE = new Date('2033-04-01T00:00:00.000Z');
+// Test values only: a 12-digit UAN and a 10-digit ESIC number (T-1180, D-440).
+const UAN = '100123456789';
+const ESIC_NUMBER = '1234567890';
 
 describe('Statutory returns export (e2e)', () => {
   let app: INestApplication;
@@ -91,6 +94,14 @@ describe('Statutory returns export (e2e)', () => {
       weekStart: new Date('2033-04-04T00:00:00.000Z'),
     });
 
+    // Only `person` has IDs on file, written through the identity route as the Owner.
+    await http()
+      .patch(`/api/v1/employees/${person.id}/identity`)
+      .set('Cookie', await sessionFor(boss))
+      .set('X-Requested-With', 'fetch')
+      .send({ uan: UAN, esicNumber: ESIC_NUMBER })
+      .expect(200);
+
     for (const user of [boss, accounts]) {
       const res = await http()
         .get('/api/v1/payslips/cost-report/statutory-export')
@@ -102,11 +113,15 @@ describe('Statutory returns export (e2e)', () => {
         `statutory-returns-${MONTH}.csv`,
       );
       const lines = res.text.replace(/^﻿/, '').split('\r\n');
-      expect(lines).toContain(
-        `${MONTH},Deepa,${person.email},1800.00,650.00,2450.00`,
+      expect(lines[0]).toBe(
+        'Month,Name,Email,UAN,ESIC number,Employer PF (INR),Employer ESIC (INR),Total (INR)',
       );
       expect(lines).toContain(
-        `${MONTH},Deepa,${other.email},1500.50,0.00,1500.50`,
+        `${MONTH},Deepa,${person.email},${UAN},${ESIC_NUMBER},1800.00,650.00,2450.00`,
+      );
+      // A person with no IDs on file has empty cells, and the row is still there.
+      expect(lines).toContain(
+        `${MONTH},Deepa,${other.email},,,1500.50,0.00,1500.50`,
       );
       // Gratuity, the voided payslip and the weekly payslip are not in the file.
       expect(res.text).not.toContain('962.00');
@@ -147,9 +162,89 @@ describe('Statutory returns export (e2e)', () => {
       expect(pfTotal).toBe(180_000 + 100_050 + 50_000);
       expect(report.body.statutoryPayslips).toBe(2);
       expect(lines).toContain(
-        `${MONTH},Total,,${rupees(pfTotal)},${rupees(esicTotal)},${rupees(pfTotal + esicTotal)}`,
+        `${MONTH},Total,,,,${rupees(pfTotal)},${rupees(esicTotal)},${rupees(pfTotal + esicTotal)}`,
       );
     }
+  });
+
+  it('logs one REVEALED row per ID value per download, never a value, and the IDs are not readable elsewhere', async () => {
+    const boss = await createDeepa('BOSS');
+    const accounts = await createDeepa('ACCOUNTS', boss.id);
+    const tl = await createDeepa('TL', boss.id);
+    const person = await createDeepa('RECRUITER', tl.id);
+    const component = await prisma.employerContributionComponent.create({
+      data: {
+        name: `PF ${randomUUID().slice(0, 8)}`,
+        kind: 'PERCENT_OF_GROSS',
+        value: 100,
+        category: 'EMPLOYER_PF',
+        createdById: boss.id,
+      },
+      select: { id: true, name: true },
+    });
+    await prisma.payslip.create({
+      data: {
+        userId: person.id,
+        month: MONTH_DATE,
+        grossPaise: 2_000_000,
+        employerContributionsPaise: 1_000,
+        generatedById: boss.id,
+        employerContributions: {
+          create: [
+            {
+              componentId: component.id,
+              name: component.name,
+              kind: 'PERCENT_OF_GROSS' as const,
+              value: 100,
+              amountPaise: 1_000,
+              sortOrder: 0,
+            },
+          ],
+        },
+      },
+    });
+    const bossCookie = await sessionFor(boss);
+    await http()
+      .patch(`/api/v1/employees/${person.id}/identity`)
+      .set('Cookie', bossCookie)
+      .set('X-Requested-With', 'fetch')
+      .send({ uan: UAN })
+      .expect(200);
+    const row = await prisma.employeeIdentity.findUniqueOrThrow({
+      where: { userId: person.id },
+    });
+    // Ciphertext at rest, in its own column.
+    expect(row.uanCipher).toMatch(/^1\./);
+    expect(row.uanCipher).not.toContain(UAN);
+    expect(row.esicNumberCipher).toBeNull();
+
+    const before = await prisma.employeeIdentityEvent.count({
+      where: { employeeId: person.id, kind: 'REVEALED' },
+    });
+    await http()
+      .get('/api/v1/payslips/cost-report/statutory-export')
+      .query({ month: MONTH })
+      .set('Cookie', await sessionFor(accounts))
+      .expect(200);
+    const revealed = await prisma.employeeIdentityEvent.findMany({
+      where: { employeeId: person.id, kind: 'REVEALED' },
+    });
+    // One value stored, one REVEALED row, written by the downloader.
+    expect(revealed).toHaveLength(before + 1);
+    expect(revealed).toContainEqual(
+      expect.objectContaining({ field: 'UAN', actorId: accounts.id }),
+    );
+    // The identity read answers masked to the Owner, and a Team Lead cannot read it at all.
+    const masked = await http()
+      .get(`/api/v1/employees/${person.id}/identity`)
+      .set('Cookie', bossCookie)
+      .expect(200);
+    expect(masked.body.uan).toBe('XXXXXXXX6789');
+    expect(JSON.stringify(masked.body)).not.toContain(UAN);
+    await http()
+      .get(`/api/v1/employees/${person.id}/identity`)
+      .set('Cookie', await sessionFor(tl))
+      .expect(403);
   });
 
   it('refuses other roles and a bad month', async () => {
@@ -172,6 +267,16 @@ describe('Statutory returns export (e2e)', () => {
   });
 
   afterAll(async () => {
+    await prisma.employeeIdentityEvent.deleteMany({
+      where: {
+        OR: [{ employeeId: { in: userIds } }, { actorId: { in: userIds } }],
+      },
+    });
+    await prisma.employeeIdentity.deleteMany({
+      where: {
+        OR: [{ userId: { in: userIds } }, { updatedById: { in: userIds } }],
+      },
+    });
     await prisma.payslipEmployerContribution.deleteMany({
       where: { payslip: { userId: { in: userIds } } },
     });

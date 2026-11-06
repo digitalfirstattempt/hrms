@@ -9,6 +9,7 @@ import {
 } from '@nestjs/common';
 import {
   canAccess,
+  canManageEmployeeIdentity,
   canSeeSalary,
   DEDUCTION_COMPONENTS_MAX,
   EARNING_COMPONENTS_MAX,
@@ -45,6 +46,7 @@ import {
   financialYearOf,
 } from './deductions.js';
 import { computeEarnings } from './earnings.js';
+import { EmployeeIdentityService } from '../employees/employee-identity.service.js';
 import { statutoryReturnCsv } from './statutory-csv.js';
 import { monthlyTds, tdsLineName, type TaxRule } from './tds.js';
 import {
@@ -264,6 +266,7 @@ export class PayrollService {
     private readonly prisma: PrismaService,
     private readonly settings: AppSettingsService,
     private readonly leavePolicy: LeavePolicyService,
+    private readonly identity: EmployeeIdentityService,
   ) {}
 
   /**
@@ -443,7 +446,8 @@ export class PayrollService {
 
   /**
    * The month's employer PF and ESIC per person for the filing portals (T-1102, D-381), from the payslip
-   * lines whose component is categorised EMPLOYER_PF or EMPLOYER_ESIC. Same payslips as the cost report
+   * lines whose component is categorised EMPLOYER_PF or EMPLOYER_ESIC, plus each person's UAN and ESIC number for
+   * the Owner and Accounts (T-1180, D-440). Same payslips as the cost report
    * (scope, not archived, the month), so the totals match its contribution lines. Bounded by one run.
    */
   async statutoryReturn(
@@ -460,7 +464,7 @@ export class PayrollService {
         ],
       },
       select: {
-        user: { select: { name: true, email: true } },
+        user: { select: { id: true, name: true, email: true } },
         employerContributions: {
           where: {
             component: { category: { in: ['EMPLOYER_PF', 'EMPLOYER_ESIC'] } },
@@ -481,15 +485,29 @@ export class PayrollService {
     }
     const rows = payslips
       .map((p) => ({
+        userId: p.user.id,
         name: p.user.name,
         email: p.user.email,
         pfPaise: sumCategory(p.employerContributions, 'EMPLOYER_PF'),
         esicPaise: sumCategory(p.employerContributions, 'EMPLOYER_ESIC'),
       }))
       .filter((r) => r.pfPaise !== 0 || r.esicPaise !== 0);
+    // The UAN and ESIC number columns exist only for the Owner and Accounts (T-1180, D-440). The values are
+    // decrypted by the identity service, which logs one REVEALED row per value before the file is built.
+    const withIds = canManageEmployeeIdentity(caller.role);
+    const ids = withIds
+      ? await this.identity.revealStatutoryIds(
+          caller,
+          rows.map((r) => r.userId),
+        )
+      : new Map<string, { uan: string | null; esicNumber: string | null }>();
     return {
       fileName: `statutory-returns-${month}.csv`,
-      csv: statutoryReturnCsv(month, rows),
+      csv: statutoryReturnCsv(
+        month,
+        rows.map(({ userId, ...row }) => ({ ...row, ...ids.get(userId) })),
+        withIds,
+      ),
     };
   }
 

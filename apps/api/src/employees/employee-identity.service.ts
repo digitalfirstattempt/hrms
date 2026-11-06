@@ -48,6 +48,8 @@ const CIPHER_COLUMN = {
   AADHAAR: 'aadhaarCipher',
   PAN: 'panCipher',
   BANK_ACCOUNT: 'bankAccountCipher',
+  UAN: 'uanCipher',
+  ESIC_NUMBER: 'esicNumberCipher',
 } as const satisfies Record<IdentitySecretField, string>;
 
 type CipherColumn = (typeof CIPHER_COLUMN)[IdentitySecretField];
@@ -57,6 +59,8 @@ const MASK: Record<IdentitySecretField, (plain: string) => string> = {
   AADHAAR: (plain) => `XXXX XXXX ${plain.slice(-4)}`,
   PAN: (plain) => `XXXXXX${plain.slice(-4)}`,
   BANK_ACCOUNT: (plain) => `XXXXXX${plain.slice(-4)}`,
+  UAN: (plain) => `XXXXXXXX${plain.slice(-4)}`,
+  ESIC_NUMBER: (plain) => `XXXXXX${plain.slice(-4)}`,
 };
 
 /** Request field of each secret field. */
@@ -64,6 +68,8 @@ const DTO_KEY = {
   AADHAAR: 'aadhaar',
   PAN: 'pan',
   BANK_ACCOUNT: 'bankAccount',
+  UAN: 'uan',
+  ESIC_NUMBER: 'esicNumber',
 } as const satisfies Record<
   IdentitySecretField,
   keyof UpdateEmployeeIdentityDto
@@ -83,6 +89,8 @@ const IDENTITY_SELECT = {
   aadhaarCipher: true,
   panCipher: true,
   bankAccountCipher: true,
+  uanCipher: true,
+  esicNumberCipher: true,
   bankName: true,
   ifsc: true,
   accountHolderName: true,
@@ -126,8 +134,8 @@ export type KeyRotationReport = {
 };
 
 /**
- * Employee Aadhaar, PAN and bank account (T-407, D-096). The only code that imports the crypto
- * (`identity/identity-crypto.ts`): the three secret columns are encrypted before they reach the
+ * Employee Aadhaar, PAN, bank account, UAN and ESIC number (T-407, D-096, T-1180, D-440). The only code that imports the crypto
+ * (`identity/identity-crypto.ts`): the five secret columns are encrypted before they reach the
  * database and decrypted only to mask one person's value or to reveal it, and every reveal and
  * every change is logged in `employee_identity_events` (never a value). The key ring is read in
  * the constructor, so the API refuses to start on a key it cannot use.
@@ -331,6 +339,74 @@ export class EmployeeIdentityService {
   }
 
   /**
+   * The UAN and ESIC number of several people for the statutory returns file (T-1180, D-440). Owner and Accounts
+   * only (403 otherwise). Each value revealed gets its `REVEALED` row (`UAN`, `ESIC_NUMBER`) in the same
+   * transaction, before anything is returned, exactly as `reveal` does one at a time. A person with neither stored
+   * is left out; a person with one has the other as `null`.
+   */
+  async revealStatutoryIds(
+    caller: Caller,
+    employeeIds: readonly string[],
+  ): Promise<Map<string, { uan: string | null; esicNumber: string | null }>> {
+    if (!canManageEmployeeIdentity(caller.role)) {
+      throw new ForbiddenException(NO_ACCESS);
+    }
+    const ids = new Map<
+      string,
+      { uan: string | null; esicNumber: string | null }
+    >();
+    if (employeeIds.length === 0) return ids;
+    return this.prisma.$transaction(async (tx) => {
+      const rows = await tx.employeeIdentity.findMany({
+        where: {
+          userId: { in: [...employeeIds] },
+          OR: [
+            { uanCipher: { not: null } },
+            { esicNumberCipher: { not: null } },
+          ],
+        },
+        select: IDENTITY_SELECT_WITH_USER,
+      });
+      const events: {
+        employeeId: string;
+        field: 'UAN' | 'ESIC_NUMBER';
+        kind: 'REVEALED';
+        actorId: string;
+      }[] = [];
+      for (const row of rows) {
+        const uan =
+          row.uanCipher === null
+            ? null
+            : this.decrypt(row.userId, 'UAN', row.uanCipher);
+        const esicNumber =
+          row.esicNumberCipher === null
+            ? null
+            : this.decrypt(row.userId, 'ESIC_NUMBER', row.esicNumberCipher);
+        ids.set(row.userId, { uan, esicNumber });
+        const actorId = caller.id;
+        if (uan !== null) {
+          events.push({
+            employeeId: row.userId,
+            field: 'UAN',
+            kind: 'REVEALED',
+            actorId,
+          });
+        }
+        if (esicNumber !== null) {
+          events.push({
+            employeeId: row.userId,
+            field: 'ESIC_NUMBER',
+            kind: 'REVEALED',
+            actorId,
+          });
+        }
+      }
+      await tx.employeeIdentityEvent.createMany({ data: events });
+      return ids;
+    });
+  }
+
+  /**
    * Re-encrypts every secret value not written with the writing key (`FIELD_ENCRYPTION_KEY_ID`),
    * `batchSize` rows at a time in id order (D-096 rotation, T-763). Run by
    * `pnpm --filter @fa/api identity:rotate`, never by a request.
@@ -362,6 +438,8 @@ export class EmployeeIdentityService {
           aadhaarCipher: true,
           panCipher: true,
           bankAccountCipher: true,
+          uanCipher: true,
+          esicNumberCipher: true,
           updatedAt: true,
         },
       });
@@ -402,6 +480,8 @@ export class EmployeeIdentityService {
               aadhaarCipher: row.aadhaarCipher,
               panCipher: row.panCipher,
               bankAccountCipher: row.bankAccountCipher,
+              uanCipher: row.uanCipher,
+              esicNumberCipher: row.esicNumberCipher,
             },
             data: { ...data, updatedAt: row.updatedAt },
           });
@@ -455,6 +535,8 @@ export class EmployeeIdentityService {
       aadhaar: mask('AADHAAR'),
       pan: mask('PAN'),
       bankAccount: mask('BANK_ACCOUNT'),
+      uan: mask('UAN'),
+      esicNumber: mask('ESIC_NUMBER'),
       bankName: row?.bankName ?? null,
       ifsc: row?.ifsc ?? null,
       accountHolderName: row?.accountHolderName ?? null,

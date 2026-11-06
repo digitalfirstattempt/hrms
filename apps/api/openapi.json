@@ -33807,6 +33807,14 @@
             "type": "string",
             "nullable": true
           },
+          "uan": {
+            "type": "string",
+            "nullable": true
+          },
+          "esicNumber": {
+            "type": "string",
+            "nullable": true
+          },
           "bankName": {
             "type": "string",
             "nullable": true
@@ -33829,6 +33837,8 @@
           "aadhaar",
           "pan",
           "bankAccount",
+          "uan",
+          "esicNumber",
           "bankName",
           "ifsc",
           "accountHolderName",
@@ -33852,6 +33862,16 @@
             "type": "string",
             "nullable": true,
             "pattern": "^[0-9]{9,18}$"
+          },
+          "uan": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^[0-9]{12}$"
+          },
+          "esicNumber": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^(?:[0-9]{10}|[0-9]{17})$"
           },
           "bankName": {
             "type": "string",
@@ -33878,7 +33898,9 @@
             "enum": [
               "AADHAAR",
               "PAN",
-              "BANK_ACCOUNT"
+              "BANK_ACCOUNT",
+              "UAN",
+              "ESIC_NUMBER"
             ]
           }
         },
@@ -33894,7 +33916,9 @@
             "enum": [
               "AADHAAR",
               "PAN",
-              "BANK_ACCOUNT"
+              "BANK_ACCOUNT",
+              "UAN",
+              "ESIC_NUMBER"
             ]
           },
           "value": {

@@ -1,3 +1,4 @@
+import type { EmployeeIdentityService } from '../employees/employee-identity.service.js';
 import {
   BadRequestException,
   ConflictException,
@@ -208,6 +209,7 @@ describe('PayrollService', () => {
         get: selfService,
       } as unknown as AppSettingsService,
       { rules } as unknown as LeavePolicyService,
+      {} as unknown as EmployeeIdentityService,
     );
   });
 
