@@ -43,7 +43,7 @@ import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { RequirementsService } from '../requirements/requirements.service.js';
-import { RUN_SELECT, runResponse } from './data-migration-run.js';
+import { RUN_SELECT, runPeople, runResponse } from './data-migration-run.js';
 import {
   convertClientRow,
   convertRequirementRow,
@@ -389,8 +389,12 @@ export class DataMigrationService {
       }),
       this.prisma.migrationRun.count({ where }),
     ]);
+    const people = await runPeople(
+      this.prisma,
+      rows.map((row) => row.id),
+    );
     return {
-      items: rows.map(runResponse),
+      items: rows.map((row) => runResponse(row, people.get(row.id))),
       total,
       page: query.page,
       pageSize: query.pageSize,

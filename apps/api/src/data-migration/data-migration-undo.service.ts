@@ -12,7 +12,7 @@ import {
   MIGRATION_CONSENT_NOTE,
   MIGRATION_NOT_FOUND,
 } from './data-migration.service.js';
-import { RUN_SELECT, runResponse } from './data-migration-run.js';
+import { RUN_SELECT, runPeople, runResponse } from './data-migration-run.js';
 import {
   UNDO_ALREADY_UNDONE,
   UNDO_NOTHING_TO_UNDO,
@@ -110,12 +110,11 @@ export class DataMigrationUndoService {
         },
       });
       if (count !== 1) throw new ConflictException(UNDO_ALREADY_UNDONE);
-      return runResponse(
-        await tx.migrationRun.findUniqueOrThrow({
-          where: { id: runId },
-          select: RUN_SELECT,
-        }),
-      );
+      const undone = await tx.migrationRun.findUniqueOrThrow({
+        where: { id: runId },
+        select: RUN_SELECT,
+      });
+      return runResponse(undone, (await runPeople(tx, [runId])).get(runId));
     }, UNDO_TRANSACTION);
   }
 

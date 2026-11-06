@@ -17181,6 +17181,12 @@ export interface components {
             incomplete: boolean;
             /** @example Deepa */
             byName: string;
+            /**
+             * @example [
+             *       "Deepa"
+             *     ]
+             */
+            people: string[];
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
