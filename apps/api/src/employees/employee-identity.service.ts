@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
+  canManageEmployeeIdentity,
   canReadEmployeeIdentity,
   canWriteEmployeeIdentity,
   IDENTITY_SECRET_FIELDS,
@@ -86,6 +87,11 @@ const IDENTITY_SELECT = {
   ifsc: true,
   accountHolderName: true,
   updatedAt: true,
+} satisfies Prisma.EmployeeIdentitySelect;
+
+const IDENTITY_SELECT_WITH_USER = {
+  ...IDENTITY_SELECT,
+  userId: true,
 } satisfies Prisma.EmployeeIdentitySelect;
 
 /** The columns a write may set; a key left out is unchanged. */
@@ -254,6 +260,73 @@ export class EmployeeIdentityService {
         data: { employeeId, field, kind: 'REVEALED', actorId: caller.id },
       });
       return { field, value };
+    });
+  }
+
+  /**
+   * The payee details of several people for a bank file (T-1023, D-393): those who have an account number and an
+   * IFSC stored. Every account number revealed gets its `REVEALED` row in the same transaction, before anything is
+   * returned, exactly as `reveal` does one at a time. Owner and Accounts only (403 otherwise). A person with no
+   * details is left out of the result; the caller names them.
+   */
+  async revealPayees(
+    caller: Caller,
+    employeeIds: readonly string[],
+  ): Promise<
+    Map<
+      string,
+      {
+        accountNumber: string;
+        ifsc: string;
+        bankName: string | null;
+        accountHolderName: string | null;
+      }
+    >
+  > {
+    if (!canManageEmployeeIdentity(caller.role)) {
+      throw new ForbiddenException(NO_ACCESS);
+    }
+    const payees = new Map<
+      string,
+      {
+        accountNumber: string;
+        ifsc: string;
+        bankName: string | null;
+        accountHolderName: string | null;
+      }
+    >();
+    if (employeeIds.length === 0) return payees;
+    return this.prisma.$transaction(async (tx) => {
+      const rows = await tx.employeeIdentity.findMany({
+        where: {
+          userId: { in: [...employeeIds] },
+          bankAccountCipher: { not: null },
+          ifsc: { not: null },
+        },
+        select: IDENTITY_SELECT_WITH_USER,
+      });
+      for (const row of rows) {
+        if (row.bankAccountCipher === null || row.ifsc === null) continue;
+        payees.set(row.userId, {
+          accountNumber: this.decrypt(
+            row.userId,
+            'BANK_ACCOUNT',
+            row.bankAccountCipher,
+          ),
+          ifsc: row.ifsc,
+          bankName: row.bankName,
+          accountHolderName: row.accountHolderName,
+        });
+      }
+      await tx.employeeIdentityEvent.createMany({
+        data: [...payees.keys()].map((employeeId) => ({
+          employeeId,
+          field: 'BANK_ACCOUNT' as const,
+          kind: 'REVEALED' as const,
+          actorId: caller.id,
+        })),
+      });
+      return payees;
     });
   }
 

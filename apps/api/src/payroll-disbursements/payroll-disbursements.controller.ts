@@ -7,13 +7,26 @@ import {
   ParseUUIDPipe,
   Post,
   Query,
+  StreamableFile,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
+  ApiBody,
   ApiConflictResponse,
+  ApiConsumes,
   ApiNotFoundResponse,
   ApiOkResponse,
+  ApiProduces,
 } from '@nestjs/swagger';
+import { CANDIDATE_IMPORT_MAX_MB, CANDIDATE_IMPORT_MAX_ROWS } from '@fa/shared';
+import type { UploadedImport } from '../candidate-import/candidate-import.service.js';
+import { StatementImportInterceptor } from '../candidate-import/import-upload.interceptor.js';
+import { attachmentDisposition } from '../common/content-disposition.js';
+import { PayrollCostReportQuery } from '../payroll/dto/payroll-cost-report.query.js';
+import { BankFilePreviewResponse } from './dto/bank-file.response.js';
+import { StatementImportResponse } from './dto/statement-import.response.js';
 import { DISBURSEMENT_ROLES } from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
@@ -32,6 +45,13 @@ import {
 import { RecordDisbursementDto } from './dto/record-disbursement.dto.js';
 import { ReverseDisbursementDto } from './dto/reverse-disbursement.dto.js';
 import { PayrollDisbursementsService } from './payroll-disbursements.service.js';
+
+const STATEMENT_NOTE = `A UTF-8 CSV (preferred) or .xlsx bank statement, at most ${CANDIDATE_IMPORT_MAX_MB} MB and ${CANDIDATE_IMPORT_MAX_ROWS} lines, with Reference, Date, Amount and Narration columns; the narration names the payslip (PAY-0001).`;
+const STATEMENT_BODY = {
+  type: 'object' as const,
+  required: ['file'],
+  properties: { file: { type: 'string' as const, format: 'binary' } },
+};
 
 /**
  * Salary disbursement reconciliation (T-902, F-169, D-339 to D-341). Net pay is salary, so only `DISBURSEMENT_ROLES`
@@ -60,6 +80,77 @@ export class PayrollDisbursementsController {
     @Query() query: ListDisbursementsQuery,
   ): Promise<DisbursementPage> {
     return this.disbursements.list(user, query);
+  }
+
+  /** Declared before `:id/reverse`; the file reveals account numbers, each logged as an identity reveal (D-393). */
+  @Get('bank-file/preview')
+  @ApiOkResponse({ type: BankFilePreviewResponse })
+  @ApiBadRequestResponse({ description: 'A bad month, or too many payslips.' })
+  bankFilePreview(
+    @CurrentUser() user: SessionUser,
+    @Query() query: PayrollCostReportQuery,
+  ): Promise<BankFilePreviewResponse> {
+    return this.disbursements.bankFilePreview(user, query.month);
+  }
+
+  @Get('bank-file')
+  @ApiProduces('text/csv')
+  @ApiOkResponse({
+    description:
+      "The month's unpaid approved net pay as a bank bulk-transfer CSV.",
+    schema: { type: 'string', format: 'binary' },
+  })
+  @ApiBadRequestResponse({ description: 'A bad month, or too many payslips.' })
+  @ApiConflictResponse({ description: 'Nothing to put in a file.' })
+  async bankFile(
+    @CurrentUser() user: SessionUser,
+    @Query() query: PayrollCostReportQuery,
+  ): Promise<StreamableFile> {
+    const file = await this.disbursements.bankFile(user, query.month);
+    const bytes = Buffer.from(file.csv, 'utf8');
+    return new StreamableFile(bytes, {
+      type: 'text/csv; charset=utf-8',
+      length: bytes.length,
+      disposition: attachmentDisposition(file.fileName),
+    });
+  }
+
+  @Post('statement/preview')
+  @HttpCode(200)
+  @UseInterceptors(StatementImportInterceptor)
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({ description: STATEMENT_NOTE, schema: STATEMENT_BODY })
+  @ApiOkResponse({
+    type: StatementImportResponse,
+    description: 'A dry run: every line judged, nothing written.',
+  })
+  @ApiBadRequestResponse({
+    description: 'No file, an unreadable file or a missing column.',
+  })
+  statementPreview(
+    @CurrentUser() user: SessionUser,
+    @UploadedFile() file: UploadedImport | undefined,
+  ): Promise<StatementImportResponse> {
+    return this.disbursements.statementPreview(user, file);
+  }
+
+  @Post('statement')
+  @HttpCode(200)
+  @UseInterceptors(StatementImportInterceptor)
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({ description: STATEMENT_NOTE, schema: STATEMENT_BODY })
+  @ApiOkResponse({
+    type: StatementImportResponse,
+    description: 'Matched lines are recorded as paid; the rest are listed.',
+  })
+  @ApiBadRequestResponse({
+    description: 'No file, an unreadable file or a missing column.',
+  })
+  statementImport(
+    @CurrentUser() user: SessionUser,
+    @UploadedFile() file: UploadedImport | undefined,
+  ): Promise<StatementImportResponse> {
+    return this.disbursements.statementImport(user, file);
   }
 
   @Post('approve')

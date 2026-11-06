@@ -415,7 +415,8 @@ export class EmployerContributionComponentsService {
         if (current._count.lines > 0 && lockedTermsChanged(from, next)) {
           throw new ConflictException(IN_USE);
         }
-        if (next.name !== from.name) await this.checkNameRoom(tx, next.name, id);
+        if (next.name !== from.name)
+          await this.checkNameRoom(tx, next.name, id);
         await this.checkEndKeepsUse(tx, id, next.effectiveTo);
         await this.checkNoOverlap(tx, next, id);
         const saved = await tx.employerContributionComponent.update({
@@ -576,9 +577,7 @@ export class EmployerContributionComponentsService {
       orderBy: { payslip: { month: 'desc' } },
       select: { payslip: { select: { month: true } } },
     });
-    return newest
-      ? monthEndOf(fromDbDate(newest.payslip.month))
-      : null;
+    return newest ? monthEndOf(fromDbDate(newest.payslip.month)) : null;
   }
 
   /** Refuses an end day before the last day a payslip used the version (409). */
@@ -614,7 +613,10 @@ export class EmployerContributionComponentsService {
         })
       ).map((row) => row.name),
     );
-    if (!names.has(name) && names.size >= EMPLOYER_CONTRIBUTION_COMPONENTS_MAX) {
+    if (
+      !names.has(name) &&
+      names.size >= EMPLOYER_CONTRIBUTION_COMPONENTS_MAX
+    ) {
       throw new UnprocessableEntityException(
         `You can have at most ${EMPLOYER_CONTRIBUTION_COMPONENTS_MAX} employer contributions. Archive one you no longer use first.`,
       );

@@ -1,7 +1,9 @@
 import {
   BadRequestException,
   ConflictException,
+  HttpException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import {
@@ -17,7 +19,24 @@ import { fromDbDate, indiaDay, toDbDate } from '../common/date-only.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
 import { Prisma } from '../generated/prisma/client.js';
-import { monthBounds } from '../payroll/payroll.service.js';
+import { readImportFile } from '../candidate-import/import-file.js';
+import { ImportFileError } from '../candidate-import/import-file-error.js';
+import type { UploadedImport } from '../candidate-import/candidate-import.service.js';
+import { EmployeeIdentityService } from '../employees/employee-identity.service.js';
+import { formatRupees } from '../payments/rupees.js';
+import { monthBounds, PAYROLL_RUN_MAX } from '../payroll/payroll.service.js';
+import {
+  bankFileCsv,
+  parseStatement,
+  payslipCodeText,
+  type BankFileRow,
+  type StatementLine,
+} from './bank-file.js';
+import type { BankFilePreviewResponse } from './dto/bank-file.response.js';
+import type {
+  StatementImportResponse,
+  StatementLineResult,
+} from './dto/statement-import.response.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { ApprovePayslipsDto } from './dto/approve-payslips.dto.js';
 import type { BatchDisbursementDto } from './dto/batch-disbursement.dto.js';
@@ -166,7 +185,12 @@ async function lockPayslip(
  */
 @Injectable()
 export class PayrollDisbursementsService {
-  constructor(private readonly prisma: PrismaService) {}
+  private readonly logger = new Logger(PayrollDisbursementsService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly identity: EmployeeIdentityService,
+  ) {}
 
   async reconciliation(
     caller: Caller,
@@ -404,6 +428,333 @@ export class PayrollDisbursementsService {
       });
       return toResponse(row);
     });
+  }
+
+  /**
+   * The month's payable payslips (T-1023, D-393): in force, approved for payment and not fully paid, each with the
+   * balance still owed. A payslip with no net pay is PAID from the start, so it never appears. 400 past
+   * `PAYROLL_RUN_MAX`, like the other exports.
+   */
+  private async payables(caller: Caller, month: string) {
+    const rows = await this.prisma.payslip.findMany({
+      where: {
+        AND: [
+          payslipScope(caller),
+          { archivedAt: null, approvedAt: { not: null } },
+          { NOT: { disbursementState: 'PAID' } },
+          { month: monthBounds(month).first },
+        ],
+      },
+      select: {
+        code: true,
+        month: true,
+        grossPaise: true,
+        earningsPaise: true,
+        unpaidLeavePaise: true,
+        deductionsPaise: true,
+        disbursedPaise: true,
+        user: { select: { id: true, name: true } },
+      },
+      orderBy: [{ user: { name: 'asc' } }, { code: 'asc' }],
+      take: PAYROLL_RUN_MAX + 1,
+    });
+    if (rows.length > PAYROLL_RUN_MAX) {
+      throw new BadRequestException(
+        `This month has more than ${PAYROLL_RUN_MAX} payslips to pay and a bank file holds at most that many.`,
+      );
+    }
+    return rows
+      .map((row) => ({
+        ...row,
+        balancePaise: netPayPaise(row) - row.disbursedPaise,
+      }))
+      .filter((row) => row.balancePaise > 0);
+  }
+
+  /** What the bank file would hold, and who is left out for missing bank details. Decrypts nothing, logs nothing. */
+  async bankFilePreview(
+    caller: Caller,
+    month: string,
+  ): Promise<BankFilePreviewResponse> {
+    const rows = await this.payables(caller, month);
+    const ready = new Set(
+      (
+        await this.prisma.employeeIdentity.findMany({
+          where: {
+            userId: { in: rows.map((r) => r.user.id) },
+            bankAccountCipher: { not: null },
+            ifsc: { not: null },
+          },
+          select: { userId: true },
+        })
+      ).map((r) => r.userId),
+    );
+    const included = rows.filter((r) => ready.has(r.user.id));
+    const notApprovedCount = await this.prisma.payslip.count({
+      where: {
+        AND: [
+          payslipScope(caller),
+          { archivedAt: null, approvedAt: null },
+          { NOT: { disbursementState: 'PAID' } },
+          { month: monthBounds(month).first },
+        ],
+      },
+    });
+    return {
+      month,
+      count: included.length,
+      totalPaise: included.reduce((sum, r) => sum + r.balancePaise, 0),
+      missingBankDetails: rows
+        .filter((r) => !ready.has(r.user.id))
+        .map((r) => ({ code: r.code, employee: r.user.name })),
+      notApprovedCount,
+    };
+  }
+
+  /**
+   * The bank bulk-transfer CSV (T-1023, D-393). Each account number revealed writes its identity `REVEALED` event
+   * (`EmployeeIdentityService.revealPayees`). 409 when no payslip has bank details and a balance.
+   */
+  async bankFile(
+    caller: Caller,
+    month: string,
+  ): Promise<{ fileName: string; csv: string }> {
+    const rows = await this.payables(caller, month);
+    const payees = await this.identity.revealPayees(caller, [
+      ...new Set(rows.map((r) => r.user.id)),
+    ]);
+    const file: BankFileRow[] = [];
+    for (const row of rows) {
+      const payee = payees.get(row.user.id);
+      if (!payee) continue;
+      file.push({
+        code: row.code,
+        month: row.month.toISOString().slice(0, 7),
+        beneficiary: payee.accountHolderName ?? row.user.name,
+        bankName: payee.bankName,
+        ifsc: payee.ifsc,
+        accountNumber: payee.accountNumber,
+        amountPaise: row.balancePaise,
+      });
+    }
+    if (file.length === 0) {
+      throw new ConflictException(
+        'No approved payslip of this month has a balance and bank details to put in a file.',
+      );
+    }
+    return { fileName: `bank-file-${month}.csv`, csv: bankFileCsv(file) };
+  }
+
+  /** Dry run of a statement: every line judged, nothing written (T-1023, D-394). */
+  statementPreview(
+    caller: Caller,
+    file: UploadedImport | undefined,
+  ): Promise<StatementImportResponse> {
+    return this.statement(caller, file, true);
+  }
+
+  /** Records the matched lines, each under its own payslip lock; the rest are listed and nothing about them is written. */
+  statementImport(
+    caller: Caller,
+    file: UploadedImport | undefined,
+  ): Promise<StatementImportResponse> {
+    return this.statement(caller, file, false);
+  }
+
+  private async statement(
+    caller: Caller,
+    file: UploadedImport | undefined,
+    dryRun: boolean,
+  ): Promise<StatementImportResponse> {
+    if (!file) throw new BadRequestException('Choose a CSV or Excel file.');
+    let lines: StatementLine[];
+    try {
+      lines = parseStatement(readImportFile(file.buffer, 'statement lines'));
+    } catch (error) {
+      if (error instanceof ImportFileError) {
+        throw new BadRequestException(error.message);
+      }
+      throw error;
+    }
+    const seen = new Set<string>();
+    // Paise already matched per payslip earlier in a dry run, so two lines cannot both claim one balance. A real
+    // import needs none: each recorded line is already in the payslip's paid sum under the lock.
+    const claimed = new Map<number, number>();
+    const results: StatementLineResult[] = [];
+    for (const line of lines) {
+      const base = {
+        line: line.line,
+        reference: line.reference,
+        paidOn: line.paidOn,
+        amountPaise: line.amountPaise,
+        payslipCode: line.code,
+        employee: null,
+      };
+      const failed = (message: string): StatementLineResult => ({
+        ...base,
+        outcome: 'ERROR',
+        message,
+      });
+      if (line.problem) {
+        results.push(failed(line.problem));
+        continue;
+      }
+      const key = `${line.code}:${line.reference}`;
+      if (seen.has(key)) {
+        results.push(
+          failed(
+            'This reference is repeated for the same payslip in this file.',
+          ),
+        );
+        continue;
+      }
+      seen.add(key);
+      try {
+        const result = dryRun
+          ? await this.judge(
+              this.prisma,
+              caller,
+              line,
+              false,
+              claimed.get(line.code as number) ?? 0,
+            )
+          : await this.prisma.$transaction((tx) =>
+              this.judge(tx, caller, line, true, 0),
+            );
+        if (dryRun && result.outcome === 'MATCHED') {
+          claimed.set(
+            line.code as number,
+            (claimed.get(line.code as number) ?? 0) + (line.amountPaise ?? 0),
+          );
+        }
+        results.push(result);
+      } catch (error) {
+        if (error instanceof HttpException) {
+          results.push(failed(error.message));
+          continue;
+        }
+        // A database or runtime error on one line must not lose the report; the line is safe to retry.
+        this.logger.error(
+          `Statement line ${line.line} could not be handled (${error instanceof Error ? error.name : 'unknown error'}).`,
+        );
+        results.push(
+          failed(
+            'Could not record this line. Upload the same file again; lines already recorded are skipped.',
+          ),
+        );
+      }
+    }
+    const matched = results.filter(
+      (r) => r.outcome === 'MATCHED' || r.outcome === 'RECORDED',
+    );
+    return {
+      dryRun,
+      matchedCount: matched.length,
+      matchedPaise: matched.reduce((sum, r) => sum + (r.amountPaise ?? 0), 0),
+      alreadyRecordedCount: results.filter(
+        (r) => r.outcome === 'ALREADY_RECORDED',
+      ).length,
+      errorCount: results.filter((r) => r.outcome === 'ERROR').length,
+      lines: results,
+    };
+  }
+
+  /**
+   * One statement line against its payslip. With `record` it runs inside the caller's transaction, locks the payslip
+   * and writes through `write`; without it it only reads. Any row (paid, failed or reversed) with the same reference
+   * on the payslip makes the line already recorded, so a re-upload never pays twice, even after a reversal. A rule
+   * that fails throws an HTTP exception whose sentence the caller reports.
+   */
+  private async judge(
+    db: Prisma.TransactionClient,
+    caller: Caller,
+    line: StatementLine,
+    record: boolean,
+    claimedPaise: number,
+  ): Promise<StatementLineResult> {
+    const paidOn = line.paidOn as string;
+    const amountPaise = line.amountPaise as number;
+    const code = line.code as number;
+    const base = {
+      line: line.line,
+      reference: line.reference,
+      paidOn,
+      amountPaise,
+      payslipCode: code,
+    };
+    const found = await db.payslip.findFirst({
+      where: { AND: [{ code }, payslipScope(caller), { archivedAt: null }] },
+      select: { id: true, user: { select: { name: true } } },
+    });
+    if (!found) {
+      throw new NotFoundException(
+        `There is no payslip ${payslipCodeText(code)} in force.`,
+      );
+    }
+    const employee = found.user.name;
+    const payslip = record
+      ? await lockPayslip(db, found.id, { inForce: true })
+      : await db.payslip.findUniqueOrThrow({
+          where: { id: found.id },
+          select: {
+            code: true,
+            grossPaise: true,
+            earningsPaise: true,
+            unpaidLeavePaise: true,
+            deductionsPaise: true,
+            disbursedPaise: true,
+            month: true,
+            approvedAt: true,
+          },
+        });
+    const earlier = await db.payslipDisbursement.findFirst({
+      where: { payslipId: found.id, reference: line.reference },
+      select: { status: true },
+    });
+    if (earlier) {
+      return {
+        ...base,
+        employee,
+        outcome: 'ALREADY_RECORDED',
+        message:
+          earlier.status === 'REVERSED'
+            ? 'This reference was recorded and then reversed. Record it by hand if the bank paid it again.'
+            : earlier.status === 'FAILED'
+              ? 'This reference was recorded as a failed payment. Record the payment by hand if the bank paid it.'
+              : 'This reference is already recorded for this payslip.',
+      };
+    }
+    this.assertDay(paidOn);
+    this.assertPayable(payslip, paidOn);
+    const net = netPayPaise(payslip);
+    const owed = net - payslip.disbursedPaise - claimedPaise;
+    if (net <= 0 || owed <= 0) {
+      throw new ConflictException(
+        `${payslipCodeText(code)} is already paid in full.`,
+      );
+    }
+    if (amountPaise !== owed) {
+      throw new ConflictException(
+        `The amount is ${formatRupees(amountPaise)} but ${formatRupees(owed)} is owed on ${payslipCodeText(code)}.`,
+      );
+    }
+    if (record) {
+      await this.write(db, caller, {
+        payslipId: found.id,
+        net,
+        status: 'PAID',
+        amountPaise,
+        reference: line.reference,
+        paidOn,
+        reason: null,
+      });
+    }
+    return {
+      ...base,
+      employee,
+      outcome: record ? 'RECORDED' : 'MATCHED',
+      message: null,
+    };
   }
 
   /** 400 for a day in the future: the bank cannot have paid yet. */

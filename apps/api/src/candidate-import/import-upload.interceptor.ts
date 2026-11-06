@@ -57,3 +57,6 @@ export class CandidateImportInterceptor extends importInterceptor(3) {}
 
 /** The data migration adds `entity`: four text fields (T-870). */
 export class DataMigrationInterceptor extends importInterceptor(4) {}
+
+/** The bank statement import (T-1023) has no text field besides the file. */
+export class StatementImportInterceptor extends importInterceptor(1) {}

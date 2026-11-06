@@ -83,7 +83,9 @@ describe('EmployerContributionComponentsService', () => {
         count: vi.fn().mockResolvedValue(0),
       },
       // No payslip has used the version, unless a test says so.
-      payslipEmployerContribution: { findFirst: vi.fn().mockResolvedValue(null) },
+      payslipEmployerContribution: {
+        findFirst: vi.fn().mockResolvedValue(null),
+      },
       $executeRaw: vi.fn(),
       $transaction: vi.fn((arg: unknown) =>
         typeof arg === 'function'
@@ -428,9 +430,12 @@ describe('EmployerContributionComponentsService', () => {
 
     it('a rename cannot push the distinct names past the limit', async () => {
       prisma.employerContributionComponent.findMany.mockResolvedValue(
-        Array.from({ length: EMPLOYER_CONTRIBUTION_COMPONENTS_MAX }, (_, i) => ({
-          name: `Other ${i}`,
-        })),
+        Array.from(
+          { length: EMPLOYER_CONTRIBUTION_COMPONENTS_MAX },
+          (_, i) => ({
+            name: `Other ${i}`,
+          }),
+        ),
       );
       await expect(
         service.update(caller, ID, { name: 'A new name' }),

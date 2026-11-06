@@ -29,5 +29,6 @@ import { EmployeesService } from './employees.service.js';
     EmployeeDeploymentLifecycleService,
     FileStorageService,
   ],
+  exports: [EmployeeIdentityService],
 })
 export class EmployeesModule {}

@@ -4168,6 +4168,168 @@
         ]
       }
     },
+    "/payroll-disbursements/bank-file/preview": {
+      "get": {
+        "operationId": "PayrollDisbursementsController_bankFilePreview",
+        "parameters": [
+          {
+            "name": "month",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+              "example": "2026-10",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BankFilePreviewResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A bad month, or too many payslips."
+          }
+        },
+        "tags": [
+          "PayrollDisbursements"
+        ]
+      }
+    },
+    "/payroll-disbursements/bank-file": {
+      "get": {
+        "operationId": "PayrollDisbursementsController_bankFile",
+        "parameters": [
+          {
+            "name": "month",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+              "example": "2026-10",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The month's unpaid approved net pay as a bank bulk-transfer CSV.",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A bad month, or too many payslips."
+          },
+          "409": {
+            "description": "Nothing to put in a file."
+          }
+        },
+        "tags": [
+          "PayrollDisbursements"
+        ]
+      }
+    },
+    "/payroll-disbursements/statement/preview": {
+      "post": {
+        "operationId": "PayrollDisbursementsController_statementPreview",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "description": "A UTF-8 CSV (preferred) or .xlsx bank statement, at most 2 MB and 500 lines, with Reference, Date, Amount and Narration columns; the narration names the payslip (PAY-0001).",
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A dry run: every line judged, nothing written.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatementImportResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No file, an unreadable file or a missing column."
+          }
+        },
+        "tags": [
+          "PayrollDisbursements"
+        ]
+      }
+    },
+    "/payroll-disbursements/statement": {
+      "post": {
+        "operationId": "PayrollDisbursementsController_statementImport",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "description": "A UTF-8 CSV (preferred) or .xlsx bank statement, at most 2 MB and 500 lines, with Reference, Date, Amount and Narration columns; the narration names the payslip (PAY-0001).",
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Matched lines are recorded as paid; the rest are listed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatementImportResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No file, an unreadable file or a missing column."
+          }
+        },
+        "tags": [
+          "PayrollDisbursements"
+        ]
+      }
+    },
     "/payroll-disbursements/approve": {
       "post": {
         "operationId": "PayrollDisbursementsController_approve",
@@ -34502,6 +34664,150 @@
           "total",
           "page",
           "pageSize"
+        ]
+      },
+      "BankFileSkipped": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "number",
+            "description": "The payslip code number, shown as PAY-0001."
+          },
+          "employee": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "employee"
+        ]
+      },
+      "BankFilePreviewResponse": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string",
+            "example": "2026-10"
+          },
+          "count": {
+            "type": "number",
+            "description": "Payslips in the file."
+          },
+          "totalPaise": {
+            "type": "number",
+            "description": "Their balances owed, integer paise."
+          },
+          "missingBankDetails": {
+            "description": "Approved payslips with a balance but no account number or IFSC on file.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BankFileSkipped"
+            }
+          },
+          "notApprovedCount": {
+            "type": "number",
+            "description": "Payslips with a balance that are not approved for payment yet."
+          }
+        },
+        "required": [
+          "month",
+          "count",
+          "totalPaise",
+          "missingBankDetails",
+          "notApprovedCount"
+        ]
+      },
+      "StatementLineResult": {
+        "type": "object",
+        "properties": {
+          "line": {
+            "type": "number",
+            "description": "Line number in the file, the header being line 1."
+          },
+          "reference": {
+            "type": "string"
+          },
+          "paidOn": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "amountPaise": {
+            "type": "number",
+            "nullable": true,
+            "description": "Integer paise."
+          },
+          "payslipCode": {
+            "type": "number",
+            "nullable": true,
+            "description": "The payslip code number."
+          },
+          "employee": {
+            "type": "string",
+            "nullable": true
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "MATCHED",
+              "RECORDED",
+              "ALREADY_RECORDED",
+              "ERROR"
+            ],
+            "description": "MATCHED (a dry run: would be recorded), RECORDED, ALREADY_RECORDED (this reference was recorded for the payslip before) or ERROR."
+          },
+          "message": {
+            "type": "string",
+            "nullable": true,
+            "description": "The sentence for an error or an already recorded line."
+          }
+        },
+        "required": [
+          "line",
+          "reference",
+          "paidOn",
+          "amountPaise",
+          "payslipCode",
+          "employee",
+          "outcome",
+          "message"
+        ]
+      },
+      "StatementImportResponse": {
+        "type": "object",
+        "properties": {
+          "dryRun": {
+            "type": "boolean",
+            "description": "True when nothing was written."
+          },
+          "matchedCount": {
+            "type": "number",
+            "description": "Lines that are (or would be) recorded."
+          },
+          "matchedPaise": {
+            "type": "number",
+            "description": "Their total, integer paise."
+          },
+          "alreadyRecordedCount": {
+            "type": "number"
+          },
+          "errorCount": {
+            "type": "number"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatementLineResult"
+            }
+          }
+        },
+        "required": [
+          "dryRun",
+          "matchedCount",
+          "matchedPaise",
+          "alreadyRecordedCount",
+          "errorCount",
+          "lines"
         ]
       },
       "ApprovePayslipsDto": {

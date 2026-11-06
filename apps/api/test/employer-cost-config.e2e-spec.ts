@@ -399,8 +399,16 @@ describe('Employer cost configuration (e2e, T-900)', () => {
     });
     expect(april.status, JSON.stringify(april.body)).toBe(201);
     // The preview names the same one (March), and so does the weekly run (a fifth of 1,000.00).
-    const preview = await call(boss, 'get', '/preview', undefined, { userId: weeklyPerson.id, month: MARCH });
-    expect(preview.body.lines).toContainEqual(expect.objectContaining({ name: 'T900 Weekly check', amountPaise: 100_000 }));
+    const preview = await call(boss, 'get', '/preview', undefined, {
+      userId: weeklyPerson.id,
+      month: MARCH,
+    });
+    expect(preview.body.lines).toContainEqual(
+      expect.objectContaining({
+        name: 'T900 Weekly check',
+        amountPaise: 100_000,
+      }),
+    );
     const week = await http()
       .post('/api/v1/payslips/run')
       .set('Cookie', await sessionFor(accounts))
@@ -410,14 +418,32 @@ describe('Employer cost configuration (e2e, T-900)', () => {
     const others = { month: { in: MONTHS }, userId: { notIn: userIds } };
     await prisma.payslipDeduction.deleteMany({ where: { payslip: others } });
     await prisma.payslipEarning.deleteMany({ where: { payslip: others } });
-    await prisma.payslipEmployerContribution.deleteMany({ where: { payslip: others } });
+    await prisma.payslipEmployerContribution.deleteMany({
+      where: { payslip: others },
+    });
     await prisma.payslip.deleteMany({ where: others });
     const slip = await slipOf(weeklyPerson, MARCH);
     // The last of five weeks carries the rest of the month's 1,000.00: 1,000.00 - 4 x 200.00 = 200.00.
-    expect(slip?.employerContributions).toContainEqual({ name: 'T900 Weekly check', value: 100_000, amountPaise: 20_000 });
+    expect(slip?.employerContributions).toContainEqual({
+      name: 'T900 Weekly check',
+      value: 100_000,
+      amountPaise: 20_000,
+    });
     // A used version cannot end before its last month, but may end on it.
-    expect((await call(boss, 'patch', `/${esic.body.id}`, { effectiveTo: '2010-03-30' })).status).toBe(409);
-    expect((await call(boss, 'patch', `/${esic.body.id}`, { effectiveTo: '2010-03-31' })).status).toBe(200);
+    expect(
+      (
+        await call(boss, 'patch', `/${esic.body.id}`, {
+          effectiveTo: '2010-03-30',
+        })
+      ).status,
+    ).toBe(409);
+    expect(
+      (
+        await call(boss, 'patch', `/${esic.body.id}`, {
+          effectiveTo: '2010-03-31',
+        })
+      ).status,
+    ).toBe(200);
   });
 
   it('previews: 404 for an unknown person, 422 without a salary, 400 for a bad month', async () => {
