@@ -45,7 +45,9 @@ export class ClientSiteBillingController {
   @Put()
   @Roles('BOSS')
   @ApiOkResponse({ type: SiteBillingResponse })
-  @ApiBadRequestResponse({ description: 'The mode does not fit the fee model.' })
+  @ApiBadRequestResponse({
+    description: 'The mode does not fit the fee model.',
+  })
   @ApiNotFoundResponse({ description: 'Not found or outside your clients.' })
   set(
     @CurrentUser() user: SessionUser,

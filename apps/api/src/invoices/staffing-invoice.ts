@@ -212,7 +212,6 @@ export function planStaffingLines(
   // minimum on the fee with it. The pass-through of COST_PLUS is never part of what the minimum compares.
   // On a site's invoice of a split month (D-406) the minimum is read over the month: this site and the others' billed
   // figures, once, on the invoice that completes the month, less what an earlier invoice of the month already billed of it.
-  const deferred = split !== null && !split.settles;
   const whole = applyBillingMinimum(
     terms,
     minimum,
@@ -220,6 +219,11 @@ export function planStaffingLines(
     serviceFeePaise + (split?.otherFeePaise ?? 0),
   );
   if (!whole) return null;
+  // Nothing waits when the client has no minimum that applies to its fee model.
+  const deferred =
+    split !== null &&
+    !split.settles &&
+    (whole.minMonthlyPaise !== null || whole.minHeadcount !== null);
   const applied = deferred
     ? {
         ...whole,

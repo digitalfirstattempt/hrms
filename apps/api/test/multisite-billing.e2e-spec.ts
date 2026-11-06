@@ -239,7 +239,8 @@ describe('Multi-site payroll billing (e2e)', () => {
       expect(log.body.total).toBe(5);
       expect(
         log.body.items.map(
-          (r: { action: string; site: string | null }) => `${r.action}:${r.site}`,
+          (r: { action: string; site: string | null }) =>
+            `${r.action}:${r.site}`,
         ),
       ).toEqual(
         expect.arrayContaining([
@@ -310,9 +311,9 @@ describe('Multi-site payroll billing (e2e)', () => {
       ]);
 
       // Without a site, or for a site with nobody billable, the raise is refused.
-      expect(
-        (await raise({ clientId: client.id, month: MONTH })).status,
-      ).toBe(400);
+      expect((await raise({ clientId: client.id, month: MONTH })).status).toBe(
+        400,
+      );
       const nowhere = await raise({
         clientId: client.id,
         month: MONTH,
@@ -333,6 +334,8 @@ describe('Multi-site payroll billing (e2e)', () => {
         gstin: KARNATAKA_GSTIN,
         sitesLeft: 1,
       });
+      // No minimum is set for this client, so nothing waits on another site.
+      expect(seen.body.warning).toBeNull();
       expect(seen.body.interState).toBe(true);
       expect(seen.body.basis.excludedHeadcount).toBe(1);
 
@@ -497,9 +500,10 @@ describe('Multi-site payroll billing (e2e)', () => {
       });
       expect(pune.status, JSON.stringify(pune.body)).toBe(201);
       expect(
-        pune.body.lines.map(
-          (l: { lineKind: string; feePaise: number }) => [l.lineKind, l.feePaise],
-        ),
+        pune.body.lines.map((l: { lineKind: string; feePaise: number }) => [
+          l.lineKind,
+          l.feePaise,
+        ]),
       ).toEqual([
         ['STAFFING_FEE', 400_000],
         ['STAFFING_MINIMUM', 400_000],

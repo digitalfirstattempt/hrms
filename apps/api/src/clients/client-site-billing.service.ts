@@ -3,11 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import {
-  siteBillingError,
-  siteKeyOf,
-  type SiteBillingMode,
-} from '@fa/shared';
+import { siteBillingError, siteKeyOf, type SiteBillingMode } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { clientScope } from '../common/data-scope.js';
 import { indiaDay } from '../common/date-only.js';
@@ -210,7 +206,10 @@ export class ClientSiteBillingService {
   }
 
   /** The client's mode, unscoped: the caller applies its own scope first. No row = one invoice for every site. */
-  async modeOf(clientId: string, db: Db = this.prisma): Promise<SiteBillingMode> {
+  async modeOf(
+    clientId: string,
+    db: Db = this.prisma,
+  ): Promise<SiteBillingMode> {
     const row = await db.clientSiteBilling.findUnique({
       where: { clientId },
       select: { mode: true },
@@ -231,7 +230,10 @@ export class ClientSiteBillingService {
   }
 
   /** Every site's saved details, unscoped, for the invoice screen's site list. */
-  async allDetails(clientId: string, db: Db = this.prisma): Promise<SiteDetails[]> {
+  async allDetails(
+    clientId: string,
+    db: Db = this.prisma,
+  ): Promise<SiteDetails[]> {
     return db.clientBillingSite.findMany({
       where: { clientId },
       select: SITE_SELECT,

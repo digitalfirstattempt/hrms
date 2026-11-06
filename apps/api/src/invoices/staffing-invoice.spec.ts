@@ -1,4 +1,7 @@
-import type { CommercialTerms } from '@fa/shared';
+import {
+  NO_BILLING_MINIMUM as NO_MINIMUM,
+  type CommercialTerms,
+} from '@fa/shared';
 import {
   percentText,
   planStaffingLines,
@@ -268,5 +271,110 @@ describe('planStaffingLines extras (T-906, D-388)', () => {
       [extra({ treatment: 'PASS_THROUGH', markupBasisPoints: null })],
     );
     expect(plan?.minimumTopUpPaise).toBe(200_000);
+  });
+});
+
+describe('planStaffingLines for one site of a split month (T-910, D-406)', () => {
+  const MIN = { minMonthlyPaise: 1_000_000, minHeadcount: null };
+  /** The last site of the month: two people at the per-head rate. */
+  const NASHIK = [GROUPS[1] as (typeof GROUPS)[number]];
+  const split = (
+    over: Partial<NonNullable<Parameters<typeof planStaffingLines>[6]>>,
+  ) => ({
+    otherHeadcount: 3,
+    otherFeePaise: 600_000,
+    billedCommitmentPaise: 0,
+    billedTopUpPaise: 0,
+    settles: true,
+    ...over,
+  });
+
+  it('a site that does not complete the month bills its own fee and no minimum', () => {
+    const plan = planStaffingLines(
+      BASE,
+      '2026-10',
+      NASHIK,
+      [],
+      MIN,
+      [],
+      split({ settles: false }),
+    );
+    expect(plan?.lines.map((l) => [l.lineKind, l.amountPaise])).toEqual([
+      ['STAFFING_FEE', 400_000],
+    ]);
+    expect(plan?.minimumDeferred).toBe(true);
+    expect(plan?.minimum).toBeNull();
+    expect(plan?.subtotalPaise).toBe(400_000);
+  });
+
+  it('the invoice that completes the month tops up on the whole month, so the sites add up to the one invoice', () => {
+    const min = { minMonthlyPaise: 1_500_000, minHeadcount: null };
+    const whole = planStaffingLines(BASE, '2026-10', GROUPS, [], min);
+    const last = planStaffingLines(
+      BASE,
+      '2026-10',
+      NASHIK,
+      [],
+      min,
+      [],
+      split({}),
+    );
+    const first = planStaffingLines(
+      BASE,
+      '2026-10',
+      [GROUPS[0] as (typeof GROUPS)[number]],
+      [],
+      min,
+      [],
+      split({ settles: false, otherHeadcount: 2, otherFeePaise: 400_000 }),
+    );
+    expect(whole?.subtotalPaise).toBe(1_500_000);
+    expect(first?.subtotalPaise).toBe(600_000);
+    expect(last?.lines.map((l) => [l.lineKind, l.amountPaise])).toEqual([
+      ['STAFFING_FEE', 400_000],
+      ['STAFFING_MINIMUM', 500_000],
+    ]);
+    expect((first?.subtotalPaise ?? 0) + (last?.subtotalPaise ?? 0)).toBe(
+      whole?.subtotalPaise,
+    );
+  });
+
+  it('bills only what an earlier invoice of the month did not already bill of the minimum', () => {
+    const plan = planStaffingLines(
+      BASE,
+      '2026-10',
+      NASHIK,
+      [],
+      MIN,
+      [],
+      split({ billedTopUpPaise: 100_000 }),
+    );
+    // Month fee 1,000,000 is the minimum itself: nothing to top up, nothing billed twice.
+    expect(plan?.minimumTopUpPaise).toBe(0);
+    const short = planStaffingLines(
+      BASE,
+      '2026-10',
+      NASHIK,
+      [],
+      { minMonthlyPaise: 2_000_000, minHeadcount: null },
+      [],
+      split({ billedTopUpPaise: 100_000 }),
+    );
+    // Whole month 1,000,000 against 2,000,000 is 1,000,000 short; 100,000 was billed already.
+    expect(short?.minimumTopUpPaise).toBe(900_000);
+  });
+
+  it('with no minimum nothing is deferred and the result is the plain site invoice', () => {
+    const plan = planStaffingLines(
+      BASE,
+      '2026-10',
+      NASHIK,
+      [],
+      NO_MINIMUM,
+      [],
+      split({ settles: false }),
+    );
+    expect(plan?.minimumDeferred).toBe(false);
+    expect(plan?.subtotalPaise).toBe(400_000);
   });
 });

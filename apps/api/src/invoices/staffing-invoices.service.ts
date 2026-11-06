@@ -405,7 +405,13 @@ export class StaffingInvoicesService {
         `${client.name} has no approved cost for ${monthLabel(dto.month)}: nobody has both a client-approved timesheet and a payslip.`,
       );
     }
-    const split = await this.splitFor(client, terms, dto, monthFirst, monthGroups);
+    const split = await this.splitFor(
+      client,
+      terms,
+      dto,
+      monthFirst,
+      monthGroups,
+    );
     const groups = split.groups;
     const excludedHeadcount = split.siteKey
       ? (excluded.get(split.siteKey) ?? 0)
@@ -643,7 +649,12 @@ export class StaffingInvoicesService {
    * gets the other sites' billed shares, so that only the invoice completing the month bills the minimum.
    */
   private async splitFor(
-    client: { id: string; name: string; gstin: string | null; address: string | null },
+    client: {
+      id: string;
+      name: string;
+      gstin: string | null;
+      address: string | null;
+    },
     terms: CommercialTerms,
     dto: StaffingInvoiceDto,
     monthFirst: string,
@@ -669,7 +680,12 @@ export class StaffingInvoicesService {
           `${client.name} is billed one invoice for every site. Leave the site out.`,
         );
       }
-      const state = await this.monthState(client.id, monthFirst, '', this.prisma);
+      const state = await this.monthState(
+        client.id,
+        monthFirst,
+        '',
+        this.prisma,
+      );
       return {
         groups: monthGroups,
         siteKey: '',
@@ -735,7 +751,10 @@ export class StaffingInvoicesService {
   }
 
   /** The month's sites, how the client is billed and which invoice already bills each (T-910, D-405). */
-  async sites(caller: Caller, query: StaffingSitesQuery): Promise<StaffingSites> {
+  async sites(
+    caller: Caller,
+    query: StaffingSitesQuery,
+  ): Promise<StaffingSites> {
     const client = await this.invoices.clientForBilling(caller, query.clientId);
     const [mode, { all }, saved, live] = await Promise.all([
       this.siteBilling.modeOf(client.id),

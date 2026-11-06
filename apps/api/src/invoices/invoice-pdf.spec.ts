@@ -212,6 +212,21 @@ describe('invoicePdf', () => {
     expect(pdf).not.toContain('(Joined on)');
   });
 
+  it('prints the site and its cost centre on a site invoice (T-910)', () => {
+    const pdf = text(
+      invoice({
+        kind: 'STAFFING',
+        billingMonth: '2026-10-01',
+        site: 'Pune plant',
+        costCentre: 'CC-PUNE',
+      }),
+    );
+    expect(pdf).toContain('(Site)');
+    expect(pdf).toContain('(Cost centre)');
+    expect(pdf).toContain('(CC-PUNE)');
+    expect(text(invoice({}))).not.toContain('(Cost centre)');
+  });
+
   it('says so at the top of a void invoice', () => {
     const pdf = text(
       invoice({

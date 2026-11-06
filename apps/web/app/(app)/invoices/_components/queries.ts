@@ -265,6 +265,15 @@ export function useRaiseInvoiceNote() {
   });
 }
 
+/** The month's sites, how the client is billed and which invoice bills each (`GET /invoices/staffing/sites`, T-910). Waits for a client. */
+export function useStaffingSites(clientId: string | null, month: string) {
+  return useQuery({
+    queryKey: [INVOICES, "staffing-sites", clientId, month],
+    queryFn: () => unwrap(api.GET("/invoices/staffing/sites", { params: { query: { clientId: clientId ?? "", month } } })),
+    enabled: clientId !== null,
+  });
+}
+
 /** What a staffing invoice would be, nothing written (`POST /invoices/staffing/preview`, T-901). A read, so a mutation only to send a body. */
 export function usePreviewStaffingInvoice() {
   return useMutation({

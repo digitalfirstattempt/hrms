@@ -72,7 +72,8 @@ export class BillingSiteDto {
     type: String,
     nullable: true,
     maxLength: SITE_ADDRESS_MAX,
-    description: 'The billing address of that registration. Empty = the client’s.',
+    description:
+      'The billing address of that registration. Empty = the client’s.',
   })
   @Transform(trimOrNull)
   @IsOptional()

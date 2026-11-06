@@ -15,6 +15,7 @@ import { currentMonthInIndia, formatBusinessDate, formatDateTimeWithYear } from 
 import { useCurrentUser } from "@/lib/session";
 import { formatPaise, rupeeInputToPaise } from "@/lib/money";
 import { BillingMinimum } from "./billing-minimum";
+import { SiteBillingSection } from "./site-billing";
 import { CommercialForm } from "./commercial-form";
 import { FeeRevisions } from "./fee-revisions";
 import { TermLines } from "./term-lines";
@@ -184,6 +185,7 @@ export function ClientCommercialTerms({ clientId, canWrite }: { clientId: string
               <>
                 <TryMonth clientId={clientId} />
                 <BillingMinimum clientId={clientId} model={data.model} isOwner={role === "BOSS" && canWrite} />
+                {data.model !== "RETAINER" && <SiteBillingSection clientId={clientId} isOwner={role === "BOSS" && canWrite} />}
               </>
             ) : null
           ) : data.model !== "FLAT" || data.feePaise !== null ? (

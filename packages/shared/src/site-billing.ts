@@ -1,4 +1,7 @@
-import { isStaffingFeeModel, type ClientCommercialModel } from "./client-commercial.js";
+import {
+  isStaffingFeeModel,
+  type ClientCommercialModel,
+} from "./client-commercial.js";
 
 /**
  * Multi-site payroll billing (T-910, F-177, D-405 to D-407). A client is billed for a month either on one invoice for every
@@ -14,7 +17,11 @@ export const SITE_BILLING_MODE_LABEL: Record<SiteBillingMode, string> = {
 };
 
 /** Steps in the audit log. Prisma enum `SiteBillingAction`. */
-export const SITE_BILLING_ACTIONS = ["MODE_SET", "SITE_SET", "SITE_REMOVED"] as const;
+export const SITE_BILLING_ACTIONS = [
+  "MODE_SET",
+  "SITE_SET",
+  "SITE_REMOVED",
+] as const;
 export type SiteBillingAction = (typeof SITE_BILLING_ACTIONS)[number];
 
 /** What the cost sheet and the staffing invoice call a deployment with no site written. */
@@ -33,7 +40,10 @@ export function siteKeyOf(site: string): string {
 }
 
 /** The sentence when a site-by-site mode does not fit the fee model, else null. A retainer is one charge for the client. */
-export function siteBillingError(model: ClientCommercialModel | null, mode: SiteBillingMode): string | null {
+export function siteBillingError(
+  model: ClientCommercialModel | null,
+  mode: SiteBillingMode,
+): string | null {
   if (mode === "PER_SITE" && model !== null && model === "RETAINER") {
     return "A retainer is one charge for the whole client, so it can not be split into one invoice per site.";
   }
@@ -43,14 +53,6 @@ export function siteBillingError(model: ClientCommercialModel | null, mode: Site
   return null;
 }
 
-/** One invoice already raised for the month by another site, as far as the minimum is concerned (D-406). */
-export interface SiteBilledShare {
-  headcount: number;
-  serviceFeePaise: number;
-  commitmentPaise: number;
-  topUpPaise: number;
-}
-
 /** The sites of a split month: the key of each billable site, and the shares already billed by the others. */
 export function monthSettledBy(
   siteKey: string,
@@ -58,6 +60,8 @@ export function monthSettledBy(
   billedKeys: readonly string[],
 ): { settles: boolean; sitesLeft: number } {
   const billed = new Set(billedKeys);
-  const left = billableKeys.filter((k) => k !== siteKey && !billed.has(k)).length;
+  const left = billableKeys.filter(
+    (k) => k !== siteKey && !billed.has(k),
+  ).length;
   return { settles: left === 0, sitesLeft: left };
 }

@@ -88,8 +88,10 @@ function InvoiceBody({ invoice, canWrite, onVoid }: { invoice: Invoice; canWrite
       <div className="grid grid-cols-[minmax(0,1fr)] gap-5 px-4">
         <div className="flex items-center justify-between gap-3">
           <p className="tabular text-2xl font-semibold tracking-tight">{formatPaise(invoice.totalPaise)}</p>
-          <span className="flex items-center gap-2">
+          <span className="flex flex-wrap items-center justify-end gap-2">
             {invoice.kind === "STAFFING" && invoice.billingMonth && <StatusBadge>Staffing · {formatMonth(invoice.billingMonth.slice(0, 7))}</StatusBadge>}
+            {invoice.site && <StatusBadge>{invoice.site}</StatusBadge>}
+            {invoice.costCentre && <StatusBadge>Cost centre {invoice.costCentre}</StatusBadge>}
             <InvoiceStandingBadge standing={invoice.standing} />
           </span>
         </div>
