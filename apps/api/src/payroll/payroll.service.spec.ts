@@ -1883,6 +1883,24 @@ describe('PayrollService', () => {
       });
     });
 
+    it('prices a week that ends in the next month on its own month\'s version (T-900, D-357)', async () => {
+      // The week of Monday 26 October 2026 ends on 1 November: it is an October payslip, read on 31 October like the preview.
+      await service.runWeekly(
+        as('BOSS'),
+        '2026-10-26',
+        new Date('2026-11-02T06:30:00Z'),
+      );
+      expect(
+        prisma.employerContributionComponent.findMany,
+      ).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            effectiveFrom: { lte: new Date('2026-10-31T00:00:00.000Z') },
+          }),
+        }),
+      );
+    });
+
     it('writes nothing when nobody is due', async () => {
       const result = await service.runWeekly(as('BOSS'), WEEK, NOW);
       expect(prisma.$transaction).not.toHaveBeenCalled();

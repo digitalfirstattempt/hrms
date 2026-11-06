@@ -592,8 +592,9 @@ export class PayrollService {
     });
     const employerComponents =
       await this.prisma.employerContributionComponent.findMany({
-        // The version in force on the period's last day (T-900, D-357); a payslip copies it, so a later version never rewrites it.
-        where: employerCostInForce(period.last),
+        // The version in force on the last day of the payslip's month (T-900, D-357), the day the preview uses too: a week that
+        // ends in the next month is still priced on its own month. A payslip copies it, so a later version never rewrites it.
+        where: employerCostInForce(monthEndOf(`${month}-01`)),
         select: {
           id: true,
           name: true,

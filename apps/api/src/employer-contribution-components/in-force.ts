@@ -3,7 +3,7 @@ import type { Prisma } from '../generated/prisma/client.js';
 
 /**
  * The versions in force on `day` (`YYYY-MM-DD`): not archived, active, started and not ended (T-900, D-357). A payslip reads
- * them on its pay period's last day, the cost preview on the month's last day, so both name the same version.
+ * them on the last day of its month, the cost preview the same, so both name the same version.
  */
 export function employerCostInForce(
   day: string,

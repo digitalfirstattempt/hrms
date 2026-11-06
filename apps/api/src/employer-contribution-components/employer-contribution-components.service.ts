@@ -415,6 +415,8 @@ export class EmployerContributionComponentsService {
         if (current._count.lines > 0 && lockedTermsChanged(from, next)) {
           throw new ConflictException(IN_USE);
         }
+        if (next.name !== from.name) await this.checkNameRoom(tx, next.name, id);
+        await this.checkEndKeepsUse(tx, id, next.effectiveTo);
         await this.checkNoOverlap(tx, next, id);
         const saved = await tx.employerContributionComponent.update({
           where: { id },
@@ -496,6 +498,7 @@ export class EmployerContributionComponentsService {
           ...from,
           effectiveTo: addDays(dto.effectiveFrom, -1),
         };
+        await this.checkEndKeepsUse(tx, id, ended.effectiveTo);
         await this.checkNoOverlap(tx, ended, id);
         await this.checkNoOverlap(tx, next, id);
         await tx.employerContributionComponent.update({
@@ -561,6 +564,61 @@ export class EmployerContributionComponentsService {
       return current;
     });
     return toResponse(row);
+  }
+
+  /** The last day a payslip used this version: the end of its newest payslip's month (D-357). Null when none did. */
+  private async lastUsedDay(
+    tx: Prisma.TransactionClient,
+    id: string,
+  ): Promise<string | null> {
+    const newest = await tx.payslipEmployerContribution.findFirst({
+      where: { componentId: id },
+      orderBy: { payslip: { month: 'desc' } },
+      select: { payslip: { select: { month: true } } },
+    });
+    return newest
+      ? monthEndOf(fromDbDate(newest.payslip.month))
+      : null;
+  }
+
+  /** Refuses an end day before the last day a payslip used the version (409). */
+  private async checkEndKeepsUse(
+    tx: Prisma.TransactionClient,
+    id: string,
+    effectiveTo: string | null,
+  ) {
+    if (effectiveTo === null) return;
+    const used = await this.lastUsedDay(tx, id);
+    if (used !== null && effectiveTo < used) {
+      throw new ConflictException(
+        `A payslip already used this version up to ${used}, so it cannot end before then.`,
+      );
+    }
+  }
+
+  /** At most `EMPLOYER_CONTRIBUTION_COMPONENTS_MAX` distinct names; `renamingId` is the version being renamed. */
+  private async checkNameRoom(
+    tx: Prisma.TransactionClient,
+    name: string,
+    renamingId: string | null,
+  ) {
+    const names = new Set(
+      (
+        await tx.employerContributionComponent.findMany({
+          where: {
+            archivedAt: null,
+            ...(renamingId && { id: { not: renamingId } }),
+          },
+          select: { name: true },
+          distinct: ['name'],
+        })
+      ).map((row) => row.name),
+    );
+    if (!names.has(name) && names.size >= EMPLOYER_CONTRIBUTION_COMPONENTS_MAX) {
+      throw new UnprocessableEntityException(
+        `You can have at most ${EMPLOYER_CONTRIBUTION_COMPONENTS_MAX} employer contributions. Archive one you no longer use first.`,
+      );
+    }
   }
 
   /** Column values for a write: the day strings become database dates. */

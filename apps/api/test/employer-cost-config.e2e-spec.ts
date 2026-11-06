@@ -29,6 +29,7 @@ describe('Employer cost configuration (e2e, T-900)', () => {
   let recruiter: TestUser;
   let fullTime: TestUser;
   let intern: TestUser;
+  let weeklyPerson: TestUser;
 
   const http = () => request(app.getHttpServer());
   const call = async (
@@ -109,6 +110,11 @@ describe('Employer cost configuration (e2e, T-900)', () => {
     intern = await createDeepa('RECRUITER', manager.id, {
       salaryPaise: 1_800_050,
       employeeType: 'INTERN',
+      joiningDate: toDbDate('2000-06-01'),
+    });
+    weeklyPerson = await createDeepa('RECRUITER', manager.id, {
+      salaryPaise: 400_000,
+      paymentFrequency: 'WEEKLY',
       joiningDate: toDbDate('2000-06-01'),
     });
   });
@@ -370,6 +376,48 @@ describe('Employer cost configuration (e2e, T-900)', () => {
     expect(
       (await slipOf(fullTime, MAY))?.employerContributions.map((l) => l.name),
     ).not.toContain('T900 Intern insurance');
+  });
+
+  it('prices a week that ends in the next month on its own month, and a version that starts mid-month by the month end', async () => {
+    // March 2010 has five Mondays; the last, 29 March, ends on 4 April. Its payslip is a March one: the March
+    // version ended on 31 March and the April version starts on 1 April, so March's version prices it.
+    const esic = await call(boss, 'post', '', {
+      name: 'T900 Weekly check',
+      category: 'OTHER',
+      kind: 'FLAT_PAISE',
+      value: 100_000,
+      effectiveFrom: '2010-03-01',
+      effectiveTo: '2010-03-31',
+    });
+    expect(esic.status, JSON.stringify(esic.body)).toBe(201);
+    const april = await call(boss, 'post', '', {
+      name: 'T900 Weekly check',
+      category: 'OTHER',
+      kind: 'FLAT_PAISE',
+      value: 900_000,
+      effectiveFrom: '2010-04-01',
+    });
+    expect(april.status, JSON.stringify(april.body)).toBe(201);
+    // The preview names the same one (March), and so does the weekly run (a fifth of 1,000.00).
+    const preview = await call(boss, 'get', '/preview', undefined, { userId: weeklyPerson.id, month: MARCH });
+    expect(preview.body.lines).toContainEqual(expect.objectContaining({ name: 'T900 Weekly check', amountPaise: 100_000 }));
+    const week = await http()
+      .post('/api/v1/payslips/run')
+      .set('Cookie', await sessionFor(accounts))
+      .set('X-Requested-With', 'fetch')
+      .send({ week: '2010-03-29' });
+    expect(week.status, JSON.stringify(week.body)).toBe(200);
+    const others = { month: { in: MONTHS }, userId: { notIn: userIds } };
+    await prisma.payslipDeduction.deleteMany({ where: { payslip: others } });
+    await prisma.payslipEarning.deleteMany({ where: { payslip: others } });
+    await prisma.payslipEmployerContribution.deleteMany({ where: { payslip: others } });
+    await prisma.payslip.deleteMany({ where: others });
+    const slip = await slipOf(weeklyPerson, MARCH);
+    // The last of five weeks carries the rest of the month's 1,000.00: 1,000.00 - 4 x 200.00 = 200.00.
+    expect(slip?.employerContributions).toContainEqual({ name: 'T900 Weekly check', value: 100_000, amountPaise: 20_000 });
+    // A used version cannot end before its last month, but may end on it.
+    expect((await call(boss, 'patch', `/${esic.body.id}`, { effectiveTo: '2010-03-30' })).status).toBe(409);
+    expect((await call(boss, 'patch', `/${esic.body.id}`, { effectiveTo: '2010-03-31' })).status).toBe(200);
   });
 
   it('previews: 404 for an unknown person, 422 without a salary, 400 for a bad month', async () => {

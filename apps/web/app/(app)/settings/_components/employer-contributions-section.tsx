@@ -26,7 +26,7 @@ const HEADING = "contributions-heading";
 /**
  * "Employer contributions and statutory costs" (T-754 D-086, T-900 D-357): the shares the agency pays on top of pay (employer PF,
  * ESIC, gratuity provision, insurance), each a list of dated versions with a wage ceiling, rounding and the employee types it
- * covers. The Owner configures; Accounts reads. A payslip uses the version in force on its period's last day and keeps it.
+ * covers. The Owner configures; Accounts reads. A payslip uses the version in force on the last day of its month and keeps it.
  */
 export function EmployerContributionsSection() {
   const { role } = useCurrentUser();
@@ -58,7 +58,7 @@ export function EmployerContributionsSection() {
           </h2>
           <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
             What the agency pays on top of each person&apos;s pay: employer PF, ESIC, a gratuity provision, insurance. {canEdit ? "You enter every rate, wage ceiling and rounding rule; start from a preset if it helps. " : "Only the Owner changes them. "}
-            It is shown on the payslip and counted in the payroll cost, and never taken from net pay. A payslip uses the version in force on the last day of its pay period and keeps it: a new rate is a new version from a date.
+            It is shown on the payslip and counted in the payroll cost, and never taken from net pay. A payslip uses the version in force on the last day of its month and keeps it: a new rate is a new version from a date.
           </p>
         </div>
         {canEdit && (
