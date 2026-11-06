@@ -26,6 +26,8 @@ import {
   VENDOR_VERIFICATION_STATUSES,
   VENDOR_VERIFICATION_STEPS,
   VENDOR_TICKET_KINDS,
+  DISBURSEMENT_STATES,
+  DISBURSEMENT_STATUSES,
   VENDOR_TICKET_STATUSES,
   WRITE_OFF_STATUSES,
   AUTOMATION_APPROVAL_STATUSES,
@@ -122,6 +124,8 @@ import {
   VendorVerificationStatus,
   VendorVerificationStepKind,
   VendorTicketKind,
+  DisbursementState,
+  DisbursementStatus,
   VendorTicketStatus,
   WriteOffStatus,
   InvoiceNoteKind,
@@ -279,6 +283,8 @@ describe('Prisma enums match @fa/shared', () => {
     ['VendorTicketKind', VendorTicketKind, VENDOR_TICKET_KINDS],
     ['VendorTicketStatus', VendorTicketStatus, VENDOR_TICKET_STATUSES],
 
+    ['DisbursementState', DisbursementState, DISBURSEMENT_STATES],
+    ['DisbursementStatus', DisbursementStatus, DISBURSEMENT_STATUSES],
     ['WriteOffStatus', WriteOffStatus, WRITE_OFF_STATUSES],
     ['InvoiceNoteKind', InvoiceNoteKind, INVOICE_NOTE_KINDS],
     [

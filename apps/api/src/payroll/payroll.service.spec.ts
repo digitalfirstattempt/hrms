@@ -2518,7 +2518,7 @@ describe('PayrollService', () => {
         { data: { archivedAt: Date } },
       ];
       expect(prisma.payslip.updateMany).toHaveBeenCalledWith({
-        where: { id: SLIP, archivedAt: null },
+        where: { id: SLIP, archivedAt: null, disbursedPaise: 0 },
         data: { archivedAt: expect.any(Date) },
       });
       expect(prisma.payslipVoid.create).toHaveBeenCalledWith(
