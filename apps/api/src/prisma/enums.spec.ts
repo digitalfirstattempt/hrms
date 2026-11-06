@@ -1,6 +1,7 @@
 import {
   ASSET_TYPES,
   CANDIDATE_FIELD_TYPES,
+  DATA_MIGRATION_ENTITIES,
   CLIENT_AGREEMENT_KINDS,
   CLIENT_AGREEMENT_STATUSES,
   CLIENT_CONTACT_FUNCTIONS,
@@ -192,6 +193,7 @@ import {
   VendorAgreementEventKind,
   VendorPayoutEventKind,
   CandidateFieldType,
+  MigrationEntity,
   VendorPayoutKind,
   VendorPayoutStatus,
   VendorStatus,
@@ -394,6 +396,7 @@ describe('Prisma enums match @fa/shared', () => {
     ],
     ['VendorPayoutEventKind', VendorPayoutEventKind, VENDOR_PAYOUT_EVENT_KINDS],
     ['CandidateFieldType', CandidateFieldType, CANDIDATE_FIELD_TYPES],
+    ['MigrationEntity', MigrationEntity, DATA_MIGRATION_ENTITIES],
   ])('%s', (_name, prismaEnum, sharedList) => {
     expect(Object.values(prismaEnum)).toEqual([...sharedList]);
   });

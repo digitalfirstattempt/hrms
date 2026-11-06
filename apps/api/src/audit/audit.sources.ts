@@ -654,6 +654,15 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     detail: `${words('"dataset"')} || ': ' || "rowCount" || ' rows'`,
   },
   {
+    key: 'data-migration',
+    table: 'migration_runs',
+    area: 'SETTINGS',
+    actor: ACTOR_CREATED,
+    action: `'Data migration: ' || lower(${words('"entity"')}) || ' imported'`,
+    subject: null,
+    detail: `"createdRows" || ' created, ' || "skippedRows" || ' skipped, ' || "failedRows" || ' failed of ' || "sourceRows" || ' rows'`,
+  },
+  {
     key: 'data-backup',
     table: 'data_backups',
     area: 'SETTINGS',

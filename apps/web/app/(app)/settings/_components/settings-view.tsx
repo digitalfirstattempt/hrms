@@ -18,6 +18,7 @@ import { LeavePolicySection } from "./leave-policy-section";
 import { ManagedElsewhereSection } from "./managed-elsewhere-section";
 import { NotificationPreferencesSection } from "./notification-preferences-section";
 import { PrivacySection } from "./privacy-section";
+import { DataMigrationSection } from "./data-migration-section";
 import { DataRecoverySection } from "./data-recovery-section";
 import { RetentionSection } from "./retention-section";
 import { RejectionReasonsSection } from "./rejection-reasons-section";
@@ -58,6 +59,7 @@ const OWNER_SECTIONS: readonly Section[] = [
   { id: "integrations", label: "Integrations and webhooks", node: <IntegrationsSection /> },
   { id: "automation", label: "Workflow automation", node: <AutomationSection /> },
   { id: "recovery", label: "Data export and recovery", node: <DataRecoverySection /> },
+  { id: "migration", label: "Data migration", node: <DataMigrationSection /> },
   { id: "elsewhere", label: "Managed elsewhere", node: <ManagedElsewhereSection /> },
 ];
 

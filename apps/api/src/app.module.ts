@@ -52,6 +52,7 @@ import { PerformanceModule } from './performance/performance.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { ReportsModule } from './reports/reports.module.js';
 import { AuditModule } from './audit/audit.module.js';
+import { DataMigrationModule } from './data-migration/data-migration.module.js';
 import { DataRecoveryModule } from './data-recovery/data-recovery.module.js';
 import { IntegrationsModule } from './integrations/integrations.module.js';
 import { AutomationModule } from './automation/automation.module.js';
@@ -138,6 +139,7 @@ import { VendorsModule } from './vendors/vendors.module.js';
     ScheduledReportsModule,
     AuditModule,
     DataRecoveryModule,
+    DataMigrationModule,
     RetentionModule,
     IntegrationsModule,
     AutomationModule,

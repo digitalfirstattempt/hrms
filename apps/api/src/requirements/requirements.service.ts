@@ -235,8 +235,9 @@ export class RequirementsService {
   async create(
     caller: Caller,
     dto: CreateRequirementDto,
+    db: Prisma.TransactionClient = this.prisma,
   ): Promise<RequirementResponse> {
-    const client = await this.prisma.client.findFirst({
+    const client = await db.client.findFirst({
       where: {
         AND: [{ id: dto.clientId }, clientScope(caller), { archivedAt: null }],
       },
@@ -249,7 +250,7 @@ export class RequirementsService {
           : 'Choose an active client that you manage.',
       );
     }
-    const row = await this.prisma.requirement.create({
+    const row = await db.requirement.create({
       data: {
         clientId: client.id,
         title: dto.title,

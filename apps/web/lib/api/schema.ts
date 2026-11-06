@@ -6516,6 +6516,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/data-migration/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DataMigrationController_preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/data-migration/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DataMigrationController_run"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/data-migration/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DataMigrationController_summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/data-migration/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DataMigrationController_runs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/data-migration/runs/{id}/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DataMigrationController_report"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/retention/policies": {
         parameters: {
             query?: never;
@@ -14277,6 +14357,90 @@ export interface components {
         };
         RestoreTestPage: {
             items: components["schemas"]["RestoreTestResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        MigrationPreviewResponse: {
+            /** @enum {string} */
+            entity: "CLIENT" | "REQUIREMENT" | "CANDIDATE";
+            /** @enum {string} */
+            format: "CSV" | "XLSX";
+            headers: string[];
+            sample: string[][];
+            /** @example 120 */
+            rowCount: number;
+            /**
+             * @example {
+             *       "externalId": "Id",
+             *       "name": "Company"
+             *     }
+             */
+            suggestedMapping: {
+                [key: string]: string;
+            };
+        };
+        MigrationRowResponse: {
+            /** @example 4 */
+            row: number;
+            /** @example CL-1042 */
+            externalId: string;
+            /** @enum {string} */
+            outcome: "CREATED" | "SKIPPED" | "FAILED";
+            /** @example This id was already imported. */
+            reason: string;
+            cells: string[];
+        };
+        MigrationResultResponse: {
+            validateOnly: boolean;
+            /** @enum {string} */
+            entity: "CLIENT" | "REQUIREMENT" | "CANDIDATE";
+            /** Format: uuid */
+            runId: string | null;
+            /** @example 120 */
+            total: number;
+            /** @example 100 */
+            created: number;
+            /** @example 15 */
+            skipped: number;
+            /** @example 5 */
+            failed: number;
+            warnings: string[];
+            rows: components["schemas"]["MigrationRowResponse"][];
+        };
+        MigrationSummaryItem: {
+            /** @enum {string} */
+            entity: "CLIENT" | "REQUIREMENT" | "CANDIDATE";
+            /** @description Imports of this kind. */
+            runs: number;
+            sourceRows: number;
+            created: number;
+            skipped: number;
+            failed: number;
+            linked: number;
+        };
+        MigrationSummaryResponse: {
+            items: components["schemas"]["MigrationSummaryItem"][];
+        };
+        MigrationRunResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            entity: "CLIENT" | "REQUIREMENT" | "CANDIDATE";
+            /** @example clients.csv */
+            fileName: string;
+            sourceRows: number;
+            created: number;
+            skipped: number;
+            failed: number;
+            incomplete: boolean;
+            /** @example Deepa */
+            byName: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        MigrationRunPage: {
+            items: components["schemas"]["MigrationRunResponse"][];
             total: number;
             page: number;
             pageSize: number;
@@ -32659,6 +32823,191 @@ export interface operations {
             };
             /** @description The backup is not finished. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DataMigrationController_preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description A UTF-8 CSV or .xlsx file, at most 2 MB and 500 rows, with a header row. Send a bigger export in several files. `entity` is CLIENT, REQUIREMENT or CANDIDATE. */
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                    /** @enum {string} */
+                    entity: "CLIENT" | "REQUIREMENT" | "CANDIDATE";
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MigrationPreviewResponse"];
+                };
+            };
+            /** @description No file, an unreadable file, too large or too many rows. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the Owner migrates data. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DataMigrationController_run: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description A UTF-8 CSV or .xlsx file, at most 2 MB and 500 rows, with a header row. Send a bigger export in several files. `mapping` names the file column for each field; `validateOnly=true` is the dry run: it checks every row and adds nothing. */
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                    /** @enum {string} */
+                    entity: "CLIENT" | "REQUIREMENT" | "CANDIDATE";
+                    mapping: string;
+                    consentSource?: string;
+                    /** @enum {string} */
+                    validateOnly?: "true" | "false";
+                };
+            };
+        };
+        responses: {
+            /** @description Every source row with its outcome. An import is saved and can be downloaded as a report; a dry run is not. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MigrationResultResponse"];
+                };
+            };
+            /** @description No file, an unreadable file, a bad mapping, or a missing consent source. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the Owner migrates data. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DataMigrationController_summary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MigrationSummaryResponse"];
+                };
+            };
+            /** @description Only the Owner migrates data. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DataMigrationController_runs: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                entity?: "CLIENT" | "REQUIREMENT" | "CANDIDATE";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MigrationRunPage"];
+                };
+            };
+            /** @description Only the Owner migrates data. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DataMigrationController_report: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The reconciliation report of one import as a CSV attachment. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description Only the Owner migrates data. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description There is no such import. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

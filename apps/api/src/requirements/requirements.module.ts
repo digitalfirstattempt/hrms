@@ -13,5 +13,6 @@ import { RequirementsService } from './requirements.service.js';
     VacancyInventoryService,
     RequirementVendorResponsesService,
   ],
+  exports: [RequirementsService],
 })
 export class RequirementsModule {}
