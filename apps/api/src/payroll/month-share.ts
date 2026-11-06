@@ -16,14 +16,20 @@ export const WHOLE_MONTH: MonthShare = { index: 0, weeks: 1 };
 
 /** The share of the week starting on Monday `week` (`YYYY-MM-DD`): its place among the Mondays of its month. */
 export function weekShareOf(week: string): MonthShare {
-  const mondays: string[] = [];
-  const last = monthEndOf(week);
-  for (let day = monthStartOf(week); day <= last; day = addDays(day, 1)) {
-    if (weekdayOf(day) === 1) mondays.push(day);
-  }
+  const mondays = mondaysOfMonth(week);
   const index = mondays.indexOf(week);
   if (index < 0) throw new Error(`${week} is not a Monday.`);
   return { index, weeks: mondays.length };
+}
+
+/** The Mondays (`YYYY-MM-DD`) of the month `day` falls in, in order. */
+export function mondaysOfMonth(day: string): string[] {
+  const mondays: string[] = [];
+  const last = monthEndOf(day);
+  for (let d = monthStartOf(day); d <= last; d = addDays(d, 1)) {
+    if (weekdayOf(d) === 1) mondays.push(d);
+  }
+  return mondays;
 }
 
 /**

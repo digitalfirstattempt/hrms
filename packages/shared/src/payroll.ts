@@ -64,22 +64,86 @@ export const EARNING_COMPONENTS_MAX = 12;
 
 export const EARNING_NAME_MAX = PAY_COMPONENT_NAME_MAX;
 
-/** Who reads and changes the employer contribution components (T-754, D-086): the Owner only. */
+/** Who changes the employer contribution components (T-754, D-086): the Owner only. */
 export const EMPLOYER_CONTRIBUTION_COMPONENT_ROLES = ["BOSS"] as const satisfies readonly Role[];
+
+/** Who reads them, the change log and the employer cost preview (T-900, D-357): the Owner, and Accounts read-only. */
+export const EMPLOYER_CONTRIBUTION_READ_ROLES = ["BOSS", "ACCOUNTS"] as const satisfies readonly Role[];
 
 export const EMPLOYER_CONTRIBUTION_KINDS = PAY_COMPONENT_KINDS;
 export type EmployerContributionKind = PayComponentKind;
 export const EMPLOYER_CONTRIBUTION_KIND_LABEL = PAY_COMPONENT_KIND_LABEL;
 
 /** What an employer contribution component's change-log row records (D-086). Mirrors the Prisma enum. */
-export const EMPLOYER_CONTRIBUTION_COMPONENT_ACTIONS = PAY_COMPONENT_ACTIONS;
-export type EmployerContributionComponentAction = PayComponentAction;
-export const EMPLOYER_CONTRIBUTION_COMPONENT_ACTION_LABEL = PAY_COMPONENT_ACTION_LABEL;
+export const EMPLOYER_CONTRIBUTION_COMPONENT_ACTIONS = [...PAY_COMPONENT_ACTIONS, "REVISED"] as const;
+export type EmployerContributionComponentAction = (typeof EMPLOYER_CONTRIBUTION_COMPONENT_ACTIONS)[number];
+export const EMPLOYER_CONTRIBUTION_COMPONENT_ACTION_LABEL: Record<EmployerContributionComponentAction, string> = {
+  ...PAY_COMPONENT_ACTION_LABEL,
+  REVISED: "New version",
+};
 
 /** Most employer contribution components that may exist at once (archived ones don't count): they all print on one payslip page. */
 export const EMPLOYER_CONTRIBUTION_COMPONENTS_MAX = 12;
 
 export const EMPLOYER_CONTRIBUTION_NAME_MAX = PAY_COMPONENT_NAME_MAX;
+
+/** The statutory kind of an employer cost (T-900, D-357). Mirrors the Prisma enum; it labels and groups, the rules are the component's own fields. */
+export const EMPLOYER_COST_CATEGORIES = ["EMPLOYER_PF", "EMPLOYER_ESIC", "GRATUITY", "INSURANCE", "OTHER"] as const;
+export type EmployerCostCategory = (typeof EMPLOYER_COST_CATEGORIES)[number];
+export const EMPLOYER_COST_CATEGORY_LABEL: Record<EmployerCostCategory, string> = {
+  EMPLOYER_PF: "Employer PF",
+  EMPLOYER_ESIC: "Employer ESIC",
+  GRATUITY: "Gratuity provision",
+  INSURANCE: "Insurance",
+  OTHER: "Other",
+};
+
+/**
+ * What a wage ceiling does (T-900, D-357). CAP_BASE: the percentage is worked out on the wage up to the ceiling (provident fund).
+ * EXEMPT_ABOVE: a person whose wage is over the ceiling owes nothing (ESIC).
+ */
+export const WAGE_CEILING_RULES = ["CAP_BASE", "EXEMPT_ABOVE"] as const;
+export type WageCeilingRule = (typeof WAGE_CEILING_RULES)[number];
+export const WAGE_CEILING_RULE_LABEL: Record<WageCeilingRule, string> = {
+  CAP_BASE: "Work out on the wage up to the ceiling",
+  EXEMPT_ABOVE: "Nothing owed above the ceiling",
+};
+
+/** How a month's amount is rounded (T-900, D-357). PAISE_HALF_UP is the rule every contribution had before. */
+export const EMPLOYER_COST_ROUNDINGS = ["PAISE_HALF_UP", "RUPEE_NEAREST", "RUPEE_UP", "RUPEE_DOWN"] as const;
+export type EmployerCostRounding = (typeof EMPLOYER_COST_ROUNDINGS)[number];
+export const EMPLOYER_COST_ROUNDING_LABEL: Record<EmployerCostRounding, string> = {
+  PAISE_HALF_UP: "Nearest paisa",
+  RUPEE_NEAREST: "Nearest rupee",
+  RUPEE_UP: "Up to the next rupee",
+  RUPEE_DOWN: "Down to the rupee",
+};
+
+/** A component that has no start date begins on this day: in force from the beginning of the data. */
+export const EMPLOYER_COST_EPOCH = "2000-01-01";
+
+/** Most rows (every version of every cost) that may exist at once, archived ones apart. */
+export const EMPLOYER_COST_VERSIONS_MAX = 200;
+
+/**
+ * The statutory presets the form offers as a starting point (T-900, D-358): seed defaults only, never applied on their own and
+ * never read by payroll. The Owner edits every figure before saving. Percentages are basis points, money paise, ceilings monthly.
+ * Source and the assumptions are in D-358.
+ */
+export const EMPLOYER_COST_PRESETS = [
+  { label: "Employer PF (EPF, 12% up to ₹15,000)", name: "Employer PF", category: "EMPLOYER_PF", kind: "PERCENT_OF_GROSS", value: 1200, wageCeilingPaise: 1_500_000, ceilingRule: "CAP_BASE", rounding: "RUPEE_NEAREST" },
+  { label: "Employer ESIC (3.25%, wages up to ₹21,000)", name: "Employer ESIC", category: "EMPLOYER_ESIC", kind: "PERCENT_OF_GROSS", value: 325, wageCeilingPaise: 2_100_000, ceilingRule: "EXEMPT_ABOVE", rounding: "RUPEE_UP" },
+  { label: "Gratuity provision (4.81%)", name: "Gratuity provision", category: "GRATUITY", kind: "PERCENT_OF_GROSS", value: 481, wageCeilingPaise: null, ceilingRule: "CAP_BASE", rounding: "PAISE_HALF_UP" },
+] as const satisfies readonly {
+  label: string;
+  name: string;
+  category: EmployerCostCategory;
+  kind: PayComponentKind;
+  value: number;
+  wageCeilingPaise: number | null;
+  ceilingRule: WageCeilingRule;
+  rounding: EmployerCostRounding;
+}[];
 
 /** Who reads and changes the tax slabs and each person's regime (T-751, D-134): the Owner only. */
 export const TAX_ROLES = ["BOSS"] as const satisfies readonly Role[];

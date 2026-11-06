@@ -37,6 +37,7 @@ import { ownPayslipScope, payslipScope } from '../common/data-scope.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { employerCostInForce } from '../employer-contribution-components/in-force.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   componentsFor,
@@ -591,13 +592,18 @@ export class PayrollService {
     });
     const employerComponents =
       await this.prisma.employerContributionComponent.findMany({
-        where: { archivedAt: null, active: true },
+        // The version in force on the period's last day (T-900, D-357); a payslip copies it, so a later version never rewrites it.
+        where: employerCostInForce(period.last),
         select: {
           id: true,
           name: true,
           kind: true,
           value: true,
           capPaise: true,
+          appliesToEmployeeTypes: true,
+          wageCeilingPaise: true,
+          ceilingRule: true,
+          rounding: true,
           sortOrder: true,
         },
         orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
@@ -785,6 +791,7 @@ export class PayrollService {
       const employer = computeEmployerContributions(
         employerComponents,
         monthGrossPaise,
+        person.employeeType,
         share,
       );
       // Nothing is owed on a payslip with no net pay, so it is paid from the start (T-902, D-340).

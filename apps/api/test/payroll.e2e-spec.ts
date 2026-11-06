@@ -1358,18 +1358,23 @@ describe('Payroll (e2e)', () => {
       ['Manager', () => manager],
       ['Accounts', () => accounts],
       ['Recruiter', () => recruiter],
-    ])('refuses a %s on every route (403)', async (_, who) => {
-      const id = randomUUID();
-      expect((await components(who(), 'get')).status).toBe(403);
-      expect((await components(who(), 'get', '/changes')).status).toBe(403);
-      expect((await components(who(), 'post', '', PF)).status).toBe(403);
-      expect(
-        (await components(who(), 'patch', `/${id}`, { value: 5 })).status,
-      ).toBe(403);
-      expect((await components(who(), 'post', `/${id}/archive`)).status).toBe(
-        403,
-      );
-    });
+    ])(
+      'refuses a %s every write (403), and a Manager and Recruiter the reads too',
+      async (name, who) => {
+        const id = randomUUID();
+        // Accounts reads the list and the log (T-900, D-357); it never writes.
+        const reads = name === 'Accounts' ? 200 : 403;
+        expect((await components(who(), 'get')).status).toBe(reads);
+        expect((await components(who(), 'get', '/changes')).status).toBe(reads);
+        expect((await components(who(), 'post', '', PF)).status).toBe(403);
+        expect(
+          (await components(who(), 'patch', `/${id}`, { value: 5 })).status,
+        ).toBe(403);
+        expect((await components(who(), 'post', `/${id}/archive`)).status).toBe(
+          403,
+        );
+      },
+    );
 
     it('the Owner adds, edits and archives, each leaving one audit row', async () => {
       const created = await components(boss, 'post', '', PF);
@@ -1491,10 +1496,15 @@ describe('Payroll (e2e)', () => {
         contributions,
       );
 
+      // A version a payslip used keeps its terms (T-900, D-357): the Owner adds a new version from a later date instead.
       await components(boss, 'patch', `/${pf.body.id}`, {
         name: 'Employer PF (new rate)',
         value: 100,
-      }).then((r) => expect(r.status).toBe(200));
+      }).then((r) => expect(r.status).toBe(409));
+      await components(boss, 'post', `/${pf.body.id}/versions`, {
+        effectiveFrom: '2002-01-01',
+        value: 100,
+      }).then((r) => expect(r.status).toBe(201));
       const again = await http()
         .get(`/api/v1/payslips/${slip.id}`)
         .set('Cookie', cookie)
