@@ -3977,6 +3977,69 @@
         ]
       }
     },
+    "/payroll-funding/export": {
+      "get": {
+        "operationId": "PayrollFundingController_export",
+        "parameters": [
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "month",
+            "required": true,
+            "in": "query",
+            "description": "YYYY-MM.",
+            "schema": {
+              "example": "2026-10",
+              "type": "string"
+            }
+          },
+          {
+            "name": "clientId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "shortageOnly",
+            "required": false,
+            "in": "query",
+            "description": "Only clients whose funds do not cover the month.",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The month's funding (a row per client, then the totals) as a CSV attachment, the same rows and totals as the screen.",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A bad month or client, or too many clients."
+          }
+        },
+        "tags": [
+          "PayrollFunding"
+        ]
+      }
+    },
     "/payroll-profitability": {
       "get": {
         "operationId": "PayrollProfitabilityController_list",

@@ -1268,6 +1268,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/payroll-funding/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PayrollFundingController_export"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/payroll-profitability": {
         parameters: {
             query?: never;
@@ -21145,6 +21161,41 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["PayrollFundingPage"];
                 };
+            };
+        };
+    };
+    PayrollFundingController_export: {
+        parameters: {
+            query: {
+                /** @description Search text. */
+                q?: string;
+                /** @description YYYY-MM. */
+                month: string;
+                clientId?: string;
+                /** @description Only clients whose funds do not cover the month. */
+                shortageOnly?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The month's funding (a row per client, then the totals) as a CSV attachment, the same rows and totals as the screen. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description A bad month or client, or too many clients. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

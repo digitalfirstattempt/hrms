@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { useDownloadPayrollProfitability } from "./queries";
+import { useDownloadPayrollFunding, useDownloadPayrollProfitability } from "./queries";
 
 const api = vi.hoisted(() => ({ GET: vi.fn() }));
 vi.mock("@/lib/api/client", () => ({ api }));
@@ -42,6 +42,31 @@ describe("useDownloadPayrollProfitability", () => {
     api.GET.mockResolvedValue({ data: undefined, error: { statusCode: 400, message: "Too many clients." }, response: { ok: false, status: 400 } });
     const { result } = renderHook(() => useDownloadPayrollProfitability(), { wrapper });
     result.current.mutate({ month: "2026-10", format: "CSV" });
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(saveBlob).not.toHaveBeenCalled();
+  });
+});
+
+describe("useDownloadPayrollFunding", () => {
+  beforeEach(() => {
+    api.GET.mockReset();
+    saveBlob.mockReset();
+  });
+
+  it("asks the export route for the month, search and shortage filter, with no page, and saves a CSV under its name (T-1160)", async () => {
+    const blob = new Blob(["a,b"], { type: "text/csv" });
+    api.GET.mockResolvedValue({ data: blob, error: undefined, response: { ok: true, status: 200 } });
+    const { result } = renderHook(() => useDownloadPayrollFunding(), { wrapper });
+    result.current.mutate({ month: "2026-10", q: "deepa", shortageOnly: true });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(api.GET).toHaveBeenCalledWith("/payroll-funding/export", { params: { query: { month: "2026-10", q: "deepa", shortageOnly: true } }, parseAs: "blob" });
+    expect(saveBlob).toHaveBeenCalledWith(blob, "payroll-funding-2026-10.csv");
+  });
+
+  it("saves nothing and reports the error when the export is refused", async () => {
+    api.GET.mockResolvedValue({ data: undefined, error: { statusCode: 400, message: "Too many clients." }, response: { ok: false, status: 400 } });
+    const { result } = renderHook(() => useDownloadPayrollFunding(), { wrapper });
+    result.current.mutate({ month: "2026-10" });
     await waitFor(() => expect(result.current.isError).toBe(true));
     expect(saveBlob).not.toHaveBeenCalled();
   });

@@ -1,4 +1,5 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
+import { COST_SHEET_EXPORT_MAX_ROWS } from '@fa/shared';
 import { monthEndOf, toDbDate } from '../common/date-only.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
@@ -10,12 +11,14 @@ import {
 } from '../cost-sheet/cost-sheet-sql.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import type { ExportPayrollFundingQuery } from './dto/export-payroll-funding.query.js';
 import type { ListPayrollFundingQuery } from './dto/list-payroll-funding.query.js';
 import type {
   PayrollFundingFigures,
   PayrollFundingPage,
   PayrollFundingRow,
 } from './dto/payroll-funding.response.js';
+import { payrollFundingCsv } from './payroll-funding-export.js';
 
 /** What the database sends back: sums arrive as bigint or numbers. */
 interface RawFigures {
@@ -84,8 +87,61 @@ export class PayrollFundingService {
     caller: Caller,
     query: ListPayrollFundingQuery,
   ): Promise<PayrollFundingPage> {
+    const { items, total, totals } = await this.read(
+      caller,
+      query,
+      pageArgs(query),
+    );
+    return {
+      items,
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+      month: query.month,
+      totals,
+    };
+  }
+
+  /**
+   * The month's funding as a CSV (T-1160, D-540): `read` is the same read as the screen's, with the whole result in
+   * one page, so rows, totals and order are the screen's. Over `COST_SHEET_EXPORT_MAX_ROWS` clients it is a 400,
+   * never a cut-short file.
+   */
+  async export(
+    caller: Caller,
+    query: ExportPayrollFundingQuery,
+  ): Promise<{ fileName: string; type: string; bytes: Buffer }> {
+    const { items, total, totals } = await this.read(caller, query, {
+      skip: 0,
+      take: COST_SHEET_EXPORT_MAX_ROWS + 1,
+    });
+    if (total > COST_SHEET_EXPORT_MAX_ROWS) {
+      throw new BadRequestException(
+        `This report has ${total} clients and a file holds at most ${COST_SHEET_EXPORT_MAX_ROWS}. Narrow it with a client or a search.`,
+      );
+    }
+    return {
+      fileName: `payroll-funding-${query.month}.csv`,
+      type: 'text/csv; charset=utf-8',
+      bytes: Buffer.from(
+        payrollFundingCsv(items, totals, total, query.shortageOnly === true),
+        'utf8',
+      ),
+    };
+  }
+
+  /** The one read of the report: the rows for `paging`, and the count and totals over every client the caller may see. */
+  private async read(
+    caller: Caller,
+    query: ListPayrollFundingQuery | ExportPayrollFundingQuery,
+    paging: { skip: number; take: number },
+  ): Promise<{
+    items: PayrollFundingRow[];
+    total: number;
+    totals: PayrollFundingFigures;
+  }> {
     const base = this.scoped(caller, query);
-    const { skip, take } = pageArgs(query);
+    const { skip, take } = paging;
     const [totals, rows] = await this.prisma.$transaction(async (tx) => {
       const totalRows = await tx.$queryRaw<RawTotals[]>(Prisma.sql`
           ${base}
@@ -125,9 +181,6 @@ export class PayrollFundingService {
       total: query.shortageOnly
         ? Number(totals.shortClients)
         : Number(totals.groups),
-      page: query.page,
-      pageSize: query.pageSize,
-      month: query.month,
       totals: fundingFigures(totals),
     };
   }
@@ -136,7 +189,10 @@ export class PayrollFundingService {
    * The CTEs up to `grouped`: one row per client in the caller's scope that has a deployed person, an advance
    * balance or an issued invoice in the month. A client with funds and no payroll shows a surplus.
    */
-  private scoped(caller: Caller, query: ListPayrollFundingQuery): Prisma.Sql {
+  private scoped(
+    caller: Caller,
+    query: ListPayrollFundingQuery | ExportPayrollFundingQuery,
+  ): Prisma.Sql {
     const first = toDbDate(`${query.month}-01`);
     const last = toDbDate(monthEndOf(`${query.month}-01`));
     const scope = costClientScope(caller);

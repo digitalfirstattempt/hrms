@@ -1,7 +1,8 @@
 "use client";
 
 import { DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, findNavItem, isMonth } from "@fa/shared";
-import { Landmark, Lock } from "lucide-react";
+import { Download, Landmark, Lock } from "lucide-react";
+import { toast } from "sonner";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { LoadError } from "@/components/patterns/load-error";
 import { MonthSwitch } from "@/components/patterns/month-switch";
@@ -9,6 +10,7 @@ import { PageHeader } from "@/components/patterns/page-header";
 import { Pager } from "@/components/patterns/pager";
 import { SearchBox } from "@/components/patterns/search-box";
 import { StatCard } from "@/components/patterns/stat-card";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { clientCode } from "@/lib/codes";
@@ -16,15 +18,16 @@ import { currentMonthInIndia } from "@/lib/datetime";
 import { useListParams } from "@/lib/list-params";
 import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
+import { errorMessage } from "@/lib/api/errors";
 import { useCurrentUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
-import { usePayrollFunding, type FundingFigures } from "./queries";
+import { useDownloadPayrollFunding, usePayrollFunding, type FundingFigures } from "./queries";
 import { CostSheetViewSwitch } from "./view-switch";
 
 /**
  * Payroll funding and advance tracker (T-903, F-170, D-375 to D-377): for one month (`?month`, `?q`, `?short`, `?page`),
  * what payroll needs per client (net pay plus employer contributions) against the advance balance and what the month's
- * invoices already received. The API adds everything up; this page only prints its numbers. It reads the cost sheet's roles.
+ * invoices already received. The API adds everything up; this page only prints its numbers. It reads the cost sheet's roles. Export CSV (T-1160, D-540) downloads the month, search and shortage filter on screen, every client and not the page.
  */
 export function FundingView() {
   const me = useCurrentUser();
@@ -60,6 +63,7 @@ function Funding() {
   const { data, isPending, error, isFetching } = usePayrollFunding({ month, q: q || undefined, shortageOnly: shortOnly || undefined, page, pageSize: DEFAULT_PAGE_SIZE });
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
   const filtered = Boolean(q || shortOnly);
+  const download = useDownloadPayrollFunding();
 
   return (
     <>
@@ -69,7 +73,16 @@ function Funding() {
         actions={<CostSheetViewSwitch current="funding" />}
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-        <MonthSwitch month={month} onChange={(next) => setParams({ month: next === currentMonthInIndia() ? null : next, page: null })} />
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <MonthSwitch month={month} onChange={(next) => setParams({ month: next === currentMonthInIndia() ? null : next, page: null })} />
+          <Button
+            variant="outline"
+            disabled={!data || Boolean(error) || download.isPending}
+            onClick={() => download.mutate({ month, q: q || undefined, shortageOnly: shortOnly || undefined }, { onError: (err) => toast.error(errorMessage(err)) })}
+          >
+            <Download /> {download.isPending ? "Preparing…" : "Export CSV"}
+          </Button>
+        </div>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <StatCard label="Needed (net pay + employer)" value={data && formatPaise(data.totals.requiredPaise)} error={Boolean(error)} />
           <StatCard label="Funds (advance today + paid)" value={data && formatPaise(data.totals.fundsPaise)} error={Boolean(error)} />
