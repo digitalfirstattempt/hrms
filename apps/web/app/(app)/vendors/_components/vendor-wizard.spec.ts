@@ -8,10 +8,10 @@ describe("stepProblems", () => {
     expect(Object.keys(stepProblems(0, values({})))).toEqual(["name", "city", "contactName", "contactPhone"]);
   });
 
-  it("passes a filled agency step and flags a malformed email", () => {
+  it("passes a filled agency step and leaves formats to the API", () => {
     const filled = { name: "Deepa Staffing", city: "Pune", contactName: "Deepa", contactPhone: "9876543210" };
     expect(stepProblems(0, values(filled))).toEqual({});
-    expect(stepProblems(0, values({ ...filled, contactEmail: "nope" }))).toEqual({ contactEmail: "Enter a valid email address." });
+    expect(stepProblems(0, values({ ...filled, contactEmail: "nope" }))).toEqual({});
   });
 
   it("needs nothing on the sourcing step", () => {

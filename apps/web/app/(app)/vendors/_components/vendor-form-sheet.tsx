@@ -4,6 +4,7 @@ import { MAX_PAYOUT_DAYS, MAX_VENDOR_CAP, MAX_VENDOR_PREFERRED_CITIES, MAX_VENDO
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ChoiceGroup } from "@/components/patterns/choice-group";
+import { ArchiveDialog } from "@/components/patterns/archive-dialog";
 import { Field } from "@/components/patterns/field";
 import { Stepper } from "@/components/patterns/stepper";
 import { Form, FormErrorNote } from "@/components/patterns/form";
@@ -36,15 +37,35 @@ export function VendorFormSheet({
   onOpenChange: (open: boolean) => void;
   onSaved: (vendor: Vendor) => void;
 }) {
+  // Adding takes four steps of typing: a stray close (Escape, the overlay, Cancel) asks before it throws that away.
+  const [dirty, setDirty] = useState(false);
+  const [confirmingDiscard, setConfirmingDiscard] = useState(false);
+  const requestClose = (next: boolean) => {
+    if (!next && dirty) setConfirmingDiscard(true);
+    else onOpenChange(next);
+  };
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
+    <Sheet open={open} onOpenChange={requestClose}>
       <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
         <SheetHeader>
           <SheetTitle>{vendor ? "Edit vendor" : "Add vendor"}</SheetTitle>
           <SheetDescription>{vendor ? vendor.name : "A partner agency that shares candidates with you."}</SheetDescription>
         </SheetHeader>
-        {open && <VendorForm key={vendor?.id ?? "new"} vendor={vendor} onCancel={() => onOpenChange(false)} onSaved={onSaved} />}
+        {open && <VendorForm key={vendor?.id ?? "new"} vendor={vendor} onCancel={() => requestClose(false)} onDirty={() => setDirty(true)} onSaved={(saved) => { setDirty(false); onSaved(saved); }} />}
       </SheetContent>
+      <ArchiveDialog
+        open={confirmingDiscard}
+        onOpenChange={setConfirmingDiscard}
+        title="Discard this vendor?"
+        description="What you entered is not saved. Closing now throws it away."
+        confirmLabel="Discard"
+        pending={false}
+        onConfirm={() => {
+          setConfirmingDiscard(false);
+          setDirty(false);
+          onOpenChange(false);
+        }}
+      />
     </Sheet>
   );
 }
@@ -84,7 +105,7 @@ function readVendorFields(form: HTMLFormElement, state: { payoutKind: VendorPayo
   return { fields, text };
 }
 
-function VendorForm({ vendor, onCancel, onSaved }: { vendor: Vendor | null; onCancel: () => void; onSaved: (vendor: Vendor) => void }) {
+function VendorForm({ vendor, onCancel, onDirty, onSaved }: { vendor: Vendor | null; onCancel: () => void; onDirty: () => void; onSaved: (vendor: Vendor) => void }) {
   const me = useCurrentUser();
   const meIsOwner = isOwner(me.role);
   const create = useCreateVendor();
@@ -100,18 +121,28 @@ function VendorForm({ vendor, onCancel, onSaved }: { vendor: Vendor | null; onCa
   const [summary, setSummary] = useState<VendorFields | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
+  // Only the wizard guards its close; an edit is one screen and cheap to redo.
+  const touch = () => {
+    if (wizard) onDirty();
+  };
   const shown = (index: number) => !wizard || step === index;
 
   // A step change moves focus to its heading so a screen reader announces it; a refused step puts it on the first bad input.
   const moved = useRef(false);
+  const [refusals, setRefusals] = useState(0);
+  const refusalHandled = useRef(0);
   useEffect(() => {
     if (!wizard) return;
-    if (moved.current) headingRef.current?.focus();
+    // After the API refuses a field the focus goes to that field (below), not the heading.
+    if (moved.current && refusalHandled.current === refusals) headingRef.current?.focus();
     moved.current = true;
-  }, [wizard, step]);
+  }, [wizard, step, refusals]);
   useEffect(() => {
-    if (Object.keys(problems).length > 0) formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
-  }, [problems]);
+    if (Object.keys(problems).length === 0 && refusals === refusalHandled.current) return;
+    refusalHandled.current = refusals;
+    const invalid = [...(formRef.current?.querySelectorAll<HTMLElement>('[aria-invalid="true"]') ?? [])];
+    invalid.find((el) => !el.closest("[hidden]"))?.focus();
+  }, [problems, refusals]);
 
   // A suspended vendor's status changes only by "Reinstate" in the detail sheet (T-854, D-168): no field, nothing sent.
   const suspended = vendor?.status === "SUSPENDED";
@@ -157,7 +188,10 @@ function VendorForm({ vendor, onCancel, onSaved }: { vendor: Vendor | null; onCa
     // The API checks everything again; a refused field sends the wizard back to the step that shows it.
     const onError = (error: Error) => {
       const refused = wizard && error instanceof ApiError ? firstStepWithFieldError(error.fields) : null;
-      if (refused !== null) setStep(refused);
+      if (refused !== null) {
+        setStep(refused);
+        setRefusals((n) => n + 1);
+      }
     };
     if (vendor) update.mutate({ id: vendor.id, body }, { onSuccess });
     else create.mutate({ ...body, vendorType }, { onSuccess, onError });
@@ -167,7 +201,7 @@ function VendorForm({ vendor, onCancel, onSaved }: { vendor: Vendor | null; onCa
   // The wizard's step title is a focusable heading; editing keeps the plain section labels.
   const heading = (index: number, editTitle: string) =>
     wizard ? (
-      <h3 ref={step === index ? headingRef : undefined} tabIndex={-1} className="text-overline text-muted-foreground uppercase outline-none">
+      <h3 ref={step === index ? headingRef : undefined} tabIndex={-1} aria-describedby="vendor-wizard-progress" className="text-overline text-muted-foreground uppercase outline-none">
         {VENDOR_WIZARD_STEPS[index].title}
       </h3>
     ) : (
@@ -176,13 +210,13 @@ function VendorForm({ vendor, onCancel, onSaved }: { vendor: Vendor | null; onCa
   const section = "grid grid-cols-[minmax(0,1fr)] gap-4";
 
   return (
-    <Form ref={formRef} error={save.error} className="flex flex-1 flex-col" noValidate={wizard} onSubmit={onSubmit}>
+    <Form ref={formRef} error={save.error} className="flex flex-1 flex-col" noValidate={wizard} onInput={touch} onSubmit={onSubmit}>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4">
-        {wizard && <Stepper label="Add vendor progress" steps={VENDOR_WIZARD_STEPS} current={step} />}
+        {wizard && <Stepper id="vendor-wizard-progress" label="Add vendor progress" steps={VENDOR_WIZARD_STEPS} current={step} />}
         <section hidden={!shown(0)} className={section}>
         {heading(0, "Agency details")}
         <Field id="vendorType" label="Vendor type" hint={vendor ? "Fixed once the vendor is added." : "Decides which identity and tax details are collected."}>
-          <Select value={vendorType} onValueChange={(v) => setVendorType(VENDOR_TYPES.find((t) => t === v) ?? "AGENCY")} disabled={vendor !== null}>
+          <Select value={vendorType} onValueChange={(v) => { touch(); setVendorType(VENDOR_TYPES.find((t) => t === v) ?? "AGENCY"); }} disabled={vendor !== null}>
             <SelectTrigger id="vendorType" className="w-full">
               <SelectValue />
             </SelectTrigger>
@@ -203,7 +237,7 @@ function VendorForm({ vendor, onCancel, onSaved }: { vendor: Vendor | null; onCa
             <Input id="city" name="city" required maxLength={80} defaultValue={vendor?.city} placeholder="Pune" />
           </Field>
           {!suspended && <Field id="status" label="Status">
-            <Select value={status} onValueChange={(v) => setStatus(VENDOR_EDIT_STATUSES.find((s) => s === v) ?? "ACTIVE")}>
+            <Select value={status} onValueChange={(v) => { touch(); setStatus(VENDOR_EDIT_STATUSES.find((s) => s === v) ?? "ACTIVE"); }}>
               <SelectTrigger id="status" className="w-full">
                 <SelectValue />
               </SelectTrigger>
@@ -261,7 +295,7 @@ function VendorForm({ vendor, onCancel, onSaved }: { vendor: Vendor | null; onCa
           options={VENDOR_SPECIALTIES}
           labels={VENDOR_SPECIALTY_LABEL}
           chosen={specialties}
-          onChange={setSpecialties}
+          onChange={(next) => { touch(); setSpecialties(next); }}
         />
         <Field id="preferredCities" name="preferredCities" label="Preferred hiring cities" hint={`Separate cities with commas, at most ${MAX_VENDOR_PREFERRED_CITIES}.`}>
           <Input id="preferredCities" name="preferredCities" defaultValue={vendor?.preferredCities.join(", ") ?? ""} placeholder="Pune, Mumbai, Bengaluru" autoComplete="off" />
@@ -291,7 +325,7 @@ function VendorForm({ vendor, onCancel, onSaved }: { vendor: Vendor | null; onCa
         </Field>
         <p className="text-overline text-muted-foreground uppercase">Payout per placement</p>
         <Field id="payoutKind" label="How the vendor is paid" hint="A payout is raised when a candidate this vendor sent is marked Joined. With no terms, none is raised.">
-          <Select value={payoutKind ?? NO_TERMS} onValueChange={(v) => setPayoutKind(VENDOR_PAYOUT_KINDS.find((k) => k === v) ?? null)}>
+          <Select value={payoutKind ?? NO_TERMS} onValueChange={(v) => { touch(); setPayoutKind(VENDOR_PAYOUT_KINDS.find((k) => k === v) ?? null); }}>
             <SelectTrigger id="payoutKind" className="w-full">
               <SelectValue />
             </SelectTrigger>
@@ -372,7 +406,7 @@ function VendorForm({ vendor, onCancel, onSaved }: { vendor: Vendor | null; onCa
         {wizard && summary && <VendorSummary fields={summary} status={status} />}
         {meIsOwner && (
           <Field id="ownerId" label="Manager" required>
-            <Select value={ownerId} onValueChange={setOwnerId}>
+            <Select value={ownerId} onValueChange={(v) => { touch(); setOwnerId(v); }}>
               <SelectTrigger id="ownerId" className="w-full">
                 <SelectValue />
               </SelectTrigger>

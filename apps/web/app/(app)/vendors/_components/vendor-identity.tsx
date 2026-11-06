@@ -63,7 +63,7 @@ export function VendorIdentity({ vendor, canWrite }: { vendor: Vendor; canWrite:
           </p>
         </div>
         {canWrite && open && data && !editing && (
-          <Button type="button" variant="outline" size="sm" onClick={() => setEditing(true)}>
+          <Button type="button" variant="outline" size="sm" onClick={() => setEditing(true)} aria-label="Edit identity details">
             <Pencil /> Edit
           </Button>
         )}

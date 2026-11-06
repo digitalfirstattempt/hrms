@@ -30,11 +30,9 @@ export function firstStepWithFieldError(fields: Readonly<Record<string, readonly
   return steps.length === 0 ? null : Math.min(...steps);
 }
 
-const EMAIL_SHAPE = /^\S+@\S+\.\S+$/;
-
 /**
- * What is missing or plainly wrong on step `step`, by input name. It only stops the vendor going
- * on with an empty required field; formats, ranges and the payout rules stay with the API, which
+ * What is missing on step `step`, by input name. It only stops the vendor going
+ * on with an empty required field; formats (email and phone included), ranges and the payout rules stay with the API, which
  * checks everything again when the vendor is added (the wizard goes back to the step it refuses).
  */
 export function stepProblems(step: number, values: VendorWizardValues): Record<string, string> {
@@ -44,8 +42,6 @@ export function stepProblems(step: number, values: VendorWizardValues): Record<s
     if (!values.text("city")) problems.city = "Enter the city.";
     if (!values.text("contactName")) problems.contactName = "Enter the contact person.";
     if (!values.text("contactPhone")) problems.contactPhone = "Enter the phone number.";
-    const email = values.text("contactEmail");
-    if (email && !EMAIL_SHAPE.test(email)) problems.contactEmail = "Enter a valid email address.";
   }
   if (step === 2 && values.payoutKind !== null) {
     if (values.payoutKind === "PERCENT_OF_CTC" && !values.text("payoutPercent")) problems.payoutPercent = "Enter the percentage of CTC.";
