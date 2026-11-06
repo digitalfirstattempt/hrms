@@ -84,6 +84,7 @@ const CANDIDATE_SELECT = {
   notes: true,
   customFields: true,
   vendor: { select: { id: true, code: true, name: true } },
+  submittedByVendorUser: { select: { id: true, name: true, isMain: true } },
   vendorRemark: true,
   resumeFileName: true,
   resumeMimeType: true,
@@ -117,6 +118,7 @@ function toResponse(row: CandidateRow): CandidateResponse {
     createdAt,
     archivedAt,
     customFields,
+    submittedByVendorUser,
     ...fields
   } = row;
   let resume: CandidateResumeResponse | null = null;
@@ -139,6 +141,13 @@ function toResponse(row: CandidateRow): CandidateResponse {
   }
   return {
     ...fields,
+    // Only a recruiter seat is named (T-1140, D-432); the vendor's main login is the agency itself.
+    vendorSeat:
+      submittedByVendorUser &&
+      !submittedByVendorUser.isMain &&
+      submittedByVendorUser.name
+        ? { id: submittedByVendorUser.id, name: submittedByVendorUser.name }
+        : null,
     customFields: readCustomValues(customFields),
     resume,
     createdAt: createdAt.toISOString(),

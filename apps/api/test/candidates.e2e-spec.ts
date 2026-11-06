@@ -145,6 +145,7 @@ describe('Candidates (e2e)', () => {
         customFields: {},
         vendor: null,
         vendorRemark: null,
+        vendorSeat: null,
         resume: null,
         owner: { id: rec.id, name: 'Deepa' },
         createdAt: expect.any(String),

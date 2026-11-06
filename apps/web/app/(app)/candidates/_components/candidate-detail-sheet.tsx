@@ -214,6 +214,7 @@ function CandidateDetail({ candidateId, onClose, onEdit }: { candidateId: string
     ["Two-wheeler", candidate.ownsTwoWheeler === null ? null : candidate.ownsTwoWheeler ? "Yes" : "No"],
     ["Owner", candidate.owner.id === me.id ? `${candidate.owner.name} (you)` : candidate.owner.name],
     ["Vendor", candidate.vendor && `${candidate.vendor.name} (${vendorCode(candidate.vendor.code)})`],
+    ["Recruiter seat", candidate.vendorSeat?.name],
     ["Remark for the vendor", candidate.vendor && candidate.vendorRemark],
     ["Profile note", candidate.notes],
     ...(customFields.data?.items ?? []).map((f): [string, React.ReactNode] => [f.label, customValueLabel(f, candidate.customFields[f.id])]),

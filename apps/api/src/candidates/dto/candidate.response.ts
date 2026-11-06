@@ -24,6 +24,15 @@ export class CandidateVendorSummary {
   name: string;
 }
 
+/** The recruiter seat of the vendor that added a candidate (T-1140, D-432). Staff only. */
+export class CandidateVendorSeat {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty()
+  name: string;
+}
+
 /** A candidate, in the list and as the body of every write. */
 export class CandidateResponse {
   @ApiProperty({ format: 'uuid' })
@@ -89,6 +98,10 @@ export class CandidateResponse {
   /** The vendor that submitted this candidate, or null for one staff added (T-307, D-040). */
   @ApiProperty({ type: CandidateVendorSummary, nullable: true })
   vendor: CandidateVendorSummary | null;
+
+  /** The vendor's recruiter seat that added this candidate; null for staff candidates and the vendor's main login. */
+  @ApiProperty({ type: CandidateVendorSeat, nullable: true })
+  vendorSeat: CandidateVendorSeat | null;
 
   /** A message from staff to the vendor, shown in the vendor's "My submissions". Only on a vendor's candidate. */
   @ApiProperty({ type: String, nullable: true })

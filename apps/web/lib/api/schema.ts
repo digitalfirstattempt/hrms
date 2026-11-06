@@ -6308,6 +6308,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/vendors/{vendorId}/seats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorSeatsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendors/{vendorId}/seats/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorSeatsController_events"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendors/{vendorId}/seats/{seatId}/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["VendorSeatsController_resetPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendors/{vendorId}/seats/{seatId}/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["VendorSeatsController_disable"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendors/{vendorId}/seats/{seatId}/enable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["VendorSeatsController_enable"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/vendor-portal/submissions": {
         parameters: {
             query?: never;
@@ -10307,6 +10387,11 @@ export interface components {
             code: number;
             name: string;
         };
+        CandidateVendorSeat: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
         CandidateResumeResponse: {
             fileName: string;
             /** @enum {string} */
@@ -10341,6 +10426,7 @@ export interface components {
                 [key: string]: string | number | boolean;
             };
             vendor: components["schemas"]["CandidateVendorSummary"] | null;
+            vendorSeat: components["schemas"]["CandidateVendorSeat"] | null;
             vendorRemark: string | null;
             resume: components["schemas"]["CandidateResumeResponse"] | null;
             owner: components["schemas"]["CandidateOwnerSummary"];
@@ -15636,6 +15722,46 @@ export interface components {
         VendorVerificationReasonDto: {
             reason: string;
         };
+        VendorSeatResponse: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            email: string;
+            disabled: boolean;
+            submissionsCount: number;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        VendorSeatPage: {
+            items: components["schemas"]["VendorSeatResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        VendorSeatEventResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            seatId: string;
+            seatName: string;
+            /** @enum {string} */
+            kind: "CREATED" | "PASSWORD_RESET" | "DISABLED" | "ENABLED";
+            /** @enum {string} */
+            actorKind: "VENDOR" | "STAFF";
+            actorName: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        VendorSeatEventPage: {
+            items: components["schemas"]["VendorSeatEventResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        ResetVendorSeatPasswordDto: {
+            /** Format: password */
+            password: string;
+        };
         VendorRejection: {
             vendorFeedback: string;
         };
@@ -15734,31 +15860,11 @@ export interface components {
             status: "PENDING_REVIEW" | "IN_VERIFICATION" | "APPROVED" | "REJECTED";
             steps: components["schemas"]["PortalVerificationStep"][];
         };
-        VendorSeatResponse: {
-            /** Format: uuid */
-            id: string;
-            name: string;
-            email: string;
-            disabled: boolean;
-            submissionsCount: number;
-            /** Format: date-time */
-            createdAt: string;
-        };
-        VendorSeatPage: {
-            items: components["schemas"]["VendorSeatResponse"][];
-            total: number;
-            page: number;
-            pageSize: number;
-        };
         CreateVendorSeatDto: {
             /** @example Deepa */
             name: string;
             /** @example recruiter@agency.example */
             email: string;
-            /** Format: password */
-            password: string;
-        };
-        ResetVendorSeatPasswordDto: {
             /** Format: password */
             password: string;
         };
@@ -34907,6 +35013,206 @@ export interface operations {
             };
             /** @description The vendor is not approved or rejected. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorSeatsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                vendorId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorSeatPage"];
+                };
+            };
+            /** @description Only the Owner and Managers. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Vendor or seat not found, or outside your vendors. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorSeatsController_events: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                seatId?: string;
+            };
+            header?: never;
+            path: {
+                vendorId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorSeatEventPage"];
+                };
+            };
+            /** @description Only the Owner and Managers. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Vendor or seat not found, or outside your vendors. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorSeatsController_resetPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vendorId: string;
+                seatId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResetVendorSeatPasswordDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorSeatResponse"];
+                };
+            };
+            /** @description Invalid password. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the Owner and Managers. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Vendor or seat not found, or outside your vendors. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorSeatsController_disable: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vendorId: string;
+                seatId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorSeatResponse"];
+                };
+            };
+            /** @description Only the Owner and Managers. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Vendor or seat not found, or outside your vendors. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorSeatsController_enable: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vendorId: string;
+                seatId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorSeatResponse"];
+                };
+            };
+            /** @description Only the Owner and Managers. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Vendor or seat not found, or outside your vendors. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

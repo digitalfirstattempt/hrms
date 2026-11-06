@@ -9,13 +9,20 @@ import { VendorCommercialService } from './vendor-commercial.service.js';
 import { VendorVerificationService } from './vendor-verification.service.js';
 import { VendorDraftsController } from './vendor-drafts.controller.js';
 import { VendorDraftsService } from './vendor-drafts.service.js';
+import { VendorSeatsController } from './vendor-seats.controller.js';
+import { VendorSeatsService } from './vendor-seats.service.js';
 import { VendorsController } from './vendors.controller.js';
 import { VendorsService } from './vendors.service.js';
 
 @Module({
-  controllers: [VendorDraftsController, VendorsController],
+  controllers: [
+    VendorDraftsController,
+    VendorsController,
+    VendorSeatsController,
+  ],
   providers: [
     VendorsService,
+    VendorSeatsService,
     VendorDraftsService,
     VendorPerformanceService,
     VendorAgreementService,
