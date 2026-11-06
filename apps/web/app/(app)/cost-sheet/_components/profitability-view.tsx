@@ -1,7 +1,8 @@
 "use client";
 
-import { DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, findNavItem, isMonth } from "@fa/shared";
-import { Lock, Scale } from "lucide-react";
+import { COST_SHEET_EXPORT_FORMATS, COST_SHEET_EXPORT_LABEL, DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, findNavItem, isMonth } from "@fa/shared";
+import { Download, Lock, Scale } from "lucide-react";
+import { toast } from "sonner";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { LoadError } from "@/components/patterns/load-error";
 import { MonthSwitch } from "@/components/patterns/month-switch";
@@ -9,6 +10,7 @@ import { PageHeader } from "@/components/patterns/page-header";
 import { Pager } from "@/components/patterns/pager";
 import { SearchBox } from "@/components/patterns/search-box";
 import { StatCard } from "@/components/patterns/stat-card";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { clientCode } from "@/lib/codes";
@@ -16,15 +18,17 @@ import { currentMonthInIndia } from "@/lib/datetime";
 import { useListParams } from "@/lib/list-params";
 import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
+import { errorMessage } from "@/lib/api/errors";
 import { useCurrentUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
-import { usePayrollProfitability, type ProfitabilityFigures } from "./queries";
+import { useDownloadPayrollProfitability, usePayrollProfitability, type ProfitabilityFigures } from "./queries";
 import { CostSheetViewSwitch } from "./view-switch";
 
 /**
  * Client-wise payroll profitability (T-905, F-172, D-345 to D-347): for one month (`?month`, `?q`, `?page`), what each
  * client was invoiced against what payroll cost for the people deployed there. The API adds everything up; this page
- * only prints its numbers. It reads the cost sheet's roles.
+ * only prints its numbers. It reads the cost sheet's roles. Export CSV and Export Excel download the month for the
+ * search on screen, every client and the same totals (T-1034, D-490).
  */
 export function ProfitabilityView() {
   const me = useCurrentUser();
@@ -67,6 +71,7 @@ function Profitability() {
   const q = searchParams.get("q") ?? "";
   const { data, isPending, error, isFetching } = usePayrollProfitability({ month, q: q || undefined, page, pageSize: DEFAULT_PAGE_SIZE });
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
+  const download = useDownloadPayrollProfitability();
 
   return (
     <>
@@ -76,7 +81,21 @@ function Profitability() {
         actions={<CostSheetViewSwitch current="profitability" />}
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-        <MonthSwitch month={month} onChange={(next) => setParams({ month: next === currentMonthInIndia() ? null : next, page: null })} />
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <MonthSwitch month={month} onChange={(next) => setParams({ month: next === currentMonthInIndia() ? null : next, page: null })} />
+          <div className="flex flex-wrap gap-2">
+            {COST_SHEET_EXPORT_FORMATS.map((format) => (
+              <Button
+                key={format}
+                variant="outline"
+                disabled={!data || Boolean(error) || download.isPending}
+                onClick={() => download.mutate({ month, q: q || undefined, format }, { onError: (err) => toast.error(errorMessage(err)) })}
+              >
+                <Download /> {download.isPending && download.variables?.format === format ? "Preparing…" : `Export ${COST_SHEET_EXPORT_LABEL[format]}`}
+              </Button>
+            ))}
+          </div>
+        </div>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <StatCard label="Revenue by invoice date" value={data && formatPaise(data.totals.revenuePaise)} error={Boolean(error)} />
           <StatCard

@@ -1,6 +1,6 @@
 import { crc32, deflateRawSync } from 'node:zlib';
 import type { ReportCell, ReportColumn } from './dto/report.response.js';
-import { rupeesText } from './report-csv.js';
+import { percentText, rupeesText } from './report-csv.js';
 
 /**
  * A minimal Excel writer (T-797, D-131): one sheet, a bold frozen header row, text and numbers, money
@@ -68,9 +68,14 @@ function dataCell(ref: string, column: ReportColumn, cell: ReportCell): string {
   if (cell === null) return '';
   if (typeof cell === 'number') {
     // Money is integer paise: written as its decimal text, never through a float.
-    return column.format === 'MONEY'
-      ? `<c r="${ref}" s="${MONEY_STYLE}"><v>${rupeesText(cell)}</v></c>`
-      : `<c r="${ref}"><v>${cell}</v></c>`;
+    if (column.format === 'MONEY') {
+      return `<c r="${ref}" s="${MONEY_STYLE}"><v>${rupeesText(cell)}</v></c>`;
+    }
+    // Basis points are a percent with two decimals, as the CSV writes them (T-1034).
+    if (column.format === 'BASIS_POINTS') {
+      return `<c r="${ref}"><v>${percentText(cell)}</v></c>`;
+    }
+    return `<c r="${ref}"><v>${cell}</v></c>`;
   }
   return textCell(ref, cell);
 }

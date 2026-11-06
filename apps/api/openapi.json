@@ -4049,6 +4049,78 @@
         ]
       }
     },
+    "/payroll-profitability/export": {
+      "get": {
+        "operationId": "PayrollProfitabilityController_export",
+        "parameters": [
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "month",
+            "required": true,
+            "in": "query",
+            "description": "YYYY-MM.",
+            "schema": {
+              "example": "2026-10",
+              "type": "string"
+            }
+          },
+          {
+            "name": "clientId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "format",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "CSV",
+                "XLSX"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The month's profitability (a row per client, then the totals) as a CSV or Excel attachment, the same rows and totals as the screen.",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A bad month, client or format, or too many clients."
+          }
+        },
+        "tags": [
+          "PayrollProfitability"
+        ]
+      }
+    },
     "/payroll-disbursements/reconciliation": {
       "get": {
         "operationId": "PayrollDisbursementsController_reconciliation",
