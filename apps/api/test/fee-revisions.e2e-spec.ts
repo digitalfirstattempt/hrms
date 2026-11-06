@@ -146,12 +146,9 @@ describe('Fee revisions (e2e)', () => {
 
     // Nobody but the Owner decides their own request; the Manager did not ask for the next one.
     await send(manager, 'post', `${base}/${asked.id}/approve`).expect(403);
-    const approved = await send(
-      boss,
-      'post',
-      `${base}/${asked.id}/approve`,
-      { note: 'Agreed on the call.' },
-    ).expect(200);
+    const approved = await send(boss, 'post', `${base}/${asked.id}/approve`, {
+      note: 'Agreed on the call.',
+    }).expect(200);
     expect(approved.body).toMatchObject({
       status: 'APPROVED',
       decisionNote: 'Agreed on the call.',
@@ -376,7 +373,10 @@ describe('Fee revisions (e2e)', () => {
       'get',
       `/clients/${fresh.id}/fee-revisions/in-force?on=${today}`,
     ).expect(200);
-    expect(never.body).toMatchObject({ revisionId: null, terms: { model: 'FLAT' } });
+    expect(never.body).toMatchObject({
+      revisionId: null,
+      terms: { model: 'FLAT' },
+    });
 
     await send(
       boss,
@@ -489,8 +489,12 @@ describe('Fee revisions (e2e)', () => {
       ),
       'utf8',
     ).split('-- BACKFILL')[1]!;
-    for (const statement of sql.split(/;\s*\n/).filter((t) => /INSERT/.test(t))) {
-      await prisma.$executeRawUnsafe(statement.slice(statement.indexOf('INSERT')));
+    for (const statement of sql
+      .split(/;\s*\n/)
+      .filter((t) => /INSERT/.test(t))) {
+      await prisma.$executeRawUnsafe(
+        statement.slice(statement.indexOf('INSERT')),
+      );
     }
     const on = async (day: string) =>
       (
@@ -529,10 +533,11 @@ describe('Fee revisions (e2e)', () => {
     const list = await send(manager, 'get', base).expect(200);
     const byId = new Map(
       list.body.items.map(
-        (i: { id: string; superseded: boolean; effectiveTo: string | null }) => [
-          i.id,
-          i,
-        ],
+        (i: {
+          id: string;
+          superseded: boolean;
+          effectiveTo: string | null;
+        }) => [i.id, i],
       ),
     );
     expect(byId.get(first.id)).toMatchObject({
@@ -551,7 +556,8 @@ describe('Fee revisions (e2e)', () => {
     expect(inForce.body.revisionId).toBe(second.id);
     // The baseline now ends the day before they start.
     const baseline = list.body.items.find(
-      (i: { reason: string }) => i.reason === 'Terms in place when dated revisions began.',
+      (i: { reason: string }) =>
+        i.reason === 'Terms in place when dated revisions began.',
     );
     expect(baseline.effectiveTo).toBe(addDays(later, -1));
   });
@@ -597,7 +603,12 @@ describe('Fee revisions (e2e)', () => {
       ).feePaise,
     ).toBe(5000000);
     // A write path syncs first, so it compares against what is in force.
-    await send(boss, 'put', `/clients/${client.id}/commercial-terms`, retainer(6000000)).expect(200);
+    await send(
+      boss,
+      'put',
+      `/clients/${client.id}/commercial-terms`,
+      retainer(6000000),
+    ).expect(200);
     expect(await snapshots()).toBe(before + 1);
   });
 

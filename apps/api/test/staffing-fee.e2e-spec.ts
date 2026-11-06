@@ -159,8 +159,8 @@ describe('Payroll staffing fee models (e2e)', () => {
       version: 1,
     });
 
-    await put(boss, base, { model: 'RETAINER', feePaise: 5000000 }).then(
-      (r) => r.expect(200),
+    await put(boss, base, { model: 'RETAINER', feePaise: 5000000 }).then((r) =>
+      r.expect(200),
     );
     await put(boss, base, {
       model: 'MARKUP',
@@ -259,8 +259,8 @@ describe('Payroll staffing fee models (e2e)', () => {
       get(u, `${base}/staffing-quote?month=${MONTH}`);
 
     // gross = 3.0M + 0.5M - 0.1M + 3.0M = 6.4M; contributions = 0.76M.
-    await put(boss, base, { model: 'PER_HEAD', feePaise: 150000 }).then(
-      (r) => r.expect(200),
+    await put(boss, base, { model: 'PER_HEAD', feePaise: 150000 }).then((r) =>
+      r.expect(200),
     );
     let res = await quote(boss).then((r) => r.expect(200));
     expect(res.body).toMatchObject({
@@ -274,8 +274,8 @@ describe('Payroll staffing fee models (e2e)', () => {
       totalPaise: 300000,
     });
 
-    await put(boss, base, { model: 'RETAINER', feePaise: 5000000 }).then(
-      (r) => r.expect(200),
+    await put(boss, base, { model: 'RETAINER', feePaise: 5000000 }).then((r) =>
+      r.expect(200),
     );
     res = await quote(accounts).then((r) => r.expect(200));
     expect(res.body).toMatchObject({ headcount: 2, feePaise: 5000000 });

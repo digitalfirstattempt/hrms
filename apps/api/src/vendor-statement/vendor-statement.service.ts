@@ -6,6 +6,7 @@ import {
 import {
   VENDOR_STATEMENT_EXPORT_MAX_ROWS,
   VENDOR_TICKET_STATUS_LABEL,
+  VENDOR_LIABILITY_REASON_LABEL,
 } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import {
@@ -226,6 +227,17 @@ export class VendorStatementService {
                 createdAt: true,
               },
             },
+            liabilities: {
+              where: { status: 'APPROVED', clawbackPaise: { gt: 0 } },
+              select: {
+                id: true,
+                clawbackPaise: true,
+                decidedAt: true,
+                recoveredAt: true,
+                reason: true,
+                note: true,
+              },
+            },
             updatedAt: true,
             joining: {
               select: {
@@ -334,6 +346,27 @@ export class VendorStatementService {
           detail: adjustment.reason,
           amountPaise: adjustment.amountPaise,
         });
+      }
+      for (const liability of p.liabilities) {
+        const clawbackPaise = liability.clawbackPaise ?? 0;
+        lines.push({
+          ...base,
+          key: `LIABILITY:${liability.id}`,
+          date: indiaDay(liability.decidedAt as Date),
+          kind: 'LIABILITY',
+          detail:
+            liability.note ?? VENDOR_LIABILITY_REASON_LABEL[liability.reason],
+          amountPaise: -clawbackPaise,
+        });
+        if (liability.recoveredAt) {
+          lines.push({
+            ...base,
+            key: `RECOVERY:${liability.id}`,
+            date: indiaDay(liability.recoveredAt),
+            kind: 'RECOVERY',
+            amountPaise: clawbackPaise,
+          });
+        }
       }
       if (p.status === 'CANCELLED') {
         lines.push({

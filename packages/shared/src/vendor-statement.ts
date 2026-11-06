@@ -9,6 +9,9 @@
  *   with the earnings, a deduction with the deductions.
  * - `CANCELLATION`: a cancelled payout taken back off, dated when it was cancelled.
  * - `TDS`: tax withheld from a paid payout, dated at the payment.
+ * - `LIABILITY`: the claw-back part of an approved replacement liability (T-851, D-351): money the vendor owes back
+ *   because a placed candidate left inside the replacement period after the payout was paid, dated when it was approved.
+ *   The part that could still be held back is an `ADJUSTMENT` line. `RECOVERY`: a claw-back received, dated at the recovery.
  * - `PAYMENT`: one payment against a payout (part or whole), net of TDS, dated at the payment. A reversed
  *   payment is not a line.
  *
@@ -22,6 +25,8 @@ export const VENDOR_STATEMENT_LINE_KINDS = [
   "CANCELLATION",
   "TDS",
   "PAYMENT",
+  "LIABILITY",
+  "RECOVERY",
   "TICKET",
 ] as const;
 
@@ -35,6 +40,8 @@ export const VENDOR_STATEMENT_LINE_KIND_LABEL: Record<VendorStatementLineKind, s
   CANCELLATION: "Cancelled payout",
   TDS: "TDS withheld",
   PAYMENT: "Payment",
+  LIABILITY: "Replacement liability",
+  RECOVERY: "Claw-back recovered",
   TICKET: "Ticket",
 };
 

@@ -6,6 +6,12 @@ import {
   type VendorCommissionEligibility,
   PAYMENT_METHODS,
   type InvoiceStanding,
+  VENDOR_LIABILITY_REASONS,
+  VENDOR_LIABILITY_RULES,
+  VENDOR_LIABILITY_STATUSES,
+  type VendorLiabilityReason,
+  type VendorLiabilityRule,
+  type VendorLiabilityStatus,
   VENDOR_PAYOUT_KINDS,
   VENDOR_PAYOUT_STATUSES,
   type Page,
@@ -80,6 +86,87 @@ export class VendorPayoutInvoice {
   standing: InvoiceStanding;
 }
 
+/** A replacement liability on a payout (T-851, F-118, D-351): what the vendor owes back and how it was settled. */
+export class VendorPayoutLiabilityResponse {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty({ enum: VENDOR_LIABILITY_REASONS })
+  reason: VendorLiabilityReason;
+
+  @ApiProperty({ enum: VENDOR_LIABILITY_RULES })
+  rule: VendorLiabilityRule;
+
+  @ApiProperty({ example: '2026-11-20' })
+  droppedOn: string;
+
+  @ApiProperty({ type: 'integer' })
+  daysServed: number;
+
+  @ApiProperty({ type: 'integer' })
+  periodDays: number;
+
+  @ApiProperty({ type: 'integer' })
+  amountPaise: number;
+
+  @ApiProperty({ enum: VENDOR_LIABILITY_STATUSES })
+  status: VendorLiabilityStatus;
+
+  @ApiProperty({ type: String, nullable: true })
+  note: string | null;
+
+  @ApiProperty({ type: PersonSummary })
+  recordedBy: PersonSummary;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  recordedAt: string;
+
+  @ApiProperty({ type: PersonSummary, nullable: true })
+  decidedBy: PersonSummary | null;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  decidedAt: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  decisionNote: string | null;
+
+  /** The part held back from what the payout still owed; null until approved. */
+  @ApiProperty({ type: 'integer', nullable: true })
+  reducedPaise: number | null;
+
+  /** The part of already-paid money to take back; null until approved. */
+  @ApiProperty({ type: 'integer', nullable: true })
+  clawbackPaise: number | null;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  recoveredAt: string | null;
+
+  @ApiProperty({ type: PersonSummary, nullable: true })
+  recoveredBy: PersonSummary | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  recoveryNote: string | null;
+}
+
+/** The live liability of a payout on the payments list: its state and the claw-back still to recover. */
+export class VendorPayoutLiabilitySummary {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty({ enum: VENDOR_LIABILITY_REASONS })
+  reason: VendorLiabilityReason;
+
+  @ApiProperty({ enum: VENDOR_LIABILITY_STATUSES })
+  status: VendorLiabilityStatus;
+
+  @ApiProperty({ type: 'integer' })
+  amountPaise: number;
+
+  /** Claw-back not yet recovered; 0 when none, recovered, or not yet approved. */
+  @ApiProperty({ type: 'integer' })
+  clawbackOpenPaise: number;
+}
+
 /**
  * One vendor payout (T-702, D-100) as staff see it: the terms it was raised under (a snapshot),
  * what it comes to, when it falls due and, once paid, the payment. Every amount is integer paise.
@@ -94,6 +181,10 @@ export class VendorPayoutResponse {
 
   @ApiProperty({ type: VendorPayoutVendor })
   vendor: VendorPayoutVendor;
+
+  /** The live replacement liability (T-851), or null. */
+  @ApiProperty({ type: VendorPayoutLiabilitySummary, nullable: true })
+  liability: VendorPayoutLiabilitySummary | null;
 
   @ApiProperty({ type: VendorPayoutCandidate })
   candidate: VendorPayoutCandidate;
@@ -418,6 +509,9 @@ export class VendorPayoutAdjustmentResponse {
 
 /** The payments and adjustments of one payout, oldest first (T-852, D-255). Reversed payments are included. */
 export class VendorPayoutLedgerResponse {
+  @ApiProperty({ type: [VendorPayoutLiabilityResponse] })
+  liabilities: VendorPayoutLiabilityResponse[];
+
   @ApiProperty({ type: [VendorPayoutPaymentResponse] })
   payments: VendorPayoutPaymentResponse[];
 

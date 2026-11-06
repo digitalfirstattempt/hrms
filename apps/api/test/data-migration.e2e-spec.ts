@@ -372,7 +372,12 @@ describe('Data migration (e2e)', () => {
     expect(text).toContain('Enter the client name.');
     const failedRun = await prisma.migrationRun.findUnique({
       where: { id: real.runId as string },
-      select: { sourceRows: true, createdRows: true, skippedRows: true, failedRows: true },
+      select: {
+        sourceRows: true,
+        createdRows: true,
+        skippedRows: true,
+        failedRows: true,
+      },
     });
     expect(failedRun?.createdRows).toBe(2);
     await get(`/runs/${randomUUID()}/report`, cookie).expect(404);

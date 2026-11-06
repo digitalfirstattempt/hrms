@@ -13,11 +13,7 @@ import {
 } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { clientScope } from '../common/data-scope.js';
-import {
-  fromDbDate,
-  indiaDay,
-  toDbDate,
-} from '../common/date-only.js';
+import { fromDbDate, indiaDay, toDbDate } from '../common/date-only.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
@@ -289,7 +285,11 @@ export class FeeRevisionsService {
         status: 'APPROVED',
         effectiveFrom: { lte: toDbDate(on) },
       },
-      orderBy: [{ effectiveFrom: 'desc' }, { decidedAt: 'desc' }, { id: 'desc' }],
+      orderBy: [
+        { effectiveFrom: 'desc' },
+        { decidedAt: 'desc' },
+        { id: 'desc' },
+      ],
       select: { ...SELECT, decidedById: true },
     });
     if (!current) {
@@ -398,7 +398,13 @@ export class FeeRevisionsService {
     terms: CommercialTerms,
     caller: Caller,
   ): Promise<void> {
-    await this.recordApprovedToday(tx, clientId, terms, caller, 'Set directly by the Owner.');
+    await this.recordApprovedToday(
+      tx,
+      clientId,
+      terms,
+      caller,
+      'Set directly by the Owner.',
+    );
     await applyTerms(tx, clientId, terms, caller.id);
   }
 

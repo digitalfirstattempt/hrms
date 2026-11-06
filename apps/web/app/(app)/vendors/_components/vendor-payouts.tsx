@@ -4,6 +4,7 @@ import { useState } from "react";
 import { LoadError } from "@/components/patterns/load-error";
 import { PayoutTiles } from "@/components/patterns/payout-tiles";
 import { Pager } from "@/components/patterns/pager";
+import { VendorLiabilityBadge } from "@/components/patterns/vendor-liability-badge";
 import { VendorPayoutStatusBadge } from "@/components/patterns/vendor-payout-status-badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { vendorPayoutCode } from "@/lib/codes";
@@ -64,6 +65,7 @@ export function VendorPayouts({ vendorId }: { vendorId: string }) {
                   {describePayoutTerms({ kind: payout.kind, basisPoints: payout.basisPoints, flatPaise: payout.flatPaise, days: null })}
                   {payout.kind === "PERCENT_OF_CTC" && payout.ctcPaise !== null && ` (CTC ${formatPaise(payout.ctcPaise)})`}
                 </p>
+                {payout.liability && payout.liability.status !== "REJECTED" && <VendorLiabilityBadge liability={payout.liability} />}
                 {payout.cancelledReason && <p className="text-xs text-muted-foreground">{payout.cancelledReason}</p>}
               </li>
             ))}

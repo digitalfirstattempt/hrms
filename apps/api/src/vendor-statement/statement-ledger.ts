@@ -74,6 +74,8 @@ export function buildLedger(
         else totals.deductionsPaise -= amount;
         break;
       case 'CANCELLATION':
+      case 'LIABILITY':
+      case 'RECOVERY': // a recovery is positive, so it takes the liability back off the deductions
       case 'TDS':
         totals.deductionsPaise -= amount;
         break;

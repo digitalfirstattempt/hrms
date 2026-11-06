@@ -1,0 +1,181 @@
+"use client";
+
+import {
+  MAX_LIABILITY_NOTE,
+  VENDOR_LIABILITY_REASONS,
+  VENDOR_LIABILITY_REASON_LABEL,
+  VENDOR_LIABILITY_RULE_LABEL,
+  VENDOR_LIABILITY_STATUS_LABEL,
+  type VendorLiabilityReason,
+} from "@fa/shared";
+import { useState } from "react";
+import { toast } from "sonner";
+import { Field } from "@/components/patterns/field";
+import { Form, FormErrorNote } from "@/components/patterns/form";
+import { LoadError } from "@/components/patterns/load-error";
+import { StatusBadge, type Tone } from "@/components/patterns/status-badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Skeleton } from "@/components/ui/skeleton";
+import { vendorPayoutCode } from "@/lib/codes";
+import { formatBusinessDate, todayInIndia } from "@/lib/datetime";
+import { formatPaise } from "@/lib/money";
+import { useLiabilityStep, usePayoutLedger, useRecordLiability, type PayoutLiability, type VendorPayout } from "./queries";
+
+const TONE: Record<PayoutLiability["status"], Tone> = { PROPOSED: "warning", APPROVED: "danger", REJECTED: "neutral" };
+
+/**
+ * The replacement liability of one vendor payout (T-851, F-118, D-351 to D-353): the cases recorded against it, what each
+ * holds back from what is still owed and what is left to take back from the vendor. Accounts and the Owner record and
+ * mark a claw-back recovered; the Owner and Managers approve or reject. Every amount is the API's.
+ */
+export function PayoutLiabilitySheet({ payout, canRecord, canDecide, onOpenChange }: { payout: VendorPayout | null; canRecord: boolean; canDecide: boolean; onOpenChange: (open: boolean) => void }) {
+  return (
+    <Sheet open={payout !== null} onOpenChange={onOpenChange}>
+      <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
+        <SheetHeader>
+          <SheetTitle>Replacement liability</SheetTitle>
+          <SheetDescription>What the vendor owes back when a placed candidate leaves inside the replacement period.</SheetDescription>
+        </SheetHeader>
+        {payout && <Body key={payout.id} payout={payout} canRecord={canRecord} canDecide={canDecide} />}
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function Body({ payout, canRecord, canDecide }: { payout: VendorPayout; canRecord: boolean; canDecide: boolean }) {
+  const { data, isPending, error } = usePayoutLedger(payout.id);
+  const live = data?.liabilities.some((l) => l.status !== "REJECTED") ?? false;
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-5 px-4 pb-6">
+      <div className="grid gap-1 rounded-md border bg-primary-soft px-3 py-2 text-sm">
+        <span className="min-w-0 truncate font-medium">{payout.vendor.name}</span>
+        <span className="text-xs text-muted-foreground">
+          <span className="font-mono">{vendorPayoutCode(payout.code)}</span> · {payout.candidate.name} · joined {formatBusinessDate(payout.joiningDate)}
+          {payout.replacementEndsOn && ` · replacement period to ${formatBusinessDate(payout.replacementEndsOn)}`}
+        </span>
+      </div>
+      {error ? (
+        <LoadError error={error} />
+      ) : isPending ? (
+        <Skeleton className="h-24" />
+      ) : (
+        <>
+          {data.liabilities.length === 0 && <p className="text-sm text-muted-foreground">No liability recorded.</p>}
+          <ul className="grid gap-3">
+            {data.liabilities.map((l) => (
+              <LiabilityCard key={l.id} liability={l} canRecord={canRecord} canDecide={canDecide} />
+            ))}
+          </ul>
+          {canRecord && !live && payout.status !== "CANCELLED" && <RecordForm payout={payout} />}
+        </>
+      )}
+    </div>
+  );
+}
+
+function LiabilityCard({ liability: l, canRecord, canDecide }: { liability: PayoutLiability; canRecord: boolean; canDecide: boolean }) {
+  const step = useLiabilityStep();
+  const [note, setNote] = useState("");
+  const run = (which: "approve" | "reject" | "recover") => {
+    if (which === "reject" && !note.trim()) {
+      toast.error("Give a reason to reject.");
+      return;
+    }
+    step.mutate(
+      { id: l.id, step: which, note: note.trim() || undefined },
+      { onSuccess: () => toast.success(which === "approve" ? "Liability approved." : which === "reject" ? "Liability rejected." : "Claw-back marked as recovered."), onError: (e) => toast.error(e.message) },
+    );
+  };
+  return (
+    <li className="grid gap-2 rounded-md border px-3 py-3 text-sm">
+      <span className="flex flex-wrap items-baseline justify-between gap-2">
+        <span className="tabular text-base font-semibold">{formatPaise(l.amountPaise)}</span>
+        <StatusBadge tone={TONE[l.status]}>{VENDOR_LIABILITY_STATUS_LABEL[l.status]}</StatusBadge>
+      </span>
+      <span className="text-xs whitespace-normal text-muted-foreground">
+        {VENDOR_LIABILITY_REASON_LABEL[l.reason]} on {formatBusinessDate(l.droppedOn)}, day {l.daysServed} of {l.periodDays} · {VENDOR_LIABILITY_RULE_LABEL[l.rule]} · recorded by {l.recordedBy.name}
+      </span>
+      {l.note && <span className="text-xs whitespace-normal">{l.note}</span>}
+      {l.decidedBy && (
+        <span className="text-xs whitespace-normal text-muted-foreground">
+          {l.status === "APPROVED" ? "Approved" : "Rejected"} by {l.decidedBy.name}
+          {l.decisionNote && `: ${l.decisionNote}`}
+        </span>
+      )}
+      {l.status === "APPROVED" && (
+        <span className="text-xs text-muted-foreground tabular">
+          {formatPaise(l.reducedPaise ?? 0)} held back from what was owed · {formatPaise(l.clawbackPaise ?? 0)} to take back
+          {l.recoveredAt && ` · recovered ${formatBusinessDate(l.recoveredAt.slice(0, 10))} by ${l.recoveredBy?.name ?? "someone"}`}
+        </span>
+      )}
+      {((canDecide && l.status === "PROPOSED") || (canRecord && l.status === "APPROVED" && (l.clawbackPaise ?? 0) > 0 && !l.recoveredAt)) && (
+        <div className="grid gap-2">
+          <Input value={note} onChange={(e) => setNote(e.target.value)} maxLength={MAX_LIABILITY_NOTE} placeholder={l.status === "PROPOSED" ? "Note (required to reject)" : "Note, for example the refund reference"} aria-label="Note" autoComplete="off" />
+          <div className="flex flex-wrap justify-end gap-2">
+            {canDecide && l.status === "PROPOSED" && (
+              <>
+                <Button type="button" variant="outline" size="sm" disabled={step.isPending} onClick={() => run("reject")}>
+                  Reject
+                </Button>
+                <Button type="button" size="sm" disabled={step.isPending} onClick={() => run("approve")}>
+                  Approve
+                </Button>
+              </>
+            )}
+            {canRecord && l.status === "APPROVED" && (
+              <Button type="button" size="sm" disabled={step.isPending} onClick={() => run("recover")}>
+                Mark claw-back recovered
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
+    </li>
+  );
+}
+
+function RecordForm({ payout }: { payout: VendorPayout }) {
+  const record = useRecordLiability();
+  const [reason, setReason] = useState<VendorLiabilityReason>("DROPOUT");
+  const today = todayInIndia();
+  const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    record.mutate(
+      { id: payout.id, body: { reason, droppedOn: String(form.get("droppedOn") ?? ""), note: String(form.get("note") ?? "").trim() || null } },
+      { onSuccess: () => toast.success("Liability recorded. It waits for approval.") },
+    );
+  };
+  return (
+    <Form error={record.error} className="grid gap-3 rounded-md border p-3" onSubmit={onSubmit} aria-label="Record a liability">
+      <h3 className="text-overline uppercase">Record a liability</h3>
+      <Field id="liability-reason" name="reason" label="Why" required>
+        <Select value={reason} onValueChange={(v) => setReason(VENDOR_LIABILITY_REASONS.find((r) => r === v) ?? "DROPOUT")}>
+          <SelectTrigger id="liability-reason" className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {VENDOR_LIABILITY_REASONS.map((r) => (
+              <SelectItem key={r} value={r}>
+                {VENDOR_LIABILITY_REASON_LABEL[r]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </Field>
+      <Field id="liability-day" name="droppedOn" label="Day they left" required hint="A dropout owes the share of the replacement period not served; a replacement owes the whole payout.">
+        <Input id="liability-day" name="droppedOn" type="date" required min={payout.joiningDate} max={today} defaultValue={today} />
+      </Field>
+      <Field id="liability-note" name="note" label="Note">
+        <Input id="liability-note" name="note" maxLength={MAX_LIABILITY_NOTE} autoComplete="off" />
+      </Field>
+      <FormErrorNote />
+      <Button type="submit" className="justify-self-end" disabled={record.isPending}>
+        {record.isPending ? "Saving…" : "Record liability"}
+      </Button>
+    </Form>
+  );
+}

@@ -306,7 +306,8 @@ export class ClientsService {
         throw new ConflictException(CHANGED);
       }
       // A first change of the fee keeps the terms it replaces as the baseline of the history (D-336).
-      if (dto.feePaise !== undefined) await this.revisions.ensureBaseline(tx, id);
+      if (dto.feePaise !== undefined)
+        await this.revisions.ensureBaseline(tx, id);
       const updated = await tx.client.update({
         where: { id },
         data: {

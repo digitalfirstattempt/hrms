@@ -5796,6 +5796,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/vendor-payouts/{id}/liabilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["VendorPayoutsController_recordLiability"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendor-payouts/liabilities/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["VendorPayoutsController_approveLiability"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendor-payouts/liabilities/{id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["VendorPayoutsController_rejectLiability"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendor-payouts/liabilities/{id}/recover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["VendorPayoutsController_recoverLiability"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/vendor-payouts/{id}/adjust": {
         parameters: {
             query?: never;
@@ -13552,6 +13616,16 @@ export interface components {
             code: number;
             name: string;
         };
+        VendorPayoutLiabilitySummary: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            reason: "DROPOUT" | "REPLACED";
+            /** @enum {string} */
+            status: "PROPOSED" | "APPROVED" | "REJECTED";
+            amountPaise: number;
+            clawbackOpenPaise: number;
+        };
         VendorPayoutCandidate: {
             /** Format: uuid */
             id: string;
@@ -13570,6 +13644,7 @@ export interface components {
             id: string;
             code: number;
             vendor: components["schemas"]["VendorPayoutVendor"];
+            liability: components["schemas"]["VendorPayoutLiabilitySummary"] | null;
             candidate: components["schemas"]["VendorPayoutCandidate"];
             /** @example 2026-11-03 */
             joiningDate: string;
@@ -13675,6 +13750,35 @@ export interface components {
             totals: components["schemas"]["PayoutForecastTotals"];
             note: string;
         };
+        VendorPayoutLiabilityResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            reason: "DROPOUT" | "REPLACED";
+            /** @enum {string} */
+            rule: "PRO_RATA" | "FULL";
+            /** @example 2026-11-20 */
+            droppedOn: string;
+            daysServed: number;
+            periodDays: number;
+            amountPaise: number;
+            /** @enum {string} */
+            status: "PROPOSED" | "APPROVED" | "REJECTED";
+            note: string | null;
+            recordedBy: components["schemas"]["PersonSummary"];
+            /** Format: date-time */
+            recordedAt: string;
+            decidedBy: components["schemas"]["PersonSummary"] | null;
+            /** Format: date-time */
+            decidedAt: string | null;
+            decisionNote: string | null;
+            reducedPaise: number | null;
+            clawbackPaise: number | null;
+            /** Format: date-time */
+            recoveredAt: string | null;
+            recoveredBy: components["schemas"]["PersonSummary"] | null;
+            recoveryNote: string | null;
+        };
         VendorPayoutPaymentResponse: {
             /** Format: uuid */
             id: string;
@@ -13704,12 +13808,29 @@ export interface components {
             createdAt: string;
         };
         VendorPayoutLedgerResponse: {
+            liabilities: components["schemas"]["VendorPayoutLiabilityResponse"][];
             payments: components["schemas"]["VendorPayoutPaymentResponse"][];
             adjustments: components["schemas"]["VendorPayoutAdjustmentResponse"][];
         };
         PayoutApprovalReasonDto: {
             /** @example Waiting for the client to confirm the candidate is still on the job. */
             reason: string;
+        };
+        RecordLiabilityDto: {
+            /** @enum {string} */
+            reason: "DROPOUT" | "REPLACED";
+            /**
+             * @description The day the candidate left, or the placement was replaced.
+             * @example 2026-11-20
+             */
+            droppedOn: string;
+            note?: string | null;
+        };
+        LiabilityNoteDto: {
+            note?: string | null;
+        };
+        RejectLiabilityDto: {
+            note: string;
         };
         AdjustPayoutDto: {
             /** @example -50000 */
@@ -13777,7 +13898,7 @@ export interface components {
             /** @example 2026-11-03 */
             date: string;
             /** @enum {string} */
-            kind: "SUBMISSION" | "JOINING" | "EARNING" | "ADJUSTMENT" | "CANCELLATION" | "TDS" | "PAYMENT" | "TICKET";
+            kind: "SUBMISSION" | "JOINING" | "EARNING" | "ADJUSTMENT" | "CANCELLATION" | "TDS" | "PAYMENT" | "LIABILITY" | "RECOVERY" | "TICKET";
             candidate: components["schemas"]["VendorPayoutCandidate"] | null;
             code: number | null;
             detail: string | null;
@@ -30965,6 +31086,169 @@ export interface operations {
                 content?: never;
             };
             /** @description The payout is not on hold. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorPayoutsController_recordLiability: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordLiabilityDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorPayoutLiabilityResponse"];
+                };
+            };
+            /** @description Outside the replacement period, or nothing to hold back. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This vendor payout was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The payout is cancelled or already has a liability. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorPayoutsController_approveLiability: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LiabilityNoteDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorPayoutLiabilityResponse"];
+                };
+            };
+            /** @description This liability was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The liability is already decided. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorPayoutsController_rejectLiability: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RejectLiabilityDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorPayoutLiabilityResponse"];
+                };
+            };
+            /** @description This liability was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The liability is already decided. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorPayoutsController_recoverLiability: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LiabilityNoteDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorPayoutLiabilityResponse"];
+                };
+            };
+            /** @description This liability was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description There is no open claw-back. */
             409: {
                 headers: {
                     [name: string]: unknown;

@@ -78,7 +78,8 @@ export class FeeRevisionsController {
   @Roles(...FEE_REVISION_REQUEST_ROLES)
   @ApiCreatedResponse({ type: FeeRevisionResponse })
   @ApiBadRequestResponse({
-    description: 'The terms do not add up, the day is past, or nothing changes.',
+    description:
+      'The terms do not add up, the day is past, or nothing changes.',
   })
   @ApiNotFoundResponse({ description: 'Not found or outside your clients.' })
   @ApiConflictResponse({ description: 'One revision is already waiting.' })

@@ -84,6 +84,10 @@ export const VENDOR_PAYOUT_EVENT_KINDS = [
   "APPROVAL_REVOKED",
   "HELD",
   "RELEASED",
+  "LIABILITY_RECORDED",
+  "LIABILITY_APPROVED",
+  "LIABILITY_REJECTED",
+  "CLAWBACK_RECOVERED",
 ] as const;
 export type VendorPayoutEventKind = (typeof VENDOR_PAYOUT_EVENT_KINDS)[number];
 

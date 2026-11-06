@@ -103,7 +103,9 @@ export class SetClientCommercialDto {
     description: 'MARKUP and COST_PLUS: what the percentage is taken of.',
   })
   @IsOptional()
-  @IsIn(STAFFING_FEE_BASES, { message: 'Choose what the percentage is taken of.' })
+  @IsIn(STAFFING_FEE_BASES, {
+    message: 'Choose what the percentage is taken of.',
+  })
   feeBase?: StaffingFeeBase | null;
 
   @ApiPropertyOptional({ type: [FeeSlabDto] })

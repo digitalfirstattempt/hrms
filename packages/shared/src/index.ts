@@ -24,6 +24,7 @@ export * from "./accounting-export.js";
 export * from "./invoices.js";
 export * from "./collections.js";
 export * from "./vendor-tickets.js";
+export * from "./vendor-liability.js";
 export * from "./vendor-statement.js";
 
 export * from "./sla.js";

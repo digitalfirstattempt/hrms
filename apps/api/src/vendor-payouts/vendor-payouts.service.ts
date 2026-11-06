@@ -37,6 +37,7 @@ import {
   commissionOf,
   eligibilityWhere,
 } from './commission-engine.js';
+import { LIABILITY_SELECT, liabilityResponse } from './payout-liability.js';
 import { LEFT_JOINED_REASON, PAYOUT_CHANGED } from './payout-sync.js';
 import {
   approvalTotals,
@@ -49,7 +50,7 @@ type Caller = Pick<SessionUser, 'id' | 'role'>;
 
 const NOT_FOUND = 'This vendor payout was not found.';
 
-type LockedPayout = {
+export type LockedPayout = {
   status: 'DUE' | 'PAID' | 'CANCELLED';
   amountPaise: number;
   adjustmentPaise: number;
@@ -65,7 +66,7 @@ type LockedPayout = {
  * payout is ever locked, after the submission row where both are needed (`reverse`), the order
  * `syncVendorPayout` takes. The payout is read again here, so no decision rests on a stale read.
  */
-async function lockPayout(
+export async function lockPayout(
   tx: Prisma.TransactionClient,
   id: string,
 ): Promise<LockedPayout> {
@@ -138,6 +139,18 @@ function payoutSelect(caller: Caller) {
     vendorInvoiceNo: true,
     paidBy: { select: PERSON_SELECT },
     cancelledReason: true,
+    liabilities: {
+      where: { status: { not: 'REJECTED' } },
+      select: {
+        id: true,
+        reason: true,
+        status: true,
+        amountPaise: true,
+        clawbackPaise: true,
+        recoveredAt: true,
+      },
+      take: 1,
+    },
     approvedAt: true,
     approvedBy: { select: PERSON_SELECT },
     heldAt: true,
@@ -161,6 +174,7 @@ function toResponse(row: PayoutRow, today: string): VendorPayoutResponse {
     heldAt,
     vendor,
     agreement,
+    liabilities,
     ...fields
   } = row;
   const { replacementDays: standardReplacementDays, ...vendorSummary } = vendor;
@@ -190,6 +204,17 @@ function toResponse(row: PayoutRow, today: string): VendorPayoutResponse {
   return {
     ...fields,
     vendor: vendorSummary,
+    liability: liabilities[0]
+      ? {
+          id: liabilities[0].id,
+          reason: liabilities[0].reason,
+          status: liabilities[0].status,
+          amountPaise: liabilities[0].amountPaise,
+          clawbackOpenPaise: liabilities[0].recoveredAt
+            ? 0
+            : (liabilities[0].clawbackPaise ?? 0),
+        }
+      : null,
     agreementVersion: agreement?.version ?? null,
     candidate: joining.submission.candidate,
     joiningDate,
@@ -647,6 +672,10 @@ export class VendorPayoutsService {
             reversalReason: true,
           },
         },
+        liabilities: {
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+          select: LIABILITY_SELECT,
+        },
         adjustments: {
           orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
           select: {
@@ -661,6 +690,7 @@ export class VendorPayoutsService {
     });
     if (!payout) throw new NotFoundException(NOT_FOUND);
     return {
+      liabilities: payout.liabilities.map(liabilityResponse),
       payments: payout.payments.map((p) => ({
         ...p,
         paidOn: fromDbDate(p.paidOn) as string,
