@@ -2,6 +2,7 @@ import { ApiProperty } from '@nestjs/swagger';
 import {
   VENDOR_IDENTITY_FIELDS,
   VENDOR_IDENTITY_SECRET_FIELDS,
+  VENDOR_PORTAL_ONBOARDING_STATES,
   VENDOR_REGISTRATION_SOURCES,
   VENDOR_STEP_STATUSES,
   VENDOR_TYPES,
@@ -11,6 +12,7 @@ import {
   type Page,
   type VendorIdentityField,
   type VendorIdentitySecretField,
+  type VendorPortalOnboardingState,
   type VendorRegistrationSource,
   type VendorStepStatus,
   type VendorType,
@@ -157,6 +159,13 @@ export class PortalVerificationResponse {
 
   @ApiProperty({ enum: VENDOR_VERIFICATION_STATUSES })
   status: VendorVerificationStatus;
+
+  @ApiProperty({
+    enum: VENDOR_PORTAL_ONBOARDING_STATES,
+    description:
+      "The vendor's own derived onboarding state (D-402), the one the staff tracker shows: Submitted, In verification, Correction asked, Approved or Rejected.",
+  })
+  onboardingState: VendorPortalOnboardingState;
 
   @ApiProperty({ type: [PortalVerificationStep] })
   steps: PortalVerificationStep[];

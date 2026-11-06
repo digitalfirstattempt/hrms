@@ -17,7 +17,7 @@ import { vendorScope, vendorScopeSql } from '../common/data-scope.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
-import { normalizePhone } from '../candidates/phone.js';
+import { normalizePhone } from '@fa/shared';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { VendorDocumentsService } from './vendor-documents.service.js';

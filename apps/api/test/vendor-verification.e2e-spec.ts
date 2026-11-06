@@ -667,6 +667,7 @@ describe('Vendor onboarding and verification (e2e)', () => {
       expect(mine.body).toEqual({
         vendorType: 'AGENCY',
         status: 'IN_VERIFICATION',
+        onboardingState: 'IN_VERIFICATION',
         steps: [
           { step: 'IDENTITY', status: 'PENDING' },
           { step: 'TAX', status: 'PENDING' },

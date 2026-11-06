@@ -6,13 +6,14 @@ import {
 } from '@nestjs/common';
 import { VENDOR_VERIFICATION_STEPS } from '@fa/shared';
 import type { PortalVerificationResponse } from '../vendors/dto/vendor-verification.response.js';
+import { vendorOnboardingState } from '../vendor-onboarding/vendor-onboarding.sql.js';
 import { assertVendorApproved } from '../vendors/vendor-verification.service.js';
 import { MANAGEMENT_ROLES } from '@fa/shared';
 import type { VendorSession } from '../auth/vendor-session.js';
 import { CandidatesService } from '../candidates/candidates.service.js';
 import type { CandidateResumeResponse } from '../candidates/dto/candidate-resume.response.js';
 import type { CreateCandidateDto } from '../candidates/dto/create-candidate.dto.js';
-import { normalizePhone } from '../candidates/phone.js';
+import { normalizePhone } from '@fa/shared';
 import {
   isResumeMimeType,
   type UploadedResume,
@@ -300,17 +301,25 @@ export class VendorPortalService {
   async verification(
     vendor: VendorSession,
   ): Promise<PortalVerificationResponse> {
-    const row = await this.prisma.vendor.findUniqueOrThrow({
-      where: { id: vendor.id },
-      select: {
-        vendorType: true,
-        verificationStatus: true,
-        verificationSteps: { select: { step: true, status: true } },
-      },
-    });
+    const [row, onboardingState] = await Promise.all([
+      this.prisma.vendor.findUniqueOrThrow({
+        where: { id: vendor.id },
+        select: {
+          vendorType: true,
+          verificationStatus: true,
+          verificationSteps: { select: { step: true, status: true } },
+        },
+      }),
+      // The session's own vendor id only (T-1260, D-652): another vendor's state can never be asked for.
+      vendorOnboardingState(this.prisma, vendor.id),
+    ]);
+    // A vendor row is never a Draft; the check narrows the type.
+    if (onboardingState === null || onboardingState === 'DRAFT')
+      throw new NotFoundException();
     return {
       vendorType: row.vendorType,
       status: row.verificationStatus,
+      onboardingState,
       steps: VENDOR_VERIFICATION_STEPS.map((step) => ({
         step,
         status:

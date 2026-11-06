@@ -58970,6 +58970,17 @@
               "REJECTED"
             ]
           },
+          "onboardingState": {
+            "type": "string",
+            "enum": [
+              "SUBMITTED",
+              "IN_VERIFICATION",
+              "CORRECTION",
+              "APPROVED",
+              "REJECTED"
+            ],
+            "description": "The vendor's own derived onboarding state (D-402), the one the staff tracker shows: Submitted, In verification, Correction asked, Approved or Rejected."
+          },
           "steps": {
             "type": "array",
             "items": {
@@ -58980,6 +58991,7 @@
         "required": [
           "vendorType",
           "status",
+          "onboardingState",
           "steps"
         ]
       },

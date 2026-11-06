@@ -35,11 +35,9 @@ import {
   ValidateIf,
 } from 'class-validator';
 import { toEmailOrNull } from '../../candidates/dto/create-candidate.dto.js';
-import {
-  PHONE_MESSAGE,
-  PHONE_PATTERN,
-  toPhone,
-} from '../../candidates/phone.js';
+import { PHONE_MESSAGE, PHONE_PATTERN } from '@fa/shared';
+
+import { toPhone } from '../../candidates/phone.js';
 import { GSTIN_PATTERN } from '../../clients/dto/create-client.dto.js';
 import { trim, trimOrNull } from '../../common/text.js';
 

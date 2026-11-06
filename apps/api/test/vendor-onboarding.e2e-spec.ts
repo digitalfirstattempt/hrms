@@ -791,4 +791,125 @@ describe('Vendor onboarding tracker (e2e)', () => {
       }
     });
   });
+  describe("the vendor's own state in the portal (T-1260, D-652)", () => {
+    async function portalCookie(
+      vendorId: string,
+      staff = c.manager,
+    ): Promise<string> {
+      const email = `deepa.portal.${randomUUID()}@agency.test`;
+      await write(staff, 'post', `/vendors/${vendorId}/login`, {
+        email,
+        password: 'a-vendor-password-1',
+      }).expect(201);
+      const login = await http()
+        .post('/api/v1/vendor-portal/auth/login')
+        .set('X-Requested-With', 'fetch')
+        .send({ email, password: 'a-vendor-password-1' })
+        .expect(200);
+      return (login.headers['set-cookie'] as unknown as string[])
+        .find((h) => h.startsWith('fa_vendor_session='))!
+        .split(';')[0];
+    }
+    const portalState = async (cookie: string) =>
+      (await get(cookie, '/vendor-portal/verification').expect(200)).body
+        .onboardingState as string;
+
+    it('shows Submitted, In verification, Correction asked, Approved and Rejected, the same state the tracker holds', async () => {
+      const id = await addVendor('portal');
+      const cookie = await portalCookie(id);
+      expect(await portalState(cookie)).toBe('SUBMITTED');
+
+      await prisma.vendor.update({
+        where: { id },
+        data: { verificationStatus: 'IN_VERIFICATION' },
+      });
+      expect(await portalState(cookie)).toBe('IN_VERIFICATION');
+
+      const request = await prisma.vendorDocumentRequest.create({
+        data: {
+          vendorId: id,
+          kind: 'PAN_CARD',
+          label: 'PAN card',
+          status: 'CORRECTION_NEEDED',
+          createdById: manager.id,
+        },
+        select: { id: true },
+      });
+      expect(await portalState(cookie)).toBe('CORRECTION');
+      expect(await stateOf(id)).toBe('CORRECTION');
+
+      await prisma.vendorDocumentRequest.update({
+        where: { id: request.id },
+        data: { status: 'SUBMITTED' },
+      });
+      for (const status of ['APPROVED', 'REJECTED'] as const) {
+        await prisma.vendor.update({
+          where: { id },
+          data: { verificationStatus: status },
+        });
+        expect(await portalState(cookie)).toBe(status);
+        expect(await stateOf(id)).toBe(status);
+      }
+    });
+
+    it("never carries another vendor's state, and a staff session is not a vendor", async () => {
+      const mine = await addVendor('portal mine');
+      const theirs = await addVendor('portal theirs', otherManager, 'REJECTED');
+      const myCookie = await portalCookie(mine);
+      const theirCookie = await portalCookie(theirs, c.other);
+      expect(await portalState(myCookie)).toBe('SUBMITTED');
+      expect(await portalState(theirCookie)).toBe('REJECTED');
+      await get(c.manager, '/vendor-portal/verification').expect(401);
+      await get(c.boss, '/vendor-portal/verification').expect(401);
+    });
+  });
+
+  describe('opening a Draft row (T-1261, D-651)', () => {
+    const draft = async (cookie: string, name: string) =>
+      (
+        await write(cookie, 'post', '/vendors/drafts', {
+          data: { name, city: 'Delhi', vendorType: 'AGENCY' },
+          step: 2,
+        }).expect(201)
+      ).body.id as string;
+
+    it("opens the draft a tracker row names, on its step with its text; the Owner opens a Manager's", async () => {
+      const id = await draft(c.manager, `Deepa ${run} open`);
+      const row = (await tracker(c.manager, '&state=DRAFT').expect(200)).body
+        .items[0];
+      expect(row).toMatchObject({ kind: 'DRAFT', id });
+      for (const cookie of [c.manager, c.boss]) {
+        const opened = await get(cookie, `/vendors/drafts/${id}`).expect(200);
+        expect(opened.body).toMatchObject({
+          id,
+          step: 2,
+          data: { name: `Deepa ${run} open`, city: 'Delhi' },
+        });
+      }
+    });
+
+    it("a Manager cannot open another Manager's draft, by its tracker id or by any route", async () => {
+      const id = await draft(c.manager, `Deepa ${run} private`);
+      await get(c.other, `/vendors/drafts/${id}`).expect(404);
+      await write(c.other, 'post', `/vendors/drafts/${id}/link`).expect(404);
+      await write(c.other, 'post', `/vendors/drafts/${id}/discard`).expect(404);
+      // The tracker never listed it for them either.
+      const theirs = await tracker(c.other, '&state=DRAFT').expect(200);
+      expect(
+        (theirs.body.items as { id: string }[]).some((i) => i.id === id),
+      ).toBe(false);
+      // An Owner's draft is closed to a Manager the same way.
+      const bossDraft = await draft(c.boss, `Deepa ${run} boss open`);
+      await get(c.manager, `/vendors/drafts/${bossDraft}`).expect(404);
+      // Still the owner's, untouched by the refused calls.
+      await get(c.manager, `/vendors/drafts/${id}`).expect(200);
+    });
+
+    it('Accounts, TL and Recruiter cannot open a draft (403)', async () => {
+      const id = await draft(c.manager, `Deepa ${run} roles`);
+      for (const cookie of [c.accounts, c.tl, c.recruiter]) {
+        await get(cookie, `/vendors/drafts/${id}`).expect(403);
+      }
+    });
+  });
 });

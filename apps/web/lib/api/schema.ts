@@ -16010,6 +16010,11 @@ export interface components {
             vendorType: "FREELANCER" | "AGENCY";
             /** @enum {string} */
             status: "PENDING_REVIEW" | "IN_VERIFICATION" | "APPROVED" | "REJECTED";
+            /**
+             * @description The vendor's own derived onboarding state (D-402), the one the staff tracker shows: Submitted, In verification, Correction asked, Approved or Rejected.
+             * @enum {string}
+             */
+            onboardingState: "SUBMITTED" | "IN_VERIFICATION" | "CORRECTION" | "APPROVED" | "REJECTED";
             steps: components["schemas"]["PortalVerificationStep"][];
         };
         CreateVendorSeatDto: {

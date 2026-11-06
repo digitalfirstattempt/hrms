@@ -1,4 +1,4 @@
-import { isOwner } from '@fa/shared';
+import { isOwner, type VendorOnboardingState } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { vendorScopeSql } from '../common/data-scope.js';
 import { Prisma } from '../generated/prisma/client.js';
@@ -33,6 +33,21 @@ export const VENDOR_ONBOARDING_STATE_SQL = Prisma.sql`CASE
   ) THEN 'IN_VERIFICATION'
   ELSE 'SUBMITTED'
 END`;
+
+/**
+ * One vendor's onboarding state, read with `VENDOR_ONBOARDING_STATE_SQL` (D-402): the tracker's page for a vendor and the
+ * vendor's own portal read it here (T-1260, D-652). It checks no scope: the caller names a vendor it has already
+ * authorised (`vendorScope` for staff, the session's own id for the portal). `null` when no such vendor row exists.
+ */
+export async function vendorOnboardingState(
+  db: Pick<Prisma.TransactionClient, '$queryRaw'>,
+  vendorId: string,
+): Promise<VendorOnboardingState | null> {
+  const rows = await db.$queryRaw<{ state: VendorOnboardingState }[]>(
+    Prisma.sql`SELECT ${VENDOR_ONBOARDING_STATE_SQL} AS "state" FROM "vendors" v WHERE v."id" = ${vendorId}`,
+  );
+  return rows[0]?.state ?? null;
+}
 
 /** Document requests of vendor `v` that wait on the vendor: asked for and not sent, or sent back for correction. */
 export const WAITING_ON_VENDOR_SQL = Prisma.sql`(

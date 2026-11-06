@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { VENDOR_ONBOARDING_STATES, VENDOR_ONBOARDING_STATE_HINT, vendorOnboardingHint } from "./vendor-onboarding.js";
+import { VENDOR_ONBOARDING_STATES, VENDOR_ONBOARDING_STATE_HINT, VENDOR_PORTAL_ONBOARDING_STATES, vendorOnboardingHint } from "./vendor-onboarding.js";
 
 describe("vendorOnboardingHint", () => {
   it("is the plain hint for every state when the vendor is active or a draft", () => {
@@ -20,5 +20,11 @@ describe("vendorOnboardingHint", () => {
 
   it("leaves the other states' hints alone whatever the vendor status", () => {
     expect(vendorOnboardingHint("REJECTED", "SUSPENDED")).toBe(VENDOR_ONBOARDING_STATE_HINT.REJECTED);
+  });
+});
+
+describe("VENDOR_PORTAL_ONBOARDING_STATES", () => {
+  it("is every state a vendor can be in: all but Draft, which has no vendor yet", () => {
+    expect([...VENDOR_PORTAL_ONBOARDING_STATES]).toEqual(["SUBMITTED", "IN_VERIFICATION", "CORRECTION", "APPROVED", "REJECTED"]);
   });
 });
