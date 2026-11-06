@@ -63,6 +63,10 @@ describe('Data retention (e2e)', () => {
     await prisma.integration.deleteMany({
       where: { createdById: { in: userIds } },
     });
+    await prisma.vendorOnboardingDraft.deleteMany({
+      where: { ownerId: { in: userIds } },
+    });
+    await prisma.vendor.deleteMany({ where: { createdById: { in: userIds } } });
     await prisma.notification.deleteMany({
       where: { userId: { in: userIds } },
     });
@@ -512,5 +516,115 @@ describe('Data retention (e2e)', () => {
       `/integrations/${integration.id}/deliveries/${oldFailed.id}/retry`,
       cookie,
     ).expect(404);
+  });
+
+  it('purges ended vendor drafts past the keep time, never open or recent ones, and a submitted draft keeps its vendor (T-1190)', async () => {
+    const owner = await createDeepa('BOSS');
+    const cookie = await sessionFor(owner);
+    const newVendor = () =>
+      prisma.vendor.create({
+        data: {
+          name: 'Deepa retention vendor',
+          city: 'Pune',
+          contactName: 'Deepa',
+          contactPhone: '9876543210',
+          ownerId: owner.id,
+          createdById: owner.id,
+        },
+      });
+    const vendor = await newVendor();
+    const recentVendor = await newVendor();
+    const draft = (data: {
+      submittedAt?: Date;
+      vendorId?: string;
+      discardedAt?: Date;
+      expiresAt: Date;
+    }) =>
+      prisma.vendorOnboardingDraft.create({
+        data: { ownerId: owner.id, data: {}, ...data },
+      });
+    const oldSubmitted = await draft({
+      submittedAt: ago(400),
+      vendorId: vendor.id,
+      expiresAt: ago(380),
+    });
+    const oldDiscarded = await draft({
+      discardedAt: ago(400),
+      expiresAt: ago(380),
+    });
+    const oldExpired = await draft({ expiresAt: ago(400) });
+    const recentSubmitted = await draft({
+      submittedAt: ago(3),
+      vendorId: recentVendor.id,
+      expiresAt: ago(-10),
+    });
+    // Ended, but idle expiry is long past: a discard yesterday restarts nothing, the age runs from the discard.
+    const lateDiscard = await draft({
+      discardedAt: ago(2),
+      expiresAt: ago(400),
+    });
+    const recentExpired = await draft({ expiresAt: ago(3) });
+    // Open: old by creation, still inside its idle expiry. Never matched.
+    const open = await draft({ expiresAt: ago(-5) });
+    await prisma.vendorOnboardingDraft.update({
+      where: { id: open.id },
+      data: { createdAt: ago(400) },
+    });
+
+    const before = (await get('/retention/policies', cookie).expect(200))
+      .body as Policy[];
+    const policy = before.find(
+      (p) => p.dataClass === 'VENDOR_ONBOARDING_DRAFTS',
+    );
+    expect(policy).toMatchObject({
+      days: RETENTION_DEFAULT_DAYS.VENDOR_ONBOARDING_DRAFTS,
+      minDays: 7,
+    });
+    expect(policy?.expired).toBeGreaterThanOrEqual(3);
+    // Owner-only keep time, bounded at both ends.
+    await write('put', '/retention/policies/VENDOR_ONBOARDING_DRAFTS', cookie, {
+      days: 6,
+    }).expect(400);
+    await write('put', '/retention/policies/VENDOR_ONBOARDING_DRAFTS', cookie, {
+      days: 3651,
+    }).expect(400);
+    const manager = await sessionFor(await createDeepa('MANAGER', owner.id));
+    await write(
+      'put',
+      '/retention/policies/VENDOR_ONBOARDING_DRAFTS',
+      manager,
+      {
+        days: 30,
+      },
+    ).expect(403);
+
+    const out = (await write('post', '/retention/purge', cookie).expect(200))
+      .body as { dataClass: string; deleted: number }[];
+    expect(
+      out.find((o) => o.dataClass === 'VENDOR_ONBOARDING_DRAFTS')?.deleted,
+    ).toBeGreaterThanOrEqual(3);
+
+    const exists = async (id: string) =>
+      (await prisma.vendorOnboardingDraft.findUnique({ where: { id } })) !==
+      null;
+    expect(await exists(oldSubmitted.id)).toBe(false);
+    expect(await exists(oldDiscarded.id)).toBe(false);
+    expect(await exists(oldExpired.id)).toBe(false);
+    expect(await exists(recentSubmitted.id)).toBe(true);
+    expect(await exists(lateDiscard.id)).toBe(true);
+    expect(await exists(recentExpired.id)).toBe(true);
+    expect(await exists(open.id)).toBe(true);
+    // The submitted draft's vendor is a business record: it stays.
+    expect(
+      await prisma.vendor.findUnique({ where: { id: vendor.id } }),
+    ).not.toBeNull();
+    const run = await prisma.retentionRun.findFirst({
+      where: { ranById: owner.id, dataClass: 'VENDOR_ONBOARDING_DRAFTS' },
+    });
+    expect(run).toMatchObject({
+      trigger: 'MANUAL',
+      days: RETENTION_DEFAULT_DAYS.VENDOR_ONBOARDING_DRAFTS,
+    });
+    expect(run?.deleted).toBeGreaterThanOrEqual(3);
   });
 });

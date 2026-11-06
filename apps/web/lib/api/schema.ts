@@ -17065,7 +17065,7 @@ export interface components {
         };
         RetentionPolicyResponse: {
             /** @enum {string} */
-            dataClass: "LOGIN_RECORDS" | "ENDED_SESSIONS" | "READ_NOTIFICATIONS" | "AUTOMATION_RUNS" | "WEBHOOK_DELIVERIES";
+            dataClass: "LOGIN_RECORDS" | "ENDED_SESSIONS" | "READ_NOTIFICATIONS" | "AUTOMATION_RUNS" | "WEBHOOK_DELIVERIES" | "VENDOR_ONBOARDING_DRAFTS";
             /** @description Days a row is kept: the Owner’s setting or the default. */
             days: number;
             /** @description The keep time when the Owner has set none. */
@@ -17092,7 +17092,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            dataClass: "LOGIN_RECORDS" | "ENDED_SESSIONS" | "READ_NOTIFICATIONS" | "AUTOMATION_RUNS" | "WEBHOOK_DELIVERIES";
+            dataClass: "LOGIN_RECORDS" | "ENDED_SESSIONS" | "READ_NOTIFICATIONS" | "AUTOMATION_RUNS" | "WEBHOOK_DELIVERIES" | "VENDOR_ONBOARDING_DRAFTS";
             /** @enum {string} */
             trigger: "AUTO" | "MANUAL";
             /** @description The Owner who ran it; null for the automatic job. */
@@ -17110,7 +17110,7 @@ export interface components {
         };
         RetentionPurgedResponse: {
             /** @enum {string} */
-            dataClass: "LOGIN_RECORDS" | "ENDED_SESSIONS" | "READ_NOTIFICATIONS" | "AUTOMATION_RUNS" | "WEBHOOK_DELIVERIES";
+            dataClass: "LOGIN_RECORDS" | "ENDED_SESSIONS" | "READ_NOTIFICATIONS" | "AUTOMATION_RUNS" | "WEBHOOK_DELIVERIES" | "VENDOR_ONBOARDING_DRAFTS";
             deleted: number;
         };
         AutomationConditionResponse: {

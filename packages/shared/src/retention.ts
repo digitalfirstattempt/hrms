@@ -4,7 +4,7 @@ import type { Role } from "./roles.js";
  * The operational data the app deletes by age (T-869, F-136, D-207). Prisma enum `RetentionClass`.
  * Business records (candidates, clients, invoices, payroll ...) are never on this list: they are archived, not deleted.
  */
-export const RETENTION_CLASSES = ["LOGIN_RECORDS", "ENDED_SESSIONS", "READ_NOTIFICATIONS", "AUTOMATION_RUNS", "WEBHOOK_DELIVERIES"] as const;
+export const RETENTION_CLASSES = ["LOGIN_RECORDS", "ENDED_SESSIONS", "READ_NOTIFICATIONS", "AUTOMATION_RUNS", "WEBHOOK_DELIVERIES", "VENDOR_ONBOARDING_DRAFTS"] as const;
 export type RetentionClass = (typeof RETENTION_CLASSES)[number];
 
 export const RETENTION_CLASS_LABEL: Record<RetentionClass, string> = {
@@ -13,6 +13,7 @@ export const RETENTION_CLASS_LABEL: Record<RetentionClass, string> = {
   READ_NOTIFICATIONS: "Read notifications",
   AUTOMATION_RUNS: "Automation run log",
   WEBHOOK_DELIVERIES: "Webhook delivery log",
+  VENDOR_ONBOARDING_DRAFTS: "Ended vendor drafts",
 };
 
 export const RETENTION_CLASS_DESCRIPTION: Record<RetentionClass, string> = {
@@ -21,15 +22,17 @@ export const RETENTION_CLASS_DESCRIPTION: Record<RetentionClass, string> = {
   READ_NOTIFICATIONS: "Bell notices a person has opened. Unread notices are never deleted.",
   AUTOMATION_RUNS: "Each time a workflow rule ran, with the approvals it asked for. A run with an approval still waiting is never deleted.",
   WEBHOOK_DELIVERIES: "Each webhook sent to an outside system, with its result. Only deliveries that were delivered or have failed for good are deleted; one still waiting to be sent or retried never is.",
+  VENDOR_ONBOARDING_DRAFTS: "Add-vendor drafts that were submitted, discarded or expired. A draft that is still open is never deleted, and a submitted draft's vendor is kept.",
 };
 
-/** How long a class is kept, in days, when the Owner has not set a policy. `days` is the age counted from when the row was written (a session: from when it ended; a notification: from when it was read; a webhook delivery: from when it was delivered or failed for good). */
+/** How long a class is kept, in days, when the Owner has not set a policy. `days` is the age counted from when the row was written (a session: from when it ended; a notification: from when it was read; a webhook delivery: from when it was delivered or failed for good; a vendor draft: from when it was submitted, discarded or expired). */
 export const RETENTION_DEFAULT_DAYS: Record<RetentionClass, number> = {
   LOGIN_RECORDS: 90,
   ENDED_SESSIONS: 30,
   READ_NOTIFICATIONS: 180,
   AUTOMATION_RUNS: 180,
   WEBHOOK_DELIVERIES: 90,
+  VENDOR_ONBOARDING_DRAFTS: 90,
 };
 
 /** The shortest keep time per class: a sign-in record under 30 days would leave no trail for a security review. */
@@ -39,6 +42,7 @@ export const RETENTION_MIN_DAYS: Record<RetentionClass, number> = {
   READ_NOTIFICATIONS: 30,
   AUTOMATION_RUNS: 30,
   WEBHOOK_DELIVERIES: 7,
+  VENDOR_ONBOARDING_DRAFTS: 7,
 };
 
 export const RETENTION_MAX_DAYS = 3650;
