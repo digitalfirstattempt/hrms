@@ -382,6 +382,44 @@ export class VendorPayoutPage implements Page<VendorPayoutResponse> {
 }
 
 /**
+ * An approved replacement liability as the vendor sees it (T-1083, F-118, D-510): the vendor-safe reason, the
+ * amount owed back and how it stands. Not the note, the decision note, who recorded, approved or recovered it, nor
+ * the rule's internals. A proposed or rejected liability is not shown.
+ */
+export class PortalPayoutLiability {
+  @ApiProperty({ enum: VENDOR_LIABILITY_REASONS })
+  reason: VendorLiabilityReason;
+
+  /** Vendor-safe wording of the reason (`VENDOR_LIABILITY_REASON_LABEL`). */
+  @ApiProperty()
+  reasonLabel: string;
+
+  /** The day the candidate left, or the replacement was agreed. */
+  @ApiProperty({ example: '2026-11-20' })
+  droppedOn: string;
+
+  /** The liability, integer paise. */
+  @ApiProperty({ type: 'integer' })
+  amountPaise: number;
+
+  /** The part held back from what the payout still owed. */
+  @ApiProperty({ type: 'integer' })
+  heldBackPaise: number;
+
+  /** The part of money already paid that the vendor is to refund, whether or not it is refunded yet. */
+  @ApiProperty({ type: 'integer' })
+  clawbackPaise: number;
+
+  /** The part of that claw-back still to refund; 0 once recovered. */
+  @ApiProperty({ type: 'integer' })
+  clawbackOpenPaise: number;
+
+  /** The day the claw-back was received; null while open or when there was none. */
+  @ApiProperty({ type: String, nullable: true, example: '2026-12-01' })
+  recoveredOn: string | null;
+}
+
+/**
  * One payout as the vendor itself sees it in the portal (T-702, D-041, D-100): its own candidate,
  * the rate and what is due when. Not the offered CTC, the client, the job, who recorded it or why
  * a payout was cancelled.
@@ -441,6 +479,10 @@ export class PortalPayoutResponse {
 
   @ApiProperty({ type: String, nullable: true })
   vendorInvoiceNo: string | null;
+
+  /** The approved liability on this payout, if any (T-1083). */
+  @ApiProperty({ type: PortalPayoutLiability, nullable: true })
+  liability: PortalPayoutLiability | null;
 }
 
 export class PortalPayoutPage implements Page<PortalPayoutResponse> {

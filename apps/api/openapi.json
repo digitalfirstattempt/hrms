@@ -60118,6 +60118,52 @@
           "reason"
         ]
       },
+      "PortalPayoutLiability": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "enum": [
+              "DROPOUT",
+              "REPLACED"
+            ]
+          },
+          "reasonLabel": {
+            "type": "string"
+          },
+          "droppedOn": {
+            "type": "string",
+            "example": "2026-11-20"
+          },
+          "amountPaise": {
+            "type": "integer"
+          },
+          "heldBackPaise": {
+            "type": "integer"
+          },
+          "clawbackPaise": {
+            "type": "integer"
+          },
+          "clawbackOpenPaise": {
+            "type": "integer"
+          },
+          "recoveredOn": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-12-01"
+          }
+        },
+        "required": [
+          "reason",
+          "reasonLabel",
+          "droppedOn",
+          "amountPaise",
+          "heldBackPaise",
+          "clawbackPaise",
+          "clawbackOpenPaise",
+          "recoveredOn"
+        ]
+      },
       "PortalPayoutResponse": {
         "type": "object",
         "properties": {
@@ -60197,6 +60243,15 @@
           "vendorInvoiceNo": {
             "type": "string",
             "nullable": true
+          },
+          "liability": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PortalPayoutLiability"
+              }
+            ]
           }
         },
         "required": [
@@ -60216,7 +60271,8 @@
           "method",
           "reference",
           "tdsPaise",
-          "vendorInvoiceNo"
+          "vendorInvoiceNo",
+          "liability"
         ]
       },
       "PortalPayoutPage": {

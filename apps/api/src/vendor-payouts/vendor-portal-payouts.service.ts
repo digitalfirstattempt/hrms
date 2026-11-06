@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
+import { VENDOR_LIABILITY_REASON_LABEL } from '@fa/shared';
 import type { VendorSession } from '../auth/vendor-session.js';
 import { vendorPayoutPortalScope } from '../common/data-scope.js';
-import { fromDbDate } from '../common/date-only.js';
+import { fromDbDate, indiaDay } from '../common/date-only.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -15,7 +16,8 @@ import { payoutTotals } from './payout-totals.js';
 /**
  * What the portal sends a vendor about one payout: its own candidate's name, the rate, what it
  * comes to and when, and the payment once made. Never the offered CTC, the client or the job, the
- * staff who recorded it, or why a payout was cancelled.
+ * staff who recorded it, or why a payout was cancelled. An approved liability shows its vendor-safe reason and
+ * amounts only (T-1083, D-510).
  */
 const PORTAL_SELECT = {
   id: true,
@@ -39,6 +41,19 @@ const PORTAL_SELECT = {
   reference: true,
   tdsPaise: true,
   vendorInvoiceNo: true,
+  // The one approved liability, if any (one live per payout). No note, person or decision text (T-1083, D-510).
+  liabilities: {
+    where: { status: 'APPROVED' },
+    take: 1,
+    select: {
+      reason: true,
+      droppedOn: true,
+      amountPaise: true,
+      reducedPaise: true,
+      clawbackPaise: true,
+      recoveredAt: true,
+    },
+  },
 } satisfies Prisma.VendorPayoutSelect;
 
 type PortalRow = Prisma.VendorPayoutGetPayload<{
@@ -46,13 +61,30 @@ type PortalRow = Prisma.VendorPayoutGetPayload<{
 }>;
 
 function toResponse(row: PortalRow): PortalPayoutResponse {
-  const { joining, dueOn, paidOn, ...fields } = row;
+  const { joining, dueOn, paidOn, liabilities, ...fields } = row;
+  const liability = liabilities[0];
   return {
     ...fields,
     candidateName: joining.submission.candidate.name,
     joiningDate: fromDbDate(joining.joiningDate),
     dueOn: fromDbDate(dueOn),
     paidOn: fromDbDate(paidOn),
+    liability: liability
+      ? {
+          reason: liability.reason,
+          reasonLabel: VENDOR_LIABILITY_REASON_LABEL[liability.reason],
+          droppedOn: fromDbDate(liability.droppedOn) as string,
+          amountPaise: liability.amountPaise,
+          heldBackPaise: liability.reducedPaise ?? 0,
+          clawbackPaise: liability.clawbackPaise ?? 0,
+          clawbackOpenPaise: liability.recoveredAt
+            ? 0
+            : (liability.clawbackPaise ?? 0),
+          recoveredOn: liability.recoveredAt
+            ? indiaDay(liability.recoveredAt)
+            : null,
+        }
+      : null,
   };
 }
 

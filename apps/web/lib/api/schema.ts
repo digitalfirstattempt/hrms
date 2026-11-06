@@ -16325,6 +16325,19 @@ export interface components {
             /** @example Deepa left in the first week, before the payout fell due. */
             reason: string;
         };
+        PortalPayoutLiability: {
+            /** @enum {string} */
+            reason: "DROPOUT" | "REPLACED";
+            reasonLabel: string;
+            /** @example 2026-11-20 */
+            droppedOn: string;
+            amountPaise: number;
+            heldBackPaise: number;
+            clawbackPaise: number;
+            clawbackOpenPaise: number;
+            /** @example 2026-12-01 */
+            recoveredOn: string | null;
+        };
         PortalPayoutResponse: {
             /** Format: uuid */
             id: string;
@@ -16349,6 +16362,7 @@ export interface components {
             reference: string | null;
             tdsPaise: number | null;
             vendorInvoiceNo: string | null;
+            liability: components["schemas"]["PortalPayoutLiability"] | null;
         };
         PortalPayoutPage: {
             items: components["schemas"]["PortalPayoutResponse"][];

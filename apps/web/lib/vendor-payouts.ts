@@ -1,5 +1,6 @@
 import type { VendorPayoutKind } from "@fa/shared";
 import { basisPointsToPercentText } from "@/lib/deductions";
+import { formatBusinessDate } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
 
 /** When a payout falls due, in words: "due on the joining day", "due 1 day after joining", "due 30 days after joining". */
@@ -19,4 +20,22 @@ export function describePayoutTerms(terms: { kind: VendorPayoutKind | null; basi
   const rate = kind === "PERCENT_OF_CTC" ? (basisPoints === null ? null : `${basisPointsToPercentText(basisPoints)}% of CTC`) : flatPaise === null ? null : `${formatPaise(flatPaise)} flat`;
   if (rate === null) return null;
   return days === null ? rate : `${rate}, ${describePayoutDays(days)}`;
+}
+
+/** The API's `PortalPayoutLiability`, the fields the lines below read. */
+type PortalLiabilityFacts = { reasonLabel: string; droppedOn: string; amountPaise: number; heldBackPaise: number; clawbackPaise: number; clawbackOpenPaise: number; recoveredOn: string | null };
+
+/**
+ * What the vendor is told about an approved replacement liability on a payout (T-1083, D-510): the headline (reason
+ * and amount) and one line saying how it was settled. Prints the API's numbers, never works one out.
+ */
+export function portalLiabilityText(liability: PortalLiabilityFacts): { headline: string; detail: string | null } {
+  const parts: string[] = [];
+  if (liability.heldBackPaise > 0) parts.push(`${formatPaise(liability.heldBackPaise)} held back from this payout`);
+  if (liability.recoveredOn) parts.push(`${formatPaise(liability.clawbackPaise)} refunded on ${formatBusinessDate(liability.recoveredOn)}`);
+  else if (liability.clawbackOpenPaise > 0) parts.push(`${formatPaise(liability.clawbackOpenPaise)} to refund`);
+  return {
+    headline: `${liability.reasonLabel} on ${formatBusinessDate(liability.droppedOn)}: ${formatPaise(liability.amountPaise)} liability`,
+    detail: parts.length > 0 ? parts.join(" · ") : null,
+  };
 }

@@ -235,7 +235,6 @@ export class VendorStatementService {
                 decidedAt: true,
                 recoveredAt: true,
                 reason: true,
-                note: true,
               },
             },
             updatedAt: true,
@@ -354,8 +353,8 @@ export class VendorStatementService {
           key: `LIABILITY:${liability.id}`,
           date: indiaDay(liability.decidedAt as Date),
           kind: 'LIABILITY',
-          detail:
-            liability.note ?? VENDOR_LIABILITY_REASON_LABEL[liability.reason],
+          // The vendor-safe reason only: the statement is handed to the vendor, the staff note is internal (D-510).
+          detail: VENDOR_LIABILITY_REASON_LABEL[liability.reason],
           amountPaise: -clawbackPaise,
         });
         if (liability.recoveredAt) {

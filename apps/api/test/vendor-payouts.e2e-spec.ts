@@ -777,6 +777,7 @@ describe('Vendor payouts (e2e)', () => {
         reference: null,
         tdsPaise: null,
         vendorInvoiceNo: null,
+        liability: null,
       });
       expect(res.body.totals).toEqual({
         dueCount: 1,
