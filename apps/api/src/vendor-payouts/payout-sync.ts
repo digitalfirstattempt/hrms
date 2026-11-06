@@ -77,7 +77,6 @@ async function raisePayout(
                   payoutFlatPaise: true,
                   payoutDays: true,
                   replacementDays: true,
-                  commercialAgreements: LIVE_AGREEMENTS_SELECT,
                 },
               },
             },
@@ -89,10 +88,17 @@ async function raisePayout(
   const candidate = joining?.submission.candidate;
   const vendor = candidate?.vendor;
   if (!joining || !candidate || !vendor) return;
+  // Lock the vendor row, then read the live versions, so a void (which locks the same row and counts payouts) cannot
+  // land between choosing a version and inserting the payout under it (T-847, D-331).
+  await tx.$queryRaw`SELECT "id" FROM "vendors" WHERE "id" = ${vendor.id} FOR UPDATE`;
+  const versions = await tx.vendorCommercialAgreement.findMany({
+    where: { vendorId: vendor.id, ...LIVE_AGREEMENTS_SELECT.where },
+    select: LIVE_AGREEMENTS_SELECT.select,
+  });
   // The terms in force on the joining day: a commercial agreement version, else the vendor's standard terms (T-847, D-330).
   const terms = effectiveTerms(
     vendor,
-    vendor.commercialAgreements,
+    versions,
     fromDbDate(joining.joiningDate),
   );
   if (terms.payoutKind === null) return;

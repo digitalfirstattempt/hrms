@@ -33,6 +33,8 @@ const joining = (over: { ctc?: number | null; vendor?: object | null }) => ({
 describe('syncVendorPayout', () => {
   const tx = {
     joining: { findFirst: vi.fn() },
+    $queryRaw: vi.fn(),
+    vendorCommercialAgreement: { findMany: vi.fn() },
     vendorPayout: {
       findFirst: vi.fn(),
       create: vi.fn(),
@@ -49,6 +51,8 @@ describe('syncVendorPayout', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     tx.vendorPayout.findFirst.mockResolvedValue(null);
+    tx.$queryRaw.mockResolvedValue([{ id: 'v-1' }]);
+    tx.vendorCommercialAgreement.findMany.mockResolvedValue([]);
   });
 
   it('raises the payout of a vendor candidate who reaches Joined, with the snapshot and the due day', async () => {
@@ -115,33 +119,37 @@ describe('syncVendorPayout', () => {
           payoutFlatPaise: null,
           payoutDays: 30,
           replacementDays: null,
-          commercialAgreements: [
-            {
-              id: 'a-1',
-              version: 1,
-              effectiveFrom: new Date('2026-01-01T00:00:00.000Z'),
-              payoutKind: 'FLAT',
-              payoutBasisPoints: null,
-              payoutFlatPaise: 700_000,
-              payoutDays: 5,
-              replacementDays: 90,
-            },
-            {
-              // Starts after the joining day: not used.
-              id: 'a-2',
-              version: 2,
-              effectiveFrom: new Date('2027-01-01T00:00:00.000Z'),
-              payoutKind: 'FLAT',
-              payoutBasisPoints: null,
-              payoutFlatPaise: 900_000,
-              payoutDays: 0,
-              replacementDays: null,
-            },
-          ],
         },
       }),
     );
+    tx.vendorCommercialAgreement.findMany.mockResolvedValue([
+      {
+        id: 'a-1',
+        version: 1,
+        effectiveFrom: new Date('2026-01-01T00:00:00.000Z'),
+        payoutKind: 'FLAT',
+        payoutBasisPoints: null,
+        payoutFlatPaise: 700_000,
+        payoutDays: 5,
+        replacementDays: 90,
+      },
+      {
+        // Starts after the joining day: not used.
+        id: 'a-2',
+        version: 2,
+        effectiveFrom: new Date('2027-01-01T00:00:00.000Z'),
+        payoutKind: 'FLAT',
+        payoutBasisPoints: null,
+        payoutFlatPaise: 900_000,
+        payoutDays: 0,
+        replacementDays: null,
+      },
+    ]);
     await syncVendorPayout(db, move('SELECTED', 'JOINED'));
+    // The vendor row is locked before the versions are read.
+    expect(tx.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
+      tx.vendorCommercialAgreement.findMany.mock.invocationCallOrder[0],
+    );
     const data = tx.vendorPayout.create.mock.calls[0][0].data;
     expect(data).toMatchObject({
       agreementId: 'a-1',
