@@ -3,6 +3,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import { INTERVIEWS } from "@/lib/interviews";
+import { invalidateStageDependents } from "@/lib/query-keys";
 import type { components, operations } from "@/lib/api/schema";
 
 export type Candidate = components["schemas"]["CandidateResponse"];
@@ -317,7 +318,10 @@ export function useMergeCandidates() {
   return useMutation({
     mutationFn: ({ id, ...body }: { id: string; loserId: string; reason: string }) =>
       unwrap(api.POST("/candidates/{candidateId}/merge", { params: { path: { candidateId: id } }, body })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [CANDIDATES] }),
+    onSuccess: () => {
+      invalidateStageDependents(queryClient);
+      return queryClient.invalidateQueries({ queryKey: [CANDIDATES] });
+    },
   });
 }
 
@@ -327,7 +331,13 @@ export function useUndoMerge() {
   return useMutation({
     mutationFn: ({ id, mergeId, ...body }: { id: string; mergeId: string; reason: string }) =>
       unwrap(api.POST("/candidates/{candidateId}/merges/{mergeId}/undo", { params: { path: { candidateId: id, mergeId } }, body })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [CANDIDATES] }),
+    onSuccess: () => {
+      // Submissions move back to the duplicate, so every list that counts a stage follows.
+      invalidateStageDependents(queryClient);
+      return queryClient.invalidateQueries({ queryKey: [CANDIDATES] });
+    },
+    // A refusal such as "already undone" means the row on screen is stale: reload the history so its button goes.
+    onError: () => queryClient.invalidateQueries({ queryKey: [CANDIDATES, "merges"] }),
   });
 }
 

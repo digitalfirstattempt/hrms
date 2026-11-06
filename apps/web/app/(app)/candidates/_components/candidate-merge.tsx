@@ -203,6 +203,7 @@ function MergeRow({ merge, candidateId }: { merge: MergeItem; candidateId: strin
   const me = useCurrentUser();
   const moved = CANDIDATE_MERGE_KINDS.filter((k) => merge.counts[k] > 0).map((k) => `${merge.counts[k]} ${CANDIDATE_MERGE_KIND_LABEL[k].toLowerCase()}`);
   const asDuplicate = merge.loser.id === candidateId;
+  const undone = merge.undoneAt !== null && merge.undoneBy !== null;
   return (
     <li className="grid gap-0.5 rounded-md border px-3 py-2 text-sm">
       <span className="break-words">
@@ -211,11 +212,11 @@ function MergeRow({ merge, candidateId }: { merge: MergeItem; candidateId: strin
           : `${merge.loser.name} (${candidateCode(merge.loser.code)}) merged in`}
       </span>
       <span className="break-words text-xs">{merge.reason}</span>
-      {moved.length > 0 && <span className="text-xs text-muted-foreground">Moved: {moved.join(", ")}</span>}
+      {moved.length > 0 && !undone && <span className="text-xs text-muted-foreground">Moved: {moved.join(", ")}</span>}
       <span className="text-xs text-muted-foreground">
         {merge.mergedBy.name} · {formatDateTimeWithYear(merge.createdAt)}
       </span>
-      {merge.undoneAt && merge.undoneBy ? (
+      {merge.undoneAt && merge.undoneBy && (
         <span className="mt-1 grid gap-0.5 border-t pt-1 text-xs">
           <span className="font-medium">Undone</span>
           <span className="break-words">{merge.undoneReason}</span>
@@ -223,26 +224,32 @@ function MergeRow({ merge, candidateId }: { merge: MergeItem; candidateId: strin
             {merge.undoneBy.name} · {formatDateTimeWithYear(merge.undoneAt)}
           </span>
         </span>
-      ) : (
-        canUndoCandidateMerge(me.role) && <UndoMerge merge={merge} candidateId={candidateId} />
       )}
+      {canUndoCandidateMerge(me.role) && <UndoMerge merge={merge} candidateId={candidateId} standing={!undone} />}
     </li>
   );
 }
 
-/** The Owner's "Undo merge" on a standing merge: a reason, then a confirm. A 409 stays in the dialog so the Owner reads why and keeps the reason. */
-function UndoMerge({ merge, candidateId }: { merge: MergeItem; candidateId: string }) {
+/**
+ * The Owner's "Undo merge" on a standing merge: a reason, then a confirm. A 409 stays in the dialog so the Owner reads why and keeps the reason.
+ * It stays mounted when the merge turns out to be undone (a refusal reloads the history), so that sentence is not lost with the button.
+ */
+function UndoMerge({ merge, candidateId, standing }: { merge: MergeItem; candidateId: string; standing: boolean }) {
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
   const undo = useUndoMerge();
   const { reset } = undo;
 
+  const close = () => {
+    setOpen(false);
+    setReason("");
+    reset();
+  };
+
   const onOpenChange = (next: boolean) => {
-    setOpen(next);
-    if (!next) {
-      setReason("");
-      reset();
-    }
+    if (next) setOpen(true);
+    // A close while the request runs would drop its answer, a 409 sentence included.
+    else if (!undo.isPending) close();
   };
 
   const onSubmit = (event: React.FormEvent) => {
@@ -252,7 +259,7 @@ function UndoMerge({ merge, candidateId }: { merge: MergeItem; candidateId: stri
       { id: candidateId, mergeId: merge.id, reason },
       {
         onSuccess: () => {
-          onOpenChange(false);
+          close();
           toast.success(`Merge of ${merge.loser.name} into ${merge.survivor.name} undone.`);
         },
       },
@@ -260,10 +267,12 @@ function UndoMerge({ merge, candidateId }: { merge: MergeItem; candidateId: stri
   };
 
   return (
-    <div className="mt-1">
-      <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)}>
-        Undo merge…
-      </Button>
+    <div className={standing ? "mt-1" : undefined}>
+      {standing && (
+        <Button type="button" variant="outline" size="sm" aria-label={`Undo the merge of ${merge.loser.name} into ${merge.survivor.name}`} onClick={() => setOpen(true)}>
+          Undo merge…
+        </Button>
+      )}
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent>
           <Form onSubmit={onSubmit} error={undo.error} className="grid gap-4">
@@ -280,7 +289,7 @@ function UndoMerge({ merge, candidateId }: { merge: MergeItem; candidateId: stri
             </Field>
             <FormErrorNote />
             <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+              <Button type="button" variant="outline" disabled={undo.isPending} onClick={() => onOpenChange(false)}>
                 Cancel
               </Button>
               <Button type="submit" variant="destructive" disabled={reason.trim() === "" || undo.isPending}>
