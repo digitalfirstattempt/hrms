@@ -18114,6 +18114,22 @@
               "format": "date",
               "type": "string"
             }
+          },
+          {
+            "name": "site",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "costCentre",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -52780,6 +52796,25 @@
           "included"
         ]
       },
+      "StaffingMinimumException": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "WAIVED",
+              "OVERRIDE"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "reason"
+        ]
+      },
       "StaffingSiteBilling": {
         "type": "object",
         "properties": {
@@ -52862,6 +52897,15 @@
             "type": "string",
             "nullable": true
           },
+          "minimumException": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StaffingMinimumException"
+              }
+            ]
+          },
           "siteBilling": {
             "nullable": true,
             "type": "object",
@@ -52897,6 +52941,7 @@
           "igstPaise",
           "totalPaise",
           "warning",
+          "minimumException",
           "siteBilling",
           "existingInvoice"
         ]

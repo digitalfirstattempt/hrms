@@ -215,7 +215,7 @@ function DisputesList() {
                   );
                   return (
                     <TableRow key={row.id}>
-                      <TableCell className="min-w-40 max-w-64">
+                      <TableCell className="max-w-64 md:min-w-40">
                         <span className="block font-medium whitespace-normal">{row.clientName}</span>
                         <span className="block font-mono text-xs text-muted-foreground">{row.number}</span>
                         <span className="block text-xs whitespace-normal text-muted-foreground md:hidden">
@@ -236,7 +236,7 @@ function DisputesList() {
                           {row.raisedBy.name} · {formatDateTimeWithYear(row.createdAt)}
                         </span>
                       </TableCell>
-                      <TableCell className="min-w-32">
+                      <TableCell className="md:min-w-32">
                         <StatusBadge tone={DISPUTE_TONE[row.status]}>{BILLING_DISPUTE_STATUS_LABEL[row.status]}</StatusBadge>
                         {row.proposedOutcome && (
                           <span className="mt-1 block text-xs whitespace-normal text-muted-foreground">

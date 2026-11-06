@@ -296,6 +296,7 @@ describe('Minimum billing (e2e)', () => {
       month: MONTH,
     });
     expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body.minimumException).toBeNull();
     const minLines = res.body.lines.filter(
       (l: { lineKind: string }) => l.lineKind === 'STAFFING_MINIMUM',
     );
@@ -431,6 +432,11 @@ describe('Minimum billing (e2e)', () => {
     });
     expect(waivedPreview.body.subtotalPaise).toBe(400_000);
     expect(waivedPreview.body.basis.minimum).toBeNull();
+    // The preview names the exception that applied, even when it removed the minimum (T-1153, D-630).
+    expect(waivedPreview.body.minimumException).toEqual({
+      kind: 'WAIVED',
+      reason: 'Client paused hiring',
+    });
 
     const cancelled = await post(
       cookies.boss,
@@ -471,12 +477,28 @@ describe('Minimum billing (e2e)', () => {
       topUpPaise: 200_000,
       exception: 'OVERRIDE',
     });
+    expect(overridden.body.minimumException).toEqual({
+      kind: 'OVERRIDE',
+      reason: 'Half minimum while ramping',
+    });
 
     const live = await get(cookies.manager, base);
     expect(live.body.total).toBe(1);
     const all = await get(cookies.manager, `${base}?includeCancelled=true`);
     expect(all.body.total).toBe(2);
     expect((await get(cookies.otherManager, base)).status).toBe(404);
+
+    // The Audit Center lists the minimum billing steps (T-1153, D-631).
+    const audit = await get(
+      cookies.boss,
+      `/audit-events?actorId=${boss.id}&area=CLIENTS`,
+    );
+    expect(audit.status).toBe(200);
+    expect(
+      audit.body.items.filter((e: { action: string }) =>
+        e.action.startsWith('Minimum billing:'),
+      ).length,
+    ).toBeGreaterThanOrEqual(3);
 
     const log = await get(cookies.accounts, path(client.id, '/changes'));
     expect(log.body.items.map((c: { action: string }) => c.action)).toEqual([

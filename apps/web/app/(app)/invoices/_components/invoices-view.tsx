@@ -62,6 +62,7 @@ function InvoiceList({ title, purpose }: { title: string; purpose: string }) {
   const { searchParams, page, setParams } = useListParams();
   const q = searchParams.get("q") ?? "";
   const standing = INVOICE_STANDINGS.find((s) => s === searchParams.get("standing"));
+  const costCentre = searchParams.get("costCentre") ?? "";
   const month = searchParams.get("month") ?? "";
   const range = monthRange(month);
 
@@ -80,6 +81,7 @@ function InvoiceList({ title, purpose }: { title: string; purpose: string }) {
   const { data, isPending, error, isFetching } = useInvoices({
     q: q || undefined,
     standing,
+    costCentre: costCentre || undefined,
     from: range?.from,
     to: range?.to,
     page,
@@ -88,7 +90,7 @@ function InvoiceList({ title, purpose }: { title: string; purpose: string }) {
 
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
 
-  const filtered = Boolean(q || standing || range);
+  const filtered = Boolean(q || standing || costCentre || range);
 
   return (
     <>
@@ -129,7 +131,8 @@ function InvoiceList({ title, purpose }: { title: string; purpose: string }) {
         </div>
 
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-          <SearchBox value={q} onSearch={(value) => setParams({ q: value, page: null })} placeholder="Search invoice, client or candidate" label="Search invoices" />
+          <SearchBox value={q} onSearch={(value) => setParams({ q: value, page: null })} placeholder="Search invoice, client, candidate, site or cost centre" label="Search invoices" />
+          <SearchBox value={costCentre} onSearch={(value) => setParams({ costCentre: value, page: null })} placeholder="Cost centre" label="Filter by cost centre" className="sm:max-w-40 sm:flex-none" />
           <Select value={standing ?? ALL} onValueChange={(v) => setParams({ standing: v === ALL ? null : v, page: null })}>
             <SelectTrigger className="w-full sm:w-40" aria-label="Filter by status">
               <SelectValue />
@@ -193,6 +196,7 @@ function InvoiceList({ title, purpose }: { title: string; purpose: string }) {
                           <span className="font-mono">{invoice.number}</span>
                           {invoice.kind === "STAFFING" && invoice.billingMonth && ` · Staffing ${formatMonth(invoice.billingMonth.slice(0, 7))}`}
                           {invoice.site && ` · ${invoice.site}`}
+                          {invoice.costCentre && ` · ${invoice.costCentre}`}
                           {invoice.firstLine && invoice.kind !== "STAFFING" && (
                             <>
                               {" · "}

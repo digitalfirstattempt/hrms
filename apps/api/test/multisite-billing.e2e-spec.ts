@@ -477,6 +477,76 @@ describe('Multi-site payroll billing (e2e)', () => {
         ['Nashik', 1, 0, nashik.body.number],
         ['Pune', 2, 1, pune.body.number],
       ]);
+
+      // Filter and search by site and cost centre (T-1272, D-630), inside the caller's scope.
+      const byClient = `/invoices?clientId=${client.id}`;
+      const numbers = (res: request.Response) =>
+        res.body.items.map((i: { number: string }) => i.number);
+      const cc = await get(cookies.accounts, `${byClient}&costCentre=cc-nsk`);
+      expect(cc.status, JSON.stringify(cc.body)).toBe(200);
+      expect(numbers(cc)).toEqual([nashik.body.number]);
+      expect(cc.body.invoicedPaise).toBe(nashik.body.totalPaise);
+      // The cost centre is matched whole: a part of it finds nothing.
+      expect(
+        (await get(cookies.accounts, `${byClient}&costCentre=CC`)).body.total,
+      ).toBe(0);
+      // Two spellings of one site are one site.
+      const site = await get(cookies.accounts, `${byClient}&site=%20PUNE%20`);
+      expect(numbers(site)).toEqual([pune.body.number]);
+      expect(
+        (await get(cookies.accounts, `${byClient}&site=Pune&costCentre=CC-NSK`))
+          .body.total,
+      ).toBe(0);
+      // The search box also finds a site or a cost centre.
+      expect(
+        numbers(await get(cookies.accounts, `${byClient}&q=nashik`)),
+      ).toEqual([nashik.body.number]);
+      expect(
+        numbers(await get(cookies.accounts, `${byClient}&q=CC-PUNE`)),
+      ).toEqual([pune.body.number]);
+      // A manager of another client sees none of it; the owner's manager sees both.
+      expect(
+        (await get(cookies.otherManager, `${byClient}&costCentre=CC-NSK`)).body
+          .total,
+      ).toBe(0);
+      expect(
+        (await get(cookies.manager, `${byClient}&costCentre=CC-NSK`)).body
+          .total,
+      ).toBe(1);
+      expect(
+        (
+          await get(
+            cookies.accounts,
+            `${byClient}&costCentre=${'x'.repeat(121)}`,
+          )
+        ).status,
+      ).toBe(400);
+
+      // The Tally export carries the cost centre; Zoho does not have the column.
+      const around = (days: number) =>
+        new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+      const [exportFrom, exportTo] = [around(-3), around(3)];
+      const exportOf = (target: string) =>
+        get(
+          cookies.accounts,
+          `/invoices/accounting-export?kind=SALES&target=${target}&from=${exportFrom}&to=${exportTo}`,
+        );
+      const tally = await exportOf('TALLY');
+      expect(tally.status, JSON.stringify(tally.body)).toBe(200);
+      const [head, ...rows] = tally.text.split('\r\n');
+      expect(head.endsWith(',Voucher Status,Cost Centre')).toBe(true);
+      expect(
+        rows.filter(
+          (r) => r.includes(nashik.body.number) && r.endsWith(',Active,CC-NSK'),
+        ),
+      ).toHaveLength(1);
+      expect(
+        rows.filter(
+          (r) => r.includes(pune.body.number) && r.endsWith(',Active,CC-PUNE'),
+        ),
+      ).toHaveLength(1);
+      const zoho = await exportOf('ZOHO');
+      expect(zoho.text.split('\r\n')[0]).not.toContain('Cost Centre');
     });
 
     it('frees a site when its invoice is voided and refuses the site on a client billed as one', async () => {

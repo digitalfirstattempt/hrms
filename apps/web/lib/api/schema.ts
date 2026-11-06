@@ -14388,6 +14388,11 @@ export interface components {
             billedPaise: number;
             included: boolean;
         };
+        StaffingMinimumException: {
+            /** @enum {string} */
+            kind: "WAIVED" | "OVERRIDE";
+            reason: string;
+        };
         StaffingSiteBilling: {
             site: string;
             costCentre: string | null;
@@ -14413,6 +14418,7 @@ export interface components {
             igstPaise: number;
             totalPaise: number;
             warning: string | null;
+            minimumException: components["schemas"]["StaffingMinimumException"] | null;
             siteBilling: components["schemas"]["StaffingSiteBilling"] | null;
             existingInvoice: components["schemas"]["StaffingExistingInvoice"] | null;
         };
@@ -31261,6 +31267,8 @@ export interface operations {
                 outstanding?: boolean;
                 from?: string;
                 to?: string;
+                site?: string;
+                costCentre?: string;
             };
             header?: never;
             path?: never;

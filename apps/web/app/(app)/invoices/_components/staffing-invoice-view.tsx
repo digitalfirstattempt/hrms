@@ -4,6 +4,7 @@ import { useState } from "react";
 import {
   INVOICE_LINE_KIND_LABEL,
   MAX_STAFFING_ADJUSTMENTS,
+  MINIMUM_EXCEPTION_KIND_LABEL,
   ROLE_LABEL,
   STAFFING_ADJUSTMENT_TEXT_MAX,
   STAFFING_EXTRA_KIND_LABEL,
@@ -386,6 +387,11 @@ function StaffingInvoiceForm() {
                   )}
                   {" · GSTIN "}
                   <span className="font-mono">{result.siteBilling.gstin}</span>
+                </p>
+              )}
+              {result.minimumException && (
+                <p role="status" className="rounded-lg border border-info/40 bg-info-soft p-3 text-sm">
+                  <span className="font-medium">Minimum billing exception: {MINIMUM_EXCEPTION_KIND_LABEL[result.minimumException.kind]}.</span> {result.minimumException.reason}
                 </p>
               )}
               {result.warning && (
