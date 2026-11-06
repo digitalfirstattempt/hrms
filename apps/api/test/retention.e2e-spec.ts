@@ -564,6 +564,18 @@ describe('Data retention (e2e)', () => {
       expiresAt: ago(400),
     });
     const recentExpired = await draft({ expiresAt: ago(3) });
+    // The cutoff itself: an hour inside the 90 day keep time stays, an hour past it goes (a discard and an expiry each).
+    const hours = (h: number) => new Date(Date.now() - h * 3600 * 1000);
+    const insideDiscard = await draft({
+      discardedAt: hours(90 * 24 - 1),
+      expiresAt: ago(400),
+    });
+    const pastDiscard = await draft({
+      discardedAt: hours(90 * 24 + 1),
+      expiresAt: ago(400),
+    });
+    const insideExpired = await draft({ expiresAt: hours(90 * 24 - 1) });
+    const pastExpired = await draft({ expiresAt: hours(90 * 24 + 1) });
     // Open: old by creation, still inside its idle expiry. Never matched.
     const open = await draft({ expiresAt: ago(-5) });
     await prisma.vendorOnboardingDraft.update({
@@ -602,7 +614,7 @@ describe('Data retention (e2e)', () => {
       .body as { dataClass: string; deleted: number }[];
     expect(
       out.find((o) => o.dataClass === 'VENDOR_ONBOARDING_DRAFTS')?.deleted,
-    ).toBeGreaterThanOrEqual(3);
+    ).toBeGreaterThanOrEqual(5);
 
     const exists = async (id: string) =>
       (await prisma.vendorOnboardingDraft.findUnique({ where: { id } })) !==
@@ -614,6 +626,10 @@ describe('Data retention (e2e)', () => {
     expect(await exists(lateDiscard.id)).toBe(true);
     expect(await exists(recentExpired.id)).toBe(true);
     expect(await exists(open.id)).toBe(true);
+    expect(await exists(insideDiscard.id)).toBe(true);
+    expect(await exists(insideExpired.id)).toBe(true);
+    expect(await exists(pastDiscard.id)).toBe(false);
+    expect(await exists(pastExpired.id)).toBe(false);
     // The submitted draft's vendor is a business record: it stays.
     expect(
       await prisma.vendor.findUnique({ where: { id: vendor.id } }),
@@ -625,6 +641,24 @@ describe('Data retention (e2e)', () => {
       trigger: 'MANUAL',
       days: RETENTION_DEFAULT_DAYS.VENDOR_ONBOARDING_DRAFTS,
     });
-    expect(run?.deleted).toBeGreaterThanOrEqual(3);
+    expect(run?.deleted).toBeGreaterThanOrEqual(5);
+
+    // The vendor's onboarding views still work without the purged draft: no "Draft started" event, and the start
+    // day falls back to the vendor's own creation time (D-520).
+    const vendorRow = await prisma.vendor.findUniqueOrThrow({
+      where: { id: vendor.id },
+      select: { createdAt: true },
+    });
+    const detail = (
+      await get(`/vendor-onboarding/${vendor.id}`, cookie).expect(200)
+    ).body as { startedAt: string };
+    expect(detail.startedAt).toBe(vendorRow.createdAt.toISOString());
+    const timeline = (
+      await get(`/vendor-onboarding/${vendor.id}/timeline`, cookie).expect(200)
+    ).body as { items: { source: string }[] };
+    expect(timeline.items.some((e) => e.source === 'DRAFT')).toBe(false);
+    await get('/vendor-onboarding?q=Deepa%20retention%20vendor', cookie).expect(
+      200,
+    );
   });
 });
