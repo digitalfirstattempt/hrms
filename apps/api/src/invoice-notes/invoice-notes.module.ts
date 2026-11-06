@@ -5,5 +5,6 @@ import { InvoiceNotesService } from './invoice-notes.service.js';
 @Module({
   controllers: [InvoiceNotesController],
   providers: [InvoiceNotesService],
+  exports: [InvoiceNotesService],
 })
 export class InvoiceNotesModule {}

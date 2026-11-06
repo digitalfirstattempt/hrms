@@ -1,0 +1,150 @@
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+} from '@nestjs/common';
+import {
+  ApiBadRequestResponse,
+  ApiConflictResponse,
+  ApiCreatedResponse,
+  ApiForbiddenResponse,
+  ApiNotFoundResponse,
+  ApiOkResponse,
+} from '@nestjs/swagger';
+import {
+  BILLING_DISPUTE_DECIDE_ROLES,
+  BILLING_DISPUTE_READ_ROLES,
+  BILLING_DISPUTE_WRITE_ROLES,
+} from '@fa/shared';
+import { CurrentUser } from '../auth/current-user.decorator.js';
+import { SessionUser } from '../auth/dto/session-user.response.js';
+import { Roles } from '../auth/roles.decorator.js';
+import { BillingDisputesService } from './billing-disputes.service.js';
+import {
+  BillingDisputeDetailResponse,
+  BillingDisputePage,
+  BillingDisputeResponse,
+} from './dto/billing-disputes.response.js';
+import { CreateBillingDisputeDto } from './dto/create-billing-dispute.dto.js';
+import {
+  ApproveBillingDisputeDto,
+  DeclineBillingDisputeDto,
+  ProposeBillingDisputeDto,
+  WithdrawBillingDisputeDto,
+} from './dto/decide-billing-dispute.dto.js';
+import { ListBillingDisputesQuery } from './dto/list-billing-disputes.query.js';
+
+/**
+ * Billing disputes and adjustments (T-909, F-176, D-378 to D-380). Reads: Owner, Manager (own clients), Accounts.
+ * Recording and proposing: Owner and Accounts; withdrawing: the recorder or the Owner, with a reason. Approving or declining: Owner and the client's Manager,
+ * never on their own proposal (the Owner excepted). A dispute outside the caller's scope is 404.
+ */
+@Controller('billing-disputes')
+@Roles(...BILLING_DISPUTE_READ_ROLES)
+export class BillingDisputesController {
+  constructor(private readonly disputes: BillingDisputesService) {}
+
+  @Get()
+  @ApiOkResponse({ type: BillingDisputePage })
+  list(
+    @CurrentUser() user: SessionUser,
+    @Query() query: ListBillingDisputesQuery,
+  ): Promise<BillingDisputePage> {
+    return this.disputes.list(user, query);
+  }
+
+  @Get(':id')
+  @ApiOkResponse({ type: BillingDisputeDetailResponse })
+  @ApiNotFoundResponse({ description: 'Dispute not found or not yours.' })
+  get(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<BillingDisputeDetailResponse> {
+    return this.disputes.get(user, id);
+  }
+
+  @Post()
+  @Roles(...BILLING_DISPUTE_WRITE_ROLES)
+  @ApiCreatedResponse({ type: BillingDisputeResponse })
+  @ApiBadRequestResponse({
+    description: 'The amount is more than the invoice.',
+  })
+  @ApiNotFoundResponse({ description: 'Invoice not found or not yours.' })
+  @ApiConflictResponse({ description: 'The invoice is void.' })
+  record(
+    @CurrentUser() user: SessionUser,
+    @Body() body: CreateBillingDisputeDto,
+  ): Promise<BillingDisputeResponse> {
+    return this.disputes.record(user, body);
+  }
+
+  @Post(':id/propose')
+  @HttpCode(200)
+  @Roles(...BILLING_DISPUTE_WRITE_ROLES)
+  @ApiOkResponse({ type: BillingDisputeResponse })
+  @ApiBadRequestResponse({
+    description: 'The amount does not fit the outcome.',
+  })
+  @ApiNotFoundResponse({ description: 'Dispute not found or not yours.' })
+  @ApiConflictResponse({ description: 'The dispute is not open.' })
+  propose(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: ProposeBillingDisputeDto,
+  ): Promise<BillingDisputeResponse> {
+    return this.disputes.propose(user, id, body);
+  }
+
+  @Post(':id/approve')
+  @HttpCode(200)
+  @Roles(...BILLING_DISPUTE_DECIDE_ROLES)
+  @ApiOkResponse({ type: BillingDisputeResponse })
+  @ApiNotFoundResponse({ description: 'Dispute not found or not yours.' })
+  @ApiForbiddenResponse({ description: 'Your own proposal.' })
+  @ApiConflictResponse({
+    description:
+      'Not waiting for approval, or the note does not fit the invoice.',
+  })
+  approve(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: ApproveBillingDisputeDto,
+  ): Promise<BillingDisputeResponse> {
+    return this.disputes.approve(user, id, body);
+  }
+
+  @Post(':id/decline')
+  @HttpCode(200)
+  @Roles(...BILLING_DISPUTE_DECIDE_ROLES)
+  @ApiOkResponse({ type: BillingDisputeResponse })
+  @ApiNotFoundResponse({ description: 'Dispute not found or not yours.' })
+  @ApiForbiddenResponse({ description: 'Your own proposal.' })
+  @ApiConflictResponse({ description: 'Not waiting for approval.' })
+  decline(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: DeclineBillingDisputeDto,
+  ): Promise<BillingDisputeResponse> {
+    return this.disputes.decline(user, id, body);
+  }
+
+  @Post(':id/withdraw')
+  @HttpCode(200)
+  @Roles(...BILLING_DISPUTE_WRITE_ROLES)
+  @ApiOkResponse({ type: BillingDisputeResponse })
+  @ApiNotFoundResponse({ description: 'Dispute not found or not yours.' })
+  @ApiForbiddenResponse({ description: 'Not the recorder or the Owner.' })
+  @ApiConflictResponse({ description: 'Already decided.' })
+  withdraw(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: WithdrawBillingDisputeDto,
+  ): Promise<BillingDisputeResponse> {
+    return this.disputes.withdraw(user, id, body);
+  }
+}

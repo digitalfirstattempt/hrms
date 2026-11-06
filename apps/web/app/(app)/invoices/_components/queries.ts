@@ -26,6 +26,11 @@ export type CloseCommitmentBody = components["schemas"]["CloseCommitmentDto"];
 export type WriteOff = components["schemas"]["WriteOffResponse"];
 export type WriteOffsParams = NonNullable<operations["WriteOffsController_list"]["parameters"]["query"]>;
 export type RequestWriteOffBody = components["schemas"]["CreateWriteOffDto"];
+export type BillingDispute = components["schemas"]["BillingDisputeResponse"];
+export type BillingDisputeDetail = components["schemas"]["BillingDisputeDetailResponse"];
+export type BillingDisputesParams = NonNullable<operations["BillingDisputesController_list"]["parameters"]["query"]>;
+export type RecordBillingDisputeBody = components["schemas"]["CreateBillingDisputeDto"];
+export type ProposeBillingDisputeBody = components["schemas"]["ProposeBillingDisputeDto"];
 export type StaffingInvoiceBody = components["schemas"]["StaffingInvoiceDto"];
 export type StaffingInvoicePreview = components["schemas"]["StaffingInvoicePreview"];
 export type InvoiceNote = components["schemas"]["InvoiceNoteResponse"];
@@ -493,6 +498,74 @@ export function useCloseDeposit() {
   const refresh = useRefreshAfterDeposit();
   return useMutation({
     mutationFn: ({ id, body }: { id: string; body: CloseDepositBody }) => unwrap(api.POST("/client-deposits/{id}/close", { params: { path: { id } }, body })),
+    onSettled: refresh,
+  });
+}
+
+/** Billing disputes with the reconciliation totals over the search (`GET /billing-disputes`, T-909). */
+export function useBillingDisputes(params: BillingDisputesParams) {
+  return useQuery({
+    queryKey: [INVOICES, "disputes", params],
+    queryFn: () => unwrap(api.GET("/billing-disputes", { params: { query: params } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** One dispute with its approval trail (`GET /billing-disputes/:id`). */
+export function useBillingDispute(id: string) {
+  return useQuery({
+    queryKey: [INVOICES, "dispute", id],
+    queryFn: () => unwrap(api.GET("/billing-disputes/{id}", { params: { path: { id } } })),
+  });
+}
+
+/** A decision can raise a note that settles the invoice, so the whole module refreshes with the list. */
+function useRefreshAfterDispute() {
+  const queryClient = useQueryClient();
+  return () => queryClient.invalidateQueries({ queryKey: [INVOICES] });
+}
+
+/** Records a dispute or deduction on an invoice (`POST /billing-disputes`). */
+export function useRecordBillingDispute() {
+  const refresh = useRefreshAfterDispute();
+  return useMutation({
+    mutationFn: (body: RecordBillingDisputeBody) => unwrap(api.POST("/billing-disputes", { body })),
+    onSettled: refresh,
+  });
+}
+
+/** Puts a resolution forward for approval (`POST /billing-disputes/:id/propose`). */
+export function useProposeBillingDispute() {
+  const refresh = useRefreshAfterDispute();
+  return useMutation({
+    mutationFn: ({ id, ...body }: ProposeBillingDisputeBody & { id: string }) => unwrap(api.POST("/billing-disputes/{id}/propose", { params: { path: { id } }, body })),
+    onSettled: refresh,
+  });
+}
+
+/** Approves a resolution (`POST /billing-disputes/:id/approve`): a credit or debit note is raised. */
+export function useApproveBillingDispute() {
+  const refresh = useRefreshAfterDispute();
+  return useMutation({
+    mutationFn: ({ id, note }: { id: string; note: string | null }) => unwrap(api.POST("/billing-disputes/{id}/approve", { params: { path: { id } }, body: { note } })),
+    onSettled: refresh,
+  });
+}
+
+/** Declines a resolution with a reason (`POST /billing-disputes/:id/decline`): the dispute goes back to open. */
+export function useDeclineBillingDispute() {
+  const refresh = useRefreshAfterDispute();
+  return useMutation({
+    mutationFn: ({ id, note }: { id: string; note: string }) => unwrap(api.POST("/billing-disputes/{id}/decline", { params: { path: { id } }, body: { note } })),
+    onSettled: refresh,
+  });
+}
+
+/** Withdraws a dispute that is not decided, with a reason (`POST /billing-disputes/:id/withdraw`). */
+export function useWithdrawBillingDispute() {
+  const refresh = useRefreshAfterDispute();
+  return useMutation({
+    mutationFn: ({ id, note }: { id: string; note: string }) => unwrap(api.POST("/billing-disputes/{id}/withdraw", { params: { path: { id } }, body: { note } })),
     onSettled: refresh,
   });
 }
