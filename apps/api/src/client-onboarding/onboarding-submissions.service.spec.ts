@@ -66,6 +66,8 @@ describe('OnboardingSubmissionsService', () => {
   let docFindFirst: ReturnType<typeof vi.fn>;
   let clientsCreate: ReturnType<typeof vi.fn>;
   let storageRead: ReturnType<typeof vi.fn>;
+  let rawCandidates: ReturnType<typeof vi.fn>;
+  let clientFindMany: ReturnType<typeof vi.fn>;
   let service: OnboardingSubmissionsService;
 
   beforeEach(() => {
@@ -94,6 +96,8 @@ describe('OnboardingSubmissionsService', () => {
     });
     clientsCreate = vi.fn().mockResolvedValue({ id: id(40) });
     storageRead = vi.fn().mockResolvedValue({ stream: {}, size: 5 });
+    rawCandidates = vi.fn().mockResolvedValue([]);
+    clientFindMany = vi.fn().mockResolvedValue([]);
     const tx = {
       $queryRaw: vi.fn().mockResolvedValue([]),
       clientOnboardingSubmission: { findFirst, findUniqueOrThrow, update },
@@ -101,6 +105,8 @@ describe('OnboardingSubmissionsService', () => {
       clientContact: { createMany: contactCreateMany },
     };
     const prisma = {
+      $queryRaw: rawCandidates,
+      client: { findMany: clientFindMany },
       clientOnboardingSubmission: {
         findFirst,
         findMany,
@@ -148,6 +154,99 @@ describe('OnboardingSubmissionsService', () => {
     await expect(service.findOne(MANAGER, detail.id)).rejects.toBeInstanceOf(
       NotFoundException,
     );
+  });
+
+  it('lists existing clients with the same GSTIN or name, read back through the client scope', async () => {
+    findFirst.mockResolvedValueOnce({
+      ...detail,
+      companyName: '  deepa   TEXTILES ',
+      gstin: '27AAPFU0939F1ZV',
+    });
+    rawCandidates.mockResolvedValueOnce([{ id: id(50) }, { id: id(51) }]);
+    clientFindMany.mockResolvedValueOnce([
+      {
+        id: id(50),
+        code: 7,
+        name: 'Deepa Textiles',
+        gstin: null,
+        archivedAt: null,
+      },
+      {
+        id: id(51),
+        code: 8,
+        name: 'Deepa Group',
+        gstin: '27aapfu0939f1zv',
+        archivedAt: NOW,
+      },
+    ]);
+    const res = await service.findOne(MANAGER, detail.id);
+    expect(res.matches).toEqual([
+      {
+        id: id(50),
+        code: 7,
+        name: 'Deepa Textiles',
+        gstin: null,
+        matchedOn: ['NAME'],
+        archived: false,
+      },
+      {
+        id: id(51),
+        code: 8,
+        name: 'Deepa Group',
+        gstin: '27aapfu0939f1zv',
+        matchedOn: ['GSTIN'],
+        archived: true,
+      },
+    ]);
+    expect(clientFindMany.mock.calls[0]![0].where.AND).toEqual([
+      { id: { in: [id(50), id(51)] } },
+      { managerId: MANAGER.id },
+    ]);
+  });
+
+  it('drops a candidate the JS rule does not confirm, and flags a list cut at ten', async () => {
+    findFirst.mockResolvedValueOnce({
+      ...detail,
+      companyName: 'Deepa Textiles',
+    });
+    rawCandidates.mockResolvedValueOnce([{ id: id(60) }]);
+    clientFindMany.mockResolvedValueOnce([
+      // SQL said yes (its lower() or white space rule can differ from JS), the JS comparison says no.
+      {
+        id: id(60),
+        code: 1,
+        name: 'Deepa Textilez',
+        gstin: null,
+        archivedAt: null,
+      },
+    ]);
+    const none = await service.findOne(MANAGER, detail.id);
+    expect(none).toMatchObject({ matches: [], matchesTruncated: false });
+
+    rawCandidates.mockResolvedValueOnce([{ id: id(61) }]);
+    clientFindMany.mockResolvedValueOnce(
+      Array.from({ length: 11 }, (_, i) => ({
+        id: id(100 + i),
+        code: i + 1,
+        name: 'Deepa Textiles',
+        gstin: null,
+        archivedAt: null,
+      })),
+    );
+    const cut = await service.findOne(MANAGER, detail.id);
+    expect(cut.matches).toHaveLength(10);
+    expect(cut.matchesTruncated).toBe(true);
+    expect(clientFindMany.mock.calls[1]![0].take).toBe(11);
+  });
+
+  it('skips the match lookup when nothing is a candidate, or the submission is decided', async () => {
+    const none = await service.findOne(MANAGER, detail.id);
+    expect(none.matches).toEqual([]);
+    expect(clientFindMany).not.toHaveBeenCalled();
+    findFirst.mockResolvedValueOnce({ ...detail, status: 'APPROVED' });
+    const decided = await service.findOne(MANAGER, detail.id);
+    expect(decided.matches).toEqual([]);
+    expect(rawCandidates).toHaveBeenCalledTimes(1);
   });
 
   it('downloads through the scope, and 404s for a missing row or file', async () => {
