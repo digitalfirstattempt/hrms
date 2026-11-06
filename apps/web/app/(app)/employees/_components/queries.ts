@@ -273,3 +273,66 @@ export function useUpdateDeployment() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: [EMPLOYEES, "deployments"] }),
   });
 }
+
+export type DeploymentEvent = components["schemas"]["DeploymentEventResponse"];
+export type ContractImpact = components["schemas"]["ContractImpactResponse"];
+export type Settlement = components["schemas"]["SettlementResponse"];
+export type TransferBody = components["schemas"]["TransferDeploymentDto"];
+export type ExitBody = components["schemas"]["ExitDeploymentDto"];
+
+const DEPLOYMENT_DETAIL = "deployment-detail";
+
+/** Lifecycle events of one deployment, newest first (`GET /deployments/:id/events`, T-904). */
+export function useDeploymentEvents(id: string, enabled: boolean) {
+  return useQuery({
+    queryKey: [EMPLOYEES, DEPLOYMENT_DETAIL, id, "events"],
+    queryFn: () => unwrap(api.GET("/deployments/{id}/events", { params: { path: { id }, query: { page: 1, pageSize: 20 } } })),
+    enabled,
+  });
+}
+
+/** The contract and headcount an exit touches (`GET /deployments/:id/contract-impact`, read-only). */
+export function useContractImpact(id: string, enabled: boolean) {
+  return useQuery({
+    queryKey: [EMPLOYEES, DEPLOYMENT_DETAIL, id, "impact"],
+    queryFn: () => unwrap(api.GET("/deployments/{id}/contract-impact", { params: { path: { id } } })),
+    enabled,
+  });
+}
+
+/** The exit's settlement draft (`GET /deployments/:id/settlement`, Owner and Accounts). A 404 means none was made. */
+export function useSettlement(id: string, enabled: boolean) {
+  return useQuery({
+    queryKey: [EMPLOYEES, DEPLOYMENT_DETAIL, id, "settlement"],
+    queryFn: () => unwrap(api.GET("/deployments/{id}/settlement", { params: { path: { id } } })),
+    enabled,
+  });
+}
+
+function useLifecycleWrite<TVars, TData>(write: (vars: TVars) => Promise<TData>) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: write,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [EMPLOYEES] }),
+  });
+}
+
+export function useConfirmJoining() {
+  return useLifecycleWrite((id: string) => unwrap(api.POST("/deployments/{id}/confirm-joining", { params: { path: { id } }, body: {} })));
+}
+
+export function useTransferDeployment() {
+  return useLifecycleWrite(({ id, body }: { id: string; body: TransferBody }) => unwrap(api.POST("/deployments/{id}/transfer", { params: { path: { id } }, body })));
+}
+
+export function useExitDeployment() {
+  return useLifecycleWrite(({ id, body }: { id: string; body: ExitBody }) => unwrap(api.POST("/deployments/{id}/exit", { params: { path: { id } }, body })));
+}
+
+export function useCalculateSettlement() {
+  return useLifecycleWrite((id: string) => unwrap(api.POST("/deployments/{id}/settlement/calculate", { params: { path: { id } } })));
+}
+
+export function useApproveSettlement() {
+  return useLifecycleWrite((id: string) => unwrap(api.POST("/deployments/{id}/settlement/approve", { params: { path: { id } } })));
+}

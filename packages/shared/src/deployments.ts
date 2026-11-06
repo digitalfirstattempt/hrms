@@ -27,3 +27,42 @@ export const DEPLOYMENT_WRITE_ROLES = MANAGEMENT_ROLES;
 
 export const canReadDeployments = (role: Role) => (DEPLOYMENT_READ_ROLES as readonly Role[]).includes(role);
 export const canWriteDeployments = (role: Role) => (DEPLOYMENT_WRITE_ROLES as readonly Role[]).includes(role);
+
+/**
+ * Lifecycle events of a deployment (T-904, F-171, D-354). The API's Prisma enum `DeploymentEventKind` uses this list.
+ * A transfer writes TRANSFER_OUT on the old deployment and TRANSFER_IN on the new one.
+ */
+export const DEPLOYMENT_EVENT_KINDS = [
+  "JOINING_CONFIRMED",
+  "TRANSFER_OUT",
+  "TRANSFER_IN",
+  "EXIT",
+  "SETTLEMENT_RECALCULATED",
+  "SETTLEMENT_APPROVED",
+] as const;
+export type DeploymentEventKind = (typeof DEPLOYMENT_EVENT_KINDS)[number];
+
+export const DEPLOYMENT_EVENT_LABEL: Record<DeploymentEventKind, string> = {
+  JOINING_CONFIRMED: "Joining confirmed",
+  TRANSFER_OUT: "Transferred out",
+  TRANSFER_IN: "Transferred in",
+  EXIT: "Exit",
+  SETTLEMENT_RECALCULATED: "Settlement recalculated",
+  SETTLEMENT_APPROVED: "Settlement approved",
+};
+
+/** A settlement is a draft until approved. Approving records the decision; it never pays (D-355). */
+export const SETTLEMENT_STATUSES = ["DRAFT", "APPROVED"] as const;
+export type SettlementStatus = (typeof SETTLEMENT_STATUSES)[number];
+
+export const SETTLEMENT_STATUS_LABEL: Record<SettlementStatus, string> = {
+  DRAFT: "Draft",
+  APPROVED: "Approved",
+};
+
+/** Longest reason on a transfer or an exit. */
+export const DEPLOYMENT_REASON_MAX = 300;
+
+/** Roles that read and approve a final settlement: it holds salary figures, so Owner and Accounts only (D-355). */
+export const SETTLEMENT_ROLES = ["BOSS", "ACCOUNTS"] as const satisfies readonly Role[];
+export const canSeeSettlement = (role: Role) => (SETTLEMENT_ROLES as readonly Role[]).includes(role);

@@ -1,6 +1,6 @@
 "use client";
 
-import { EMPLOYEE_TYPE_LABEL, canManageAssets, canReadDeployments, canWriteDeployments, canReadEmployeeDocuments, canReadEmployeeIdentity, isOwner } from "@fa/shared";
+import { EMPLOYEE_TYPE_LABEL, canManageAssets, canReadDeployments, canSeeSettlement, canWriteDeployments, canReadEmployeeDocuments, canReadEmployeeIdentity, isOwner } from "@fa/shared";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { formatBusinessDate } from "@/lib/datetime";
@@ -90,7 +90,7 @@ export function EmployeeDetailSheet({
                 )}
                 {deploymentsShown && (
                   <TabsContent value="deployments" className="pt-2">
-                    <EmployeeDeployments key={employee.id} employeeId={employee.id} employeeName={employee.name} mayWrite={canWriteDeployments(me.role) && employee.archivedAt === null} />
+                    <EmployeeDeployments key={employee.id} employeeId={employee.id} employeeName={employee.name} mayWrite={canWriteDeployments(me.role) && employee.archivedAt === null} maySeeSettlement={canSeeSettlement(me.role)} />
                   </TabsContent>
                 )}
               </Tabs>

@@ -964,6 +964,134 @@ export interface paths {
         patch: operations["EmployeeDeploymentsController_update"];
         trace?: never;
     };
+    "/deployments/{id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["EmployeeDeploymentsController_events"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/deployments/{id}/contract-impact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["EmployeeDeploymentsController_contractImpact"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/deployments/{id}/confirm-joining": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["EmployeeDeploymentsController_confirmJoining"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/deployments/{id}/transfer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["EmployeeDeploymentsController_transfer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/deployments/{id}/exit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["EmployeeDeploymentsController_exit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/deployments/{id}/settlement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["EmployeeDeploymentsController_settlement"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/deployments/{id}/settlement/calculate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["EmployeeDeploymentsController_calculate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/deployments/{id}/settlement/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["EmployeeDeploymentsController_approveSettlement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/timesheets": {
         parameters: {
             query?: never;
@@ -8163,6 +8291,8 @@ export interface components {
             /** @enum {string} */
             status: "ACTIVE" | "ON_HOLD" | "ENDED";
             note: string | null;
+            /** Format: date */
+            joiningConfirmedOn: string | null;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -8227,6 +8357,130 @@ export interface components {
             /** @enum {string} */
             status?: "ACTIVE" | "ON_HOLD" | "ENDED";
             note?: string | null;
+        };
+        DeploymentEventRelated: {
+            /** Format: uuid */
+            id: string;
+            clientName: string;
+            site: string;
+        };
+        DeploymentEventResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "JOINING_CONFIRMED" | "TRANSFER_OUT" | "TRANSFER_IN" | "EXIT" | "SETTLEMENT_RECALCULATED" | "SETTLEMENT_APPROVED";
+            /** Format: date */
+            effectiveOn: string;
+            reason: string | null;
+            related: components["schemas"]["DeploymentEventRelated"] | null;
+            createdBy: components["schemas"]["PersonSummary"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        DeploymentEventPage: {
+            items: components["schemas"]["DeploymentEventResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        ContractImpactAgreement: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            /** @enum {string} */
+            kind: "MSA" | "ADDENDUM";
+            /** @enum {string} */
+            status: "DRAFT" | "ACTIVE" | "TERMINATED";
+            /** Format: date */
+            effectiveOn: string;
+            /** Format: date */
+            expiresOn: string | null;
+        };
+        ContractImpactResponse: {
+            /** Format: uuid */
+            deploymentId: string;
+            client: components["schemas"]["ClientEscalationClient"];
+            agreement: components["schemas"]["ContractImpactAgreement"] | null;
+            countsInHeadcount: boolean;
+            clientHeadcount: number;
+            clientHeadcountAfterExit: number;
+            agreementHeadcount: number | null;
+            agreementHeadcountAfterExit: number | null;
+        };
+        ConfirmJoiningDto: {
+            /**
+             * Format: date
+             * @example 2026-11-03
+             */
+            confirmedOn?: string | null;
+        };
+        TransferDeploymentDto: {
+            /** Format: uuid */
+            clientId: string;
+            /** Format: uuid */
+            agreementId?: string | null;
+            /** @example Pune plant */
+            site: string;
+            /** @example Hinjewadi */
+            branch?: string | null;
+            /** @example Operations */
+            department?: string | null;
+            /**
+             * Format: date
+             * @example 2026-11-01
+             */
+            startsOn: string;
+            /** @example Client moved the team to the Pune plant. */
+            reason: string;
+        };
+        DeploymentTransferResponse: {
+            from: components["schemas"]["DeploymentResponse"];
+            to: components["schemas"]["DeploymentResponse"];
+        };
+        ExitDeploymentDto: {
+            /**
+             * Format: date
+             * @example 2026-11-03
+             */
+            lastWorkingDay: string;
+            /** @example Resigned. */
+            reason: string;
+        };
+        SettlementLineResponse: {
+            name: string;
+            amountPaise: number;
+        };
+        SettlementResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            deploymentId: string;
+            /** @enum {string} */
+            status: "DRAFT" | "APPROVED";
+            /** Format: date */
+            lastWorkingDay: string;
+            /** @example 2026-11 */
+            month: string;
+            monthlySalaryPaise: number;
+            workedDays: number;
+            workingDays: number;
+            coveredByPayslip: boolean;
+            salaryDuePaise: number;
+            unpaidLeaveHalfDays: number;
+            unpaidLeavePaise: number;
+            deductionsPaise: number;
+            deductionLines: components["schemas"]["SettlementLineResponse"][];
+            netPaise: number;
+            /** Format: date-time */
+            computedAt: string;
+            approvedBy: components["schemas"]["PersonSummary"] | null;
+            /** Format: date-time */
+            approvedAt: string | null;
+        };
+        DeploymentExitResponse: {
+            deployment: components["schemas"]["DeploymentResponse"];
+            settlement: components["schemas"]["SettlementResponse"] | null;
+            settlementNote: string | null;
         };
         TimesheetDeployment: {
             /** Format: uuid */
@@ -17672,6 +17926,303 @@ export interface operations {
                 content?: never;
             };
             /** @description Already ended, or the employee has another active deployment. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    EmployeeDeploymentsController_events: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeploymentEventPage"];
+                };
+            };
+            /** @description Deployment not found, or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    EmployeeDeploymentsController_contractImpact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractImpactResponse"];
+                };
+            };
+            /** @description Deployment not found, or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    EmployeeDeploymentsController_confirmJoining: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmJoiningDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeploymentResponse"];
+                };
+            };
+            /** @description The date is in the future or before the start. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Deployment not found, or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not active, or already confirmed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    EmployeeDeploymentsController_transfer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TransferDeploymentDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeploymentTransferResponse"];
+                };
+            };
+            /** @description Invalid input or dates. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Deployment, client or contract not found, or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not active, or timesheets would change. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    EmployeeDeploymentsController_exit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExitDeploymentDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeploymentExitResponse"];
+                };
+            };
+            /** @description Invalid input or dates. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Deployment not found, or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already ended, or timesheets would change. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    EmployeeDeploymentsController_settlement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettlementResponse"];
+                };
+            };
+            /** @description Deployment or settlement not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    EmployeeDeploymentsController_calculate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettlementResponse"];
+                };
+            };
+            /** @description Deployment not found, or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not ended, approved already, or no draft can be made. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    EmployeeDeploymentsController_approveSettlement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettlementResponse"];
+                };
+            };
+            /** @description Deployment or settlement not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already approved. */
             409: {
                 headers: {
                     [name: string]: unknown;

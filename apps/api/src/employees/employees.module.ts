@@ -1,5 +1,7 @@
 import { Module } from '@nestjs/common';
 import { PresenceModule } from '../presence/presence.module.js';
+import { LeavePolicyModule } from '../leave-policy/leave-policy.module.js';
+import { EmployeeDeploymentLifecycleService } from './employee-deployment-lifecycle.service.js';
 import { AppSettingsModule } from '../app-settings/app-settings.module.js';
 import { FileStorageService } from '../common/file-storage.service.js';
 import { EmployeeDocumentsController } from './employee-documents.controller.js';
@@ -12,7 +14,7 @@ import { EmployeesController } from './employees.controller.js';
 import { EmployeesService } from './employees.service.js';
 
 @Module({
-  imports: [AppSettingsModule, PresenceModule],
+  imports: [AppSettingsModule, PresenceModule, LeavePolicyModule],
   controllers: [
     EmployeesController,
     EmployeeDocumentsController,
@@ -24,6 +26,7 @@ import { EmployeesService } from './employees.service.js';
     EmployeeDocumentsService,
     EmployeeIdentityService,
     EmployeeDeploymentsService,
+    EmployeeDeploymentLifecycleService,
     FileStorageService,
   ],
 })

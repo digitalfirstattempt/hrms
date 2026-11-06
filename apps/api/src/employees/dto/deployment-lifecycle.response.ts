@@ -1,0 +1,207 @@
+import {
+  CLIENT_AGREEMENT_KINDS,
+  CLIENT_AGREEMENT_STATUSES,
+  DEPLOYMENT_EVENT_KINDS,
+  SETTLEMENT_STATUSES,
+  type ClientAgreementKind,
+  type ClientAgreementStatus,
+  type DeploymentEventKind,
+  type Page,
+  type SettlementStatus,
+} from '@fa/shared';
+import { ApiProperty } from '@nestjs/swagger';
+import { ClientEscalationClient } from '../../clients/dto/client-escalation.response.js';
+import { PersonSummary } from '../../common/person-summary.response.js';
+import { DeploymentResponse } from './deployment.response.js';
+
+export class DeploymentEventRelated {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty()
+  clientName: string;
+
+  @ApiProperty()
+  site: string;
+}
+
+/** One lifecycle step of a deployment (T-904, F-171, D-354). */
+export class DeploymentEventResponse {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty({ enum: DEPLOYMENT_EVENT_KINDS })
+  kind: DeploymentEventKind;
+
+  @ApiProperty({ type: String, format: 'date' })
+  effectiveOn: string;
+
+  @ApiProperty({ type: String, nullable: true })
+  reason: string | null;
+
+  /** The other end of a transfer, when it is in the caller's scope. */
+  @ApiProperty({ type: DeploymentEventRelated, nullable: true })
+  related: DeploymentEventRelated | null;
+
+  @ApiProperty({ type: PersonSummary })
+  createdBy: PersonSummary;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  createdAt: string;
+}
+
+export class DeploymentEventPage implements Page<DeploymentEventResponse> {
+  @ApiProperty({ type: [DeploymentEventResponse] })
+  items: DeploymentEventResponse[];
+
+  @ApiProperty()
+  total: number;
+
+  @ApiProperty()
+  page: number;
+
+  @ApiProperty()
+  pageSize: number;
+}
+
+export class SettlementLineResponse {
+  @ApiProperty()
+  name: string;
+
+  @ApiProperty()
+  amountPaise: number;
+}
+
+/** The final settlement draft of an exit, integer paise (T-904, D-355). Owner and Accounts only. */
+export class SettlementResponse {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty({ format: 'uuid' })
+  deploymentId: string;
+
+  @ApiProperty({ enum: SETTLEMENT_STATUSES })
+  status: SettlementStatus;
+
+  @ApiProperty({ type: String, format: 'date' })
+  lastWorkingDay: string;
+
+  /** `YYYY-MM`, the month the pending salary is for. */
+  @ApiProperty({ example: '2026-11' })
+  month: string;
+
+  @ApiProperty()
+  monthlySalaryPaise: number;
+
+  @ApiProperty()
+  workedDays: number;
+
+  @ApiProperty()
+  workingDays: number;
+
+  @ApiProperty()
+  coveredByPayslip: boolean;
+
+  @ApiProperty()
+  salaryDuePaise: number;
+
+  @ApiProperty()
+  unpaidLeaveHalfDays: number;
+
+  @ApiProperty()
+  unpaidLeavePaise: number;
+
+  @ApiProperty()
+  deductionsPaise: number;
+
+  @ApiProperty({ type: [SettlementLineResponse] })
+  deductionLines: SettlementLineResponse[];
+
+  @ApiProperty()
+  netPaise: number;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  computedAt: string;
+
+  @ApiProperty({ type: PersonSummary, nullable: true })
+  approvedBy: PersonSummary | null;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  approvedAt: string | null;
+}
+
+export class DeploymentTransferResponse {
+  /** The ended deployment. */
+  @ApiProperty({ type: DeploymentResponse })
+  from: DeploymentResponse;
+
+  /** The new active deployment. */
+  @ApiProperty({ type: DeploymentResponse })
+  to: DeploymentResponse;
+}
+
+export class DeploymentExitResponse {
+  @ApiProperty({ type: DeploymentResponse })
+  deployment: DeploymentResponse;
+
+  /** The settlement draft, only for Owner and Accounts; null for others or when none could be made. */
+  @ApiProperty({ type: SettlementResponse, nullable: true })
+  settlement: SettlementResponse | null;
+
+  /** Why no draft was made (weekly pay, no salary set); null otherwise. */
+  @ApiProperty({ type: String, nullable: true })
+  settlementNote: string | null;
+}
+
+export class ContractImpactAgreement {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty()
+  title: string;
+
+  @ApiProperty({ enum: CLIENT_AGREEMENT_KINDS })
+  kind: ClientAgreementKind;
+
+  @ApiProperty({ enum: CLIENT_AGREEMENT_STATUSES })
+  status: ClientAgreementStatus;
+
+  @ApiProperty({ type: String, format: 'date' })
+  effectiveOn: string;
+
+  @ApiProperty({ type: String, format: 'date', nullable: true })
+  expiresOn: string | null;
+}
+
+/**
+ * What an exit (or the exit already made) does to the client's contract, read-only (T-904, D-356).
+ * There is no stored headcount commitment, so the impact is the deployed headcount before and after.
+ */
+export class ContractImpactResponse {
+  @ApiProperty({ format: 'uuid' })
+  deploymentId: string;
+
+  @ApiProperty({ type: ClientEscalationClient })
+  client: ClientEscalationClient;
+
+  @ApiProperty({ type: ContractImpactAgreement, nullable: true })
+  agreement: ContractImpactAgreement | null;
+
+  /** True while the deployment still counts in the headcount (ACTIVE). */
+  @ApiProperty()
+  countsInHeadcount: boolean;
+
+  /** Active deployments of the client now. */
+  @ApiProperty()
+  clientHeadcount: number;
+
+  @ApiProperty()
+  clientHeadcountAfterExit: number;
+
+  /** Active deployments on this contract now; null without a contract. */
+  @ApiProperty({ type: Number, nullable: true })
+  agreementHeadcount: number | null;
+
+  @ApiProperty({ type: Number, nullable: true })
+  agreementHeadcountAfterExit: number | null;
+}
