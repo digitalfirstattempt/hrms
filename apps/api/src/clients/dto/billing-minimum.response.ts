@@ -1,0 +1,118 @@
+import {
+  MINIMUM_CHANGE_ACTIONS,
+  MINIMUM_EXCEPTION_KINDS,
+  type MinimumChangeAction,
+  type MinimumExceptionKind,
+  type Page,
+} from '@fa/shared';
+import { ApiProperty } from '@nestjs/swagger';
+import { ClientManager } from './client.response.js';
+
+/** The client's standing minimum billing. Both figures null = none. */
+export class BillingMinimumResponse {
+  @ApiProperty({ type: Number, nullable: true })
+  minMonthlyPaise: number | null;
+
+  @ApiProperty({ type: Number, nullable: true })
+  minHeadcount: number | null;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  updatedAt: string | null;
+
+  @ApiProperty({ type: ClientManager, nullable: true })
+  updatedBy: ClientManager | null;
+}
+
+export class MinimumExceptionResponse {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  /** `YYYY-MM-01`. */
+  @ApiProperty({ type: String, format: 'date' })
+  month: string;
+
+  @ApiProperty({ enum: MINIMUM_EXCEPTION_KINDS })
+  kind: MinimumExceptionKind;
+
+  @ApiProperty({ type: Number, nullable: true })
+  minMonthlyPaise: number | null;
+
+  @ApiProperty({ type: Number, nullable: true })
+  minHeadcount: number | null;
+
+  @ApiProperty()
+  reason: string;
+
+  @ApiProperty({ type: ClientManager })
+  createdBy: ClientManager;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  createdAt: string;
+
+  /** Set when the exception was cancelled; a cancelled one no longer applies. */
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  cancelledAt: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  cancelReason: string | null;
+}
+
+export class MinimumExceptionPage implements Page<MinimumExceptionResponse> {
+  @ApiProperty({ type: [MinimumExceptionResponse] })
+  items: MinimumExceptionResponse[];
+
+  @ApiProperty()
+  total: number;
+
+  @ApiProperty()
+  page: number;
+
+  @ApiProperty()
+  pageSize: number;
+}
+
+export class MinimumChangeResponse {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty({ enum: MINIMUM_CHANGE_ACTIONS })
+  action: MinimumChangeAction;
+
+  @ApiProperty({ type: String, format: 'date', nullable: true })
+  month: string | null;
+
+  @ApiProperty({ type: Number, nullable: true })
+  fromMinMonthlyPaise: number | null;
+
+  @ApiProperty({ type: Number, nullable: true })
+  toMinMonthlyPaise: number | null;
+
+  @ApiProperty({ type: Number, nullable: true })
+  fromMinHeadcount: number | null;
+
+  @ApiProperty({ type: Number, nullable: true })
+  toMinHeadcount: number | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  note: string | null;
+
+  @ApiProperty({ type: ClientManager })
+  changedBy: ClientManager;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  createdAt: string;
+}
+
+export class MinimumChangePage implements Page<MinimumChangeResponse> {
+  @ApiProperty({ type: [MinimumChangeResponse] })
+  items: MinimumChangeResponse[];
+
+  @ApiProperty()
+  total: number;
+
+  @ApiProperty()
+  page: number;
+
+  @ApiProperty()
+  pageSize: number;
+}

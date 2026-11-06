@@ -9879,6 +9879,317 @@
         ]
       }
     },
+    "/clients/{clientId}/billing-minimum": {
+      "get": {
+        "operationId": "ClientBillingMinimumController_get",
+        "parameters": [
+          {
+            "name": "clientId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingMinimumResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your clients."
+          }
+        },
+        "tags": [
+          "ClientBillingMinimum"
+        ]
+      },
+      "put": {
+        "operationId": "ClientBillingMinimumController_set",
+        "parameters": [
+          {
+            "name": "clientId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetBillingMinimumDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingMinimumResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The figures do not fit the fee model."
+          },
+          "404": {
+            "description": "Not found or outside your clients."
+          }
+        },
+        "tags": [
+          "ClientBillingMinimum"
+        ]
+      }
+    },
+    "/clients/{clientId}/billing-minimum/exceptions": {
+      "get": {
+        "operationId": "ClientBillingMinimumController_exceptions",
+        "parameters": [
+          {
+            "name": "clientId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "includeCancelled",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MinimumExceptionPage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your clients."
+          }
+        },
+        "tags": [
+          "ClientBillingMinimum"
+        ]
+      },
+      "post": {
+        "operationId": "ClientBillingMinimumController_addException",
+        "parameters": [
+          {
+            "name": "clientId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddMinimumExceptionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MinimumExceptionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The exception does not add up."
+          },
+          "404": {
+            "description": "Not found or outside your clients."
+          },
+          "409": {
+            "description": "The month has an exception or is already invoiced."
+          }
+        },
+        "tags": [
+          "ClientBillingMinimum"
+        ]
+      }
+    },
+    "/clients/{clientId}/billing-minimum/exceptions/{id}/cancel": {
+      "post": {
+        "operationId": "ClientBillingMinimumController_cancelException",
+        "parameters": [
+          {
+            "name": "clientId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelMinimumExceptionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MinimumExceptionResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, outside your clients or already cancelled."
+          }
+        },
+        "tags": [
+          "ClientBillingMinimum"
+        ]
+      }
+    },
+    "/clients/{clientId}/billing-minimum/changes": {
+      "get": {
+        "operationId": "ClientBillingMinimumController_changes",
+        "parameters": [
+          {
+            "name": "clientId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MinimumChangePage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your clients."
+          }
+        },
+        "tags": [
+          "ClientBillingMinimum"
+        ]
+      }
+    },
     "/clients/{clientId}/fee-revisions": {
       "get": {
         "operationId": "FeeRevisionsController_list",
@@ -39643,6 +39954,23 @@
           "passThroughPaise": {
             "type": "number"
           },
+          "minMonthlyPaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "minHeadcount": {
+            "type": "number",
+            "nullable": true
+          },
+          "commitmentHeads": {
+            "type": "number"
+          },
+          "commitmentPaise": {
+            "type": "number"
+          },
+          "minimumTopUpPaise": {
+            "type": "number"
+          },
           "totalPaise": {
             "type": "number"
           }
@@ -39658,7 +39986,285 @@
           "basePaise",
           "feePaise",
           "passThroughPaise",
+          "minMonthlyPaise",
+          "minHeadcount",
+          "commitmentHeads",
+          "commitmentPaise",
+          "minimumTopUpPaise",
           "totalPaise"
+        ]
+      },
+      "BillingMinimumResponse": {
+        "type": "object",
+        "properties": {
+          "minMonthlyPaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "minHeadcount": {
+            "type": "number",
+            "nullable": true
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "updatedBy": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ClientManager"
+              }
+            ]
+          }
+        },
+        "required": [
+          "minMonthlyPaise",
+          "minHeadcount",
+          "updatedAt",
+          "updatedBy"
+        ]
+      },
+      "SetBillingMinimumDto": {
+        "type": "object",
+        "properties": {
+          "minMonthlyPaise": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 2000000000,
+            "description": "The least the month’s service fee may be, integer paise. Per head, markup and cost-plus only."
+          },
+          "minHeadcount": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 100000,
+            "description": "People billed for at least this many each month. Per head only."
+          }
+        }
+      },
+      "MinimumExceptionResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "month": {
+            "type": "string",
+            "format": "date"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "WAIVED",
+              "OVERRIDE"
+            ]
+          },
+          "minMonthlyPaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "minHeadcount": {
+            "type": "number",
+            "nullable": true
+          },
+          "reason": {
+            "type": "string"
+          },
+          "createdBy": {
+            "$ref": "#/components/schemas/ClientManager"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "cancelledAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "cancelReason": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "month",
+          "kind",
+          "minMonthlyPaise",
+          "minHeadcount",
+          "reason",
+          "createdBy",
+          "createdAt",
+          "cancelledAt",
+          "cancelReason"
+        ]
+      },
+      "MinimumExceptionPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MinimumExceptionResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "AddMinimumExceptionDto": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string",
+            "example": "2026-10"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "WAIVED",
+              "OVERRIDE"
+            ]
+          },
+          "minMonthlyPaise": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 2000000000
+          },
+          "minHeadcount": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 100000
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 300
+          }
+        },
+        "required": [
+          "month",
+          "kind",
+          "reason"
+        ]
+      },
+      "CancelMinimumExceptionDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 300
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "MinimumChangeResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "TERMS_SET",
+              "EXCEPTION_ADDED",
+              "EXCEPTION_CANCELLED"
+            ]
+          },
+          "month": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "fromMinMonthlyPaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "toMinMonthlyPaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "fromMinHeadcount": {
+            "type": "number",
+            "nullable": true
+          },
+          "toMinHeadcount": {
+            "type": "number",
+            "nullable": true
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "changedBy": {
+            "$ref": "#/components/schemas/ClientManager"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "action",
+          "month",
+          "fromMinMonthlyPaise",
+          "toMinMonthlyPaise",
+          "fromMinHeadcount",
+          "toMinHeadcount",
+          "note",
+          "changedBy",
+          "createdAt"
+        ]
+      },
+      "MinimumChangePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MinimumChangeResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
         ]
       },
       "FeeRevisionResponse": {
@@ -47754,6 +48360,44 @@
           "outstandingPaise"
         ]
       },
+      "StaffingMinimumBasisResponse": {
+        "type": "object",
+        "properties": {
+          "minMonthlyPaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "minHeadcount": {
+            "type": "number",
+            "nullable": true
+          },
+          "commitmentHeads": {
+            "type": "number"
+          },
+          "commitmentPaise": {
+            "type": "number"
+          },
+          "topUpPaise": {
+            "type": "number"
+          },
+          "exception": {
+            "type": "string",
+            "enum": [
+              "WAIVED",
+              "OVERRIDE"
+            ],
+            "nullable": true
+          }
+        },
+        "required": [
+          "minMonthlyPaise",
+          "minHeadcount",
+          "commitmentHeads",
+          "commitmentPaise",
+          "topUpPaise",
+          "exception"
+        ]
+      },
       "StaffingBasisResponse": {
         "type": "object",
         "properties": {
@@ -47817,6 +48461,15 @@
           },
           "adjustmentsPaise": {
             "type": "number"
+          },
+          "minimum": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StaffingMinimumBasisResponse"
+              }
+            ]
           }
         },
         "required": [
@@ -47833,7 +48486,8 @@
           "basePaise",
           "serviceFeePaise",
           "passThroughPaise",
-          "adjustmentsPaise"
+          "adjustmentsPaise",
+          "minimum"
         ]
       },
       "InvoiceStatutoryResponse": {
@@ -47964,6 +48618,7 @@
             "enum": [
               "STAFFING_COST",
               "STAFFING_FEE",
+              "STAFFING_MINIMUM",
               "ADJUSTMENT"
             ],
             "nullable": true
@@ -48580,6 +49235,7 @@
             "enum": [
               "STAFFING_COST",
               "STAFFING_FEE",
+              "STAFFING_MINIMUM",
               "ADJUSTMENT"
             ]
           },

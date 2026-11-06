@@ -73,12 +73,13 @@ export const INVOICE_KIND_LABEL: Record<InvoiceKind, string> = {
  * The kinds of line on a staffing invoice (T-901, D-348): the payroll cost passed through (COST_PLUS only), the service fee,
  * and a signed adjustment the person raising it types in. Null on a placement line. Prisma enum `InvoiceLineKind`.
  */
-export const INVOICE_LINE_KINDS = ["STAFFING_COST", "STAFFING_FEE", "ADJUSTMENT"] as const;
+export const INVOICE_LINE_KINDS = ["STAFFING_COST", "STAFFING_FEE", "STAFFING_MINIMUM", "ADJUSTMENT"] as const;
 export type InvoiceLineKind = (typeof INVOICE_LINE_KINDS)[number];
 
 export const INVOICE_LINE_KIND_LABEL: Record<InvoiceLineKind, string> = {
   STAFFING_COST: "Payroll cost",
   STAFFING_FEE: "Service fee",
+  STAFFING_MINIMUM: "Minimum billing",
   ADJUSTMENT: "Adjustment",
 };
 

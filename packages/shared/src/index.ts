@@ -8,6 +8,7 @@ export * from "./client-agreements.js";
 export * from "./client-renewals.js";
 export * from "./clients.js";
 export * from "./client-commercial.js";
+export * from "./billing-minimum.js";
 export * from "./client-escalations.js";
 export * from "./deployments.js";
 export * from "./candidate-notes.js";

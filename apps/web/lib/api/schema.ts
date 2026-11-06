@@ -2724,6 +2724,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/clients/{clientId}/billing-minimum": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientBillingMinimumController_get"];
+        put: operations["ClientBillingMinimumController_set"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/billing-minimum/exceptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientBillingMinimumController_exceptions"];
+        put?: never;
+        post: operations["ClientBillingMinimumController_addException"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/billing-minimum/exceptions/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ClientBillingMinimumController_cancelException"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/billing-minimum/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientBillingMinimumController_changes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/clients/{clientId}/fee-revisions": {
         parameters: {
             query?: never;
@@ -10853,7 +10917,82 @@ export interface components {
             basePaise: number;
             feePaise: number;
             passThroughPaise: number;
+            minMonthlyPaise: number | null;
+            minHeadcount: number | null;
+            commitmentHeads: number;
+            commitmentPaise: number;
+            minimumTopUpPaise: number;
             totalPaise: number;
+        };
+        BillingMinimumResponse: {
+            minMonthlyPaise: number | null;
+            minHeadcount: number | null;
+            /** Format: date-time */
+            updatedAt: string | null;
+            updatedBy: components["schemas"]["ClientManager"] | null;
+        };
+        SetBillingMinimumDto: {
+            /** @description The least the month’s service fee may be, integer paise. Per head, markup and cost-plus only. */
+            minMonthlyPaise?: number | null;
+            /** @description People billed for at least this many each month. Per head only. */
+            minHeadcount?: number | null;
+        };
+        MinimumExceptionResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date */
+            month: string;
+            /** @enum {string} */
+            kind: "WAIVED" | "OVERRIDE";
+            minMonthlyPaise: number | null;
+            minHeadcount: number | null;
+            reason: string;
+            createdBy: components["schemas"]["ClientManager"];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            cancelledAt: string | null;
+            cancelReason: string | null;
+        };
+        MinimumExceptionPage: {
+            items: components["schemas"]["MinimumExceptionResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        AddMinimumExceptionDto: {
+            /** @example 2026-10 */
+            month: string;
+            /** @enum {string} */
+            kind: "WAIVED" | "OVERRIDE";
+            minMonthlyPaise?: number | null;
+            minHeadcount?: number | null;
+            reason: string;
+        };
+        CancelMinimumExceptionDto: {
+            reason: string;
+        };
+        MinimumChangeResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            action: "TERMS_SET" | "EXCEPTION_ADDED" | "EXCEPTION_CANCELLED";
+            /** Format: date */
+            month: string | null;
+            fromMinMonthlyPaise: number | null;
+            toMinMonthlyPaise: number | null;
+            fromMinHeadcount: number | null;
+            toMinHeadcount: number | null;
+            note: string | null;
+            changedBy: components["schemas"]["ClientManager"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        MinimumChangePage: {
+            items: components["schemas"]["MinimumChangeResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
         };
         FeeRevisionResponse: {
             /** @enum {string} */
@@ -13062,6 +13201,15 @@ export interface components {
             buckets: components["schemas"]["AgingBucketTotal"][];
             outstandingPaise: number;
         };
+        StaffingMinimumBasisResponse: {
+            minMonthlyPaise: number | null;
+            minHeadcount: number | null;
+            commitmentHeads: number;
+            commitmentPaise: number;
+            topUpPaise: number;
+            /** @enum {string|null} */
+            exception: "WAIVED" | "OVERRIDE" | null;
+        };
         StaffingBasisResponse: {
             month: string;
             /** @enum {string} */
@@ -13080,6 +13228,7 @@ export interface components {
             serviceFeePaise: number;
             passThroughPaise: number;
             adjustmentsPaise: number;
+            minimum: components["schemas"]["StaffingMinimumBasisResponse"] | null;
         };
         InvoiceStatutoryResponse: {
             companyName: string | null;
@@ -13114,7 +13263,7 @@ export interface components {
             selectedOn: string | null;
             feePaise: number;
             /** @enum {string|null} */
-            lineKind: "STAFFING_COST" | "STAFFING_FEE" | "ADJUSTMENT" | null;
+            lineKind: "STAFFING_COST" | "STAFFING_FEE" | "STAFFING_MINIMUM" | "ADJUSTMENT" | null;
             site: string | null;
             headcount: number | null;
         };
@@ -13272,7 +13421,7 @@ export interface components {
         };
         StaffingPreviewLine: {
             /** @enum {string} */
-            lineKind: "STAFFING_COST" | "STAFFING_FEE" | "ADJUSTMENT";
+            lineKind: "STAFFING_COST" | "STAFFING_FEE" | "STAFFING_MINIMUM" | "ADJUSTMENT";
             title: string;
             description: string;
             site: string | null;
@@ -23822,6 +23971,219 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientBillingMinimumController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillingMinimumResponse"];
+                };
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientBillingMinimumController_set: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetBillingMinimumDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillingMinimumResponse"];
+                };
+            };
+            /** @description The figures do not fit the fee model. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientBillingMinimumController_exceptions: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                includeCancelled?: boolean;
+            };
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MinimumExceptionPage"];
+                };
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientBillingMinimumController_addException: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddMinimumExceptionDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MinimumExceptionResponse"];
+                };
+            };
+            /** @description The exception does not add up. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The month has an exception or is already invoiced. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientBillingMinimumController_cancelException: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CancelMinimumExceptionDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MinimumExceptionResponse"];
+                };
+            };
+            /** @description Not found, outside your clients or already cancelled. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientBillingMinimumController_changes: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MinimumChangePage"];
+                };
             };
             /** @description Not found or outside your clients. */
             404: {

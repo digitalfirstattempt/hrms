@@ -9,6 +9,10 @@ import {
   type CommercialTerms,
 } from '@fa/shared';
 import { AppSettingsService } from '../app-settings/app-settings.service.js';
+import {
+  ClientBillingMinimumService,
+  type MinimumForMonth,
+} from '../clients/client-billing-minimum.service.js';
 import { FeeRevisionsService } from '../clients/fee-revisions.service.js';
 import {
   indiaDay,
@@ -53,6 +57,7 @@ export class StaffingInvoicesService {
     private readonly prisma: PrismaService,
     private readonly invoices: InvoicesService,
     private readonly revisions: FeeRevisionsService,
+    private readonly minimums: ClientBillingMinimumService,
     private readonly settings: AppSettingsService,
   ) {}
 
@@ -161,7 +166,15 @@ export class StaffingInvoicesService {
       );
     }
     const adjustments = dto.adjustments ?? [];
-    const plan = planStaffingLines(terms, dto.month, groups, adjustments);
+    // Minimum billing is the client's, for this month, with any exception (D-372 to D-374); the figures are copied into the basis below.
+    const minimum = await this.minimums.forMonth(client.id, dto.month);
+    const plan = planStaffingLines(
+      terms,
+      dto.month,
+      groups,
+      adjustments,
+      minimum.effective,
+    );
     if (!plan) {
       throw new BadRequestException('These terms cannot price this month.');
     }
@@ -196,6 +209,7 @@ export class StaffingInvoicesService {
       found.effectiveFrom,
       plan,
       excludedHeadcount,
+      minimum,
     );
     const preview: StaffingInvoicePreview = {
       client: { id: client.id, name: client.name },
@@ -242,6 +256,7 @@ export class StaffingInvoicesService {
     effectiveFrom: string | null,
     plan: StaffingPlan,
     excludedHeadcount: number,
+    minimum: MinimumForMonth,
   ): StaffingBasis {
     const percent = terms.model === 'MARKUP' || terms.model === 'COST_PLUS';
     return {
@@ -259,6 +274,14 @@ export class StaffingInvoicesService {
       serviceFeePaise: plan.serviceFeePaise,
       passThroughPaise: plan.passThroughPaise,
       adjustmentsPaise: plan.adjustmentsPaise,
+      minimum: plan.minimum && {
+        minMonthlyPaise: plan.minimum.minMonthlyPaise,
+        minHeadcount: plan.minimum.minHeadcount,
+        commitmentHeads: plan.minimum.commitmentHeads,
+        commitmentPaise: plan.minimum.commitmentPaise,
+        topUpPaise: plan.minimum.topUpPaise,
+        exception: minimum.exception?.kind ?? null,
+      },
     };
   }
 

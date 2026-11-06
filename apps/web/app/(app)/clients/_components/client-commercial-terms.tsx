@@ -14,6 +14,7 @@ import { MonthSwitch } from "@/components/patterns/month-switch";
 import { currentMonthInIndia, formatBusinessDate, formatDateTimeWithYear } from "@/lib/datetime";
 import { useCurrentUser } from "@/lib/session";
 import { formatPaise, rupeeInputToPaise } from "@/lib/money";
+import { BillingMinimum } from "./billing-minimum";
 import { CommercialForm } from "./commercial-form";
 import { FeeRevisions } from "./fee-revisions";
 import { TermLines } from "./term-lines";
@@ -75,6 +76,18 @@ function TryMonth({ clientId }: { clientId: string }) {
             <>
               <dt className="text-muted-foreground">Employer cost at cost</dt>
               <dd>{formatPaise(data.passThroughPaise)}</dd>
+            </>
+          )}
+          {data.commitmentPaise > 0 && (
+            <>
+              <dt className="text-muted-foreground">Committed head count ({data.commitmentHeads} short)</dt>
+              <dd>{formatPaise(data.commitmentPaise)}</dd>
+            </>
+          )}
+          {data.minimumTopUpPaise > 0 && (
+            <>
+              <dt className="text-muted-foreground">Top-up to the minimum</dt>
+              <dd>{formatPaise(data.minimumTopUpPaise)}</dd>
             </>
           )}
           <dt className="font-medium">Month total</dt>
@@ -162,7 +175,12 @@ export function ClientCommercialTerms({ clientId, canWrite }: { clientId: string
           <TermLines terms={data} />
           {isStaffingFeeModel(data.model) ? (
             // The month's costs come from payslips: the Owner, Managers and Accounts only, like the API.
-            role === "BOSS" || role === "MANAGER" || role === "ACCOUNTS" ? <TryMonth clientId={clientId} /> : null
+            role === "BOSS" || role === "MANAGER" || role === "ACCOUNTS" ? (
+              <>
+                <TryMonth clientId={clientId} />
+                <BillingMinimum clientId={clientId} model={data.model} isOwner={role === "BOSS" && canWrite} />
+              </>
+            ) : null
           ) : data.model !== "FLAT" || data.feePaise !== null ? (
             <TryCtc terms={data} />
           ) : null}

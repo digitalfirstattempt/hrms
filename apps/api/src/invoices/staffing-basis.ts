@@ -1,5 +1,7 @@
 import {
   CLIENT_COMMERCIAL_MODELS,
+  MINIMUM_EXCEPTION_KINDS,
+  type MinimumExceptionKind,
   STAFFING_FEE_BASES,
   type ClientCommercialModel,
   type StaffingFeeBase,
@@ -23,6 +25,8 @@ const NUMBERS = [
 
 const isModel = (v: unknown): v is ClientCommercialModel =>
   (CLIENT_COMMERCIAL_MODELS as readonly unknown[]).includes(v);
+const isExceptionKind = (v: unknown): v is MinimumExceptionKind =>
+  (MINIMUM_EXCEPTION_KINDS as readonly unknown[]).includes(v);
 const isBase = (v: unknown): v is StaffingFeeBase =>
   (STAFFING_FEE_BASES as readonly unknown[]).includes(v);
 const nullableNumber = (v: unknown): number | null | undefined =>
@@ -56,6 +60,8 @@ export function toStaffingBasis(
     if (typeof n !== 'number') return null;
     numbers[key] = n;
   }
+  const minimum = toMinimumBasis(value.minimum);
+  if (minimum === undefined) return null;
   return {
     month,
     model,
@@ -71,5 +77,38 @@ export function toStaffingBasis(
     serviceFeePaise: numbers.serviceFeePaise ?? 0,
     passThroughPaise: numbers.passThroughPaise ?? 0,
     adjustmentsPaise: numbers.adjustmentsPaise ?? 0,
+    minimum,
+  };
+}
+
+/** The minimum block (T-896, D-374); absent on an invoice raised before it, which reads as none. undefined = malformed. */
+function toMinimumBasis(
+  value: Prisma.JsonValue | undefined,
+): StaffingBasis['minimum'] | undefined {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const { minMonthlyPaise, minHeadcount, exception } = value;
+  const a = nullableNumber(minMonthlyPaise);
+  const b = nullableNumber(minHeadcount);
+  const c = value.commitmentPaise;
+  const d = value.topUpPaise;
+  const e = value.commitmentHeads;
+  if (
+    a === undefined ||
+    b === undefined ||
+    typeof c !== 'number' ||
+    typeof d !== 'number' ||
+    typeof e !== 'number' ||
+    (exception !== null && !isExceptionKind(exception))
+  ) {
+    return undefined;
+  }
+  return {
+    minMonthlyPaise: a,
+    minHeadcount: b,
+    commitmentHeads: e,
+    commitmentPaise: c,
+    topUpPaise: d,
+    exception,
   };
 }
