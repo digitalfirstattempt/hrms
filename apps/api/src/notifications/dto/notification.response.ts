@@ -27,7 +27,8 @@ export class NotificationResponse {
   @ApiProperty({
     type: String,
     nullable: true,
-    description: 'YYYY-MM of a reward notice',
+    description:
+      'YYYY-MM of a reward notice, or of the payslip a failed or reversed salary payment is about',
   })
   month: string | null;
 

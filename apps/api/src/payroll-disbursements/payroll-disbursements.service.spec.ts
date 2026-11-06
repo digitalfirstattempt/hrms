@@ -1,0 +1,46 @@
+import { BadRequestException } from '@nestjs/common';
+import type { EmployeeIdentityService } from '../employees/employee-identity.service.js';
+import type { PrismaService } from '../prisma/prisma.service.js';
+import { PAYROLL_RUN_MAX } from '../payroll/payroll.service.js';
+import { PayrollDisbursementsService } from './payroll-disbursements.service.js';
+
+const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
+const CALLER = { id: ME, role: 'ACCOUNTS' as const, reportsToId: null };
+
+/** A prisma whose repeatable-read batch answers: no rows on the page, `total` matches, no sums. */
+function serviceWith(total: number) {
+  const prisma = {
+    payslip: {
+      findMany: vi.fn(),
+      count: vi.fn(),
+      aggregate: vi.fn(),
+      groupBy: vi.fn(),
+    },
+    $transaction: vi
+      .fn()
+      .mockResolvedValue([[], total, { _sum: {} }, [], 0, 0]),
+  };
+  const service = new PayrollDisbursementsService(
+    prisma as unknown as PrismaService,
+    {} as EmployeeIdentityService,
+  );
+  return { service, prisma };
+}
+
+describe('PayrollDisbursementsService.reconciliationExport (T-1024)', () => {
+  it('refuses a month past the payroll run limit instead of cutting the file short', async () => {
+    const { service } = serviceWith(PAYROLL_RUN_MAX + 1);
+    await expect(
+      service.reconciliationExport(CALLER, { month: '2026-10' }),
+    ).rejects.toThrow(BadRequestException);
+  });
+
+  it('writes a month at exactly the limit', async () => {
+    const { service } = serviceWith(PAYROLL_RUN_MAX);
+    const file = await service.reconciliationExport(CALLER, {
+      month: '2026-10',
+    });
+    expect(file.fileName).toBe('disbursement-reconciliation-2026-10.csv');
+    expect(file.csv.startsWith('﻿Month,')).toBe(true);
+  });
+});

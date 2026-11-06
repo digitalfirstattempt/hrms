@@ -2724,6 +2724,8 @@ enum NotificationKind {
   AUTOMATION_NOTICE
   AUTOMATION_APPROVAL_ASKED
   AUTOMATION_APPROVAL_DECIDED
+  DISBURSEMENT_FAILED
+  DISBURSEMENT_REVERSED
 }
 
 /// A to-do given to one person: a task, or a call / WhatsApp follow-up due on a date.
@@ -2803,38 +2805,44 @@ model MeetingAttendee {
 
 /// In-app notification for one person (D-019). Only the recipient reads it.
 model Notification {
-  id          String           @id @default(uuid())
-  userId      String
-  kind        NotificationKind
+  id             String           @id @default(uuid())
+  userId         String
+  kind           NotificationKind
   /// The sentence shown, written when the event happens.
-  message     String
-  taskId      String?
-  meetingId   String?
+  message        String
+  taskId         String?
+  meetingId      String?
   /// The interview an `INTERVIEW_REMINDER` is about; with `userId` and `kind` it is unique, so a person is reminded once (T-770, D-104).
-  interviewId String?
+  interviewId    String?
   /// The invoice an `INVOICE_OVERDUE` is about; with `userId` and `kind` it is unique, so a person is told once per invoice (T-833, D-193).
-  invoiceId   String?
+  invoiceId      String?
   /// `YYYY-MM` a reward notice is about, so it opens that month (T-436).
-  month       String?
+  month          String?
   /// What an `SLA_BREACHED` notice is about: `<level>:<clock>:<interview or submission id>:<clock start>` (T-889, D-199). With `userId` it is unique, so a person hears of each breach once per level. Null on every other kind.
-  slaKey      String?
+  slaKey         String?
   /// What a `VENDOR_DOCUMENT_DUE` notice is about: `<vendor document id>:<review day>` (T-885, D-251). With `userId` it is unique, so a person hears of each document once per due period. Null on every other kind.
-  documentKey String?
-  readAt      DateTime?
-  createdAt   DateTime         @default(now())
-  updatedAt   DateTime         @updatedAt
+  documentKey    String?
+  /// The payment a `DISBURSEMENT_FAILED` or `DISBURSEMENT_REVERSED` notice is about; with `userId` and `kind` it is unique, so a person hears of each failure and each reversal once (T-1024, D-417). Null on every other kind.
+  disbursementId String?
+  readAt         DateTime?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
 
   /// Cascade: a bell row is disposable and a broadcast notice (T-804) reaches every active person, so a hard delete of a user (specs only; people are archived) must not be blocked by it.
-  user      User       @relation("NotificationRecipient", fields: [userId], references: [id], onDelete: Cascade)
-  task      Task?      @relation(fields: [taskId], references: [id])
-  meeting   Meeting?   @relation(fields: [meetingId], references: [id])
-  interview Interview? @relation(fields: [interviewId], references: [id])
-  invoice   Invoice?   @relation(fields: [invoiceId], references: [id])
+  user         User                 @relation("NotificationRecipient", fields: [userId], references: [id], onDelete: Cascade)
+  task         Task?                @relation(fields: [taskId], references: [id])
+  meeting      Meeting?             @relation(fields: [meetingId], references: [id])
+  interview    Interview?           @relation(fields: [interviewId], references: [id])
+  invoice      Invoice?             @relation(fields: [invoiceId], references: [id])
+  /// Cascade: the notice is disposable and a spec that deletes its payments must not be blocked by it.
+  disbursement PayslipDisbursement? @relation(fields: [disbursementId], references: [id], onDelete: Cascade)
 
   @@unique([userId, interviewId, kind])
+  @@unique([userId, disbursementId, kind])
   @@unique([userId, slaKey])
   @@unique([userId, documentKey])
   @@unique([userId, invoiceId, kind])
+  @@index([disbursementId])
   @@index([invoiceId])
   @@index([userId, createdAt])
   @@index([userId, readAt])
@@ -6655,10 +6663,11 @@ model PayslipDisbursement {
   createdAt     DateTime           @default(now())
   updatedAt     DateTime           @updatedAt
 
-  payslip    Payslip                    @relation(fields: [payslipId], references: [id])
-  recordedBy User                       @relation("PayslipDisbursementRecordedBy", fields: [recordedById], references: [id])
-  reversedBy User?                      @relation("PayslipDisbursementReversedBy", fields: [reversedById], references: [id])
-  events     PayslipDisbursementEvent[]
+  payslip       Payslip                    @relation(fields: [payslipId], references: [id])
+  recordedBy    User                       @relation("PayslipDisbursementRecordedBy", fields: [recordedById], references: [id])
+  reversedBy    User?                      @relation("PayslipDisbursementReversedBy", fields: [reversedById], references: [id])
+  events        PayslipDisbursementEvent[]
+  notifications Notification[]
 
   @@index([payslipId])
   @@index([recordedById])

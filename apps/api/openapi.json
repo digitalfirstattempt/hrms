@@ -4065,6 +4065,73 @@
         ]
       }
     },
+    "/payroll-disbursements/reconciliation/export": {
+      "get": {
+        "operationId": "PayrollDisbursementsController_reconciliationExport",
+        "parameters": [
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "month",
+            "required": true,
+            "in": "query",
+            "description": "YYYY-MM.",
+            "schema": {
+              "example": "2026-10",
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PENDING",
+                "PART_PAID",
+                "PAID"
+              ]
+            }
+          },
+          {
+            "name": "exceptionsOnly",
+            "required": false,
+            "in": "query",
+            "description": "Only payslips whose payment failed, was reversed or is part paid.",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The month's reconciliation (net, paid, owed, exception per payslip, then totals) as a CSV, the same rows and totals as the screen.",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A bad month or filter, or too many payslips."
+          }
+        },
+        "tags": [
+          "PayrollDisbursements"
+        ]
+      }
+    },
     "/payroll-disbursements": {
       "get": {
         "operationId": "PayrollDisbursementsController_list",
@@ -14517,7 +14584,9 @@
                 "INVOICE_APPROVAL_DECIDED",
                 "AUTOMATION_NOTICE",
                 "AUTOMATION_APPROVAL_ASKED",
-                "AUTOMATION_APPROVAL_DECIDED"
+                "AUTOMATION_APPROVAL_DECIDED",
+                "DISBURSEMENT_FAILED",
+                "DISBURSEMENT_REVERSED"
               ]
             }
           }
@@ -46026,7 +46095,9 @@
               "INVOICE_APPROVAL_DECIDED",
               "AUTOMATION_NOTICE",
               "AUTOMATION_APPROVAL_ASKED",
-              "AUTOMATION_APPROVAL_DECIDED"
+              "AUTOMATION_APPROVAL_DECIDED",
+              "DISBURSEMENT_FAILED",
+              "DISBURSEMENT_REVERSED"
             ]
           },
           "message": {
@@ -46045,7 +46116,7 @@
           "month": {
             "type": "string",
             "nullable": true,
-            "description": "YYYY-MM of a reward notice"
+            "description": "YYYY-MM of a reward notice, or of the payslip a failed or reversed salary payment is about"
           },
           "slaClock": {
             "type": "string",
@@ -46160,7 +46231,9 @@
                 "INVOICE_APPROVAL_DECIDED",
                 "AUTOMATION_NOTICE",
                 "AUTOMATION_APPROVAL_ASKED",
-                "AUTOMATION_APPROVAL_DECIDED"
+                "AUTOMATION_APPROVAL_DECIDED",
+                "DISBURSEMENT_FAILED",
+                "DISBURSEMENT_REVERSED"
               ]
             }
           }
@@ -46213,7 +46286,9 @@
                 "INVOICE_APPROVAL_DECIDED",
                 "AUTOMATION_NOTICE",
                 "AUTOMATION_APPROVAL_ASKED",
-                "AUTOMATION_APPROVAL_DECIDED"
+                "AUTOMATION_APPROVAL_DECIDED",
+                "DISBURSEMENT_FAILED",
+                "DISBURSEMENT_REVERSED"
               ]
             }
           }

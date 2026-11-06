@@ -65,6 +65,8 @@ const NOTIFICATION_KIND_DEFS = {
   AUTOMATION_NOTICE: { label: "Automation notice", href: "/settings#settings-automation" },
   AUTOMATION_APPROVAL_ASKED: { label: "Automation approval asked", href: "/settings#settings-automation-approvals", required: "A rule asked you to approve something." },
   AUTOMATION_APPROVAL_DECIDED: { label: "Automation approval decided", href: "/settings#settings-automation", required: "It tells you the decision on an approval your rule asked for." },
+  DISBURSEMENT_FAILED: { label: "Salary payment failed", href: "/payroll?tab=disbursement&exceptions=1", required: "A salary payment the bank refused needs to be paid again." },
+  DISBURSEMENT_REVERSED: { label: "Salary payment reversed", href: "/payroll?tab=disbursement&exceptions=1", required: "The bank took a salary payment back and it needs to be paid again." },
 } as const satisfies Record<string, NotificationKindDef>;
 export type NotificationKind = keyof typeof NOTIFICATION_KIND_DEFS;
 
