@@ -53,8 +53,11 @@ describe('AUDIT_SOURCES', () => {
   it('names each source once and reads every one in the union', () => {
     const keys = AUDIT_SOURCES.map((s) => s.key);
     expect(new Set(keys).size).toBe(keys.length);
-    const tables = AUDIT_SOURCES.map((s) => s.table);
-    expect(new Set(tables).size).toBe(tables.length);
+    // One table is read once, except a table with a second event of its own (`at` and `where`, T-996).
+    const plain = AUDIT_SOURCES.filter((s) => !s.at).map((s) => s.table);
+    expect(new Set(plain).size).toBe(plain.length);
+    for (const s of AUDIT_SOURCES.filter((s) => s.at))
+      expect(s.where).toBeTruthy();
     for (const s of AUDIT_SOURCES) {
       expect(AUDIT_UNION.sql).toContain(`FROM "${s.table}"`);
     }

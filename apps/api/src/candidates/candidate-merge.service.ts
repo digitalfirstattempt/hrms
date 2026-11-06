@@ -16,15 +16,21 @@ import { NO_CANDIDATE } from './candidate-visible.js';
 import { readCustomValues } from './candidate-fields.js';
 import {
   adoptedCustomFieldsOf,
+  adoptedCustomKeysOf,
   countsOf,
+  movedIdsOf,
   planMerge,
+  undoPlanOf,
+  type MergeUndoRecord,
 } from './candidate-merge.js';
+import { movedRowChange, repointMovedRows } from './candidate-merge-undo.js';
 import type {
   CandidateMergePage,
   CandidateMergeResponse,
   MergePreviewResponse,
 } from './dto/candidate-merge.response.js';
 import type { MergeCandidatesDto } from './dto/merge-candidates.dto.js';
+import type { UndoMergeDto } from './dto/undo-merge.dto.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
 
@@ -34,9 +40,12 @@ const MERGE_SELECT = {
   moved: true,
   adoptedVendorId: true,
   createdAt: true,
+  undoneAt: true,
+  undoneReason: true,
   survivor: { select: { id: true, code: true, name: true } },
   loser: { select: { id: true, code: true, name: true } },
   mergedBy: { select: { id: true, name: true } },
+  undoneBy: { select: { id: true, name: true } },
 } satisfies Prisma.CandidateMergeSelect;
 
 type MergeRow = Prisma.CandidateMergeGetPayload<{
@@ -45,14 +54,24 @@ type MergeRow = Prisma.CandidateMergeGetPayload<{
 
 export const SAME_CANDIDATE = 'Choose a different candidate to merge in.';
 const TRY_AGAIN = 'The records changed while merging. Try again.';
+const UNDO_TRY_AGAIN = 'The records changed while undoing. Try again.';
+export const UNDO_CLASH =
+  'A row for one of these candidates now clashes with the record being restored, so the merge cannot be undone.';
+export const NO_MERGE = 'Merge not found.';
+export const ALREADY_UNDONE = 'This merge was already undone.';
+/** A merge made before T-996 holds no proof of what changed since, so it is refused rather than guessed (D-411). */
+export const MERGE_NOT_UNDOABLE =
+  'This merge was made before undo existed, so it cannot be undone here.';
 
 function toResponse({
   moved,
   adoptedVendorId,
+  undoneAt,
   ...row
 }: MergeRow): CandidateMergeResponse {
   return {
     ...row,
+    undoneAt: undoneAt?.toISOString() ?? null,
     counts: countsOf(moved),
     adoptedVendor: adoptedVendorId !== null,
     adoptedCustomFields: adoptedCustomFieldsOf(moved),
@@ -159,18 +178,24 @@ export class CandidateMergeService {
           throw new ConflictException(TRY_AGAIN);
 
         const adopted = Object.keys(plan.customFields).length;
+        // The survivor as it is before the merge writes to it: undo (T-996) puts these columns back.
+        const before = await tx.candidate.findUniqueOrThrow({
+          where: { id: survivorId },
+          select: {
+            customFields: true,
+            vendorConsentAt: true,
+            vendorRemark: true,
+            submittedByVendorUserId: true,
+          },
+        });
         if (plan.vendor || adopted > 0) {
-          const current = await tx.candidate.findUniqueOrThrow({
-            where: { id: survivorId },
-            select: { customFields: true },
-          });
           await tx.candidate.update({
             where: { id: survivorId },
             data: {
               ...plan.vendor,
               ...(adopted > 0 && {
                 customFields: {
-                  ...readCustomValues(current.customFields),
+                  ...readCustomValues(before.customFields),
                   ...plan.customFields,
                 },
               }),
@@ -183,14 +208,26 @@ export class CandidateMergeService {
         });
         if (archived.count === 0) throw new ConflictException(TRY_AGAIN);
 
+        // Taken after every write above: a record or moved row stamped later was changed after the merge (D-411).
+        const undo: MergeUndoRecord = {
+          settledAt: new Date().toISOString(),
+          survivorBefore: plan.vendor
+            ? {
+                vendorConsentAt: before.vendorConsentAt?.toISOString() ?? null,
+                vendorRemark: before.vendorRemark,
+                submittedByVendorUserId: before.submittedByVendorUserId,
+              }
+            : null,
+        };
         const created = await tx.candidateMerge.create({
           data: {
             survivorId,
             loserId,
             mergedById: caller.id,
             reason: dto.reason,
-            // The adopted custom values ride along in `moved`, so an undo (T-996) knows which keys to take back.
-            moved: { ...moved, customFields: plan.customFields },
+            // The adopted custom values and the undo record ride along in `moved`, so an undo (T-996) knows which keys
+            // to take back and what the survivor's vendor columns were.
+            moved: { ...moved, customFields: plan.customFields, undo },
             adoptedVendorId: plan.vendor?.vendorId ?? null,
           },
           select: MERGE_SELECT,
@@ -209,6 +246,149 @@ export class CandidateMergeService {
     } catch (error) {
       // `loserId` is unique: a second merge of the same record that got past the archive check.
       if (isUniqueViolation(error)) throw new ConflictException(TRY_AGAIN);
+      throw error;
+    }
+  }
+
+  /**
+   * Undo a merge (T-996, F-108, D-411): the duplicate's moved rows go back to it, it is restored (unarchived, its own
+   * code and profile were never touched), and the survivor gives back the vendor and custom field values it adopted.
+   * Runs under the same row locks as the merge. Refused (409) when anything the merge left was changed since: either
+   * record, or any moved row. Owner only; `candidateId` is either record of the merge.
+   */
+  async undo(
+    caller: Caller,
+    candidateId: string,
+    mergeId: string,
+    dto: UndoMergeDto,
+  ): Promise<CandidateMergeResponse> {
+    try {
+      const row = await this.prisma.$transaction(async (tx) => {
+        const found = await tx.candidateMerge.findFirst({
+          where: {
+            id: mergeId,
+            OR: [{ survivorId: candidateId }, { loserId: candidateId }],
+          },
+          select: { survivorId: true, loserId: true },
+        });
+        if (!found) throw new NotFoundException(NO_MERGE);
+        const { survivorId, loserId } = found;
+        await tx.$queryRaw`SELECT "id" FROM "candidates" WHERE "id" IN (${survivorId}, ${loserId}) ORDER BY "id" FOR UPDATE`;
+        await this.assertVisible(tx, caller, survivorId, loserId);
+
+        const merge = await tx.candidateMerge.findUniqueOrThrow({
+          where: { id: mergeId },
+          select: { moved: true, adoptedVendorId: true, undoneAt: true },
+        });
+        if (merge.undoneAt) throw new ConflictException(ALREADY_UNDONE);
+        const records = await tx.candidate.findMany({
+          where: { id: { in: [survivorId, loserId] } },
+          select: {
+            id: true,
+            code: true,
+            name: true,
+            archivedAt: true,
+            erasedAt: true,
+            updatedAt: true,
+          },
+        });
+        const survivor = records.find((r) => r.id === survivorId);
+        const loser = records.find((r) => r.id === loserId);
+        if (!survivor || !loser) throw new NotFoundException(NO_CANDIDATE);
+        for (const record of [survivor, loser]) {
+          if (record.erasedAt)
+            throw new ConflictException(
+              'A candidate whose data was erased cannot be restored.',
+            );
+        }
+        const plan = undoPlanOf(merge.moved);
+        if (!plan || (merge.adoptedVendorId && !plan.survivorBefore))
+          throw new ConflictException(MERGE_NOT_UNDOABLE);
+        for (const record of [survivor, loser]) {
+          if (record.updatedAt > plan.settledAt)
+            throw new ConflictException(
+              `${padded('CAND', record.code)} was changed after the merge, so it cannot be undone.`,
+            );
+        }
+        if (!loser.archivedAt)
+          throw new ConflictException(
+            `${padded('CAND', loser.code)} is no longer archived, so the merge cannot be undone.`,
+          );
+        const moved = movedIdsOf(merge.moved);
+        const changed = await movedRowChange(
+          tx,
+          moved,
+          survivorId,
+          plan.settledAt,
+        );
+        if (changed) throw new ConflictException(changed);
+
+        if (
+          !(await repointMovedRows(
+            tx,
+            moved,
+            survivorId,
+            loserId,
+            plan.settledAt,
+          ))
+        )
+          throw new ConflictException(UNDO_TRY_AGAIN);
+
+        const adoptedKeys = adoptedCustomKeysOf(merge.moved);
+        const giveBackVendor = merge.adoptedVendorId && plan.survivorBefore;
+        if (giveBackVendor || adoptedKeys.length > 0) {
+          const current = await tx.candidate.findUniqueOrThrow({
+            where: { id: survivorId },
+            select: { customFields: true },
+          });
+          await tx.candidate.update({
+            where: { id: survivorId },
+            data: {
+              ...(giveBackVendor && {
+                vendorId: null,
+                ...plan.survivorBefore,
+              }),
+              ...(adoptedKeys.length > 0 && {
+                customFields: Object.fromEntries(
+                  Object.entries(readCustomValues(current.customFields)).filter(
+                    ([key]) => !adoptedKeys.includes(key),
+                  ),
+                ),
+              }),
+            },
+          });
+        }
+        const restored = await tx.candidate.updateMany({
+          where: { id: loserId, archivedAt: { not: null } },
+          data: { archivedAt: null },
+        });
+        if (restored.count === 0) throw new ConflictException(UNDO_TRY_AGAIN);
+
+        const marked = await tx.candidateMerge.updateMany({
+          where: { id: mergeId, undoneAt: null },
+          data: {
+            undoneAt: new Date(),
+            undoneById: caller.id,
+            undoneReason: dto.reason,
+          },
+        });
+        if (marked.count === 0) throw new ConflictException(ALREADY_UNDONE);
+        await tx.candidateNote.create({
+          data: {
+            candidateId: survivorId,
+            authorId: caller.id,
+            body: `Undid the merge of ${padded('CAND', loser.code)} (${loser.name}) into this record. ${dto.reason}`,
+          },
+        });
+        return tx.candidateMerge.findUniqueOrThrow({
+          where: { id: mergeId },
+          select: MERGE_SELECT,
+        });
+      });
+      return toResponse(row);
+    } catch (error) {
+      // A row going back to the duplicate, or the duplicate itself, now clashes with something written meanwhile.
+      if (isUniqueViolation(error)) throw new ConflictException(UNDO_CLASH);
       throw error;
     }
   }
