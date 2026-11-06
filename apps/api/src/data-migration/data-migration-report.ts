@@ -56,3 +56,16 @@ export function reconciliationCsv(
   }
   return BOM + lines.join('\r\n') + '\r\n';
 }
+
+/**
+ * The report of an import whose row details the retention job cleared (T-1060, D-560): the file's header row, then one line
+ * that says so with the counts that were kept. Not an "Incomplete" line: the import finished, its details are gone.
+ */
+export function purgedReconciliationCsv(
+  headers: readonly string[],
+  purgedAt: Date,
+  counts: { created: number; skipped: number; failed: number; sourceRows: number },
+): string {
+  const note = `Details purged: the row-by-row results of this import were cleared on ${purgedAt.toISOString().slice(0, 10)} under the data retention policy. Kept counts: ${counts.sourceRows} source rows, ${counts.created} created, ${counts.skipped} skipped, ${counts.failed} failed.`;
+  return BOM + [headers.map(csvField).join(','), csvField(note)].join('\r\n') + '\r\n';
+}

@@ -10,6 +10,7 @@ export const RUN_SELECT = {
   skippedRows: true,
   failedRows: true,
   createdAt: true,
+  outcomesPurgedAt: true,
   createdBy: { select: { name: true } },
   undoneAt: true,
   undoneReason: true,
@@ -26,6 +27,7 @@ type RunRow = {
   skippedRows: number;
   failedRows: number;
   createdAt: Date;
+  outcomesPurgedAt: Date | null;
   createdBy: { name: string };
   undoneAt: Date | null;
   undoneReason: string | null;
@@ -45,6 +47,7 @@ export function runResponse(r: RunRow): MigrationRunResponse {
     incomplete: r.createdRows + r.skippedRows + r.failedRows !== r.sourceRows,
     byName: r.createdBy.name,
     createdAt: r.createdAt.toISOString(),
+    detailsPurgedAt: r.outcomesPurgedAt?.toISOString() ?? null,
     undoneAt: r.undoneAt?.toISOString() ?? null,
     undoneBy: r.undoneBy?.name ?? null,
     undoneReason: r.undoneReason,

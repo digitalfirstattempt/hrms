@@ -63079,6 +63079,11 @@
             "type": "string",
             "format": "date-time"
           },
+          "detailsPurgedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
           "undoneAt": {
             "type": "string",
             "format": "date-time",
@@ -63109,6 +63114,7 @@
           "incomplete",
           "byName",
           "createdAt",
+          "detailsPurgedAt",
           "undoneAt",
           "undoneBy",
           "undoneReason",
@@ -63190,7 +63196,8 @@
               "READ_NOTIFICATIONS",
               "AUTOMATION_RUNS",
               "WEBHOOK_DELIVERIES",
-              "VENDOR_ONBOARDING_DRAFTS"
+              "VENDOR_ONBOARDING_DRAFTS",
+              "MIGRATION_OUTCOMES"
             ]
           },
           "days": {
@@ -63272,7 +63279,8 @@
               "READ_NOTIFICATIONS",
               "AUTOMATION_RUNS",
               "WEBHOOK_DELIVERIES",
-              "VENDOR_ONBOARDING_DRAFTS"
+              "VENDOR_ONBOARDING_DRAFTS",
+              "MIGRATION_OUTCOMES"
             ]
           },
           "trigger": {
@@ -63345,7 +63353,8 @@
               "READ_NOTIFICATIONS",
               "AUTOMATION_RUNS",
               "WEBHOOK_DELIVERIES",
-              "VENDOR_ONBOARDING_DRAFTS"
+              "VENDOR_ONBOARDING_DRAFTS",
+              "MIGRATION_OUTCOMES"
             ]
           },
           "deleted": {

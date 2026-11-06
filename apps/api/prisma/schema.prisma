@@ -5711,6 +5711,7 @@ enum RetentionClass {
   AUTOMATION_RUNS
   WEBHOOK_DELIVERIES
   VENDOR_ONBOARDING_DRAFTS
+  MIGRATION_OUTCOMES
 }
 
 /// What started a purge (T-869).
@@ -6647,6 +6648,8 @@ model MigrationRun {
   failedRows  Int
   /// One entry per source row: `{ row, externalId, outcome, reason, cells }` (`cells` only for a failed row). At most 500, the file cap.
   outcomes    Json
+  /// Set when the retention job cleared `outcomes` (T-1060, D-560): the counts, headers and links stay; an empty `outcomes` with this set is "details purged", not an import that stopped early.
+  outcomesPurgedAt DateTime?
   createdById String
   createdAt   DateTime        @default(now())
   updatedAt   DateTime        @updatedAt

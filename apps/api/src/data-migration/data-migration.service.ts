@@ -51,6 +51,7 @@ import {
   type RequirementCells,
 } from './data-migration-rows.js';
 import {
+  purgedReconciliationCsv,
   reconciliationCsv,
   type StoredOutcome,
 } from './data-migration-report.js';
@@ -441,15 +442,31 @@ export class DataMigrationService {
         entity: true,
         headers: true,
         outcomes: true,
+        outcomesPurgedAt: true,
         sourceRows: true,
+        createdRows: true,
+        skippedRows: true,
+        failedRows: true,
         createdAt: true,
       },
     });
     if (!run) throw new NotFoundException(MIGRATION_NOT_FOUND);
     const outcomes = run.outcomes as unknown as StoredOutcome[];
     const day = run.createdAt.toISOString().slice(0, 10);
+    const fileName = `migration-${DATA_MIGRATION_ENTITY_LABEL[run.entity].toLowerCase()}-${day}.csv`;
+    if (run.outcomesPurgedAt) {
+      return {
+        fileName,
+        csv: purgedReconciliationCsv(run.headers, run.outcomesPurgedAt, {
+          sourceRows: run.sourceRows,
+          created: run.createdRows,
+          skipped: run.skippedRows,
+          failed: run.failedRows,
+        }),
+      };
+    }
     return {
-      fileName: `migration-${DATA_MIGRATION_ENTITY_LABEL[run.entity].toLowerCase()}-${day}.csv`,
+      fileName,
       csv: reconciliationCsv(
         run.headers,
         outcomes,

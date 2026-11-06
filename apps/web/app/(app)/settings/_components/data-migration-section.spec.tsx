@@ -111,6 +111,7 @@ describe("DataMigrationSection", () => {
       incomplete: false,
       byName: "Deepa",
       createdAt: "2026-11-06T10:00:00.000Z",
+      detailsPurgedAt: null,
       undoneAt: null,
       undoneBy: null,
       undoneReason: null,
@@ -123,6 +124,20 @@ describe("DataMigrationSection", () => {
       history(run());
       render(<DataMigrationSection />);
       expect(screen.getByRole("button", { name: "Undo run… Clients: clients.csv" })).toBeTruthy();
+    });
+
+    it("says an import's details were purged and still offers Undo run and the report", () => {
+      history(run({ detailsPurgedAt: "2026-11-08T09:00:00.000Z" }));
+      render(<DataMigrationSection />);
+      expect(screen.getByText("Details purged")).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Undo run… Clients: clients.csv" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: /Report/ })).toBeTruthy();
+    });
+
+    it("shows no purge note while the details are kept", () => {
+      history(run());
+      render(<DataMigrationSection />);
+      expect(screen.queryByText("Details purged")).toBeNull();
     });
 
     it("shows no button to anyone but the Owner", () => {

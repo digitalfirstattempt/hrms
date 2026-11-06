@@ -456,6 +456,11 @@ function ReconciliationCard() {
                   <p className="tabular text-muted-foreground">
                     {item.sourceRows} rows: {item.created} added, {item.skipped} skipped, {item.failed} failed · {item.byName} · {formatDateTimeWithYear(item.createdAt)}
                   </p>
+                  {item.detailsPurgedAt && (
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      <span className="font-medium text-foreground">Details purged</span> {formatDateTimeWithYear(item.detailsPurgedAt)}: the row-by-row results are cleared. The counts and the records stay, and the report shows the counts only.
+                    </p>
+                  )}
                   {item.undoneAt && (
                     <p className="mt-1 text-xs">
                       <span className="font-medium">Undone</span>: {item.undoneRows} {item.undoneRows === 1 ? "record" : "records"} archived · {item.undoneBy} · {formatDateTimeWithYear(item.undoneAt)}

@@ -5,7 +5,7 @@ import { Prisma } from '../generated/prisma/client.js';
  * The rows of each class that are past `days`, as one `WHERE` the count and the delete share, so the number the Owner
  * sees is the number deleted. Age is measured by the database's `now()`, never this process's clock, so a skewed or faked
  * clock can never delete a live row (D-175). A session's age runs from when it ended, a notification's from when it was
- * read, a webhook delivery's from when it finished, a vendor draft's from when it was submitted, discarded or expired; unread notices, live sessions, unfinished deliveries and open drafts have no age and are never matched.
+ * read, a webhook delivery's from when it finished, a vendor draft's from when it was submitted, discarded or expired, a migration import's row details from when the import started; unread notices, live sessions, unfinished deliveries, open drafts and details already cleared have no age and are never matched.
  */
 export function expiredWhere(
   dataClass: RetentionClass,
@@ -49,6 +49,13 @@ export function expiredWhere(
         table: Prisma.raw('"vendor_onboarding_drafts"'),
         where: Prisma.sql`COALESCE("submittedAt", "discardedAt", "expiresAt") < ${cutoff}`,
       };
+    case 'MIGRATION_OUTCOMES':
+      // T-1060: a run is matched while it still holds row details. A run with no details (still importing, or one that stopped
+      // before it saved any) has nothing to clear and keeps its "incomplete" flag; a cleared run is never matched again.
+      return {
+        table: Prisma.raw('"migration_runs"'),
+        where: Prisma.sql`"outcomesPurgedAt" IS NULL AND jsonb_array_length("outcomes") > 0 AND "createdAt" < ${cutoff}`,
+      };
   }
 }
 
@@ -56,10 +63,12 @@ export function expiredWhere(
 export const RETENTION_BATCH = 5000;
 
 /**
- * One bounded delete of expired rows; the caller repeats it until it removes none. An automation run's decided approvals go
- * in the same statement (their foreign key has no cascade) and the answer counts runs only.
+ * One bounded purge of expired rows; the caller repeats it until it touches none. An automation run's decided approvals go
+ * in the same statement (their foreign key has no cascade) and the answer counts runs only. A migration run is never deleted
+ * (its counts, headers and record links stay): only `outcomes` is emptied and `outcomesPurgedAt` set, which takes the row out of
+ * `expiredWhere`, so the loop ends.
  */
-export function deleteBatch(
+export function purgeBatch(
   dataClass: RetentionClass,
   days: number,
 ): Prisma.Sql {
@@ -68,6 +77,9 @@ export function deleteBatch(
     return Prisma.sql`WITH batch AS (SELECT "id" FROM ${table} WHERE ${where} LIMIT ${RETENTION_BATCH}),
       gone AS (DELETE FROM "automation_approvals" WHERE "runId" IN (SELECT "id" FROM batch))
       DELETE FROM ${table} WHERE "id" IN (SELECT "id" FROM batch)`;
+  }
+  if (dataClass === 'MIGRATION_OUTCOMES') {
+    return Prisma.sql`UPDATE ${table} SET "outcomes" = '[]'::jsonb, "outcomesPurgedAt" = now(), "updatedAt" = now() WHERE ctid IN (SELECT ctid FROM ${table} WHERE ${where} LIMIT ${RETENTION_BATCH})`;
   }
   return Prisma.sql`DELETE FROM ${table} WHERE ctid IN (SELECT ctid FROM ${table} WHERE ${where} LIMIT ${RETENTION_BATCH})`;
 }

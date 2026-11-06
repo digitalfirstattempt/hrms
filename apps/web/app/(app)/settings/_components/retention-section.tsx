@@ -49,7 +49,7 @@ export function RetentionSection() {
             Data retention
           </h2>
           <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-            How long sign-in records, ended device sessions, read notifications and the automation run log are kept. Older rows are deleted for good, once an hour. Candidates, clients, invoices, pay and the
+            How long sign-in records, ended device sessions, read notifications and the automation run log are kept. Older rows are deleted for good, once an hour; the row-by-row details of a data migration import are cleared and its counts kept. Candidates, clients, invoices, pay and the
             other business records are never deleted here: they are archived.
           </p>
         </div>
@@ -78,7 +78,7 @@ export function RetentionSection() {
         open={confirming}
         onOpenChange={setConfirming}
         title="Delete expired data now?"
-        description={`${expired} ${expired === 1 ? "row is" : "rows are"} past ${expired === 1 ? "its" : "their"} keep time. They are deleted for good and cannot be brought back. The deletion is recorded in the audit trail.`}
+        description={`${expired} ${expired === 1 ? "row is" : "rows are"} past ${expired === 1 ? "its" : "their"} keep time. They are deleted or cleared for good and cannot be brought back. The purge is recorded in the audit trail.`}
         confirmLabel="Delete now"
         pendingLabel="Deleting…"
         pending={purge.isPending}

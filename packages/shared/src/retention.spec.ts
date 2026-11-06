@@ -35,6 +35,11 @@ describe("retention", () => {
     expect(retentionDaysError("VENDOR_ONBOARDING_DRAFTS", 7)).toBeNull();
   });
 
+  it("keeps migration import details at least a week", () => {
+    expect(retentionDaysError("MIGRATION_OUTCOMES", 6)).toMatch(/data migration imports \(details cleared\) for a whole number of days from 7 to 3650/);
+    expect(retentionDaysError("MIGRATION_OUTCOMES", 7)).toBeNull();
+  });
+
   it("only the Owner manages retention", () => {
     expect(ROLES.filter(canManageRetention)).toEqual(["BOSS"]);
   });

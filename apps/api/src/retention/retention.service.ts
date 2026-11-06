@@ -23,7 +23,7 @@ import type {
   RetentionPurgedResponse,
   RetentionRunPage,
 } from './dto/retention.response.js';
-import { RETENTION_BATCH, deleteBatch, expiredWhere } from './retention.sql.js';
+import { RETENTION_BATCH, expiredWhere, purgeBatch } from './retention.sql.js';
 
 type Caller = Pick<SessionUser, 'id'>;
 
@@ -34,7 +34,8 @@ type Caller = Pick<SessionUser, 'id'>;
  *
  * Every purge that deletes rows writes a `retention_runs` row in the same transaction as the delete, so a hard delete
  * always leaves who or what did it, how many and under which keep time. The Owner's "delete now" is the same code as the
- * job. Age is the database's `now()` (`retention.sql.ts`).
+ * job. Age is the database's `now()` (`retention.sql.ts`). `MIGRATION_OUTCOMES` (T-1060, D-560) is the one class that
+ * clears a column of a row it keeps (`migration_runs.outcomes`) instead of deleting rows; its run row counts the runs cleared.
  */
 @Injectable()
 export class RetentionService {
@@ -207,7 +208,7 @@ export class RetentionService {
           select: { days: true },
         });
         days = policy?.days ?? RETENTION_DEFAULT_DAYS[dataClass];
-        return tx.$executeRaw(deleteBatch(dataClass, days));
+        return tx.$executeRaw(purgeBatch(dataClass, days));
       });
       deleted += n;
       if (n < RETENTION_BATCH) break;

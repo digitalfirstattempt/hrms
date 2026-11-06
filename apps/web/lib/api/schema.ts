@@ -17096,6 +17096,8 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
+            detailsPurgedAt: string | null;
+            /** Format: date-time */
             undoneAt: string | null;
             /** @example Deepa */
             undoneBy: string | null;
@@ -17122,7 +17124,7 @@ export interface components {
         };
         RetentionPolicyResponse: {
             /** @enum {string} */
-            dataClass: "LOGIN_RECORDS" | "ENDED_SESSIONS" | "READ_NOTIFICATIONS" | "AUTOMATION_RUNS" | "WEBHOOK_DELIVERIES" | "VENDOR_ONBOARDING_DRAFTS";
+            dataClass: "LOGIN_RECORDS" | "ENDED_SESSIONS" | "READ_NOTIFICATIONS" | "AUTOMATION_RUNS" | "WEBHOOK_DELIVERIES" | "VENDOR_ONBOARDING_DRAFTS" | "MIGRATION_OUTCOMES";
             /** @description Days a row is kept: the Owner’s setting or the default. */
             days: number;
             /** @description The keep time when the Owner has set none. */
@@ -17149,7 +17151,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            dataClass: "LOGIN_RECORDS" | "ENDED_SESSIONS" | "READ_NOTIFICATIONS" | "AUTOMATION_RUNS" | "WEBHOOK_DELIVERIES" | "VENDOR_ONBOARDING_DRAFTS";
+            dataClass: "LOGIN_RECORDS" | "ENDED_SESSIONS" | "READ_NOTIFICATIONS" | "AUTOMATION_RUNS" | "WEBHOOK_DELIVERIES" | "VENDOR_ONBOARDING_DRAFTS" | "MIGRATION_OUTCOMES";
             /** @enum {string} */
             trigger: "AUTO" | "MANUAL";
             /** @description The Owner who ran it; null for the automatic job. */
@@ -17167,7 +17169,7 @@ export interface components {
         };
         RetentionPurgedResponse: {
             /** @enum {string} */
-            dataClass: "LOGIN_RECORDS" | "ENDED_SESSIONS" | "READ_NOTIFICATIONS" | "AUTOMATION_RUNS" | "WEBHOOK_DELIVERIES" | "VENDOR_ONBOARDING_DRAFTS";
+            dataClass: "LOGIN_RECORDS" | "ENDED_SESSIONS" | "READ_NOTIFICATIONS" | "AUTOMATION_RUNS" | "WEBHOOK_DELIVERIES" | "VENDOR_ONBOARDING_DRAFTS" | "MIGRATION_OUTCOMES";
             deleted: number;
         };
         AutomationConditionResponse: {
