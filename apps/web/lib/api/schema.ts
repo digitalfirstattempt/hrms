@@ -4996,6 +4996,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/clients/{clientId}/staffing-extras": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["StaffingExtrasController_list"];
+        put?: never;
+        post: operations["StaffingExtrasController_record"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/staffing-extras/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["StaffingExtrasController_changes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/staffing-extras/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["StaffingExtrasController_approve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/staffing-extras/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["StaffingExtrasController_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/collections": {
         parameters: {
             query?: never;
@@ -13690,6 +13754,8 @@ export interface components {
             serviceFeePaise: number;
             passThroughPaise: number;
             adjustmentsPaise: number;
+            extrasCostPaise: number;
+            extrasMarkupPaise: number;
             minimum: components["schemas"]["StaffingMinimumBasisResponse"] | null;
         };
         InvoiceStatutoryResponse: {
@@ -13725,9 +13791,11 @@ export interface components {
             selectedOn: string | null;
             feePaise: number;
             /** @enum {string|null} */
-            lineKind: "STAFFING_COST" | "STAFFING_FEE" | "STAFFING_MINIMUM" | "ADJUSTMENT" | null;
+            lineKind: "STAFFING_COST" | "STAFFING_FEE" | "STAFFING_MINIMUM" | "STAFFING_EXTRA" | "ADJUSTMENT" | null;
             site: string | null;
             headcount: number | null;
+            costPaise: number | null;
+            markupBasisPoints: number | null;
         };
         InvoiceVoidResponse: {
             reason: string;
@@ -13880,15 +13948,33 @@ export interface components {
             notes?: string | null;
             /** @description Signed lines on top of the cost and fee, taxed with the rest. Credit and debit notes are not carried (D-350). */
             adjustments?: components["schemas"]["StaffingAdjustmentDto"][];
+            /** @description The client-approved overtime, incentives and reimbursements of the month to bill (T-906, D-387). A preview leaves it out to tick every available one. A raise must send it (the previewed ones; an empty list bills none) when any are available, else 400. */
+            extraIds?: string[];
         };
         StaffingPreviewLine: {
             /** @enum {string} */
-            lineKind: "STAFFING_COST" | "STAFFING_FEE" | "STAFFING_MINIMUM" | "ADJUSTMENT";
+            lineKind: "STAFFING_COST" | "STAFFING_FEE" | "STAFFING_MINIMUM" | "STAFFING_EXTRA" | "ADJUSTMENT";
             title: string;
             description: string;
             site: string | null;
             headcount: number | null;
             amountPaise: number;
+            costPaise?: number;
+            markupBasisPoints?: number;
+        };
+        StaffingPreviewExtra: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "OVERTIME" | "INCENTIVE" | "REIMBURSEMENT";
+            description: string;
+            employeeName: string | null;
+            costPaise: number;
+            /** @enum {string} */
+            treatment: "PASS_THROUGH" | "MARKUP";
+            markupBasisPoints: number | null;
+            billedPaise: number;
+            included: boolean;
         };
         StaffingExistingInvoice: {
             /** Format: uuid */
@@ -13905,6 +13991,7 @@ export interface components {
             dueDate: string;
             basis: components["schemas"]["StaffingBasisResponse"];
             lines: components["schemas"]["StaffingPreviewLine"][];
+            availableExtras: components["schemas"]["StaffingPreviewExtra"][];
             subtotalPaise: number;
             gstRatePercent: number;
             interState: boolean;
@@ -13914,6 +14001,94 @@ export interface components {
             totalPaise: number;
             warning: string | null;
             existingInvoice: components["schemas"]["StaffingExistingInvoice"] | null;
+        };
+        StaffingExtraInvoice: {
+            /** Format: uuid */
+            id: string;
+            number: string;
+        };
+        StaffingExtraResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date */
+            month: string;
+            /** @enum {string} */
+            kind: "OVERTIME" | "INCENTIVE" | "REIMBURSEMENT";
+            description: string;
+            employee: components["schemas"]["ClientManager"] | null;
+            costPaise: number;
+            /** @enum {string} */
+            treatment: "PASS_THROUGH" | "MARKUP";
+            markupBasisPoints: number | null;
+            markupPaise: number;
+            billedPaise: number;
+            /** @enum {string} */
+            status: "PENDING" | "CLIENT_APPROVED" | "CANCELLED";
+            approverName: string | null;
+            /** Format: date */
+            approvedOn: string | null;
+            approvalNote: string | null;
+            /** Format: date-time */
+            cancelledAt: string | null;
+            cancelReason: string | null;
+            invoice: components["schemas"]["StaffingExtraInvoice"] | null;
+            createdBy: components["schemas"]["ClientManager"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        StaffingExtraPage: {
+            items: components["schemas"]["StaffingExtraResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        StaffingExtraChangeResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            extraId: string;
+            /** @enum {string} */
+            action: "RECORDED" | "CLIENT_APPROVED" | "CANCELLED" | "BILLED" | "RELEASED";
+            note: string | null;
+            changedBy: components["schemas"]["ClientManager"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        StaffingExtraChangePage: {
+            items: components["schemas"]["StaffingExtraChangeResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        RecordStaffingExtraDto: {
+            /**
+             * @description The work month, YYYY-MM.
+             * @example 2026-10
+             */
+            month: string;
+            /** @enum {string} */
+            kind: "OVERTIME" | "INCENTIVE" | "REIMBURSEMENT";
+            description: string;
+            /**
+             * Format: uuid
+             * @description The person it is for, when it is one person’s.
+             */
+            employeeId?: string | null;
+            /** @description What it cost, integer paise, before any markup and GST. */
+            costPaise: number;
+            /** @enum {string} */
+            treatment: "PASS_THROUGH" | "MARKUP";
+            /** @description Basis points on the cost. Required for MARKUP, not allowed for PASS_THROUGH. */
+            markupBasisPoints?: number | null;
+        };
+        ApproveStaffingExtraDto: {
+            approverName: string;
+            /** Format: date */
+            approvedOn: string;
+            note: string;
+        };
+        CancelStaffingExtraDto: {
+            reason: string;
         };
         ReminderSummary: {
             count: number;
@@ -30666,6 +30841,193 @@ export interface operations {
                 content?: never;
             };
             /** @description The month already has a live staffing invoice, or approval is required. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    StaffingExtrasController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                month?: string;
+                status?: "PENDING" | "CLIENT_APPROVED" | "CANCELLED";
+            };
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffingExtraPage"];
+                };
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    StaffingExtrasController_record: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordStaffingExtraDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffingExtraResponse"];
+                };
+            };
+            /** @description The treatment, month or person does not fit. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    StaffingExtrasController_changes: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffingExtraChangePage"];
+                };
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    StaffingExtrasController_approve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApproveStaffingExtraDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffingExtraResponse"];
+                };
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already approved, cancelled or billed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    StaffingExtrasController_cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CancelStaffingExtraDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffingExtraResponse"];
+                };
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already cancelled or billed. */
             409: {
                 headers: {
                     [name: string]: unknown;

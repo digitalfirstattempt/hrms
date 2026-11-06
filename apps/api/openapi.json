@@ -18320,6 +18320,308 @@
         ]
       }
     },
+    "/clients/{clientId}/staffing-extras": {
+      "get": {
+        "operationId": "StaffingExtrasController_list",
+        "parameters": [
+          {
+            "name": "clientId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "month",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "2026-10",
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PENDING",
+                "CLIENT_APPROVED",
+                "CANCELLED"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffingExtraPage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your clients."
+          }
+        },
+        "tags": [
+          "StaffingExtras"
+        ]
+      },
+      "post": {
+        "operationId": "StaffingExtrasController_record",
+        "parameters": [
+          {
+            "name": "clientId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordStaffingExtraDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffingExtraResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The treatment, month or person does not fit."
+          },
+          "404": {
+            "description": "Not found or outside your clients."
+          }
+        },
+        "tags": [
+          "StaffingExtras"
+        ]
+      }
+    },
+    "/clients/{clientId}/staffing-extras/changes": {
+      "get": {
+        "operationId": "StaffingExtrasController_changes",
+        "parameters": [
+          {
+            "name": "clientId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffingExtraChangePage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your clients."
+          }
+        },
+        "tags": [
+          "StaffingExtras"
+        ]
+      }
+    },
+    "/clients/{clientId}/staffing-extras/{id}/approve": {
+      "post": {
+        "operationId": "StaffingExtrasController_approve",
+        "parameters": [
+          {
+            "name": "clientId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveStaffingExtraDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffingExtraResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your clients."
+          },
+          "409": {
+            "description": "Already approved, cancelled or billed."
+          }
+        },
+        "tags": [
+          "StaffingExtras"
+        ]
+      }
+    },
+    "/clients/{clientId}/staffing-extras/{id}/cancel": {
+      "post": {
+        "operationId": "StaffingExtrasController_cancel",
+        "parameters": [
+          {
+            "name": "clientId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelStaffingExtraDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffingExtraResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your clients."
+          },
+          "409": {
+            "description": "Already cancelled or billed."
+          }
+        },
+        "tags": [
+          "StaffingExtras"
+        ]
+      }
+    },
     "/collections": {
       "get": {
         "operationId": "CollectionsController_list",
@@ -50022,6 +50324,12 @@
           "adjustmentsPaise": {
             "type": "number"
           },
+          "extrasCostPaise": {
+            "type": "number"
+          },
+          "extrasMarkupPaise": {
+            "type": "number"
+          },
           "minimum": {
             "nullable": true,
             "type": "object",
@@ -50047,6 +50355,8 @@
           "serviceFeePaise",
           "passThroughPaise",
           "adjustmentsPaise",
+          "extrasCostPaise",
+          "extrasMarkupPaise",
           "minimum"
         ]
       },
@@ -50179,6 +50489,7 @@
               "STAFFING_COST",
               "STAFFING_FEE",
               "STAFFING_MINIMUM",
+              "STAFFING_EXTRA",
               "ADJUSTMENT"
             ],
             "nullable": true
@@ -50188,6 +50499,14 @@
             "nullable": true
           },
           "headcount": {
+            "type": "number",
+            "nullable": true
+          },
+          "costPaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "markupBasisPoints": {
             "type": "number",
             "nullable": true
           }
@@ -50203,7 +50522,9 @@
           "feePaise",
           "lineKind",
           "site",
-          "headcount"
+          "headcount",
+          "costPaise",
+          "markupBasisPoints"
         ]
       },
       "InvoiceVoidResponse": {
@@ -50780,6 +51101,15 @@
             "items": {
               "$ref": "#/components/schemas/StaffingAdjustmentDto"
             }
+          },
+          "extraIds": {
+            "maxItems": 100,
+            "description": "The client-approved overtime, incentives and reimbursements of the month to bill (T-906, D-387). A preview leaves it out to tick every available one. A raise must send it (the previewed ones; an empty list bills none) when any are available, else 400.",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         },
         "required": [
@@ -50796,6 +51126,7 @@
               "STAFFING_COST",
               "STAFFING_FEE",
               "STAFFING_MINIMUM",
+              "STAFFING_EXTRA",
               "ADJUSTMENT"
             ]
           },
@@ -50815,6 +51146,12 @@
           },
           "amountPaise": {
             "type": "number"
+          },
+          "costPaise": {
+            "type": "number"
+          },
+          "markupBasisPoints": {
+            "type": "number"
           }
         },
         "required": [
@@ -50824,6 +51161,61 @@
           "site",
           "headcount",
           "amountPaise"
+        ]
+      },
+      "StaffingPreviewExtra": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "OVERTIME",
+              "INCENTIVE",
+              "REIMBURSEMENT"
+            ]
+          },
+          "description": {
+            "type": "string"
+          },
+          "employeeName": {
+            "type": "string",
+            "nullable": true
+          },
+          "costPaise": {
+            "type": "number"
+          },
+          "treatment": {
+            "type": "string",
+            "enum": [
+              "PASS_THROUGH",
+              "MARKUP"
+            ]
+          },
+          "markupBasisPoints": {
+            "type": "number",
+            "nullable": true
+          },
+          "billedPaise": {
+            "type": "number"
+          },
+          "included": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "description",
+          "employeeName",
+          "costPaise",
+          "treatment",
+          "markupBasisPoints",
+          "billedPaise",
+          "included"
         ]
       },
       "StaffingExistingInvoice": {
@@ -50869,6 +51261,12 @@
               "$ref": "#/components/schemas/StaffingPreviewLine"
             }
           },
+          "availableExtras": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StaffingPreviewExtra"
+            }
+          },
           "subtotalPaise": {
             "type": "number"
           },
@@ -50911,6 +51309,7 @@
           "dueDate",
           "basis",
           "lines",
+          "availableExtras",
           "subtotalPaise",
           "gstRatePercent",
           "interState",
@@ -50920,6 +51319,325 @@
           "totalPaise",
           "warning",
           "existingInvoice"
+        ]
+      },
+      "StaffingExtraInvoice": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "number"
+        ]
+      },
+      "StaffingExtraResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "month": {
+            "type": "string",
+            "format": "date"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "OVERTIME",
+              "INCENTIVE",
+              "REIMBURSEMENT"
+            ]
+          },
+          "description": {
+            "type": "string"
+          },
+          "employee": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ClientManager"
+              }
+            ]
+          },
+          "costPaise": {
+            "type": "number"
+          },
+          "treatment": {
+            "type": "string",
+            "enum": [
+              "PASS_THROUGH",
+              "MARKUP"
+            ]
+          },
+          "markupBasisPoints": {
+            "type": "number",
+            "nullable": true
+          },
+          "markupPaise": {
+            "type": "number"
+          },
+          "billedPaise": {
+            "type": "number"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "CLIENT_APPROVED",
+              "CANCELLED"
+            ]
+          },
+          "approverName": {
+            "type": "string",
+            "nullable": true
+          },
+          "approvedOn": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "approvalNote": {
+            "type": "string",
+            "nullable": true
+          },
+          "cancelledAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "cancelReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "invoice": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StaffingExtraInvoice"
+              }
+            ]
+          },
+          "createdBy": {
+            "$ref": "#/components/schemas/ClientManager"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "month",
+          "kind",
+          "description",
+          "employee",
+          "costPaise",
+          "treatment",
+          "markupBasisPoints",
+          "markupPaise",
+          "billedPaise",
+          "status",
+          "approverName",
+          "approvedOn",
+          "approvalNote",
+          "cancelledAt",
+          "cancelReason",
+          "invoice",
+          "createdBy",
+          "createdAt"
+        ]
+      },
+      "StaffingExtraPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StaffingExtraResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "StaffingExtraChangeResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "extraId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "RECORDED",
+              "CLIENT_APPROVED",
+              "CANCELLED",
+              "BILLED",
+              "RELEASED"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "changedBy": {
+            "$ref": "#/components/schemas/ClientManager"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "extraId",
+          "action",
+          "note",
+          "changedBy",
+          "createdAt"
+        ]
+      },
+      "StaffingExtraChangePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StaffingExtraChangeResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "RecordStaffingExtraDto": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string",
+            "example": "2026-10",
+            "description": "The work month, YYYY-MM."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "OVERTIME",
+              "INCENTIVE",
+              "REIMBURSEMENT"
+            ]
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "employeeId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "The person it is for, when it is one person’s."
+          },
+          "costPaise": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 1000000000,
+            "description": "What it cost, integer paise, before any markup and GST."
+          },
+          "treatment": {
+            "type": "string",
+            "enum": [
+              "PASS_THROUGH",
+              "MARKUP"
+            ]
+          },
+          "markupBasisPoints": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 10000,
+            "description": "Basis points on the cost. Required for MARKUP, not allowed for PASS_THROUGH."
+          }
+        },
+        "required": [
+          "month",
+          "kind",
+          "description",
+          "costPaise",
+          "treatment"
+        ]
+      },
+      "ApproveStaffingExtraDto": {
+        "type": "object",
+        "properties": {
+          "approverName": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "approvedOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 300
+          }
+        },
+        "required": [
+          "approverName",
+          "approvedOn",
+          "note"
+        ]
+      },
+      "CancelStaffingExtraDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 300
+          }
+        },
+        "required": [
+          "reason"
         ]
       },
       "ReminderSummary": {

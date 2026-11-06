@@ -661,6 +661,11 @@ model User {
   billingMinimumExceptionsMade          ClientBillingMinimumException[]       @relation("BillingMinimumExceptionBy")
   billingMinimumExceptionsCancelled     ClientBillingMinimumException[]       @relation("BillingMinimumExceptionCancelledBy")
   billingMinimumChangesMade             ClientBillingMinimumChange[]          @relation("BillingMinimumChangeBy")
+  staffingExtrasRecorded                StaffingExtra[]                       @relation("StaffingExtraCreatedBy")
+  staffingExtrasApproved                StaffingExtra[]                       @relation("StaffingExtraApprovedBy")
+  staffingExtrasCancelled               StaffingExtra[]                       @relation("StaffingExtraCancelledBy")
+  staffingExtrasFor                     StaffingExtra[]                       @relation("StaffingExtraEmployee")
+  staffingExtraChangesMade              StaffingExtraChange[]                 @relation("StaffingExtraChangeBy")
   rateEscalationStepsMade               ClientRateEscalationChange[]          @relation("RateEscalationChangeBy")
   agreementRenewalChangesMade           ClientAgreementRenewalChange[]        @relation("AgreementRenewalChangeBy")
   depositsOpened                        ClientDeposit[]                       @relation("ClientDepositOpenedBy")
@@ -1101,6 +1106,8 @@ model Client {
   billingMinimum           ClientBillingMinimum?
   billingMinimumExceptions ClientBillingMinimumException[]
   billingMinimumChanges    ClientBillingMinimumChange[]
+  staffingExtras           StaffingExtra[]
+  staffingExtraChanges     StaffingExtraChange[]
   escalations              ClientEscalation[]
   deployments              EmployeeDeployment[]
   /// Incentive rules limited to this client (T-783, D-119).
@@ -3689,6 +3696,7 @@ enum InvoiceLineKind {
   STAFFING_COST
   STAFFING_FEE
   STAFFING_MINIMUM
+  STAFFING_EXTRA
   ADJUSTMENT
 }
 
@@ -3839,6 +3847,8 @@ model Invoice {
   lines                 InvoiceLine[]
   /// The void of this invoice, when it was voided.
   voided                InvoiceVoid?
+  /// The overtime, incentives and reimbursements billed on this staffing invoice (T-906, D-387).
+  staffingExtras        StaffingExtra[]
   /// Set when the Owner billed past soft eligibility failures (T-855, D-241).
   eligibilityOverride   InvoiceEligibilityOverride?
   payments              Payment[]
@@ -3880,31 +3890,35 @@ model InvoiceSeries {
 /// One joining billed on an invoice, with the fee agreed for it copied at raise time (T-501, D-038).
 /// `archivedAt` is set when the invoice is voided, which frees the joining to be billed again.
 model InvoiceLine {
-  id               String           @id @default(uuid())
-  invoiceId        String
+  id                String           @id @default(uuid())
+  invoiceId         String
   /// A joining-based line (client billed `PER_JOINING`): the joining and its date. Exactly one of
   /// (`joiningId`, `joiningDate`) and (`submissionId`, `selectedOn`) is set (CHECK, T-513, D-052).
-  joiningId        String?
+  joiningId         String?
   /// A selection-based line (client billed `PER_SELECTION`): the submission and the India day it
   /// was moved to Selected, as they were when the invoice was raised.
-  submissionId     String?
+  submissionId      String?
   /// The candidate, the job and the joining date (or selection day) as they were when the invoice was raised.
-  candidateName    String
-  requirementTitle String
-  joiningDate      DateTime?        @db.Date
-  selectedOn       DateTime?        @db.Date
+  candidateName     String
+  requirementTitle  String
+  joiningDate       DateTime?        @db.Date
+  selectedOn        DateTime?        @db.Date
   /// The fee for this line: the requirement's own fee, else the client's, integer paise, > 0 (CHECK; an ADJUSTMENT line
   /// may be negative but never zero).
-  feePaise         Int
+  feePaise          Int
   /// A staffing line (T-901, D-348): neither joining nor selection is set, `lineKind` says what it is, and `candidateName`
   /// / `requirementTitle` carry the two print lines (the site, then what is charged). `site` and `headcount` are the
   /// cost-sheet group the line comes from (null on an adjustment, and `site` null for a retainer's one line).
-  lineKind         InvoiceLineKind?
-  site             String?
-  headcount        Int?
-  archivedAt       DateTime?
-  createdAt        DateTime         @default(now())
-  updatedAt        DateTime         @updatedAt
+  lineKind          InvoiceLineKind?
+  site              String?
+  headcount         Int?
+  /// A STAFFING_EXTRA line (T-906, D-388): the cost and the markup in basis points that made `feePaise` (cost plus its
+  /// markup, 0 basis points = billed at cost). Null on every other line.
+  costPaise         Int?
+  markupBasisPoints Int?
+  archivedAt        DateTime?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
 
   invoice    Invoice     @relation(fields: [invoiceId], references: [id])
   joining    Joining?    @relation(fields: [joiningId], references: [id], onDelete: Restrict)
@@ -6800,6 +6814,104 @@ model ClientBillingMinimumChange {
   @@index([clientId, createdAt])
   @@index([changedById])
   @@map("client_billing_minimum_changes")
+}
+
+/// What an overtime, incentive or reimbursement is (T-906, D-387). Matches `STAFFING_EXTRA_KINDS` in @fa/shared.
+enum StaffingExtraKind {
+  OVERTIME
+  INCENTIVE
+  REIMBURSEMENT
+}
+
+/// How it is billed (T-906, D-388). Matches `STAFFING_EXTRA_TREATMENTS` in @fa/shared.
+enum StaffingExtraTreatment {
+  PASS_THROUGH
+  MARKUP
+}
+
+/// Matches `STAFFING_EXTRA_STATUSES` in @fa/shared.
+enum StaffingExtraStatus {
+  PENDING
+  CLIENT_APPROVED
+  CANCELLED
+}
+
+/// Matches `STAFFING_EXTRA_ACTIONS` in @fa/shared.
+enum StaffingExtraAction {
+  RECORDED
+  CLIENT_APPROVED
+  CANCELLED
+  BILLED
+  RELEASED
+}
+
+/// One overtime, incentive or reimbursement amount for a client and a work month (T-906, F-173, D-387 to D-389). Recorded
+/// by the Owner or Accounts, approved by the client (a named person, a day and a note, as for a timesheet, D-310), then
+/// billed once on that month's staffing invoice (`invoiceId`). The treatment is fixed when it is recorded and copied onto
+/// the invoice line. `invoiceId` is cleared when the invoice is voided, so the amount can be billed again.
+model StaffingExtra {
+  id                String                 @id @default(uuid())
+  clientId          String
+  /// The work month, first day.
+  month             DateTime               @db.Date
+  kind              StaffingExtraKind
+  description       String
+  /// The person it is for, when it is one person's (optional).
+  employeeId        String?
+  /// What it cost, integer paise > 0 (CHECK).
+  costPaise         Int
+  treatment         StaffingExtraTreatment
+  /// Set exactly for MARKUP, 1 to 10000 (CHECK).
+  markupBasisPoints Int?
+  status            StaffingExtraStatus    @default(PENDING)
+  approverName      String?
+  approvedOn        DateTime?              @db.Date
+  approvalNote      String?
+  approvedAt        DateTime?
+  approvedById      String?
+  cancelledAt       DateTime?
+  cancelledById     String?
+  cancelReason      String?
+  invoiceId         String?
+  createdById       String
+  createdAt         DateTime               @default(now())
+  updatedAt         DateTime               @updatedAt
+
+  client      Client                @relation(fields: [clientId], references: [id])
+  employee    User?                 @relation("StaffingExtraEmployee", fields: [employeeId], references: [id])
+  invoice     Invoice?              @relation(fields: [invoiceId], references: [id])
+  createdBy   User                  @relation("StaffingExtraCreatedBy", fields: [createdById], references: [id])
+  approvedBy  User?                 @relation("StaffingExtraApprovedBy", fields: [approvedById], references: [id])
+  cancelledBy User?                 @relation("StaffingExtraCancelledBy", fields: [cancelledById], references: [id])
+  changes     StaffingExtraChange[]
+
+  @@index([clientId, month, status])
+  @@index([invoiceId])
+  @@index([employeeId])
+  @@index([createdById])
+  @@index([approvedById])
+  @@index([cancelledById])
+  @@map("staffing_extras")
+}
+
+/// Audit log: one row per step of a staffing extra (T-906, D-389). Append only, written with the step.
+model StaffingExtraChange {
+  id          String              @id @default(uuid())
+  extraId     String
+  clientId    String
+  action      StaffingExtraAction
+  note        String?
+  changedById String
+  createdAt   DateTime            @default(now())
+
+  extra     StaffingExtra @relation(fields: [extraId], references: [id])
+  client    Client        @relation(fields: [clientId], references: [id])
+  changedBy User          @relation("StaffingExtraChangeBy", fields: [changedById], references: [id])
+
+  @@index([extraId, createdAt])
+  @@index([clientId, createdAt])
+  @@index([changedById])
+  @@map("staffing_extra_changes")
 }
 
 /// What a staff member typed in the add-vendor wizard so far (T-875, F-142, D-384). Not a vendor: `POST /vendors/drafts/:id/submit`

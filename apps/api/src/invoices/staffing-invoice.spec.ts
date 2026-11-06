@@ -1,5 +1,9 @@
 import type { CommercialTerms } from '@fa/shared';
-import { percentText, planStaffingLines } from './staffing-invoice.js';
+import {
+  percentText,
+  planStaffingLines,
+  type StaffingExtraInput,
+} from './staffing-invoice.js';
 
 const BASE: CommercialTerms = {
   model: 'PER_HEAD',
@@ -200,5 +204,69 @@ describe('planStaffingLines with minimum billing (T-896)', () => {
     });
     expect(plan?.minimumTopUpPaise).toBe(600_000);
     expect(plan?.passThroughPaise).toBe(15_500_000);
+  });
+});
+
+describe('planStaffingLines extras (T-906, D-388)', () => {
+  const extra = (
+    over: Partial<StaffingExtraInput> = {},
+  ): StaffingExtraInput => ({
+    id: 'e1',
+    kind: 'OVERTIME',
+    description: 'Night shift hours',
+    employeeName: 'Deepa',
+    costPaise: 100_001,
+    treatment: 'MARKUP',
+    markupBasisPoints: 1250,
+    ...over,
+  });
+
+  it('a markup extra bills cost plus the rounded markup and keeps both on the line', () => {
+    const plan = planStaffingLines(BASE, '2026-10', GROUPS, [], undefined, [
+      extra(),
+    ]);
+    const line = plan?.lines.find((l) => l.lineKind === 'STAFFING_EXTRA');
+    // 100,001 x 12.5% = 12,500.125 -> 12,500
+    expect(line).toMatchObject({
+      title: 'Overtime',
+      amountPaise: 112_501,
+      costPaise: 100_001,
+      markupBasisPoints: 1250,
+    });
+    expect(line?.description).toContain('plus 12.5% markup');
+    expect(plan?.extrasCostPaise).toBe(100_001);
+    expect(plan?.extrasMarkupPaise).toBe(12_500);
+    expect(plan?.subtotalPaise).toBe(1_000_000 + 112_501);
+  });
+
+  it('a pass-through extra bills exactly its cost, at 0 basis points', () => {
+    const plan = planStaffingLines(BASE, '2026-10', GROUPS, [], undefined, [
+      extra({
+        kind: 'REIMBURSEMENT',
+        treatment: 'PASS_THROUGH',
+        markupBasisPoints: null,
+        employeeName: null,
+      }),
+    ]);
+    const line = plan?.lines.find((l) => l.lineKind === 'STAFFING_EXTRA');
+    expect(line).toMatchObject({
+      amountPaise: 100_001,
+      costPaise: 100_001,
+      markupBasisPoints: 0,
+    });
+    expect(line?.description).toMatch(/at cost$/);
+    expect(plan?.extrasMarkupPaise).toBe(0);
+  });
+
+  it('extras never count toward the monthly minimum', () => {
+    const plan = planStaffingLines(
+      BASE,
+      '2026-10',
+      GROUPS,
+      [],
+      { minMonthlyPaise: 1_200_000, minHeadcount: null },
+      [extra({ treatment: 'PASS_THROUGH', markupBasisPoints: null })],
+    );
+    expect(plan?.minimumTopUpPaise).toBe(200_000);
   });
 });

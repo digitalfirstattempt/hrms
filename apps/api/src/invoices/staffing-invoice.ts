@@ -7,6 +7,10 @@ import {
   staffingFee,
   type CommercialTerms,
   type InvoiceLineKind,
+  STAFFING_EXTRA_KIND_LABEL,
+  staffingExtraMarkup,
+  type StaffingExtraKind,
+  type StaffingExtraTreatment,
   STAFFING_FEE_BASE_LABEL,
 } from '@fa/shared';
 import { monthLabel } from '../common/date-only.js';
@@ -18,6 +22,17 @@ export interface StaffingGroup {
   headcount: number;
   grossPaise: number;
   employerContributionsPaise: number;
+}
+
+/** An approved overtime, incentive or reimbursement to bill, with the treatment it was recorded under (D-387, D-388). */
+export interface StaffingExtraInput {
+  id: string;
+  kind: StaffingExtraKind;
+  description: string;
+  employeeName: string | null;
+  costPaise: number;
+  treatment: StaffingExtraTreatment;
+  markupBasisPoints: number | null;
 }
 
 export interface StaffingAdjustment {
@@ -33,6 +48,9 @@ export interface StaffingLine {
   site: string | null;
   headcount: number | null;
   amountPaise: number;
+  /** STAFFING_EXTRA only: the cost and the markup (basis points, 0 at cost) that made `amountPaise`. */
+  costPaise?: number;
+  markupBasisPoints?: number;
 }
 
 export interface StaffingPlan {
@@ -44,6 +62,9 @@ export interface StaffingPlan {
   serviceFeePaise: number;
   passThroughPaise: number;
   adjustmentsPaise: number;
+  /** The extras billed: their cost and the markup on it, both 0 when none (D-388). */
+  extrasCostPaise: number;
+  extrasMarkupPaise: number;
   /** What the head count commitment added (PER_HEAD) and what the monthly minimum topped up, both 0 when none applied. */
   commitmentPaise: number;
   minimumTopUpPaise: number;
@@ -61,6 +82,19 @@ export function percentText(basisPoints: number): string {
 const inr = (paise: number) => formatRupees(paise).replace('₹', 'INR ');
 
 const people = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`;
+
+function extraDescription(
+  e: StaffingExtraInput,
+  label: string,
+  markupPaise: number,
+): string {
+  const who = e.employeeName ? `, ${e.employeeName}` : '';
+  const how =
+    e.treatment === 'MARKUP' && e.markupBasisPoints !== null
+      ? `cost ${inr(e.costPaise)} plus ${percentText(e.markupBasisPoints)} markup ${inr(markupPaise)}`
+      : 'at cost';
+  return `${label}: ${e.description}${who}, ${how}`;
+}
 
 function feeDescription(
   terms: CommercialTerms,
@@ -98,6 +132,7 @@ export function planStaffingLines(
   groups: StaffingGroup[],
   adjustments: StaffingAdjustment[],
   minimum: BillingMinimum = NO_BILLING_MINIMUM,
+  extras: StaffingExtraInput[] = [],
 ): StaffingPlan | null {
   if (!isStaffingFeeModel(terms.model)) return null;
   const lines: StaffingLine[] = [];
@@ -186,6 +221,24 @@ export function planStaffingLines(
       amountPaise: applied.topUpPaise,
     });
   }
+  // Overtime, incentives and reimbursements follow the minimum: they are never part of the service fee it compares (D-388).
+  let extrasCostPaise = 0;
+  let extrasMarkupPaise = 0;
+  for (const e of extras) {
+    const markupPaise = staffingExtraMarkup(e.costPaise, e);
+    extrasCostPaise += e.costPaise;
+    extrasMarkupPaise += markupPaise;
+    lines.push({
+      lineKind: 'STAFFING_EXTRA',
+      title: STAFFING_EXTRA_KIND_LABEL[e.kind],
+      description: extraDescription(e, label, markupPaise),
+      site: null,
+      headcount: null,
+      amountPaise: e.costPaise + markupPaise,
+      costPaise: e.costPaise,
+      markupBasisPoints: e.markupBasisPoints ?? 0,
+    });
+  }
   let adjustmentsPaise = 0;
   for (const a of adjustments) {
     adjustmentsPaise += a.amountPaise;
@@ -203,6 +256,8 @@ export function planStaffingLines(
     applied.commitmentPaise +
     applied.topUpPaise +
     passThroughPaise +
+    extrasCostPaise +
+    extrasMarkupPaise +
     adjustmentsPaise;
   if (!Number.isSafeInteger(subtotalPaise)) return null;
   return {
@@ -212,6 +267,8 @@ export function planStaffingLines(
     serviceFeePaise,
     passThroughPaise,
     adjustmentsPaise,
+    extrasCostPaise,
+    extrasMarkupPaise,
     commitmentPaise: applied.commitmentPaise,
     minimumTopUpPaise: applied.topUpPaise,
     minimum:

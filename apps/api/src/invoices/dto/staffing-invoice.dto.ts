@@ -1,4 +1,5 @@
 import {
+  MAX_INVOICE_LINES,
   MAX_STAFFING_ADJUSTMENTS,
   MONTH_PATTERN,
   STAFFING_ADJUSTMENT_TEXT_MAX,
@@ -7,6 +8,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
+  ArrayUnique,
   IsArray,
   IsInt,
   IsISO8601,
@@ -98,4 +100,18 @@ export class StaffingInvoiceDto {
   @ValidateNested({ each: true })
   @Type(() => StaffingAdjustmentDto)
   adjustments?: StaffingAdjustmentDto[];
+
+  @ApiPropertyOptional({
+    type: [String],
+    format: 'uuid',
+    maxItems: MAX_INVOICE_LINES,
+    description:
+      'The client-approved overtime, incentives and reimbursements of the month to bill (T-906, D-387). A preview leaves it out to tick every available one. A raise must send it (the previewed ones; an empty list bills none) when any are available, else 400.',
+  })
+  @IsOptional()
+  @IsArray({ message: 'Extras must be a list.' })
+  @ArrayMaxSize(MAX_INVOICE_LINES, { message: 'Too many amounts.' })
+  @ArrayUnique({ message: 'An amount is listed twice.' })
+  @IsUUID('all', { each: true, message: 'Choose valid amounts.' })
+  extraIds?: string[];
 }

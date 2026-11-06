@@ -119,6 +119,13 @@ export class StaffingBasisResponse {
   @ApiProperty()
   adjustmentsPaise: number;
 
+  /** Overtime, incentives and reimbursements billed: their cost, and the markup on it (T-906, D-388); 0 when none, and on invoices raised before. */
+  @ApiProperty()
+  extrasCostPaise: number;
+
+  @ApiProperty()
+  extrasMarkupPaise: number;
+
   /** Null when no minimum applied to the month, and on invoices raised before minimum billing. */
   @ApiProperty({ type: StaffingMinimumBasisResponse, nullable: true })
   minimum: StaffingMinimumBasisResponse | null;
@@ -243,6 +250,14 @@ export class InvoiceLineResponse {
   /** Staffing only: people at that site. */
   @ApiProperty({ type: Number, nullable: true })
   headcount: number | null;
+
+  /** An overtime, incentive or reimbursement line (T-906, D-388): what it cost before markup. Null on every other line. */
+  @ApiProperty({ type: Number, nullable: true })
+  costPaise: number | null;
+
+  /** The same line's markup in basis points, 0 when billed at cost. Null on every other line. */
+  @ApiProperty({ type: Number, nullable: true })
+  markupBasisPoints: number | null;
 }
 
 /** Why and by whom an invoice was voided. */

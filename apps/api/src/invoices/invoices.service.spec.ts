@@ -1230,6 +1230,11 @@ describe('InvoicesService.void', () => {
         }),
       },
       invoiceNote: { count: vi.fn().mockResolvedValue(over.notes ?? 0) },
+      staffingExtra: {
+        findMany: vi.fn().mockResolvedValue([]),
+        updateMany: vi.fn(),
+      },
+      staffingExtraChange: { createMany: vi.fn() },
       invoiceLine: {
         updateMany: vi.fn().mockImplementation(async () => {
           calls.push('invoiceLine.updateMany');

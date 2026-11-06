@@ -60,6 +60,12 @@ export function toStaffingBasis(
     if (typeof n !== 'number') return null;
     numbers[key] = n;
   }
+  // Absent on an invoice raised before T-906, which reads as none.
+  const extras = {
+    cost: typeof value.extrasCostPaise === 'number' ? value.extrasCostPaise : 0,
+    markup:
+      typeof value.extrasMarkupPaise === 'number' ? value.extrasMarkupPaise : 0,
+  };
   const minimum = toMinimumBasis(value.minimum);
   if (minimum === undefined) return null;
   return {
@@ -77,6 +83,8 @@ export function toStaffingBasis(
     serviceFeePaise: numbers.serviceFeePaise ?? 0,
     passThroughPaise: numbers.passThroughPaise ?? 0,
     adjustmentsPaise: numbers.adjustmentsPaise ?? 0,
+    extrasCostPaise: extras.cost,
+    extrasMarkupPaise: extras.markup,
     minimum,
   };
 }

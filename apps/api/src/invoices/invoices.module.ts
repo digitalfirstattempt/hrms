@@ -6,6 +6,8 @@ import { InvoiceEmailsController } from './invoice-emails.controller.js';
 import { InvoiceEmailsService } from './invoice-emails.service.js';
 import { InvoicesController } from './invoices.controller.js';
 import { InvoicesService } from './invoices.service.js';
+import { StaffingExtrasController } from './staffing-extras.controller.js';
+import { StaffingExtrasService } from './staffing-extras.service.js';
 import { StaffingInvoicesController } from './staffing-invoices.controller.js';
 import { StaffingInvoicesService } from './staffing-invoices.service.js';
 
@@ -15,8 +17,14 @@ import { StaffingInvoicesService } from './staffing-invoices.service.js';
     InvoicesController,
     InvoiceEmailsController,
     StaffingInvoicesController,
+    StaffingExtrasController,
   ],
-  providers: [InvoicesService, InvoiceEmailsService, StaffingInvoicesService],
+  providers: [
+    InvoicesService,
+    InvoiceEmailsService,
+    StaffingInvoicesService,
+    StaffingExtrasService,
+  ],
   exports: [InvoicesService],
 })
 export class InvoicesModule {}

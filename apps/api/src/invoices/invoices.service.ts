@@ -166,6 +166,8 @@ const DETAIL_SELECT = {
       lineKind: true,
       site: true,
       headcount: true,
+      costPaise: true,
+      markupBasisPoints: true,
     },
   },
   feeRevisionId: true,
@@ -1435,6 +1437,26 @@ export class InvoicesService {
         data: { invoiceId: id, reason, voidedById: caller.id, createdAt: at },
         select: { id: true },
       });
+      // The overtime, incentives and reimbursements it billed go back to unbilled (T-906, D-387).
+      const billed = await tx.staffingExtra.findMany({
+        where: { invoiceId: id },
+        select: { id: true, clientId: true },
+      });
+      if (billed.length > 0) {
+        await tx.staffingExtra.updateMany({
+          where: { invoiceId: id },
+          data: { invoiceId: null },
+        });
+        await tx.staffingExtraChange.createMany({
+          data: billed.map((b) => ({
+            extraId: b.id,
+            clientId: b.clientId,
+            action: 'RELEASED' as const,
+            note: `Invoice voided: ${reason}`,
+            changedById: caller.id,
+          })),
+        });
+      }
     });
     return this.findOne(caller, id, now);
   }
