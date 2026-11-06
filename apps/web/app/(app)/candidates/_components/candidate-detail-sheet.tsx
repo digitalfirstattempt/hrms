@@ -1,6 +1,6 @@
 "use client";
 
-import { canLogCandidatePrivacy, canMergeCandidates, canNoteCandidate, canReengage, canWhatsAppCandidate } from "@fa/shared";
+import { canLogCandidatePrivacy, canSeeVendorSeats, canMergeCandidates, canNoteCandidate, canReengage, canWhatsAppCandidate } from "@fa/shared";
 import { Archive, Columns3, Download, MessageCircle, Pencil } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -214,7 +214,7 @@ function CandidateDetail({ candidateId, onClose, onEdit }: { candidateId: string
     ["Two-wheeler", candidate.ownsTwoWheeler === null ? null : candidate.ownsTwoWheeler ? "Yes" : "No"],
     ["Owner", candidate.owner.id === me.id ? `${candidate.owner.name} (you)` : candidate.owner.name],
     ["Vendor", candidate.vendor && `${candidate.vendor.name} (${vendorCode(candidate.vendor.code)})`],
-    ["Recruiter seat", candidate.vendorSeat?.name],
+    ...(canSeeVendorSeats(me.role) ? [["Recruiter seat", candidate.vendorSeat?.name] as [string, React.ReactNode]] : []),
     ["Remark for the vendor", candidate.vendor && candidate.vendorRemark],
     ["Profile note", candidate.notes],
     ...(customFields.data?.items ?? []).map((f): [string, React.ReactNode] => [f.label, customValueLabel(f, candidate.customFields[f.id])]),

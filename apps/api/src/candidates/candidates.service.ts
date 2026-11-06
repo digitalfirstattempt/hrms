@@ -1,4 +1,5 @@
 import type { ReadStream } from 'node:fs';
+import { canSeeVendorSeats } from '@fa/shared';
 import {
   BadRequestException,
   ConflictException,
@@ -66,7 +67,7 @@ export const EMAIL_TAKEN = 'A candidate with this email already exists.';
 /** Largest value of a Prisma `Int` column; a bigger code in `q` can't match. */
 const INT_MAX = 2_147_483_647;
 
-/** The fields of `CandidateResponse`. Every role that may see a candidate sees all of them. */
+/** The fields of `CandidateResponse` every role that may see a candidate reads. `vendorSeat` is added per caller by `candidateSelect`. */
 const CANDIDATE_SELECT = {
   id: true,
   code: true,
@@ -84,7 +85,6 @@ const CANDIDATE_SELECT = {
   notes: true,
   customFields: true,
   vendor: { select: { id: true, code: true, name: true } },
-  submittedByVendorUser: { select: { id: true, name: true, isMain: true } },
   vendorRemark: true,
   resumeFileName: true,
   resumeMimeType: true,
@@ -95,8 +95,23 @@ const CANDIDATE_SELECT = {
   archivedAt: true,
 } satisfies Prisma.CandidateSelect;
 
+/**
+ * `CANDIDATE_SELECT` plus the vendor login that added the candidate, only for `canSeeVendorSeats` roles (Owner and
+ * Manager, T-1140, D-432): a seat's name is the vendor's staff, so everyone else gets `vendorSeat: null`. No caller
+ * (a fresh `create`) selects none; a new candidate's seat is read back through `findOne`.
+ */
+function candidateSelect(caller?: Pick<Caller, 'role'>) {
+  return {
+    ...CANDIDATE_SELECT,
+    submittedByVendorUser:
+      caller && canSeeVendorSeats(caller.role)
+        ? { select: { id: true, name: true, isMain: true } }
+        : false,
+  } satisfies Prisma.CandidateSelect;
+}
+
 type CandidateRow = Prisma.CandidateGetPayload<{
-  select: typeof CANDIDATE_SELECT;
+  select: ReturnType<typeof candidateSelect>;
 }>;
 
 /** The fields of `CandidateMatch`. */
@@ -221,7 +236,7 @@ export class CandidatesService {
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.candidate.findMany({
         where,
-        select: CANDIDATE_SELECT,
+        select: candidateSelect(caller),
         orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
         ...pageArgs(query),
       }),
@@ -239,7 +254,7 @@ export class CandidatesService {
   async findOne(caller: Caller, id: string): Promise<CandidateResponse> {
     const row = await this.prisma.candidate.findFirst({
       where: { AND: [{ id }, candidateScope(caller)] },
-      select: CANDIDATE_SELECT,
+      select: candidateSelect(caller),
     });
     if (!row) throw new NotFoundException(NOT_FOUND);
     return toResponse(row);
@@ -302,7 +317,7 @@ export class CandidatesService {
           ownerId: owner.id,
           ...vendor,
         },
-        select: CANDIDATE_SELECT,
+        select: candidateSelect(),
       });
       return toResponse(row);
     } catch (error) {
@@ -353,7 +368,7 @@ export class CandidatesService {
     }
     const row = await this.prisma.candidate.findUniqueOrThrow({
       where: { id },
-      select: CANDIDATE_SELECT,
+      select: candidateSelect(caller),
     });
     return toResponse(row);
   }
@@ -413,7 +428,7 @@ export class CandidatesService {
     if (count === 0) throw new NotFoundException(NOT_FOUND);
     const row = await this.prisma.candidate.findUniqueOrThrow({
       where: { id },
-      select: CANDIDATE_SELECT,
+      select: candidateSelect(caller),
     });
     return toResponse(row);
   }

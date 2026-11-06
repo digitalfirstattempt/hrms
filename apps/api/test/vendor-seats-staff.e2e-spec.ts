@@ -468,4 +468,65 @@ describe('Staff view of vendor recruiter seats (e2e)', () => {
     expect(own.body.vendorSeat).toBeNull();
     await prisma.candidate.delete({ where: { id: own.body.id } });
   });
+
+  it('only the Owner and Manager see the seat on a candidate; Team Lead and Recruiter get null', async () => {
+    const boss = await createDeepa('BOSS');
+    const manager = await createDeepa('MANAGER', boss.id);
+    const tl = await createDeepa('TL', manager.id);
+    const recruiter = await createDeepa('RECRUITER', tl.id);
+    const v = await vendorWithSeats(manager.id, ['Seat Deepa']);
+    const seatCookie = (await portalSignIn(v.seats[0].email)).cookie;
+    const submit = async () => {
+      const res = await portalPost(seatCookie, '/submissions', {
+        name: 'Deepa',
+        phone: randomPhone(),
+        email: `deepa+${randomUUID()}@candidate.test`,
+        currentLocation: 'Pune',
+        experienceMonths: 30,
+        currentCtcPaise: 24_000_000,
+        expectedCtcPaise: 30_000_000,
+        noticePeriodDays: 15,
+        consent: true,
+      });
+      expect(res.status, JSON.stringify(res.body)).toBe(201);
+      return (res.body as { id: string }).id;
+    };
+    // One candidate stays with the vendor's Manager (who owns it), one is handed to the Recruiter.
+    const managed = await submit();
+    const handed = await submit();
+    await prisma.candidate.update({
+      where: { id: handed },
+      data: { ownerId: recruiter.id },
+    });
+    const read = async (user: { id: string; email: string }, id: string) =>
+      http()
+        .get(`/api/v1/candidates/${id}`)
+        .set('Cookie', await sessionFor(user));
+    for (const who of [boss, manager]) {
+      const res = await read(who, managed);
+      expect(res.status).toBe(200);
+      expect(res.body.vendorSeat).toEqual({
+        id: v.seats[0].id,
+        name: 'Seat Deepa',
+      });
+    }
+    expect((await read(boss, handed)).body.vendorSeat).toMatchObject({
+      name: 'Seat Deepa',
+    });
+    for (const who of [tl, recruiter]) {
+      const res = await read(who, handed);
+      expect(res.status).toBe(200);
+      expect(res.body.vendor).toMatchObject({ id: v.id });
+      expect(res.body.vendorSeat).toBeNull();
+      expect(JSON.stringify(res.body)).not.toContain('Seat Deepa');
+      const list = await http()
+        .get(`/api/v1/candidates?pageSize=100`)
+        .set('Cookie', await sessionFor(who))
+        .expect(200);
+      const row = (
+        list.body as { items: { id: string; vendorSeat: unknown }[] }
+      ).items.find((c) => c.id === handed);
+      expect(row?.vendorSeat).toBeNull();
+    }
+  });
 });

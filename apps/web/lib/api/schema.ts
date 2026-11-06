@@ -35065,8 +35065,6 @@ export interface operations {
             query?: {
                 page?: number;
                 pageSize?: number;
-                /** @description Search text. */
-                q?: string;
                 seatId?: string;
             };
             header?: never;

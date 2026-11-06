@@ -99,7 +99,10 @@ export class CandidateResponse {
   @ApiProperty({ type: CandidateVendorSummary, nullable: true })
   vendor: CandidateVendorSummary | null;
 
-  /** The vendor's recruiter seat that added this candidate; null for staff candidates and the vendor's main login. */
+  /**
+   * The vendor's recruiter seat that added this candidate. Owner and Manager only (a seat's name is the vendor's staff,
+   * T-1140, D-432): null for every other role, for staff candidates and for the vendor's main login.
+   */
   @ApiProperty({ type: CandidateVendorSeat, nullable: true })
   vendorSeat: CandidateVendorSeat | null;
 

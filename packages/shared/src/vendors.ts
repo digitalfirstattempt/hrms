@@ -30,6 +30,14 @@ export function canWriteVendors(role: Role): boolean {
 }
 
 /**
+ * Roles that see a vendor's recruiter seats: the seat list, its history, and the seat that added a candidate
+ * (T-1140, D-430, D-432). A seat's name is the vendor's own staff, so it is Owner and Manager only, like the section.
+ */
+export function canSeeVendorSeats(role: Role): boolean {
+  return VENDOR_WRITE_ROLES.some((r) => r === role);
+}
+
+/**
  * How a vendor is paid for a placement (T-702, D-100): a percentage of the candidate's offered
  * annual CTC, or one flat amount. The API's Prisma enum `VendorPayoutKind` uses this list.
  */

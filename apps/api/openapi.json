@@ -23730,15 +23730,6 @@
             }
           },
           {
-            "name": "q",
-            "required": false,
-            "in": "query",
-            "description": "Search text.",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
             "name": "seatId",
             "required": false,
             "in": "query",
