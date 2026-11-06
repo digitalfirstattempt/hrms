@@ -46,7 +46,7 @@ import { RecordDisbursementDto } from './dto/record-disbursement.dto.js';
 import { ReverseDisbursementDto } from './dto/reverse-disbursement.dto.js';
 import { PayrollDisbursementsService } from './payroll-disbursements.service.js';
 
-const STATEMENT_NOTE = `A UTF-8 CSV or .xlsx bank statement, at most ${CANDIDATE_IMPORT_MAX_MB} MB and ${CANDIDATE_IMPORT_MAX_ROWS} lines, with Reference, Date, Amount and Narration columns; the narration names the payslip (PAY-0001).`;
+const STATEMENT_NOTE = `A UTF-8 CSV (preferred) or .xlsx bank statement, at most ${CANDIDATE_IMPORT_MAX_MB} MB and ${CANDIDATE_IMPORT_MAX_ROWS} lines, with Reference, Date, Amount and Narration columns; the narration names the payslip (PAY-0001).`;
 const STATEMENT_BODY = {
   type: 'object' as const,
   required: ['file'],
@@ -96,7 +96,8 @@ export class PayrollDisbursementsController {
   @Get('bank-file')
   @ApiProduces('text/csv')
   @ApiOkResponse({
-    description: "The month's unpaid approved net pay as a bank bulk-transfer CSV.",
+    description:
+      "The month's unpaid approved net pay as a bank bulk-transfer CSV.",
     schema: { type: 'string', format: 'binary' },
   })
   @ApiBadRequestResponse({ description: 'A bad month, or too many payslips.' })
@@ -123,7 +124,9 @@ export class PayrollDisbursementsController {
     type: StatementImportResponse,
     description: 'A dry run: every line judged, nothing written.',
   })
-  @ApiBadRequestResponse({ description: 'No file, an unreadable file or a missing column.' })
+  @ApiBadRequestResponse({
+    description: 'No file, an unreadable file or a missing column.',
+  })
   statementPreview(
     @CurrentUser() user: SessionUser,
     @UploadedFile() file: UploadedImport | undefined,
@@ -140,7 +143,9 @@ export class PayrollDisbursementsController {
     type: StatementImportResponse,
     description: 'Matched lines are recorded as paid; the rest are listed.',
   })
-  @ApiBadRequestResponse({ description: 'No file, an unreadable file or a missing column.' })
+  @ApiBadRequestResponse({
+    description: 'No file, an unreadable file or a missing column.',
+  })
   statementImport(
     @CurrentUser() user: SessionUser,
     @UploadedFile() file: UploadedImport | undefined,

@@ -3,6 +3,7 @@ import {
   ConflictException,
   HttpException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import {
@@ -184,6 +185,8 @@ async function lockPayslip(
  */
 @Injectable()
 export class PayrollDisbursementsService {
+  private readonly logger = new Logger(PayrollDisbursementsService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly identity: EmployeeIdentityService,
@@ -517,10 +520,9 @@ export class PayrollDisbursementsService {
     month: string,
   ): Promise<{ fileName: string; csv: string }> {
     const rows = await this.payables(caller, month);
-    const payees = await this.identity.revealPayees(
-      caller,
-      [...new Set(rows.map((r) => r.user.id))],
-    );
+    const payees = await this.identity.revealPayees(caller, [
+      ...new Set(rows.map((r) => r.user.id)),
+    ]);
     const file: BankFileRow[] = [];
     for (const row of rows) {
       const payee = payees.get(row.user.id);
@@ -575,6 +577,9 @@ export class PayrollDisbursementsService {
       throw error;
     }
     const seen = new Set<string>();
+    // Paise already matched per payslip earlier in a dry run, so two lines cannot both claim one balance. A real
+    // import needs none: each recorded line is already in the payslip's paid sum under the lock.
+    const claimed = new Map<number, number>();
     const results: StatementLineResult[] = [];
     for (const line of lines) {
       const base = {
@@ -597,22 +602,46 @@ export class PayrollDisbursementsService {
       const key = `${line.code}:${line.reference}`;
       if (seen.has(key)) {
         results.push(
-          failed('This reference is repeated for the same payslip in this file.'),
+          failed(
+            'This reference is repeated for the same payslip in this file.',
+          ),
         );
         continue;
       }
       seen.add(key);
       try {
-        results.push(
-          dryRun
-            ? await this.judge(this.prisma, caller, line, false)
-            : await this.prisma.$transaction((tx) =>
-                this.judge(tx, caller, line, true),
-              ),
-        );
+        const result = dryRun
+          ? await this.judge(
+              this.prisma,
+              caller,
+              line,
+              false,
+              claimed.get(line.code as number) ?? 0,
+            )
+          : await this.prisma.$transaction((tx) =>
+              this.judge(tx, caller, line, true, 0),
+            );
+        if (dryRun && result.outcome === 'MATCHED') {
+          claimed.set(
+            line.code as number,
+            (claimed.get(line.code as number) ?? 0) + (line.amountPaise ?? 0),
+          );
+        }
+        results.push(result);
       } catch (error) {
-        if (!(error instanceof HttpException)) throw error;
-        results.push(failed(error.message));
+        if (error instanceof HttpException) {
+          results.push(failed(error.message));
+          continue;
+        }
+        // A database or runtime error on one line must not lose the report; the line is safe to retry.
+        this.logger.error(
+          `Statement line ${line.line} could not be handled (${error instanceof Error ? error.name : 'unknown error'}).`,
+        );
+        results.push(
+          failed(
+            'Could not record this line. Upload the same file again; lines already recorded are skipped.',
+          ),
+        );
       }
     }
     const matched = results.filter(
@@ -641,6 +670,7 @@ export class PayrollDisbursementsService {
     caller: Caller,
     line: StatementLine,
     record: boolean,
+    claimedPaise: number,
   ): Promise<StatementLineResult> {
     const paidOn = line.paidOn as string;
     const amountPaise = line.amountPaise as number;
@@ -689,13 +719,15 @@ export class PayrollDisbursementsService {
         message:
           earlier.status === 'REVERSED'
             ? 'This reference was recorded and then reversed. Record it by hand if the bank paid it again.'
-            : 'This reference is already recorded for this payslip.',
+            : earlier.status === 'FAILED'
+              ? 'This reference was recorded as a failed payment. Record the payment by hand if the bank paid it.'
+              : 'This reference is already recorded for this payslip.',
       };
     }
     this.assertDay(paidOn);
     this.assertPayable(payslip, paidOn);
     const net = netPayPaise(payslip);
-    const owed = net - payslip.disbursedPaise;
+    const owed = net - payslip.disbursedPaise - claimedPaise;
     if (net <= 0 || owed <= 0) {
       throw new ConflictException(
         `${payslipCodeText(code)} is already paid in full.`,

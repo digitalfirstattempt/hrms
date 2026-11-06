@@ -10,7 +10,9 @@ export type StatementLineOutcome = (typeof STATEMENT_LINE_OUTCOMES)[number];
 
 /** One statement line and what became of it (T-1023, D-394). */
 export class StatementLineResult {
-  @ApiProperty({ description: 'Line number in the file, the header being line 1.' })
+  @ApiProperty({
+    description: 'Line number in the file, the header being line 1.',
+  })
   line: number;
 
   @ApiProperty()
@@ -22,7 +24,11 @@ export class StatementLineResult {
   @ApiProperty({ type: Number, nullable: true, description: 'Integer paise.' })
   amountPaise: number | null;
 
-  @ApiProperty({ type: Number, nullable: true, description: 'The payslip code number.' })
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description: 'The payslip code number.',
+  })
   payslipCode: number | null;
 
   @ApiProperty({ type: String, nullable: true })
@@ -35,7 +41,11 @@ export class StatementLineResult {
   })
   outcome: StatementLineOutcome;
 
-  @ApiProperty({ type: String, nullable: true, description: 'The sentence for an error or an already recorded line.' })
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'The sentence for an error or an already recorded line.',
+  })
   message: string | null;
 }
 

@@ -83,7 +83,14 @@ const COLUMNS = {
     'chqrefno',
   ],
   date: ['date', 'valuedate', 'transactiondate', 'txndate', 'paidon'],
-  amount: ['amount', 'amountinr', 'debit', 'debitamount', 'withdrawal'],
+  amount: [
+    'amount',
+    'amountinr',
+    'debit',
+    'debitamount',
+    'withdrawal',
+    'withdrawals',
+  ],
   narration: [
     'narration',
     'description',
@@ -92,6 +99,16 @@ const COLUMNS = {
     'transactiondescription',
   ],
 } as const;
+
+/** Optional columns that say which way the money went. */
+const DIRECTION = {
+  type: ['type', 'drcr', 'crdr', 'transactiontype', 'txntype', 'cr/dr'],
+  credit: ['credit', 'creditamount', 'deposit', 'deposits'],
+  debit: ['debit', 'debitamount', 'withdrawal', 'withdrawals'],
+} as const;
+
+/** A narration that reads like money coming back; only used when the statement has no direction column. */
+const RETURN_WORDS = /\b(RTN|RETURN|RETURNED|REV|REVERSAL|REFUND)\b/i;
 
 type ColumnKey = keyof typeof COLUMNS;
 const LABEL: Record<ColumnKey, string> = {
@@ -102,13 +119,16 @@ const LABEL: Record<ColumnKey, string> = {
 };
 
 /** The payslip code in a narration: `PAY-0007`, any case, any run of leading zeros. */
-const CODE = /PAY-0*(\d{1,9})(?!\d)/gi;
+const CODE = /(?<![A-Za-z0-9])PAY-0*(\d{1,9})(?!\d)/gi;
 
 /** Rupees text (`35,000.50`, `35000`) as integer paise, with no float. Null when it is not an amount of 1 paise or more. */
 export function parseRupees(text: string): number | null {
-  const match = /^(\d{1,12})(?:\.(\d{1,2}))?$/.exec(text.replaceAll(',', '').trim());
+  const match = /^(\d{1,12})(?:\.(\d{1,2}))?$/.exec(
+    text.replaceAll(',', '').trim(),
+  );
   if (!match) return null;
-  const paise = Number(match[1]) * 100 + Number((match[2] ?? '').padEnd(2, '0'));
+  const paise =
+    Number(match[1]) * 100 + Number((match[2] ?? '').padEnd(2, '0'));
   return paise > 0 && Number.isSafeInteger(paise) ? paise : null;
 }
 
@@ -148,6 +168,14 @@ export function parseStatement(file: ImportFile): StatementLine[] {
     if (index < 0) missing.push(LABEL[key]);
     else at[key] = index;
   }
+  const find = (names: readonly string[]) =>
+    keys.findIndex((k) => (names as readonly string[]).includes(k));
+  const typeAt = find(DIRECTION.type);
+  const creditAt = find(DIRECTION.credit);
+  const debitAt = find(DIRECTION.debit);
+  // Separate Credit and Debit columns: the debit one is the payment, the other is money in.
+  const split = creditAt >= 0 && debitAt >= 0;
+  if (split) at.amount = debitAt;
   if (missing.length > 0) {
     throw new ImportFileError(
       `The statement needs these columns: ${missing.join(', ')}.`,
@@ -158,10 +186,15 @@ export function parseStatement(file: ImportFile): StatementLine[] {
     const reference = cell('reference').toUpperCase();
     const paidOn = parseStatementDate(cell('date'));
     const amountPaise = parseRupees(cell('amount'));
+    const credit =
+      split && cell('amount') === '' && (fields[creditAt] ?? '').trim() !== '';
+    const narration = cell('narration');
+    const moneyIn =
+      credit ||
+      (typeAt >= 0 && /^(cr|credit)/i.test((fields[typeAt] ?? '').trim()));
+    const looksReturned = typeAt < 0 && !split && RETURN_WORDS.test(narration);
     const codes = [
-      ...new Set(
-        [...cell('narration').matchAll(CODE)].map((m) => Number(m[1])),
-      ),
+      ...new Set([...narration.matchAll(CODE)].map((m) => Number(m[1]))),
     ];
     const problem =
       reference === ''
@@ -170,13 +203,17 @@ export function parseStatement(file: ImportFile): StatementLine[] {
           ? `The reference is longer than ${MAX_DISBURSEMENT_REFERENCE} characters.`
           : paidOn === null
             ? 'The date is not YYYY-MM-DD or DD/MM/YYYY.'
-            : amountPaise === null
-              ? 'The amount is not a number above zero.'
-              : codes.length === 0
-                ? 'No payslip code (PAY-0001) in the narration.'
-                : codes.length > 1
-                  ? 'The narration names more than one payslip.'
-                  : null;
+            : moneyIn
+              ? 'This is money in (a credit), not a payment.'
+              : amountPaise === null
+                ? 'The amount is not a number above zero.'
+                : looksReturned
+                  ? 'The narration looks like a return or refund, not a payment.'
+                  : codes.length === 0
+                    ? 'No payslip code (PAY-0001) in the narration.'
+                    : codes.length > 1
+                      ? 'The narration names more than one payslip.'
+                      : null;
     return {
       line,
       reference,

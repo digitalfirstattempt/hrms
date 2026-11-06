@@ -126,14 +126,20 @@ describe('Payroll funding (e2e)', () => {
         settledPaise: options.settled ?? 0,
         status: options.status ?? 'ISSUED',
         kind: options.kind ?? 'PLACEMENT',
-        ...(options.billingMonth && { billingMonth: toDbDate(options.billingMonth) }),
+        ...(options.billingMonth && {
+          billingMonth: toDbDate(options.billingMonth),
+        }),
         createdById,
       },
       select: { id: true },
     });
   };
 
-  const deposit = (clientId: string, by: string, kind: 'ADVANCE' | 'SECURITY_DEPOSIT') =>
+  const deposit = (
+    clientId: string,
+    by: string,
+    kind: 'ADVANCE' | 'SECURITY_DEPOSIT',
+  ) =>
     prisma.clientDeposit.create({
       data: { clientId, kind, title: 'Deepa deposit', openedById: by },
       select: { id: true },
@@ -147,7 +153,14 @@ describe('Payroll funding (e2e)', () => {
     extra: { invoiceId?: string; reversesId?: string } = {},
   ) =>
     prisma.clientDepositEntry.create({
-      data: { depositId, kind, deltaPaise, occurredOn: day('2032-07-01'), createdById: by, ...extra },
+      data: {
+        depositId,
+        kind,
+        deltaPaise,
+        occurredOn: day('2032-07-01'),
+        createdById: by,
+        ...extra,
+      },
       select: { id: true },
     });
 
@@ -157,7 +170,13 @@ describe('Payroll funding (e2e)', () => {
     return d;
   };
 
-  const cashPayment = (invoiceId: string, by: string, amountPaise: number, tdsPaise = 0, archived = false) =>
+  const cashPayment = (
+    invoiceId: string,
+    by: string,
+    amountPaise: number,
+    tdsPaise = 0,
+    archived = false,
+  ) =>
     createPaymentRow(prisma, {
       data: {
         invoiceId,
@@ -172,7 +191,11 @@ describe('Payroll funding (e2e)', () => {
 
   const post = async (user: TestUser, path: string, body: object) => {
     const cookie = await sessionFor(user);
-    return http().post(`/api/v1${path}`).set('Cookie', cookie).set('X-Requested-With', 'fetch').send(body);
+    return http()
+      .post(`/api/v1${path}`)
+      .set('Cookie', cookie)
+      .set('X-Requested-With', 'fetch')
+      .send(body);
   };
 
   /** First client: need 5_600_000. Second: one person, need 1_100_000. */
@@ -195,9 +218,18 @@ describe('Payroll funding (e2e)', () => {
       deductionsPaise: 60_000,
       employerContributionsPaise: 360_000,
     });
-    await payslip(e2.id, boss.id, { grossPaise: 2_000_000, employerContributionsPaise: 240_000 });
-    await payslip(e2.id, boss.id, { grossPaise: 999_999, archivedAt: new Date() });
-    await payslip(e3.id, boss.id, { grossPaise: 1_000_000, employerContributionsPaise: 100_000 });
+    await payslip(e2.id, boss.id, {
+      grossPaise: 2_000_000,
+      employerContributionsPaise: 240_000,
+    });
+    await payslip(e2.id, boss.id, {
+      grossPaise: 999_999,
+      archivedAt: new Date(),
+    });
+    await payslip(e3.id, boss.id, {
+      grossPaise: 1_000_000,
+      employerContributionsPaise: 100_000,
+    });
     return { ...people, first, second };
   }
 
@@ -210,7 +242,9 @@ describe('Payroll funding (e2e)', () => {
       OR: [{ managerId: { in: userIds } }, { createdById: { in: userIds } }],
     };
     const mine = { payslip: { userId: { in: userIds } } };
-    await prisma.payslipDisbursementEvent.deleteMany({ where: { disbursement: mine } });
+    await prisma.payslipDisbursementEvent.deleteMany({
+      where: { disbursement: mine },
+    });
     await prisma.payslipDisbursement.deleteMany({ where: mine });
     await prisma.payslipApprovalEvent.deleteMany({ where: mine });
     await prisma.payment.deleteMany({ where: { invoice: { client: owned } } });
@@ -218,15 +252,21 @@ describe('Payroll funding (e2e)', () => {
     await prisma.$executeRawUnsafe(
       'ALTER TABLE "client_deposit_entries" DISABLE TRIGGER "client_deposit_entries_append_only"',
     );
-    await prisma.clientDepositEntry.deleteMany({ where: { deposit: { client: owned }, kind: 'REVERSAL' } });
-    await prisma.clientDepositEntry.deleteMany({ where: { deposit: { client: owned } } });
+    await prisma.clientDepositEntry.deleteMany({
+      where: { deposit: { client: owned }, kind: 'REVERSAL' },
+    });
+    await prisma.clientDepositEntry.deleteMany({
+      where: { deposit: { client: owned } },
+    });
     await prisma.$executeRawUnsafe(
       'ALTER TABLE "client_deposit_entries" ENABLE TRIGGER "client_deposit_entries_append_only"',
     );
     await prisma.clientDeposit.deleteMany({ where: { client: owned } });
     await prisma.invoice.deleteMany({ where: { client: owned } });
     await prisma.payslip.deleteMany({ where: { userId: { in: userIds } } });
-    await prisma.employeeDeploymentChange.deleteMany({ where: { deployment: { client: owned } } });
+    await prisma.employeeDeploymentChange.deleteMany({
+      where: { deployment: { client: owned } },
+    });
     await prisma.employeeDeployment.deleteMany({ where: { client: owned } });
     await prisma.clientChange.deleteMany({ where: { client: owned } });
     await prisma.client.deleteMany({ where: owned });
@@ -248,7 +288,9 @@ describe('Payroll funding (e2e)', () => {
     await entry(adv.id, boss.id, 'REVERSAL', -100_000, { reversesId: typo.id });
     const sec = await deposit(first.id, boss.id, 'SECURITY_DEPOSIT');
     await entry(sec.id, boss.id, 'RECEIVED', 5_000_000);
-    const res = await (await get(manager, `/payroll-funding?month=${MONTH}`)).expect(200);
+    const res = await (
+      await get(manager, `/payroll-funding?month=${MONTH}`)
+    ).expect(200);
     expect(res.body.items[0]).toMatchObject({
       clientId: first.id,
       advanceBalancePaise: 2_200_000,
@@ -273,8 +315,13 @@ describe('Payroll funding (e2e)', () => {
     await cashPayment(july.id, boss.id, 300_000, 0, true);
     // 400_000 of the advance went to this invoice; another 50_000 offset was reversed.
     await entry(adv.id, boss.id, 'OFFSET', -400_000, { invoiceId: july.id });
-    const off = await entry(adv.id, boss.id, 'OFFSET', -50_000, { invoiceId: july.id });
-    await entry(adv.id, boss.id, 'REVERSAL', 50_000, { invoiceId: july.id, reversesId: off.id });
+    const off = await entry(adv.id, boss.id, 'OFFSET', -50_000, {
+      invoiceId: july.id,
+    });
+    await entry(adv.id, boss.id, 'REVERSAL', 50_000, {
+      invoiceId: july.id,
+      reversesId: off.id,
+    });
     // Not counted: a paid placement invoice dated in the month, a staffing invoice dated in July for August,
     // one for June, a void one.
     const placement = await invoice(first.id, boss.id, { settled: 1_180_000 });
@@ -293,7 +340,9 @@ describe('Payroll funding (e2e)', () => {
       settled: 111_111,
     });
     await cashPayment(june.id, boss.id, 111_111);
-    const res = await (await get(manager, `/payroll-funding?month=${MONTH}`)).expect(200);
+    const res = await (
+      await get(manager, `/payroll-funding?month=${MONTH}`)
+    ).expect(200);
     // Advance left 2_000_000 - 400_000 = 1_600_000; prefunded 500_000 cash + 400_000 applied.
     expect(res.body.items[0]).toMatchObject({
       advanceBalancePaise: 1_600_000,
@@ -307,9 +356,18 @@ describe('Payroll funding (e2e)', () => {
     const { boss, manager } = await build();
     const gone = await client(manager);
     await advance(gone.id, boss.id, 300_000);
-    await prisma.client.update({ where: { id: gone.id }, data: { archivedAt: new Date(), archivedById: boss.id } });
-    const res = await (await get(manager, `/payroll-funding?month=${MONTH}&clientId=${gone.id}`)).expect(200);
-    expect(res.body.items[0]).toMatchObject({ clientId: gone.id, surplusPaise: 300_000, headcount: 0 });
+    await prisma.client.update({
+      where: { id: gone.id },
+      data: { archivedAt: new Date(), archivedById: boss.id },
+    });
+    const res = await (
+      await get(manager, `/payroll-funding?month=${MONTH}&clientId=${gone.id}`)
+    ).expect(200);
+    expect(res.body.items[0]).toMatchObject({
+      clientId: gone.id,
+      surplusPaise: 300_000,
+      headcount: 0,
+    });
   });
 
   it('lowers exposure when a bank payment is reversed and ignores a failed one', async () => {
@@ -348,9 +406,18 @@ describe('Payroll funding (e2e)', () => {
     });
     expect(failed.body).toMatchObject({ id: expect.any(String) });
     const read = async () =>
-      (await (await get(manager, '/payroll-funding?month=1999-05')).expect(200)).body.items[0];
-    expect(await read()).toMatchObject({ clientId: own.id, disbursedPaise: 600_000, exposurePaise: 600_000 });
-    const rev = await post(accounts, `/payroll-disbursements/${paid.body.id}/reverse`, { reason: 'Bank returned it' });
+      (await (await get(manager, '/payroll-funding?month=1999-05')).expect(200))
+        .body.items[0];
+    expect(await read()).toMatchObject({
+      clientId: own.id,
+      disbursedPaise: 600_000,
+      exposurePaise: 600_000,
+    });
+    const rev = await post(
+      accounts,
+      `/payroll-disbursements/${paid.body.id}/reverse`,
+      { reason: 'Bank returned it' },
+    );
     expect(rev.body).toMatchObject({ id: expect.any(String) });
     expect(await read()).toMatchObject({ disbursedPaise: 0, exposurePaise: 0 });
   });
@@ -359,22 +426,42 @@ describe('Payroll funding (e2e)', () => {
     const { boss, manager, first } = await build();
     const rich = await client(manager);
     await advance(rich.id, boss.id, 700_000);
-    const all = await (await get(manager, `/payroll-funding?month=${MONTH}`)).expect(200);
+    const all = await (
+      await get(manager, `/payroll-funding?month=${MONTH}`)
+    ).expect(200);
     expect(all.body.total).toBe(2);
-    expect(all.body.totals).toMatchObject({ requiredPaise: 5_600_000, fundsPaise: 700_000, shortagePaise: 5_600_000, surplusPaise: 700_000, shortClients: 1 });
-    const short = await (await get(manager, `/payroll-funding?month=${MONTH}&shortageOnly=true`)).expect(200);
+    expect(all.body.totals).toMatchObject({
+      requiredPaise: 5_600_000,
+      fundsPaise: 700_000,
+      shortagePaise: 5_600_000,
+      surplusPaise: 700_000,
+      shortClients: 1,
+    });
+    const short = await (
+      await get(manager, `/payroll-funding?month=${MONTH}&shortageOnly=true`)
+    ).expect(200);
     expect(short.body.total).toBe(1);
-    expect(short.body.items.map((r: { clientId: string }) => r.clientId)).toEqual([first.id]);
+    expect(
+      short.body.items.map((r: { clientId: string }) => r.clientId),
+    ).toEqual([first.id]);
     expect(short.body.totals).toEqual(all.body.totals);
   });
 
   it('keeps a Manager to their clients, lets Owner and Accounts see all, and refuses TL and Recruiter', async () => {
-    const { boss, accounts, tl, recruiter, otherManager, first } = await build();
+    const { boss, accounts, tl, recruiter, otherManager, first } =
+      await build();
     for (const user of [boss, accounts]) {
-      const res = await (await get(user, `/payroll-funding?month=${MONTH}&clientId=${first.id}`)).expect(200);
+      const res = await (
+        await get(user, `/payroll-funding?month=${MONTH}&clientId=${first.id}`)
+      ).expect(200);
       expect(res.body.total).toBe(1);
     }
-    const hidden = await (await get(otherManager, `/payroll-funding?month=${MONTH}&clientId=${first.id}`)).expect(200);
+    const hidden = await (
+      await get(
+        otherManager,
+        `/payroll-funding?month=${MONTH}&clientId=${first.id}`,
+      )
+    ).expect(200);
     expect(hidden.body).toMatchObject({ total: 0, items: [] });
     await (await get(tl, `/payroll-funding?month=${MONTH}`)).expect(403);
     await (await get(recruiter, `/payroll-funding?month=${MONTH}`)).expect(403);
@@ -384,17 +471,25 @@ describe('Payroll funding (e2e)', () => {
     const { boss, manager, otherManager, first, second } = await build();
     await advance(first.id, boss.id, 123_000);
     await advance(second.id, boss.id, 456_000);
-    const mine = await (await get(manager, `/payroll-funding?month=${MONTH}`)).expect(200);
+    const mine = await (
+      await get(manager, `/payroll-funding?month=${MONTH}`)
+    ).expect(200);
     expect(mine.body.totals.advanceBalancePaise).toBe(123_000);
-    const theirs = await (await get(otherManager, `/payroll-funding?month=${MONTH}`)).expect(200);
+    const theirs = await (
+      await get(otherManager, `/payroll-funding?month=${MONTH}`)
+    ).expect(200);
     expect(theirs.body.totals.advanceBalancePaise).toBe(456_000);
   });
 
   it('validates the query and pages', async () => {
     const { boss } = await build();
     await (await get(boss, '/payroll-funding?month=2032-13')).expect(400);
-    await (await get(boss, `/payroll-funding?month=${MONTH}&pageSize=0`)).expect(400);
-    const p = await (await get(boss, `/payroll-funding?month=${MONTH}&pageSize=1&page=1`)).expect(200);
+    await (
+      await get(boss, `/payroll-funding?month=${MONTH}&pageSize=0`)
+    ).expect(400);
+    const p = await (
+      await get(boss, `/payroll-funding?month=${MONTH}&pageSize=1&page=1`)
+    ).expect(200);
     expect(p.body.items.length).toBeLessThanOrEqual(1);
     expect(p.body.total).toBeGreaterThanOrEqual(2);
   });

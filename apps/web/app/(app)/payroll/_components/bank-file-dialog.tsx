@@ -27,6 +27,9 @@ export function BankFileDialog({ month, open, onOpenChange }: { month: string; o
           <DialogDescription>
             A CSV your bank&apos;s bulk-transfer tool can read. It holds each approved payslip&apos;s balance and the payee&apos;s account number. Open it only where you pay from, and delete it afterwards.
           </DialogDescription>
+          <p className="text-sm font-medium text-destructive">
+            Import the bank&apos;s statement before you download again. A new file still lists everything not yet recorded as paid, so paying from two files can pay people twice.
+          </p>
         </DialogHeader>
         {preview.error ? (
           <LoadError error={preview.error} />

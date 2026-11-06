@@ -21,11 +21,15 @@ export class BankFilePreviewResponse {
   totalPaise: number;
 
   @ApiProperty({
-    description: 'Approved payslips with a balance but no account number or IFSC on file.',
+    description:
+      'Approved payslips with a balance but no account number or IFSC on file.',
     type: [BankFileSkipped],
   })
   missingBankDetails: BankFileSkipped[];
 
-  @ApiProperty({ description: 'Payslips with a balance that are not approved for payment yet.' })
+  @ApiProperty({
+    description:
+      'Payslips with a balance that are not approved for payment yet.',
+  })
   notApprovedCount: number;
 }

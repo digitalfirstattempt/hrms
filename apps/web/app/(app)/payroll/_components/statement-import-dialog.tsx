@@ -47,7 +47,7 @@ function ImportForm({ onClose }: { onClose: () => void }) {
       <DialogHeader>
         <DialogTitle>Import bank statement</DialogTitle>
         <DialogDescription>
-          A CSV with Reference, Date, Amount and Narration columns. The narration must hold the payslip code (PAY-0001), as the bank file&apos;s narration does. A line is recorded as paid only when its amount equals what is still owed.
+          A CSV (preferred; .xlsx also works) with Reference, Date, Amount and Narration columns. The narration must hold the payslip code (PAY-0001), as the bank file&apos;s narration does. A line is recorded as paid only when its amount equals what is still owed. Credits and lines that look like returns are not recorded.
         </DialogDescription>
       </DialogHeader>
       <div className="flex flex-wrap items-center gap-2">
