@@ -14013,6 +14013,9 @@ export interface components {
         DeclineBillingDisputeDto: {
             note: string;
         };
+        WithdrawBillingDisputeDto: {
+            note: string;
+        };
         PaymentClient: {
             /** Format: uuid */
             id: string;
@@ -31037,7 +31040,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WithdrawBillingDisputeDto"];
+            };
+        };
         responses: {
             200: {
                 headers: {
@@ -31047,7 +31054,7 @@ export interface operations {
                     "application/json": components["schemas"]["BillingDisputeResponse"];
                 };
             };
-            /** @description Not the person who recorded it. */
+            /** @description Not the recorder or the Owner. */
             403: {
                 headers: {
                     [name: string]: unknown;

@@ -35,12 +35,13 @@ import {
   ApproveBillingDisputeDto,
   DeclineBillingDisputeDto,
   ProposeBillingDisputeDto,
+  WithdrawBillingDisputeDto,
 } from './dto/decide-billing-dispute.dto.js';
 import { ListBillingDisputesQuery } from './dto/list-billing-disputes.query.js';
 
 /**
  * Billing disputes and adjustments (T-909, F-176, D-378 to D-380). Reads: Owner, Manager (own clients), Accounts.
- * Recording, proposing and withdrawing: Owner and Accounts. Approving or declining: Owner and the client's Manager,
+ * Recording and proposing: Owner and Accounts; withdrawing: the recorder or the Owner, with a reason. Approving or declining: Owner and the client's Manager,
  * never on their own proposal (the Owner excepted). A dispute outside the caller's scope is 404.
  */
 @Controller('billing-disputes')
@@ -137,12 +138,13 @@ export class BillingDisputesController {
   @Roles(...BILLING_DISPUTE_WRITE_ROLES)
   @ApiOkResponse({ type: BillingDisputeResponse })
   @ApiNotFoundResponse({ description: 'Dispute not found or not yours.' })
-  @ApiForbiddenResponse({ description: 'Not the person who recorded it.' })
+  @ApiForbiddenResponse({ description: 'Not the recorder or the Owner.' })
   @ApiConflictResponse({ description: 'Already decided.' })
   withdraw(
     @CurrentUser() user: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: WithdrawBillingDisputeDto,
   ): Promise<BillingDisputeResponse> {
-    return this.disputes.withdraw(user, id);
+    return this.disputes.withdraw(user, id, body);
   }
 }

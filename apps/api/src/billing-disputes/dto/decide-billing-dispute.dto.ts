@@ -68,3 +68,13 @@ export class DeclineBillingDisputeDto {
   @MaxLength(BILLING_DISPUTE_TEXT_MAX)
   note: string;
 }
+
+/** A withdrawal; the reason is required. */
+export class WithdrawBillingDisputeDto {
+  @ApiProperty({ maxLength: BILLING_DISPUTE_TEXT_MAX })
+  @Transform(trim)
+  @IsString()
+  @IsNotEmpty({ message: 'Say why this is withdrawn.' })
+  @MaxLength(BILLING_DISPUTE_TEXT_MAX)
+  note: string;
+}

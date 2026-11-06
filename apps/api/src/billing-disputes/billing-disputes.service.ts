@@ -30,6 +30,7 @@ import type {
   ApproveBillingDisputeDto,
   DeclineBillingDisputeDto,
   ProposeBillingDisputeDto,
+  WithdrawBillingDisputeDto,
 } from './dto/decide-billing-dispute.dto.js';
 import type { ListBillingDisputesQuery } from './dto/list-billing-disputes.query.js';
 
@@ -147,12 +148,22 @@ export class BillingDisputesService {
           }),
           tx.billingDispute.count({ where }),
           tx.billingDispute.aggregate({
-            where: { AND: [base, { status: { in: live } }] },
+            where: {
+              AND: [
+                base,
+                { status: { in: live }, invoice: { status: 'ISSUED' } },
+              ],
+            },
             _count: { _all: true },
             _sum: { amountPaise: true },
           }),
           tx.billingDispute.count({
-            where: { AND: [base, { status: 'PENDING_APPROVAL' }] },
+            where: {
+              AND: [
+                base,
+                { status: 'PENDING_APPROVAL', invoice: { status: 'ISSUED' } },
+              ],
+            },
           }),
           tx.invoiceNote.aggregate({
             where: { kind: 'CREDIT', dispute: { is: base } },
@@ -266,12 +277,15 @@ export class BillingDisputesService {
       }
     } else if (dto.amountPaise === undefined) {
       throw new BadRequestException('Enter the amount before tax.');
-    } else if (
-      dto.outcome === 'CREDIT' &&
-      dto.amountPaise > found.amountPaise
-    ) {
+    } else if (dto.amountPaise > found.amountPaise) {
+      const label = dto.outcome === 'CREDIT' ? 'credit' : 'debit';
       throw new BadRequestException(
-        `A credit can not be more than the ${formatRupees(found.amountPaise)} before tax that is disputed.`,
+        `A ${label} can not be more than the ${formatRupees(found.amountPaise)} before tax that is disputed.`,
+      );
+    }
+    if (dto.outcome !== 'NO_CHANGE' && found.invoice.status !== 'ISSUED') {
+      throw new ConflictException(
+        `${found.invoice.number} is void; a credit or debit can not be raised on it.`,
       );
     }
     const row = await this.prisma.$transaction(async (tx) => {
@@ -359,7 +373,11 @@ export class BillingDisputesService {
     this.assertNotOwnProposal(caller, found);
     const row = await this.prisma.$transaction(async (tx) => {
       const { count } = await tx.billingDispute.updateMany({
-        where: { id, status: 'PENDING_APPROVAL' },
+        where: {
+          id,
+          status: 'PENDING_APPROVAL',
+          proposedAt: found.proposedAt,
+        },
         data: { status: 'OPEN', decisionNote: dto.note },
       });
       if (count === 0) {
@@ -378,27 +396,46 @@ export class BillingDisputesService {
     return respond(row);
   }
 
-  /** The person who recorded it takes it back while it is not decided. */
-  async withdraw(caller: Caller, id: string): Promise<BillingDisputeResponse> {
+  /**
+   * The person who recorded it, or the Owner, takes it back while it is not decided, with a reason. The guard repeats
+   * the status and the proposal's time, so a withdrawal racing an approval matches nothing and one of them gets 409.
+   * A proposer whose resolution was waiting is told.
+   */
+  async withdraw(
+    caller: Caller,
+    id: string,
+    dto: WithdrawBillingDisputeDto,
+  ): Promise<BillingDisputeResponse> {
     const found = await this.visible(caller, id);
-    if (found.raisedById !== caller.id) {
+    if (found.raisedById !== caller.id && !isOwner(caller.role)) {
       throw new ForbiddenException(
-        'Only the person who recorded a dispute can withdraw it.',
+        'Only the person who recorded a dispute, or the Owner, can withdraw it.',
       );
+    }
+    if (!BILLING_DISPUTE_LIVE_STATUSES.some((st) => st === found.status)) {
+      throw new ConflictException('This dispute is already decided.');
     }
     const row = await this.prisma.$transaction(async (tx) => {
       const { count } = await tx.billingDispute.updateMany({
-        where: { id, status: { in: [...BILLING_DISPUTE_LIVE_STATUSES] } },
-        data: { status: 'WITHDRAWN' },
+        where: {
+          id,
+          status: found.status,
+          proposedAt: found.proposedAt,
+        },
+        data: { status: 'WITHDRAWN', decisionNote: dto.note },
       });
       if (count === 0) {
         throw new ConflictException('This dispute is already decided.');
       }
-      await this.log(tx, id, found.status, 'WITHDRAWN', null, caller.id);
-      return tx.billingDispute.findUniqueOrThrow({
+      await this.log(tx, id, found.status, 'WITHDRAWN', dto.note, caller.id);
+      const updated = await tx.billingDispute.findUniqueOrThrow({
         where: { id },
         select: SELECT,
       });
+      if (found.status === 'PENDING_APPROVAL') {
+        await this.notifyDecided(tx, caller, updated, 'withdrew');
+      }
+      return updated;
     });
     return respond(row);
   }
@@ -492,14 +529,14 @@ export class BillingDisputesService {
     tx: Prisma.TransactionClient,
     caller: Caller,
     row: Row,
-    verb: 'approved' | 'declined',
+    verb: 'approved' | 'declined' | 'withdrew',
   ) {
     if (!row.proposedBy || row.proposedBy.id === caller.id) return;
     await createNotifications(tx, [
       {
         userId: row.proposedBy.id,
         kind: 'DISPUTE_DECIDED' as const,
-        message: `${caller.name} ${verb} the resolution of the dispute on invoice ${row.invoice.number} of ${row.invoice.clientName}.`,
+        message: `${caller.name} ${verb} the ${verb === 'withdrew' ? 'dispute, with your resolution waiting, on' : 'resolution of the dispute on'} invoice ${row.invoice.number} of ${row.invoice.clientName}.`,
       },
     ]);
   }
@@ -519,6 +556,7 @@ export class BillingDisputesService {
         proposedOutcome: true,
         proposedAmountPaise: true,
         proposedNote: true,
+        invoice: { select: { number: true, status: true } },
       },
     });
     if (!found) throw new NotFoundException(DISPUTE_NOT_FOUND);

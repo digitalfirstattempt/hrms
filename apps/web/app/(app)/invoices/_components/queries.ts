@@ -561,11 +561,11 @@ export function useDeclineBillingDispute() {
   });
 }
 
-/** Withdraws a dispute that is not decided (`POST /billing-disputes/:id/withdraw`). */
+/** Withdraws a dispute that is not decided, with a reason (`POST /billing-disputes/:id/withdraw`). */
 export function useWithdrawBillingDispute() {
   const refresh = useRefreshAfterDispute();
   return useMutation({
-    mutationFn: (id: string) => unwrap(api.POST("/billing-disputes/{id}/withdraw", { params: { path: { id } } })),
+    mutationFn: ({ id, note }: { id: string; note: string }) => unwrap(api.POST("/billing-disputes/{id}/withdraw", { params: { path: { id } }, body: { note } })),
     onSettled: refresh,
   });
 }

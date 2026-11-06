@@ -85,7 +85,7 @@ export function BillingDisputesView() {
   return <DisputesList />;
 }
 
-type Step = { row: BillingDispute; kind: "propose" | "approve" | "decline" | "trail" };
+type Step = { row: BillingDispute; kind: "propose" | "approve" | "decline" | "withdraw" | "trail" };
 
 function DisputesList() {
   const me = useCurrentUser();
@@ -97,7 +97,6 @@ function DisputesList() {
   const kind = BILLING_DISPUTE_KINDS.find((k) => k === searchParams.get("kind"));
   const { data, isPending, error, isFetching } = useBillingDisputes({ q: q || undefined, status, kind, page, pageSize: DEFAULT_PAGE_SIZE });
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
-  const withdraw = useWithdrawBillingDispute();
   const filtered = Boolean(q || status || kind);
 
   return (
@@ -203,15 +202,8 @@ function DisputesList() {
                           </Button>
                         </>
                       )}
-                      {(open || waiting) && mayWrite && row.raisedBy.id === me.id && (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          disabled={withdraw.isPending}
-                          aria-label={`Withdraw dispute on ${row.number}`}
-                          onClick={() => withdraw.mutate(row.id, { onSuccess: () => toast.success("Dispute withdrawn."), onError: (e) => toast.error(e.message) })}
-                        >
+                      {(open || waiting) && mayWrite && (row.raisedBy.id === me.id || isOwner(me.role)) && (
+                        <Button type="button" size="sm" variant="ghost" aria-label={`Withdraw dispute on ${row.number}`} onClick={() => setStep({ row, kind: "withdraw" })}>
                           Withdraw
                         </Button>
                       )}
@@ -278,7 +270,7 @@ function DisputesList() {
       <Dialog open={step !== null} onOpenChange={(open) => !open && setStep(null)}>
         <DialogContent>
           {step?.kind === "propose" && <ProposeForm key={step.row.id} row={step.row} onDone={() => setStep(null)} />}
-          {(step?.kind === "approve" || step?.kind === "decline") && <DecisionForm key={`${step.kind}-${step.row.id}`} row={step.row} kind={step.kind} onDone={() => setStep(null)} />}
+          {(step?.kind === "approve" || step?.kind === "decline" || step?.kind === "withdraw") && <DecisionForm key={`${step.kind}-${step.row.id}`} row={step.row} kind={step.kind} onDone={() => setStep(null)} />}
           {step?.kind === "trail" && <Trail row={step.row} onDone={() => setStep(null)} />}
         </DialogContent>
       </Dialog>
@@ -503,11 +495,12 @@ function ProposeForm({ row, onDone }: { row: BillingDispute; onDone: () => void 
   );
 }
 
-function DecisionForm({ row, kind, onDone }: { row: BillingDispute; kind: "approve" | "decline"; onDone: () => void }) {
+function DecisionForm({ row, kind, onDone }: { row: BillingDispute; kind: "approve" | "decline" | "withdraw"; onDone: () => void }) {
   const approve = useApproveBillingDispute();
   const decline = useDeclineBillingDispute();
+  const withdraw = useWithdrawBillingDispute();
   const approving = kind === "approve";
-  const mutation = approving ? approve : decline;
+  const mutation = approving ? approve : kind === "decline" ? decline : withdraw;
   const outcome = row.proposedOutcome;
   const consequence =
     outcome === "NO_CHANGE"
@@ -519,24 +512,25 @@ function DecisionForm({ row, kind, onDone }: { row: BillingDispute; kind: "appro
     const note = String(new FormData(event.currentTarget).get("note") ?? "");
     const done = {
       onSuccess: () => {
-        toast.success(approving ? "Resolution approved." : "Resolution declined. The dispute is open again.");
+        toast.success(approving ? "Resolution approved." : kind === "decline" ? "Resolution declined. The dispute is open again." : "Dispute withdrawn.");
         onDone();
       },
     };
     if (approving) approve.mutate({ id: row.id, note: note || null }, done);
-    else decline.mutate({ id: row.id, note }, done);
+    else if (kind === "decline") decline.mutate({ id: row.id, note }, done);
+    else withdraw.mutate({ id: row.id, note }, done);
   };
 
   return (
     <>
       <DialogHeader>
-        <DialogTitle>{approving ? "Approve this resolution?" : "Decline this resolution?"}</DialogTitle>
+        <DialogTitle>{approving ? "Approve this resolution?" : kind === "decline" ? "Decline this resolution?" : "Withdraw this dispute?"}</DialogTitle>
         <DialogDescription>
-          {approving ? `${consequence} It can not be undone from here.` : `The dispute on ${row.number} (${row.clientName}) goes back to open. Say why, so ${row.proposedBy?.name ?? "the proposer"} knows.`}
+          {approving ? `${consequence} It can not be undone from here.` : kind === "withdraw" ? `The dispute on ${row.number} (${row.clientName}) is closed with no change to the invoice.${row.status === "PENDING_APPROVAL" && row.proposedBy ? ` ${row.proposedBy.name} is told.` : ""}` : `The dispute on ${row.number} (${row.clientName}) goes back to open. Say why, so ${row.proposedBy?.name ?? "the proposer"} knows.`}
         </DialogDescription>
       </DialogHeader>
       {row.proposedNote && <p className="rounded-xl border bg-muted/40 p-3 text-sm whitespace-pre-line">{row.proposedNote}</p>}
-      <Form error={mutation.error} onSubmit={onSubmit} aria-label={approving ? "Approve resolution" : "Decline resolution"} className="grid grid-cols-[minmax(0,1fr)] gap-3">
+      <Form error={mutation.error} onSubmit={onSubmit} aria-label={approving ? "Approve resolution" : kind === "decline" ? "Decline resolution" : "Withdraw dispute"} className="grid grid-cols-[minmax(0,1fr)] gap-3">
         <Field id="note" label={approving ? "Note" : "Reason"} required={!approving}>
           <Textarea id="note" name="note" rows={3} required={!approving} maxLength={BILLING_DISPUTE_TEXT_MAX} autoFocus />
         </Field>
@@ -546,7 +540,7 @@ function DecisionForm({ row, kind, onDone }: { row: BillingDispute; kind: "appro
             Cancel
           </Button>
           <Button type="submit" variant={approving ? "default" : "destructive"} disabled={mutation.isPending}>
-            {mutation.isPending ? "Saving…" : approving ? "Approve" : "Decline"}
+            {mutation.isPending ? "Saving…" : approving ? "Approve" : kind === "decline" ? "Decline" : "Withdraw"}
           </Button>
         </DialogFooter>
       </Form>

@@ -293,7 +293,7 @@ describe('Billing disputes (e2e)', () => {
         (await propose(cookies.accounts, made.id, 'NO_CHANGE', 5)).status,
       ).toBe(400);
       expect(
-        (await propose(cookies.accounts, made.id, 'DEBIT', 30_000)).status,
+        (await propose(cookies.accounts, made.id, 'DEBIT', 20_000)).status,
       ).toBe(200);
     });
 
@@ -441,23 +441,151 @@ describe('Billing disputes (e2e)', () => {
   });
 
   describe('withdrawing', () => {
-    it('the recorder withdraws an open or waiting dispute; others can not', async () => {
+    const withdraw = (
+      cookie: string,
+      id: string,
+      note = 'Client took it back.',
+    ) => api(cookie).post(`/${id}/withdraw`, { note });
+
+    it('the recorder or the Owner withdraws with a reason; others can not', async () => {
       const invoiceId = await invoice(own);
       const made = (await record(cookies.accounts, invoiceId)).body as Dispute;
       expect(
-        (await api(cookies.boss).post(`/${made.id}/withdraw`)).status,
-      ).toBe(403);
-      expect(
-        (await api(cookies.accounts).post(`/${made.id}/withdraw`)).status,
-      ).toBe(200);
-      expect(
-        (await api(cookies.accounts).post(`/${made.id}/withdraw`)).status,
-      ).toBe(409);
+        (await api(cookies.accounts).post(`/${made.id}/withdraw`, {})).status,
+      ).toBe(400);
+      expect((await withdraw(cookies.manager, made.id)).status).toBe(403);
+      const ok = await withdraw(cookies.accounts, made.id);
+      expect(ok.status).toBe(200);
+      expect(ok.body).toMatchObject({
+        status: 'WITHDRAWN',
+        decisionNote: 'Client took it back.',
+      });
+      expect((await withdraw(cookies.accounts, made.id)).status).toBe(409);
+      const log = await prisma.billingDisputeChange.findMany({
+        where: { disputeId: made.id },
+        orderBy: { createdAt: 'asc' },
+      });
+      expect(log.at(-1)).toMatchObject({
+        toStatus: 'WITHDRAWN',
+        note: 'Client took it back.',
+        changedById: accounts.id,
+      });
+    });
+
+    it('the Owner withdraws a waiting dispute and the proposer is told', async () => {
       const { id } = await proposed();
-      expect((await api(cookies.accounts).post(`/${id}/withdraw`)).status).toBe(
-        200,
-      );
+      expect((await withdraw(cookies.boss, id)).status).toBe(200);
+      const told = await prisma.notification.findMany({
+        where: {
+          kind: 'DISPUTE_DECIDED',
+          userId: accounts.id,
+          message: { contains: 'withdrew' },
+        },
+      });
+      expect(told.length).toBeGreaterThan(0);
       expect((await api(cookies.boss).post(`/${id}/approve`)).status).toBe(409);
+    });
+
+    it('a withdrawal racing an approval leaves one winner and no orphan note', async () => {
+      const { id, invoiceId } = await proposed('CREDIT', 10_000);
+      const [w, a] = await Promise.all([
+        withdraw(cookies.accounts, id),
+        api(cookies.manager).post(`/${id}/approve`),
+      ]);
+      expect([w.status, a.status].sort()).toEqual([200, 409]);
+      const notes = await prisma.invoiceNote.count({ where: { invoiceId } });
+      expect(notes).toBe(a.status === 200 ? 1 : 0);
+      const d = (await api(cookies.boss).get(`/${id}`)).body as Dispute;
+      expect(d.status).toBe(a.status === 200 ? 'RESOLVED' : 'WITHDRAWN');
+    });
+  });
+
+  describe('review fixes', () => {
+    it('a credit or debit can not be proposed on a void invoice; no change still can', async () => {
+      const invoiceId = await invoice(own);
+      const made = (await record(cookies.accounts, invoiceId)).body as Dispute;
+      await prisma.invoice.update({
+        where: { id: invoiceId },
+        data: { status: 'VOID' },
+      });
+      expect(
+        (await propose(cookies.accounts, made.id, 'CREDIT', 1_000)).status,
+      ).toBe(409);
+      expect(
+        (await propose(cookies.accounts, made.id, 'DEBIT', 1_000)).status,
+      ).toBe(409);
+      expect(
+        (await propose(cookies.accounts, made.id, 'NO_CHANGE')).status,
+      ).toBe(200);
+    });
+
+    it('disputes on void invoices leave the open totals', async () => {
+      const mine = await client(manager.id);
+      const live = await invoice(mine);
+      const voided = await invoice(mine);
+      await record(cookies.accounts, live, 3_000);
+      const gone = (await record(cookies.accounts, voided, 4_000))
+        .body as Dispute;
+      const q = `?q=${encodeURIComponent(mine.name)}`;
+      let list = (await api(cookies.boss).get(q)).body as List;
+      expect(list).toMatchObject({ openCount: 2, openPaise: 7_000 });
+      await prisma.invoice.update({
+        where: { id: voided },
+        data: { status: 'VOID' },
+      });
+      list = (await api(cookies.boss).get(q)).body as List;
+      expect(list).toMatchObject({ total: 2, openCount: 1, openPaise: 3_000 });
+      expect(gone.id).toBeTruthy();
+    });
+
+    it('a debit is capped at the disputed amount like a credit', async () => {
+      const invoiceId = await invoice(own);
+      const made = (await record(cookies.accounts, invoiceId, 10_000))
+        .body as Dispute;
+      const res = await propose(cookies.accounts, made.id, 'DEBIT', 10_001);
+      expect(res.status).toBe(400);
+      expect(JSON.stringify(res.body)).toContain('debit');
+      expect(
+        (await propose(cookies.accounts, made.id, 'DEBIT', 10_000)).status,
+      ).toBe(200);
+    });
+
+    it('a stale decline can not hit a newer proposal; decline racing approve has one winner', async () => {
+      const { id, invoiceId } = await proposed('CREDIT', 10_000);
+      const [d, a] = await Promise.all([
+        api(cookies.manager).post(`/${id}/decline`, { note: 'No.' }),
+        api(cookies.boss).post(`/${id}/approve`),
+      ]);
+      expect([d.status, a.status].sort()).toEqual([200, 409]);
+      const notes = await prisma.invoiceNote.count({ where: { invoiceId } });
+      expect(notes).toBe(a.status === 200 ? 1 : 0);
+      const status = ((await api(cookies.boss).get(`/${id}`)).body as Dispute)
+        .status;
+      expect(status).toBe(a.status === 200 ? 'RESOLVED' : 'OPEN');
+    });
+
+    it('a Manager approval raises the note with the Manager as its creator', async () => {
+      const { id } = await proposed('CREDIT', 10_000);
+      const res = await api(cookies.manager).post(`/${id}/approve`);
+      expect(res.status).toBe(200);
+      const note = await prisma.invoiceNote.findUniqueOrThrow({
+        where: { id: (res.body as Dispute).noteId ?? '' },
+      });
+      expect(note.createdById).toBe(manager.id);
+    });
+
+    it('approving after the invoice was part-paid and can not cover the credit is the documented 409', async () => {
+      const { id, invoiceId } = await proposed('CREDIT', 10_000);
+      // Owes 100 000; paid down to 5 000, below the 11 800 credit with tax.
+      await prisma.invoice.update({
+        where: { id: invoiceId },
+        data: { settledPaise: 95_000 },
+      });
+      const res = await api(cookies.boss).post(`/${id}/approve`);
+      expect(res.status).toBe(400);
+      expect(JSON.stringify(res.body)).toContain('still owes');
+      const d = (await api(cookies.boss).get(`/${id}`)).body as Dispute;
+      expect(d.status).toBe('PENDING_APPROVAL');
     });
   });
 

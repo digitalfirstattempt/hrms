@@ -19742,6 +19742,16 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WithdrawBillingDisputeDto"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "",
@@ -19754,7 +19764,7 @@
             }
           },
           "403": {
-            "description": "Not the person who recorded it."
+            "description": "Not the recorder or the Owner."
           },
           "404": {
             "description": "Dispute not found or not yours."
@@ -51450,6 +51460,18 @@
         }
       },
       "DeclineBillingDisputeDto": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "note"
+        ]
+      },
+      "WithdrawBillingDisputeDto": {
         "type": "object",
         "properties": {
           "note": {
