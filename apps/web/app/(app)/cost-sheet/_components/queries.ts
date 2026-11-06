@@ -1,7 +1,9 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
+import type { CostSheetExportFormat } from "@fa/shared";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import type { components, operations } from "@/lib/api/schema";
+import { saveBlob } from "@/lib/save-blob";
 
 export type CostSheetRow = components["schemas"]["CostSheetRow"];
 export type CostSheetFigures = components["schemas"]["CostSheetFigures"];
@@ -13,6 +15,20 @@ export function useCostSheet(params: CostSheetParams) {
     queryKey: ["cost-sheet", params],
     queryFn: () => unwrap(api.GET("/payroll-cost-sheet", { params: { query: params } })),
     placeholderData: keepPreviousData,
+  });
+}
+
+export type CostSheetExportParams = Omit<CostSheetParams, "page" | "pageSize">;
+
+const EXPORT_EXTENSION: Record<CostSheetExportFormat, string> = { CSV: "csv", XLSX: "xlsx" };
+
+/** Downloads the month's cost sheet (`GET /payroll-cost-sheet/export`) for the search on screen: every client-site row and the totals, the same as the table (T-983). */
+export function useDownloadCostSheet() {
+  return useMutation({
+    mutationFn: async ({ format, ...query }: CostSheetExportParams & { format: CostSheetExportFormat }) => {
+      const blob = await unwrap(api.GET("/payroll-cost-sheet/export", { params: { query: { ...query, format } }, parseAs: "blob" }));
+      saveBlob(blob, `payroll-cost-sheet-${query.month}.${EXPORT_EXTENSION[format]}`);
+    },
   });
 }
 

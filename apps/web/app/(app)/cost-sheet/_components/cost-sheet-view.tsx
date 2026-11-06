@@ -1,7 +1,8 @@
 "use client";
 
-import { DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, findNavItem, isMonth } from "@fa/shared";
-import { Banknote, Lock } from "lucide-react";
+import { COST_SHEET_EXPORT_FORMATS, COST_SHEET_EXPORT_LABEL, DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, findNavItem, isMonth } from "@fa/shared";
+import { Banknote, Download, Lock } from "lucide-react";
+import { toast } from "sonner";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { LoadError } from "@/components/patterns/load-error";
 import { MonthSwitch } from "@/components/patterns/month-switch";
@@ -9,6 +10,7 @@ import { PageHeader } from "@/components/patterns/page-header";
 import { Pager } from "@/components/patterns/pager";
 import { SearchBox } from "@/components/patterns/search-box";
 import { StatCard } from "@/components/patterns/stat-card";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { clientCode } from "@/lib/codes";
@@ -17,13 +19,15 @@ import { useListParams } from "@/lib/list-params";
 import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
-import { useCostSheet, type CostSheetFigures } from "./queries";
+import { errorMessage } from "@/lib/api/errors";
+import { useCostSheet, useDownloadCostSheet, type CostSheetFigures } from "./queries";
 import { CostSheetViewSwitch } from "./view-switch";
 
 /**
  * Monthly payroll cost sheet (T-899, F-166, D-315 to D-317): what payroll cost for the people deployed at each client
  * site in one month (`?month`, `?q`, `?page`). The API adds everything up; this page only prints its numbers. Staff
- * placed at two clients in a month count under the one where they spent most days.
+ * placed at two clients in a month count under the one where they spent most days. Export CSV and Export Excel
+ * download the month for the search on screen, every row and the same totals (T-983, D-450).
  */
 export function CostSheetView() {
   const me = useCurrentUser();
@@ -54,12 +58,27 @@ function CostSheet({ description }: { description: string }) {
   const q = searchParams.get("q") ?? "";
   const { data, isPending, error, isFetching } = useCostSheet({ month, q: q || undefined, page, pageSize: DEFAULT_PAGE_SIZE });
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
+  const download = useDownloadCostSheet();
 
   return (
     <>
       <PageHeader title="Payroll cost sheet" description={description} actions={<CostSheetViewSwitch current="sheet" />} />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-        <MonthSwitch month={month} onChange={(next) => setParams({ month: next === currentMonthInIndia() ? null : next, page: null })} />
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <MonthSwitch month={month} onChange={(next) => setParams({ month: next === currentMonthInIndia() ? null : next, page: null })} />
+          <div className="flex flex-wrap gap-2">
+            {COST_SHEET_EXPORT_FORMATS.map((format) => (
+              <Button
+                key={format}
+                variant="outline"
+                disabled={!data || Boolean(error) || download.isPending}
+                onClick={() => download.mutate({ month, q: q || undefined, format }, { onError: (err) => toast.error(errorMessage(err)) })}
+              >
+                <Download /> {download.isPending && download.variables?.format === format ? "Preparing…" : `Export ${COST_SHEET_EXPORT_LABEL[format]}`}
+              </Button>
+            ))}
+          </div>
+        </div>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <StatCard label="Total cost" value={data && formatPaise(data.totals.totalCostPaise)} error={Boolean(error)} />
           <StatCard label="Salary" value={data && formatPaise(data.totals.grossPaise)} error={Boolean(error)} />

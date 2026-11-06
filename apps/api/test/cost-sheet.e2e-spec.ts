@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
 import request from 'supertest';
+import { readXlsx } from './../src/candidate-import/xlsx-reader.js';
+import { parseCsv } from './../src/leads/lead-csv.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import {
   type TestUser,
@@ -387,5 +389,233 @@ describe('Monthly payroll cost sheet (e2e)', () => {
     await (
       await get(boss, `/payroll-cost-sheet?month=${MONTH}&clientId=nope`)
     ).expect(400);
+  });
+
+  describe('export (T-983)', () => {
+    type Sheet = {
+      items: Record<string, string | number>[];
+      totals: Record<string, number>;
+      total: number;
+    };
+
+    /** The screen's read, every row on one page. */
+    const screen = async (user: TestUser, extra = '') =>
+      (
+        await (
+          await get(
+            user,
+            `/payroll-cost-sheet?month=${MONTH}&pageSize=100${extra}`,
+          )
+        ).expect(200)
+      ).body as Sheet;
+
+    async function download(
+      user: TestUser,
+      format: 'CSV' | 'XLSX',
+      extra = '',
+      month = MONTH,
+    ) {
+      const cookie = await sessionFor(user);
+      return http()
+        .get(
+          `/api/v1/payroll-cost-sheet/export?month=${month}&format=${format}${extra}`,
+        )
+        .set('Cookie', cookie)
+        .buffer(true)
+        .parse((res, callback) => {
+          const chunks: Buffer[] = [];
+          res.on('data', (c: Buffer) => chunks.push(c));
+          res.on('end', () => callback(null, Buffer.concat(chunks)));
+        });
+    }
+
+    const rupees = (paise: number) => (paise / 100).toFixed(2);
+    const code = (n: number) => `CLI-${String(n).padStart(4, '0')}`;
+
+    /** The cells the screen's rows and totals must give, as CSV text. */
+    function expected(sheet: Sheet): string[][] {
+      const figs = (f: Record<string, string | number>) => [
+        String(f.headcount),
+        String(f.payslipCount),
+        String(f.approvedTimesheets),
+        rupees(Number(f.grossPaise)),
+        rupees(Number(f.benefitsPaise)),
+        rupees(Number(f.adjustmentsPaise)),
+        rupees(Number(f.employerContributionsPaise)),
+        rupees(Number(f.totalCostPaise)),
+      ];
+      return [
+        ...sheet.items.map((r) => [
+          String(r.clientName),
+          code(Number(r.clientCode)),
+          String(r.site),
+          ...figs(r),
+        ]),
+        [`All ${sheet.total} client sites`, '', '', ...figs(sheet.totals)],
+      ];
+    }
+
+    const csvText = (res: request.Response) =>
+      (res.body as Buffer).toString('utf8').replace('﻿', '');
+    const csvRows = (res: request.Response) =>
+      parseCsv(csvText(res))
+        .slice(1)
+        .map((r) => r.fields);
+
+    /** Numbers read back from Excel lose trailing zeros: compare numbers as numbers. */
+    const sameCell = (a: string, b: string) =>
+      a === b || (a !== '' && b !== '' && Number(a) === Number(b));
+
+    it('gives a CSV whose rows and totals equal the screen read, for the Owner, the Manager and Accounts', async () => {
+      const { boss, accounts, manager, first, second } = await build();
+      for (const user of [boss, accounts]) {
+        const res = await download(user, 'CSV', `&clientId=${first.id}`);
+        expect(res.status).toBe(200);
+        expect(res.headers['content-type']).toContain('text/csv');
+        expect(res.headers['content-disposition']).toContain(
+          `payroll-cost-sheet-${MONTH}.csv`,
+        );
+        expect(csvRows(res)).toEqual(
+          expected(await screen(user, `&clientId=${first.id}`)),
+        );
+        const other = await download(user, 'CSV', `&clientId=${second.id}`);
+        expect(csvRows(other)).toEqual(
+          expected(await screen(user, `&clientId=${second.id}`)),
+        );
+      }
+      const rows = csvRows(await download(manager, 'CSV'));
+      expect(rows).toEqual(expected(await screen(manager)));
+      expect(rows).toHaveLength(3);
+      // Pune (2 people, one approved timesheet): 5710000 paise in all, then the totals row.
+      expect(rows[1].slice(2)).toEqual([
+        'Pune',
+        '2',
+        '2',
+        '1',
+        '50000.00',
+        '500.00',
+        '600.00',
+        '6000.00',
+        '57100.00',
+      ]);
+      expect(rows[2][0]).toBe('All 2 client sites');
+    });
+
+    it('gives an Excel file with the same rows as the CSV', async () => {
+      const { manager, boss, first } = await build();
+      // The Owner sees every client in the shared database, so the Owner's file is pinned to this test's client.
+      for (const [user, only] of [
+        [manager, ''],
+        [boss, `&clientId=${first.id}`],
+      ] as const) {
+        const csv = csvRows(await download(user, 'CSV', only));
+        const res = await download(user, 'XLSX', only);
+        expect(res.status).toBe(200);
+        expect(res.headers['content-type']).toContain('spreadsheetml.sheet');
+        expect(res.headers['content-disposition']).toContain(
+          `payroll-cost-sheet-${MONTH}.xlsx`,
+        );
+        const sheet = readXlsx(res.body as Buffer)
+          .slice(1)
+          .map((r) => r.fields);
+        expect(sheet).toHaveLength(csv.length);
+        csv.forEach((row, i) =>
+          row.forEach((cell, j) =>
+            expect(sameCell(sheet[i][j] ?? '', cell)).toBe(true),
+          ),
+        );
+      }
+    });
+
+    it('keeps a Manager to their own clients and refuses roles that cannot read the sheet', async () => {
+      const { manager, otherManager, tl, recruiter, second, first } =
+        await build();
+      // A client of another Manager is absent: only a zero totals row.
+      const hidden = csvRows(
+        await download(manager, 'CSV', `&clientId=${second.id}`),
+      );
+      expect(hidden).toEqual(
+        expected(await screen(manager, `&clientId=${second.id}`)),
+      );
+      expect(hidden).toHaveLength(1);
+      expect(hidden[0][0]).toBe('All 0 client sites');
+      expect(hidden[0][3]).toBe('0');
+      const mine = csvRows(await download(otherManager, 'CSV'));
+      expect(mine.map((r) => r[0])).not.toContain(first.name);
+      expect(mine).toEqual(expected(await screen(otherManager)));
+      for (const user of [tl, recruiter]) {
+        expect((await download(user, 'CSV')).status).toBe(403);
+        expect((await download(user, 'XLSX')).status).toBe(403);
+      }
+    });
+
+    it('applies the search like the screen and refuses a bad month, client or format and a page parameter', async () => {
+      const { manager, boss } = await build();
+      const res = await download(manager, 'CSV', '&q=nash');
+      expect(csvRows(res)).toEqual(expected(await screen(manager, '&q=nash')));
+      expect(csvRows(res)).toHaveLength(2);
+      expect((await download(boss, 'CSV', '', '2032-13')).status).toBe(400);
+      expect((await download(boss, 'CSV', '&clientId=nope')).status).toBe(400);
+      const cookie = await sessionFor(boss);
+      for (const query of [
+        `month=${MONTH}&format=PDF`,
+        `month=${MONTH}&format=CSV&page=2`,
+        `month=${MONTH}&format=CSV&pageSize=5`,
+        `month=${MONTH}`,
+        'format=CSV',
+      ]) {
+        await http()
+          .get(`/api/v1/payroll-cost-sheet/export?${query}`)
+          .set('Cookie', cookie)
+          .expect(400);
+      }
+    });
+
+    it('is only a zero totals row for a month with nobody deployed', async () => {
+      const { manager } = await build();
+      const rows = csvRows(await download(manager, 'CSV', '', '2031-12'));
+      expect(rows).toEqual([
+        [
+          'All 0 client sites',
+          '',
+          '',
+          '0',
+          '0',
+          '0',
+          '0.00',
+          '0.00',
+          '0.00',
+          '0.00',
+          '0.00',
+        ],
+      ]);
+      const xlsx = readXlsx(
+        (await download(manager, 'XLSX', '', '2031-12')).body as Buffer,
+      );
+      expect(xlsx).toHaveLength(2);
+    });
+
+    it('quotes commas and quotes and defuses a leading formula in client and site names', async () => {
+      const { manager, first, boss } = await build();
+      const name = '=Deepa, "Sons" Ltd';
+      await prisma.client.update({ where: { id: first.id }, data: { name } });
+      await prisma.employeeDeployment.updateMany({
+        where: { clientId: first.id, site: 'Nashik' },
+        data: { site: '@Nashik, "North"' },
+      });
+      const res = await download(manager, 'CSV');
+      const text = csvText(res);
+      expect(text).toContain(`"'=Deepa, ""Sons"" Ltd"`);
+      expect(text).toContain(`"'@Nashik, ""North"""`);
+      expect(csvRows(res).map((r) => r[0])).toContain(`'${name}`);
+      // The screen shows the name as stored.
+      const onScreen = await screen(manager);
+      expect(onScreen.items.map((r) => r.clientName)).toContain(name);
+      // Excel keeps it as text with no guard character.
+      const xlsx = readXlsx(
+        (await download(boss, 'XLSX', `&clientId=${first.id}`)).body as Buffer,
+      );
+      expect(xlsx.map((r) => r.fields[0])).toContain(name);
+    });
   });
 });
