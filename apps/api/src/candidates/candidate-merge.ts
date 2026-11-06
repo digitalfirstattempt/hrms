@@ -105,9 +105,17 @@ export function undoPlanOf(moved: Prisma.JsonValue): MergeUndoPlan | null {
   const settledAt = new Date(textOrNull(undo['settledAt']) ?? '');
   if (Number.isNaN(settledAt.getTime())) return null;
   const before = undo['survivorBefore'];
-  if (before === null || before === undefined)
-    return { settledAt, survivorBefore: null };
-  if (typeof before !== 'object' || Array.isArray(before)) return null;
+  if (before === null) return { settledAt, survivorBefore: null };
+  // A missing `survivorBefore` key is not "nothing adopted": the erasure strips it (D-412), so it reads as no plan.
+  if (!before || typeof before !== 'object' || Array.isArray(before))
+    return null;
+  // All three keys the merge writes must be there (a value may be null).
+  if (
+    !('vendorConsentAt' in before) ||
+    !('vendorRemark' in before) ||
+    !('submittedByVendorUserId' in before)
+  )
+    return null;
   const consent = textOrNull(before['vendorConsentAt']);
   const consentAt = consent === null ? null : new Date(consent);
   if (consentAt && Number.isNaN(consentAt.getTime())) return null;

@@ -55,6 +55,8 @@ type MergeRow = Prisma.CandidateMergeGetPayload<{
 export const SAME_CANDIDATE = 'Choose a different candidate to merge in.';
 const TRY_AGAIN = 'The records changed while merging. Try again.';
 const UNDO_TRY_AGAIN = 'The records changed while undoing. Try again.';
+export const UNDO_CLASH =
+  'A row for one of these candidates now clashes with the record being restored, so the merge cannot be undone.';
 export const NO_MERGE = 'Merge not found.';
 export const ALREADY_UNDONE = 'This merge was already undone.';
 /** A merge made before T-996 holds no proof of what changed since, so it is refused rather than guessed (D-411). */
@@ -279,10 +281,6 @@ export class CandidateMergeService {
           select: { moved: true, adoptedVendorId: true, undoneAt: true },
         });
         if (merge.undoneAt) throw new ConflictException(ALREADY_UNDONE);
-        const plan = undoPlanOf(merge.moved);
-        if (!plan || (merge.adoptedVendorId && !plan.survivorBefore))
-          throw new ConflictException(MERGE_NOT_UNDOABLE);
-
         const records = await tx.candidate.findMany({
           where: { id: { in: [survivorId, loserId] } },
           select: {
@@ -302,6 +300,11 @@ export class CandidateMergeService {
             throw new ConflictException(
               'A candidate whose data was erased cannot be restored.',
             );
+        }
+        const plan = undoPlanOf(merge.moved);
+        if (!plan || (merge.adoptedVendorId && !plan.survivorBefore))
+          throw new ConflictException(MERGE_NOT_UNDOABLE);
+        for (const record of [survivor, loser]) {
           if (record.updatedAt > plan.settledAt)
             throw new ConflictException(
               `${padded('CAND', record.code)} was changed after the merge, so it cannot be undone.`,
@@ -320,7 +323,15 @@ export class CandidateMergeService {
         );
         if (changed) throw new ConflictException(changed);
 
-        if (!(await repointMovedRows(tx, moved, survivorId, loserId)))
+        if (
+          !(await repointMovedRows(
+            tx,
+            moved,
+            survivorId,
+            loserId,
+            plan.settledAt,
+          ))
+        )
           throw new ConflictException(UNDO_TRY_AGAIN);
 
         const adoptedKeys = adoptedCustomKeysOf(merge.moved);
@@ -376,8 +387,8 @@ export class CandidateMergeService {
       });
       return toResponse(row);
     } catch (error) {
-      // Restoring the duplicate or its rows met a unique key another write took meanwhile.
-      if (isUniqueViolation(error)) throw new ConflictException(UNDO_TRY_AGAIN);
+      // A row going back to the duplicate, or the duplicate itself, now clashes with something written meanwhile.
+      if (isUniqueViolation(error)) throw new ConflictException(UNDO_CLASH);
       throw error;
     }
   }

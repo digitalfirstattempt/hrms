@@ -300,6 +300,17 @@ describe('the undo record of a merge (T-996)', () => {
         undo: { settledAt, survivorBefore: { vendorConsentAt: 'nope' } },
       }),
     ).toBeNull();
+    // Erasure strips `survivorBefore` (D-412): a missing key is no plan, a stored null is "nothing adopted".
+    expect(undoPlanOf({ undo: { settledAt } })).toBeNull();
+    // All three keys the merge writes must be there.
+    expect(
+      undoPlanOf({
+        undo: {
+          settledAt,
+          survivorBefore: { vendorConsentAt: null, vendorRemark: null },
+        },
+      }),
+    ).toBeNull();
   });
 
   it('reads moved ids and adopted custom keys, and ignores what is not text', () => {

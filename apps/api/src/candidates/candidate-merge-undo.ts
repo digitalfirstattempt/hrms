@@ -11,7 +11,9 @@ type Found = { id: string; candidateId: string | null; updatedAt?: Date };
 
 /**
  * How each kind of row a merge moves is read and pointed back (T-996, D-411). `find` returns the row's owner and, where
- * the table has one, its `updatedAt`; `repoint` is the same guarded `updateMany` the merge ran, in the other direction.
+ * the table has one, its `updatedAt`; `repoint` is the same guarded `updateMany` the merge ran, in the other direction,
+ * and where the table has an `updatedAt` it also matches only rows not written after `settledAt`, so an edit that lands
+ * between the check and the update is a count mismatch (409), not a silent re-point.
  * A new table with a `candidateId` is added here as well as to `planMerge`.
  */
 const TABLES: Record<
@@ -23,6 +25,7 @@ const TABLES: Record<
       ids: string[],
       from: string,
       to: string,
+      settledAt: Date,
     ) => Promise<{ count: number }>;
   }
 > = {
@@ -32,9 +35,13 @@ const TABLES: Record<
         where: { id: { in: ids } },
         select: { id: true, candidateId: true, updatedAt: true },
       }),
-    repoint: (db, ids, from, to) =>
+    repoint: (db, ids, from, to, settledAt) =>
       db.submission.updateMany({
-        where: { id: { in: ids }, candidateId: from },
+        where: {
+          id: { in: ids },
+          candidateId: from,
+          updatedAt: { lte: settledAt },
+        },
         data: { candidateId: to },
       }),
   },
@@ -44,9 +51,13 @@ const TABLES: Record<
         where: { id: { in: ids } },
         select: { id: true, candidateId: true, updatedAt: true },
       }),
-    repoint: (db, ids, from, to) =>
+    repoint: (db, ids, from, to, settledAt) =>
       db.candidateNote.updateMany({
-        where: { id: { in: ids }, candidateId: from },
+        where: {
+          id: { in: ids },
+          candidateId: from,
+          updatedAt: { lte: settledAt },
+        },
         data: { candidateId: to },
       }),
   },
@@ -69,9 +80,13 @@ const TABLES: Record<
         where: { id: { in: ids } },
         select: { id: true, candidateId: true, updatedAt: true },
       }),
-    repoint: (db, ids, from, to) =>
+    repoint: (db, ids, from, to, settledAt) =>
       db.candidateConsentEvent.updateMany({
-        where: { id: { in: ids }, candidateId: from },
+        where: {
+          id: { in: ids },
+          candidateId: from,
+          updatedAt: { lte: settledAt },
+        },
         data: { candidateId: to },
       }),
   },
@@ -81,9 +96,13 @@ const TABLES: Record<
         where: { id: { in: ids } },
         select: { id: true, candidateId: true, updatedAt: true },
       }),
-    repoint: (db, ids, from, to) =>
+    repoint: (db, ids, from, to, settledAt) =>
       db.candidatePrivacyRequest.updateMany({
-        where: { id: { in: ids }, candidateId: from },
+        where: {
+          id: { in: ids },
+          candidateId: from,
+          updatedAt: { lte: settledAt },
+        },
         data: { candidateId: to },
       }),
   },
@@ -93,9 +112,13 @@ const TABLES: Record<
         where: { id: { in: ids } },
         select: { id: true, candidateId: true, updatedAt: true },
       }),
-    repoint: (db, ids, from, to) =>
+    repoint: (db, ids, from, to, settledAt) =>
       db.task.updateMany({
-        where: { id: { in: ids }, candidateId: from },
+        where: {
+          id: { in: ids },
+          candidateId: from,
+          updatedAt: { lte: settledAt },
+        },
         data: { candidateId: to },
       }),
   },
@@ -105,9 +128,13 @@ const TABLES: Record<
         where: { id: { in: ids } },
         select: { id: true, candidateId: true, updatedAt: true },
       }),
-    repoint: (db, ids, from, to) =>
+    repoint: (db, ids, from, to, settledAt) =>
       db.vendorTicket.updateMany({
-        where: { id: { in: ids }, candidateId: from },
+        where: {
+          id: { in: ids },
+          candidateId: from,
+          updatedAt: { lte: settledAt },
+        },
         data: { candidateId: to },
       }),
   },
@@ -117,9 +144,13 @@ const TABLES: Record<
         where: { id: { in: ids } },
         select: { id: true, candidateId: true, updatedAt: true },
       }),
-    repoint: (db, ids, from, to) =>
+    repoint: (db, ids, from, to, settledAt) =>
       db.lead.updateMany({
-        where: { id: { in: ids }, candidateId: from },
+        where: {
+          id: { in: ids },
+          candidateId: from,
+          updatedAt: { lte: settledAt },
+        },
         data: { candidateId: to },
       }),
   },
@@ -158,11 +189,18 @@ export async function repointMovedRows(
   moved: MovedIds,
   survivorId: string,
   loserId: string,
+  settledAt: Date,
 ): Promise<boolean> {
   for (const kind of CANDIDATE_MERGE_KINDS) {
     const ids = moved[kind];
     if (ids.length === 0) continue;
-    const { count } = await TABLES[kind].repoint(db, ids, survivorId, loserId);
+    const { count } = await TABLES[kind].repoint(
+      db,
+      ids,
+      survivorId,
+      loserId,
+      settledAt,
+    );
     if (count !== ids.length) return false;
   }
   return true;

@@ -41,7 +41,7 @@ describe('Candidate merge undo (e2e)', () => {
       },
     });
     const jobs = [];
-    for (const title of ['Telecaller', 'Sales executive']) {
+    for (const title of ['Telecaller', 'Sales executive', 'Cashier']) {
       jobs.push(
         await prisma.requirement.create({
           data: {
@@ -536,5 +536,145 @@ describe('Candidate merge undo (e2e)', () => {
     expect(next.status).toBe(201);
     const res = await undo(t.cookie.boss, keep.id, mergeId);
     expect(res.status).toBe(409);
+  });
+
+  it('refuses an erased survivor, and erasure strips what the merge kept of the survivor', async () => {
+    const { t, keep, dupe, mergeId } = await mergedPair();
+    const asked = await post(
+      t.cookie.rec,
+      `/candidates/${keep.id}/privacy-requests`,
+      { kind: 'ERASURE' },
+    );
+    expect(asked.status).toBe(201);
+    const done = await post(
+      t.cookie.boss,
+      `/privacy/requests/${asked.body.id}/complete`,
+      { note: 'Confirmed by phone' },
+    );
+    expect(done.status).toBe(200);
+
+    const row = await prisma.candidateMerge.findUniqueOrThrow({
+      where: { id: mergeId },
+    });
+    const moved = row.moved as {
+      customFields?: unknown;
+      undo?: { settledAt?: string; survivorBefore?: unknown };
+    };
+    expect(moved.customFields).toBeUndefined();
+    expect(moved.undo?.survivorBefore).toBeUndefined();
+    expect(typeof moved.undo?.settledAt).toBe('string');
+
+    const res = await undo(t.cookie.boss, keep.id, mergeId);
+    expect(res.status).toBe(409);
+    expect(res.body.message).toBe(
+      'A candidate whose data was erased cannot be restored.',
+    );
+    expect(
+      (await prisma.candidate.findUniqueOrThrow({ where: { id: dupe.id } }))
+        .archivedAt,
+    ).not.toBeNull();
+  });
+
+  it('refuses an erased duplicate', async () => {
+    const { t, keep, dupe, mergeId } = await mergedPair();
+    await prisma.candidate.update({
+      where: { id: dupe.id },
+      data: { erasedAt: new Date() },
+    });
+    const res = await undo(t.cookie.boss, keep.id, mergeId);
+    expect(res.status).toBe(409);
+    expect(res.body.message).toBe(
+      'A candidate whose data was erased cannot be restored.',
+    );
+  });
+
+  it('keeps a submission made through the API after the merge on the survivor', async () => {
+    const { t, keep, dupe, before, mergeId, rows } = await mergedPair();
+    const made = await post(t.cookie.manager, '/submissions', {
+      candidateId: keep.id,
+      requirementId: t.jobs[2].id,
+    });
+    expect(made.status).toBe(201);
+    const res = await undo(t.cookie.boss, keep.id, mergeId);
+    expect(res.status).toBe(201);
+    const stays = await prisma.submission.findUniqueOrThrow({
+      where: { id: made.body.id },
+    });
+    expect(stays.candidateId).toBe(keep.id);
+    expect(
+      (
+        await prisma.submission.findUniqueOrThrow({
+          where: { id: rows.submission.id },
+        })
+      ).candidateId,
+    ).toBe(dupe.id);
+    expect(await snapshot(keep.id)).toEqual(before.keep);
+  });
+
+  it('undo, merge again, undo again: the second merge is its own row and undoes the same way', async () => {
+    const { t, keep, dupe, before, mergeId, rows } = await mergedPair();
+    expect((await undo(t.cookie.boss, keep.id, mergeId)).status).toBe(201);
+    const again = await post(t.cookie.boss, `/candidates/${keep.id}/merge`, {
+      loserId: dupe.id,
+      reason: 'Same person after all.',
+    });
+    expect(again.status).toBe(201);
+    expect(again.body.id).not.toBe(mergeId);
+    // The first merge stands undone and stays so; the second is the one that can be undone.
+    const first = await undo(t.cookie.boss, keep.id, mergeId);
+    expect(first.status).toBe(409);
+    expect(first.body.message).toBe('This merge was already undone.');
+    const second = await undo(t.cookie.boss, keep.id, again.body.id);
+    expect(second.status).toBe(201);
+    expect(await snapshot(keep.id)).toEqual(before.keep);
+    expect(await snapshot(dupe.id)).toEqual(before.dupe);
+    expect(
+      (
+        await prisma.submission.findUniqueOrThrow({
+          where: { id: rows.submission.id },
+        })
+      ).candidateId,
+    ).toBe(dupe.id);
+    const list = await get(t.cookie.boss, `/candidates/${keep.id}/merges`);
+    expect(list.body.items).toHaveLength(2);
+    expect(
+      list.body.items.every((m: { undoneAt: string | null }) => m.undoneAt),
+    ).toBe(true);
+  });
+
+  it('a later merge that wrote to the survivor makes the earlier merge not undoable, even undone in last-in-first-out order', async () => {
+    const { t, keep, mergeId } = await mergedPair();
+    // The second duplicate has a custom value the survivor lacks, so the merge writes to the survivor row.
+    const other = await candidate(t.rec.id, {
+      customFields: { second: 'only on the second duplicate' },
+    });
+    const second = await post(t.cookie.boss, `/candidates/${keep.id}/merge`, {
+      loserId: other.id,
+      reason: 'A third duplicate.',
+    });
+    expect(second.status).toBe(201);
+    expect((await undo(t.cookie.boss, keep.id, second.body.id)).status).toBe(
+      201,
+    );
+    // Undoing the later merge first is the natural order, but both it and its undo stamped the survivor.
+    const res = await undo(t.cookie.boss, keep.id, mergeId);
+    expect(res.status).toBe(409);
+    expect(res.body.message).toMatch(/was changed after the merge/);
+  });
+
+  it('a later merge that wrote nothing to the survivor leaves the earlier merge undoable', async () => {
+    const { t, keep, dupe, before, mergeId } = await mergedPair();
+    const other = await candidate(t.rec.id);
+    const second = await post(t.cookie.boss, `/candidates/${keep.id}/merge`, {
+      loserId: other.id,
+      reason: 'A third duplicate.',
+    });
+    expect(second.status).toBe(201);
+    expect((await undo(t.cookie.boss, keep.id, second.body.id)).status).toBe(
+      201,
+    );
+    expect((await undo(t.cookie.boss, keep.id, mergeId)).status).toBe(201);
+    expect(await snapshot(keep.id)).toEqual(before.keep);
+    expect(await snapshot(dupe.id)).toEqual(before.dupe);
   });
 });

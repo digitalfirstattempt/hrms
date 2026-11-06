@@ -383,8 +383,9 @@ export class PrivacyRequestsService {
       where: { candidateId, note: { not: null } },
       data: { note: null },
     });
-    // A merge keeps the custom values it adopted (T-845) for an undo: they are the person's data too.
-    await tx.$executeRaw`UPDATE "candidate_merges" SET "moved" = "moved" - 'customFields' WHERE "survivorId" = ${candidateId} OR "loserId" = ${candidateId}`;
+    // A merge keeps for an undo the custom values it adopted (T-845) and the survivor's vendor columns from before
+    // (T-996, D-412): they are the person's data too. Without them an undo of this merge is refused.
+    await tx.$executeRaw`UPDATE "candidate_merges" SET "moved" = ("moved" - 'customFields') #- '{undo,survivorBefore}' WHERE "survivorId" = ${candidateId} OR "loserId" = ${candidateId}`;
     return before.resumeKey;
   }
 
