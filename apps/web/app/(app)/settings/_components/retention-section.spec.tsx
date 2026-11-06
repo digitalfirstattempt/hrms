@@ -29,7 +29,7 @@ const purge = vi.fn();
 const save = vi.fn();
 
 function setup(expired: number) {
-  hooks.useRetentionPolicies.mockReturnValue({ data: [policy("LOGIN_RECORDS", expired), policy("ENDED_SESSIONS", 0), policy("READ_NOTIFICATIONS", 0), policy("AUTOMATION_RUNS", 0)], error: null, isPending: false, refetch: vi.fn() });
+  hooks.useRetentionPolicies.mockReturnValue({ data: [policy("LOGIN_RECORDS", expired), policy("ENDED_SESSIONS", 0), policy("READ_NOTIFICATIONS", 0), policy("AUTOMATION_RUNS", 0), policy("WEBHOOK_DELIVERIES", 0)], error: null, isPending: false, refetch: vi.fn() });
   hooks.useRetentionRuns.mockReturnValue({ data: { items: [], total: 0, page: 1, pageSize: 20 }, error: null, isPending: false, refetch: vi.fn() });
   hooks.useSetRetentionPolicy.mockReturnValue({ mutate: save, isPending: false, error: null });
   hooks.usePurgeExpired.mockReturnValue({ mutate: purge, isPending: false });

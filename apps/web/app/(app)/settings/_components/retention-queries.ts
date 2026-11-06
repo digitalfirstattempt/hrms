@@ -41,6 +41,11 @@ export function usePurgeExpired() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: () => unwrap(api.POST("/retention/purge")),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [RETENTION] }),
+    // A purge can remove webhook deliveries, so the integrations' waiting and failed counts and delivery logs are refetched too (T-988).
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: [RETENTION] }),
+        queryClient.invalidateQueries({ queryKey: ["integrations"] }),
+      ]),
   });
 }

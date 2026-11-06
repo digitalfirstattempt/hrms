@@ -57,6 +57,12 @@ describe('Data retention (e2e)', () => {
     await prisma.automationRule.deleteMany({
       where: { createdById: { in: userIds } },
     });
+    await prisma.webhookDelivery.deleteMany({
+      where: { integration: { createdById: { in: userIds } } },
+    });
+    await prisma.integration.deleteMany({
+      where: { createdById: { in: userIds } },
+    });
     await prisma.notification.deleteMany({
       where: { userId: { in: userIds } },
     });
@@ -407,5 +413,102 @@ describe('Data retention (e2e)', () => {
         where: { id: lateApproval.id },
       }),
     ).toBeNull();
+  });
+
+  it('purges delivered and failed webhook deliveries past the keep time, never waiting ones or recent ones (T-988)', async () => {
+    const owner = await createDeepa('BOSS');
+    const cookie = await sessionFor(owner);
+    const integration = await prisma.integration.create({
+      data: {
+        name: 'Deepa retention hook',
+        targetUrl: 'https://example.com/hook',
+        events: ['candidate.created'],
+        secretCipher: 'cipher',
+        secretHint: 'whsec_...abcd',
+        createdById: owner.id,
+      },
+    });
+    const delivery = (
+      status: 'PENDING' | 'DELIVERED' | 'FAILED',
+      daysAgo: number,
+      attempts = 1,
+    ) =>
+      prisma.webhookDelivery.create({
+        data: {
+          integrationId: integration.id,
+          event: 'candidate.created',
+          payload: { candidateId: 'deepa' },
+          status,
+          attempts,
+          nextAttemptAt: ago(daysAgo),
+          createdAt: ago(daysAgo),
+          updatedAt: ago(daysAgo),
+        },
+      });
+    const oldDelivered = await delivery('DELIVERED', 400);
+    const oldFailed = await delivery('FAILED', 400, 5);
+    const oldPending = await delivery('PENDING', 400, 2);
+    const recentDelivered = await delivery('DELIVERED', 3);
+    const recentFailed = await delivery('FAILED', 3, 5);
+    // Old by creation but finished yesterday, e.g. a failed row the Owner retried: the keep time counts from the finish.
+    const lateFinish = await prisma.webhookDelivery.create({
+      data: {
+        integrationId: integration.id,
+        event: 'candidate.created',
+        payload: { candidateId: 'deepa' },
+        status: 'DELIVERED',
+        attempts: 2,
+        nextAttemptAt: ago(400),
+        createdAt: ago(400),
+      },
+    });
+
+    const before = (await get('/retention/policies', cookie).expect(200))
+      .body as Policy[];
+    const policy = before.find((p) => p.dataClass === 'WEBHOOK_DELIVERIES');
+    expect(policy).toMatchObject({
+      days: RETENTION_DEFAULT_DAYS.WEBHOOK_DELIVERIES,
+      minDays: 7,
+    });
+    expect(policy?.expired).toBeGreaterThanOrEqual(2);
+    // The shortest keep time is a week, checked by the API.
+    await write('put', '/retention/policies/WEBHOOK_DELIVERIES', cookie, {
+      days: 6,
+    }).expect(400);
+
+    const out = (await write('post', '/retention/purge', cookie).expect(200))
+      .body as { dataClass: string; deleted: number }[];
+    expect(
+      out.find((o) => o.dataClass === 'WEBHOOK_DELIVERIES')?.deleted,
+    ).toBeGreaterThanOrEqual(2);
+
+    const exists = async (id: string) =>
+      (await prisma.webhookDelivery.findUnique({ where: { id } })) !== null;
+    expect(await exists(oldDelivered.id)).toBe(false);
+    expect(await exists(oldFailed.id)).toBe(false);
+    expect(await exists(oldPending.id)).toBe(true);
+    expect(await exists(recentDelivered.id)).toBe(true);
+    expect(await exists(recentFailed.id)).toBe(true);
+    expect(await exists(lateFinish.id)).toBe(true);
+    const run = await prisma.retentionRun.findFirst({
+      where: { ranById: owner.id, dataClass: 'WEBHOOK_DELIVERIES' },
+    });
+    expect(run).toMatchObject({
+      trigger: 'MANUAL',
+      days: RETENTION_DEFAULT_DAYS.WEBHOOK_DELIVERIES,
+    });
+    expect(run?.deleted).toBeGreaterThanOrEqual(2);
+
+    // The delivery log and retry still work on what is left; a purged delivery is simply not found.
+    await write(
+      'post',
+      `/integrations/${integration.id}/deliveries/${recentFailed.id}/retry`,
+      cookie,
+    ).expect(200);
+    await write(
+      'post',
+      `/integrations/${integration.id}/deliveries/${oldFailed.id}/retry`,
+      cookie,
+    ).expect(404);
   });
 });

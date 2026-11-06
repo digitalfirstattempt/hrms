@@ -5688,6 +5688,7 @@ enum RetentionClass {
   ENDED_SESSIONS
   READ_NOTIFICATIONS
   AUTOMATION_RUNS
+  WEBHOOK_DELIVERIES
 }
 
 /// What started a purge (T-869).
@@ -6355,6 +6356,7 @@ model WebhookDelivery {
   integration Integration @relation(fields: [integrationId], references: [id])
 
   @@index([status, nextAttemptAt])
+  @@index([status, updatedAt])
   @@index([integrationId, createdAt])
   @@map("webhook_deliveries")
 }
