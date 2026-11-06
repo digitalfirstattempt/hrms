@@ -49,7 +49,7 @@ export function RetentionSection() {
             Data retention
           </h2>
           <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-            How long sign-in records, ended device sessions and read notifications are kept. Older rows are deleted for good, once an hour. Candidates, clients, invoices, pay and the
+            How long sign-in records, ended device sessions, read notifications and the automation run log are kept. Older rows are deleted for good, once an hour. Candidates, clients, invoices, pay and the
             other business records are never deleted here: they are archived.
           </p>
         </div>

@@ -28,5 +28,28 @@ export function expiredWhere(
         table: Prisma.raw('"notifications"'),
         where: Prisma.sql`"readAt" IS NOT NULL AND "readAt" < ${cutoff}`,
       };
+    case 'AUTOMATION_RUNS':
+      // T-1001: a run with an approval still waiting is never matched, so an approver never opens a decision whose run is gone.
+      return {
+        table: Prisma.raw('"automation_runs"'),
+        where: Prisma.sql`"createdAt" < ${cutoff} AND NOT EXISTS (SELECT 1 FROM "automation_approvals" a WHERE a."runId" = "automation_runs"."id" AND a."status" = 'PENDING')`,
+      };
   }
+}
+
+/** Rows one delete statement removes, so a large backlog is deleted in bounded steps and never in one lock-holding statement. */
+export const RETENTION_BATCH = 5000;
+
+/**
+ * One bounded delete of expired rows; the caller repeats it until it removes none. An automation run's decided approvals go
+ * in the same statement (their foreign key has no cascade) and the answer counts runs only.
+ */
+export function deleteBatch(dataClass: RetentionClass, days: number): Prisma.Sql {
+  const { table, where } = expiredWhere(dataClass, days);
+  if (dataClass === 'AUTOMATION_RUNS') {
+    return Prisma.sql`WITH batch AS (SELECT "id" FROM ${table} WHERE ${where} LIMIT ${RETENTION_BATCH}),
+      gone AS (DELETE FROM "automation_approvals" WHERE "runId" IN (SELECT "id" FROM batch))
+      DELETE FROM ${table} WHERE "id" IN (SELECT "id" FROM batch)`;
+  }
+  return Prisma.sql`DELETE FROM ${table} WHERE ctid IN (SELECT ctid FROM ${table} WHERE ${where} LIMIT ${RETENTION_BATCH})`;
 }

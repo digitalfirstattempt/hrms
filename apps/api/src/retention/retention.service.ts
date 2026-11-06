@@ -23,7 +23,7 @@ import type {
   RetentionPurgedResponse,
   RetentionRunPage,
 } from './dto/retention.response.js';
-import { expiredWhere } from './retention.sql.js';
+import { deleteBatch, expiredWhere } from './retention.sql.js';
 
 type Caller = Pick<SessionUser, 'id'>;
 
@@ -202,10 +202,12 @@ export class RetentionService {
         select: { days: true },
       });
       const days = policy?.days ?? RETENTION_DEFAULT_DAYS[dataClass];
-      const { table, where } = expiredWhere(dataClass, days);
-      const deleted = await tx.$executeRaw(
-        Prisma.sql`DELETE FROM ${table} WHERE ${where}`,
-      );
+      let deleted = 0;
+      for (;;) {
+        const n = await tx.$executeRaw(deleteBatch(dataClass, days));
+        deleted += n;
+        if (n === 0) break;
+      }
       if (deleted > 0 || trigger === 'MANUAL') {
         await tx.retentionRun.create({
           data: {

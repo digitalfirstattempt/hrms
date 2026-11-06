@@ -48,6 +48,15 @@ describe('Data retention (e2e)', () => {
     await prisma.retentionPolicy.deleteMany({
       where: { updatedById: { in: userIds } },
     });
+    await prisma.automationApproval.deleteMany({
+      where: { rule: { createdById: { in: userIds } } },
+    });
+    await prisma.automationRun.deleteMany({
+      where: { rule: { createdById: { in: userIds } } },
+    });
+    await prisma.automationRule.deleteMany({
+      where: { createdById: { in: userIds } },
+    });
     await prisma.notification.deleteMany({
       where: { userId: { in: userIds } },
     });
@@ -270,5 +279,73 @@ describe('Data retention (e2e)', () => {
     } finally {
       await put(original).expect(200);
     }
+  });
+
+  it('purges old automation runs with their decided approvals, keeps recent runs and runs with a pending approval (T-1001)', async () => {
+    const owner = await createDeepa('BOSS');
+    const cookie = await sessionFor(owner);
+    const rule = await prisma.automationRule.create({
+      data: {
+        name: 'Deepa retention rule',
+        event: 'submission.stage_changed',
+        conditions: [],
+        actions: [],
+        active: false,
+        createdById: owner.id,
+      },
+    });
+    const run = (daysAgo: number) =>
+      prisma.automationRun.create({
+        data: {
+          ruleId: rule.id,
+          event: 'submission.stage_changed',
+          subjectId: 'deepa',
+          status: 'SUCCEEDED',
+          results: [],
+          createdAt: ago(daysAgo),
+        },
+      });
+    const approval = (runId: string, status: 'PENDING' | 'APPROVED') =>
+      prisma.automationApproval.create({
+        data: {
+          ruleId: rule.id,
+          runId,
+          subjectId: 'deepa',
+          title: 'Deepa approval',
+          approverId: owner.id,
+          status,
+          decidedAt: status === 'PENDING' ? null : ago(399),
+          createdAt: ago(400),
+        },
+      });
+    const oldPlain = await run(4000);
+    const oldDecided = await run(4000);
+    const decided = await approval(oldDecided.id, 'APPROVED');
+    const oldPending = await run(4000);
+    const pending = await approval(oldPending.id, 'PENDING');
+    const recent = await run(2);
+
+    const out = (await write('post', '/retention/purge', cookie).expect(200))
+      .body as { dataClass: string; deleted: number }[];
+    expect(
+      out.find((o) => o.dataClass === 'AUTOMATION_RUNS')?.deleted,
+    ).toBeGreaterThanOrEqual(2);
+
+    const runExists = async (id: string) =>
+      (await prisma.automationRun.findUnique({ where: { id } })) !== null;
+    expect(await runExists(oldPlain.id)).toBe(false);
+    expect(await runExists(oldDecided.id)).toBe(false);
+    expect(
+      await prisma.automationApproval.findUnique({ where: { id: decided.id } }),
+    ).toBeNull();
+    expect(await runExists(oldPending.id)).toBe(true);
+    expect(
+      await prisma.automationApproval.findUnique({ where: { id: pending.id } }),
+    ).not.toBeNull();
+    expect(await runExists(recent.id)).toBe(true);
+    const row = await prisma.retentionRun.findFirst({
+      where: { ranById: owner.id, dataClass: 'AUTOMATION_RUNS' },
+    });
+    expect(row?.deleted).toBeGreaterThanOrEqual(2);
   });
 });
