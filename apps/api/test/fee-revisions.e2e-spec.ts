@@ -69,7 +69,7 @@ describe('Fee revisions (e2e)', () => {
         managerId: manager.id,
         createdById: manager.id,
       },
-      select: { id: true },
+      select: { id: true, name: true },
     });
   }
 
@@ -96,6 +96,10 @@ describe('Fee revisions (e2e)', () => {
     const owned = {
       OR: [{ managerId: { in: userIds } }, { createdById: { in: userIds } }],
     };
+    await prisma.clientRateEscalationChange.deleteMany({
+      where: { escalation: { client: owned } },
+    });
+    await prisma.clientRateEscalation.deleteMany({ where: { client: owned } });
     await prisma.clientCommercialSnapshot.deleteMany({
       where: { client: owned },
     });
@@ -652,7 +656,11 @@ describe('Fee revisions (e2e)', () => {
       });
       expect(told[0].message).toContain(manager.name);
       expect(told[0].message).toContain('Deepa Textiles');
-      expect(told[0].message).not.toMatch(/60000|600000/);
+      // No amount: once the client name and the day are taken out, no digit, rupee sign or number is left.
+      const rest = told[0].message
+        .replace(client.name, '')
+        .replace(/\d{1,2} [A-Z][a-z]{2} \d{4}/, '');
+      expect(rest).not.toMatch(/[\d₹]|INR|Rs/);
       for (const other of [manager, otherManager, tl, accounts, recruiter]) {
         expect(await notices(other, client.id)).toEqual([]);
       }
@@ -764,6 +772,153 @@ describe('Fee revisions (e2e)', () => {
       expect(
         await prisma.notification.count({ where: { clientId: client.id } }),
       ).toBe(afterAsk);
+    });
+
+    it('a rate escalation that proposes a revision announces it like a request: the Owner is told, the Manager who proposed is not', async () => {
+      const { boss, manager, otherManager } = await org();
+      const client = await prisma.client.create({
+        data: {
+          name: `Deepa Textiles ${randomUUID().slice(0, 8)}`,
+          managerId: manager.id,
+          createdById: manager.id,
+          commercialModel: 'FLAT',
+          feePaise: 1000000,
+        },
+        select: { id: true },
+      });
+      const base = `/clients/${client.id}/rate-escalations`;
+      const made = await send(manager, 'post', base, {
+        kind: 'PERCENT',
+        basisPoints: 500,
+        nextOn: addDays(today, 10),
+        reason: 'Annual rate review.',
+      });
+      expect(made.status, JSON.stringify(made.body)).toBe(201);
+      const proposed = await send(
+        manager,
+        'post',
+        `${base}/${made.body.id}/propose`,
+      );
+      expect(proposed.status, JSON.stringify(proposed.body)).toBe(200);
+      expect((await notices(boss, client.id)).map((n) => n.kind)).toEqual([
+        'FEE_REVISION_ASKED',
+      ]);
+      expect(await notices(manager, client.id)).toEqual([]);
+      expect(await notices(otherManager, client.id)).toEqual([]);
+    });
+
+    it('an archived Owner or an archived client Manager is not told', async () => {
+      const { boss } = await org();
+      const oldOwner = await createDeepa('BOSS', null, {
+        archivedAt: new Date(),
+      });
+      const oldManager = await createDeepa('MANAGER', boss.id, {
+        archivedAt: new Date(),
+      });
+      const client = await seedClient(oldManager);
+      expect(
+        (await ask(boss, client.id, later, retainer(6000000))).status,
+      ).toBe(201);
+      expect(await notices(oldOwner, client.id)).toEqual([]);
+      expect(await notices(oldManager, client.id)).toEqual([]);
+    });
+
+    it('an archived requester is not told the decision', async () => {
+      const { boss, manager } = await org();
+      const client = await seedClient(manager);
+      const asked = await ask(manager, client.id, later, retainer(6000000));
+      await prisma.user.update({
+        where: { id: manager.id },
+        data: { archivedAt: new Date() },
+      });
+      const done = await send(
+        boss,
+        'post',
+        `/clients/${client.id}/fee-revisions/${asked.body.id}/approve`,
+      );
+      expect(done.status, JSON.stringify(done.body)).toBe(200);
+      expect(await notices(manager, client.id)).toEqual([]);
+    });
+
+    it('one person who is both an Owner and the client Manager gets exactly one notice', async () => {
+      const { boss } = await org();
+      const otherOwner = await createDeepa('BOSS');
+      const client = await seedClient(boss);
+      expect(
+        (await ask(otherOwner, client.id, later, retainer(6000000))).status,
+      ).toBe(201);
+      expect(await notices(boss, client.id)).toHaveLength(1);
+      expect(await notices(otherOwner, client.id)).toEqual([]);
+    });
+
+    it('a Manager who decides an Owner-requested revision tells the Owner', async () => {
+      const { boss, manager } = await org();
+      const client = await seedClient(manager);
+      const asked = await ask(boss, client.id, later, retainer(6000000));
+      const done = await send(
+        manager,
+        'post',
+        `/clients/${client.id}/fee-revisions/${asked.body.id}/reject`,
+        { note: 'Not this quarter.' },
+      );
+      expect(done.status, JSON.stringify(done.body)).toBe(200);
+      const told = await notices(boss, client.id);
+      expect(told).toHaveLength(1);
+      expect(told[0]).toMatchObject({ kind: 'FEE_REVISION_DECIDED' });
+      expect(told[0].message).toContain('rejected');
+      expect(told[0].message).toContain('Not this quarter.');
+    });
+
+    it("an Owner who decides another Owner's request tells that Owner", async () => {
+      const { boss, manager } = await org();
+      const otherOwner = await createDeepa('BOSS');
+      const client = await seedClient(manager);
+      const asked = await ask(otherOwner, client.id, later, retainer(6000000));
+      const done = await send(
+        boss,
+        'post',
+        `/clients/${client.id}/fee-revisions/${asked.body.id}/approve`,
+      );
+      expect(done.status, JSON.stringify(done.body)).toBe(200);
+      expect((await notices(otherOwner, client.id)).map((n) => n.kind)).toEqual(
+        ['FEE_REVISION_DECIDED'],
+      );
+    });
+
+    it('a requester who no longer runs the client is not told the decision; an Owner requester always is', async () => {
+      const { boss, manager, otherManager } = await org();
+      const client = await seedClient(manager);
+      const fromManager = await ask(
+        manager,
+        client.id,
+        later,
+        retainer(6000000),
+      );
+      await prisma.client.update({
+        where: { id: client.id },
+        data: { managerId: otherManager.id },
+      });
+      const base = `/clients/${client.id}/fee-revisions`;
+      expect(
+        (await send(boss, 'post', `${base}/${fromManager.body.id}/approve`))
+          .status,
+      ).toBe(200);
+      expect(await notices(manager, client.id)).toEqual([]);
+
+      const otherOwner = await createDeepa('BOSS');
+      const fromOwner = await ask(
+        otherOwner,
+        client.id,
+        laterStill,
+        retainer(7000000),
+      );
+      expect(
+        (await send(boss, 'post', `${base}/${fromOwner.body.id}/approve`))
+          .status,
+      ).toBe(200);
+      expect((await notices(otherOwner, client.id)).map((n) => n.kind)).toEqual(
+        ['FEE_REVISION_DECIDED'],
+      );
     });
 
     it('the notice reaches the bell with the client to open', async () => {

@@ -650,22 +650,35 @@ export class FeeRevisionsService {
     );
   }
 
-  /** Tells the requester the decision (T-1016, D-470); nobody when they decided it themselves (a solo Owner). */
+  /**
+   * Tells the requester the decision (T-1016, D-470): nobody when they decided it themselves (a solo
+   * Owner), when they are archived, or when they are a Manager who no longer runs the client (it was
+   * reassigned, so the notice's link would open a sheet outside their scope). The Owner is always told.
+   */
   private async notifyDecided(
     tx: Prisma.TransactionClient,
     caller: Caller,
     revision: Row,
     to: 'APPROVED' | 'REJECTED',
   ): Promise<void> {
-    if (revision.requestedBy.id === caller.id) return;
-    const client = await tx.client.findUniqueOrThrow({
-      where: { id: revision.clientId },
-      select: { name: true },
-    });
+    const requesterId = revision.requestedBy.id;
+    if (requesterId === caller.id) return;
+    const [client, requester] = await Promise.all([
+      tx.client.findUniqueOrThrow({
+        where: { id: revision.clientId },
+        select: { name: true, managerId: true },
+      }),
+      tx.user.findUniqueOrThrow({
+        where: { id: requesterId },
+        select: { role: true, archivedAt: true },
+      }),
+    ]);
+    if (requester.archivedAt) return;
+    if (!isOwner(requester.role) && client.managerId !== requesterId) return;
     const note = revision.decisionNote ? ` ${revision.decisionNote}` : '';
     await createNotifications(tx, [
       {
-        userId: revision.requestedBy.id,
+        userId: requesterId,
         kind: 'FEE_REVISION_DECIDED' as const,
         clientId: revision.clientId,
         message: `${caller.name} ${to === 'APPROVED' ? 'approved' : 'rejected'} your fee revision for ${client.name} from ${sentenceDay(fromDbDate(revision.effectiveFrom))}.${note}`,
