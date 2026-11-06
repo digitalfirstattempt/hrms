@@ -17,7 +17,7 @@ import {
   ApiOkResponse,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
-import { VendorMainOnly, VendorPortal } from '../auth/audience.decorator.js';
+import { VendorPortal } from '../auth/audience.decorator.js';
 import { CurrentVendor } from '../auth/current-vendor.decorator.js';
 import type { VendorSession } from '../auth/vendor-session.js';
 import { ListVendorSeatsQuery } from './dto/list-vendor-seats.query.js';
@@ -32,12 +32,11 @@ import {
 import { VendorPortalSeatsService } from './vendor-portal-seats.service.js';
 
 /**
- * The vendor's recruiter seats (T-886, D-369). Main login only: a seat gets 403. A seat signs in
+ * The vendor's recruiter seats (T-886, D-369). Not marked `@VendorSeatAllowed()`, so a seat gets 403. A seat signs in
  * with its own email and password and sees only the candidates it added.
  */
 @Controller('vendor-portal/seats')
 @VendorPortal()
-@VendorMainOnly()
 @ApiUnauthorizedResponse({ description: 'No valid vendor session.' })
 @ApiForbiddenResponse({ description: 'Only the main vendor login.' })
 export class VendorPortalSeatsController {

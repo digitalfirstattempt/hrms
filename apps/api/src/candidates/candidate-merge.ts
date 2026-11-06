@@ -26,6 +26,7 @@ export type MergePlan = {
     vendorId: string;
     vendorConsentAt: Date | null;
     vendorRemark: string | null;
+    submittedByVendorUserId: string | null;
   } | null;
   /** The duplicate's custom field values for fields the survivor has no value for (T-845, D-323); the survivor keeps its own. */
   customFields: CustomValues;
@@ -97,6 +98,7 @@ export async function planMerge(
         vendorId: true,
         vendorConsentAt: true,
         vendorRemark: true,
+        submittedByVendorUserId: true,
         customFields: true,
       },
     }),
@@ -213,6 +215,7 @@ export async function planMerge(
             vendorId: loser.vendorId,
             vendorConsentAt: loser.vendorConsentAt,
             vendorRemark: loser.vendorRemark,
+            submittedByVendorUserId: loser.submittedByVendorUserId,
           }
         : null,
     customFields: adoptedCustomValues(

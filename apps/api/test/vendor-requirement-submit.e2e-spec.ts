@@ -221,11 +221,17 @@ describe('Vendor submits against a requirement, and Download all JDs (e2e)', () 
     await prisma.vendorRequirement.deleteMany({
       where: { vendorId: { in: vendorIds } },
     });
+    await prisma.vendorJobResponse.deleteMany({
+      where: { vendorId: { in: vendorIds } },
+    });
     await prisma.prescreenQuestion.deleteMany({
       where: { requirement: { clientId: { in: clientIds } } },
     });
     await prisma.requirement.deleteMany({
       where: { clientId: { in: clientIds } },
+    });
+    await prisma.vendorSeatEvent.deleteMany({
+      where: { seat: { vendorId: { in: vendorIds } } },
     });
     await prisma.vendorUser.deleteMany({
       where: { vendorId: { in: vendorIds } },
@@ -804,6 +810,109 @@ describe('Vendor submits against a requirement, and Download all JDs (e2e)', () 
       for (const staff of [c.boss, c.manager, c.rec]) {
         await get(staff, '/vendor-portal/requirements/jds.zip').expect(401);
       }
+    });
+  });
+  describe('recruiter seats (T-886, D-369, D-370)', () => {
+    async function seatCookie(mainCookie: string) {
+      const email = `seat.${randomUUID().slice(0, 8)}@agency.test`;
+      await http()
+        .post('/api/v1/vendor-portal/seats')
+        .set('Cookie', mainCookie)
+        .set('X-Requested-With', 'fetch')
+        .send({ name: 'Deepa Seat', email, password: PASSWORD })
+        .expect(201);
+      const res = await http()
+        .post('/api/v1/vendor-portal/auth/login')
+        .set('X-Requested-With', 'fetch')
+        .send({ email, password: PASSWORD })
+        .expect(200);
+      const header = res.headers['set-cookie'] as unknown as string[];
+      return {
+        cookie: header
+          .find((h) => h.startsWith('fa_vendor_session='))!
+          .split(';')[0],
+        email,
+      };
+    }
+
+    it('a seat puts its own candidate forward and the candidate stays attributed to the seat', async () => {
+      const v = await vendor('Seats');
+      const r = await job(clientMine, 'Seat job');
+      await share(v, r);
+      const main = await vendorCookie(v);
+      const seat = await seatCookie(main);
+      const id = await ready(seat.cookie);
+      const res = await forward(seat.cookie, id, { requirementId: r });
+      expect(res.status, JSON.stringify(res.body)).toBe(201);
+      const stored = await prisma.candidate.findUniqueOrThrow({
+        where: { id },
+        select: {
+          vendorId: true,
+          submittedByVendorUser: { select: { email: true } },
+        },
+      });
+      expect(stored.vendorId).toBe(v);
+      expect(stored.submittedByVendorUser?.email).toBe(seat.email);
+      expect(
+        await prisma.submission.count({
+          where: { candidateId: id, requirementId: r },
+        }),
+      ).toBe(1);
+      // The main login sees the seat's candidate; another seat does not.
+      const other = await seatCookie(main);
+      const ids = (
+        await http()
+          .get('/api/v1/vendor-portal/submissions')
+          .set('Cookie', other.cookie)
+          .expect(200)
+      ).body.items.map((i: { id: string }) => i.id);
+      expect(ids).not.toContain(id);
+      await forward(other.cookie, id, { requirementId: r }).expect(404);
+      await forward(main, id, { requirementId: r }).expect(409);
+    });
+
+    it('a seat reads the shared jobs but cannot answer one (403); the main login can', async () => {
+      const v = await vendor('SeatResponse');
+      const r = await job(clientMine, 'Response job');
+      await share(v, r);
+      const main = await vendorCookie(v);
+      const seat = await seatCookie(main);
+      const list = await http()
+        .get('/api/v1/vendor-portal/requirements')
+        .set('Cookie', seat.cookie)
+        .expect(200);
+      expect(list.body.items.map((i: { id: string }) => i.id)).toContain(r);
+      const answer = (cookie: string) =>
+        http()
+          .put(`/api/v1/vendor-portal/requirements/${r}/response`)
+          .set('Cookie', cookie)
+          .set('X-Requested-With', 'fetch')
+          .send({ response: 'INTERESTED', note: null });
+      expect((await answer(seat.cookie)).status).toBe(403);
+      expect((await answer(main)).status).toBe(200);
+    });
+
+    it('an archived vendor ends the seats sessions and sign-in', async () => {
+      const v = await vendor('SeatArchived');
+      const main = await vendorCookie(v);
+      const seat = await seatCookie(main);
+      await http()
+        .get('/api/v1/vendor-portal/submissions')
+        .set('Cookie', seat.cookie)
+        .expect(200);
+      await prisma.vendor.update({
+        where: { id: v },
+        data: { archivedAt: new Date() },
+      });
+      await http()
+        .get('/api/v1/vendor-portal/submissions')
+        .set('Cookie', seat.cookie)
+        .expect(401);
+      await http()
+        .post('/api/v1/vendor-portal/auth/login')
+        .set('X-Requested-With', 'fetch')
+        .send({ email: seat.email, password: PASSWORD })
+        .expect(401);
     });
   });
 });

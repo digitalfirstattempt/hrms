@@ -335,6 +335,45 @@ describe('Candidate merge (e2e)', () => {
     ).toMatchObject({ vendorId, vendorRemark: 'Strong profile' });
   });
 
+  it('the survivor keeps the seat that submitted the duplicate, so the seat still sees its candidate (T-886)', async () => {
+    const t = await team();
+    const keep = await candidate(t.rec.id);
+    const vendorId = await vendor(t.manager.id, t.boss.id);
+    const main = await prisma.vendorUser.create({
+      data: {
+        vendorId,
+        email: `main+${randomUUID()}@agency.test`,
+        isMain: true,
+        passwordHash: await hashPassword('vendor-pass-1234'),
+        createdById: t.boss.id,
+      },
+      select: { id: true },
+    });
+    const seat = await prisma.vendorUser.create({
+      data: {
+        vendorId,
+        email: `seat+${randomUUID()}@agency.test`,
+        name: 'Deepa Seat',
+        passwordHash: await hashPassword('vendor-pass-1234'),
+        createdByVendorUserId: main.id,
+      },
+      select: { id: true },
+    });
+    const dupe = await candidate(t.rec.id, {
+      vendorId,
+      vendorConsentAt: new Date(),
+      submittedByVendorUserId: seat.id,
+    });
+    const res = await post(t.cookie.boss, `/candidates/${keep.id}/merge`, {
+      loserId: dupe.id,
+      reason: 'Seat sent the same person.',
+    });
+    expect(res.status).toBe(201);
+    expect(
+      await prisma.candidate.findUniqueOrThrow({ where: { id: keep.id } }),
+    ).toMatchObject({ vendorId, submittedByVendorUserId: seat.id });
+  });
+
   it('the survivor takes the duplicate vendor, so the vendor portal lists the moved submissions and not the archived duplicate', async () => {
     const t = await team();
     const keep = await candidate(t.rec.id);

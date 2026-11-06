@@ -271,6 +271,14 @@ enum VendorIdentityEventKind {
   CHANGED
 }
 
+/// What the main login did to a recruiter seat (T-886, D-371).
+enum VendorSeatEventKind {
+  CREATED
+  PASSWORD_RESET
+  DISABLED
+  ENABLED
+}
+
 /// Matches `VENDOR_STATUSES` in @fa/shared (T-307, D-040).
 enum VendorStatus {
   ACTIVE
@@ -4391,6 +4399,23 @@ model VendorStatusChange {
 
 /// The vendor portal login (T-701, D-040): a principal of its own, separate from `users`. One per
 /// vendor. Staff create it and reset its password; there is no self-service reset.
+/// Audit log of the recruiter seats (T-886, D-371): one row per create, password reset, switch off and on, written in
+/// the action's transaction. The actor is the main login that did it. Never updated or deleted.
+model VendorSeatEvent {
+  id        String              @id @default(uuid())
+  seatId    String
+  actorId   String
+  kind      VendorSeatEventKind
+  createdAt DateTime            @default(now())
+
+  seat  VendorUser @relation("VendorSeatEventSeat", fields: [seatId], references: [id], onDelete: Restrict)
+  actor VendorUser @relation("VendorSeatEventActor", fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([seatId, createdAt])
+  @@index([actorId])
+  @@map("vendor_seat_events")
+}
+
 /// A vendor portal login (T-701). The vendor's main login (`isMain`, one per vendor: partial unique
 /// index) is made by staff; it makes restricted recruiter seats (T-886, D-369): `isMain` false, a
 /// `name`, made by a main login (`createdByVendorUserId`), switched off with `disabledAt`.
@@ -4412,12 +4437,15 @@ model VendorUser {
   createdAt             DateTime  @default(now())
   updatedAt             DateTime  @updatedAt
 
-  vendor              Vendor       @relation(fields: [vendorId], references: [id], onDelete: Restrict)
-  createdBy           User?        @relation("VendorUserCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
-  createdByVendorUser VendorUser?  @relation("VendorSeatCreatedBy", fields: [createdByVendorUserId], references: [id], onDelete: NoAction)
-  seatsMade           VendorUser[] @relation("VendorSeatCreatedBy")
+  vendor              Vendor            @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  createdBy           User?             @relation("VendorUserCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  createdByVendorUser VendorUser?       @relation("VendorSeatCreatedBy", fields: [createdByVendorUserId], references: [id], onDelete: NoAction)
+  seatsMade           VendorUser[]      @relation("VendorSeatCreatedBy")
+  /// What was done to this seat, and what this main login did to seats (T-886, D-371).
+  seatEvents          VendorSeatEvent[] @relation("VendorSeatEventSeat")
+  seatActions         VendorSeatEvent[] @relation("VendorSeatEventActor")
   /// Candidates a seat submitted (T-886).
-  candidatesSubmitted Candidate[]  @relation("CandidateSubmittedByVendorUser")
+  candidatesSubmitted Candidate[]       @relation("CandidateSubmittedByVendorUser")
 
   @@unique([vendorId], where: raw("\"isMain\""))
   @@index([vendorId])

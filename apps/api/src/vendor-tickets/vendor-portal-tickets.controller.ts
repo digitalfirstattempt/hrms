@@ -22,7 +22,7 @@ import {
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { EMPLOYEE_DOCUMENT_MIME_TYPES } from '@fa/shared';
-import { VendorMainOnly, VendorPortal } from '../auth/audience.decorator.js';
+import { VendorPortal } from '../auth/audience.decorator.js';
 import { CurrentVendor } from '../auth/current-vendor.decorator.js';
 import type { VendorSession } from '../auth/vendor-session.js';
 import { storedFileDownload } from '../common/stored-file-download.js';
@@ -43,7 +43,6 @@ import { VendorPortalTicketsService } from './vendor-portal-tickets.service.js';
  */
 @Controller('vendor-portal/tickets')
 @VendorPortal()
-@VendorMainOnly()
 @ApiUnauthorizedResponse({ description: 'No valid vendor session.' })
 export class VendorPortalTicketsController {
   constructor(private readonly tickets: VendorPortalTicketsService) {}

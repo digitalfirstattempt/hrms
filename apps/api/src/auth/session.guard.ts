@@ -11,7 +11,7 @@ import type { Request } from 'express';
 import { ALLOW_OUTSIDE_SHIFT } from './allow-outside-shift.decorator.js';
 import {
   AUDIENCE_KEY,
-  VENDOR_MAIN_ONLY_KEY,
+  VENDOR_SEAT_ALLOWED_KEY,
   type Audience,
 } from './audience.decorator.js';
 import { PresenceService } from '../presence/presence.service.js';
@@ -81,9 +81,9 @@ export class SessionGuard implements CanActivate {
       if (
         !vendor.isMain &&
         this.reflector.getAllAndOverride<boolean | undefined>(
-          VENDOR_MAIN_ONLY_KEY,
+          VENDOR_SEAT_ALLOWED_KEY,
           targets,
-        ) === true
+        ) !== true
       ) {
         throw new ForbiddenException('Only the main vendor login can do this.');
       }

@@ -16,10 +16,13 @@ export type Audience = 'vendor';
 export const VendorPortal = () =>
   SetMetadata(AUDIENCE_KEY, 'vendor' satisfies Audience);
 
-export const VENDOR_MAIN_ONLY_KEY = 'vendorMainOnly';
+export const VENDOR_SEAT_ALLOWED_KEY = 'vendorSeatAllowed';
 
 /**
- * Marks a vendor portal controller or route as the main login's only (T-886, D-369): a recruiter
- * seat gets 403 there. Seats reach submissions, assigned jobs (read-only) and their own password.
+ * Lets a recruiter seat (T-886, D-369) use a vendor portal controller or route. `SessionGuard`
+ * answers 403 to a seat on every `@VendorPortal()` route without this mark, so a route nobody
+ * thought about is closed to seats (the main login passes everywhere). Mark only what a seat
+ * needs: its own submissions, the assigned jobs (read only), its session and password.
  */
-export const VendorMainOnly = () => SetMetadata(VENDOR_MAIN_ONLY_KEY, true);
+export const VendorSeatAllowed = () =>
+  SetMetadata(VENDOR_SEAT_ALLOWED_KEY, true);

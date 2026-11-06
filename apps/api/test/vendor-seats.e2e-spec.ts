@@ -4,6 +4,10 @@ import { ROLES } from '@fa/shared';
 import request from 'supertest';
 import { hashPassword } from './../src/auth/password.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
+import {
+  MAX_VENDOR_SEATS,
+  SEAT_LIMIT,
+} from './../src/vendor-portal/vendor-portal-seats.service.js';
 import { bootApp, createDeepa, userIds } from './helpers.js';
 
 const PASSWORD = 'vendor-horse-battery';
@@ -105,6 +109,9 @@ describe('Vendor sub-recruiter seats (e2e)', () => {
     });
     await prisma.candidate.deleteMany({
       where: { id: { in: candidates.map((c) => c.id) } },
+    });
+    await prisma.vendorSeatEvent.deleteMany({
+      where: { seat: { vendorId: { in: vendorIds } } },
     });
     await prisma.vendorUser.deleteMany({
       where: { vendorId: { in: vendorIds } },
@@ -278,5 +285,62 @@ describe('Vendor sub-recruiter seats (e2e)', () => {
       data: { status: 'ACTIVE' },
     });
     expect((await signIn(seat.email)).status).toBe(200);
+  });
+
+  it('refuses the 26th seat with the limit sentence', async () => {
+    const v = await vendorWithMain();
+    const main = (await signIn(v.email)).cookie;
+    const mainRow = await prisma.vendorUser.findFirstOrThrow({
+      where: { vendorId: v.id, isMain: true },
+      select: { id: true },
+    });
+    const hash = await hashPassword(PASSWORD);
+    await prisma.vendorUser.createMany({
+      data: Array.from({ length: MAX_VENDOR_SEATS }, (_, i) => ({
+        vendorId: v.id,
+        email: `bulk${i}+${randomUUID()}@agency.test`,
+        name: `Deepa ${i}`,
+        passwordHash: hash,
+        createdByVendorUserId: mainRow.id,
+      })),
+    });
+    const res = await post(main, '/seats', {
+      name: 'One too many',
+      email: `many+${randomUUID()}@agency.test`,
+      password: PASSWORD,
+    });
+    expect(res.status).toBe(409);
+    expect(res.body.message).toBe(SEAT_LIMIT);
+  });
+
+  it('writes one audit row per seat action, by the main login', async () => {
+    const v = await vendorWithMain();
+    const main = (await signIn(v.email)).cookie;
+    const mainRow = await prisma.vendorUser.findFirstOrThrow({
+      where: { vendorId: v.id, isMain: true },
+      select: { id: true },
+    });
+    const seat = await newSeat(main);
+    await post(main, `/seats/${seat.id}/password`, {
+      password: 'another-pass-1',
+    }).expect(200);
+    await post(main, `/seats/${seat.id}/disable`).expect(200);
+    await post(main, `/seats/${seat.id}/enable`).expect(200);
+    // A refused action (another vendor's seat) leaves no row.
+    const other = await vendorWithMain();
+    const otherCookie = (await signIn(other.email)).cookie;
+    await post(otherCookie, `/seats/${seat.id}/disable`).expect(404);
+    const events = await prisma.vendorSeatEvent.findMany({
+      where: { seatId: seat.id },
+      orderBy: { createdAt: 'asc' },
+      select: { kind: true, actorId: true },
+    });
+    expect(events.map((e) => e.kind)).toEqual([
+      'CREATED',
+      'PASSWORD_RESET',
+      'DISABLED',
+      'ENABLED',
+    ]);
+    expect(events.every((e) => e.actorId === mainRow.id)).toBe(true);
   });
 });

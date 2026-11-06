@@ -8,7 +8,7 @@ import { VENDOR_TICKET_KIND_LABEL } from '@fa/shared';
 import type { VendorSession } from '../auth/vendor-session.js';
 import { createNotifications } from '../common/create-notifications.js';
 import {
-  vendorCandidateScope,
+  vendorWideCandidateScope,
   vendorPayoutPortalScope,
   vendorTicketPortalScope,
 } from '../common/data-scope.js';
@@ -35,8 +35,6 @@ import {
 } from './ticket-data.js';
 
 type Vendor = Pick<VendorSession, 'id' | 'name' | 'ownerId'>;
-
-/** Tickets are the main login's only (T-886, D-369), so a candidate here is any of the vendor's. */
 
 /**
  * The signed-in vendor's own tickets (T-884, D-219 to D-221), all through `vendorTicketPortalScope`
@@ -181,7 +179,7 @@ export class VendorPortalTicketsService {
         where: {
           AND: [
             { id: dto.candidateId },
-            vendorCandidateScope({ id: vendor.id, userId: '', isMain: true }),
+            vendorWideCandidateScope(vendor.id),
             { archivedAt: null },
           ],
         },
