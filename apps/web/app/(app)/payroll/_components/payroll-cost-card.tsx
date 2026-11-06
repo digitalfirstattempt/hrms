@@ -31,15 +31,19 @@ export function PayrollCostCard({ month }: { month: string }) {
         ))}
       </dl>
       {data.statutoryPayslips > 0 && (
-        <Button
-          variant="outline"
-          size="sm"
-          className="mt-3"
-          disabled={download.isPending}
-          onClick={() => download.mutate(month, { onError: (err) => toast.error(errorMessage(err)) })}
-        >
-          <Download aria-hidden /> Statutory returns CSV
-        </Button>
+        <div className="mt-3 grid justify-items-start gap-1">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={download.isPending}
+            onClick={() => download.mutate(month, { onError: (err) => toast.error(errorMessage(err)) })}
+          >
+            <Download aria-hidden /> Statutory returns CSV
+          </Button>
+          <p className="text-xs text-muted-foreground">
+            Open in Excel with the UAN and ESIC number columns set to Text, or import the CSV, so long numbers keep every digit.
+          </p>
+        </div>
       )}
     </section>
   );

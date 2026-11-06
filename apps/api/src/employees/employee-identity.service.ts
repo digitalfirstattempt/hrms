@@ -412,7 +412,7 @@ export class EmployeeIdentityService {
    * `pnpm --filter @fa/api identity:rotate`, never by a request.
    *
    * Idempotent: a value already on the writing key is not touched, so a second run rotates nothing.
-   * Each row is one `updateMany` guarded on its three ciphers as read, so a write that lands
+   * Each row is one `updateMany` guarded on its five ciphers as read, so a write that lands
    * between the read and the update wins and the row counts as `skipped`. The row's `updatedAt` is
    * kept and no event is written: the plain values do not change. A value that does not decrypt is
    * left as it is, counted in `failed`, and logged by employee id and field only.

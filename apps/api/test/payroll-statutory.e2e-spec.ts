@@ -253,11 +253,14 @@ describe('Statutory returns export (e2e)', () => {
     const tl = await createDeepa('TL', manager.id);
     const recruiter = await createDeepa('RECRUITER', tl.id);
     for (const user of [manager, tl, recruiter]) {
-      await http()
+      const res = await http()
         .get('/api/v1/payslips/cost-report/statutory-export')
         .query({ month: MONTH })
         .set('Cookie', await sessionFor(user))
         .expect(403);
+      // No file, so no ID column and no value (T-1180, D-441).
+      expect(res.headers['content-type']).not.toContain('text/csv');
+      expect(res.text).not.toMatch(/UAN|ESIC number|Employer PF/);
     }
     await http()
       .get('/api/v1/payslips/cost-report/statutory-export')
