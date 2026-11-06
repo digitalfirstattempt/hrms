@@ -3,7 +3,6 @@ import {
   ALERTS,
   alertsForRole,
   clientAlertHref,
-  isOwner,
   type AlertKind,
 } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
@@ -16,6 +15,7 @@ import {
   joiningScope,
   vendorPayoutScope,
 } from '../common/data-scope.js';
+import { decidablePendingRevision } from '../clients/fee-revisions.js';
 import { renewalOpenWhere } from '../clients/agreement-expiry.js';
 import { readyToPropose } from '../clients/client-rate-escalations.service.js';
 import {
@@ -154,8 +154,8 @@ function openEscalations(user: Caller): Prisma.ClientEscalationWhereInput {
 
 /**
  * The PENDING fee revisions the caller may decide (T-1370, D-480): on a client in their `clientScope` that is
- * not archived (the Owner all, a Manager the clients they run), and not their own request unless they are
- * the Owner, the rule `FeeRevisionsService.decide` applies. The Clients page opens the sheet that decides them.
+ * not archived (the Owner all, a Manager the clients they run) and decidable by them (`decidablePendingRevision`,
+ * shared with `GET /clients?feeRevision=PENDING`, T-1380). The Clients page lists them.
  */
 function pendingFeeRevisions(
   user: Caller,
@@ -164,8 +164,7 @@ function pendingFeeRevisions(
     AND: [
       { client: clientScope(user) },
       { client: { archivedAt: null } },
-      { status: 'PENDING' },
-      isOwner(user.role) ? {} : { requestedById: { not: user.id } },
+      decidablePendingRevision(user),
     ],
   };
 }

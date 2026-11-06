@@ -13,6 +13,7 @@ import { fromDbDate, indiaDay, toDbDate } from '../common/date-only.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { decidablePendingRevision } from './fee-revisions.js';
 import { recordSnapshot, termsOf } from './client-commercial.js';
 import { FeeRevisionsService } from './fee-revisions.service.js';
 import { contractEndsInDays } from './contract-expiry.js';
@@ -171,6 +172,11 @@ export class ClientsService {
       filters.push({ approvalStatus: query.approvalStatus });
     }
     if (query.serviceType) filters.push({ serviceType: query.serviceType });
+    if (query.feeRevision) {
+      filters.push({
+        feeRevisions: { some: decidablePendingRevision(caller) },
+      });
+    }
     if (query.managerId) filters.push({ managerId: query.managerId });
     if (query.q) {
       const contains = { contains: query.q, mode: 'insensitive' } as const;

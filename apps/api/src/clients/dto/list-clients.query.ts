@@ -1,8 +1,10 @@
 import {
   CLIENT_APPROVAL_STATUSES,
+  CLIENT_FEE_REVISION_FILTERS,
   CLIENT_SERVICE_TYPES,
   CLIENT_STATUSES,
   type ClientApprovalStatus,
+  type ClientFeeRevisionFilter,
   type ClientServiceType,
   type ClientStatus,
 } from '@fa/shared';
@@ -42,6 +44,17 @@ export class ListClientsQuery extends PaginationQuery {
   @IsOptional()
   @IsIn(CLIENT_SERVICE_TYPES, { message: 'Choose a valid service type.' })
   serviceType?: ClientServiceType;
+
+  @ApiPropertyOptional({
+    enum: CLIENT_FEE_REVISION_FILTERS,
+    description:
+      'PENDING: clients with a fee revision the caller may decide (the dashboard alert list).',
+  })
+  @IsOptional()
+  @IsIn(CLIENT_FEE_REVISION_FILTERS, {
+    message: 'Choose a valid fee revision filter.',
+  })
+  feeRevision?: ClientFeeRevisionFilter;
 
   @ApiPropertyOptional({ format: 'uuid' })
   @IsOptional()

@@ -25287,6 +25287,8 @@ export interface operations {
                 status?: "ACTIVE" | "ON_HOLD" | "CLOSED";
                 approvalStatus?: "PENDING" | "APPROVED" | "REJECTED";
                 serviceType?: "RECRUITMENT" | "PAYROLL_STAFFING" | "BOTH";
+                /** @description PENDING: clients with a fee revision the caller may decide (the dashboard alert list). */
+                feeRevision?: "PENDING";
                 managerId?: string;
                 sort?: "name" | "-name" | "code" | "-code" | "createdAt" | "-createdAt";
             };

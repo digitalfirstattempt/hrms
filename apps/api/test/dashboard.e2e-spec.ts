@@ -1280,7 +1280,7 @@ describe('Dashboard (e2e, T-601)', () => {
         );
         expect(own).toMatchObject({
           label: ALERTS.FEE_REVISIONS_PENDING.label,
-          href: '/clients',
+          href: '/clients?feeRevision=PENDING',
           count: 1,
         });
         expect(own?.items).toEqual([
@@ -1410,6 +1410,104 @@ describe('Dashboard (e2e, T-601)', () => {
         expect(await count(managerA)).toBe(0);
         expect(await count(managerB)).toBe(2);
       });
+    },
+    WAIT_FOR_QUIET,
+  );
+
+  it(
+    'alerts (T-1380): GET /clients?feeRevision=PENDING lists the clients the fee revision alert counts, scope and paging intact',
+    async () => {
+      const otherManager = await createDeepa('MANAGER', fx.boss.id);
+      const client = async (managerId: string) => {
+        const row = await prisma.client.create({
+          data: {
+            name: `Deepa Mills ${randomUUID().slice(0, 8)}`,
+            managerId,
+            createdById: fx.boss.id,
+          },
+          select: { id: true },
+        });
+        clientIds.push(row.id);
+        return row;
+      };
+      const revision = (clientId: string, requestedById: string) =>
+        prisma.clientFeeRevision.create({
+          data: {
+            clientId,
+            effectiveFrom: toDbDate(addDays(periods.today, 1)),
+            model: 'FLAT',
+            feePaise: 5_000_000,
+            reason: 'Annual rate review.',
+            requestedById,
+          },
+          select: { id: true },
+        });
+      const list = async (user: TestUser, query: string) => {
+        const res = await request(app.getHttpServer())
+          .get(`/api/v1/clients?${query}`)
+          .set('Cookie', await sessionFor(user))
+          .expect(200);
+        return res.body as {
+          items: { id: string }[];
+          total: number;
+          pageSize: number;
+        };
+      };
+
+      const asked = await client(fx.manager.id);
+      const managerOwn = await client(fx.manager.id);
+      const archived = await client(fx.manager.id);
+      const other = await client(otherManager.id);
+      const none = await client(fx.manager.id);
+      await revision(asked.id, fx.boss.id);
+      await revision(managerOwn.id, fx.manager.id);
+      await revision(archived.id, fx.boss.id);
+      await revision(other.id, fx.boss.id);
+      await prisma.client.update({
+        where: { id: archived.id },
+        data: { archivedAt: new Date(), archivedById: fx.boss.id },
+      });
+
+      await settled(async () => {
+        // The Manager: the Owner's request on their client only, the same number as their alert.
+        const manager = await list(fx.manager, 'feeRevision=PENDING');
+        const managerIds = manager.items.map((c) => c.id);
+        expect(managerIds).toContain(asked.id);
+        for (const id of [managerOwn.id, archived.id, other.id, none.id]) {
+          expect(managerIds).not.toContain(id);
+        }
+        expect(manager.total).toBe(
+          alertOf(await dashboard(fx.manager), 'FEE_REVISIONS_PENDING')?.count,
+        );
+
+        // The Owner: every live client with a pending revision, their own requests included.
+        const owner = await list(fx.boss, 'feeRevision=PENDING');
+        const ownerIds = owner.items.map((c) => c.id);
+        for (const id of [asked.id, managerOwn.id, other.id]) {
+          expect(ownerIds).toContain(id);
+        }
+        for (const id of [archived.id, none.id]) {
+          expect(ownerIds).not.toContain(id);
+        }
+        expect(owner.total).toBe(
+          alertOf(await dashboard(fx.boss), 'FEE_REVISIONS_PENDING')?.count,
+        );
+      });
+
+      // Paging keeps the total.
+      const paged = await list(fx.boss, 'feeRevision=PENDING&pageSize=1');
+      expect(paged.items).toHaveLength(1);
+      expect(paged.total).toBeGreaterThanOrEqual(3);
+
+      // Without the filter the same clients are listed, so it narrows and does not widen.
+      const unfiltered = await list(fx.manager, 'pageSize=100');
+      expect(unfiltered.items.map((c) => c.id)).toContain(none.id);
+
+      // Only the enum is accepted.
+      await request(app.getHttpServer())
+        .get('/api/v1/clients?feeRevision=APPROVED')
+        .set('Cookie', await sessionFor(fx.boss))
+        .expect(400);
     },
     WAIT_FOR_QUIET,
   );

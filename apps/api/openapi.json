@@ -9790,6 +9790,18 @@
             }
           },
           {
+            "name": "feeRevision",
+            "required": false,
+            "in": "query",
+            "description": "PENDING: clients with a fee revision the caller may decide (the dashboard alert list).",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PENDING"
+              ]
+            }
+          },
+          {
             "name": "managerId",
             "required": false,
             "in": "query",

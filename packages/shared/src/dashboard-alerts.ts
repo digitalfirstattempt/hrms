@@ -64,7 +64,7 @@ export const ALERTS: Record<AlertKind, AlertInfo> = {
   CLIENT_ESCALATIONS_OPEN: { label: "Open client escalations", slug: "clients", href: "/clients", roles: MANAGEMENT_ROLES },
   AGREEMENT_RENEWALS_OPEN: { label: "Agreements to renew", slug: "clients", href: "/clients/renewals", roles: RENEWAL_WRITE_ROLES },
   RATE_ESCALATIONS_DUE: { label: "Rate escalations to propose", slug: "clients", href: "/clients/renewals?tab=escalations&due=1", roles: RENEWAL_WRITE_ROLES },
-  FEE_REVISIONS_PENDING: { label: "Fee revisions to decide", slug: "clients", href: "/clients", roles: FEE_REVISION_DECIDE_ROLES },
+  FEE_REVISIONS_PENDING: { label: "Fee revisions to decide", slug: "clients", href: "/clients?feeRevision=PENDING", roles: FEE_REVISION_DECIDE_ROLES },
 };
 
 /** The alerts `role` sees, in `ALERT_KINDS` order: the role acts on it, and the page is in its nav. */
