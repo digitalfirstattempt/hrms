@@ -35,6 +35,19 @@ export interface StaffingExtraInput {
   markupBasisPoints: number | null;
 }
 
+/**
+ * One site's invoice of a split month (T-910, D-406): what the other sites' live invoices of the month already billed,
+ * and whether this invoice is the one that completes the month. Only that invoice bills the client's minimum, on the
+ * month's whole head count and fee, less what the others billed of it.
+ */
+export interface SiteSplit {
+  otherHeadcount: number;
+  otherFeePaise: number;
+  billedCommitmentPaise: number;
+  billedTopUpPaise: number;
+  settles: boolean;
+}
+
 export interface StaffingAdjustment {
   description: string;
   amountPaise: number;
@@ -70,6 +83,8 @@ export interface StaffingPlan {
   minimumTopUpPaise: number;
   /** The minimum figures that applied to the month (after any exception); null when the terms take none. */
   minimum: MinimumResult | null;
+  /** A site's invoice that is not the last of its month: the minimum waits for the invoice that completes it (D-406). */
+  minimumDeferred: boolean;
   subtotalPaise: number;
 }
 
@@ -133,6 +148,7 @@ export function planStaffingLines(
   adjustments: StaffingAdjustment[],
   minimum: BillingMinimum = NO_BILLING_MINIMUM,
   extras: StaffingExtraInput[] = [],
+  split: SiteSplit | null = null,
 ): StaffingPlan | null {
   if (!isStaffingFeeModel(terms.model)) return null;
   const lines: StaffingLine[] = [];
@@ -194,13 +210,38 @@ export function planStaffingLines(
   }
   // The minimums are the client's, applied once over every site (D-372): the head count commitment first, then the monthly
   // minimum on the fee with it. The pass-through of COST_PLUS is never part of what the minimum compares.
-  const applied = applyBillingMinimum(
+  // On a site's invoice of a split month (D-406) the minimum is read over the month: this site and the others' billed
+  // figures, once, on the invoice that completes the month, less what an earlier invoice of the month already billed of it.
+  const whole = applyBillingMinimum(
     terms,
     minimum,
-    totals.headcount,
-    serviceFeePaise,
+    totals.headcount + (split?.otherHeadcount ?? 0),
+    serviceFeePaise + (split?.otherFeePaise ?? 0),
   );
-  if (!applied) return null;
+  if (!whole) return null;
+  // Nothing waits when the client has no minimum that applies to its fee model.
+  const deferred =
+    split !== null &&
+    !split.settles &&
+    (whole.minMonthlyPaise !== null || whole.minHeadcount !== null);
+  const applied = deferred
+    ? {
+        ...whole,
+        commitmentHeads: 0,
+        commitmentPaise: 0,
+        topUpPaise: 0,
+      }
+    : {
+        ...whole,
+        commitmentPaise: Math.max(
+          0,
+          whole.commitmentPaise - (split?.billedCommitmentPaise ?? 0),
+        ),
+        topUpPaise: Math.max(
+          0,
+          whole.topUpPaise - (split?.billedTopUpPaise ?? 0),
+        ),
+      };
   if (applied.commitmentPaise > 0) {
     lines.push({
       lineKind: 'STAFFING_MINIMUM',
@@ -272,9 +313,11 @@ export function planStaffingLines(
     commitmentPaise: applied.commitmentPaise,
     minimumTopUpPaise: applied.topUpPaise,
     minimum:
-      applied.minHeadcount === null && applied.minMonthlyPaise === null
+      deferred ||
+      (applied.minHeadcount === null && applied.minMonthlyPaise === null)
         ? null
         : applied,
+    minimumDeferred: deferred,
     subtotalPaise,
   };
 }

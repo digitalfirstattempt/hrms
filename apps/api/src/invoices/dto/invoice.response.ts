@@ -194,6 +194,14 @@ export class InvoiceSummary {
   @ApiProperty({ type: String, format: 'date', nullable: true })
   billingMonth: string | null;
 
+  /** Staffing, one invoice per site only: the site this invoice bills (T-910, D-405). Null on the one invoice for every site. */
+  @ApiProperty({ type: String, nullable: true })
+  site: string | null;
+
+  /** The site's cost centre when this invoice was raised; null when none was set. */
+  @ApiProperty({ type: String, nullable: true })
+  costCentre: string | null;
+
   /** Void, paid, overdue, part paid or open, worked out by the API. */
   @ApiProperty({ enum: INVOICE_STANDINGS })
   standing: InvoiceStanding;

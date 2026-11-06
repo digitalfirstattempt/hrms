@@ -118,6 +118,8 @@ const SUMMARY_SELECT = {
   status: true,
   kind: true,
   billingMonth: true,
+  site: true,
+  costCentre: true,
   createdAt: true,
   _count: { select: { lines: true } },
   lines: {
@@ -214,6 +216,8 @@ function toSummary(row: SummaryRow, today: string): InvoiceSummary {
     status: row.status,
     kind: row.kind,
     billingMonth: fromDbDate(row.billingMonth),
+    site: row.site,
+    costCentre: row.costCentre,
     standing: standingOf({ ...row, dueDate }, today),
     lineCount: row._count.lines,
     firstLine: row.lines[0] ?? null,
@@ -1246,7 +1250,13 @@ export class InvoicesService {
       } | null;
       extra?: Pick<
         Prisma.InvoiceUncheckedCreateInput,
-        'kind' | 'billingMonth' | 'feeRevisionId' | 'staffingBasis'
+        | 'kind'
+        | 'billingMonth'
+        | 'feeRevisionId'
+        | 'staffingBasis'
+        | 'site'
+        | 'siteKey'
+        | 'costCentre'
       >;
     },
     fromDraft?: (
@@ -1396,7 +1406,7 @@ export class InvoicesService {
   ): Promise<InvoiceResponse> {
     const current = await this.prisma.invoice.findFirst({
       where: { AND: [{ id }, invoiceScope(caller)] },
-      select: { status: true },
+      select: { status: true, clientId: true, siteKey: true },
     });
     if (!current) throw new NotFoundException(NOT_FOUND);
     if (current.status === 'VOID') {
@@ -1404,6 +1414,11 @@ export class InvoicesService {
     }
     await this.prisma.$transaction(async (tx) => {
       const at = new Date();
+      // A site's invoice settles the month with its sibling invoices (D-406), and a raise of another site reads them under
+      // this lock: take it first, as the raise does. Not `lockClient`, which refuses an archived client: a void must still work.
+      if (current.siteKey) {
+        await tx.$queryRaw`SELECT "id" FROM "clients" WHERE "id" = ${current.clientId} FOR UPDATE`;
+      }
       // Row lock: Prisma can't express FOR UPDATE. Payments lock the same row (T-502).
       const [locked] = await tx.$queryRaw<{ settledPaise: number }[]>`
         SELECT "settledPaise" FROM "invoices" WHERE "id" = ${id} FOR UPDATE`;

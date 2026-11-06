@@ -147,6 +147,19 @@ enum BillingMinimumAction {
   EXCEPTION_CANCELLED
 }
 
+/// Matches `SITE_BILLING_MODES` in @fa/shared (T-910, D-405).
+enum SiteBillingMode {
+  CONSOLIDATED
+  PER_SITE
+}
+
+/// Matches `SITE_BILLING_ACTIONS` in @fa/shared (T-910, D-405).
+enum SiteBillingAction {
+  MODE_SET
+  SITE_SET
+  SITE_REMOVED
+}
+
 /// Matches `RATE_ESCALATION_ACTIONS` in @fa/shared (T-908, D-363).
 enum RateEscalationAction {
   CREATED
@@ -662,6 +675,9 @@ model User {
   billingMinimumExceptionsMade          ClientBillingMinimumException[]       @relation("BillingMinimumExceptionBy")
   billingMinimumExceptionsCancelled     ClientBillingMinimumException[]       @relation("BillingMinimumExceptionCancelledBy")
   billingMinimumChangesMade             ClientBillingMinimumChange[]          @relation("BillingMinimumChangeBy")
+  siteBillingSet                        ClientSiteBilling[]                   @relation("SiteBillingSetBy")
+  billingSitesSet                       ClientBillingSite[]                   @relation("BillingSiteSetBy")
+  siteBillingChangesMade                ClientSiteBillingChange[]             @relation("SiteBillingChangeBy")
   staffingExtrasRecorded                StaffingExtra[]                       @relation("StaffingExtraCreatedBy")
   staffingExtrasApproved                StaffingExtra[]                       @relation("StaffingExtraApprovedBy")
   staffingExtrasCancelled               StaffingExtra[]                       @relation("StaffingExtraCancelledBy")
@@ -1107,6 +1123,9 @@ model Client {
   billingMinimum           ClientBillingMinimum?
   billingMinimumExceptions ClientBillingMinimumException[]
   billingMinimumChanges    ClientBillingMinimumChange[]
+  siteBilling              ClientSiteBilling?
+  billingSites             ClientBillingSite[]
+  siteBillingChanges       ClientSiteBillingChange[]
   staffingExtras           StaffingExtra[]
   staffingExtraChanges     StaffingExtraChange[]
   escalations              ClientEscalation[]
@@ -3847,6 +3866,12 @@ model Invoice {
   /// terms and figures used, as `{ terms, headcount, costs, ... }`, so a later revision never recomputes a past invoice (D-349).
   feeRevisionId     String?
   staffingBasis     Json?
+  /// STAFFING only, T-910 (D-405): the site this invoice bills when the client is billed one invoice per site, as written on
+  /// the deployments, and `siteKey` its `siteKeyOf` form ('' = the one invoice for every site). `costCentre` and the site's
+  /// own GSTIN (in `clientGstin`) were copied from the client's site details when it was raised and never read again.
+  site              String?
+  siteKey           String        @default("")
+  costCentre        String?
   createdById       String
   createdAt         DateTime      @default(now())
   updatedAt         DateTime      @updatedAt
@@ -3873,7 +3898,7 @@ model Invoice {
   draft                 InvoiceDraft?
 
   @@unique([financialYear, seq])
-  @@unique([clientId, billingMonth], where: raw("\"kind\" = 'STAFFING' AND \"status\" = 'ISSUED'"))
+  @@unique([clientId, billingMonth, siteKey], where: raw("\"kind\" = 'STAFFING' AND \"status\" = 'ISSUED'"))
   @@index([clientId])
   @@index([createdById])
   @@index([invoiceDate])
@@ -6963,4 +6988,67 @@ model VendorOnboardingDraft {
 
   @@index([ownerId, updatedAt])
   @@map("vendor_onboarding_drafts")
+}
+
+/// How a client's payroll staffing month is invoiced (T-910, F-177, D-405): one invoice for every site (no row, or
+/// CONSOLIDATED) or one invoice per site. One row per client.
+model ClientSiteBilling {
+  id          String          @id @default(uuid())
+  clientId    String          @unique
+  mode        SiteBillingMode
+  updatedById String
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  client    Client @relation(fields: [clientId], references: [id])
+  updatedBy User   @relation("SiteBillingSetBy", fields: [updatedById], references: [id])
+
+  @@index([updatedById])
+  @@map("client_site_billing")
+}
+
+/// What an invoice for one site of a client carries (T-910, D-405, D-407): the cost centre to print and, when the site is
+/// registered for GST in another state, its GSTIN (the place of supply) and billing address. `siteKey` is `siteKeyOf(site)`.
+model ClientBillingSite {
+  id          String   @id @default(uuid())
+  clientId    String
+  site        String
+  siteKey     String
+  costCentre  String?
+  gstin       String?
+  address     String?
+  updatedById String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  client    Client @relation(fields: [clientId], references: [id])
+  updatedBy User   @relation("BillingSiteSetBy", fields: [updatedById], references: [id])
+
+  @@unique([clientId, siteKey])
+  @@index([updatedById])
+  @@map("client_billing_sites")
+}
+
+/// Audit log of site billing (T-910, D-405): one row per mode change and per site added, changed or removed.
+model ClientSiteBillingChange {
+  id             String            @id @default(uuid())
+  clientId       String
+  action         SiteBillingAction
+  fromMode       SiteBillingMode?
+  toMode         SiteBillingMode?
+  /// The site for a site step.
+  site           String?
+  fromCostCentre String?
+  toCostCentre   String?
+  fromGstin      String?
+  toGstin        String?
+  changedById    String
+  createdAt      DateTime          @default(now())
+
+  client    Client @relation(fields: [clientId], references: [id])
+  changedBy User   @relation("SiteBillingChangeBy", fields: [changedById], references: [id])
+
+  @@index([clientId, createdAt])
+  @@index([changedById])
+  @@map("client_site_billing_changes")
 }

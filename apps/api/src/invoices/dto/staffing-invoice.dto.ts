@@ -1,5 +1,6 @@
 import {
   MAX_INVOICE_LINES,
+  SITE_NAME_MAX,
   MAX_STAFFING_ADJUSTMENTS,
   MONTH_PATTERN,
   STAFFING_ADJUSTMENT_TEXT_MAX,
@@ -65,6 +66,19 @@ export class StaffingInvoiceDto {
   @Matches(MONTH_PATTERN, { message: 'Enter the month as YYYY-MM.' })
   month: string;
 
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    maxLength: SITE_NAME_MAX,
+    description:
+      'The site to invoice, for a client billed one invoice per site (T-910, D-405): required then, refused for a client billed one invoice for every site.',
+  })
+  @Transform(trimOrNull)
+  @IsOptional()
+  @IsString()
+  @MaxLength(SITE_NAME_MAX)
+  site?: string | null;
+
   @ApiPropertyOptional({ type: String, format: 'date', nullable: true })
   @Transform(trimOrNull)
   @IsOptional()
@@ -114,4 +128,15 @@ export class StaffingInvoiceDto {
   @ArrayUnique({ message: 'An amount is listed twice.' })
   @IsUUID('all', { each: true, message: 'Choose valid amounts.' })
   extraIds?: string[];
+}
+
+/** `GET /invoices/staffing/sites`: the client and the month whose sites to list. */
+export class StaffingSitesQuery {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID('all', { message: 'Choose a client.' })
+  clientId: string;
+
+  @ApiProperty({ example: '2026-10', description: 'The month, YYYY-MM.' })
+  @Matches(MONTH_PATTERN, { message: 'Enter the month as YYYY-MM.' })
+  month: string;
 }

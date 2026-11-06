@@ -1214,6 +1214,7 @@ describe('InvoicesService.void', () => {
       settled?: number;
       updated?: number;
       notes?: number;
+      siteKey?: string;
     } = {},
   ) {
     const calls: string[] = [];
@@ -1252,8 +1253,10 @@ describe('InvoicesService.void', () => {
       .fn()
       .mockImplementation(async (args: { select: object }) => {
         // The first read is the status check; the last is findOne's detail row.
-        if (Object.keys(args.select).length === 1) {
-          return status === null ? null : { status };
+        if ('clientId' in args.select && 'siteKey' in args.select) {
+          return status === null
+            ? null
+            : { status, clientId: id(9), siteKey: over.siteKey ?? '' };
         }
         return voidedRow();
       });
@@ -1284,6 +1287,21 @@ describe('InvoicesService.void', () => {
       { client: { managerId: ME } },
     ]);
     expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it("takes the client's row lock before the invoice's for a site invoice, so it never races a sibling raise (T-910)", async () => {
+    const { prisma, tx, calls } = voidMock({ siteKey: 'pune' });
+    await raiseService(prisma).void(ACCOUNTS, INVOICE, 'Wrong site', NOW);
+    expect(calls.slice(0, 2)).toEqual(['lock', 'lock']);
+    const [first, ...clientValues] = tx.$queryRaw.mock.calls[0] as [
+      TemplateStringsArray,
+      ...unknown[],
+    ];
+    expect(first.join('?')).toContain('"clients"');
+    expect(first.join('?')).toContain('FOR UPDATE');
+    expect(clientValues).toEqual([id(9)]);
+    const [second] = tx.$queryRaw.mock.calls[1] as [TemplateStringsArray];
+    expect(second.join('?')).toContain('"invoices"');
   });
 
   it('is 409 when the invoice is already void, without opening a transaction', async () => {

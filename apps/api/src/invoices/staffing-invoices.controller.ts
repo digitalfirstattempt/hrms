@@ -1,4 +1,4 @@
-import { Body, Controller, HttpCode, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Post, Query } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiConflictResponse,
@@ -12,8 +12,14 @@ import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
 import { WebhookDeliveryService } from '../integrations/webhook-delivery.service.js';
 import { InvoiceResponse } from './dto/invoice.response.js';
-import { StaffingInvoiceDto } from './dto/staffing-invoice.dto.js';
-import { StaffingInvoicePreview } from './dto/staffing-invoice.response.js';
+import {
+  StaffingInvoiceDto,
+  StaffingSitesQuery,
+} from './dto/staffing-invoice.dto.js';
+import {
+  StaffingInvoicePreview,
+  StaffingSites,
+} from './dto/staffing-invoice.response.js';
 import { StaffingInvoicesService } from './staffing-invoices.service.js';
 
 /**
@@ -27,6 +33,17 @@ export class StaffingInvoicesController {
     private readonly staffing: StaffingInvoicesService,
     private readonly webhooks: WebhookDeliveryService,
   ) {}
+
+  /** The month's sites, how the client is billed and which are already invoiced (T-910, D-405). */
+  @Get('sites')
+  @ApiOkResponse({ type: StaffingSites })
+  @ApiNotFoundResponse({ description: 'The client was not found.' })
+  sites(
+    @CurrentUser() user: SessionUser,
+    @Query() query: StaffingSitesQuery,
+  ): Promise<StaffingSites> {
+    return this.staffing.sites(user, query);
+  }
 
   /** What the raise would write, with nothing written. */
   @Post('preview')

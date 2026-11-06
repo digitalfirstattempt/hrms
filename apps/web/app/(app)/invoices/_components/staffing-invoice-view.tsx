@@ -32,7 +32,7 @@ import { currentMonthInIndia, formatBusinessDate, formatMonth, shiftMonth } from
 import { useListParams } from "@/lib/list-params";
 import { formatPaise, rupeeInputToPaise } from "@/lib/money";
 import { useCurrentUser } from "@/lib/session";
-import { usePreviewStaffingInvoice, useRaiseStaffingInvoice, type Invoice, type StaffingInvoiceBody } from "./queries";
+import { usePreviewStaffingInvoice, useRaiseStaffingInvoice, useStaffingSites, type Invoice, type StaffingInvoiceBody } from "./queries";
 import { StaffingExtrasPanel } from "./staffing-extras-panel";
 import { InvoicesViewSwitch } from "./view-switch";
 
@@ -70,8 +70,12 @@ function StaffingInvoiceForm() {
   const [raised, setRaised] = useState<Invoice | null>(null);
   /** The approved extras to bill, as unticked in the preview; null = every approved one (what the API does when the list is left out). */
   const [extraIds, setExtraIds] = useState<string[] | null>(null);
+  /** The site to invoice, for a client billed one invoice per site (T-910); empty = none chosen. */
+  const [site, setSite] = useState("");
   const preview = usePreviewStaffingInvoice();
   const raise = useRaiseStaffingInvoice();
+  const sites = useStaffingSites(client?.id ?? null, month);
+  const perSite = sites.data?.mode === "PER_SITE";
 
   /** Any input change makes a shown preview stale: hide it, so a raise is always of what was last previewed. */
   const changed = () => {
@@ -99,6 +103,7 @@ function StaffingInvoiceForm() {
       dueDate: dueDate || null,
       notes: notes.trim() || null,
       adjustments,
+      ...(perSite ? { site } : {}),
       ...(extraIds ? { extraIds } : {}),
     };
   };
@@ -151,6 +156,7 @@ function StaffingInvoiceForm() {
             selected={client}
             onSelect={(option) => {
               setClient(option);
+              setSite("");
               setExtraIds(null);
               changed();
             }}
@@ -167,11 +173,49 @@ function StaffingInvoiceForm() {
               month={month}
               onChange={(next) => {
                 setParams({ month: next });
+                setSite("");
                 setExtraIds(null);
                 changed();
               }}
             />
           </div>
+          {sites.data && (
+            <div className="grid gap-1">
+              {perSite ? (
+                <>
+                  <label htmlFor="site" className="text-sm font-medium">
+                    Site
+                  </label>
+                  <Select
+                    value={site}
+                    onValueChange={(v) => {
+                      setSite(v);
+                      setExtraIds(null);
+                      changed();
+                    }}
+                  >
+                    <SelectTrigger id="site" className="w-full">
+                      <SelectValue placeholder="Choose the site to invoice" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {sites.data.sites.map((s) => (
+                        <SelectItem key={s.site} value={s.site} disabled={s.headcount === 0 || s.invoice !== null}>
+                          {s.site}
+                          {" · "}
+                          {s.invoice ? `${s.invoice.number} raised` : s.headcount === 0 ? "nobody to bill" : `${s.headcount} ${s.headcount === 1 ? "person" : "people"}`}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-muted-foreground">This client gets one invoice per site. The minimum billing, if any, is charged on the last site&apos;s invoice of the month.</p>
+                </>
+              ) : (
+                <p className="text-xs text-muted-foreground">
+                  {sites.data.consolidatedInvoice ? `${sites.data.consolidatedInvoice.number} already covers every site this month.` : "One invoice covers every site of this client."}
+                </p>
+              )}
+            </div>
+          )}
           <div className="grid gap-3 sm:grid-cols-2">
             <Field id="invoiceDate" label="Invoice date" hint="Empty is today.">
               <Input
@@ -289,7 +333,7 @@ function StaffingInvoiceForm() {
             )}
           </fieldset>
           <FormErrorNote />
-          <Button type="submit" disabled={!client || preview.isPending}>
+          <Button type="submit" disabled={!client || preview.isPending || (perSite && !site)}>
             {preview.isPending ? "Building…" : "Preview invoice"}
           </Button>
         </Form>
@@ -299,7 +343,8 @@ function StaffingInvoiceForm() {
           {raised && (
             <div role="status" className="rounded-xl border border-success/40 bg-success/10 p-4 text-sm">
               <p className="font-medium">
-                {raised.number} raised for {raised.client.name}, {formatMonth(raised.billingMonth?.slice(0, 7) ?? month)}.
+                {raised.number} raised for {raised.client.name}, {formatMonth(raised.billingMonth?.slice(0, 7) ?? month)}
+                {raised.site && `, ${raised.site}`}.
               </p>
               <p className="mt-1 text-muted-foreground">
                 Total {formatPaise(raised.totalPaise)}, due {formatBusinessDate(raised.dueDate)}.{" "}
@@ -330,6 +375,19 @@ function StaffingInvoiceForm() {
                 </div>
                 <StatusBadge>{result.basis.model.replace("_", " ").toLowerCase()}</StatusBadge>
               </div>
+              {result.siteBilling && (
+                <p className="text-sm">
+                  Site <span className="font-medium">{result.siteBilling.site}</span>
+                  {result.siteBilling.costCentre && (
+                    <>
+                      {" · cost centre "}
+                      <span className="font-mono">{result.siteBilling.costCentre}</span>
+                    </>
+                  )}
+                  {" · GSTIN "}
+                  <span className="font-mono">{result.siteBilling.gstin}</span>
+                </p>
+              )}
               {result.warning && (
                 <p role="status" className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm">
                   {result.warning}
@@ -337,7 +395,7 @@ function StaffingInvoiceForm() {
               )}
               {result.existingInvoice && (
                 <p role="alert" className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm">
-                  This month already has staffing invoice <span className="font-mono">{result.existingInvoice.number}</span>. Void it from Invoices to raise another.
+                  {result.siteBilling ? "This site" : "This month"} already has staffing invoice <span className="font-mono">{result.existingInvoice.number}</span>. Void it from Invoices to raise another.
                 </p>
               )}
               <p className="text-sm text-muted-foreground">

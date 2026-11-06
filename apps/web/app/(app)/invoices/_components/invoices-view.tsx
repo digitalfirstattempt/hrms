@@ -192,6 +192,7 @@ function InvoiceList({ title, purpose }: { title: string; purpose: string }) {
                         <span className="block text-xs whitespace-normal text-muted-foreground">
                           <span className="font-mono">{invoice.number}</span>
                           {invoice.kind === "STAFFING" && invoice.billingMonth && ` · Staffing ${formatMonth(invoice.billingMonth.slice(0, 7))}`}
+                          {invoice.site && ` · ${invoice.site}`}
                           {invoice.firstLine && invoice.kind !== "STAFFING" && (
                             <>
                               {" · "}

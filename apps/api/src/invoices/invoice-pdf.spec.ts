@@ -88,6 +88,8 @@ function invoice(overrides: Partial<InvoiceResponse> = {}): InvoiceResponse {
     status: 'ISSUED',
     kind: 'PLACEMENT',
     billingMonth: null,
+    site: null,
+    costCentre: null,
     standing: 'OPEN',
     lineCount: 1,
     firstLine: { candidateName: 'Deepa 1', requirementTitle: 'Telecaller' },
@@ -208,6 +210,21 @@ describe('invoicePdf', () => {
     expect(pdf).toContain('(October 2026)');
     expect(pdf).toContain('(Pune plant)');
     expect(pdf).not.toContain('(Joined on)');
+  });
+
+  it('prints the site and its cost centre on a site invoice (T-910)', () => {
+    const pdf = text(
+      invoice({
+        kind: 'STAFFING',
+        billingMonth: '2026-10-01',
+        site: 'Pune plant',
+        costCentre: 'CC-PUNE',
+      }),
+    );
+    expect(pdf).toContain('(Site)');
+    expect(pdf).toContain('(Cost centre)');
+    expect(pdf).toContain('(CC-PUNE)');
+    expect(text(invoice({}))).not.toContain('(Cost centre)');
   });
 
   it('says so at the top of a void invoice', () => {

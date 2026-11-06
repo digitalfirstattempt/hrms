@@ -331,6 +331,7 @@ export class StaffingExtrasService {
         costPaise: true,
         treatment: true,
         markupBasisPoints: true,
+        employeeId: true,
         employee: { select: { name: true } },
       },
       orderBy: [{ kind: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
