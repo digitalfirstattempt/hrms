@@ -14,6 +14,7 @@ import {
   indiaDay,
   monthEndOf,
   monthLabel,
+  sentenceDay,
   toDbDate,
 } from '../common/date-only.js';
 import { payrollCtes, type Caller } from '../cost-sheet/cost-sheet-sql.js';
@@ -132,9 +133,12 @@ export class StaffingInvoicesService {
     );
 
     const monthFirst = `${dto.month}-01`;
-    const found =
-      (await this.revisions.inForce(client.id, monthFirst)) ??
-      (await this.revisions.inForce(client.id, monthEndOf(monthFirst)));
+    const atFirst = await this.revisions.inForce(client.id, monthFirst);
+    const atLast = await this.revisions.inForce(
+      client.id,
+      monthEndOf(monthFirst),
+    );
+    const found = atFirst ?? atLast;
     if (!found) {
       throw new BadRequestException(
         'No fee terms were in force in that month.',
@@ -208,6 +212,7 @@ export class StaffingInvoicesService {
       igstPaise: gst.igstPaise,
       totalPaise: gst.totalPaise,
       existingInvoice: existing,
+      warning: this.revisionWarning(atFirst, atLast),
     };
     return {
       preview,
@@ -217,6 +222,18 @@ export class StaffingInvoicesService {
       revisionId: found.revisionId,
       plan,
     };
+  }
+
+  /** The whole month is priced on the first day's terms (D-349, T-1017): say so when a revision starts inside the month. */
+  private revisionWarning(
+    atFirst: { revisionId: string | null; effectiveFrom: string | null } | null,
+    atLast: { revisionId: string | null; effectiveFrom: string | null } | null,
+  ): string | null {
+    if (!atFirst || !atLast || atFirst.revisionId === atLast.revisionId) {
+      return null;
+    }
+    const day = (d: string | null) => (d ? sentenceDay(d) : 'the start');
+    return `The fee terms changed during this month (in force from ${day(atFirst.effectiveFrom)}, then from ${day(atLast.effectiveFrom)}). The whole month is priced on the first set.`;
   }
 
   private basisOf(
@@ -258,7 +275,7 @@ export class StaffingInvoicesService {
     const rows = await this.prisma.$queryRaw<RawGroup[]>(Prisma.sql`
       ${payrollCtes(month)},
       per AS (
-        SELECT btrim(m."site") AS "site",
+        SELECT COALESCE(NULLIF(btrim(m."site"), ''), 'No site') AS "site",
           (t."id" IS NOT NULL AND pay."userId" IS NOT NULL) AS "billable",
           COALESCE(pay."grossPaise" + pay."earningsPaise" - pay."unpaidLeavePaise", 0) AS "gross",
           COALESCE(pay."employerContributionsPaise", 0) AS "employer"

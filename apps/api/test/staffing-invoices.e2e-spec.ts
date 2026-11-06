@@ -373,6 +373,53 @@ describe('Payroll staffing invoice (e2e)', () => {
     expect(negative.body.message).toContain('above zero');
   });
 
+  it('names a blank site "No site" instead of an empty line title', async () => {
+    const client = await makeClient();
+    await person(client.id, '   ');
+    const res = await preview(cookies.accounts, {
+      clientId: client.id,
+      month: MONTH,
+    });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body.lines[0]).toMatchObject({
+      title: 'No site',
+      site: 'No site',
+    });
+  });
+
+  it('warns when fee terms change inside the month, and prices on the first set', async () => {
+    const client = await twoSites();
+    const revision = (effectiveFrom: string, feePaise: number) =>
+      prisma.clientFeeRevision.create({
+        data: {
+          clientId: client.id,
+          effectiveFrom: day(effectiveFrom),
+          model: 'PER_HEAD',
+          feePaise,
+          status: 'APPROVED',
+          reason: 'Deepa test',
+          requestedById: boss.id,
+          decidedById: boss.id,
+          decidedAt: new Date(),
+        },
+      });
+    await revision('2026-01-01', 200_000);
+    const calm = await preview(cookies.accounts, {
+      clientId: client.id,
+      month: MONTH,
+    });
+    expect(calm.body.warning).toBeNull();
+    await revision('2026-08-16', 300_000);
+    const res = await preview(cookies.accounts, {
+      clientId: client.id,
+      month: MONTH,
+    });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body.warning).toContain('1 Jan 2026');
+    expect(res.body.warning).toContain('16 Aug 2026');
+    expect(res.body.subtotalPaise).toBe(400_000);
+  });
+
   it('validates the body', async () => {
     const client = await twoSites();
     for (const body of [

@@ -45583,6 +45583,10 @@
           "totalPaise": {
             "type": "number"
           },
+          "warning": {
+            "type": "string",
+            "nullable": true
+          },
           "existingInvoice": {
             "nullable": true,
             "type": "object",
@@ -45607,6 +45611,7 @@
           "sgstPaise",
           "igstPaise",
           "totalPaise",
+          "warning",
           "existingInvoice"
         ]
       },

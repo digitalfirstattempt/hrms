@@ -309,6 +309,11 @@ function StaffingInvoiceForm() {
                 </div>
                 <StatusBadge>{result.basis.model.replace("_", " ").toLowerCase()}</StatusBadge>
               </div>
+              {result.warning && (
+                <p role="status" className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm">
+                  {result.warning}
+                </p>
+              )}
               {result.existingInvoice && (
                 <p role="alert" className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm">
                   This month already has staffing invoice <span className="font-mono">{result.existingInvoice.number}</span>. Void it from Invoices to raise another.

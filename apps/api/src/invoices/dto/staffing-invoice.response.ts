@@ -76,6 +76,10 @@ export class StaffingInvoicePreview {
   @ApiProperty()
   totalPaise: number;
 
+  /** Set when fee terms changed inside the month: the whole month is still priced on the first day's terms (D-349). */
+  @ApiProperty({ type: String, nullable: true })
+  warning: string | null;
+
   /** Set when the month already has a live staffing invoice: the raise would be refused (409). */
   @ApiProperty({ type: StaffingExistingInvoice, nullable: true })
   existingInvoice: StaffingExistingInvoice | null;

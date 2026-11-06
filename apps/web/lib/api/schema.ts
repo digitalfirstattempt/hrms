@@ -12411,6 +12411,7 @@ export interface components {
             sgstPaise: number;
             igstPaise: number;
             totalPaise: number;
+            warning: string | null;
             existingInvoice: components["schemas"]["StaffingExistingInvoice"] | null;
         };
         ReminderSummary: {
