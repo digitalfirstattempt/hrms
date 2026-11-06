@@ -2,6 +2,7 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "@/lib/api/errors";
 import { installDomPolyfills } from "@/lib/testing/dom";
 import { DataMigrationSection } from "./data-migration-section";
 
@@ -11,11 +12,15 @@ const hooks = vi.hoisted(() => ({
   usePreviewMigration: vi.fn(),
   useRunMigration: vi.fn(),
   useMigrationReport: vi.fn(),
+  useUndoMigrationRun: vi.fn(),
 }));
+const session = vi.hoisted(() => ({ useCurrentUser: vi.fn() }));
 vi.mock("./data-migration-queries", () => hooks);
+vi.mock("@/lib/session", () => session);
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const preview = vi.fn();
+const undo = vi.fn();
 const run = vi.fn();
 const read = { entity: "CLIENT", format: "CSV", headers: ["Id", "Company"], sample: [["A1", "Deepa Ltd"]], rowCount: 3, suggestedMapping: { externalId: "Id", name: "Company" } };
 
@@ -30,6 +35,8 @@ beforeEach(() => {
   hooks.usePreviewMigration.mockReturnValue({ mutate: preview, isPending: false, error: null, reset: vi.fn() });
   hooks.useRunMigration.mockReturnValue({ mutate: run, isPending: false, error: null, reset: vi.fn() });
   hooks.useMigrationReport.mockReturnValue({ mutate: vi.fn(), isPending: false });
+  hooks.useUndoMigrationRun.mockReturnValue({ mutate: undo, reset: vi.fn(), isPending: false, error: null });
+  session.useCurrentUser.mockReturnValue({ id: "me", role: "BOSS" });
 });
 afterEach(() => {
   cleanup();
@@ -90,5 +97,72 @@ describe("DataMigrationSection", () => {
     expect(screen.getByRole("columnheader", { name: "Manager" })).toBeTruthy();
     expect(screen.getByText("Deepa")).toBeTruthy();
     expect(screen.getByText(/No active Manager or Owner/)).toBeTruthy();
+  });
+
+  describe("Undo run", () => {
+    const run = (over: Record<string, unknown> = {}) => ({
+      id: "r1",
+      entity: "CLIENT",
+      fileName: "clients.csv",
+      sourceRows: 3,
+      created: 2,
+      skipped: 1,
+      failed: 0,
+      incomplete: false,
+      byName: "Deepa",
+      createdAt: "2026-11-06T10:00:00.000Z",
+      undoneAt: null,
+      undoneBy: null,
+      undoneReason: null,
+      undoneRows: null,
+      ...over,
+    });
+    const history = (...items: unknown[]) => hooks.useMigrationRuns.mockReturnValue({ data: { items, total: items.length, page: 1, pageSize: 20 }, error: null, refetch: vi.fn() });
+
+    it("shows the Owner Undo run on a standing import, named for the file", () => {
+      history(run());
+      render(<DataMigrationSection />);
+      expect(screen.getByRole("button", { name: "Undo the import Clients: clients.csv" })).toBeTruthy();
+    });
+
+    it("shows no button to anyone but the Owner", () => {
+      session.useCurrentUser.mockReturnValue({ id: "me", role: "MANAGER" });
+      history(run());
+      render(<DataMigrationSection />);
+      expect(screen.queryByRole("button", { name: /Undo the import/ })).toBeNull();
+    });
+
+    it("shows an undone import with who, when, why and how many, and no button", () => {
+      history(run({ undoneAt: "2026-11-06T11:00:00.000Z", undoneBy: "Deepa", undoneReason: "Wrong file.", undoneRows: 2 }));
+      render(<DataMigrationSection />);
+      expect(screen.getByText("Undone")).toBeTruthy();
+      expect(screen.getByText("Wrong file.")).toBeTruthy();
+      expect(screen.getByText(/2 records archived/)).toBeTruthy();
+      expect(screen.queryByRole("button", { name: /Undo the import/ })).toBeNull();
+    });
+
+    it("sends the reason with the run id, and does not send a blank one", async () => {
+      const user = userEvent.setup();
+      history(run());
+      render(<DataMigrationSection />);
+      await user.click(screen.getByRole("button", { name: /Undo the import/ }));
+      const submit = screen.getByRole("button", { name: "Undo run" });
+      expect((submit as HTMLButtonElement).disabled).toBe(true);
+      await user.type(screen.getByLabelText(/Reason/), "Wrong file.");
+      await user.click(submit);
+      expect(undo).toHaveBeenCalledOnce();
+      expect(undo.mock.calls[0][0]).toEqual({ id: "r1", reason: "Wrong file." });
+    });
+
+    it("says a candidate undo erases, and keeps the API's refusal sentence in the dialog", async () => {
+      const user = userEvent.setup();
+      history(run({ entity: "CANDIDATE", fileName: "people.csv" }));
+      const error = new ApiError(409, ['The candidate CAND-0001 (old id K-1) was changed after the import, so it cannot be undone.']);
+      hooks.useUndoMigrationRun.mockReturnValue({ mutate: undo, reset: vi.fn(), isPending: false, error });
+      render(<DataMigrationSection />);
+      await user.click(screen.getByRole("button", { name: /Undo the import/ }));
+      expect(screen.getByText(/archived and erased/)).toBeTruthy();
+      expect(screen.getByText(/was changed after the import/)).toBeTruthy();
+    });
   });
 });
