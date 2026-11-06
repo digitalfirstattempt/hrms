@@ -17526,6 +17526,13 @@ export interface components {
             state: "DRAFT" | "SUBMITTED" | "IN_VERIFICATION" | "CORRECTION" | "APPROVED" | "REJECTED";
             ownerName: string;
             /**
+             * @description The vendor's own status (active, on hold, inactive, suspended); null for a draft. An approved review does not mean an active vendor.
+             * @enum {string|null}
+             */
+            vendorStatus: "ACTIVE" | "ON_HOLD" | "INACTIVE" | "SUSPENDED" | null;
+            /** @description Document requests waiting on the vendor: asked for and not sent, or sent back for correction. 0 for a draft. */
+            waitingOnVendor: number;
+            /**
              * Format: date-time
              * @description When the vendor was added, or the draft started.
              */
@@ -17568,6 +17575,8 @@ export interface components {
             /** @enum {string} */
             state: "DRAFT" | "SUBMITTED" | "IN_VERIFICATION" | "CORRECTION" | "APPROVED" | "REJECTED";
             ownerName: string;
+            /** @enum {string} */
+            vendorStatus: "ACTIVE" | "ON_HOLD" | "INACTIVE" | "SUSPENDED";
             archived: boolean;
             /**
              * Format: date-time

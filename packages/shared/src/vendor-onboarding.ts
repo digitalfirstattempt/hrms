@@ -1,4 +1,5 @@
 import type { Role } from "./roles.js";
+import { VENDOR_STATUS_LABEL, type VendorStatus } from "./vendors.js";
 
 /**
  * The onboarding progress tracker (T-878, F-145, D-402 to D-404). A vendor's onboarding state is worked out on read
@@ -32,9 +33,20 @@ export const VENDOR_ONBOARDING_STATE_HINT: Record<VendorOnboardingState, string>
   REJECTED: "Review finished with a rejection. Reopen it to ask again.",
 };
 
+/**
+ * The hint for a state, given the vendor's own status. An approved review does not mean the vendor can be given jobs when
+ * staff have put it on hold, made it inactive or suspended it, so that hint says so. `vendorStatus` is null for a draft.
+ */
+export function vendorOnboardingHint(state: VendorOnboardingState, vendorStatus: VendorStatus | null): string {
+  if (state === "APPROVED" && vendorStatus !== null && vendorStatus !== "ACTIVE") {
+    return `Review finished, but the vendor is ${VENDOR_STATUS_LABEL[vendorStatus].toLowerCase()}, not active. Check its status before giving it jobs.`;
+  }
+  return VENDOR_ONBOARDING_STATE_HINT[state];
+}
+
 /** The rule that sets the state, shown on the tracker so nobody has to guess. */
 export const VENDOR_ONBOARDING_RULE =
-  "State is worked out from the vendor's review status and its document requests. Approved and Rejected come from the review; Correction asked while a document is waiting for a corrected file; otherwise In verification once the review has started, else Submitted. Open drafts come from the add-vendor wizard.";
+  "State is worked out from the vendor's review status and its document requests. Approved and Rejected come from the review; Correction asked while a document is waiting for a corrected file; otherwise In verification once the review has started (a reopened review counts as started), else Submitted. Documents asked for and not yet sent are counted beside the state. Open drafts come from the add-vendor wizard.";
 
 /** What one timeline row is about. The API maps each source event onto one of these. */
 export const VENDOR_ONBOARDING_EVENT_KINDS = [

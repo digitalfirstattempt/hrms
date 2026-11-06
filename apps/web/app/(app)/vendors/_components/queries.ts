@@ -1,5 +1,5 @@
 import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from "@fa/shared";
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import type { components, operations } from "@/lib/api/schema";
@@ -28,6 +28,11 @@ const VENDORS = "vendors";
 
 /** Shared requirements shown at once in the vendor sheet. */
 const REQUIREMENTS_PAGE_SIZE = 5;
+
+/** A draft write changes the Drafts list and the onboarding tracker (open drafts are its Draft rows, T-878). */
+function refreshDrafts(queryClient: QueryClient) {
+  return Promise.all([queryClient.invalidateQueries({ queryKey: [VENDORS, "drafts"] }), queryClient.invalidateQueries({ queryKey: [VENDORS, "onboarding"] })]);
+}
 
 /** One page of vendors (`GET /vendors`). The previous page stays on screen while the next loads. */
 export function useVendors(params: VendorListParams) {
@@ -110,7 +115,7 @@ export function useSaveVendorDraft() {
   return useMutation({
     mutationFn: ({ id, body }: { id: string | null; body: SaveVendorDraftBody }) =>
       id === null ? unwrap(api.POST("/vendors/drafts", { body })) : unwrap(api.PUT("/vendors/drafts/{id}", { params: { path: { id } }, body })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [VENDORS, "drafts"] }),
+    onSuccess: () => refreshDrafts(queryClient),
   });
 }
 
@@ -119,7 +124,7 @@ export function useIssueVendorDraftLink() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => unwrap(api.POST("/vendors/drafts/{id}/link", { params: { path: { id } } })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [VENDORS, "drafts"] }),
+    onSuccess: () => refreshDrafts(queryClient),
   });
 }
 
@@ -127,7 +132,7 @@ export function useRevokeVendorDraftLink() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => unwrap(api.POST("/vendors/drafts/{id}/link/revoke", { params: { path: { id } } })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [VENDORS, "drafts"] }),
+    onSuccess: () => refreshDrafts(queryClient),
   });
 }
 
@@ -135,7 +140,7 @@ export function useDiscardVendorDraft() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => unwrap(api.POST("/vendors/drafts/{id}/discard", { params: { path: { id } } })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [VENDORS, "drafts"] }),
+    onSuccess: () => refreshDrafts(queryClient),
   });
 }
 

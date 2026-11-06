@@ -497,4 +497,298 @@ describe('Vendor onboarding tracker (e2e)', () => {
       );
     });
   });
+
+  // Review follow-ups to c02da6d0 (D-402): reopen, vendor status, waiting requests, one start time, tie-breaks, scope.
+  describe('review follow-ups', () => {
+    const PASSWORD = 'correct-horse-battery';
+
+    async function addViaApi(label: string): Promise<string> {
+      const res = await write(c.manager, 'post', '/vendors', {
+        name: `Deepa ${run} ${label}`,
+        city: 'Pune',
+        contactName: 'Deepa',
+        contactPhone: randomPhone(),
+      }).expect(201);
+      vendorIds.push(res.body.id as string);
+      return res.body.id as string;
+    }
+
+    async function vendorCookie(vendorId: string, label: string) {
+      const email = `deepa.${label}.${run}@agency.test`;
+      await write(c.manager, 'post', `/vendors/${vendorId}/login`, {
+        email,
+        password: PASSWORD,
+      }).expect(201);
+      const login = await http()
+        .post('/api/v1/vendor-portal/auth/login')
+        .set('X-Requested-With', 'fetch')
+        .send({ email, password: PASSWORD })
+        .expect(200);
+      return (login.headers['set-cookie'] as unknown as string[])
+        .find((h) => h.startsWith('fa_vendor_session='))!
+        .split(';')[0];
+    }
+
+    const sendFile = (cookie: string, requestId: string) =>
+      http()
+        .post(`/api/v1/vendor-portal/document-requests/${requestId}/file`)
+        .set('Cookie', cookie)
+        .set('X-Requested-With', 'fetch')
+        .attach('file', PDF, 'doc.pdf')
+        .expect(201);
+
+    const itemOf = async (id: string, cookie = c.manager) => {
+      const list = await get(
+        cookie,
+        `/vendor-onboarding?q=${run}&pageSize=100`,
+      ).expect(200);
+      return (list.body.items as { id: string }[]).find((i) => i.id === id) as
+        Record<string, unknown> | undefined;
+    };
+
+    it('a reopened review stays In verification, undecided, with its original submitted time', async () => {
+      const id = await addViaApi('reopen');
+      expect(await stateOf(id)).toBe('SUBMITTED');
+      const before = await get(c.manager, `/vendor-onboarding/${id}`);
+      await write(c.manager, 'post', `/vendors/${id}/verification/steps`, {
+        step: 'IDENTITY',
+        result: 'FAILED',
+        note: 'Name does not match.',
+      }).expect(200);
+      await write(c.manager, 'post', `/vendors/${id}/verification/reject`, {
+        reason: 'Documents do not match.',
+      }).expect(200);
+      expect(await stateOf(id)).toBe('REJECTED');
+      await write(c.manager, 'post', `/vendors/${id}/verification/reopen`, {
+        reason: 'New documents.',
+      }).expect(200);
+      const status = await prisma.vendor.findUniqueOrThrow({
+        where: { id },
+        select: { verificationStatus: true },
+      });
+      expect(status.verificationStatus).toBe('PENDING_REVIEW');
+
+      const detail = await get(c.manager, `/vendor-onboarding/${id}`).expect(
+        200,
+      );
+      expect(detail.body.state).toBe('IN_VERIFICATION');
+      expect(detail.body.decidedAt).toBeNull();
+      expect(detail.body.submittedAt).toBe(before.body.submittedAt);
+      expect((await itemOf(id))?.state).toBe('IN_VERIFICATION');
+    });
+
+    it('a pending review with a decided step and no log is In verification; with none it is Submitted', async () => {
+      const kept = await addVendor('kept-step');
+      await prisma.vendorVerificationStep.create({
+        data: {
+          vendorId: kept,
+          step: 'BANK',
+          status: 'VERIFIED',
+          decidedById: manager.id,
+          decidedAt: new Date(),
+        },
+      });
+      expect(await stateOf(kept)).toBe('IN_VERIFICATION');
+      const fresh = await addVendor('fresh-step');
+      await prisma.vendorVerificationStep.create({
+        data: { vendorId: fresh, step: 'BANK', status: 'PENDING' },
+      });
+      expect(await stateOf(fresh)).toBe('SUBMITTED');
+    });
+
+    it('a pending review with a document sent back is Correction asked', async () => {
+      const id = await addVendor('pending-correction');
+      await prisma.vendorDocumentRequest.create({
+        data: {
+          vendorId: id,
+          kind: 'BANK_PROOF',
+          label: 'Bank proof',
+          status: 'CORRECTION_NEEDED',
+          createdById: manager.id,
+        },
+      });
+      expect(await stateOf(id)).toBe('CORRECTION');
+    });
+
+    it('an accepted or cancelled request leaves or returns the state, and waiting requests are counted', async () => {
+      const id = await addVendor('lifecycle', manager, 'IN_VERIFICATION');
+      const cookie = await vendorCookie(id, 'lifecycle');
+      const ask = (kind: string) =>
+        write(c.manager, 'post', `/vendors/${id}/document-requests`, {
+          kind,
+          comment: 'Send it.',
+        }).expect(201);
+
+      // Asked for and not sent: the state stays, the waiting count shows it.
+      const first = (await ask('PAN_CARD')).body.id as string;
+      expect(await stateOf(id)).toBe('IN_VERIFICATION');
+      expect((await itemOf(id))?.waitingOnVendor).toBe(1);
+      // Sent: no longer waiting on the vendor; accepted: state unchanged.
+      await sendFile(cookie, first);
+      expect((await itemOf(id))?.waitingOnVendor).toBe(0);
+      await write(
+        c.manager,
+        'post',
+        `/vendors/${id}/document-requests/${first}/accept`,
+      ).expect(200);
+      expect(await stateOf(id)).toBe('IN_VERIFICATION');
+
+      // Sent back for correction: Correction asked; cancelled: back to In verification.
+      const second = (await ask('BANK_PROOF')).body.id as string;
+      await sendFile(cookie, second);
+      await write(
+        c.manager,
+        'post',
+        `/vendors/${id}/document-requests/${second}/request-correction`,
+        { comment: 'Again.' },
+      ).expect(200);
+      expect(await stateOf(id)).toBe('CORRECTION');
+      expect((await itemOf(id))?.waitingOnVendor).toBe(1);
+      await write(
+        c.manager,
+        'post',
+        `/vendors/${id}/document-requests/${second}/cancel`,
+      ).expect(200);
+      expect(await stateOf(id)).toBe('IN_VERIFICATION');
+      expect((await itemOf(id))?.waitingOnVendor).toBe(0);
+    });
+
+    it('a suspended approved vendor stays Approved and carries its vendor status in the list and the page', async () => {
+      const id = await addVendor('suspended', manager, 'APPROVED');
+      const active = await addVendor('active', manager, 'APPROVED');
+      await write(c.manager, 'post', `/vendors/${id}/suspend`, {
+        reason: 'Duplicate submissions.',
+      }).expect(200);
+      expect(await stateOf(id)).toBe('APPROVED');
+      expect(await itemOf(id)).toMatchObject({
+        state: 'APPROVED',
+        vendorStatus: 'SUSPENDED',
+      });
+      expect(
+        (await get(c.manager, `/vendor-onboarding/${id}`).expect(200)).body,
+      ).toMatchObject({ state: 'APPROVED', vendorStatus: 'SUSPENDED' });
+      expect(await itemOf(active)).toMatchObject({ vendorStatus: 'ACTIVE' });
+    });
+
+    it('a vendor made from a draft has one start time in the list and on its page; a draft has none of a vendor status', async () => {
+      const made = await write(c.manager, 'post', '/vendors/drafts', {
+        data: { name: `Deepa ${run} startdraft` },
+        step: 0,
+      }).expect(201);
+      const draftId = made.body.id as string;
+      const open = await itemOf(draftId);
+      expect(open).toMatchObject({
+        kind: 'DRAFT',
+        vendorStatus: null,
+        waitingOnVendor: 0,
+      });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      const sent = await write(
+        c.manager,
+        'post',
+        `/vendors/drafts/${draftId}/submit`,
+        {
+          name: `Deepa ${run} startdraft`,
+          city: 'Pune',
+          contactName: 'Deepa',
+          contactPhone: randomPhone(),
+        },
+      ).expect(201);
+      const vendorId = (sent.body.vendor?.id ?? sent.body.id) as string;
+      vendorIds.push(vendorId);
+      const listed = await itemOf(vendorId);
+      const detail = await get(c.manager, `/vendor-onboarding/${vendorId}`);
+      expect(listed?.startedAt).toBe(detail.body.startedAt);
+      // It is the draft's start, earlier than the vendor's own creation.
+      expect(listed?.startedAt).toBe(open?.startedAt);
+      expect(Date.parse(detail.body.startedAt)).toBeLessThan(
+        Date.parse(detail.body.submittedAt),
+      );
+    });
+
+    it('a vendor added without a draft has a timeline that starts at Submitted', async () => {
+      const id = await addViaApi('nodraft');
+      const res = await get(
+        c.manager,
+        `/vendor-onboarding/${id}/timeline`,
+      ).expect(200);
+      expect(res.body.total).toBe(1);
+      expect(res.body.items[0]).toMatchObject({
+        kind: 'SUBMITTED',
+        source: 'REVIEW',
+      });
+      const detail = await get(c.manager, `/vendor-onboarding/${id}`);
+      // No draft: it starts when the vendor was added, within the same request as the Submitted row.
+      expect(
+        Math.abs(
+          Date.parse(detail.body.startedAt) -
+            Date.parse(detail.body.submittedAt),
+        ),
+      ).toBeLessThan(1000);
+    });
+
+    it('timeline rows written in one action keep one order: a review start sorts after its step decision, newest first', async () => {
+      const id = await addViaApi('ties');
+      await write(c.manager, 'post', `/vendors/${id}/verification/steps`, {
+        step: 'TAX',
+        result: 'FAILED',
+        note: 'GST missing.',
+      }).expect(200);
+      // Make the start and the step decision share one time, as two rows of one transaction can.
+      const stamp = new Date();
+      await prisma.vendorVerificationEvent.updateMany({
+        where: { vendorId: id, kind: { in: ['STARTED', 'STEP_FAILED'] } },
+        data: { createdAt: stamp },
+      });
+      for (let i = 0; i < 3; i++) {
+        const res = await get(
+          c.manager,
+          `/vendor-onboarding/${id}/timeline`,
+        ).expect(200);
+        expect(
+          (res.body.items as { kind: string }[]).map((e) => e.kind),
+        ).toEqual(['STEP_FAILED', 'VERIFICATION_STARTED', 'SUBMITTED']);
+      }
+    });
+
+    it("an Owner's draft is not seen by a Manager, and each Manager's counts hold only their own vendors under one search", async () => {
+      const made = await write(c.boss, 'post', '/vendors/drafts', {
+        data: { name: `Deepa ${run} bossdraft` },
+        step: 0,
+      }).expect(201);
+      const draftId = made.body.id as string;
+      expect(await itemOf(draftId, c.manager)).toBeUndefined();
+      expect(await itemOf(draftId, c.other)).toBeUndefined();
+      expect(await itemOf(draftId, c.boss)).toMatchObject({ kind: 'DRAFT' });
+
+      for (const [cookie, who] of [
+        [c.manager, manager],
+        [c.other, otherManager],
+      ] as const) {
+        const res = await tracker(cookie).expect(200);
+        const sum = (res.body.counts as { count: number }[]).reduce(
+          (n, x) => n + x.count,
+          0,
+        );
+        const vendors = await prisma.vendor.count({
+          where: {
+            ownerId: who.id,
+            archivedAt: null,
+            name: { contains: run },
+          },
+        });
+        const drafts = await prisma.vendorOnboardingDraft.count({
+          where: {
+            ownerId: who.id,
+            submittedAt: null,
+            discardedAt: null,
+            expiresAt: { gt: new Date() },
+            data: { path: ['name'], string_contains: run },
+          },
+        });
+        expect(sum).toBe(vendors + drafts);
+        expect(res.body.total).toBe(sum);
+      }
+    });
+  });
 });

@@ -64550,6 +64550,21 @@
           "ownerName": {
             "type": "string"
           },
+          "vendorStatus": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "ON_HOLD",
+              "INACTIVE",
+              "SUSPENDED"
+            ],
+            "nullable": true,
+            "description": "The vendor's own status (active, on hold, inactive, suspended); null for a draft. An approved review does not mean an active vendor."
+          },
+          "waitingOnVendor": {
+            "type": "number",
+            "description": "Document requests waiting on the vendor: asked for and not sent, or sent back for correction. 0 for a draft."
+          },
           "startedAt": {
             "type": "string",
             "format": "date-time",
@@ -64565,6 +64580,8 @@
           "vendorType",
           "state",
           "ownerName",
+          "vendorStatus",
+          "waitingOnVendor",
           "startedAt"
         ]
       },
@@ -64708,6 +64725,15 @@
           "ownerName": {
             "type": "string"
           },
+          "vendorStatus": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "ON_HOLD",
+              "INACTIVE",
+              "SUSPENDED"
+            ]
+          },
           "archived": {
             "type": "boolean"
           },
@@ -64746,6 +64772,7 @@
           "vendorType",
           "state",
           "ownerName",
+          "vendorStatus",
           "archived",
           "startedAt",
           "submittedAt",

@@ -29,6 +29,7 @@ import { cn } from "@/lib/utils";
 import { OnboardingProgress } from "./onboarding-progress";
 import { useVendorOnboarding } from "./queries";
 import { VendorOnboardingBadge } from "./vendor-onboarding-badge";
+import { VendorStatusBadge } from "./vendor-status-badge";
 import { VendorsViewSwitch } from "./view-switch";
 
 const NONE = <span className="text-muted-foreground">—</span>;
@@ -109,8 +110,16 @@ function OnboardingList() {
                         {item.city ? ` · ${item.city}` : ""}
                       </span>
                     </TableCell>
-                    <TableCell>
-                      <VendorOnboardingBadge state={item.state} />
+                    <TableCell className="whitespace-normal">
+                      <span className="flex flex-wrap items-center gap-1">
+                        <VendorOnboardingBadge state={item.state} />
+                        {item.vendorStatus !== null && item.vendorStatus !== "ACTIVE" && <VendorStatusBadge status={item.vendorStatus} />}
+                      </span>
+                      {item.waitingOnVendor > 0 && (
+                        <span className="mt-1 block text-xs text-muted-foreground">
+                          {item.waitingOnVendor} {item.waitingOnVendor === 1 ? "document" : "documents"} waiting on the vendor
+                        </span>
+                      )}
                     </TableCell>
                     <TableCell className="hidden md:table-cell">{item.vendorType ? VENDOR_TYPE_LABEL[item.vendorType] : NONE}</TableCell>
                     <TableCell className="hidden lg:table-cell">{item.ownerName}</TableCell>

@@ -9,6 +9,7 @@ import {
   type VendorOnboardingEventKind,
   type VendorOnboardingEventSource,
   type VendorOnboardingState,
+  type VendorStatus,
   type VendorType,
   type VendorVerificationEventKind,
   type VendorVerificationStep,
@@ -47,6 +48,8 @@ type TrackerRow = {
   state: VendorOnboardingState;
   ownerName: string;
   startedAt: Date;
+  vendorStatus: VendorStatus | null;
+  waitingOnVendor: number;
 };
 
 type TimelineRow = {
@@ -191,6 +194,7 @@ export class VendorOnboardingService {
           name: true,
           city: true,
           vendorType: true,
+          status: true,
           archivedAt: true,
           createdAt: true,
           owner: { select: { name: true } },
@@ -242,6 +246,7 @@ export class VendorOnboardingService {
         vendorType: vendor.vendorType,
         state,
         ownerName: vendor.owner.name,
+        vendorStatus: vendor.status,
         archived: vendor.archivedAt !== null,
         startedAt: (vendor.draft?.createdAt ?? vendor.createdAt).toISOString(),
         submittedAt: (submitted?.createdAt ?? vendor.createdAt).toISOString(),
@@ -263,7 +268,8 @@ export class VendorOnboardingService {
 
   /**
    * The vendor's timeline, newest first: the draft that started it, the review log, the document request log and the
-   * suspend and reinstate log, as one paged union. The vendor is checked against `vendorScope` first (404 outside).
+   * suspend and reinstate log, as one paged union. Rows with the same time sort by `rank`, the order the steps of one
+   * action are written (a review's start before its step decisions), then by source and id, so a page never reshuffles. The vendor is checked against `vendorScope` first (404 outside).
    */
   async timeline(
     caller: Caller,
@@ -273,20 +279,24 @@ export class VendorOnboardingService {
     const skip = (query.page - 1) * query.pageSize;
     const events = Prisma.sql`
       SELECT 'DRAFT'::text AS "source", d."id", d."createdAt" AS "at", 'STARTED'::text AS "raw",
-        NULL::text AS "subject", NULL::text AS "note", d."ownerId" AS "actorId"
+        NULL::text AS "subject", NULL::text AS "note", d."ownerId" AS "actorId", 0 AS "rank"
       FROM "vendor_onboarding_drafts" d WHERE d."vendorId" = ${vendorId}
       UNION ALL
-      SELECT 'REVIEW', e."id", e."createdAt", e."kind"::text, e."step"::text, e."reason", e."actorId"
+      SELECT 'REVIEW', e."id", e."createdAt", e."kind"::text, e."step"::text, e."reason", e."actorId",
+        CASE e."kind"::text WHEN 'SUBMITTED' THEN 1 WHEN 'STARTED' THEN 2
+          WHEN 'STEP_VERIFIED' THEN 3 WHEN 'STEP_FAILED' THEN 3 ELSE 4 END
       FROM "vendor_verification_events" e WHERE e."vendorId" = ${vendorId}
       UNION ALL
-      SELECT 'DOCUMENT', e."id", e."createdAt", e."kind"::text, r."label", e."comment", e."actorId"
+      SELECT 'DOCUMENT', e."id", e."createdAt", e."kind"::text, r."label", e."comment", e."actorId",
+        CASE e."kind"::text WHEN 'REQUESTED' THEN 1 WHEN 'SUBMITTED' THEN 2 WHEN 'RESUBMITTED' THEN 2
+          WHEN 'COMMENTED' THEN 3 WHEN 'CORRECTION_REQUESTED' THEN 4 ELSE 5 END
       FROM "vendor_document_request_events" e
       JOIN "vendor_document_requests" r ON r."id" = e."requestId"
       WHERE e."vendorId" = ${vendorId}
       UNION ALL
       SELECT 'STATUS', c."id", c."createdAt",
         CASE WHEN c."toStatus"::text = 'SUSPENDED' THEN 'SUSPENDED' ELSE 'REINSTATED' END,
-        NULL, c."reason", c."changedById"
+        NULL, c."reason", c."changedById", 1
       FROM "vendor_status_changes" c
       WHERE c."vendorId" = ${vendorId}
         AND 'SUSPENDED' IN (c."fromStatus"::text, c."toStatus"::text)`;
@@ -302,7 +312,7 @@ export class VendorOnboardingService {
           Prisma.sql`SELECT t."source", t."id", t."at", t."raw", t."subject", t."note", a."name" AS "actorName"
               FROM (${events}) t
               LEFT JOIN "users" a ON a."id" = t."actorId"
-              ORDER BY t."at" DESC, t."id"
+              ORDER BY t."at" DESC, t."rank" DESC, t."source", t."id"
               LIMIT ${query.pageSize} OFFSET ${skip}`,
         ),
         tx.$queryRaw<{ total: number }[]>(

@@ -2,6 +2,7 @@ import {
   VENDOR_ONBOARDING_EVENT_KINDS,
   VENDOR_ONBOARDING_EVENT_SOURCES,
   VENDOR_ONBOARDING_STATES,
+  VENDOR_STATUSES,
   VENDOR_STEP_STATUSES,
   VENDOR_TYPES,
   VENDOR_VERIFICATION_STEPS,
@@ -9,6 +10,7 @@ import {
   type VendorOnboardingEventKind,
   type VendorOnboardingEventSource,
   type VendorOnboardingState,
+  type VendorStatus,
   type VendorStepStatus,
   type VendorType,
   type VendorVerificationStep,
@@ -55,6 +57,20 @@ export class VendorOnboardingItem {
   /** The staff member who manages the vendor, or who started the draft. */
   @ApiProperty()
   ownerName: string;
+
+  @ApiProperty({
+    enum: VENDOR_STATUSES,
+    nullable: true,
+    description:
+      "The vendor's own status (active, on hold, inactive, suspended); null for a draft. An approved review does not mean an active vendor.",
+  })
+  vendorStatus: VendorStatus | null;
+
+  @ApiProperty({
+    description:
+      'Document requests waiting on the vendor: asked for and not sent, or sent back for correction. 0 for a draft.',
+  })
+  waitingOnVendor: number;
 
   @ApiProperty({
     format: 'date-time',
@@ -132,6 +148,9 @@ export class VendorOnboardingDetail {
 
   @ApiProperty()
   ownerName: string;
+
+  @ApiProperty({ enum: VENDOR_STATUSES })
+  vendorStatus: VendorStatus;
 
   @ApiProperty()
   archived: boolean;

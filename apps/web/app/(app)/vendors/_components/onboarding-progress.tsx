@@ -3,11 +3,11 @@
 import {
   VENDOR_ONBOARDING_EVENT_LABEL,
   VENDOR_ONBOARDING_RULE,
-  VENDOR_ONBOARDING_STATE_HINT,
   VENDOR_ONBOARDING_STATE_LABEL,
   VENDOR_STEP_STATUS_LABEL,
   VENDOR_TYPE_LABEL,
   VENDOR_VERIFICATION_STEP_LABEL,
+  vendorOnboardingHint,
   type VendorOnboardingState,
 } from "@fa/shared";
 import { useState } from "react";
@@ -23,6 +23,7 @@ import { formatDateTime, formatDateTimeWithYear } from "@/lib/datetime";
 import { useClampPage } from "@/lib/pagination";
 import { useVendorOnboardingDetail, useVendorOnboardingTimeline } from "./queries";
 import { VendorOnboardingBadge } from "./vendor-onboarding-badge";
+import { VendorStatusBadge } from "./vendor-status-badge";
 
 const TIMELINE_PAGE_SIZE = 10;
 const NONE = <span className="text-muted-foreground">—</span>;
@@ -81,12 +82,13 @@ export function OnboardingProgress({ vendorId }: { vendorId: string }) {
         <div className="flex flex-wrap items-center gap-2">
           <SheetTitle>{data.name}</SheetTitle>
           <VendorOnboardingBadge state={data.state} />
+          {data.vendorStatus !== "ACTIVE" && <VendorStatusBadge status={data.vendorStatus} />}
         </div>
         <SheetDescription>{data.city}</SheetDescription>
       </SheetHeader>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-6 px-4 pb-6">
         {data.archived && <p className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">This vendor is archived. Its history stays here.</p>}
-        <p className="text-sm">{VENDOR_ONBOARDING_STATE_HINT[data.state]}</p>
+        <p className="text-sm">{vendorOnboardingHint(data.state, data.vendorStatus)}</p>
         <Stepper label="Onboarding progress" steps={steps} current={trackIndex(data.state)} />
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
           {fields.map(([label, value]) => (
