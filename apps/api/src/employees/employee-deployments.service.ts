@@ -27,7 +27,7 @@ import type { UpdateDeploymentDto } from './dto/update-deployment.dto.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role'>;
 
-const DEPLOYMENT_SELECT = {
+export const DEPLOYMENT_SELECT = {
   id: true,
   site: true,
   branch: true,
@@ -36,6 +36,7 @@ const DEPLOYMENT_SELECT = {
   endsOn: true,
   status: true,
   note: true,
+  joiningConfirmedOn: true,
   createdAt: true,
   updatedAt: true,
   user: { select: { id: true, name: true } },
@@ -58,13 +59,22 @@ const CUTS_TIMESHEET =
   'Timesheet days are recorded outside these dates, or a client-approved timesheet would change. Reopen or correct the timesheets first.';
 const END_BEFORE_START = 'The end date cannot be before the start date.';
 
-function toResponse(row: DeploymentRow): DeploymentResponse {
-  const { user, startsOn, endsOn, createdAt, updatedAt, ...rest } = row;
+export function toResponse(row: DeploymentRow): DeploymentResponse {
+  const {
+    user,
+    startsOn,
+    endsOn,
+    joiningConfirmedOn,
+    createdAt,
+    updatedAt,
+    ...rest
+  } = row;
   return {
     ...rest,
     employee: user,
     startsOn: fromDbDate(startsOn),
     endsOn: fromDbDate(endsOn),
+    joiningConfirmedOn: fromDbDate(joiningConfirmedOn),
     createdAt: createdAt.toISOString(),
     updatedAt: updatedAt.toISOString(),
   };
@@ -230,7 +240,7 @@ export class EmployeeDeploymentsService {
    * A date edit must not strand recorded timesheet days (T-898, D-310) or change the days a client-approved
    * timesheet covers: 409 when a day lies outside the new dates, or an approved month's expected days differ.
    */
-  private async assertTimesheetsHold(
+  async assertTimesheetsHold(
     tx: Prisma.TransactionClient,
     deploymentId: string,
     before: { startsOn: Date; endsOn: Date | null },
@@ -262,14 +272,14 @@ export class EmployeeDeploymentsService {
     }
   }
 
-  private assertDates(startsOn: string, endsOn: string | null) {
+  assertDates(startsOn: string, endsOn: string | null) {
     if (endsOn !== null && endsOn < startsOn) {
       throw new BadRequestException(END_BEFORE_START);
     }
   }
 
   /** The client must be in the caller's scope and not archived, or 404. */
-  private async visibleClient(
+  async visibleClient(
     caller: Caller,
     clientId: string,
     db: Pick<Prisma.TransactionClient, 'client'> = this.prisma,
@@ -288,7 +298,7 @@ export class EmployeeDeploymentsService {
   }
 
   /** The agreement must be the client's own and not archived. */
-  private async assertAgreement(
+  async assertAgreement(
     clientId: string,
     agreementId: string | null | undefined,
     db: Pick<Prisma.TransactionClient, 'clientAgreement'>,
@@ -302,7 +312,7 @@ export class EmployeeDeploymentsService {
   }
 
   /** A deployment of an active client in scope that is not ended, or 404 (409 when ended). */
-  private async writable(
+  async writable(
     caller: Caller,
     id: string,
     db: Pick<Prisma.TransactionClient, 'employeeDeployment'> = this.prisma,
@@ -317,7 +327,9 @@ export class EmployeeDeploymentsService {
       },
       select: {
         id: true,
+        userId: true,
         clientId: true,
+        agreementId: true,
         status: true,
         startsOn: true,
         endsOn: true,

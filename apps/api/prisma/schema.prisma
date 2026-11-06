@@ -52,6 +52,22 @@ enum DeploymentStatus {
   ENDED
 }
 
+/// Matches `DEPLOYMENT_EVENT_KINDS` in @fa/shared (T-904, D-354).
+enum DeploymentEventKind {
+  JOINING_CONFIRMED
+  TRANSFER_OUT
+  TRANSFER_IN
+  EXIT
+  SETTLEMENT_RECALCULATED
+  SETTLEMENT_APPROVED
+}
+
+/// DRAFT until Owner or Accounts approve it; approval pays nothing (T-904, D-355).
+enum SettlementStatus {
+  DRAFT
+  APPROVED
+}
+
 /// Matches `TIMESHEET_STATUSES` in @fa/shared (T-898, D-309).
 enum TimesheetStatus {
   DRAFT
@@ -495,6 +511,10 @@ model User {
   deployments        EmployeeDeployment[]       @relation("DeploymentEmployee")
   deploymentsCreated EmployeeDeployment[]       @relation("DeploymentCreatedBy")
   deploymentChanges  EmployeeDeploymentChange[] @relation("DeploymentChangedBy")
+  deploymentEvents   EmployeeDeploymentEvent[]  @relation("DeploymentEventBy")
+  settlementsMade    DeploymentSettlement[]     @relation("SettlementCreatedBy")
+  settlementsApproved DeploymentSettlement[]    @relation("SettlementApprovedBy")
+  settlements        DeploymentSettlement[]     @relation("SettlementEmployee")
 
   // Approved attendance and timesheets (T-898, D-309).
   timesheetsCreated   DeploymentTimesheet[]         @relation("TimesheetCreatedBy")
@@ -1172,6 +1192,8 @@ model EmployeeDeployment {
   endsOn      DateTime?        @db.Date
   status      DeploymentStatus @default(ACTIVE)
   note        String?
+  /// The day the client confirmed the employee joined (T-904, D-354). Null until confirmed.
+  joiningConfirmedOn DateTime? @db.Date
   createdById String
   createdAt   DateTime         @default(now())
   updatedAt   DateTime         @updatedAt
@@ -1181,6 +1203,8 @@ model EmployeeDeployment {
   agreement  ClientAgreement?           @relation(fields: [agreementId], references: [id])
   createdBy  User                       @relation("DeploymentCreatedBy", fields: [createdById], references: [id])
   changes    EmployeeDeploymentChange[]
+  events     EmployeeDeploymentEvent[]  @relation("EventDeployment")
+  settlement DeploymentSettlement?
   timesheets DeploymentTimesheet[]
 
   @@unique([userId], where: raw("\"status\" = 'ACTIVE'"))
@@ -1206,6 +1230,67 @@ model EmployeeDeploymentChange {
   @@index([deploymentId, createdAt])
   @@index([changedById])
   @@map("employee_deployment_changes")
+}
+
+/// Lifecycle audit of a deployment: joining confirmed, transfer out and in, exit, settlement steps (T-904, D-354).
+/// `relatedDeploymentId` is the other end of a transfer.
+model EmployeeDeploymentEvent {
+  id                  String              @id @default(uuid())
+  deploymentId        String
+  kind                DeploymentEventKind
+  effectiveOn         DateTime            @db.Date
+  reason              String?
+  relatedDeploymentId String?
+  createdById         String
+  createdAt           DateTime            @default(now())
+
+  deployment EmployeeDeployment @relation("EventDeployment", fields: [deploymentId], references: [id])
+  createdBy  User               @relation("DeploymentEventBy", fields: [createdById], references: [id])
+
+  @@index([deploymentId, createdAt])
+  @@index([createdById])
+  @@map("employee_deployment_events")
+}
+
+/// The final settlement draft of an exit, one per deployment (T-904, D-355). All money is integer paise.
+/// `netPaise = salaryDuePaise - unpaidLeavePaise - deductionsPaise` (CHECK). Approving records the decision; nothing is paid.
+model DeploymentSettlement {
+  id                  String           @id @default(uuid())
+  deploymentId        String           @unique
+  userId              String
+  status              SettlementStatus @default(DRAFT)
+  lastWorkingDay      DateTime         @db.Date
+  /// First day of the month the pending salary is for.
+  month               DateTime         @db.Date
+  monthlySalaryPaise  Int
+  workedDays          Int
+  workingDays         Int
+  /// True when a live monthly payslip already pays the month, so no pending salary is due.
+  coveredByPayslip    Boolean          @default(false)
+  salaryDuePaise      Int
+  unpaidLeaveHalfDays Int              @default(0)
+  unpaidLeavePaise    Int              @default(0)
+  deductionsPaise     Int              @default(0)
+  /// One entry per deduction component: `[{ name, amountPaise }]`.
+  deductionLines      Json
+  netPaise            Int
+  computedAt          DateTime         @default(now())
+  createdById         String
+  approvedAt          DateTime?
+  approvedById        String?
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
+
+  deployment EmployeeDeployment @relation(fields: [deploymentId], references: [id])
+  user       User               @relation("SettlementEmployee", fields: [userId], references: [id])
+  createdBy  User               @relation("SettlementCreatedBy", fields: [createdById], references: [id])
+  approvedBy User?              @relation("SettlementApprovedBy", fields: [approvedById], references: [id])
+
+  @@index([userId])
+  @@index([status])
+  @@index([createdById])
+  @@index([approvedById])
+  @@map("deployment_settlements")
 }
 
 /// One month of attendance for one deployment (T-898, F-165, D-309). DRAFT while staff record or import the days,

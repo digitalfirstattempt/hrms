@@ -1,0 +1,697 @@
+import { randomUUID } from 'node:crypto';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { canSeeSettlement, type DeploymentEventKind } from '@fa/shared';
+import type { SessionUser } from '../auth/dto/session-user.response.js';
+import { lockClient } from '../clients/lock-client.js';
+import { employeeDeploymentScope } from '../common/data-scope.js';
+import {
+  addDays,
+  fromDbDate,
+  indiaDay,
+  monthEndOf,
+  monthStartOf,
+  toDbDate,
+} from '../common/date-only.js';
+import { pageArgs } from '../common/pagination.query.js';
+import { PERSON_SELECT } from '../common/person-summary.response.js';
+import { isUniqueViolation } from '../common/prisma-errors.js';
+import type { Prisma } from '../generated/prisma/client.js';
+import { LeavePolicyService } from '../leave-policy/leave-policy.service.js';
+import { componentsFor } from '../payroll/deductions.js';
+import { unpaidHalfDaysIn, workingDaysIn } from '../payroll/unpaid-leave.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import { settlementAmounts } from './deployment-settlement.js';
+import type {
+  ConfirmJoiningDto,
+  ExitDeploymentDto,
+  TransferDeploymentDto,
+} from './dto/deployment-lifecycle.dto.js';
+import type {
+  ContractImpactResponse,
+  DeploymentEventPage,
+  DeploymentExitResponse,
+  DeploymentTransferResponse,
+  SettlementResponse,
+} from './dto/deployment-lifecycle.response.js';
+import type { ListDeploymentEventsQuery } from './dto/list-deployment-events.query.js';
+import {
+  DEPLOYMENT_SELECT,
+  EmployeeDeploymentsService,
+  toResponse,
+} from './employee-deployments.service.js';
+
+type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Tx = Prisma.TransactionClient;
+
+const SETTLEMENT_SELECT = {
+  id: true,
+  deploymentId: true,
+  status: true,
+  lastWorkingDay: true,
+  month: true,
+  monthlySalaryPaise: true,
+  workedDays: true,
+  workingDays: true,
+  coveredByPayslip: true,
+  salaryDuePaise: true,
+  unpaidLeaveHalfDays: true,
+  unpaidLeavePaise: true,
+  deductionsPaise: true,
+  deductionLines: true,
+  netPaise: true,
+  computedAt: true,
+  approvedAt: true,
+  approvedBy: { select: PERSON_SELECT },
+} satisfies Prisma.DeploymentSettlementSelect;
+
+type SettlementRow = Prisma.DeploymentSettlementGetPayload<{
+  select: typeof SETTLEMENT_SELECT;
+}>;
+
+const NOT_FOUND = 'This deployment was not found.';
+const NOT_ACTIVE_CONFIRM = 'Only an active deployment can be confirmed.';
+const ALREADY_CONFIRMED = 'The joining is already confirmed.';
+const NOT_ACTIVE_TRANSFER = 'Only an active deployment can be transferred.';
+const ALREADY_ACTIVE =
+  'This employee already has an active deployment. End it or put it on hold first.';
+const CONFIRM_BEFORE_START =
+  'The joining cannot be confirmed before the start.';
+const FUTURE_DAY = 'This date cannot be in the future.';
+const TRANSFER_BEFORE_START =
+  'The transfer date must be after the start of the current deployment.';
+const EXIT_BEFORE_START = 'The last working day cannot be before the start.';
+const NO_SETTLEMENT = 'This deployment has no settlement yet.';
+const NOT_ENDED = 'The deployment has not ended.';
+const NOT_AN_EXIT =
+  'This deployment ended in a transfer, not an exit. A settlement is drafted when the person exits.';
+const PAYSLIP_NOW_COVERS =
+  'A payslip now pays this month. Recalculate the settlement first.';
+const SETTLEMENT_LOCKED = 'An approved settlement cannot be changed.';
+const WEEKLY_NOTE = 'Weekly-paid people have no settlement draft.';
+const NO_SALARY_NOTE = 'No salary is set, so no settlement draft was made.';
+
+function toSettlement(row: SettlementRow): SettlementResponse {
+  const { lastWorkingDay, month, computedAt, approvedAt, ...rest } = row;
+  return {
+    ...rest,
+    lastWorkingDay: fromDbDate(lastWorkingDay),
+    month: fromDbDate(month).slice(0, 7),
+    deductionLines:
+      row.deductionLines as unknown as SettlementResponse['deductionLines'],
+    computedAt: computedAt.toISOString(),
+    approvedAt: approvedAt?.toISOString() ?? null,
+  };
+}
+
+/**
+ * Deployment lifecycle and final settlement (T-904, F-171, D-354 to D-356): confirm the joining, transfer (end
+ * the old deployment and start the new one in one transaction), exit with a reason and last working day, the
+ * exit's settlement draft and the read-only contract impact. Every step writes an `employee_deployment_events` row
+ * in its transaction, under `lockClient`. Reuses `EmployeeDeploymentsService` for scope and the shared checks.
+ */
+@Injectable()
+export class EmployeeDeploymentLifecycleService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly deployments: EmployeeDeploymentsService,
+    private readonly leavePolicy: LeavePolicyService,
+  ) {}
+
+  async confirmJoining(caller: Caller, id: string, dto: ConfirmJoiningDto) {
+    const current = await this.deployments.writable(caller, id);
+    const row = await this.prisma.$transaction(async (tx) => {
+      await lockClient(tx, current.clientId);
+      const locked = await this.deployments.writable(caller, id, tx);
+      if (locked.status !== 'ACTIVE') {
+        throw new ConflictException(NOT_ACTIVE_CONFIRM);
+      }
+      const done = await tx.employeeDeployment.findUniqueOrThrow({
+        where: { id },
+        select: { joiningConfirmedOn: true },
+      });
+      if (done.joiningConfirmedOn) {
+        throw new ConflictException(ALREADY_CONFIRMED);
+      }
+      const day = dto.confirmedOn ?? indiaDay(new Date());
+      if (day > indiaDay(new Date())) throw new BadRequestException(FUTURE_DAY);
+      if (day < fromDbDate(locked.startsOn)) {
+        throw new BadRequestException(CONFIRM_BEFORE_START);
+      }
+      const updated = await tx.employeeDeployment.update({
+        where: { id },
+        data: { joiningConfirmedOn: toDbDate(day) },
+        select: DEPLOYMENT_SELECT,
+      });
+      await this.event(tx, caller, id, 'JOINING_CONFIRMED', day);
+      return updated;
+    });
+    return toResponse(row);
+  }
+
+  async transfer(
+    caller: Caller,
+    id: string,
+    dto: TransferDeploymentDto,
+  ): Promise<DeploymentTransferResponse> {
+    const current = await this.deployments.writable(caller, id);
+    await this.deployments.visibleClient(caller, dto.clientId);
+    const newId = randomUUID();
+    try {
+      const { from, to } = await this.prisma.$transaction(async (tx) => {
+        // Both clients are locked in id order so two transfers the other way round cannot deadlock.
+        const clientIds = [...new Set([current.clientId, dto.clientId])].sort();
+        for (const clientId of clientIds) await lockClient(tx, clientId);
+        const locked = await this.deployments.writable(caller, id, tx);
+        if (locked.status !== 'ACTIVE') {
+          throw new ConflictException(NOT_ACTIVE_TRANSFER);
+        }
+        await this.deployments.visibleClient(caller, dto.clientId, tx);
+        await this.deployments.assertAgreement(
+          dto.clientId,
+          dto.agreementId,
+          tx,
+        );
+        const oldStart = fromDbDate(locked.startsOn);
+        if (dto.startsOn <= oldStart) {
+          throw new BadRequestException(TRANSFER_BEFORE_START);
+        }
+        if (dto.startsOn > indiaDay(new Date())) {
+          throw new BadRequestException(FUTURE_DAY);
+        }
+        const lastDay = addDays(dto.startsOn, -1);
+        await this.deployments.assertTimesheetsHold(
+          tx,
+          id,
+          locked,
+          oldStart,
+          lastDay,
+        );
+        const ended = await tx.employeeDeployment.update({
+          where: { id },
+          data: { status: 'ENDED', endsOn: toDbDate(lastDay) },
+          select: DEPLOYMENT_SELECT,
+        });
+        await tx.employeeDeploymentChange.create({
+          data: {
+            deploymentId: id,
+            fromStatus: 'ACTIVE',
+            toStatus: 'ENDED',
+            changedById: caller.id,
+          },
+        });
+        await this.event(
+          tx,
+          caller,
+          id,
+          'TRANSFER_OUT',
+          dto.startsOn,
+          dto.reason,
+          newId,
+        );
+        const started = await tx.employeeDeployment.create({
+          data: {
+            id: newId,
+            userId: locked.userId,
+            clientId: dto.clientId,
+            agreementId: dto.agreementId ?? null,
+            site: dto.site,
+            branch: dto.branch ?? null,
+            department: dto.department ?? null,
+            startsOn: toDbDate(dto.startsOn),
+            status: 'ACTIVE',
+            createdById: caller.id,
+            changes: {
+              create: {
+                fromStatus: null,
+                toStatus: 'ACTIVE',
+                changedById: caller.id,
+              },
+            },
+          },
+          select: DEPLOYMENT_SELECT,
+        });
+        await this.event(
+          tx,
+          caller,
+          newId,
+          'TRANSFER_IN',
+          dto.startsOn,
+          dto.reason,
+          id,
+        );
+        return { from: ended, to: started };
+      });
+      return { from: toResponse(from), to: toResponse(to) };
+    } catch (error) {
+      if (isUniqueViolation(error)) throw new ConflictException(ALREADY_ACTIVE);
+      throw error;
+    }
+  }
+
+  async exit(
+    caller: Caller,
+    id: string,
+    dto: ExitDeploymentDto,
+  ): Promise<DeploymentExitResponse> {
+    const current = await this.deployments.writable(caller, id);
+    const { deployment, settlement, note } = await this.prisma.$transaction(
+      async (tx) => {
+        await lockClient(tx, current.clientId);
+        const locked = await this.deployments.writable(caller, id, tx);
+        const startsOn = fromDbDate(locked.startsOn);
+        if (dto.lastWorkingDay < startsOn) {
+          throw new BadRequestException(EXIT_BEFORE_START);
+        }
+        if (dto.lastWorkingDay > indiaDay(new Date())) {
+          throw new BadRequestException(FUTURE_DAY);
+        }
+        await this.deployments.assertTimesheetsHold(
+          tx,
+          id,
+          locked,
+          startsOn,
+          dto.lastWorkingDay,
+        );
+        const ended = await tx.employeeDeployment.update({
+          where: { id },
+          data: { status: 'ENDED', endsOn: toDbDate(dto.lastWorkingDay) },
+          select: DEPLOYMENT_SELECT,
+        });
+        await tx.employeeDeploymentChange.create({
+          data: {
+            deploymentId: id,
+            fromStatus: locked.status,
+            toStatus: 'ENDED',
+            changedById: caller.id,
+          },
+        });
+        await this.event(
+          tx,
+          caller,
+          id,
+          'EXIT',
+          dto.lastWorkingDay,
+          dto.reason,
+        );
+        const draft = await this.writeDraft(
+          tx,
+          caller,
+          id,
+          locked.userId,
+          dto.lastWorkingDay,
+        );
+        return {
+          deployment: ended,
+          settlement: draft.row,
+          note: draft.note,
+        };
+      },
+    );
+    return {
+      deployment: toResponse(deployment),
+      settlement:
+        settlement && canSeeSettlement(caller.role)
+          ? toSettlement(settlement)
+          : null,
+      settlementNote:
+        !settlement && canSeeSettlement(caller.role) ? note : null,
+    };
+  }
+
+  async events(
+    caller: Caller,
+    id: string,
+    query: ListDeploymentEventsQuery,
+  ): Promise<DeploymentEventPage> {
+    await this.visible(caller, id);
+    const where = { deploymentId: id };
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.employeeDeploymentEvent.findMany({
+        where,
+        select: {
+          id: true,
+          kind: true,
+          effectiveOn: true,
+          reason: true,
+          relatedDeploymentId: true,
+          createdAt: true,
+          createdBy: { select: PERSON_SELECT },
+        },
+        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+        ...pageArgs(query),
+      }),
+      this.prisma.employeeDeploymentEvent.count({ where }),
+    ]);
+    const relatedIds = rows.flatMap((r) =>
+      r.relatedDeploymentId ? [r.relatedDeploymentId] : [],
+    );
+    const related = await this.prisma.employeeDeployment.findMany({
+      where: {
+        AND: [{ id: { in: relatedIds } }, employeeDeploymentScope(caller)],
+      },
+      select: { id: true, site: true, client: { select: { name: true } } },
+    });
+    const byId = new Map(related.map((r) => [r.id, r]));
+    return {
+      items: rows.map(
+        ({ relatedDeploymentId, effectiveOn, createdAt, ...r }) => {
+          const other = relatedDeploymentId
+            ? byId.get(relatedDeploymentId)
+            : null;
+          return {
+            ...r,
+            effectiveOn: fromDbDate(effectiveOn),
+            related: other
+              ? {
+                  id: other.id,
+                  clientName: other.client.name,
+                  site: other.site,
+                }
+              : null,
+            createdAt: createdAt.toISOString(),
+          };
+        },
+      ),
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+    };
+  }
+
+  async contractImpact(
+    caller: Caller,
+    id: string,
+  ): Promise<ContractImpactResponse> {
+    const row = await this.prisma.employeeDeployment.findFirst({
+      where: { AND: [{ id }, employeeDeploymentScope(caller)] },
+      select: {
+        id: true,
+        clientId: true,
+        agreementId: true,
+        status: true,
+        client: { select: { id: true, code: true, name: true } },
+        agreement: {
+          select: {
+            id: true,
+            title: true,
+            kind: true,
+            status: true,
+            effectiveOn: true,
+            expiresOn: true,
+          },
+        },
+      },
+    });
+    if (!row) throw new NotFoundException(NOT_FOUND);
+    const [clientHeadcount, agreementHeadcount] =
+      await this.prisma.$transaction([
+        this.prisma.employeeDeployment.count({
+          where: { clientId: row.clientId, status: 'ACTIVE' },
+        }),
+        this.prisma.employeeDeployment.count({
+          where: row.agreementId
+            ? { agreementId: row.agreementId, status: 'ACTIVE' }
+            : { id: { in: [] } },
+        }),
+      ]);
+    const counts = row.status === 'ACTIVE' ? 1 : 0;
+    return {
+      deploymentId: row.id,
+      client: row.client,
+      agreement: row.agreement
+        ? {
+            ...row.agreement,
+            effectiveOn: fromDbDate(row.agreement.effectiveOn),
+            expiresOn: fromDbDate(row.agreement.expiresOn),
+          }
+        : null,
+      countsInHeadcount: counts === 1,
+      clientHeadcount,
+      clientHeadcountAfterExit: clientHeadcount - counts,
+      agreementHeadcount: row.agreementId ? agreementHeadcount : null,
+      agreementHeadcountAfterExit: row.agreementId
+        ? agreementHeadcount - counts
+        : null,
+    };
+  }
+
+  async settlement(caller: Caller, id: string): Promise<SettlementResponse> {
+    await this.visible(caller, id);
+    const row = await this.prisma.deploymentSettlement.findUnique({
+      where: { deploymentId: id },
+      select: SETTLEMENT_SELECT,
+    });
+    if (!row) throw new NotFoundException(NO_SETTLEMENT);
+    return toSettlement(row);
+  }
+
+  /** Works the draft out again (or makes it for a deployment ended another way) while it is still a draft. */
+  async calculate(caller: Caller, id: string): Promise<SettlementResponse> {
+    const dep = await this.visible(caller, id);
+    if (dep.status !== 'ENDED' || !dep.endsOn) {
+      throw new ConflictException(NOT_ENDED);
+    }
+    const lastDay = fromDbDate(dep.endsOn);
+    const result = await this.prisma.$transaction(async (tx) => {
+      await lockClient(tx, dep.clientId);
+      const exit = await tx.employeeDeploymentEvent.count({
+        where: { deploymentId: id, kind: 'EXIT' },
+      });
+      if (exit === 0) throw new ConflictException(NOT_AN_EXIT);
+      const existing = await tx.deploymentSettlement.findUnique({
+        where: { deploymentId: id },
+        select: { status: true },
+      });
+      if (existing?.status === 'APPROVED') {
+        throw new ConflictException(SETTLEMENT_LOCKED);
+      }
+      const draft = await this.writeDraft(tx, caller, id, dep.userId, lastDay);
+      if (!draft.row) throw new ConflictException(draft.note);
+      await this.event(tx, caller, id, 'SETTLEMENT_RECALCULATED', lastDay);
+      return draft.row;
+    });
+    return toSettlement(result);
+  }
+
+  async approve(caller: Caller, id: string): Promise<SettlementResponse> {
+    const dep = await this.visible(caller, id);
+    const row = await this.prisma.$transaction(async (tx) => {
+      await lockClient(tx, dep.clientId);
+      const draft = await tx.deploymentSettlement.findUnique({
+        where: { deploymentId: id },
+        select: { status: true, month: true, coveredByPayslip: true },
+      });
+      if (draft?.status === 'DRAFT' && !draft.coveredByPayslip) {
+        const covered = await tx.payslip.count({
+          where: {
+            userId: dep.userId,
+            month: draft.month,
+            weekStart: null,
+            archivedAt: null,
+          },
+        });
+        if (covered > 0) throw new ConflictException(PAYSLIP_NOW_COVERS);
+      }
+      const done = await tx.deploymentSettlement.updateMany({
+        where: { deploymentId: id, status: 'DRAFT' },
+        data: {
+          status: 'APPROVED',
+          approvedAt: new Date(),
+          approvedById: caller.id,
+        },
+      });
+      if (done.count === 0) {
+        const exists = await tx.deploymentSettlement.count({
+          where: { deploymentId: id },
+        });
+        throw exists
+          ? new ConflictException(SETTLEMENT_LOCKED)
+          : new NotFoundException(NO_SETTLEMENT);
+      }
+      await this.event(
+        tx,
+        caller,
+        id,
+        'SETTLEMENT_APPROVED',
+        indiaDay(new Date()),
+      );
+      return tx.deploymentSettlement.findUniqueOrThrow({
+        where: { deploymentId: id },
+        select: SETTLEMENT_SELECT,
+      });
+    });
+    return toSettlement(row);
+  }
+
+  private async visible(caller: Caller, id: string) {
+    const row = await this.prisma.employeeDeployment.findFirst({
+      where: { AND: [{ id }, employeeDeploymentScope(caller)] },
+      select: {
+        id: true,
+        userId: true,
+        clientId: true,
+        status: true,
+        endsOn: true,
+      },
+    });
+    if (!row) throw new NotFoundException(NOT_FOUND);
+    return row;
+  }
+
+  private event(
+    tx: Tx,
+    caller: Caller,
+    deploymentId: string,
+    kind: DeploymentEventKind,
+    effectiveOn: string,
+    reason?: string,
+    relatedDeploymentId?: string,
+  ) {
+    return tx.employeeDeploymentEvent.create({
+      data: {
+        deploymentId,
+        kind,
+        effectiveOn: toDbDate(effectiveOn),
+        reason: reason ?? null,
+        relatedDeploymentId: relatedDeploymentId ?? null,
+        createdById: caller.id,
+      },
+    });
+  }
+
+  /**
+   * Works out and stores the draft for the exit month (D-355): the payslip's own rules for working days,
+   * unpaid leave and deduction components, over the pending salary. Null row plus a note when the person is
+   * paid weekly or has no salary.
+   */
+  private async writeDraft(
+    tx: Tx,
+    caller: Caller,
+    deploymentId: string,
+    userId: string,
+    lastDay: string,
+  ): Promise<{ row: SettlementRow | null; note: string }> {
+    const person = await tx.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: {
+        role: true,
+        employeeType: true,
+        salaryPaise: true,
+        paymentFrequency: true,
+        joiningDate: true,
+      },
+    });
+    if (person.paymentFrequency !== 'MONTHLY') {
+      return { row: null, note: WEEKLY_NOTE };
+    }
+    if (!person.salaryPaise || person.salaryPaise <= 0) {
+      return { row: null, note: NO_SALARY_NOTE };
+    }
+    const monthStart = monthStartOf(lastDay);
+    const monthEnd = monthEndOf(lastDay);
+    const joined = fromDbDate(person.joiningDate);
+    const first = joined && joined > monthStart ? joined : monthStart;
+    const rules = await this.leavePolicy.rules(monthStart, monthEnd, tx);
+    const workingDays = workingDaysIn(monthStart, monthEnd, rules);
+    const workedDays =
+      first > lastDay ? 0 : workingDaysIn(first, lastDay, rules);
+    const leaves = await tx.leaveRequest.findMany({
+      where: {
+        userId,
+        status: 'APPROVED',
+        leaveType: { paid: false },
+        startDate: { lte: toDbDate(lastDay) },
+        endDate: { gte: toDbDate(first) },
+      },
+      select: {
+        startDate: true,
+        endDate: true,
+        startHalf: true,
+        endHalf: true,
+        halfDays: true,
+      },
+      take: 62,
+    });
+    const unpaidHalfDays = unpaidHalfDaysIn(
+      leaves.map((l) => ({
+        ...l,
+        startDate: fromDbDate(l.startDate),
+        endDate: fromDbDate(l.endDate),
+      })),
+      first,
+      lastDay,
+      rules,
+    );
+    const covered = await tx.payslip.count({
+      where: {
+        userId,
+        month: toDbDate(monthStart),
+        weekStart: null,
+        archivedAt: null,
+      },
+    });
+    const [components, overrides] = await Promise.all([
+      tx.deductionComponent.findMany({
+        where: { archivedAt: null, active: true },
+        select: {
+          id: true,
+          name: true,
+          kind: true,
+          value: true,
+          capPaise: true,
+          yearlyCapPaise: true,
+          appliesToRoles: true,
+          appliesToEmployeeTypes: true,
+        },
+        orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+        take: 12,
+      }),
+      tx.deductionOverride.findMany({
+        where: { archivedAt: null, userId },
+        select: {
+          componentId: true,
+          exempt: true,
+          kind: true,
+          value: true,
+          capPaise: true,
+        },
+      }),
+    ]);
+    const amounts = settlementAmounts({
+      monthlySalaryPaise: person.salaryPaise,
+      workedDays,
+      workingDays,
+      coveredByPayslip: covered > 0,
+      unpaidHalfDays,
+      components: componentsFor(components, person, overrides),
+    });
+    const data = {
+      userId,
+      lastWorkingDay: toDbDate(lastDay),
+      month: toDbDate(monthStart),
+      monthlySalaryPaise: person.salaryPaise,
+      workedDays,
+      workingDays,
+      coveredByPayslip: covered > 0,
+      salaryDuePaise: amounts.salaryDuePaise,
+      unpaidLeaveHalfDays: covered > 0 ? 0 : unpaidHalfDays,
+      unpaidLeavePaise: amounts.unpaidLeavePaise,
+      deductionsPaise: amounts.deductionsPaise,
+      deductionLines: amounts.lines,
+      netPaise: amounts.netPaise,
+      computedAt: new Date(),
+    };
+    const row = await tx.deploymentSettlement.upsert({
+      where: { deploymentId },
+      create: { ...data, deploymentId, createdById: caller.id },
+      update: data,
+      select: SETTLEMENT_SELECT,
+    });
+    return { row, note: '' };
+  }
+}

@@ -114,6 +114,15 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     detail: null,
   },
   {
+    key: 'deployment-event',
+    table: 'employee_deployment_events',
+    area: 'PEOPLE',
+    actor: ACTOR_CREATED,
+    action: `'Deployment: ' || lower(replace("kind"::text, '_', ' '))`,
+    subject: through('employee_deployments', 'deploymentId', 'userId', 'users'),
+    detail: '"reason"',
+  },
+  {
     key: 'timesheet',
     table: 'deployment_timesheet_changes',
     area: 'PEOPLE',

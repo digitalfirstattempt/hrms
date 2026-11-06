@@ -2935,6 +2935,355 @@
         ]
       }
     },
+    "/deployments/{id}/events": {
+      "get": {
+        "operationId": "EmployeeDeploymentsController_events",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeploymentEventPage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Deployment not found, or not yours."
+          }
+        },
+        "tags": [
+          "EmployeeDeployments"
+        ]
+      }
+    },
+    "/deployments/{id}/contract-impact": {
+      "get": {
+        "operationId": "EmployeeDeploymentsController_contractImpact",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContractImpactResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Deployment not found, or not yours."
+          }
+        },
+        "tags": [
+          "EmployeeDeployments"
+        ]
+      }
+    },
+    "/deployments/{id}/confirm-joining": {
+      "post": {
+        "operationId": "EmployeeDeploymentsController_confirmJoining",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmJoiningDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeploymentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The date is in the future or before the start."
+          },
+          "404": {
+            "description": "Deployment not found, or not yours."
+          },
+          "409": {
+            "description": "Not active, or already confirmed."
+          }
+        },
+        "tags": [
+          "EmployeeDeployments"
+        ]
+      }
+    },
+    "/deployments/{id}/transfer": {
+      "post": {
+        "operationId": "EmployeeDeploymentsController_transfer",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransferDeploymentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeploymentTransferResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or dates."
+          },
+          "404": {
+            "description": "Deployment, client or contract not found, or not yours."
+          },
+          "409": {
+            "description": "Not active, or timesheets would change."
+          }
+        },
+        "tags": [
+          "EmployeeDeployments"
+        ]
+      }
+    },
+    "/deployments/{id}/exit": {
+      "post": {
+        "operationId": "EmployeeDeploymentsController_exit",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExitDeploymentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeploymentExitResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or dates."
+          },
+          "404": {
+            "description": "Deployment not found, or not yours."
+          },
+          "409": {
+            "description": "Already ended, or timesheets would change."
+          }
+        },
+        "tags": [
+          "EmployeeDeployments"
+        ]
+      }
+    },
+    "/deployments/{id}/settlement": {
+      "get": {
+        "operationId": "EmployeeDeploymentsController_settlement",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettlementResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Deployment or settlement not found."
+          }
+        },
+        "tags": [
+          "EmployeeDeployments"
+        ]
+      }
+    },
+    "/deployments/{id}/settlement/calculate": {
+      "post": {
+        "operationId": "EmployeeDeploymentsController_calculate",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettlementResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Deployment not found, or not yours."
+          },
+          "409": {
+            "description": "Not ended, approved already, or no draft can be made."
+          }
+        },
+        "tags": [
+          "EmployeeDeployments"
+        ]
+      }
+    },
+    "/deployments/{id}/settlement/approve": {
+      "post": {
+        "operationId": "EmployeeDeploymentsController_approveSettlement",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettlementResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Deployment or settlement not found."
+          },
+          "409": {
+            "description": "Already approved."
+          }
+        },
+        "tags": [
+          "EmployeeDeployments"
+        ]
+      }
+    },
     "/timesheets": {
       "get": {
         "operationId": "TimesheetsController_list",
@@ -30291,6 +30640,11 @@
             "type": "string",
             "nullable": true
           },
+          "joiningConfirmedOn": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -30312,6 +30666,7 @@
           "endsOn",
           "status",
           "note",
+          "joiningConfirmedOn",
           "createdAt",
           "updatedAt"
         ]
@@ -30450,6 +30805,424 @@
             "maxLength": 500
           }
         }
+      },
+      "DeploymentEventRelated": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "clientName": {
+            "type": "string"
+          },
+          "site": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "clientName",
+          "site"
+        ]
+      },
+      "DeploymentEventResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "JOINING_CONFIRMED",
+              "TRANSFER_OUT",
+              "TRANSFER_IN",
+              "EXIT",
+              "SETTLEMENT_RECALCULATED",
+              "SETTLEMENT_APPROVED"
+            ]
+          },
+          "effectiveOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "related": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DeploymentEventRelated"
+              }
+            ]
+          },
+          "createdBy": {
+            "$ref": "#/components/schemas/PersonSummary"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "effectiveOn",
+          "reason",
+          "related",
+          "createdBy",
+          "createdAt"
+        ]
+      },
+      "DeploymentEventPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeploymentEventResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "ContractImpactAgreement": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "MSA",
+              "ADDENDUM"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "ACTIVE",
+              "TERMINATED"
+            ]
+          },
+          "effectiveOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "expiresOn": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "kind",
+          "status",
+          "effectiveOn",
+          "expiresOn"
+        ]
+      },
+      "ContractImpactResponse": {
+        "type": "object",
+        "properties": {
+          "deploymentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "client": {
+            "$ref": "#/components/schemas/ClientEscalationClient"
+          },
+          "agreement": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ContractImpactAgreement"
+              }
+            ]
+          },
+          "countsInHeadcount": {
+            "type": "boolean"
+          },
+          "clientHeadcount": {
+            "type": "number"
+          },
+          "clientHeadcountAfterExit": {
+            "type": "number"
+          },
+          "agreementHeadcount": {
+            "type": "number",
+            "nullable": true
+          },
+          "agreementHeadcountAfterExit": {
+            "type": "number",
+            "nullable": true
+          }
+        },
+        "required": [
+          "deploymentId",
+          "client",
+          "agreement",
+          "countsInHeadcount",
+          "clientHeadcount",
+          "clientHeadcountAfterExit",
+          "agreementHeadcount",
+          "agreementHeadcountAfterExit"
+        ]
+      },
+      "ConfirmJoiningDto": {
+        "type": "object",
+        "properties": {
+          "confirmedOn": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "example": "2026-11-03"
+          }
+        }
+      },
+      "TransferDeploymentDto": {
+        "type": "object",
+        "properties": {
+          "clientId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "agreementId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "site": {
+            "type": "string",
+            "example": "Pune plant"
+          },
+          "branch": {
+            "type": "string",
+            "nullable": true,
+            "example": "Hinjewadi"
+          },
+          "department": {
+            "type": "string",
+            "nullable": true,
+            "example": "Operations"
+          },
+          "startsOn": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-11-01"
+          },
+          "reason": {
+            "type": "string",
+            "example": "Client moved the team to the Pune plant."
+          }
+        },
+        "required": [
+          "clientId",
+          "site",
+          "startsOn",
+          "reason"
+        ]
+      },
+      "DeploymentTransferResponse": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "$ref": "#/components/schemas/DeploymentResponse"
+          },
+          "to": {
+            "$ref": "#/components/schemas/DeploymentResponse"
+          }
+        },
+        "required": [
+          "from",
+          "to"
+        ]
+      },
+      "ExitDeploymentDto": {
+        "type": "object",
+        "properties": {
+          "lastWorkingDay": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-11-03"
+          },
+          "reason": {
+            "type": "string",
+            "example": "Resigned."
+          }
+        },
+        "required": [
+          "lastWorkingDay",
+          "reason"
+        ]
+      },
+      "SettlementLineResponse": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "amountPaise": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "amountPaise"
+        ]
+      },
+      "SettlementResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "deploymentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "APPROVED"
+            ]
+          },
+          "lastWorkingDay": {
+            "type": "string",
+            "format": "date"
+          },
+          "month": {
+            "type": "string",
+            "example": "2026-11"
+          },
+          "monthlySalaryPaise": {
+            "type": "number"
+          },
+          "workedDays": {
+            "type": "number"
+          },
+          "workingDays": {
+            "type": "number"
+          },
+          "coveredByPayslip": {
+            "type": "boolean"
+          },
+          "salaryDuePaise": {
+            "type": "number"
+          },
+          "unpaidLeaveHalfDays": {
+            "type": "number"
+          },
+          "unpaidLeavePaise": {
+            "type": "number"
+          },
+          "deductionsPaise": {
+            "type": "number"
+          },
+          "deductionLines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SettlementLineResponse"
+            }
+          },
+          "netPaise": {
+            "type": "number"
+          },
+          "computedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "approvedBy": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PersonSummary"
+              }
+            ]
+          },
+          "approvedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "deploymentId",
+          "status",
+          "lastWorkingDay",
+          "month",
+          "monthlySalaryPaise",
+          "workedDays",
+          "workingDays",
+          "coveredByPayslip",
+          "salaryDuePaise",
+          "unpaidLeaveHalfDays",
+          "unpaidLeavePaise",
+          "deductionsPaise",
+          "deductionLines",
+          "netPaise",
+          "computedAt",
+          "approvedBy",
+          "approvedAt"
+        ]
+      },
+      "DeploymentExitResponse": {
+        "type": "object",
+        "properties": {
+          "deployment": {
+            "$ref": "#/components/schemas/DeploymentResponse"
+          },
+          "settlement": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SettlementResponse"
+              }
+            ]
+          },
+          "settlementNote": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "deployment",
+          "settlement",
+          "settlementNote"
+        ]
       },
       "TimesheetDeployment": {
         "type": "object",

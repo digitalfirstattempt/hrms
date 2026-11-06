@@ -58,6 +58,10 @@ export class DeploymentResponse {
   @ApiProperty({ type: String, nullable: true })
   note: string | null;
 
+  /** The day the client confirmed the joining; null until confirmed (T-904). */
+  @ApiProperty({ type: String, format: 'date', nullable: true })
+  joiningConfirmedOn: string | null;
+
   @ApiProperty({ type: String, format: 'date-time' })
   createdAt: string;
 
