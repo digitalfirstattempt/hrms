@@ -156,6 +156,10 @@ export class BillingDisputePage implements Page<BillingDisputeResponse> {
   @ApiProperty({ type: 'integer', minimum: 0 })
   openCount: number;
 
+  /** Contested paise of every dispute that was not withdrawn, whatever came of it (T-1170). */
+  @ApiProperty({ type: 'integer', minimum: 0 })
+  contestedPaise: number;
+
   /** Contested paise of disputes still open or waiting for approval. */
   @ApiProperty({ type: 'integer', minimum: 0 })
   openPaise: number;

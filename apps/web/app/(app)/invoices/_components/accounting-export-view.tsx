@@ -3,12 +3,14 @@
 import { useState } from "react";
 import {
   ACCOUNTING_EXPORT_KINDS,
+  ACCOUNTING_EXPORT_KIND_HINT,
   ACCOUNTING_EXPORT_KIND_LABEL,
   ACCOUNTING_EXPORT_MAX_DAYS,
   ACCOUNTING_EXPORT_MAX_ROWS,
   ACCOUNTING_EXPORT_TARGETS,
   ACCOUNTING_EXPORT_TARGET_LABEL,
   ROLE_LABEL,
+  accountingExportFileName,
   canExportAccounting,
   type AccountingExportKind,
   type AccountingExportTarget,
@@ -29,7 +31,7 @@ import { useAccountingExport } from "./queries";
 import { InvoicesViewSwitch } from "./view-switch";
 
 /**
- * Accounting export (T-863, F-130, D-165): the invoices or the payments of a date range as a CSV laid out for
+ * Accounting export (T-863, F-130, D-165): the invoices, the payments or the billing disputes of a date range as a CSV laid out for
  * Tally or Zoho Books. Owner and Accounts only; the API enforces it and refuses a range that is too long or
  * holds too many rows.
  */
@@ -54,7 +56,7 @@ function ExportForm() {
     exportFile.mutate(
       { kind, target, from, to },
       {
-        onSuccess: (blob) => saveBlob(blob, `${kind === "SALES" ? "sales" : "receipts"}-${target.toLowerCase()}-${from}-to-${to}.csv`),
+        onSuccess: (blob) => saveBlob(blob, accountingExportFileName(kind, target, from, to)),
         onError: (e) => toast.error(errorMessage(e)),
       },
     );
@@ -63,11 +65,11 @@ function ExportForm() {
     <>
       <PageHeader
         title="Accounting export"
-        description="Download invoices or payments as a CSV your accountant can import into Tally or Zoho Books."
+        description="Download invoices, payments or billing disputes as a CSV your accountant can import into Tally or Zoho Books."
         actions={<InvoicesViewSwitch current="export" />}
       />
       <div className="grid max-w-xl gap-4 rounded-xl border bg-card p-4">
-        <Field id="export-kind" label="What to export" hint={kind === "SALES" ? "One row per invoice, dated by invoice date. Void invoices are marked cancelled with every amount 0.00." : "One row per payment that still counts, with TDS. Dated by date received."}>
+        <Field id="export-kind" label="What to export" hint={ACCOUNTING_EXPORT_KIND_HINT[kind]}>
           <Select value={kind} onValueChange={(v) => setKind(v as AccountingExportKind)}>
             <SelectTrigger id="export-kind" className="w-full">
               <SelectValue />

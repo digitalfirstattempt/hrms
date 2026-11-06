@@ -1,5 +1,6 @@
 import {
   accountingCsv,
+  type DisputeRow,
   type ReceiptRow,
   type SalesRow,
 } from './accounting-export.js';
@@ -30,6 +31,22 @@ const receipt: ReceiptRow = {
   tdsPaise: 100_000,
   invoiceNumber: 'FA/26-27/0007',
   clientName: 'Deepa Textiles',
+};
+
+const dispute: DisputeRow = {
+  recordedOn: '2026-11-03',
+  clientName: '=Deepa, "Textiles"',
+  invoiceNumber: 'FA/26-27/0007',
+  kind: 'DISPUTE',
+  reason: 'DAYS',
+  status: 'RESOLVED',
+  contestedPaise: 20_005,
+  note: {
+    number: 'CN/26-27/0001',
+    kind: 'CREDIT',
+    subtotalPaise: 10_000,
+    totalPaise: 11_800,
+  },
 };
 
 describe('accountingCsv', () => {
@@ -66,5 +83,29 @@ describe('accountingCsv', () => {
 
   it('writes only the header for no rows', () => {
     expect(accountingCsv('RECEIPTS', 'ZOHO', []).split('\r\n')).toHaveLength(2);
+  });
+
+  it('writes a dispute with its note in each package layout, money from integer paise', () => {
+    const [head, tally] = accountingCsv('DISPUTES', 'TALLY', [dispute]).split(
+      '\r\n',
+    );
+    expect(head).toContain('Credited Taxable Value,Debited Taxable Value');
+    expect(tally).toBe(
+      `03-11-2026,"'=Deepa, ""Textiles""",FA/26-27/0007,Dispute,Days or headcount,Resolved,200.05,100.00,0.00,0.00,Credit note,CN/26-27/0001,118.00`,
+    );
+    const [, zoho] = accountingCsv('DISPUTES', 'ZOHO', [dispute]).split('\r\n');
+    expect(zoho.startsWith('2026-11-03,')).toBe(true);
+  });
+
+  it('puts a debit note under Debited, an upheld dispute under Upheld, and leaves a note-less row blank', () => {
+    const note = { ...dispute.note!, kind: 'DEBIT' as const, number: 'DN/26-27/0001' };
+    const [, debit] = accountingCsv('DISPUTES', 'ZOHO', [
+      { ...dispute, note },
+    ]).split('\r\n');
+    expect(debit).toContain(',200.05,0.00,100.00,0.00,Debit note,DN/26-27/0001,');
+    const [, upheld] = accountingCsv('DISPUTES', 'TALLY', [
+      { ...dispute, status: 'UPHELD', note: null },
+    ]).split('\r\n');
+    expect(upheld.endsWith('Upheld,200.05,0.00,0.00,200.05,,,')).toBe(true);
   });
 });

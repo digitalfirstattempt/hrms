@@ -23,6 +23,7 @@ import type {
   ReportFilters,
   RunnableReport,
 } from './report-defs.js';
+import { billingDisputes } from './billing-disputes-report.js';
 import { placementProfitability } from './placement-profitability-report.js';
 import { clientProfitability } from './profitability-report.js';
 import type { Caller, Db } from './report-metrics.js';
@@ -281,4 +282,5 @@ export const FINANCE_REPORTS = {
   EXPENSES: expenses,
   CLIENT_PROFITABILITY: clientProfitability,
   PLACEMENT_PROFITABILITY: placementProfitability,
+  BILLING_DISPUTES: billingDisputes,
 } as const;

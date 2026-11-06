@@ -11,6 +11,7 @@ import {
   ACCOUNTING_EXPORT_MAX_ROWS,
   INVOICE_NOT_ELIGIBLE,
   MAX_INVOICE_PAISE,
+  accountingExportFileName,
   canOverrideEligibility,
 } from '@fa/shared';
 import { AppSettingsService } from '../app-settings/app-settings.service.js';
@@ -37,6 +38,10 @@ import { READ_TRANSACTION } from '../common/transaction-options.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { FeeRevisionsService } from '../clients/fee-revisions.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import {
+  disputeBase,
+  disputesRecordedBetween,
+} from '../billing-disputes/dispute-totals.js';
 import type {
   BillableJoiningPage,
   BillableJoiningResponse,
@@ -818,7 +823,7 @@ export class InvoicesService {
           void: status === 'VOID',
         })),
       );
-    } else {
+    } else if (query.kind === 'RECEIPTS') {
       const found = await this.prisma.payment.findMany({
         where: {
           AND: [
@@ -851,9 +856,54 @@ export class InvoicesService {
           clientName: invoice.clientName,
         })),
       );
+    } else if (query.kind === 'DISPUTES') {
+      // Disputes (T-1170, D-530): the same scope and filter `GET /billing-disputes` totals, so the columns add up to its totals.
+      const found = await this.prisma.billingDispute.findMany({
+        where: {
+          AND: [
+            disputeBase(caller, {}),
+            disputesRecordedBetween(from, to),
+            { status: { not: 'WITHDRAWN' } },
+          ],
+        },
+        select: {
+          createdAt: true,
+          kind: true,
+          reason: true,
+          status: true,
+          amountPaise: true,
+          invoice: { select: { number: true, clientName: true } },
+          note: {
+            select: {
+              number: true,
+              kind: true,
+              subtotalPaise: true,
+              totalPaise: true,
+            },
+          },
+        },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        take,
+      });
+      if (found.length > ACCOUNTING_EXPORT_MAX_ROWS) throw tooMany();
+      rowCount = found.length;
+      csv = accountingCsv(
+        'DISPUTES',
+        query.target,
+        found.map(({ invoice, createdAt, amountPaise, ...row }) => ({
+          ...row,
+          recordedOn: indiaDay(createdAt),
+          invoiceNumber: invoice.number,
+          clientName: invoice.clientName,
+          contestedPaise: amountPaise,
+        })),
+      );
+    } else {
+      const unknown: never = query.kind;
+      throw new BadRequestException(`Unknown export kind ${String(unknown)}.`);
     }
     return {
-      fileName: `${query.kind === 'SALES' ? 'sales' : 'receipts'}-${query.target.toLowerCase()}-${from}-to-${to}.csv`,
+      fileName: accountingExportFileName(query.kind, query.target, from, to),
       csv,
       rowCount,
     };

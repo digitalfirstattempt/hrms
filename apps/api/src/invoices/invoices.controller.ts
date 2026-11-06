@@ -98,7 +98,7 @@ export class InvoicesController {
   @ApiProduces('text/csv')
   @ApiOkResponse({
     description:
-      'Invoices (SALES) or payments (RECEIPTS) of the date range as a CSV attachment.',
+      'Invoices (SALES), payments (RECEIPTS) or billing disputes with their notes (DISPUTES) of the date range as a CSV attachment.',
     schema: { type: 'string', format: 'binary' },
   })
   @ApiBadRequestResponse({
