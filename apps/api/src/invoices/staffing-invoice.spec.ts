@@ -138,3 +138,67 @@ describe('percentText', () => {
     expect(percentText(1)).toBe('0.01%');
   });
 });
+
+describe('planStaffingLines with minimum billing (T-896)', () => {
+  it('tops up once over every site, not per site, as a labelled client line', () => {
+    // 5 heads x 2,000 = 10,000 rupees; minimum 15,000 -> one top-up line of 5,000
+    const plan = planStaffingLines(BASE, '2026-10', GROUPS, [], {
+      minMonthlyPaise: 1_500_000,
+      minHeadcount: null,
+    });
+    const last = plan?.lines.at(-1);
+    expect(last).toMatchObject({
+      lineKind: 'STAFFING_MINIMUM',
+      title: 'Minimum monthly charge',
+      site: null,
+      amountPaise: 500_000,
+    });
+    expect(last?.description).toContain('INR 15,000');
+    expect(plan?.minimumTopUpPaise).toBe(500_000);
+    expect(plan?.subtotalPaise).toBe(1_500_000);
+  });
+
+  it('bills the head count commitment first, then the minimum on the total', () => {
+    const plan = planStaffingLines(BASE, '2026-10', GROUPS, [], {
+      minMonthlyPaise: 1_600_000,
+      minHeadcount: 7,
+    });
+    expect(
+      plan?.lines
+        .filter((l) => l.lineKind === 'STAFFING_MINIMUM')
+        .map((l) => [l.title, l.headcount, l.amountPaise]),
+    ).toEqual([
+      ['Committed head count', 2, 400_000],
+      ['Minimum monthly charge', null, 200_000],
+    ]);
+    expect(plan?.subtotalPaise).toBe(1_600_000);
+  });
+
+  it('adds no line when the fee already passes the minimum', () => {
+    const plan = planStaffingLines(BASE, '2026-10', GROUPS, [], {
+      minMonthlyPaise: 900_000,
+      minHeadcount: 4,
+    });
+    expect(plan?.lines.some((l) => l.lineKind === 'STAFFING_MINIMUM')).toBe(
+      false,
+    );
+    expect(plan?.subtotalPaise).toBe(1_000_000);
+  });
+
+  it('compares COST_PLUS minimum with the margin, not the pass-through', () => {
+    const terms: CommercialTerms = {
+      ...BASE,
+      model: 'COST_PLUS',
+      feePaise: null,
+      feeBasisPoints: 1000,
+      feeBase: 'GROSS_PAY',
+    };
+    // margin = 10% of 14,000,000 = 1,400,000; pass-through = 15,500,000
+    const plan = planStaffingLines(terms, '2026-10', GROUPS, [], {
+      minMonthlyPaise: 2_000_000,
+      minHeadcount: null,
+    });
+    expect(plan?.minimumTopUpPaise).toBe(600_000);
+    expect(plan?.passThroughPaise).toBe(15_500_000);
+  });
+});

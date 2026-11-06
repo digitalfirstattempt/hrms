@@ -4,7 +4,9 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  applyBillingMinimum,
   commercialTermsError,
+  ignoredMinimumNote,
   isStaffingFeeModel,
   quoteFee,
   staffingFee,
@@ -24,6 +26,7 @@ import type {
   ClientStaffingQuoteResponse,
 } from './dto/client-commercial.response.js';
 import type { SetClientCommercialDto } from './dto/set-client-commercial.dto.js';
+import { ClientBillingMinimumService } from './client-billing-minimum.service.js';
 import { FeeRevisionsService } from './fee-revisions.service.js';
 import { CLIENT_NOT_FOUND, lockClient } from './lock-client.js';
 
@@ -49,6 +52,7 @@ export class ClientCommercialService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly revisions: FeeRevisionsService,
+    private readonly minimums: ClientBillingMinimumService,
   ) {}
 
   async get(
@@ -234,6 +238,20 @@ export class ClientCommercialService {
     if (!quote) {
       throw new BadRequestException('These terms cannot price this month.');
     }
+    // The month's minimum billing applies to the whole client (D-372), so the quote adds it to the total.
+    const { standing, effective } = await this.minimums.forMonth(
+      clientId,
+      month,
+    );
+    const applied = applyBillingMinimum(
+      terms,
+      effective,
+      deployed.length,
+      quote.feePaise,
+    );
+    if (!applied) {
+      throw new BadRequestException('These terms cannot price this month.');
+    }
     return {
       month,
       revisionId: inForce.revisionId,
@@ -242,6 +260,14 @@ export class ClientCommercialService {
       payslipCount: payslips.length,
       ...costs,
       ...quote,
+      commitmentHeads: applied.commitmentHeads,
+      commitmentPaise: applied.commitmentPaise,
+      minimumTopUpPaise: applied.topUpPaise,
+      minMonthlyPaise: applied.minMonthlyPaise,
+      minHeadcount: applied.minHeadcount,
+      minimumWarning: ignoredMinimumNote(terms.model, standing),
+      totalPaise:
+        quote.totalPaise + applied.commitmentPaise + applied.topUpPaise,
     };
   }
 

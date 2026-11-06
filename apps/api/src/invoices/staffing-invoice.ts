@@ -1,11 +1,16 @@
 import {
+  applyBillingMinimum,
   isStaffingFeeModel,
+  NO_BILLING_MINIMUM,
+  type BillingMinimum,
+  type MinimumResult,
   staffingFee,
   type CommercialTerms,
   type InvoiceLineKind,
   STAFFING_FEE_BASE_LABEL,
 } from '@fa/shared';
 import { monthLabel } from '../common/date-only.js';
+import { formatRupees } from '../payments/rupees.js';
 
 /** One cost-sheet group that counts: the people at a site with a client-approved timesheet and a payslip for the month. */
 export interface StaffingGroup {
@@ -39,6 +44,11 @@ export interface StaffingPlan {
   serviceFeePaise: number;
   passThroughPaise: number;
   adjustmentsPaise: number;
+  /** What the head count commitment added (PER_HEAD) and what the monthly minimum topped up, both 0 when none applied. */
+  commitmentPaise: number;
+  minimumTopUpPaise: number;
+  /** The minimum figures that applied to the month (after any exception); null when the terms take none. */
+  minimum: MinimumResult | null;
   subtotalPaise: number;
 }
 
@@ -46,6 +56,9 @@ export interface StaffingPlan {
 export function percentText(basisPoints: number): string {
   return `${Number((basisPoints / 100).toFixed(2))}%`;
 }
+
+/** The PDF prints Latin-1 only, so the rupee sign is spelled out on a line. */
+const inr = (paise: number) => formatRupees(paise).replace('₹', 'INR ');
 
 const people = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`;
 
@@ -84,6 +97,7 @@ export function planStaffingLines(
   month: string,
   groups: StaffingGroup[],
   adjustments: StaffingAdjustment[],
+  minimum: BillingMinimum = NO_BILLING_MINIMUM,
 ): StaffingPlan | null {
   if (!isStaffingFeeModel(terms.model)) return null;
   const lines: StaffingLine[] = [];
@@ -143,6 +157,35 @@ export function planStaffingLines(
       }
     }
   }
+  // The minimums are the client's, applied once over every site (D-372): the head count commitment first, then the monthly
+  // minimum on the fee with it. The pass-through of COST_PLUS is never part of what the minimum compares.
+  const applied = applyBillingMinimum(
+    terms,
+    minimum,
+    totals.headcount,
+    serviceFeePaise,
+  );
+  if (!applied) return null;
+  if (applied.commitmentPaise > 0) {
+    lines.push({
+      lineKind: 'STAFFING_MINIMUM',
+      title: 'Committed head count',
+      description: `${label}: ${people(applied.commitmentHeads)} short of the committed ${applied.minHeadcount ?? 0}, at ${inr(terms.feePaise ?? 0)} each`,
+      site: null,
+      headcount: applied.commitmentHeads,
+      amountPaise: applied.commitmentPaise,
+    });
+  }
+  if (applied.topUpPaise > 0) {
+    lines.push({
+      lineKind: 'STAFFING_MINIMUM',
+      title: 'Minimum monthly charge',
+      description: `${label}: top-up to the minimum of ${inr(applied.minMonthlyPaise ?? 0)}`,
+      site: null,
+      headcount: null,
+      amountPaise: applied.topUpPaise,
+    });
+  }
   let adjustmentsPaise = 0;
   for (const a of adjustments) {
     adjustmentsPaise += a.amountPaise;
@@ -155,7 +198,12 @@ export function planStaffingLines(
       amountPaise: a.amountPaise,
     });
   }
-  const subtotalPaise = serviceFeePaise + passThroughPaise + adjustmentsPaise;
+  const subtotalPaise =
+    serviceFeePaise +
+    applied.commitmentPaise +
+    applied.topUpPaise +
+    passThroughPaise +
+    adjustmentsPaise;
   if (!Number.isSafeInteger(subtotalPaise)) return null;
   return {
     lines,
@@ -164,6 +212,12 @@ export function planStaffingLines(
     serviceFeePaise,
     passThroughPaise,
     adjustmentsPaise,
+    commitmentPaise: applied.commitmentPaise,
+    minimumTopUpPaise: applied.topUpPaise,
+    minimum:
+      applied.minHeadcount === null && applied.minMonthlyPaise === null
+        ? null
+        : applied,
     subtotalPaise,
   };
 }

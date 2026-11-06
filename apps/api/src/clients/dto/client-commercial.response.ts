@@ -173,6 +173,29 @@ export class ClientStaffingQuoteResponse {
   @ApiProperty({ type: Number })
   passThroughPaise: number;
 
+  /** The minimum billing that applied (after any exception for the month); null when the terms take none. */
+  @ApiProperty({ type: Number, nullable: true })
+  minMonthlyPaise: number | null;
+
+  @ApiProperty({ type: Number, nullable: true })
+  minHeadcount: number | null;
+
+  /** Set when saved minimum figures exist but cannot apply under this month's fee model. */
+  @ApiProperty({ type: String, nullable: true })
+  minimumWarning: string | null;
+
+  /** PER_HEAD: people short of the commitment and what they bill at the rate. Included in `totalPaise`. */
+  @ApiProperty()
+  commitmentHeads: number;
+
+  @ApiProperty()
+  commitmentPaise: number;
+
+  /** What the fee fell short of the monthly minimum by. Included in `totalPaise`. */
+  @ApiProperty()
+  minimumTopUpPaise: number;
+
+  /** `feePaise + passThroughPaise` plus the commitment and the top-up. */
   @ApiProperty({ type: Number })
   totalPaise: number;
 }

@@ -14,6 +14,8 @@ import {
   RateEscalationsController,
 } from './client-rate-escalations.controller.js';
 import { ClientRateEscalationsService } from './client-rate-escalations.service.js';
+import { ClientBillingMinimumController } from './client-billing-minimum.controller.js';
+import { ClientBillingMinimumService } from './client-billing-minimum.service.js';
 import { ClientCommercialController } from './client-commercial.controller.js';
 import { ClientCommercialService } from './client-commercial.service.js';
 import { ClientContactsController } from './client-contacts.controller.js';
@@ -30,6 +32,7 @@ import { ClientsService } from './clients.service.js';
   controllers: [
     ClientsController,
     ClientCommercialController,
+    ClientBillingMinimumController,
     FeeRevisionsController,
     ClientContactsController,
     ClientAgreementsController,
@@ -43,6 +46,7 @@ import { ClientsService } from './clients.service.js';
   providers: [
     ClientsService,
     ClientCommercialService,
+    ClientBillingMinimumService,
     FeeRevisionsService,
     ClientContactsService,
     ClientEscalationsService,
@@ -51,6 +55,6 @@ import { ClientsService } from './clients.service.js';
     ClientRateEscalationsService,
     FileStorageService,
   ],
-  exports: [ClientsService, FeeRevisionsService],
+  exports: [ClientsService, FeeRevisionsService, ClientBillingMinimumService],
 })
 export class ClientsModule {}

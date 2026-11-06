@@ -134,6 +134,19 @@ enum RateEscalationStatus {
   ENDED
 }
 
+/// Matches `MINIMUM_EXCEPTION_KINDS` in @fa/shared (T-896, D-373).
+enum BillingMinimumExceptionKind {
+  WAIVED
+  OVERRIDE
+}
+
+/// Matches `MINIMUM_CHANGE_ACTIONS` in @fa/shared (T-896, D-374).
+enum BillingMinimumAction {
+  TERMS_SET
+  EXCEPTION_ADDED
+  EXCEPTION_CANCELLED
+}
+
 /// Matches `RATE_ESCALATION_ACTIONS` in @fa/shared (T-908, D-363).
 enum RateEscalationAction {
   CREATED
@@ -611,6 +624,10 @@ model User {
   feeRevisionsDecided                   ClientFeeRevision[]                   @relation("FeeRevisionDecidedBy")
   feeRevisionChangesMade                ClientFeeRevisionChange[]             @relation("FeeRevisionChangeBy")
   rateEscalationsCreated                ClientRateEscalation[]                @relation("RateEscalationCreatedBy")
+  billingMinimumsSet                    ClientBillingMinimum[]                @relation("BillingMinimumSetBy")
+  billingMinimumExceptionsMade          ClientBillingMinimumException[]       @relation("BillingMinimumExceptionBy")
+  billingMinimumExceptionsCancelled     ClientBillingMinimumException[]       @relation("BillingMinimumExceptionCancelledBy")
+  billingMinimumChangesMade             ClientBillingMinimumChange[]          @relation("BillingMinimumChangeBy")
   rateEscalationStepsMade               ClientRateEscalationChange[]          @relation("RateEscalationChangeBy")
   agreementRenewalChangesMade           ClientAgreementRenewalChange[]        @relation("AgreementRenewalChangeBy")
   depositsOpened                        ClientDeposit[]                       @relation("ClientDepositOpenedBy")
@@ -1047,6 +1064,9 @@ model Client {
   commercialSnapshots  ClientCommercialSnapshot[]
   feeRevisions         ClientFeeRevision[]
   rateEscalations      ClientRateEscalation[]
+  billingMinimum       ClientBillingMinimum?
+  billingMinimumExceptions ClientBillingMinimumException[]
+  billingMinimumChanges ClientBillingMinimumChange[]
   escalations          ClientEscalation[]
   deployments          EmployeeDeployment[]
   /// Incentive rules limited to this client (T-783, D-119).
@@ -3632,6 +3652,7 @@ enum InvoiceKind {
 enum InvoiceLineKind {
   STAFFING_COST
   STAFFING_FEE
+  STAFFING_MINIMUM
   ADJUSTMENT
 }
 
@@ -6606,4 +6627,74 @@ model VendorAgreementEvent {
   @@index([byId])
   @@index([createdAt])
   @@map("vendor_agreement_events")
+}
+
+/// A client's standing minimum billing (T-896, F-163, D-372): a minimum monthly charge and a PER_HEAD head count commitment,
+/// applied to the client as a whole. One row per client; a row with both figures null is "none". The invoice stores the
+/// figures it used, so a later change never moves a raised invoice (D-374).
+model ClientBillingMinimum {
+  id              String   @id @default(uuid())
+  clientId        String   @unique
+  minMonthlyPaise Int?
+  minHeadcount    Int?
+  updatedById     String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  client    Client @relation(fields: [clientId], references: [id])
+  updatedBy User   @relation("BillingMinimumSetBy", fields: [updatedById], references: [id])
+
+  @@index([updatedById])
+  @@map("client_billing_minimums")
+}
+
+/// One month's exception to the standing minimum (T-896, D-373): WAIVED clears it, OVERRIDE replaces the figures it names.
+/// Cancelled, never deleted; one live exception per client and month.
+model ClientBillingMinimumException {
+  id              String                      @id @default(uuid())
+  clientId        String
+  /// The first day of the month it applies to.
+  month           DateTime                    @db.Date
+  kind            BillingMinimumExceptionKind
+  minMonthlyPaise Int?
+  minHeadcount    Int?
+  reason          String
+  createdById     String
+  cancelledAt     DateTime?
+  cancelledById   String?
+  cancelReason    String?
+  createdAt       DateTime                    @default(now())
+
+  client      Client @relation(fields: [clientId], references: [id])
+  createdBy   User   @relation("BillingMinimumExceptionBy", fields: [createdById], references: [id])
+  cancelledBy User?  @relation("BillingMinimumExceptionCancelledBy", fields: [cancelledById], references: [id])
+
+  @@unique([clientId, month], where: raw("\"cancelledAt\" IS NULL"))
+  @@index([clientId, month])
+  @@index([createdById])
+  @@index([cancelledById])
+  @@map("client_billing_minimum_exceptions")
+}
+
+/// Audit log of minimum billing (T-896, D-374): one row per step, with the figures before and after.
+model ClientBillingMinimumChange {
+  id                  String               @id @default(uuid())
+  clientId            String
+  action              BillingMinimumAction
+  /// The month for an exception step.
+  month               DateTime?            @db.Date
+  fromMinMonthlyPaise Int?
+  toMinMonthlyPaise   Int?
+  fromMinHeadcount    Int?
+  toMinHeadcount      Int?
+  note                String?
+  changedById         String
+  createdAt           DateTime             @default(now())
+
+  client    Client @relation(fields: [clientId], references: [id])
+  changedBy User   @relation("BillingMinimumChangeBy", fields: [changedById], references: [id])
+
+  @@index([clientId, createdAt])
+  @@index([changedById])
+  @@map("client_billing_minimum_changes")
 }

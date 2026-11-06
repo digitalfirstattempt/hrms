@@ -4,11 +4,17 @@ import {
   Injectable,
 } from '@nestjs/common';
 import {
+  ignoredMinimumNote,
   MAX_INVOICE_LINES,
   isStaffingFeeModel,
   type CommercialTerms,
 } from '@fa/shared';
 import { AppSettingsService } from '../app-settings/app-settings.service.js';
+import {
+  ClientBillingMinimumService,
+  type MinimumForMonth,
+} from '../clients/client-billing-minimum.service.js';
+import { lockClient } from '../clients/lock-client.js';
 import { FeeRevisionsService } from '../clients/fee-revisions.service.js';
 import {
   indiaDay,
@@ -32,6 +38,15 @@ import {
 } from './staffing-invoice.js';
 import type { StaffingBasis } from './staffing-basis.js';
 
+/** The figures a month's invoice was built from: the same standing figures and the same live exception, or it is stale. */
+function sameMinimum(a: MinimumForMonth, b: MinimumForMonth): boolean {
+  return (
+    a.effective.minMonthlyPaise === b.effective.minMonthlyPaise &&
+    a.effective.minHeadcount === b.effective.minHeadcount &&
+    (a.exception?.kind ?? null) === (b.exception?.kind ?? null)
+  );
+}
+
 interface RawGroup {
   site: string;
   headcount: number | bigint;
@@ -53,6 +68,7 @@ export class StaffingInvoicesService {
     private readonly prisma: PrismaService,
     private readonly invoices: InvoicesService,
     private readonly revisions: FeeRevisionsService,
+    private readonly minimums: ClientBillingMinimumService,
     private readonly settings: AppSettingsService,
   ) {}
 
@@ -75,7 +91,7 @@ export class StaffingInvoicesService {
         'Invoices need approval before they are issued, and a staffing invoice can not go through a draft yet.',
       );
     }
-    const { preview, client, company, basis, revisionId, plan } =
+    const { preview, client, company, basis, revisionId, plan, minimum } =
       await this.build(caller, dto, now);
     if (preview.existingInvoice) throw this.alreadyBilled(preview);
     return this.invoices.issue(caller, {
@@ -86,6 +102,17 @@ export class StaffingInvoicesService {
       dueDate: preview.dueDate,
       notes: dto.notes ?? null,
       conflict: this.alreadyBilled(preview).message,
+      // An exception added or cancelled since the preview must not be missed: under the client lock (which every exception
+      // write takes) the month's figures are read again and must be the ones the lines were built from (D-374).
+      beforeWrite: async (tx) => {
+        await lockClient(tx, client.id);
+        const now = await this.minimums.forMonth(client.id, dto.month, tx);
+        if (!sameMinimum(minimum, now)) {
+          throw new ConflictException(
+            'The minimum billing for this month changed while the invoice was being raised. Refresh and try again.',
+          );
+        }
+      },
       lines: plan.lines.map((line) => ({
         candidateName: line.title,
         requirementTitle: line.description,
@@ -161,7 +188,15 @@ export class StaffingInvoicesService {
       );
     }
     const adjustments = dto.adjustments ?? [];
-    const plan = planStaffingLines(terms, dto.month, groups, adjustments);
+    // Minimum billing is the client's, for this month, with any exception (D-372 to D-374); the figures are copied into the basis below.
+    const minimum = await this.minimums.forMonth(client.id, dto.month);
+    const plan = planStaffingLines(
+      terms,
+      dto.month,
+      groups,
+      adjustments,
+      minimum.effective,
+    );
     if (!plan) {
       throw new BadRequestException('These terms cannot price this month.');
     }
@@ -196,6 +231,7 @@ export class StaffingInvoicesService {
       found.effectiveFrom,
       plan,
       excludedHeadcount,
+      minimum,
     );
     const preview: StaffingInvoicePreview = {
       client: { id: client.id, name: client.name },
@@ -212,7 +248,13 @@ export class StaffingInvoicesService {
       igstPaise: gst.igstPaise,
       totalPaise: gst.totalPaise,
       existingInvoice: existing,
-      warning: this.revisionWarning(atFirst, atLast),
+      warning:
+        [
+          this.revisionWarning(atFirst, atLast),
+          ignoredMinimumNote(terms.model, minimum.standing),
+        ]
+          .filter(Boolean)
+          .join(' ') || null,
     };
     return {
       preview,
@@ -221,6 +263,7 @@ export class StaffingInvoicesService {
       basis,
       revisionId: found.revisionId,
       plan,
+      minimum,
     };
   }
 
@@ -242,6 +285,7 @@ export class StaffingInvoicesService {
     effectiveFrom: string | null,
     plan: StaffingPlan,
     excludedHeadcount: number,
+    minimum: MinimumForMonth,
   ): StaffingBasis {
     const percent = terms.model === 'MARKUP' || terms.model === 'COST_PLUS';
     return {
@@ -259,6 +303,14 @@ export class StaffingInvoicesService {
       serviceFeePaise: plan.serviceFeePaise,
       passThroughPaise: plan.passThroughPaise,
       adjustmentsPaise: plan.adjustmentsPaise,
+      minimum: plan.minimum && {
+        minMonthlyPaise: plan.minimum.minMonthlyPaise,
+        minHeadcount: plan.minimum.minHeadcount,
+        commitmentHeads: plan.minimum.commitmentHeads,
+        commitmentPaise: plan.minimum.commitmentPaise,
+        topUpPaise: plan.minimum.topUpPaise,
+        exception: minimum.exception?.kind ?? null,
+      },
     };
   }
 

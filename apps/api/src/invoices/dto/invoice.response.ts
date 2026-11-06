@@ -4,6 +4,7 @@ import {
   INVOICE_LINE_KINDS,
   INVOICE_STANDINGS,
   INVOICE_STATUSES,
+  MINIMUM_EXCEPTION_KINDS,
   STAFFING_FEE_BASES,
   type ClientCommercialModel,
   type InvoiceKind,
@@ -11,6 +12,7 @@ import {
   type StaffingFeeBase,
   type InvoiceStanding,
   type InvoiceStatus,
+  type MinimumExceptionKind,
   type Page,
 } from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
@@ -39,6 +41,30 @@ export class InvoiceFirstLine {
  * What a staffing invoice was priced on (T-901, D-349), stored with it: the fee terms in force on the month (the rate, not
  * today's), the people and costs counted, and the fee worked out. A later fee revision never changes it.
  */
+/** The minimum billing that applied to a staffing month, as it was when the invoice was raised (T-896, D-374). */
+export class StaffingMinimumBasisResponse {
+  @ApiProperty({ type: Number, nullable: true })
+  minMonthlyPaise: number | null;
+
+  @ApiProperty({ type: Number, nullable: true })
+  minHeadcount: number | null;
+
+  /** People short of the commitment, billed at the per-head rate. */
+  @ApiProperty()
+  commitmentHeads: number;
+
+  @ApiProperty()
+  commitmentPaise: number;
+
+  /** What the fee fell short of the monthly minimum by. */
+  @ApiProperty()
+  topUpPaise: number;
+
+  /** The month's exception that changed the standing figures, if any. */
+  @ApiProperty({ enum: MINIMUM_EXCEPTION_KINDS, nullable: true })
+  exception: MinimumExceptionKind | null;
+}
+
 export class StaffingBasisResponse {
   /** The month billed, `YYYY-MM`. */
   @ApiProperty()
@@ -92,6 +118,10 @@ export class StaffingBasisResponse {
   /** The signed adjustments typed in when it was raised. */
   @ApiProperty()
   adjustmentsPaise: number;
+
+  /** Null when no minimum applied to the month, and on invoices raised before minimum billing. */
+  @ApiProperty({ type: StaffingMinimumBasisResponse, nullable: true })
+  minimum: StaffingMinimumBasisResponse | null;
 }
 
 /** An invoice in the list. */
