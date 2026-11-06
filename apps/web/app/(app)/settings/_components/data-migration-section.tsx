@@ -307,6 +307,13 @@ function ResultView({ result, headers, onReport, reporting }: { result: Migratio
         <Tile label="Skipped" value={result.skipped} />
         <Tile label="Failed" value={result.failed} />
       </dl>
+      {result.warnings.length > 0 && (
+        <ul className="list-disc pl-5 text-sm text-warning">
+          {result.warnings.map((warning) => (
+            <li key={warning}>{warning}</li>
+          ))}
+        </ul>
+      )}
       <p className="text-xs text-muted-foreground">
         {result.created} + {result.skipped} + {result.failed} = {result.total}. A skipped row was imported before.
       </p>
@@ -434,6 +441,7 @@ function ReconciliationCard() {
                 <div className="min-w-0">
                   <p className="font-medium break-words">
                     {DATA_MIGRATION_ENTITY_LABEL[item.entity]}: {item.fileName || "file"}
+                    {item.incomplete && <span className="ml-2 text-danger">Incomplete: stopped early</span>}
                   </p>
                   <p className="tabular text-muted-foreground">
                     {item.sourceRows} rows: {item.created} added, {item.skipped} skipped, {item.failed} failed · {item.byName} · {formatDateTimeWithYear(item.createdAt)}

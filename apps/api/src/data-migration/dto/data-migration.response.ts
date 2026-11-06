@@ -91,6 +91,10 @@ export class MigrationResultResponse {
   @ApiProperty({ example: 5 })
   failed: number;
 
+  /** Things to check that do not stop the import, such as two clients with one name. */
+  @ApiProperty({ type: [String] })
+  warnings: string[];
+
   /** Every source row in file order. */
   @ApiProperty({ type: [MigrationRowResponse] })
   rows: MigrationRowResponse[];
@@ -117,6 +121,10 @@ export class MigrationRunResponse {
 
   @ApiProperty()
   failed: number;
+
+  /** True when the outcome counts do not add up to the source rows: the import stopped early. */
+  @ApiProperty()
+  incomplete: boolean;
 
   @ApiProperty({ example: 'Deepa' })
   byName: string;

@@ -370,6 +370,11 @@ describe('Data migration (e2e)', () => {
     );
     expect(text).toContain('Created');
     expect(text).toContain('Enter the client name.');
+    const failedRun = await prisma.migrationRun.findUnique({
+      where: { id: real.runId as string },
+      select: { sourceRows: true, createdRows: true, skippedRows: true, failedRows: true },
+    });
+    expect(failedRun?.createdRows).toBe(2);
     await get(`/runs/${randomUUID()}/report`, cookie).expect(404);
     await get('/runs/not-a-uuid/report', cookie).expect(400);
     // Nothing was deleted.
@@ -393,6 +398,21 @@ describe('Data migration (e2e)', () => {
     expect(res).toMatchObject({ created: 0, failed: 1 });
     const report = await get(`/runs/${res.runId}/report`, cookie);
     expect(report.text).toContain(`"'=HYPERLINK(""x"")"`);
+  });
+
+  it('warns, without blocking, when two rows share a client name under different ids', async () => {
+    const cookie = await owner();
+    const res = (
+      await post(
+        '/import',
+        cookie,
+        `Id,Company,Status,GST\nW-${tag}-1,Deepa Twin Co ${tag},,\nW-${tag}-2,deepa twin co ${tag},,`,
+        { entity: 'CLIENT', mapping: CLIENT_MAP, validateOnly: 'true' },
+      )
+    ).body as Result & { warnings: string[] };
+    expect(res.created).toBe(2);
+    expect(res.warnings).toHaveLength(1);
+    expect(res.warnings[0]).toContain('Rows 2 and 3');
   });
 
   it('refuses a file with too many rows', async () => {

@@ -13770,6 +13770,7 @@ export interface components {
             skipped: number;
             /** @example 5 */
             failed: number;
+            warnings: string[];
             rows: components["schemas"]["MigrationRowResponse"][];
         };
         MigrationSummaryItem: {
@@ -13797,6 +13798,7 @@ export interface components {
             created: number;
             skipped: number;
             failed: number;
+            incomplete: boolean;
             /** @example Deepa */
             byName: string;
             /** Format: date-time */

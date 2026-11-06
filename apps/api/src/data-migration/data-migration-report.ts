@@ -13,6 +13,7 @@ const BOM = '﻿';
 export function reconciliationCsv(
   headers: readonly string[],
   rows: readonly MigrationRowResponse[],
+  sourceRows: number = rows.length,
 ): string {
   const lines = [
     ['Row', 'Id in the old system', 'Result', 'Why', ...headers]
@@ -30,5 +31,12 @@ export function reconciliationCsv(
         .join(','),
     ),
   ];
+  if (rows.length !== sourceRows) {
+    lines.push(
+      csvField(
+        `Incomplete: only ${rows.length} of ${sourceRows} source rows were recorded. The import stopped early; send the file again to finish.`,
+      ),
+    );
+  }
   return BOM + lines.join('\r\n') + '\r\n';
 }

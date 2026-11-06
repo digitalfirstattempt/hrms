@@ -67,6 +67,49 @@ const NOUN: Record<DataMigrationEntity, string> = {
   CANDIDATE: 'candidates',
 };
 
+/** What a stored failed row shows instead of a phone, email or pay cell: the run keeps who and why, not the personal data. */
+export const MASKED = '(hidden)';
+const MASKED_FIELDS = ['phone', 'email', 'currentCtc', 'expectedCtc'] as const;
+
+/** Positions of the columns that hold personal or pay data, by the Owner's own mapping. */
+function maskedColumns(
+  mapping: Record<string, string>,
+  headers: string[],
+): Set<number> {
+  const set = new Set<number>();
+  for (const key of MASKED_FIELDS) {
+    const header = mapping[key];
+    if (header !== undefined) set.add(headers.indexOf(header));
+  }
+  return set;
+}
+
+const MAX_WARNINGS = 20;
+
+/** Two source rows with one client name but different ids: both are imported (D-342 never matches by name), the Owner is told. */
+export function sameNameWarnings(
+  rows: { line: number; cells: Record<string, string> }[],
+): string[] {
+  const seen = new Map<string, { line: number; id: string }>();
+  const warnings: string[] = [];
+  for (const { line, cells } of rows) {
+    const name = cells.name.trim().toLowerCase();
+    if (name === '' || cells.externalId === '') continue;
+    const first = seen.get(name);
+    if (!first) {
+      seen.set(name, { line, id: cells.externalId });
+    } else if (
+      first.id !== cells.externalId &&
+      warnings.length < MAX_WARNINGS
+    ) {
+      warnings.push(
+        `Rows ${first.line} and ${line} have the same client name "${cells.name.trim()}" with different ids. They are imported as two clients.`,
+      );
+    }
+  }
+  return warnings;
+}
+
 export const MIGRATION_NOT_FOUND = 'There is no such import.';
 export const MIGRATION_ALREADY_IN =
   'This id was imported before, so nothing was added.';
@@ -216,20 +259,20 @@ export class DataMigrationService {
           record('SKIPPED', MIGRATION_ALREADY_IN);
           continue;
         }
-        const prepared = await prepare(row.cells);
-        if ('reason' in prepared) {
-          record('FAILED', prepared.reason);
-          continue;
-        }
-        const repeat = prepared.unique.find(({ key }) => seenUnique.has(key));
-        if (repeat) {
-          record(
-            'FAILED',
-            `This ${repeat.label} is already on row ${seenUnique.get(repeat.key)} of this file.`,
-          );
-          continue;
-        }
         try {
+          const prepared = await prepare(row.cells);
+          if ('reason' in prepared) {
+            record('FAILED', prepared.reason);
+            continue;
+          }
+          const repeat = prepared.unique.find(({ key }) => seenUnique.has(key));
+          if (repeat) {
+            record(
+              'FAILED',
+              `This ${repeat.label} is already on row ${seenUnique.get(repeat.key)} of this file.`,
+            );
+            continue;
+          }
           if (run === null) {
             await prepared.check();
           } else {
@@ -263,7 +306,13 @@ export class DataMigrationService {
         }
       }
     } finally {
-      if (run) await this.saveRun(run.id, results);
+      if (run) {
+        await this.saveRun(
+          run.id,
+          results,
+          maskedColumns(mapping, read.headers),
+        );
+      }
     }
 
     const count = (outcome: DataMigrationOutcome) =>
@@ -276,6 +325,7 @@ export class DataMigrationService {
       created: count('CREATED'),
       skipped: count('SKIPPED'),
       failed: count('FAILED'),
+      warnings: entity === 'CLIENT' ? sameNameWarnings(rows) : [],
       rows: results,
     };
   }
@@ -312,6 +362,8 @@ export class DataMigrationService {
         created: r.createdRows,
         skipped: r.skippedRows,
         failed: r.failedRows,
+        incomplete:
+          r.createdRows + r.skippedRows + r.failedRows !== r.sourceRows,
         byName: r.createdBy.name,
         createdAt: r.createdAt.toISOString(),
       })),
@@ -365,17 +417,16 @@ export class DataMigrationService {
         entity: true,
         headers: true,
         outcomes: true,
+        sourceRows: true,
         createdAt: true,
       },
     });
     if (!run) throw new NotFoundException(MIGRATION_NOT_FOUND);
+    const outcomes = run.outcomes as unknown as MigrationRowResponse[];
     const day = run.createdAt.toISOString().slice(0, 10);
     return {
       fileName: `migration-${DATA_MIGRATION_ENTITY_LABEL[run.entity].toLowerCase()}-${day}.csv`,
-      csv: reconciliationCsv(
-        run.headers,
-        run.outcomes as unknown as MigrationRowResponse[],
-      ),
+      csv: reconciliationCsv(run.headers, outcomes, run.sourceRows),
     };
   }
 
@@ -498,6 +549,7 @@ export class DataMigrationService {
   private async saveRun(
     id: string,
     results: MigrationRowResponse[],
+    masked: Set<number>,
   ): Promise<void> {
     const count = (outcome: DataMigrationOutcome) =>
       results.filter((r) => r.outcome === outcome).length;
@@ -507,7 +559,12 @@ export class DataMigrationService {
         createdRows: count('CREATED'),
         skippedRows: count('SKIPPED'),
         failedRows: count('FAILED'),
-        outcomes: results.map((r) => ({ ...r })),
+        outcomes: results.map((r) => ({
+          ...r,
+          cells: r.cells.map((cell, i) =>
+            masked.has(i) && cell !== '' ? MASKED : cell,
+          ),
+        })),
       },
     });
   }

@@ -50767,6 +50767,12 @@
             "type": "number",
             "example": 5
           },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "rows": {
             "type": "array",
             "items": {
@@ -50782,6 +50788,7 @@
           "created",
           "skipped",
           "failed",
+          "warnings",
           "rows"
         ]
       },
@@ -50871,6 +50878,9 @@
           "failed": {
             "type": "number"
           },
+          "incomplete": {
+            "type": "boolean"
+          },
           "byName": {
             "type": "string",
             "example": "Deepa"
@@ -50888,6 +50898,7 @@
           "created",
           "skipped",
           "failed",
+          "incomplete",
           "byName",
           "createdAt"
         ]
