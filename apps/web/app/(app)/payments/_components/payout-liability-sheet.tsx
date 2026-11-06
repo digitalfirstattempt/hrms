@@ -20,7 +20,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { vendorPayoutCode } from "@/lib/codes";
-import { formatBusinessDate, todayInIndia } from "@/lib/datetime";
+import { formatBusinessDate, kolkataDay, todayInIndia } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
 import { useLiabilityStep, usePayoutLedger, useRecordLiability, type PayoutLiability, type VendorPayout } from "./queries";
 
@@ -108,7 +108,7 @@ function LiabilityCard({ liability: l, canRecord, canDecide }: { liability: Payo
       {l.status === "APPROVED" && (
         <span className="text-xs text-muted-foreground tabular">
           {formatPaise(l.reducedPaise ?? 0)} held back from what was owed · {formatPaise(l.clawbackPaise ?? 0)} to take back
-          {l.recoveredAt && ` · recovered ${formatBusinessDate(l.recoveredAt.slice(0, 10))} by ${l.recoveredBy?.name ?? "someone"}`}
+          {l.recoveredAt && ` · recovered ${formatBusinessDate(kolkataDay(l.recoveredAt))} by ${l.recoveredBy?.name ?? "someone"}`}
         </span>
       )}
       {((canDecide && l.status === "PROPOSED") || (canRecord && l.status === "APPROVED" && (l.clawbackPaise ?? 0) > 0 && !l.recoveredAt)) && (

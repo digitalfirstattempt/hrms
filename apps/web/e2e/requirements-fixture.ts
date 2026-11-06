@@ -4,7 +4,7 @@ import { API_URL, seedOwner, WRITE_HEADERS } from "./env";
 let owner: Promise<APIRequestContext> | undefined;
 
 /** An API session of the seeded Owner, signed in once per worker. */
-function ownerSession(): Promise<APIRequestContext> {
+export function ownerSession(): Promise<APIRequestContext> {
   owner ??= (async () => {
     const context = await request.newContext();
     const response = await context.post(`${API_URL}/auth/login`, { data: seedOwner(), headers: WRITE_HEADERS });
