@@ -152,3 +152,24 @@ export const VENDOR_PAYOUT_FORECAST_NOTE =
 export function canWriteVendorPayouts(role: Role): boolean {
   return VENDOR_PAYOUT_WRITE_ROLES.some((r) => r === role);
 }
+
+/**
+ * Commercial agreement versions (T-847, F-114, D-330, D-331). A vendor's agreement is a list of versions; the one in
+ * force on a joining day sets the commission and payout terms of that placement. The API's Prisma enum
+ * `VendorAgreementEventKind` uses this list.
+ */
+export const VENDOR_AGREEMENT_EVENT_KINDS = ["CREATED", "VOIDED"] as const;
+export type VendorAgreementEventKind = (typeof VENDOR_AGREEMENT_EVENT_KINDS)[number];
+
+/** Longest note on a version, and longest reason for voiding one. */
+export const MAX_VENDOR_AGREEMENT_NOTE = 500;
+
+/** Roles that read a vendor's agreement versions: the Owner and Accounts all, a Manager their own vendors'. */
+export const VENDOR_AGREEMENT_READ_ROLES = ["BOSS", "MANAGER", "ACCOUNTS"] as const satisfies readonly Role[];
+
+/** Roles that add or void a version: the Owner, and a Manager for their own vendors. Accounts reads only. */
+export const VENDOR_AGREEMENT_WRITE_ROLES = ["BOSS", "MANAGER"] as const satisfies readonly Role[];
+
+export function canWriteVendorAgreement(role: Role): boolean {
+  return VENDOR_AGREEMENT_WRITE_ROLES.some((r) => r === role);
+}

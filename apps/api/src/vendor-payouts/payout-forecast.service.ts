@@ -2,11 +2,15 @@ import { Injectable } from '@nestjs/common';
 import { VENDOR_PAYOUT_FORECAST_NOTE } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { vendorScope } from '../common/data-scope.js';
-import { fromDbDate } from '../common/date-only.js';
+import { fromDbDate, indiaDay } from '../common/date-only.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import {
+  effectiveTerms,
+  LIVE_AGREEMENTS_SELECT,
+} from '../vendors/commercial-terms.js';
 import type { ListPayoutForecastQuery } from './dto/list-payout-forecast.query.js';
 import type {
   PayoutForecastItem,
@@ -35,6 +39,8 @@ const FORECAST_SELECT = {
           payoutBasisPoints: true,
           payoutFlatPaise: true,
           payoutDays: true,
+          replacementDays: true,
+          commercialAgreements: LIVE_AGREEMENTS_SELECT,
         },
       },
     },
@@ -44,33 +50,37 @@ const FORECAST_SELECT = {
 
 type Row = Prisma.SubmissionGetPayload<{ select: typeof FORECAST_SELECT }>;
 
-function toItem(row: Row): PayoutForecastItem | null {
+function toItem(row: Row, today: string): PayoutForecastItem | null {
   const { vendor, ...candidate } = row.candidate;
-  // The where clause leaves out a vendor without terms; this narrows the types the same way.
-  if (!vendor || vendor.payoutKind === null || vendor.payoutDays === null) {
-    return null;
-  }
+  if (!vendor) return null;
   const ctcPaise = row.joining?.annualCtcPaise ?? null;
   const joiningDate = row.joining ? fromDbDate(row.joining.joiningDate) : null;
+  // No joining date yet: price it on the terms in force today (T-847, D-330).
+  const terms = effectiveTerms(
+    vendor,
+    vendor.commercialAgreements,
+    joiningDate ?? today,
+  );
+  if (terms.payoutKind === null || terms.payoutDays === null) return null;
   return {
     id: row.id,
     vendor: { id: vendor.id, code: vendor.code, name: vendor.name },
     candidate: { id: candidate.id, code: candidate.code, name: candidate.name },
-    kind: vendor.payoutKind,
-    basisPoints: vendor.payoutBasisPoints,
-    flatPaise: vendor.payoutFlatPaise,
+    kind: terms.payoutKind,
+    basisPoints: terms.payoutBasisPoints,
+    flatPaise: terms.payoutFlatPaise,
     ctcPaise,
     expectedPaise: payoutAmountPaise(
       {
-        kind: vendor.payoutKind,
-        basisPoints: vendor.payoutBasisPoints,
-        flatPaise: vendor.payoutFlatPaise,
+        kind: terms.payoutKind,
+        basisPoints: terms.payoutBasisPoints,
+        flatPaise: terms.payoutFlatPaise,
       },
       ctcPaise,
     ),
     joiningDate,
     expectedDueOn: joiningDate
-      ? payoutDueOn(joiningDate, vendor.payoutDays)
+      ? payoutDueOn(joiningDate, terms.payoutDays)
       : null,
   };
 }
@@ -111,7 +121,13 @@ export class PayoutForecastService {
           vendor: {
             AND: [
               vendorScope(caller),
-              { archivedAt: null, payoutKind: { not: null } },
+              {
+                archivedAt: null,
+                OR: [
+                  { payoutKind: { not: null } },
+                  { commercialAgreements: { some: { voidedAt: null } } },
+                ],
+              },
             ],
           },
         },
@@ -136,6 +152,7 @@ export class PayoutForecastService {
       });
     }
     const where: Prisma.SubmissionWhereInput = { AND: filters };
+    const today = indiaDay(new Date());
 
     // The order is by a computed day, so every match is read in id-ordered batches (never one
     // unbounded query) in one snapshot, then sorted and cut to the page.
@@ -151,7 +168,7 @@ export class PayoutForecastService {
           ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
         });
         for (const row of rows) {
-          const item = toItem(row);
+          const item = toItem(row, today);
           if (item) found.push(item);
         }
         if (rows.length < BATCH) return found;

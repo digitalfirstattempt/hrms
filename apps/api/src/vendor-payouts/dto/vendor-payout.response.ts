@@ -170,6 +170,10 @@ export class VendorPayoutResponse {
   @ApiProperty({ enum: VENDOR_COMMISSION_ELIGIBILITIES })
   eligibility: VendorCommissionEligibility;
 
+  /** The commercial agreement version the payout was raised under (T-847, D-330); null = the vendor's standard terms. */
+  @ApiProperty({ type: 'integer', nullable: true })
+  agreementVersion: number | null;
+
   /** `YYYY-MM-DD`: joining date plus the vendor's replacement days; null when none is agreed. Shown, it never blocks payment. */
   @ApiProperty({ type: String, nullable: true, example: '2027-02-01' })
   replacementEndsOn: string | null;

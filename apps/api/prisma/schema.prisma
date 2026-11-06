@@ -244,6 +244,12 @@ enum VendorPayoutStatus {
 
 /// Matches `VENDOR_PAYOUT_EVENT_KINDS` in @fa/shared (T-702, D-100). DUE_MOVED (T-764): the due day
 /// of a DUE payout followed a moved joining date.
+/// What happened to a vendor's commercial agreement version (T-847, D-330).
+enum VendorAgreementEventKind {
+  CREATED
+  VOIDED
+}
+
 enum VendorPayoutEventKind {
   CREATED
   PAID
@@ -546,6 +552,9 @@ model User {
   salaryChangesMade                     SalaryChange[]                        @relation("SalaryChangeBy")
   userChanges                           UserChange[]                          @relation("UserChangeUser")
   vendorStatusChangesMade               VendorStatusChange[]                  @relation("VendorStatusChangeBy")
+  vendorAgreementsCreated               VendorCommercialAgreement[]           @relation("VendorAgreementCreatedBy")
+  vendorAgreementsVoided                VendorCommercialAgreement[]           @relation("VendorAgreementVoidedBy")
+  vendorAgreementEvents                 VendorAgreementEvent[]                @relation("VendorAgreementEventBy")
   userChangesMade                       UserChange[]                          @relation("UserChangeBy")
   userChangesFromLine                   UserChange[]                          @relation("UserChangeFromLine")
   userChangesToLine                     UserChange[]                          @relation("UserChangeToLine")
@@ -3620,28 +3629,30 @@ model Vendor {
   createdAt           DateTime                 @default(now())
   updatedAt           DateTime                 @updatedAt
 
-  owner              User                       @relation("VendorOwner", fields: [ownerId], references: [id])
-  createdBy          User                       @relation("VendorCreatedBy", fields: [createdById], references: [id])
-  login              VendorUser?
-  candidates         Candidate[]
+  owner                User                        @relation("VendorOwner", fields: [ownerId], references: [id])
+  createdBy            User                        @relation("VendorCreatedBy", fields: [createdById], references: [id])
+  login                VendorUser?
+  candidates           Candidate[]
   /// Requirements shared with this vendor (T-705, D-051).
-  requirements       VendorRequirement[]
+  requirements         VendorRequirement[]
   /// What this vendor is owed and has been paid, one row per placement (T-702, D-100).
-  payouts            VendorPayout[]
-  tickets            VendorTicket[]
+  payouts              VendorPayout[]
+  tickets              VendorTicket[]
   /// Suspend and reinstate log (T-854, D-168).
-  statusChanges      VendorStatusChange[]
+  statusChanges        VendorStatusChange[]
+  /// Versioned commercial agreements (T-847, D-330).
+  commercialAgreements VendorCommercialAgreement[]
   /// The four documents staff re-verify on a schedule (T-885, D-249).
-  documents          VendorDocument[]
+  documents            VendorDocument[]
   /// Its answers to jobs (T-879, D-258).
-  jobResponses       VendorJobResponse[]
+  jobResponses         VendorJobResponse[]
   /// The broadcasts it was sent (T-890, D-300).
-  broadcasts         VendorBroadcastRecipient[]
+  broadcasts           VendorBroadcastRecipient[]
   /// Encrypted identity and bank details (T-846, D-294).
-  identity           VendorIdentity?
-  identityEvents     VendorIdentityEvent[]
-  verificationSteps  VendorVerificationStep[]
-  verificationEvents VendorVerificationEvent[]
+  identity             VendorIdentity?
+  identityEvents       VendorIdentityEvent[]
+  verificationSteps    VendorVerificationStep[]
+  verificationEvents   VendorVerificationEvent[]
 
   @@index([ownerId])
   @@index([createdById])
@@ -4092,6 +4103,8 @@ model VendorPayout {
   code            Int                @unique @default(autoincrement())
   vendorId        String
   joiningId       String
+  /// The commercial agreement version the row was raised under (T-847, D-330); null = the vendor's standard terms.
+  agreementId     String?
   /// The terms as they were when the row was raised.
   kind            VendorPayoutKind
   /// Set exactly when `kind` is PERCENT_OF_CTC (CHECK).
@@ -4133,11 +4146,12 @@ model VendorPayout {
   createdAt       DateTime           @default(now())
   updatedAt       DateTime           @updatedAt
 
-  vendor      Vendor                   @relation(fields: [vendorId], references: [id])
-  joining     Joining                  @relation(fields: [joiningId], references: [id])
-  paidBy      User?                    @relation("VendorPayoutPaidBy", fields: [paidById], references: [id])
-  approvedBy  User?                    @relation("VendorPayoutApprovedBy", fields: [approvedById], references: [id])
-  heldBy      User?                    @relation("VendorPayoutHeldBy", fields: [heldById], references: [id])
+  vendor      Vendor                     @relation(fields: [vendorId], references: [id])
+  joining     Joining                    @relation(fields: [joiningId], references: [id])
+  agreement   VendorCommercialAgreement? @relation(fields: [agreementId], references: [id])
+  paidBy      User?                      @relation("VendorPayoutPaidBy", fields: [paidById], references: [id])
+  approvedBy  User?                      @relation("VendorPayoutApprovedBy", fields: [approvedById], references: [id])
+  heldBy      User?                      @relation("VendorPayoutHeldBy", fields: [heldById], references: [id])
   events      VendorPayoutEvent[]
   tickets     VendorTicket[]
   payments    VendorPayoutPayment[]
@@ -4150,6 +4164,7 @@ model VendorPayout {
   @@index([paidById])
   @@index([approvedById])
   @@index([heldById])
+  @@index([agreementId])
   @@map("vendor_payouts")
 }
 
@@ -5750,4 +5765,60 @@ model ClientOnboardingEvent {
   @@index([changedById])
   @@index([createdAt])
   @@map("client_onboarding_events")
+}
+
+/// One version of a vendor's commercial agreement (T-847, F-114, D-330): the commission and payout terms that apply to
+/// placements joining on or after `effectiveFrom`, until a later live version starts. A version is never edited; new
+/// terms are a new version, and one that has not started and has no payout can be voided. Where no live version covers
+/// a joining day, the vendor's standard terms (`vendors.payout*`) apply. CHECKs in the migration keep the terms together.
+model VendorCommercialAgreement {
+  id                String           @id @default(uuid())
+  vendorId          String
+  /// 1, 2, 3, ... per vendor, in the order created.
+  version           Int
+  effectiveFrom     DateTime         @db.Date
+  payoutKind        VendorPayoutKind
+  payoutBasisPoints Int?
+  payoutFlatPaise   Int?
+  /// Days after joining that the payout falls due, 0 to 3650.
+  payoutDays        Int
+  /// Replacement period in days; null = none agreed under this version.
+  replacementDays   Int?
+  note              String?
+  createdById       String
+  voidedAt          DateTime?
+  voidedById        String?
+  voidReason        String?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  vendor    Vendor                 @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  createdBy User                   @relation("VendorAgreementCreatedBy", fields: [createdById], references: [id])
+  voidedBy  User?                  @relation("VendorAgreementVoidedBy", fields: [voidedById], references: [id])
+  events    VendorAgreementEvent[]
+  payouts   VendorPayout[]
+
+  @@unique([vendorId, version])
+  @@unique([vendorId, effectiveFrom], where: raw("\"voidedAt\" IS NULL"))
+  @@index([createdById])
+  @@index([voidedById])
+  @@map("vendor_commercial_agreements")
+}
+
+/// Audit log of a commercial agreement: each version created and each one voided (T-847, D-331). An Audit Center source.
+model VendorAgreementEvent {
+  id          String                   @id @default(uuid())
+  agreementId String
+  kind        VendorAgreementEventKind
+  byId        String
+  note        String?
+  createdAt   DateTime                 @default(now())
+
+  agreement VendorCommercialAgreement @relation(fields: [agreementId], references: [id], onDelete: Restrict)
+  by        User                      @relation("VendorAgreementEventBy", fields: [byId], references: [id])
+
+  @@index([agreementId, createdAt])
+  @@index([byId])
+  @@index([createdAt])
+  @@map("vendor_agreement_events")
 }

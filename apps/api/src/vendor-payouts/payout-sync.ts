@@ -9,6 +9,10 @@ import {
   toDbDate,
 } from '../common/date-only.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import {
+  effectiveTerms,
+  LIVE_AGREEMENTS_SELECT,
+} from '../vendors/commercial-terms.js';
 import { payoutAmountPaise, payoutDueOn } from './payout-amount.js';
 
 /** Why a payout is cancelled when its candidate is moved out of Joined (kept on the row and in the audit log). */
@@ -72,6 +76,7 @@ async function raisePayout(
                   payoutBasisPoints: true,
                   payoutFlatPaise: true,
                   payoutDays: true,
+                  replacementDays: true,
                 },
               },
             },
@@ -82,10 +87,29 @@ async function raisePayout(
   });
   const candidate = joining?.submission.candidate;
   const vendor = candidate?.vendor;
-  if (!joining || !candidate || !vendor || vendor.payoutKind === null) return;
-  const { payoutKind: kind, payoutBasisPoints, payoutFlatPaise } = vendor;
-  if (vendor.payoutDays === null) {
-    // CHECK vendors_payout_terms keeps the four columns together.
+  if (!joining || !candidate || !vendor) return;
+  // Lock the vendor row, then read the live versions, so a void (which locks the same row and counts payouts) cannot
+  // land between choosing a version and inserting the payout under it (T-847, D-331).
+  await tx.$queryRaw`SELECT "id" FROM "vendors" WHERE "id" = ${vendor.id} FOR UPDATE`;
+  const versions = await tx.vendorCommercialAgreement.findMany({
+    where: { vendorId: vendor.id, ...LIVE_AGREEMENTS_SELECT.where },
+    select: LIVE_AGREEMENTS_SELECT.select,
+  });
+  // The terms in force on the joining day: a commercial agreement version, else the vendor's standard terms (T-847, D-330).
+  const terms = effectiveTerms(
+    vendor,
+    versions,
+    fromDbDate(joining.joiningDate),
+  );
+  if (terms.payoutKind === null) return;
+  const {
+    payoutKind: kind,
+    payoutBasisPoints,
+    payoutFlatPaise,
+    payoutDays,
+  } = terms;
+  if (payoutDays === null) {
+    // CHECK vendors_payout_terms and vendor_commercial_agreements_terms keep the columns together.
     throw new Error(`Vendor ${vendor.id} has a payout kind and no days.`);
   }
   const live = await tx.vendorPayout.findFirst({
@@ -106,13 +130,14 @@ async function raisePayout(
     data: {
       vendorId: vendor.id,
       joiningId: joining.id,
+      agreementId: terms.agreementId,
       kind,
       basisPoints: payoutBasisPoints,
       flatPaise: payoutFlatPaise,
       ctcPaise: joining.annualCtcPaise,
       amountPaise,
       dueOn: new Date(
-        `${payoutDueOn(fromDbDate(joining.joiningDate), vendor.payoutDays)}T00:00:00.000Z`,
+        `${payoutDueOn(fromDbDate(joining.joiningDate), payoutDays)}T00:00:00.000Z`,
       ),
       events: {
         create: {

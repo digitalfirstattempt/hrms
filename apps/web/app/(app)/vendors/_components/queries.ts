@@ -491,3 +491,36 @@ export function useReopenVendor(id: string) {
     onSuccess: refresh,
   });
 }
+
+export type VendorAgreementVersion = components["schemas"]["VendorAgreementVersionResponse"];
+export type VendorAgreementBody = components["schemas"]["CreateVendorAgreementDto"];
+
+const AGREEMENT_PAGE_SIZE = 10;
+
+/** One page of the vendor's commercial agreement versions, latest first (`GET /vendors/:id/agreements`, T-847). */
+export function useVendorAgreementVersions(id: string, page: number) {
+  return useQuery({
+    queryKey: [VENDORS, "agreements", id, page],
+    queryFn: () => unwrap(api.GET("/vendors/{id}/agreements", { params: { path: { id }, query: { page, pageSize: AGREEMENT_PAGE_SIZE } } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** A new agreement version: the payouts raised after it starts, and the forecast, follow it (`POST /vendors/:id/agreements`). */
+export function useAddVendorAgreement(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: VendorAgreementBody) => unwrap(api.POST("/vendors/{id}/agreements", { params: { path: { id } }, body })),
+    onSuccess: () => Promise.all([queryClient.invalidateQueries({ queryKey: [VENDORS] }), queryClient.invalidateQueries({ queryKey: ["payments"] })]),
+  });
+}
+
+/** Voids a version that has not started (`POST /vendors/:id/agreements/:agreementId/void`). */
+export function useVoidVendorAgreement(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ agreementId, reason }: { agreementId: string; reason: string }) =>
+      unwrap(api.POST("/vendors/{id}/agreements/{agreementId}/void", { params: { path: { id, agreementId } }, body: { reason } })),
+    onSuccess: () => Promise.all([queryClient.invalidateQueries({ queryKey: [VENDORS] }), queryClient.invalidateQueries({ queryKey: ["payments"] })]),
+  });
+}

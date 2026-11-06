@@ -121,6 +121,7 @@ function payoutSelect(caller: Caller) {
         },
       },
     },
+    agreement: { select: { version: true, replacementDays: true } },
     kind: true,
     basisPoints: true,
     flatPaise: true,
@@ -159,9 +160,14 @@ function toResponse(row: PayoutRow, today: string): VendorPayoutResponse {
     approvedAt,
     heldAt,
     vendor,
+    agreement,
     ...fields
   } = row;
-  const { replacementDays, ...vendorSummary } = vendor;
+  const { replacementDays: standardReplacementDays, ...vendorSummary } = vendor;
+  // A payout raised under an agreement version keeps that version's replacement period, even when it is none (T-847, D-330).
+  const replacementDays = agreement
+    ? agreement.replacementDays
+    : standardReplacementDays;
   const joiningDate = fromDbDate(joining.joiningDate);
   const dueDay = fromDbDate(dueOn);
   const commission = commissionOf(
@@ -184,6 +190,7 @@ function toResponse(row: PayoutRow, today: string): VendorPayoutResponse {
   return {
     ...fields,
     vendor: vendorSummary,
+    agreementVersion: agreement?.version ?? null,
     candidate: joining.submission.candidate,
     joiningDate,
     dueOn: dueDay,

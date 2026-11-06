@@ -290,6 +290,20 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     detail: '"note"',
   },
   {
+    key: 'vendor-agreement',
+    table: 'vendor_agreement_events',
+    area: 'VENDORS',
+    actor: '"byId"',
+    action: `'Vendor agreement ' || lower("kind"::text)`,
+    subject: through(
+      'vendor_commercial_agreements',
+      'agreementId',
+      'vendorId',
+      'vendors',
+    ),
+    detail: '"note"',
+  },
+  {
     key: 'payout',
     table: 'vendor_payout_events',
     area: 'FINANCE',
