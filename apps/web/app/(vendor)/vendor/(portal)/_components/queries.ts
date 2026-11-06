@@ -291,6 +291,14 @@ export function usePortalVerification() {
   });
 }
 
+/** The signed-in vendor's own specialties, preferred cities and sourcing capacity (`GET /vendor-portal/profile`, T-960, D-408); main login only. */
+export function usePortalProfile() {
+  return useQuery({
+    queryKey: [VENDOR_PORTAL, "profile"],
+    queryFn: () => unwrap(api.GET("/vendor-portal/profile")),
+  });
+}
+
 export type PortalDocRequest = components["schemas"]["PortalDocRequestResponse"];
 
 const DOC_REQUESTS = [VENDOR_PORTAL, "document-requests"] as const;

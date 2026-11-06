@@ -24000,6 +24000,33 @@
         ]
       }
     },
+    "/vendor-portal/profile": {
+      "get": {
+        "operationId": "VendorPortalProfileController_read",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortalProfileResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid vendor session."
+          },
+          "403": {
+            "description": "Only the main vendor login."
+          }
+        },
+        "tags": [
+          "VendorPortalProfile"
+        ]
+      }
+    },
     "/vendor-visibility/ranking": {
       "get": {
         "operationId": "VendorVisibilityController_ranking",
@@ -57056,6 +57083,38 @@
         },
         "required": [
           "password"
+        ]
+      },
+      "PortalProfileResponse": {
+        "type": "object",
+        "properties": {
+          "specialties": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "BFSI",
+                "BPO",
+                "IT",
+                "SALES"
+              ]
+            }
+          },
+          "preferredCities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "sourcingCapacity": {
+            "type": "integer",
+            "nullable": true
+          }
+        },
+        "required": [
+          "specialties",
+          "preferredCities",
+          "sourcingCapacity"
         ]
       },
       "VendorRankingRow": {

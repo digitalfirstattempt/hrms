@@ -6,6 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useCurrentVendor } from "@/lib/vendor-session";
 import { AssignedRequirements } from "./assigned-requirements";
 import { MyBroadcasts } from "./my-broadcasts";
+import { MyProfile } from "./my-profile";
 import { MyVerification } from "./my-verification";
 import { MyDocumentRequests } from "./my-document-requests";
 import { MyPayouts } from "./my-payouts";
@@ -24,6 +25,7 @@ export function VendorHome() {
       {vendor.isMain && (
         <>
           <MyVerification />
+          <MyProfile />
           <MyDocumentRequests />
           {/* Reads its page from the URL like the lists below, so it renders below a Suspense boundary too. */}
           <Suspense fallback={<Skeleton className="h-40" />}>

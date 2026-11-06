@@ -5,6 +5,7 @@ import { VendorPortalBroadcastsController } from '../vendor-broadcasts/vendor-po
 import { VendorPortalDocumentRequestsController } from '../vendor-document-requests/vendor-portal-document-requests.controller.js';
 import { VendorPortalPayoutsController } from '../vendor-payouts/vendor-portal-payouts.controller.js';
 import { VendorPortalRequirementsController } from '../vendor-portal/vendor-portal-requirements.controller.js';
+import { VendorPortalProfileController } from '../vendor-portal/vendor-portal-profile.controller.js';
 import { VendorPortalSeatsController } from '../vendor-portal/vendor-portal-seats.controller.js';
 import { VendorPortalVerificationController } from '../vendor-portal/vendor-portal-verification.controller.js';
 import { VendorPortalController } from '../vendor-portal/vendor-portal.controller.js';
@@ -21,6 +22,7 @@ const CONTROLLERS: Ctor[] = [
   VendorAuthController,
   VendorPortalController,
   VendorPortalRequirementsController,
+  VendorPortalProfileController,
   VendorPortalSeatsController,
   VendorPortalVerificationController,
   VendorPortalTicketsController,

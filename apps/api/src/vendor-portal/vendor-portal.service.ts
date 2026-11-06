@@ -25,6 +25,7 @@ import { pageArgs } from '../common/pagination.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { SubmissionsService } from '../submissions/submissions.service.js';
+import type { PortalProfileResponse } from './dto/portal-profile.response.js';
 import type { VendorCapsResponse } from '../vendors/dto/vendor-caps.response.js';
 import { vendorCaps } from '../vendors/vendor-caps.js';
 import { VendorVisibilityService } from '../vendor-visibility/vendor-visibility.service.js';
@@ -317,6 +318,18 @@ export class VendorPortalService {
           'PENDING',
       })),
     };
+  }
+
+  /** The vendor's own specialties, cities and capacity: only these three columns are selected (T-960, D-408). */
+  profile(vendor: VendorSession): Promise<PortalProfileResponse> {
+    return this.prisma.vendor.findUniqueOrThrow({
+      where: { id: vendor.id },
+      select: {
+        specialties: true,
+        preferredCities: true,
+        sourcingCapacity: true,
+      },
+    });
   }
 
   /**

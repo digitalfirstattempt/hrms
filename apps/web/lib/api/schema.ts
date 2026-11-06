@@ -6452,6 +6452,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/vendor-portal/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorPortalProfileController_read"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/vendor-visibility/ranking": {
         parameters: {
             query?: never;
@@ -15522,6 +15538,11 @@ export interface components {
         ResetVendorSeatPasswordDto: {
             /** Format: password */
             password: string;
+        };
+        PortalProfileResponse: {
+            specialties: ("BFSI" | "BPO" | "IT" | "SALES")[];
+            preferredCities: string[];
+            sourcingCapacity: number | null;
         };
         VendorRankingRow: {
             /** @description Position by success rate over the whole list. */
@@ -34960,6 +34981,39 @@ export interface operations {
             };
             /** @description Not one of your seats. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorPortalProfileController_read: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalProfileResponse"];
+                };
+            };
+            /** @description No valid vendor session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the main vendor login. */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -15,12 +15,12 @@ function randomPhone() {
 }
 
 /** A Manager (signed in on `page`) adds a vendor and gives it a portal login, as staff do in the vendors page. */
-async function createVendorWithLogin(page: Page, label: string): Promise<Vendor> {
+async function createVendorWithLogin(page: Page, label: string, sourcing: object = {}): Promise<Vendor> {
   const tag = randomUUID().slice(0, 8);
   const name = `Deepa Staffing ${label} ${tag}`;
   const email = `deepa.vendor.${tag}@agency.test`;
   const created = await page.request.post(`${API_URL}/vendors`, {
-    data: { name, city: "Pune", contactName: "Deepa", contactPhone: randomPhone() },
+    data: { name, city: "Pune", contactName: "Deepa", contactPhone: randomPhone(), ...sourcing },
     headers: WRITE_HEADERS,
   });
   expect(created.ok(), "add vendor").toBe(true);
@@ -321,4 +321,44 @@ test("a signed-in staff member is sent to the vendor sign-in, and the vendor sig
   await page.getByLabel("Password").fill("not-the-password");
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.locator("#login-error")).toHaveText("Email or password is incorrect.");
+});
+
+test("a vendor sees its own specialties, cities and capacity read only, and not another vendor's (T-960)", async ({ page, browser }) => {
+  await signInAs(page, "MANAGER");
+  const mine = await createVendorWithLogin(page, "P1", { specialties: ["BFSI", "SALES"], preferredCities: ["Pune", "Surat"], sourcingCapacity: 40 });
+  const other = await createVendorWithLogin(page, "P2", { specialties: ["BPO"], preferredCities: ["Chennai"], sourcingCapacity: 15 });
+
+  const { context, page: portal } = await vendorPage(browser, mine);
+  const card = portal.locator('[data-slot="card"]', { has: portal.getByText("Your sourcing profile", { exact: true }) });
+  await expect(card.getByText("BFSI", { exact: true })).toBeVisible();
+  await expect(card.getByText("Sales", { exact: true })).toBeVisible();
+  await expect(card.getByText("Pune", { exact: true })).toBeVisible();
+  await expect(card.getByText("Surat", { exact: true })).toBeVisible();
+  await expect(card.getByText("40 candidates a month")).toBeVisible();
+  // Another vendor's values and any control to change them are absent.
+  await expect(card.getByText("Chennai")).toHaveCount(0);
+  await expect(card.getByText("15 candidates a month")).toHaveCount(0);
+  await expect(card.getByRole("button")).toHaveCount(0);
+  await expect(card.getByRole("textbox")).toHaveCount(0);
+  await context.close();
+  expect(other.id).not.toBe(mine.id);
+});
+
+test("a recruiter seat does not see the sourcing profile card; a vendor with nothing stated sees Not stated (T-960)", async ({ page, browser }) => {
+  await signInAs(page, "MANAGER");
+  const vendor = await createVendorWithLogin(page, "P3");
+
+  const { context, page: main } = await vendorPage(browser, vendor);
+  const card = main.locator('[data-slot="card"]', { has: main.getByText("Your sourcing profile", { exact: true }) });
+  await expect(card.getByText("Not stated")).toHaveCount(3);
+
+  const seatEmail = `deepa.seat.${randomUUID().slice(0, 8)}@agency.test`;
+  const made = await main.request.post(`${API_URL}/vendor-portal/seats`, { data: { name: "Deepa Seat", email: seatEmail, password: PASSWORD }, headers: WRITE_HEADERS });
+  expect(made.ok(), "add recruiter seat").toBe(true);
+
+  const { context: seatContext, page: seat } = await vendorPage(browser, { ...vendor, email: seatEmail });
+  await expect(seat.getByText("Your verification", { exact: true })).toHaveCount(0);
+  await expect(seat.getByText("Your sourcing profile", { exact: true })).toHaveCount(0);
+  await seatContext.close();
+  await context.close();
 });
