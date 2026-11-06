@@ -541,13 +541,13 @@ model User {
   privacyRequestsResolved CandidatePrivacyRequest[] @relation("PrivacyRequestResolvedBy")
 
   // Deployed employee mapping (T-897, D-270).
-  deployments        EmployeeDeployment[]       @relation("DeploymentEmployee")
-  deploymentsCreated EmployeeDeployment[]       @relation("DeploymentCreatedBy")
-  deploymentChanges  EmployeeDeploymentChange[] @relation("DeploymentChangedBy")
-  deploymentEvents   EmployeeDeploymentEvent[]  @relation("DeploymentEventBy")
-  settlementsMade    DeploymentSettlement[]     @relation("SettlementCreatedBy")
-  settlementsApproved DeploymentSettlement[]    @relation("SettlementApprovedBy")
-  settlements        DeploymentSettlement[]     @relation("SettlementEmployee")
+  deployments         EmployeeDeployment[]       @relation("DeploymentEmployee")
+  deploymentsCreated  EmployeeDeployment[]       @relation("DeploymentCreatedBy")
+  deploymentChanges   EmployeeDeploymentChange[] @relation("DeploymentChangedBy")
+  deploymentEvents    EmployeeDeploymentEvent[]  @relation("DeploymentEventBy")
+  settlementsMade     DeploymentSettlement[]     @relation("SettlementCreatedBy")
+  settlementsApproved DeploymentSettlement[]     @relation("SettlementApprovedBy")
+  settlements         DeploymentSettlement[]     @relation("SettlementEmployee")
 
   // Approved attendance and timesheets (T-898, D-309).
   timesheetsCreated   DeploymentTimesheet[]         @relation("TimesheetCreatedBy")
@@ -1306,23 +1306,23 @@ model ClientEscalation {
 /// Where an employee is deployed (T-897, F-164, D-270): client, optional agreement, site, branch, department, dates and
 /// status. At most one ACTIVE row per employee (partial unique index); ENDED always has `endsOn` (CHECKs in the migration).
 model EmployeeDeployment {
-  id          String           @id @default(uuid())
-  userId      String
-  clientId    String
+  id                 String           @id @default(uuid())
+  userId             String
+  clientId           String
   /// The client's agreement this deployment runs under. Same client (checked by the API), may be null.
-  agreementId String?
-  site        String
-  branch      String?
-  department  String?
-  startsOn    DateTime         @db.Date
-  endsOn      DateTime?        @db.Date
-  status      DeploymentStatus @default(ACTIVE)
-  note        String?
+  agreementId        String?
+  site               String
+  branch             String?
+  department         String?
+  startsOn           DateTime         @db.Date
+  endsOn             DateTime?        @db.Date
+  status             DeploymentStatus @default(ACTIVE)
+  note               String?
   /// The day the client confirmed the employee joined (T-904, D-354). Null until confirmed.
-  joiningConfirmedOn DateTime? @db.Date
-  createdById String
-  createdAt   DateTime         @default(now())
-  updatedAt   DateTime         @updatedAt
+  joiningConfirmedOn DateTime?        @db.Date
+  createdById        String
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
 
   user       User                       @relation("DeploymentEmployee", fields: [userId], references: [id])
   client     Client                     @relation(fields: [clientId], references: [id])
@@ -3080,29 +3080,29 @@ enum EmployerContributionKind {
 /// Same shape as `EarningComponent`: `value` is basis points for PERCENT_OF_GROSS and paise for FLAT_PAISE; `capPaise` is an
 /// optional monthly ceiling on a percentage. No rows ship, no rate is built in. Archived, never deleted.
 model EmployerContributionComponent {
-  id          String                   @id @default(uuid())
-  name        String
-  kind        EmployerContributionKind
-  value       Int
-  capPaise    Int?
+  id                     String                   @id @default(uuid())
+  name                   String
+  kind                   EmployerContributionKind
+  value                  Int
+  capPaise               Int?
   /// T-900 (D-357): the statutory kind, a label that groups. Payroll reads the fields below, never this.
-  category    EmployerCostCategory     @default(OTHER)
+  category               EmployerCostCategory     @default(OTHER)
   /// First and last day this version is in force (India business dates). A payslip uses the version in force on its period's last day.
-  effectiveFrom DateTime               @default(dbgenerated("'2000-01-01'::date")) @db.Date
-  effectiveTo   DateTime?              @db.Date
+  effectiveFrom          DateTime                 @default(dbgenerated("'2000-01-01'::date")) @db.Date
+  effectiveTo            DateTime?                @db.Date
   /// Employee types it applies to; none listed = every type.
-  appliesToEmployeeTypes EmployeeType[] @default([])
+  appliesToEmployeeTypes EmployeeType[]           @default([])
   /// Monthly wage in paise, or null for none; `ceilingRule` says what it does.
-  wageCeilingPaise Int?
-  ceilingRule WageCeilingRule          @default(CAP_BASE)
-  rounding    EmployerCostRounding     @default(PAISE_HALF_UP)
-  active      Boolean                  @default(true)
+  wageCeilingPaise       Int?
+  ceilingRule            WageCeilingRule          @default(CAP_BASE)
+  rounding               EmployerCostRounding     @default(PAISE_HALF_UP)
+  active                 Boolean                  @default(true)
   /// Order on the payslip, lowest first.
-  sortOrder   Int                      @default(0)
-  archivedAt  DateTime?
-  createdById String
-  createdAt   DateTime                 @default(now())
-  updatedAt   DateTime                 @updatedAt
+  sortOrder              Int                      @default(0)
+  archivedAt             DateTime?
+  createdById            String
+  createdAt              DateTime                 @default(now())
+  updatedAt              DateTime                 @updatedAt
 
   createdBy User                                  @relation("EmployerContributionComponentCreatedBy", fields: [createdById], references: [id])
   changes   EmployerContributionComponentChange[]
@@ -3784,12 +3784,12 @@ model Invoice {
   draft                 InvoiceDraft?
 
   @@unique([financialYear, seq])
+  @@unique([clientId, billingMonth], where: raw("\"kind\" = 'STAFFING' AND \"status\" = 'ISSUED'"))
   @@index([clientId])
   @@index([createdById])
   @@index([invoiceDate])
   @@index([dueDate])
   @@index([status])
-  @@unique([clientId, billingMonth], where: raw("\"kind\" = 'STAFFING' AND \"status\" = 'ISSUED'"))
   @@map("invoices")
 }
 
@@ -3810,7 +3810,7 @@ model InvoiceSeries {
 /// One joining billed on an invoice, with the fee agreed for it copied at raise time (T-501, D-038).
 /// `archivedAt` is set when the invoice is voided, which frees the joining to be billed again.
 model InvoiceLine {
-  id               String    @id @default(uuid())
+  id               String           @id @default(uuid())
   invoiceId        String
   /// A joining-based line (client billed `PER_JOINING`): the joining and its date. Exactly one of
   /// (`joiningId`, `joiningDate`) and (`submissionId`, `selectedOn`) is set (CHECK, T-513, D-052).
@@ -3821,8 +3821,8 @@ model InvoiceLine {
   /// The candidate, the job and the joining date (or selection day) as they were when the invoice was raised.
   candidateName    String
   requirementTitle String
-  joiningDate      DateTime? @db.Date
-  selectedOn       DateTime? @db.Date
+  joiningDate      DateTime?        @db.Date
+  selectedOn       DateTime?        @db.Date
   /// The fee for this line: the requirement's own fee, else the client's, integer paise, > 0 (CHECK; an ADJUSTMENT line
   /// may be negative but never zero).
   feePaise         Int
@@ -3833,8 +3833,8 @@ model InvoiceLine {
   site             String?
   headcount        Int?
   archivedAt       DateTime?
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
 
   invoice    Invoice     @relation(fields: [invoiceId], references: [id])
   joining    Joining?    @relation(fields: [joiningId], references: [id], onDelete: Restrict)
