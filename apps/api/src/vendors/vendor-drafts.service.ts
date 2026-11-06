@@ -126,7 +126,8 @@ function toResponse(row: DraftRow, now: Date): VendorDraftResponse {
     id: row.id,
     state: stateOf(row, now),
     step: row.step,
-    data: row.data as VendorDraftData,
+    // An expired draft shows no input: it is cleared from the table on the next create or list (D-384).
+    data: stateOf(row, now) === 'EXPIRED' ? {} : (row.data as VendorDraftData),
     owner: row.owner,
     hasLink,
     linkExpiresAt: hasLink ? row.linkExpiresAt!.toISOString() : null,
@@ -154,6 +155,7 @@ export class VendorDraftsService {
     dto: SaveVendorDraftDto,
     now = new Date(),
   ): Promise<VendorDraftResponse> {
+    await this.clearExpired(now);
     const row = await this.prisma.$transaction(async (tx) => {
       // Serialise one person's creates so two tabs cannot pass the cap together.
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'vendor-draft:' + caller.id}))`;
@@ -179,6 +181,7 @@ export class VendorDraftsService {
     query: ListVendorDraftsQuery,
     now = new Date(),
   ): Promise<VendorDraftPage> {
+    await this.clearExpired(now);
     const where: Prisma.VendorOnboardingDraftWhereInput = {
       AND: [draftScope(caller), stateWhere(query.state ?? 'OPEN', now)],
     };
@@ -320,6 +323,19 @@ export class VendorDraftsService {
       // Lost a race with a discard or another submit: the vendor row rolls back with this throw.
       if (ended.count !== 1) throw new ConflictException(NO_LONGER_OPEN);
     });
+  }
+
+  /**
+   * Drops the typed text and the link of every draft that idled out, so an expired draft keeps no personal data
+   * (D-384). Only rows that still hold something are touched. Runs on create and list; a scheduled sweep of the rows
+   * themselves is T-1190.
+   */
+  private async clearExpired(now: Date): Promise<void> {
+    await this.prisma.$executeRaw`
+      UPDATE "vendor_onboarding_drafts"
+      SET "data" = '{}'::jsonb, "linkTokenHash" = NULL, "linkExpiresAt" = NULL
+      WHERE "submittedAt" IS NULL AND "discardedAt" IS NULL AND "expiresAt" <= ${now}
+        AND ("data" <> '{}'::jsonb OR "linkTokenHash" IS NOT NULL)`;
   }
 
   private async inScope(caller: Caller, id: string): Promise<DraftRow> {

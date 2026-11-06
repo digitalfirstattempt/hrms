@@ -6823,7 +6823,7 @@ model VendorOnboardingDraft {
   updatedAt     DateTime  @updatedAt
 
   owner  User    @relation("VendorDraftOwner", fields: [ownerId], references: [id])
-  vendor Vendor? @relation("VendorFromDraft", fields: [vendorId], references: [id])
+  vendor Vendor? @relation("VendorFromDraft", fields: [vendorId], references: [id], onDelete: Restrict)
 
   @@index([ownerId, updatedAt])
   @@map("vendor_onboarding_drafts")

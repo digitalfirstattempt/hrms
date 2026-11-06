@@ -74,22 +74,30 @@ function VendorList({ title, purpose }: { title: string; purpose: string }) {
 
   useOpenCreateFromUrl(canWrite, () => setEditing("new"));
 
-  // `?resume=<token>` is a draft's resume link: the API checks it, the token leaves the address bar at once.
-  const resumeToken = canWrite ? searchParams.get("resume") : null;
+  // `#resume=<token>` is a draft's resume link (T-875, D-385). A fragment is never sent to a server or copied into a
+  // `/login?next=` address; it is read here and removed from the bar at once, for every role (only a writer redeems it).
   const resume = useResumeVendorDraft();
   const resumed = useRef<string | null>(null);
+  const redeem = resume.mutate;
   useEffect(() => {
-    if (!resumeToken || resumed.current === resumeToken) return;
-    resumed.current = resumeToken;
-    setParams({ resume: null });
-    resume.mutate(resumeToken, {
-      onSuccess: (found) => {
-        setDraft(found);
-        setEditing("new");
-      },
-      onError: (failure) => toast.error(failure.message),
-    });
-  }, [resumeToken, resume, setParams]);
+    const read = () => {
+      const token = new URLSearchParams(window.location.hash.slice(1)).get("resume");
+      if (token === null) return;
+      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+      if (!canWrite || resumed.current === token) return;
+      resumed.current = token;
+      redeem(token, {
+        onSuccess: (found) => {
+          setDraft(found);
+          setEditing("new");
+        },
+        onError: (failure) => toast.error(failure.message),
+      });
+    };
+    read();
+    window.addEventListener("hashchange", read);
+    return () => window.removeEventListener("hashchange", read);
+  }, [canWrite, redeem]);
 
   const managers = useManagerOptions(meIsOwner);
   const { data, isPending, error, isFetching } = useVendors({ q: q || undefined, status, specialty, verification, reviewDue, ownerId, page, pageSize: DEFAULT_PAGE_SIZE });

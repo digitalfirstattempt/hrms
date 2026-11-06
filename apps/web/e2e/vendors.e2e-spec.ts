@@ -285,13 +285,14 @@ test("a half-filled add-vendor wizard is saved as a draft and resumed from the D
   // The link carries a token only; opening it in the same session restores the text and drops the token from the address.
   await sheet.getByRole("button", { name: "Copy resume link" }).click();
   const link = await sheet.getByRole("textbox", { name: "Resume link" }).inputValue();
-  expect(link).toMatch(/\/vendors\?resume=[A-Za-z0-9_-]{43}$/);
+  expect(link).toMatch(/\/vendors#resume=[A-Za-z0-9_-]{43}$/);
   expect(link).not.toContain(encodeURIComponent(name));
   await page.goto(link);
   const resumed = page.getByRole("dialog", { name: "Add vendor" });
   await expect(resumed.getByLabel("Agency name")).toHaveValue(name);
   await expect(resumed.getByLabel("Phone")).toHaveValue("98765");
   await expect(page).not.toHaveURL(/resume=/);
+  expect(new URL(page.url()).hash).toBe("");
 
   // The same draft is in the Drafts list and can be discarded; its link then stops working.
   await resumed.getByRole("button", { name: "Discard draft" }).click();

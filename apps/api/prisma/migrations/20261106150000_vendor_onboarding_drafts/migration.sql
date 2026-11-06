@@ -29,7 +29,7 @@ CREATE INDEX "vendor_onboarding_drafts_ownerId_updatedAt_idx" ON "vendor_onboard
 ALTER TABLE "vendor_onboarding_drafts" ADD CONSTRAINT "vendor_onboarding_drafts_ownerId_fkey" FOREIGN KEY ("ownerId") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "vendor_onboarding_drafts" ADD CONSTRAINT "vendor_onboarding_drafts_vendorId_fkey" FOREIGN KEY ("vendorId") REFERENCES "vendors"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "vendor_onboarding_drafts" ADD CONSTRAINT "vendor_onboarding_drafts_vendorId_fkey" FOREIGN KEY ("vendorId") REFERENCES "vendors"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- A submitted draft names its vendor and nothing else; a draft is never both submitted and discarded; a link has an expiry and
 -- an ended draft keeps no link and no input (T-875, D-384).

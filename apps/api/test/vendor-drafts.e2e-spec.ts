@@ -1,8 +1,10 @@
 import { INestApplication } from '@nestjs/common';
+import { vi } from 'vitest';
 import { MAX_OPEN_VENDOR_DRAFTS, ROLES } from '@fa/shared';
 import request from 'supertest';
 import { hashOnboardingToken } from './../src/client-onboarding/onboarding-token.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
+import { VendorsService } from './../src/vendors/vendors.service.js';
 import { bootApp, createDeepa, sessionFor, userIds } from './helpers.js';
 
 const DATA = {
@@ -167,6 +169,35 @@ describe('Vendor onboarding drafts (e2e)', () => {
     await send('post', cookie, '', { data: {}, step: 0 }).expect(409);
   });
 
+  it('holds the cap when creates arrive together', async () => {
+    const capped = await createDeepa('MANAGER', (await createDeepa('BOSS')).id);
+    const cookie = await sessionFor(capped);
+    const results = await Promise.all(
+      Array.from({ length: MAX_OPEN_VENDOR_DRAFTS + 5 }, () =>
+        send('post', cookie, '', { data: {}, step: 0 }),
+      ),
+    );
+    const made = results.filter((r) => r.status === 201).length;
+    expect(made).toBe(MAX_OPEN_VENDOR_DRAFTS);
+    expect(results.filter((r) => r.status === 409)).toHaveLength(5);
+  });
+
+  it('shows no input for an expired draft and clears it from the table', async () => {
+    const { id } = await newDraft(managerCookie);
+    await prisma.vendorOnboardingDraft.update({
+      where: { id },
+      data: { expiresAt: new Date(Date.now() - 1000) },
+    });
+    const shown = await get(managerCookie, `/${id}`).expect(200);
+    expect(shown.body).toMatchObject({ state: 'EXPIRED', data: {} });
+    await get(managerCookie, '').expect(200);
+    const row = await prisma.vendorOnboardingDraft.findUniqueOrThrow({
+      where: { id },
+    });
+    expect(row.data).toEqual({});
+    expect(row.linkTokenHash).toBeNull();
+  });
+
   describe('resume link', () => {
     it('opens the draft for its owner, stores only a hash and shows the token once', async () => {
       const { id } = await newDraft(managerCookie);
@@ -245,6 +276,41 @@ describe('Vendor onboarding drafts (e2e)', () => {
       expect(listed.body.items.map((d: { id: string }) => d.id)).toContain(id);
     });
 
+    it('save extends the draft expiry but not the link expiry', async () => {
+      const { id } = await newDraft(managerCookie);
+      await send('post', managerCookie, `/${id}/link`).expect(200);
+      const before = await prisma.vendorOnboardingDraft.findUniqueOrThrow({
+        where: { id },
+      });
+      await prisma.vendorOnboardingDraft.update({
+        where: { id },
+        data: { expiresAt: new Date(Date.now() + 60_000) },
+      });
+      await send('put', managerCookie, `/${id}`, {
+        data: DATA,
+        step: 1,
+      }).expect(200);
+      const after = await prisma.vendorOnboardingDraft.findUniqueOrThrow({
+        where: { id },
+      });
+      expect(after.linkExpiresAt).toEqual(before.linkExpiresAt);
+      expect(after.expiresAt.getTime()).toBeGreaterThan(
+        Date.now() + 86_400_000,
+      );
+    });
+
+    it('a new link from the Owner replaces the Manager link', async () => {
+      const { id } = await newDraft(managerCookie);
+      const mine = (await send('post', managerCookie, `/${id}/link`)).body
+        .token as string;
+      const owners = (await send('post', bossCookie, `/${id}/link`).expect(200))
+        .body.token as string;
+      await send('post', managerCookie, '/resume', { token: mine }).expect(404);
+      await send('post', managerCookie, '/resume', { token: owners }).expect(
+        200,
+      );
+    });
+
     it('never lets the link outlive the draft', async () => {
       const { id } = await newDraft(managerCookie);
       await prisma.vendorOnboardingDraft.update({
@@ -290,21 +356,58 @@ describe('Vendor onboarding drafts (e2e)', () => {
       );
     });
 
-    it('rolls the vendor back when the draft ended meanwhile', async () => {
+    it('rolls the vendor back when the draft ends between the open check and the write', async () => {
       const { id } = await newDraft(managerCookie);
       const same = () =>
         prisma.vendor.count({ where: { name: 'Deepa Rolled Back' } });
       const before = await same();
-      // The draft is discarded between the open check and the write: simulate the lost race by ending it directly.
-      await prisma.vendorOnboardingDraft.update({
-        where: { id },
-        data: { discardedAt: new Date(), data: {} },
-      });
-      await send('post', managerCookie, `/${id}/submit`, {
-        ...FINAL,
-        name: 'Deepa Rolled Back',
-      }).expect(409);
+      // End the draft after the service checked it and before the hook writes: the real create runs, then must roll back.
+      const create = VendorsService.prototype.create;
+      const spy = vi
+        .spyOn(VendorsService.prototype, 'create')
+        .mockImplementationOnce(async function (this: VendorsService, ...args) {
+          await prisma.vendorOnboardingDraft.update({
+            where: { id },
+            data: { discardedAt: new Date(), data: {} },
+          });
+          return create.apply(this, args);
+        });
+      try {
+        await send('post', managerCookie, `/${id}/submit`, {
+          ...FINAL,
+          name: 'Deepa Rolled Back',
+        }).expect(409);
+      } finally {
+        spy.mockRestore();
+      }
       expect(await same()).toBe(before);
+    });
+
+    it('two parallel submits make exactly one vendor', async () => {
+      const { id } = await newDraft(managerCookie);
+      const name = `Deepa Parallel ${id.slice(0, 8)}`;
+      const results = await Promise.all(
+        [0, 1].map(() =>
+          send('post', managerCookie, `/${id}/submit`, { ...FINAL, name }),
+        ),
+      );
+      expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
+      expect(await prisma.vendor.count({ where: { name } })).toBe(1);
+    });
+
+    it('save and discard in parallel end discarded with no data', async () => {
+      const { id } = await newDraft(managerCookie);
+      const [saved, discarded] = await Promise.all([
+        send('put', managerCookie, `/${id}`, { data: DATA, step: 2 }),
+        send('post', managerCookie, `/${id}/discard`),
+      ]);
+      expect([200, 409]).toContain(saved.status);
+      expect(discarded.status).toBe(200);
+      const row = await prisma.vendorOnboardingDraft.findUniqueOrThrow({
+        where: { id },
+      });
+      expect(row.discardedAt).not.toBeNull();
+      expect(row.data).toEqual({});
     });
 
     it('discard drops the data and a second discard is refused', async () => {

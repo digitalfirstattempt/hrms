@@ -524,7 +524,7 @@ function DraftBar({ draft, onChange, onDiscarded }: { draft: VendorDraft; onChan
     issue.mutate(draft.id, {
       onSuccess: async ({ draft: next, token }) => {
         onChange(next);
-        const url = `${window.location.origin}/vendors?resume=${token}`;
+        const url = `${window.location.origin}/vendors#resume=${token}`;
         setLink(url);
         try {
           await navigator.clipboard.writeText(url);
