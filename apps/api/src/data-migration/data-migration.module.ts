@@ -4,11 +4,12 @@ import { ClientsModule } from '../clients/clients.module.js';
 import { RequirementsModule } from '../requirements/requirements.module.js';
 import { DataMigrationController } from './data-migration.controller.js';
 import { DataMigrationService } from './data-migration.service.js';
+import { DataMigrationUndoService } from './data-migration-undo.service.js';
 
 /** Agency data migration (T-870, F-137): the Owner's import of an old CRM or ATS export, with its reconciliation. */
 @Module({
   imports: [ClientsModule, RequirementsModule, CandidatesModule],
   controllers: [DataMigrationController],
-  providers: [DataMigrationService],
+  providers: [DataMigrationService, DataMigrationUndoService],
 })
 export class DataMigrationModule {}

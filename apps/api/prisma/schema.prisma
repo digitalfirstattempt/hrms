@@ -589,6 +589,7 @@ model User {
   automationApprovals            AutomationApproval[]         @relation("AutomationApprover")
   dataExportEvents               DataExportEvent[]            @relation("DataExportEventBy")
   migrationRuns                  MigrationRun[]               @relation("MigrationRunBy")
+  migrationRunsUndone            MigrationRun[]               @relation("MigrationRunUndoneBy")
   dataBackups                    DataBackup[]                 @relation("DataBackupBy")
   restoreTests                   RestoreTest[]                @relation("RestoreTestBy")
   /// Client onboarding links this person issued or revoked, submissions they decided and the events they caused (T-830, D-324).
@@ -6647,12 +6648,19 @@ model MigrationRun {
   createdById String
   createdAt   DateTime        @default(now())
   updatedAt   DateTime        @updatedAt
+  /// Undone by the Owner (T-1031, D-500): when, who, why and how many records were archived. All four or none (CHECK in the migration; reason 1 to 500 characters).
+  undoneAt     DateTime?
+  undoneById   String?
+  undoneReason String?
+  undoneRows   Int?
 
   createdBy User              @relation("MigrationRunBy", fields: [createdById], references: [id])
+  undoneBy  User?             @relation("MigrationRunUndoneBy", fields: [undoneById], references: [id], onDelete: Restrict)
   records   MigrationRecord[]
 
   @@index([entity, createdAt])
   @@index([createdById])
+  @@index([undoneById])
   @@map("migration_runs")
 }
 
@@ -6665,10 +6673,14 @@ model MigrationRecord {
   runId      String
   createdAt  DateTime        @default(now())
   updatedAt  DateTime        @updatedAt
+  /// Taken after the record's last write of the import, so a later change to the record shows as `updatedAt` after it (T-1031, D-501).
+  settledAt  DateTime        @default(now())
+  /// Set when the Owner undoes the run: the id is free again for a re-import (the unique index is on live links only, D-500).
+  releasedAt DateTime?
 
   run MigrationRun @relation(fields: [runId], references: [id])
 
-  @@unique([entity, externalId])
+  @@unique([entity, externalId], where: raw("\"releasedAt\" IS NULL"))
   @@index([runId])
   @@index([recordId])
   @@map("migration_records")

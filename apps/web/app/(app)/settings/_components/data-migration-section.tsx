@@ -9,6 +9,7 @@ import {
   DATA_MIGRATION_ENTITY_LABEL,
   DATA_MIGRATION_FIELDS,
   DEFAULT_PAGE_SIZE,
+  canMigrateData,
   type DataMigrationEntity,
 } from "@fa/shared";
 import { Download, FileInput } from "lucide-react";
@@ -26,7 +27,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { errorMessage } from "@/lib/api/errors";
 import { formatDateTimeWithYear } from "@/lib/datetime";
+import { useCurrentUser } from "@/lib/session";
 import { saveBlob } from "@/lib/save-blob";
+import { UndoRun } from "./data-migration-undo";
 import { useMigrationReport, useMigrationRuns, useMigrationSummary, usePreviewMigration, useRunMigration, type MigrationPreview, type MigrationResult, type MigrationRow } from "./data-migration-queries";
 import { migrationErrorReport } from "./data-migration-report";
 
@@ -383,6 +386,7 @@ function ReconciliationCard() {
   const [page, setPage] = useState(1);
   const runs = useMigrationRuns(page, DEFAULT_PAGE_SIZE);
   const report = useMigrationReport();
+  const canUndo = canMigrateData(useCurrentUser().role);
   const onReport = (id: string, name: string) =>
     report.mutate(id, {
       onSuccess: (blob) => saveBlob(blob, `migration-${name.toLowerCase()}-report.csv`),
@@ -452,10 +456,19 @@ function ReconciliationCard() {
                   <p className="tabular text-muted-foreground">
                     {item.sourceRows} rows: {item.created} added, {item.skipped} skipped, {item.failed} failed · {item.byName} · {formatDateTimeWithYear(item.createdAt)}
                   </p>
+                  {item.undoneAt && (
+                    <p className="mt-1 text-xs">
+                      <span className="font-medium">Undone</span>: {item.undoneRows} {item.undoneRows === 1 ? "record" : "records"} archived · {item.undoneBy} · {formatDateTimeWithYear(item.undoneAt)}
+                      <span className="block break-words text-muted-foreground">{item.undoneReason}</span>
+                    </p>
+                  )}
                 </div>
-                <Button variant="outline" size="sm" disabled={report.isPending} onClick={() => onReport(item.id, DATA_MIGRATION_ENTITY_LABEL[item.entity])}>
-                  <Download /> Report
-                </Button>
+                <div className="flex shrink-0 flex-wrap gap-2">
+                  {canUndo && <UndoRun run={item} standing={item.undoneAt === null} />}
+                  <Button variant="outline" size="sm" disabled={report.isPending} onClick={() => onReport(item.id, DATA_MIGRATION_ENTITY_LABEL[item.entity])}>
+                    <Download /> Report
+                  </Button>
+                </div>
               </li>
             ))}
           </ul>

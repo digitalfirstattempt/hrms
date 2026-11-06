@@ -135,6 +135,20 @@ export class MigrationRunResponse {
 
   @ApiProperty({ format: 'date-time' })
   createdAt: string;
+
+  /** When the Owner undid this import (T-1031); null while it stands. */
+  @ApiProperty({ format: 'date-time', nullable: true, type: String })
+  undoneAt: string | null;
+
+  @ApiProperty({ example: 'Deepa', nullable: true, type: String })
+  undoneBy: string | null;
+
+  @ApiProperty({ nullable: true, type: String })
+  undoneReason: string | null;
+
+  /** How many records the undo archived. */
+  @ApiProperty({ nullable: true, type: Number })
+  undoneRows: number | null;
 }
 
 export class MigrationRunPage implements Page<MigrationRunResponse> {

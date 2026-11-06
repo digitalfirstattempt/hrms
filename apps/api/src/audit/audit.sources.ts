@@ -721,6 +721,17 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     detail: `"createdRows" || ' created, ' || "skippedRows" || ' skipped, ' || "failedRows" || ' failed of ' || "sourceRows" || ' rows'`,
   },
   {
+    key: 'data-migration-undo',
+    table: 'migration_runs',
+    area: 'SETTINGS',
+    actor: '"undoneById"',
+    action: `'Data migration: ' || lower(${words('"entity"')}) || ' import undone'`,
+    subject: '"fileName"',
+    detail: `"undoneRows" || ' records archived: ' || "undoneReason"`,
+    at: '"undoneAt"',
+    where: '"undoneAt" IS NOT NULL',
+  },
+  {
     key: 'data-backup',
     table: 'data_backups',
     area: 'SETTINGS',

@@ -8,6 +8,9 @@ export function canMigrateData(role: Role): boolean {
   return DATA_MIGRATION_ROLES.some((r) => r === role);
 }
 
+/** The longest reason an Owner gives when undoing a run (T-1031, D-500); the database CHECK repeats it. */
+export const DATA_MIGRATION_UNDO_REASON_MAX = 500;
+
 /** What a file holds. The order is the order to import in: a job names a client, so clients come first. */
 export const DATA_MIGRATION_ENTITIES = ["CLIENT", "REQUIREMENT", "CANDIDATE"] as const;
 export type DataMigrationEntity = (typeof DATA_MIGRATION_ENTITIES)[number];

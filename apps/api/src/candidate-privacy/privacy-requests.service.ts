@@ -5,7 +5,7 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
-import { ERASED_CANDIDATE_NAME, PRIVACY_REQUEST_DUE_DAYS } from '@fa/shared';
+import { PRIVACY_REQUEST_DUE_DAYS } from '@fa/shared';
 import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { readCustomValues } from '../candidates/candidate-fields.js';
@@ -15,6 +15,7 @@ import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { eraseCandidate } from './erase-candidate.js';
 import type {
   CreatePrivacyRequestDto,
   ListPrivacyRequestsQuery,
@@ -329,64 +330,9 @@ export class PrivacyRequestsService {
       });
       if (count === 0) throw new ConflictException(REQUEST_NOT_OPEN);
       if (status === 'COMPLETED' && request.kind === 'ERASURE')
-        return this.erase(tx, request.candidateId, caller.id);
+        return eraseCandidate(tx, request.candidateId, caller.id);
       return null;
     });
-  }
-
-  private async erase(
-    tx: Prisma.TransactionClient,
-    candidateId: string,
-    byId: string,
-  ): Promise<string | null> {
-    const before = await tx.candidate.findUniqueOrThrow({
-      where: { id: candidateId },
-      select: { resumeKey: true, archivedAt: true, erasedAt: true },
-    });
-    const now = new Date();
-    await tx.candidate.update({
-      where: { id: candidateId },
-      data: {
-        name: ERASED_CANDIDATE_NAME,
-        // phone is unique and not null: a placeholder no mobile number can match (CHECK candidates_phone_mobile).
-        phone: `erased-${candidateId}`,
-        email: null,
-        currentCompany: null,
-        experienceMonths: null,
-        currentCtcPaise: null,
-        expectedCtcPaise: null,
-        noticePeriodDays: null,
-        currentLocation: null,
-        education: null,
-        ownsTwoWheeler: null,
-        notes: null,
-        customFields: {},
-        resumeKey: null,
-        resumeFileName: null,
-        resumeMimeType: null,
-        resumeSizeBytes: null,
-        resumeUploadedAt: null,
-        vendorRemark: null,
-        erasedAt: before.erasedAt ?? now,
-        archivedAt: before.archivedAt ?? now,
-      },
-    });
-    await tx.candidateNote.updateMany({
-      where: { candidateId },
-      data: { body: '[erased]', archivedAt: now, archivedById: byId },
-    });
-    await tx.candidateContact.updateMany({
-      where: { candidateId, note: { not: null } },
-      data: { note: null },
-    });
-    await tx.candidateConsentEvent.updateMany({
-      where: { candidateId, note: { not: null } },
-      data: { note: null },
-    });
-    // A merge keeps for an undo the custom values it adopted (T-845) and the survivor's vendor columns from before
-    // (T-996, D-412): they are the person's data too. Without them an undo of this merge is refused.
-    await tx.$executeRaw`UPDATE "candidate_merges" SET "moved" = ("moved" - 'customFields') #- '{undo,survivorBefore}' WHERE "survivorId" = ${candidateId} OR "loserId" = ${candidateId}`;
-    return before.resumeKey;
   }
 
   /** Active candidates nobody touched for the review period; the Owner opens one and logs an erasure if it is due. */

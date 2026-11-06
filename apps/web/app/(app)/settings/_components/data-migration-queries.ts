@@ -78,3 +78,17 @@ export function useMigrationReport() {
     mutationFn: (id: string) => unwrap(api.GET("/data-migration/runs/{id}/report", { params: { path: { id } }, parseAs: "blob" })),
   });
 }
+
+/**
+ * Takes one import back (`POST /data-migration/runs/:id/undo`, T-1031, Owner only): its records are archived and their old ids are free
+ * for the same file again. Every list that shows clients, jobs or candidates is stale afterwards, so everything refreshes.
+ */
+export function useUndoMigrationRun() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, reason }: { id: string; reason: string }) => unwrap(api.POST("/data-migration/runs/{id}/undo", { params: { path: { id } }, body: { reason } })),
+    onSuccess: () => queryClient.invalidateQueries(),
+    // A refusal such as "already undone" means the row on screen is stale: reload the history so its button goes.
+    onError: () => queryClient.invalidateQueries({ queryKey: [MIGRATION] }),
+  });
+}
