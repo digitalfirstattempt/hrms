@@ -1,6 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import { RETENTION_CLASSES, RETENTION_DEFAULT_DAYS, ROLES } from '@fa/shared';
 import request from 'supertest';
+import { Prisma } from './../src/generated/prisma/client.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import { bootApp, createDeepa, sessionFor, userIds } from './helpers.js';
 
@@ -722,6 +723,22 @@ describe('Data retention (e2e)', () => {
         createdAt: ago(100),
       },
     });
+    // A run whose `outcomes` is not a list (a JSON null): the retention list and purge must still answer, never 500 (the match
+    // is a type-safe comparison, not `jsonb_array_length`).
+    const oddRun = await prisma.migrationRun.create({
+      data: {
+        entity: 'CLIENT',
+        fileName: 'odd.csv',
+        headers: ['Id'],
+        sourceRows: 1,
+        createdRows: 1,
+        skippedRows: 0,
+        failedRows: 0,
+        outcomes: Prisma.JsonNull,
+        createdById: owner.id,
+        createdAt: ago(100),
+      },
+    });
     const runBefore = await prisma.migrationRun.findUniqueOrThrow({
       where: { id: oldRun },
     });
@@ -774,6 +791,11 @@ describe('Data retention (e2e)', () => {
       where: { id: emptyRun.id },
     });
     expect(empty.outcomesPurgedAt).toBeNull();
+    const odd = await prisma.migrationRun.findUniqueOrThrow({
+      where: { id: oddRun.id },
+    });
+    expect(odd.outcomes).toEqual([]);
+    expect(odd.outcomesPurgedAt).not.toBeNull();
 
     // The purge is recorded in the retention run.
     const record = await prisma.retentionRun.findFirst({
@@ -784,6 +806,19 @@ describe('Data retention (e2e)', () => {
       days: RETENTION_DEFAULT_DAYS.MIGRATION_OUTCOMES,
     });
     expect(record?.deleted).toBeGreaterThanOrEqual(1);
+
+    // The Audit Center says "cleared", not "deleted", for this class (D-560).
+    const audit = (
+      await get(
+        `/audit-events?actorId=${owner.id}&area=SETTINGS&q=imports%20cleared`,
+        cookie,
+      ).expect(200)
+    ).body as { items: { action: string; detail: string | null }[] };
+    const cleared = audit.items.find((e) =>
+      e.detail?.startsWith('Migration Outcomes:'),
+    );
+    expect(cleared?.action).toBe('Expired data cleared by the Owner');
+    expect(cleared?.detail).toMatch(/imports cleared, older than 90 days$/);
 
     // A second purge finds nothing more to clear in that run.
     await write('post', '/retention/purge', cookie).expect(200);

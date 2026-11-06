@@ -6637,27 +6637,27 @@ enum MigrationEntity {
 
 /// One migration import (T-870, F-137, D-342 to D-344): a file of one entity, the counts that reconcile it and one outcome per source row.
 model MigrationRun {
-  id          String          @id @default(uuid())
-  entity      MigrationEntity
-  fileName    String
+  id               String          @id @default(uuid())
+  entity           MigrationEntity
+  fileName         String
   /// The file's header row, so the report can repeat a failed row's own columns.
-  headers     String[]
-  sourceRows  Int
-  createdRows Int
-  skippedRows Int
-  failedRows  Int
+  headers          String[]
+  sourceRows       Int
+  createdRows      Int
+  skippedRows      Int
+  failedRows       Int
   /// One entry per source row: `{ row, externalId, outcome, reason, cells }` (`cells` only for a failed row). At most 500, the file cap.
-  outcomes    Json
+  outcomes         Json
   /// Set when the retention job cleared `outcomes` (T-1060, D-560): the counts, headers and links stay; an empty `outcomes` with this set is "details purged", not an import that stopped early.
   outcomesPurgedAt DateTime?
-  createdById String
-  createdAt   DateTime        @default(now())
-  updatedAt   DateTime        @updatedAt
+  createdById      String
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
   /// Undone by the Owner (T-1031, D-500): when, who, why and how many records were archived. All four or none (CHECK in the migration; reason 1 to 500 characters).
-  undoneAt     DateTime?
-  undoneById   String?
-  undoneReason String?
-  undoneRows   Int?
+  undoneAt         DateTime?
+  undoneById       String?
+  undoneReason     String?
+  undoneRows       Int?
 
   createdBy User              @relation("MigrationRunBy", fields: [createdById], references: [id])
   undoneBy  User?             @relation("MigrationRunUndoneBy", fields: [undoneById], references: [id], onDelete: Restrict)

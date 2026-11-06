@@ -50,11 +50,11 @@ export function expiredWhere(
         where: Prisma.sql`COALESCE("submittedAt", "discardedAt", "expiresAt") < ${cutoff}`,
       };
     case 'MIGRATION_OUTCOMES':
-      // T-1060: a run is matched while it still holds row details. A run with no details (still importing, or one that stopped
-      // before it saved any) has nothing to clear and keeps its "incomplete" flag; a cleared run is never matched again.
+      // T-1060: a run is matched while it still holds row details. A run whose `outcomes` is `[]` (still importing, or one that stopped
+      // before it saved any) has nothing to clear; `<>` is type-safe for any JSON value, where `jsonb_array_length` raises on a scalar or object and keeps its "incomplete" flag; a cleared run is never matched again.
       return {
         table: Prisma.raw('"migration_runs"'),
-        where: Prisma.sql`"outcomesPurgedAt" IS NULL AND jsonb_array_length("outcomes") > 0 AND "createdAt" < ${cutoff}`,
+        where: Prisma.sql`"outcomesPurgedAt" IS NULL AND "outcomes" <> '[]'::jsonb AND "createdAt" < ${cutoff}`,
       };
   }
 }

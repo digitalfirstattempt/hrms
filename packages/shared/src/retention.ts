@@ -27,6 +27,45 @@ export const RETENTION_CLASS_DESCRIPTION: Record<RetentionClass, string> = {
   MIGRATION_OUTCOMES: "The result of each row of a data migration import, and the failed rows' own cells. Only these details are cleared: the import's counts, its links to the new records and its undo stay.",
 };
 
+/**
+ * What a purge does to a class and what it counts: every class deletes rows except `MIGRATION_OUTCOMES`, which clears the
+ * row details of an import and keeps the import (T-1060, D-560). The one source of the verb the Settings page, the toast and the
+ * Audit Center print.
+ */
+export const RETENTION_CLASS_ACTION = {
+  LOGIN_RECORDS: { verb: "deleted", unit: "row" },
+  ENDED_SESSIONS: { verb: "deleted", unit: "row" },
+  READ_NOTIFICATIONS: { verb: "deleted", unit: "row" },
+  AUTOMATION_RUNS: { verb: "deleted", unit: "row" },
+  WEBHOOK_DELIVERIES: { verb: "deleted", unit: "row" },
+  VENDOR_ONBOARDING_DRAFTS: { verb: "deleted", unit: "row" },
+  MIGRATION_OUTCOMES: { verb: "cleared", unit: "import" },
+} as const satisfies Record<RetentionClass, { verb: "deleted" | "cleared"; unit: "row" | "import" }>;
+
+/** "3 rows deleted", "1 import cleared": what a purge did to `count` items of the class. */
+export function retentionCountPhrase(dataClass: RetentionClass, count: number): string {
+  const { verb, unit } = RETENTION_CLASS_ACTION[dataClass];
+  return `${count} ${count === 1 ? unit : `${unit}s`} ${verb}`;
+}
+
+/** The sentence after a purge: the counts of every class that did something, grouped by what was done ("5 rows deleted, 2 imports cleared."), or null when nothing was. */
+export function retentionPurgedSentence(done: readonly { dataClass: RetentionClass; deleted: number }[]): string | null {
+  const parts: string[] = [];
+  const seen = new Set<string>();
+  for (const { dataClass } of done) {
+    const { verb, unit } = RETENTION_CLASS_ACTION[dataClass];
+    const key = `${verb}:${unit}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const total = done.reduce((sum, item) => {
+      const a = RETENTION_CLASS_ACTION[item.dataClass];
+      return a.verb === verb && a.unit === unit ? sum + item.deleted : sum;
+    }, 0);
+    if (total > 0) parts.push(retentionCountPhrase(dataClass, total));
+  }
+  return parts.length === 0 ? null : `${parts.join(", ")}.`;
+}
+
 /** How long a class is kept, in days, when the Owner has not set a policy. `days` is the age counted from when the row was written (a session: from when it ended; a notification: from when it was read; a webhook delivery: from when it was delivered or failed for good; a vendor draft: from when it was submitted, discarded or expired; a migration import's row details: from when the import started). */
 export const RETENTION_DEFAULT_DAYS: Record<RetentionClass, number> = {
   LOGIN_RECORDS: 90,

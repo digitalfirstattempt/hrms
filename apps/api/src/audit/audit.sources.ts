@@ -1,4 +1,8 @@
-import type { AuditArea } from '@fa/shared';
+import {
+  RETENTION_CLASSES,
+  RETENTION_CLASS_ACTION,
+  type AuditArea,
+} from '@fa/shared';
 import { Prisma } from '../generated/prisma/client.js';
 
 /**
@@ -23,6 +27,13 @@ type AuditSource = {
   at?: string;
   where?: string;
 };
+
+/** The retention classes whose purge clears a column instead of deleting rows (T-1060), as SQL literals from the shared list. */
+const CLEARED_RETENTION_CLASSES = RETENTION_CLASSES.filter(
+  (c) => RETENTION_CLASS_ACTION[c].verb === 'cleared',
+)
+  .map((c) => `'${c}'`)
+  .join(', ');
 
 /** `FOO_BAR` as `Foo Bar`. */
 const words = (column: string) => `initcap(replace(${column}::text, '_', ' '))`;
@@ -680,9 +691,9 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     table: 'retention_runs',
     area: 'SETTINGS',
     actor: '"ranById"',
-    action: `CASE "trigger" WHEN 'MANUAL' THEN 'Expired data deleted by the Owner' ELSE 'Expired data deleted automatically' END`,
+    action: `CASE WHEN "dataClass"::text IN (${CLEARED_RETENTION_CLASSES}) THEN CASE "trigger" WHEN 'MANUAL' THEN 'Expired data cleared by the Owner' ELSE 'Expired data cleared automatically' END WHEN "trigger" = 'MANUAL' THEN 'Expired data deleted by the Owner' ELSE 'Expired data deleted automatically' END`,
     subject: null,
-    detail: `${words('"dataClass"')} || ': ' || "deleted" || ' rows older than ' || "days" || ' days'`,
+    detail: `${words('"dataClass"')} || ': ' || CASE WHEN "dataClass"::text IN (${CLEARED_RETENTION_CLASSES}) THEN "deleted" || ' imports cleared, older than ' ELSE "deleted" || ' rows older than ' END || "days" || ' days'`,
   },
   {
     key: 'setting',
