@@ -7,12 +7,16 @@ import {
 } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import {
+  clientAgreementScope,
   clientEscalationScope,
+  clientScope,
   dailyFeedbackScope,
   interviewScope,
   joiningScope,
   vendorPayoutScope,
 } from '../common/data-scope.js';
+import { renewalOpenWhere } from '../clients/agreement-expiry.js';
+import { readyToPropose } from '../clients/client-rate-escalations.service.js';
 import { addDays, toDbDate } from '../common/date-only.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -27,7 +31,12 @@ type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
 type Db = Prisma.TransactionClient;
 
 /** What an alert counts against: the moment of the request and today's India day (`YYYY-MM-DD`). */
-export type AlertContext = { now: Date; today: string };
+export type AlertContext = {
+  now: Date;
+  today: string;
+  /** The Owner's `clients.contractAlertDays` window (T-791), which the renewal alert counts within. */
+  contractAlertDays: number;
+};
 
 /**
  * One count per alert kind (T-779, F-011). `Record<AlertKind, ...>` makes a kind added to `@fa/shared`
@@ -84,6 +93,29 @@ const COUNTS: Record<
   // `GET /client-escalations?status=OPEN`: open ones of clients that are not archived.
   CLIENT_ESCALATIONS_OPEN: (db, user) =>
     db.clientEscalation.count({ where: openEscalations(user) }),
+
+  // `GET /agreement-renewals` (view OPEN): agreements ending within the window or ended, with no decision (T-908).
+  AGREEMENT_RENEWALS_OPEN: (db, user, ctx) =>
+    db.clientAgreement.count({
+      where: {
+        AND: [
+          clientAgreementScope(user),
+          renewalOpenWhere(ctx.today, ctx.contractAlertDays),
+        ],
+      },
+    }),
+
+  // `GET /rate-escalations?due=true`: active schedules whose revision may be proposed now (T-908).
+  RATE_ESCALATIONS_DUE: (db, user, ctx) =>
+    db.clientRateEscalation.count({
+      where: {
+        AND: [
+          { client: clientScope(user) },
+          { client: { archivedAt: null } },
+          readyToPropose(ctx.today),
+        ],
+      },
+    }),
 
   // Live policies whose current version the caller has not ticked. Prisma cannot compare a row's
   // version with a related row's, so this is one SQL count.

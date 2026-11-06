@@ -11076,6 +11076,716 @@
         ]
       }
     },
+    "/clients/{clientId}/agreements/{id}/renew": {
+      "post": {
+        "operationId": "ClientAgreementRenewalsController_renew",
+        "parameters": [
+          {
+            "name": "clientId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file",
+                  "expiresOn"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "expiresOn": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "effectiveOn": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "note": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientAgreementResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No file, not a PDF, over 2 MB, or the new dates do not fit."
+          },
+          "404": {
+            "description": "Agreement not found, archived, or not yours."
+          },
+          "409": {
+            "description": "The agreement is terminated."
+          }
+        },
+        "tags": [
+          "ClientAgreementRenewals"
+        ]
+      }
+    },
+    "/clients/{clientId}/agreements/{id}/renewal-status": {
+      "post": {
+        "operationId": "ClientAgreementRenewalsController_mark",
+        "parameters": [
+          {
+            "name": "clientId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarkAgreementRenewalDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientAgreementResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Agreement not found, archived, or not yours."
+          },
+          "409": {
+            "description": "Already so, terminated, or lapsed before the expiry date."
+          }
+        },
+        "tags": [
+          "ClientAgreementRenewals"
+        ]
+      }
+    },
+    "/clients/{clientId}/agreements/{id}/renewal-changes": {
+      "get": {
+        "operationId": "ClientAgreementRenewalsController_changes",
+        "parameters": [
+          {
+            "name": "clientId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgreementRenewalChangePage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Agreement not found or not yours."
+          }
+        },
+        "tags": [
+          "ClientAgreementRenewals"
+        ]
+      }
+    },
+    "/agreement-renewals": {
+      "get": {
+        "operationId": "AgreementRenewalsController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "view",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "OPEN",
+              "type": "string",
+              "enum": [
+                "OPEN",
+                "RENEWED",
+                "NOT_RENEWING",
+                "LAPSED"
+              ]
+            }
+          },
+          {
+            "name": "clientId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgreementRenewalPage"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "AgreementRenewals"
+        ]
+      }
+    },
+    "/clients/{clientId}/rate-escalations": {
+      "get": {
+        "operationId": "ClientRateEscalationsController_list",
+        "parameters": [
+          {
+            "name": "clientId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateEscalationPage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your clients."
+          }
+        },
+        "tags": [
+          "ClientRateEscalations"
+        ]
+      },
+      "post": {
+        "operationId": "ClientRateEscalationsController_create",
+        "parameters": [
+          {
+            "name": "clientId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRateEscalationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateEscalationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The schedule does not fit its kind, or the terms are invalid."
+          },
+          "404": {
+            "description": "Client not found, archived, or not yours."
+          },
+          "409": {
+            "description": "The client already has an active schedule."
+          }
+        },
+        "tags": [
+          "ClientRateEscalations"
+        ]
+      }
+    },
+    "/clients/{clientId}/rate-escalations/{id}/propose": {
+      "post": {
+        "operationId": "ClientRateEscalationsController_propose",
+        "parameters": [
+          {
+            "name": "clientId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProposeRateEscalationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateEscalationResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, archived, or not yours."
+          },
+          "409": {
+            "description": "Not due yet, a revision is already waiting, or the schedule ended."
+          }
+        },
+        "tags": [
+          "ClientRateEscalations"
+        ]
+      }
+    },
+    "/clients/{clientId}/rate-escalations/{id}/skip": {
+      "post": {
+        "operationId": "ClientRateEscalationsController_skip",
+        "parameters": [
+          {
+            "name": "clientId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RateEscalationNoteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateEscalationResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, archived, or not yours."
+          },
+          "409": {
+            "description": "The schedule ended."
+          }
+        },
+        "tags": [
+          "ClientRateEscalations"
+        ]
+      }
+    },
+    "/clients/{clientId}/rate-escalations/{id}/end": {
+      "post": {
+        "operationId": "ClientRateEscalationsController_end",
+        "parameters": [
+          {
+            "name": "clientId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RateEscalationNoteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateEscalationResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, archived, or not yours."
+          },
+          "409": {
+            "description": "The schedule already ended."
+          }
+        },
+        "tags": [
+          "ClientRateEscalations"
+        ]
+      }
+    },
+    "/clients/{clientId}/rate-escalations/{id}/changes": {
+      "get": {
+        "operationId": "ClientRateEscalationsController_changes",
+        "parameters": [
+          {
+            "name": "clientId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateEscalationChangePage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or not yours."
+          }
+        },
+        "tags": [
+          "ClientRateEscalations"
+        ]
+      }
+    },
+    "/rate-escalations": {
+      "get": {
+        "operationId": "RateEscalationsController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "ACTIVE",
+              "type": "string",
+              "enum": [
+                "ACTIVE",
+                "ENDED"
+              ]
+            }
+          },
+          {
+            "name": "due",
+            "required": false,
+            "in": "query",
+            "description": "Only active schedules whose revision may be proposed now.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "clientId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateEscalationItemPage"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "RateEscalations"
+        ]
+      }
+    },
     "/expenses": {
       "get": {
         "operationId": "ExpensesController_list",
@@ -39584,6 +40294,16 @@
           "expiry": {
             "$ref": "#/components/schemas/ClientAgreementExpiry"
           },
+          "renewalStatus": {
+            "type": "string",
+            "enum": [
+              "RENEWED",
+              "NOT_RENEWING",
+              "LAPSED"
+            ],
+            "nullable": true,
+            "description": "Where the renewal stands (T-908, D-364); null = not decided."
+          },
           "versionCount": {
             "type": "number",
             "description": "How many files were uploaded."
@@ -39613,6 +40333,7 @@
           "effectiveOn",
           "expiresOn",
           "expiry",
+          "renewalStatus",
           "versionCount",
           "currentVersion",
           "archivedAt"
@@ -39855,6 +40576,699 @@
         },
         "required": [
           "note"
+        ]
+      },
+      "MarkAgreementRenewalDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "NOT_RENEWING",
+              "LAPSED"
+            ],
+            "description": "RENEWED is set only by renewing with a new file."
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "status",
+          "note"
+        ]
+      },
+      "AgreementRenewalChangeResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fromStatus": {
+            "type": "string",
+            "enum": [
+              "RENEWED",
+              "NOT_RENEWING",
+              "LAPSED"
+            ],
+            "nullable": true
+          },
+          "toStatus": {
+            "type": "string",
+            "enum": [
+              "RENEWED",
+              "NOT_RENEWING",
+              "LAPSED"
+            ]
+          },
+          "previousExpiresOn": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "newExpiresOn": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "previousEffectiveOn": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "newEffectiveOn": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "versionNumber": {
+            "type": "number",
+            "nullable": true
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "changedBy": {
+            "$ref": "#/components/schemas/ClientManager"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "fromStatus",
+          "toStatus",
+          "previousExpiresOn",
+          "newExpiresOn",
+          "previousEffectiveOn",
+          "newEffectiveOn",
+          "versionNumber",
+          "note",
+          "changedBy",
+          "createdAt"
+        ]
+      },
+      "AgreementRenewalChangePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgreementRenewalChangeResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "RenewalClient": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name"
+        ]
+      },
+      "AgreementRenewalItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "clientId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "MSA",
+              "ADDENDUM"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "ACTIVE",
+              "TERMINATED"
+            ]
+          },
+          "effectiveOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "expiresOn": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "expiry": {
+            "$ref": "#/components/schemas/ClientAgreementExpiry"
+          },
+          "renewalStatus": {
+            "type": "string",
+            "enum": [
+              "RENEWED",
+              "NOT_RENEWING",
+              "LAPSED"
+            ],
+            "nullable": true,
+            "description": "Where the renewal stands (T-908, D-364); null = not decided."
+          },
+          "versionCount": {
+            "type": "number",
+            "description": "How many files were uploaded."
+          },
+          "currentVersion": {
+            "nullable": true,
+            "description": "The current file. Null until one is uploaded.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ClientAgreementVersionResponse"
+              }
+            ]
+          },
+          "archivedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "client": {
+            "$ref": "#/components/schemas/RenewalClient"
+          }
+        },
+        "required": [
+          "id",
+          "clientId",
+          "kind",
+          "title",
+          "status",
+          "effectiveOn",
+          "expiresOn",
+          "expiry",
+          "renewalStatus",
+          "versionCount",
+          "currentVersion",
+          "archivedAt",
+          "client"
+        ]
+      },
+      "AgreementRenewalPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgreementRenewalItem"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          },
+          "withinDays": {
+            "type": "number",
+            "description": "The Owner setting `clients.contractAlertDays` the list used."
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize",
+          "withinDays"
+        ]
+      },
+      "RateEscalationProposal": {
+        "type": "object",
+        "properties": {
+          "revisionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "format": "date"
+          },
+          "proposedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "revisionId",
+          "effectiveFrom",
+          "proposedAt"
+        ]
+      },
+      "RateEscalationResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "clientId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "PERCENT",
+              "FIXED_TERMS"
+            ]
+          },
+          "basisPoints": {
+            "type": "number",
+            "nullable": true
+          },
+          "terms": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FeeTermsBody"
+              }
+            ]
+          },
+          "nextOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "proposeFrom": {
+            "type": "string",
+            "format": "date"
+          },
+          "repeatMonths": {
+            "type": "number",
+            "nullable": true
+          },
+          "leadDays": {
+            "type": "number"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "ENDED"
+            ]
+          },
+          "dueState": {
+            "type": "string",
+            "enum": [
+              "SCHEDULED",
+              "DUE",
+              "OVERDUE"
+            ],
+            "nullable": true,
+            "description": "Null once the schedule has ended."
+          },
+          "reason": {
+            "type": "string"
+          },
+          "createdBy": {
+            "$ref": "#/components/schemas/ClientManager"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastProposal": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RateEscalationProposal"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "clientId",
+          "kind",
+          "basisPoints",
+          "terms",
+          "nextOn",
+          "proposeFrom",
+          "repeatMonths",
+          "leadDays",
+          "status",
+          "dueState",
+          "reason",
+          "createdBy",
+          "createdAt",
+          "lastProposal"
+        ]
+      },
+      "RateEscalationPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RateEscalationResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "CreateRateEscalationDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "PERCENT",
+              "FIXED_TERMS"
+            ]
+          },
+          "basisPoints": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 10000,
+            "description": "PERCENT: the rise in basis points (500 = +5%)."
+          },
+          "terms": {
+            "nullable": true,
+            "description": "FIXED_TERMS: the terms to propose.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SetClientCommercialDto"
+              }
+            ]
+          },
+          "nextOn": {
+            "type": "string",
+            "format": "date",
+            "example": "2027-04-01"
+          },
+          "repeatMonths": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 60,
+            "description": "Months between occurrences; leave out to happen once."
+          },
+          "leadDays": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 365,
+            "description": "How many days before the effective day a revision may be proposed."
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "kind",
+          "nextOn",
+          "reason"
+        ]
+      },
+      "ProposeRateEscalationDto": {
+        "type": "object",
+        "properties": {
+          "effectiveFrom": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "example": "2027-04-01"
+          }
+        }
+      },
+      "RateEscalationNoteDto": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 1000
+          }
+        }
+      },
+      "RateEscalationChangeResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "CREATED",
+              "PROPOSED",
+              "SKIPPED",
+              "ENDED"
+            ]
+          },
+          "occurrenceOn": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "revisionId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "changedBy": {
+            "$ref": "#/components/schemas/ClientManager"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "action",
+          "occurrenceOn",
+          "revisionId",
+          "note",
+          "changedBy",
+          "createdAt"
+        ]
+      },
+      "RateEscalationChangePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RateEscalationChangeResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "RateEscalationItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "clientId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "PERCENT",
+              "FIXED_TERMS"
+            ]
+          },
+          "basisPoints": {
+            "type": "number",
+            "nullable": true
+          },
+          "terms": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FeeTermsBody"
+              }
+            ]
+          },
+          "nextOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "proposeFrom": {
+            "type": "string",
+            "format": "date"
+          },
+          "repeatMonths": {
+            "type": "number",
+            "nullable": true
+          },
+          "leadDays": {
+            "type": "number"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "ENDED"
+            ]
+          },
+          "dueState": {
+            "type": "string",
+            "enum": [
+              "SCHEDULED",
+              "DUE",
+              "OVERDUE"
+            ],
+            "nullable": true,
+            "description": "Null once the schedule has ended."
+          },
+          "reason": {
+            "type": "string"
+          },
+          "createdBy": {
+            "$ref": "#/components/schemas/ClientManager"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastProposal": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RateEscalationProposal"
+              }
+            ]
+          },
+          "client": {
+            "$ref": "#/components/schemas/RenewalClient"
+          }
+        },
+        "required": [
+          "id",
+          "clientId",
+          "kind",
+          "basisPoints",
+          "terms",
+          "nextOn",
+          "proposeFrom",
+          "repeatMonths",
+          "leadDays",
+          "status",
+          "dueState",
+          "reason",
+          "createdBy",
+          "createdAt",
+          "lastProposal",
+          "client"
+        ]
+      },
+      "RateEscalationItemPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RateEscalationItem"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
         ]
       },
       "ExpensePerson": {
@@ -42179,7 +43593,9 @@
               "INTERVIEWS_TO_UPDATE",
               "VENDOR_PAYOUTS_DUE",
               "POLICIES_TO_READ",
-              "CLIENT_ESCALATIONS_OPEN"
+              "CLIENT_ESCALATIONS_OPEN",
+              "AGREEMENT_RENEWALS_OPEN",
+              "RATE_ESCALATIONS_DUE"
             ]
           },
           "label": {

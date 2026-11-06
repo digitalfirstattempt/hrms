@@ -1,0 +1,264 @@
+"use client";
+
+import {
+  AGREEMENT_RENEWAL_STATUS_LABEL,
+  AGREEMENT_RENEWAL_VIEWS,
+  DEFAULT_PAGE_SIZE,
+  RATE_ESCALATION_STATUSES,
+  RENEWAL_READ_ROLES,
+  ROLE_LABEL,
+  canAccess,
+  canManageRenewals,
+  findNavItem,
+} from "@fa/shared";
+import { CalendarClock, Lock } from "lucide-react";
+import Link from "next/link";
+import { EmptyState } from "@/components/patterns/empty-state";
+import { LoadError } from "@/components/patterns/load-error";
+import { PageHeader } from "@/components/patterns/page-header";
+import { Pager } from "@/components/patterns/pager";
+import { SearchBox } from "@/components/patterns/search-box";
+import { StatusBadge, type Tone } from "@/components/patterns/status-badge";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { clientCode } from "@/lib/codes";
+import { formatBusinessDate } from "@/lib/datetime";
+import { useListParams } from "@/lib/list-params";
+import { useClampPage } from "@/lib/pagination";
+import { useCurrentUser } from "@/lib/session";
+import { AgreementRenewalActions } from "./agreement-renewal-actions";
+import { ClientsViewSwitch } from "./clients-view-switch";
+import { RateEscalationActions } from "./rate-escalation-actions";
+import { escalationSummary } from "./rate-escalation-text";
+import { RenewalStatusBadge } from "./renewal-status-badge";
+import { useAgreementRenewals, useRateEscalationWorklist } from "./renewal-queries";
+
+const VIEW_LABEL = { OPEN: "To decide", ...AGREEMENT_RENEWAL_STATUS_LABEL } as const;
+const EXPIRY_TONE: Record<string, Tone> = { EXPIRED: "danger", EXPIRING: "warning", OK: "neutral", NONE: "neutral" };
+
+/** "Expires in 5 days" / "Expired 3 days ago", from the API's `daysLeft`. */
+function expiryText(days: number | null): string {
+  if (days === null) return "No expiry date";
+  if (days < 0) return days === -1 ? "Expired yesterday" : `Expired ${-days} days ago`;
+  if (days === 0) return "Expires today";
+  return days === 1 ? "Expires tomorrow" : `Expires in ${days} days`;
+}
+
+/**
+ * Renewals and rate escalation (T-908, F-175, D-363 to D-365): the worklist of agreements ending
+ * within the Owner's alert window (or ended) with Renew, and the rate escalation schedules with
+ * Propose. Owner, Manager, Team Lead and Accounts open it; only Owner and Manager act. The API
+ * enforces roles and scope; tab, filters and page live in the URL.
+ */
+export function RenewalsView() {
+  const me = useCurrentUser();
+  const item = findNavItem("clients", me.role);
+  if (!item || !canAccess(me.role, item) || !RENEWAL_READ_ROLES.some((r) => r === me.role)) {
+    return <EmptyState icon={Lock} title="No access" hint={`${ROLE_LABEL[me.role]} can't see renewals. Ask your manager if you need it.`} />;
+  }
+  return <RenewalsBody canWrite={canManageRenewals(me.role)} />;
+}
+
+function RenewalsBody({ canWrite }: { canWrite: boolean }) {
+  const { searchParams, setParams } = useListParams();
+  const tab = searchParams.get("tab") === "escalations" ? "escalations" : "agreements";
+  return (
+    <>
+      <PageHeader
+        title="Renewals and rate escalation"
+        description="Agreements that end soon, and the rate rises planned for each client. A proposed rise is a fee revision that waits for approval."
+        actions={<ClientsViewSwitch current="renewals" />}
+      />
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+        <div role="tablist" aria-label="Renewals" className="inline-flex w-fit gap-1 rounded-lg bg-muted p-[3px] text-sm">
+          {(
+            [
+              ["agreements", "Agreements"],
+              ["escalations", "Rate escalations"],
+            ] as const
+          ).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              aria-selected={tab === key}
+              onClick={() => setParams({ tab: key === "agreements" ? null : key, page: null, q: null, view: null, status: null, due: null })}
+              className={`h-7 rounded-md px-3 font-medium transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none ${tab === key ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        {tab === "agreements" ? <Agreements canWrite={canWrite} /> : <Escalations canWrite={canWrite} />}
+      </div>
+    </>
+  );
+}
+
+function ClientCell({ client }: { client: { id: string; code: number; name: string } }) {
+  return (
+    <TableCell className="min-w-32 max-w-60 whitespace-normal">
+      <Link href={`/clients?open=${client.id}`} className="block font-medium hover:underline">
+        {client.name}
+      </Link>
+      <span className="block font-mono text-xs text-muted-foreground">{clientCode(client.code)}</span>
+    </TableCell>
+  );
+}
+
+function Agreements({ canWrite }: { canWrite: boolean }) {
+  const { searchParams, page, setParams } = useListParams();
+  const q = searchParams.get("q") ?? "";
+  const view = AGREEMENT_RENEWAL_VIEWS.find((v) => v === searchParams.get("view")) ?? "OPEN";
+  const { data, isPending, error, isFetching } = useAgreementRenewals({ q: q || undefined, view, page, pageSize: DEFAULT_PAGE_SIZE });
+  useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
+
+  return (
+    <>
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <SearchBox value={q} onSearch={(value) => setParams({ q: value, page: null })} placeholder="Search client or agreement" label="Search agreements" />
+        <Select value={view} onValueChange={(v) => setParams({ view: v === "OPEN" ? null : v, page: null })}>
+          <SelectTrigger className="w-full sm:w-48" aria-label="Filter by renewal">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {AGREEMENT_RENEWAL_VIEWS.map((v) => (
+              <SelectItem key={v} value={v}>
+                {VIEW_LABEL[v]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      {error ? (
+        <LoadError error={error} />
+      ) : isPending ? (
+        <ListSkeleton />
+      ) : data.items.length === 0 ? (
+        <EmptyState
+          icon={CalendarClock}
+          title={view === "OPEN" ? "Nothing to renew" : "Nothing here"}
+          hint={view === "OPEN" ? `No agreement ends within ${data.withinDays} days or is waiting after its end date.${q ? " Try another search." : ""}` : "No agreement has this status."}
+        />
+      ) : (
+        <div className="rounded-xl border bg-card">
+          <Table aria-busy={isFetching}>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="text-overline uppercase">Client</TableHead>
+                <TableHead className="text-overline uppercase">Agreement</TableHead>
+                <TableHead className="hidden text-overline uppercase md:table-cell">Ends</TableHead>
+                {canWrite && <TableHead className="text-overline uppercase">Action</TableHead>}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {data.items.map((a) => (
+                <TableRow key={a.id}>
+                  <ClientCell client={a.client} />
+                  <TableCell className="min-w-32 max-w-72 whitespace-normal">
+                    <span className="block font-medium">{a.title}</span>
+                    <span className="mt-1 flex flex-wrap items-center gap-1.5">
+                      <StatusBadge tone={EXPIRY_TONE[a.expiry.state]}>{expiryText(a.expiry.daysLeft)}</StatusBadge>
+                      <RenewalStatusBadge status={a.renewalStatus} />
+                    </span>
+                  </TableCell>
+                  <TableCell className="hidden md:table-cell">{formatBusinessDate(a.expiresOn)}</TableCell>
+                  {canWrite && (
+                    <TableCell className="whitespace-normal">
+                      <AgreementRenewalActions clientId={a.client.id} agreement={a} />
+                    </TableCell>
+                  )}
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+          <div className="border-t px-4 py-3">
+            <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={(p) => setParams({ page: p > 1 ? String(p) : null })} />
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+function Escalations({ canWrite }: { canWrite: boolean }) {
+  const { searchParams, page, setParams } = useListParams();
+  const q = searchParams.get("q") ?? "";
+  const status = RATE_ESCALATION_STATUSES.find((s) => s === searchParams.get("status")) ?? "ACTIVE";
+  const due = searchParams.get("due") === "1";
+  const { data, isPending, error, isFetching } = useRateEscalationWorklist({ q: q || undefined, status, due: due || undefined, page, pageSize: DEFAULT_PAGE_SIZE });
+  useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
+
+  return (
+    <>
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <SearchBox value={q} onSearch={(value) => setParams({ q: value, page: null })} placeholder="Search client" label="Search rate escalations" />
+        <Select value={status === "ACTIVE" && due ? "DUE" : status} onValueChange={(v) => setParams({ status: v === "ACTIVE" || v === "DUE" ? null : v, due: v === "DUE" ? "1" : null, page: null })}>
+          <SelectTrigger className="w-full sm:w-52" aria-label="Filter schedules">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="ACTIVE">Active</SelectItem>
+            <SelectItem value="DUE">Ready to propose</SelectItem>
+            <SelectItem value="ENDED">Ended</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+      {error ? (
+        <LoadError error={error} />
+      ) : isPending ? (
+        <ListSkeleton />
+      ) : data.items.length === 0 ? (
+        <EmptyState icon={CalendarClock} title="No rate escalations" hint={`Open a client and use Schedule under Rate escalation to plan one.${q || due || status === "ENDED" ? " Try another filter or search." : ""}`} />
+      ) : (
+        <div className="rounded-xl border bg-card">
+          <Table aria-busy={isFetching}>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="text-overline uppercase">Client</TableHead>
+                <TableHead className="text-overline uppercase">Escalation</TableHead>
+                <TableHead className="hidden text-overline uppercase md:table-cell">Reason</TableHead>
+                {canWrite && <TableHead className="text-overline uppercase">Action</TableHead>}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {data.items.map((e) => (
+                <TableRow key={e.id}>
+                  <ClientCell client={e.client} />
+                  <TableCell className="min-w-32 max-w-72 whitespace-normal">
+                    <span className="block font-medium">{escalationSummary(e)}</span>
+                    {e.dueState && (
+                      <StatusBadge tone={e.dueState === "OVERDUE" ? "danger" : e.dueState === "DUE" ? "warning" : "neutral"}>
+                        {e.dueState === "SCHEDULED" ? `From ${formatBusinessDate(e.proposeFrom)}` : e.dueState === "DUE" ? "Ready to propose" : "Overdue"}
+                      </StatusBadge>
+                    )}
+                  </TableCell>
+                  <TableCell className="hidden max-w-60 whitespace-normal md:table-cell">{e.reason}</TableCell>
+                  {canWrite && (
+                    <TableCell className="whitespace-normal">
+                      <RateEscalationActions clientId={e.client.id} escalation={e} />
+                    </TableCell>
+                  )}
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+          <div className="border-t px-4 py-3">
+            <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={(p) => setParams({ page: p > 1 ? String(p) : null })} />
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+function ListSkeleton() {
+  return (
+    <div className="grid gap-2 rounded-xl border bg-card p-4">
+      {[0, 1, 2, 3].map((i) => (
+        <Skeleton key={i} className="h-10" />
+      ))}
+    </div>
+  );
+}

@@ -4,7 +4,7 @@ import { dashboardAlerts } from './alerts.js';
 
 const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
 const NOW = new Date('2026-10-14T20:00:00Z'); // 15 Oct 01:30 in India
-const CTX = { now: NOW, today: '2026-10-15' };
+const CTX = { now: NOW, today: '2026-10-15', contractAlertDays: 7 };
 
 function setup(total = 3) {
   const count = () => vi.fn().mockResolvedValue(total);
@@ -13,6 +13,8 @@ function setup(total = 3) {
     joining: { count: count() },
     interview: { count: count() },
     vendorPayout: { count: count() },
+    clientAgreement: { count: count() },
+    clientRateEscalation: { count: count() },
     clientEscalation: {
       count: count(),
       findMany: vi.fn().mockResolvedValue([
@@ -134,5 +136,22 @@ describe('dashboardAlerts', () => {
     const alerts = await none.run('BOSS');
     expect(none.db.clientEscalation.findMany).not.toHaveBeenCalled();
     expect(alerts.every((a) => a.items === undefined)).toBe(true);
+  });
+});
+
+describe('renewal alerts (T-908)', () => {
+  it('goes to the Owner and Manager only, counted under the contract alert window', async () => {
+    expect(alertsForRole('BOSS')).toEqual(
+      expect.arrayContaining([
+        'AGREEMENT_RENEWALS_OPEN',
+        'RATE_ESCALATIONS_DUE',
+      ]),
+    );
+    expect(alertsForRole('ACCOUNTS')).not.toContain('AGREEMENT_RENEWALS_OPEN');
+    const { db, run } = setup(2);
+    await run('MANAGER');
+    const and = db.clientAgreement.count.mock.calls[0][0].where.AND;
+    expect(JSON.stringify(and)).toContain('2026-10-22'); // today + 7 days
+    expect(db.clientRateEscalation.count).toHaveBeenCalledTimes(1);
   });
 });

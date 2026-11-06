@@ -18,6 +18,8 @@ import { useClampPage } from "@/lib/pagination";
 import { saveBlob } from "@/lib/save-blob";
 import { AGREEMENT_ACCEPT, agreementProblem } from "../../vendors/_components/format";
 import { AgreementForm } from "./agreement-form";
+import { AgreementRenewalActions } from "./agreement-renewal-actions";
+import { RenewalStatusBadge } from "./renewal-status-badge";
 import {
   useAgreementVersions,
   useArchiveAgreement,
@@ -165,6 +167,7 @@ function AgreementRow({
             <StatusBadge tone="neutral">{CLIENT_AGREEMENT_KIND_LABEL[agreement.kind]}</StatusBadge>
             <StatusBadge tone={agreement.status === "ACTIVE" ? "success" : "neutral"}>{CLIENT_AGREEMENT_STATUS_LABEL[agreement.status]}</StatusBadge>
             {warning && <StatusBadge tone="warning">{warning}</StatusBadge>}
+            <RenewalStatusBadge status={agreement.renewalStatus} />
           </p>
           <p className="text-xs text-muted-foreground">
             From {formatBusinessDay(agreement.effectiveOn)}
@@ -204,6 +207,7 @@ function AgreementRow({
       ) : (
         <p className="text-xs text-muted-foreground">No file yet.{canWrite ? " Add the PDF with New version (2 MB or smaller)." : ""}</p>
       )}
+      {canWrite && warning && <AgreementRenewalActions clientId={clientId} agreement={agreement} />}
       {problem && <ErrorNote variant="plain" size="xs">{problem}</ErrorNote>}
       {agreement.versionCount > 1 && (
         <div className="grid gap-2">

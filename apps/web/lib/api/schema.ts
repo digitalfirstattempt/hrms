@@ -2980,6 +2980,166 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/clients/{clientId}/agreements/{id}/renew": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ClientAgreementRenewalsController_renew"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/agreements/{id}/renewal-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ClientAgreementRenewalsController_mark"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/agreements/{id}/renewal-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientAgreementRenewalsController_changes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agreement-renewals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AgreementRenewalsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/rate-escalations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientRateEscalationsController_list"];
+        put?: never;
+        post: operations["ClientRateEscalationsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/rate-escalations/{id}/propose": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ClientRateEscalationsController_propose"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/rate-escalations/{id}/skip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ClientRateEscalationsController_skip"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/rate-escalations/{id}/end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ClientRateEscalationsController_end"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/rate-escalations/{id}/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientRateEscalationsController_changes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/rate-escalations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["RateEscalationsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/expenses": {
         parameters: {
             query?: never;
@@ -10868,6 +11028,11 @@ export interface components {
             /** Format: date */
             expiresOn: string | null;
             expiry: components["schemas"]["ClientAgreementExpiry"];
+            /**
+             * @description Where the renewal stands (T-908, D-364); null = not decided.
+             * @enum {string|null}
+             */
+            renewalStatus: "RENEWED" | "NOT_RENEWING" | "LAPSED" | null;
             /** @description How many files were uploaded. */
             versionCount: number;
             /** @description The current file. Null until one is uploaded. */
@@ -10957,6 +11122,208 @@ export interface components {
         ResolveClientEscalationDto: {
             /** @example Called the client; replacements start on Monday. */
             note: string;
+        };
+        MarkAgreementRenewalDto: {
+            /**
+             * @description RENEWED is set only by renewing with a new file.
+             * @enum {string}
+             */
+            status: "NOT_RENEWING" | "LAPSED";
+            note: string;
+        };
+        AgreementRenewalChangeResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string|null} */
+            fromStatus: "RENEWED" | "NOT_RENEWING" | "LAPSED" | null;
+            /** @enum {string} */
+            toStatus: "RENEWED" | "NOT_RENEWING" | "LAPSED";
+            /** Format: date */
+            previousExpiresOn: string | null;
+            /** Format: date */
+            newExpiresOn: string | null;
+            /** Format: date */
+            previousEffectiveOn: string | null;
+            /** Format: date */
+            newEffectiveOn: string | null;
+            versionNumber: number | null;
+            note: string | null;
+            changedBy: components["schemas"]["ClientManager"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        AgreementRenewalChangePage: {
+            items: components["schemas"]["AgreementRenewalChangeResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        RenewalClient: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+            name: string;
+        };
+        AgreementRenewalItem: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            clientId: string;
+            /** @enum {string} */
+            kind: "MSA" | "ADDENDUM";
+            title: string;
+            /** @enum {string} */
+            status: "DRAFT" | "ACTIVE" | "TERMINATED";
+            /** Format: date */
+            effectiveOn: string;
+            /** Format: date */
+            expiresOn: string | null;
+            expiry: components["schemas"]["ClientAgreementExpiry"];
+            /**
+             * @description Where the renewal stands (T-908, D-364); null = not decided.
+             * @enum {string|null}
+             */
+            renewalStatus: "RENEWED" | "NOT_RENEWING" | "LAPSED" | null;
+            /** @description How many files were uploaded. */
+            versionCount: number;
+            /** @description The current file. Null until one is uploaded. */
+            currentVersion: components["schemas"]["ClientAgreementVersionResponse"] | null;
+            /** Format: date-time */
+            archivedAt: string | null;
+            client: components["schemas"]["RenewalClient"];
+        };
+        AgreementRenewalPage: {
+            items: components["schemas"]["AgreementRenewalItem"][];
+            total: number;
+            page: number;
+            pageSize: number;
+            /** @description The Owner setting `clients.contractAlertDays` the list used. */
+            withinDays: number;
+        };
+        RateEscalationProposal: {
+            /** Format: uuid */
+            revisionId: string;
+            /** Format: date */
+            effectiveFrom: string;
+            /** Format: date-time */
+            proposedAt: string;
+        };
+        RateEscalationResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            clientId: string;
+            /** @enum {string} */
+            kind: "PERCENT" | "FIXED_TERMS";
+            basisPoints: number | null;
+            terms: components["schemas"]["FeeTermsBody"] | null;
+            /** Format: date */
+            nextOn: string;
+            /** Format: date */
+            proposeFrom: string;
+            repeatMonths: number | null;
+            leadDays: number;
+            /** @enum {string} */
+            status: "ACTIVE" | "ENDED";
+            /**
+             * @description Null once the schedule has ended.
+             * @enum {string|null}
+             */
+            dueState: "SCHEDULED" | "DUE" | "OVERDUE" | null;
+            reason: string;
+            createdBy: components["schemas"]["ClientManager"];
+            /** Format: date-time */
+            createdAt: string;
+            lastProposal: components["schemas"]["RateEscalationProposal"] | null;
+        };
+        RateEscalationPage: {
+            items: components["schemas"]["RateEscalationResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        CreateRateEscalationDto: {
+            /** @enum {string} */
+            kind: "PERCENT" | "FIXED_TERMS";
+            /** @description PERCENT: the rise in basis points (500 = +5%). */
+            basisPoints?: number | null;
+            /** @description FIXED_TERMS: the terms to propose. */
+            terms?: components["schemas"]["SetClientCommercialDto"] | null;
+            /**
+             * Format: date
+             * @example 2027-04-01
+             */
+            nextOn: string;
+            /** @description Months between occurrences; leave out to happen once. */
+            repeatMonths?: number | null;
+            /** @description How many days before the effective day a revision may be proposed. */
+            leadDays?: number;
+            reason: string;
+        };
+        ProposeRateEscalationDto: {
+            /**
+             * Format: date
+             * @example 2027-04-01
+             */
+            effectiveFrom?: string | null;
+        };
+        RateEscalationNoteDto: {
+            note?: string | null;
+        };
+        RateEscalationChangeResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            action: "CREATED" | "PROPOSED" | "SKIPPED" | "ENDED";
+            /** Format: date */
+            occurrenceOn: string | null;
+            /** Format: uuid */
+            revisionId: string | null;
+            note: string | null;
+            changedBy: components["schemas"]["ClientManager"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        RateEscalationChangePage: {
+            items: components["schemas"]["RateEscalationChangeResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        RateEscalationItem: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            clientId: string;
+            /** @enum {string} */
+            kind: "PERCENT" | "FIXED_TERMS";
+            basisPoints: number | null;
+            terms: components["schemas"]["FeeTermsBody"] | null;
+            /** Format: date */
+            nextOn: string;
+            /** Format: date */
+            proposeFrom: string;
+            repeatMonths: number | null;
+            leadDays: number;
+            /** @enum {string} */
+            status: "ACTIVE" | "ENDED";
+            /**
+             * @description Null once the schedule has ended.
+             * @enum {string|null}
+             */
+            dueState: "SCHEDULED" | "DUE" | "OVERDUE" | null;
+            reason: string;
+            createdBy: components["schemas"]["ClientManager"];
+            /** Format: date-time */
+            createdAt: string;
+            lastProposal: components["schemas"]["RateEscalationProposal"] | null;
+            client: components["schemas"]["RenewalClient"];
+        };
+        RateEscalationItemPage: {
+            items: components["schemas"]["RateEscalationItem"][];
+            total: number;
+            page: number;
+            pageSize: number;
         };
         ExpensePerson: {
             /** Format: uuid */
@@ -11602,7 +11969,7 @@ export interface components {
         };
         DashboardAlert: {
             /** @enum {string} */
-            kind: "INVOICES_TO_RAISE" | "BILLING_DUE" | "FEEDBACK_TO_REVIEW" | "JOININGS_TOMORROW" | "INTERVIEWS_TO_UPDATE" | "VENDOR_PAYOUTS_DUE" | "POLICIES_TO_READ" | "CLIENT_ESCALATIONS_OPEN";
+            kind: "INVOICES_TO_RAISE" | "BILLING_DUE" | "FEEDBACK_TO_REVIEW" | "JOININGS_TOMORROW" | "INTERVIEWS_TO_UPDATE" | "VENDOR_PAYOUTS_DUE" | "POLICIES_TO_READ" | "CLIENT_ESCALATIONS_OPEN" | "AGREEMENT_RENEWALS_OPEN" | "RATE_ESCALATIONS_DUE";
             label: string;
             count: number;
             href: string;
@@ -24222,6 +24589,422 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ClientEscalationPage"];
+                };
+            };
+        };
+    };
+    ClientAgreementRenewalsController_renew: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                    /** Format: date */
+                    expiresOn: string;
+                    /** Format: date */
+                    effectiveOn?: string;
+                    note?: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientAgreementResponse"];
+                };
+            };
+            /** @description No file, not a PDF, over 2 MB, or the new dates do not fit. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Agreement not found, archived, or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The agreement is terminated. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientAgreementRenewalsController_mark: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarkAgreementRenewalDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientAgreementResponse"];
+                };
+            };
+            /** @description Agreement not found, archived, or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already so, terminated, or lapsed before the expiry date. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientAgreementRenewalsController_changes: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                clientId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgreementRenewalChangePage"];
+                };
+            };
+            /** @description Agreement not found or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AgreementRenewalsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                view?: "OPEN" | "RENEWED" | "NOT_RENEWING" | "LAPSED";
+                clientId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgreementRenewalPage"];
+                };
+            };
+        };
+    };
+    ClientRateEscalationsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateEscalationPage"];
+                };
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientRateEscalationsController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateRateEscalationDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateEscalationResponse"];
+                };
+            };
+            /** @description The schedule does not fit its kind, or the terms are invalid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Client not found, archived, or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The client already has an active schedule. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientRateEscalationsController_propose: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProposeRateEscalationDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateEscalationResponse"];
+                };
+            };
+            /** @description Not found, archived, or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not due yet, a revision is already waiting, or the schedule ended. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientRateEscalationsController_skip: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RateEscalationNoteDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateEscalationResponse"];
+                };
+            };
+            /** @description Not found, archived, or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The schedule ended. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientRateEscalationsController_end: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RateEscalationNoteDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateEscalationResponse"];
+                };
+            };
+            /** @description Not found, archived, or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The schedule already ended. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientRateEscalationsController_changes: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                clientId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateEscalationChangePage"];
+                };
+            };
+            /** @description Not found or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RateEscalationsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                status?: "ACTIVE" | "ENDED";
+                /** @description Only active schedules whose revision may be proposed now. */
+                due?: boolean;
+                clientId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateEscalationItemPage"];
                 };
             };
         };

@@ -80,7 +80,7 @@ const SELECT = {
   decidedBy: WHO,
 } satisfies Prisma.ClientFeeRevisionSelect;
 
-type Row = Prisma.ClientFeeRevisionGetPayload<{ select: typeof SELECT }>;
+export type Row = Prisma.ClientFeeRevisionGetPayload<{ select: typeof SELECT }>;
 
 /** Where an approved revision ends: the day the next one starts, or `superseded` when a later decision for the same day replaced it. */
 interface Ending {
@@ -188,40 +188,14 @@ export class FeeRevisionsService {
         await lockClient(tx, clientId);
         // Scope was checked before the lock; the client may have moved to another manager since.
         await this.editable(caller, clientId, tx);
-        await this.ensureBaseline(tx, clientId);
-        const inForce = await this.inForce(clientId, dto.effectiveFrom, tx);
-        if (inForce && sameTerms(inForce.terms, terms)) {
-          throw new BadRequestException(
-            'These terms are already in force on that day.',
-          );
-        }
-        const open = await tx.clientFeeRevision.findFirst({
-          where: { clientId, status: 'PENDING' },
-          select: { id: true },
-        });
-        if (open) {
-          throw new ConflictException(
-            'This client already has a fee revision waiting for a decision.',
-          );
-        }
-        return tx.clientFeeRevision.create({
-          data: {
-            ...this.columns(terms),
-            clientId,
-            effectiveFrom: toDbDate(dto.effectiveFrom),
-            reason: dto.reason,
-            requestedById: caller.id,
-            changes: {
-              create: {
-                fromStatus: null,
-                toStatus: 'PENDING',
-                note: dto.reason,
-                changedById: caller.id,
-              },
-            },
-          },
-          select: SELECT,
-        });
+        return this.createPending(
+          tx,
+          caller,
+          clientId,
+          terms,
+          dto.effectiveFrom,
+          dto.reason,
+        );
       });
       return respond(row, OPEN);
     } catch (error) {
@@ -232,6 +206,56 @@ export class FeeRevisionsService {
       }
       throw error;
     }
+  }
+
+  /**
+   * Adds a PENDING revision of `terms` from `effectiveFrom` (day not in the past, valid terms: the
+   * caller checked) with its first log row. Refuses terms already in force that day and a second
+   * open revision. The caller holds the client lock and has checked scope. Used by `request` and by
+   * a rate escalation proposing its next occurrence (T-908, D-363), so both go through one rule.
+   */
+  async createPending(
+    tx: Prisma.TransactionClient,
+    caller: Caller,
+    clientId: string,
+    terms: CommercialTerms,
+    effectiveFrom: string,
+    reason: string,
+  ): Promise<Row> {
+    await this.ensureBaseline(tx, clientId);
+    const inForce = await this.inForce(clientId, effectiveFrom, tx);
+    if (inForce && sameTerms(inForce.terms, terms)) {
+      throw new BadRequestException(
+        'These terms are already in force on that day.',
+      );
+    }
+    const open = await tx.clientFeeRevision.findFirst({
+      where: { clientId, status: 'PENDING' },
+      select: { id: true },
+    });
+    if (open) {
+      throw new ConflictException(
+        'This client already has a fee revision waiting for a decision.',
+      );
+    }
+    return tx.clientFeeRevision.create({
+      data: {
+        ...this.columns(terms),
+        clientId,
+        effectiveFrom: toDbDate(effectiveFrom),
+        reason,
+        requestedById: caller.id,
+        changes: {
+          create: {
+            fromStatus: null,
+            toStatus: 'PENDING',
+            note: reason,
+            changedById: caller.id,
+          },
+        },
+      },
+      select: SELECT,
+    });
   }
 
   approve(
