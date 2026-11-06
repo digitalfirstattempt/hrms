@@ -628,4 +628,159 @@ describe('Fee revisions (e2e)', () => {
       await prisma.clientFeeRevision.count({ where: { clientId: client.id } }),
     ).toBe(2);
   });
+  describe('notices (T-1016, D-470)', () => {
+    const notices = (user: TestUser, clientId: string) =>
+      prisma.notification.findMany({
+        where: { userId: user.id, clientId },
+        select: { kind: true, message: true, clientId: true, readAt: true },
+      });
+
+    it('a Manager asks: the Owner is told, the Manager is not, another Manager and the other roles hear nothing', async () => {
+      const { boss, manager, otherManager, tl, accounts, recruiter } =
+        await org();
+      const client = await seedClient(manager);
+      expect(
+        (await ask(manager, client.id, later, retainer(6000000))).status,
+      ).toBe(201);
+
+      const told = await notices(boss, client.id);
+      expect(told).toHaveLength(1);
+      expect(told[0]).toMatchObject({
+        kind: 'FEE_REVISION_ASKED',
+        clientId: client.id,
+        readAt: null,
+      });
+      expect(told[0].message).toContain(manager.name);
+      expect(told[0].message).toContain('Deepa Textiles');
+      expect(told[0].message).not.toMatch(/60000|600000/);
+      for (const other of [manager, otherManager, tl, accounts, recruiter]) {
+        expect(await notices(other, client.id)).toEqual([]);
+      }
+    });
+
+    it('the Owner asks: the client Manager is told, once, and the Owner is not', async () => {
+      const { boss, manager, otherManager } = await org();
+      const client = await seedClient(manager);
+      expect(
+        (await ask(boss, client.id, later, retainer(6000000))).status,
+      ).toBe(201);
+      expect(await notices(manager, client.id)).toEqual([
+        expect.objectContaining({
+          kind: 'FEE_REVISION_ASKED',
+          clientId: client.id,
+        }),
+      ]);
+      expect(await notices(boss, client.id)).toEqual([]);
+      expect(await notices(otherManager, client.id)).toEqual([]);
+    });
+
+    it('a refused request tells nobody', async () => {
+      const { boss, manager } = await org();
+      const client = await seedClient(manager);
+      expect(
+        (await ask(manager, client.id, later, retainer(6000000))).status,
+      ).toBe(201);
+      const before = await prisma.notification.count({
+        where: { clientId: client.id },
+      });
+      expect(
+        (await ask(manager, client.id, later, retainer(7000000))).status,
+      ).toBe(409);
+      expect(
+        await prisma.notification.count({ where: { clientId: client.id } }),
+      ).toBe(before);
+      expect(await notices(boss, client.id)).toHaveLength(1);
+    });
+
+    it('a decision tells the requester, with the reason, and nobody else', async () => {
+      const { boss, manager, otherManager } = await org();
+      const client = await seedClient(manager);
+      const base = `/clients/${client.id}/fee-revisions`;
+      const first = await ask(manager, client.id, later, retainer(6000000));
+      await send(boss, 'post', `${base}/${first.body.id}/reject`, {
+        note: 'Too steep for this year.',
+      }).expect(200);
+      const second = await ask(
+        manager,
+        client.id,
+        laterStill,
+        retainer(5500000),
+      );
+      await send(boss, 'post', `${base}/${second.body.id}/approve`, {}).expect(
+        200,
+      );
+
+      const told = (await notices(manager, client.id)).sort((a, b) =>
+        a.message.localeCompare(b.message),
+      );
+      expect(told.map((n) => n.kind)).toEqual([
+        'FEE_REVISION_DECIDED',
+        'FEE_REVISION_DECIDED',
+      ]);
+      expect(told.map((n) => n.message).join(' ')).toMatch(/approved/);
+      expect(told.map((n) => n.message).join(' ')).toMatch(
+        /rejected.*Too steep for this year\./,
+      );
+      // The Owner only got the two asks; the other Manager nothing.
+      expect((await notices(boss, client.id)).map((n) => n.kind)).toEqual([
+        'FEE_REVISION_ASKED',
+        'FEE_REVISION_ASKED',
+      ]);
+      expect(await notices(otherManager, client.id)).toEqual([]);
+    });
+
+    it('cancelling tells nobody; a solo Owner who asks and decides is told nothing', async () => {
+      const { boss, manager } = await org();
+      const client = await seedClient(manager);
+      const base = `/clients/${client.id}/fee-revisions`;
+      const own = await ask(boss, client.id, later, retainer(6000000));
+      expect(own.status, JSON.stringify(own.body)).toBe(201);
+      const managerNotices = await notices(manager, client.id);
+      const decided = await send(
+        boss,
+        'post',
+        `${base}/${own.body.id}/approve`,
+      );
+      expect(decided.status, JSON.stringify(decided.body)).toBe(200);
+      expect(await notices(boss, client.id)).toEqual([]);
+      expect(await notices(manager, client.id)).toEqual(managerNotices);
+
+      const asked = await ask(
+        manager,
+        client.id,
+        laterStill,
+        retainer(7000000),
+      );
+      expect(asked.status, JSON.stringify(asked.body)).toBe(201);
+      const afterAsk = await prisma.notification.count({
+        where: { clientId: client.id },
+      });
+      const cancelled = await send(
+        manager,
+        'post',
+        `${base}/${asked.body.id}/cancel`,
+      );
+      expect(cancelled.status, JSON.stringify(cancelled.body)).toBe(200);
+      expect(
+        await prisma.notification.count({ where: { clientId: client.id } }),
+      ).toBe(afterAsk);
+    });
+
+    it('the notice reaches the bell with the client to open', async () => {
+      const { boss, manager } = await org();
+      const client = await seedClient(manager);
+      expect(
+        (await ask(manager, client.id, later, retainer(6000000))).status,
+      ).toBe(201);
+      const bell = await send(boss, 'get', '/notifications?pageSize=50').expect(
+        200,
+      );
+      expect(bell.body.items).toContainEqual(
+        expect.objectContaining({
+          kind: 'FEE_REVISION_ASKED',
+          clientId: client.id,
+        }),
+      );
+    });
+  });
 });

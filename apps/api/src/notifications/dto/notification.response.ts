@@ -39,6 +39,15 @@ export class NotificationResponse {
   })
   slaClock: SlaClock | null;
 
+  @ApiProperty({
+    type: String,
+    format: 'uuid',
+    nullable: true,
+    description:
+      "The client a fee revision notice is about; it opens that client's sheet",
+  })
+  clientId: string | null;
+
   @ApiProperty({ type: String, format: 'date-time', nullable: true })
   readAt: string | null;
 

@@ -22,7 +22,7 @@ type NotificationKindDef = { label: string; href: string; required?: string };
 /**
  * Why someone got an in-app notification (T-403, D-019), the only place a kind is defined (T-804). A new kind is one
  * entry here plus its Prisma enum value (migration, append-only: `src/prisma/enums.spec.ts` fails until they match).
- * `href` is the page it opens (the web adds a reward's month, `notificationHref`). `required` is the short reason
+ * `href` is the page it opens (the web adds a reward's month or a client's sheet, `notificationHref`). `required` is the short reason
  * shown beside the disabled toggle (T-788, D-124): give it to a kind that asks someone to act or tells them a
  * decision about them, which a person cannot mute and the writer never drops. No `required` = the person may mute it.
  */
@@ -67,6 +67,8 @@ const NOTIFICATION_KIND_DEFS = {
   AUTOMATION_APPROVAL_DECIDED: { label: "Automation approval decided", href: "/settings#settings-automation", required: "It tells you the decision on an approval your rule asked for." },
   DISBURSEMENT_FAILED: { label: "Salary payment failed", href: "/payroll?tab=disbursement&exceptions=1", required: "A salary payment the bank refused needs to be paid again." },
   DISBURSEMENT_REVERSED: { label: "Salary payment reversed", href: "/payroll?tab=disbursement&exceptions=1", required: "The bank took a salary payment back and it needs to be paid again." },
+  FEE_REVISION_ASKED: { label: "Fee revision asked", href: "/clients", required: "A fee revision is waiting for your approval." },
+  FEE_REVISION_DECIDED: { label: "Fee revision decided", href: "/clients", required: "It tells you the decision on your fee revision." },
 } as const satisfies Record<string, NotificationKindDef>;
 export type NotificationKind = keyof typeof NOTIFICATION_KIND_DEFS;
 
