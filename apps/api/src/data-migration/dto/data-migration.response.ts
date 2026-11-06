@@ -136,6 +136,10 @@ export class MigrationRunResponse {
   @ApiProperty({ format: 'date-time' })
   createdAt: string;
 
+  /** When the retention job cleared this import's row details (T-1060); null while they are kept. Its counts and report header stay. */
+  @ApiProperty({ format: 'date-time', nullable: true, type: String })
+  detailsPurgedAt: string | null;
+
   /** When the Owner undid this import (T-1031); null while it stands. */
   @ApiProperty({ format: 'date-time', nullable: true, type: String })
   undoneAt: string | null;

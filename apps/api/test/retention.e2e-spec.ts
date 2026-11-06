@@ -1,6 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import { RETENTION_CLASSES, RETENTION_DEFAULT_DAYS, ROLES } from '@fa/shared';
 import request from 'supertest';
+import { Prisma } from './../src/generated/prisma/client.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import { bootApp, createDeepa, sessionFor, userIds } from './helpers.js';
 
@@ -67,6 +68,26 @@ describe('Data retention (e2e)', () => {
       where: { ownerId: { in: userIds } },
     });
     await prisma.vendor.deleteMany({ where: { createdById: { in: userIds } } });
+    const migrationRuns = await prisma.migrationRun.findMany({
+      where: { createdById: { in: userIds } },
+      select: { id: true },
+    });
+    const migrationLinks = await prisma.migrationRecord.findMany({
+      where: { runId: { in: migrationRuns.map((r) => r.id) } },
+      select: { recordId: true },
+    });
+    await prisma.migrationRecord.deleteMany({
+      where: { runId: { in: migrationRuns.map((r) => r.id) } },
+    });
+    await prisma.migrationRun.deleteMany({
+      where: { id: { in: migrationRuns.map((r) => r.id) } },
+    });
+    await prisma.clientChange.deleteMany({
+      where: { clientId: { in: migrationLinks.map((l) => l.recordId) } },
+    });
+    await prisma.client.deleteMany({
+      where: { id: { in: migrationLinks.map((l) => l.recordId) } },
+    });
     await prisma.notification.deleteMany({
       where: { userId: { in: userIds } },
     });
@@ -660,5 +681,197 @@ describe('Data retention (e2e)', () => {
     await get('/vendor-onboarding?q=Deepa%20retention%20vendor', cookie).expect(
       200,
     );
+  });
+
+  it('clears the stored row details of an old migration import, keeps its counts, report and undo (T-1060)', async () => {
+    const owner = await createDeepa('BOSS');
+    const cookie = await sessionFor(owner);
+    const tag = Math.random().toString(36).slice(2, 8);
+    const importFile = async (id: string, name: string) => {
+      const res = await request(app.getHttpServer())
+        .post('/api/v1/data-migration/import')
+        .set('Cookie', cookie)
+        .set('X-Requested-With', 'fetch')
+        .field('entity', 'CLIENT')
+        .field('mapping', JSON.stringify({ externalId: 'Id', name: 'Company' }))
+        .attach(
+          'file',
+          Buffer.from(`Id,Company\n${id},${name}\n${id}-bad,\n`),
+          'clients.csv',
+        )
+        .expect(200);
+      return (res.body as { runId: string }).runId;
+    };
+    const oldRun = await importFile(`R-${tag}-1`, `Deepa Old ${tag}`);
+    const recentRun = await importFile(`R-${tag}-2`, `Deepa Recent ${tag}`);
+    await prisma.migrationRun.update({
+      where: { id: oldRun },
+      data: { createdAt: ago(100) },
+    });
+    // A run that stopped before it saved any detail: nothing to clear, so it is never marked purged.
+    const emptyRun = await prisma.migrationRun.create({
+      data: {
+        entity: 'CLIENT',
+        fileName: 'stopped.csv',
+        headers: ['Id'],
+        sourceRows: 5,
+        createdRows: 0,
+        skippedRows: 0,
+        failedRows: 0,
+        outcomes: [],
+        createdById: owner.id,
+        createdAt: ago(100),
+      },
+    });
+    // A run whose `outcomes` is not a list (a JSON null): the retention list and purge must still answer, never 500 (the match
+    // is a type-safe comparison, not `jsonb_array_length`).
+    const oddRun = await prisma.migrationRun.create({
+      data: {
+        entity: 'CLIENT',
+        fileName: 'odd.csv',
+        headers: ['Id'],
+        sourceRows: 1,
+        createdRows: 1,
+        skippedRows: 0,
+        failedRows: 0,
+        outcomes: Prisma.JsonNull,
+        createdById: owner.id,
+        createdAt: ago(100),
+      },
+    });
+    const runBefore = await prisma.migrationRun.findUniqueOrThrow({
+      where: { id: oldRun },
+    });
+    expect(
+      (runBefore.outcomes as unknown as unknown[]).length,
+    ).toBeGreaterThan(0);
+
+    const before = (await get('/retention/policies', cookie).expect(200))
+      .body as Policy[];
+    const policy = before.find((p) => p.dataClass === 'MIGRATION_OUTCOMES');
+    expect(policy).toMatchObject({
+      days: RETENTION_DEFAULT_DAYS.MIGRATION_OUTCOMES,
+      minDays: 7,
+    });
+    expect(policy?.expired).toBeGreaterThanOrEqual(1);
+    await write('put', '/retention/policies/MIGRATION_OUTCOMES', cookie, {
+      days: 6,
+    }).expect(400);
+
+    const out = (await write('post', '/retention/purge', cookie).expect(200))
+      .body as { dataClass: string; deleted: number }[];
+    expect(
+      out.find((o) => o.dataClass === 'MIGRATION_OUTCOMES')?.deleted,
+    ).toBeGreaterThanOrEqual(1);
+
+    const purged = await prisma.migrationRun.findUniqueOrThrow({
+      where: { id: oldRun },
+    });
+    expect(purged.outcomes).toEqual([]);
+    expect(purged.outcomesPurgedAt).not.toBeNull();
+    expect({
+      s: purged.sourceRows,
+      c: purged.createdRows,
+      k: purged.skippedRows,
+      f: purged.failedRows,
+      h: purged.headers,
+    }).toEqual({
+      s: runBefore.sourceRows,
+      c: runBefore.createdRows,
+      k: runBefore.skippedRows,
+      f: runBefore.failedRows,
+      h: runBefore.headers,
+    });
+    const kept = await prisma.migrationRun.findUniqueOrThrow({
+      where: { id: recentRun },
+    });
+    expect(kept.outcomesPurgedAt).toBeNull();
+    expect((kept.outcomes as unknown as unknown[]).length).toBeGreaterThan(0);
+    const empty = await prisma.migrationRun.findUniqueOrThrow({
+      where: { id: emptyRun.id },
+    });
+    expect(empty.outcomesPurgedAt).toBeNull();
+    const odd = await prisma.migrationRun.findUniqueOrThrow({
+      where: { id: oddRun.id },
+    });
+    expect(odd.outcomes).toEqual([]);
+    expect(odd.outcomesPurgedAt).not.toBeNull();
+
+    // The purge is recorded in the retention run.
+    const record = await prisma.retentionRun.findFirst({
+      where: { ranById: owner.id, dataClass: 'MIGRATION_OUTCOMES' },
+    });
+    expect(record).toMatchObject({
+      trigger: 'MANUAL',
+      days: RETENTION_DEFAULT_DAYS.MIGRATION_OUTCOMES,
+    });
+    expect(record?.deleted).toBeGreaterThanOrEqual(1);
+
+    // The Audit Center says "cleared", not "deleted", for this class (D-560).
+    const audit = (
+      await get(
+        `/audit-events?actorId=${owner.id}&area=SETTINGS&q=imports%20cleared`,
+        cookie,
+      ).expect(200)
+    ).body as { items: { action: string; detail: string | null }[] };
+    const cleared = audit.items.find((e) =>
+      e.detail?.startsWith('Migration Outcomes:'),
+    );
+    expect(cleared?.action).toBe('Expired data cleared by the Owner');
+    expect(cleared?.detail).toMatch(/imports cleared, older than 90 days$/);
+
+    // A second purge finds nothing more to clear in that run.
+    await write('post', '/retention/purge', cookie).expect(200);
+    const again = await prisma.migrationRun.findUniqueOrThrow({
+      where: { id: oldRun },
+    });
+    expect(again.outcomesPurgedAt?.toISOString()).toBe(
+      purged.outcomesPurgedAt?.toISOString(),
+    );
+
+    // The run history still lists it with its counts and the purge time, not as "incomplete".
+    const runs = (
+      await get('/data-migration/runs?pageSize=100', cookie).expect(200)
+    ).body as {
+      items: {
+        id: string;
+        created: number;
+        skipped: number;
+        failed: number;
+        incomplete: boolean;
+        detailsPurgedAt: string | null;
+      }[];
+    };
+    const listed = runs.items.find((r) => r.id === oldRun);
+    expect(listed).toMatchObject({
+      created: 1,
+      failed: 1,
+      incomplete: false,
+      detailsPurgedAt: purged.outcomesPurgedAt?.toISOString(),
+    });
+    expect(runs.items.find((r) => r.id === recentRun)?.detailsPurgedAt).toBe(
+      null,
+    );
+
+    // The report is the header plus a "Details purged" line with the counts, never "Incomplete".
+    const csv = (
+      await get(`/data-migration/runs/${oldRun}/report`, cookie).expect(200)
+    ).text;
+    expect(csv).toContain('Details purged');
+    expect(csv).toContain('2 source rows, 1 created, 0 skipped, 1 failed');
+    expect(csv).not.toContain('Incomplete');
+    const fullCsv = (
+      await get(`/data-migration/runs/${recentRun}/report`, cookie).expect(200)
+    ).text;
+    expect(fullCsv).toContain(`R-${tag}-2`);
+
+    // Undo reads the record links and the counts, never the details, so a purged run still undoes (D-561).
+    const undone = (
+      await write('post', `/data-migration/runs/${oldRun}/undo`, cookie, {
+        reason: 'Wrong file.',
+      }).expect(200)
+    ).body as { undoneRows: number; detailsPurgedAt: string | null };
+    expect(undone.undoneRows).toBe(1);
+    expect(undone.detailsPurgedAt).not.toBeNull();
   });
 });

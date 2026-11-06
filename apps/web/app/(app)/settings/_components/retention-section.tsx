@@ -1,6 +1,6 @@
 "use client";
 
-import { DEFAULT_PAGE_SIZE, RETENTION_CLASS_DESCRIPTION, RETENTION_CLASS_LABEL, RETENTION_TRIGGER_LABEL } from "@fa/shared";
+import { DEFAULT_PAGE_SIZE, RETENTION_CLASS_DESCRIPTION, RETENTION_CLASS_LABEL, RETENTION_TRIGGER_LABEL, retentionCountPhrase, retentionPurgedSentence } from "@fa/shared";
 import { Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -31,8 +31,7 @@ export function RetentionSection() {
   const onConfirm = () =>
     purge.mutate(undefined, {
       onSuccess: (done) => {
-        const total = done.reduce((sum, item) => sum + item.deleted, 0);
-        toast.success(total === 0 ? "Nothing was past its keep time." : `Deleted ${total} ${total === 1 ? "row" : "rows"}.`);
+        toast.success(retentionPurgedSentence(done) ?? "Nothing was past its keep time.");
         setConfirming(false);
       },
       onError: (err) => {
@@ -49,7 +48,7 @@ export function RetentionSection() {
             Data retention
           </h2>
           <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-            How long sign-in records, ended device sessions, read notifications and the automation run log are kept. Older rows are deleted for good, once an hour. Candidates, clients, invoices, pay and the
+            How long sign-in records, ended device sessions, read notifications and the automation run log are kept. Older rows are deleted for good, once an hour; the row-by-row details of a data migration import are cleared and its counts kept. Candidates, clients, invoices, pay and the
             other business records are never deleted here: they are archived.
           </p>
         </div>
@@ -78,7 +77,7 @@ export function RetentionSection() {
         open={confirming}
         onOpenChange={setConfirming}
         title="Delete expired data now?"
-        description={`${expired} ${expired === 1 ? "row is" : "rows are"} past ${expired === 1 ? "its" : "their"} keep time. They are deleted for good and cannot be brought back. The deletion is recorded in the audit trail.`}
+        description={`${expired} ${expired === 1 ? "row is" : "rows are"} past ${expired === 1 ? "its" : "their"} keep time. They are deleted or cleared for good and cannot be brought back. The purge is recorded in the audit trail.`}
         confirmLabel="Delete now"
         pendingLabel="Deleting…"
         pending={purge.isPending}
@@ -134,7 +133,7 @@ function PolicyRow({ policy }: { policy: RetentionPolicy }) {
       <p className="mt-3 text-xs text-muted-foreground">
         {policy.updatedAt && policy.updatedByName ? `Set by ${policy.updatedByName} on ${formatDateTimeWithYear(policy.updatedAt)}. ` : "Never changed. "}
         Default: {policy.defaultDays} days. Past the keep time now: <span className="tabular font-medium text-foreground">{policy.expired}</span>.
-        {policy.lastRun ? ` Last deletion: ${policy.lastRun.deleted} ${policy.lastRun.deleted === 1 ? "row" : "rows"}, ${formatDateTimeWithYear(policy.lastRun.at)}.` : ""}
+        {policy.lastRun ? ` Last run: ${retentionCountPhrase(policy.dataClass, policy.lastRun.deleted)}, ${formatDateTimeWithYear(policy.lastRun.at)}.` : ""}
       </p>
     </Form>
   );
@@ -158,7 +157,7 @@ function RunsCard() {
             {data.items.map((run) => (
               <li key={run.id} className="flex flex-col gap-1 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
                 <p className="min-w-0 font-medium">
-                  {RETENTION_CLASS_LABEL[run.dataClass]}: <span className="tabular">{run.deleted}</span> {run.deleted === 1 ? "row" : "rows"} older than {run.days} days
+                  {RETENTION_CLASS_LABEL[run.dataClass]}: <span className="tabular">{retentionCountPhrase(run.dataClass, run.deleted)}</span>, older than {run.days} days
                 </p>
                 <p className="tabular shrink-0 text-sm text-muted-foreground">
                   {run.ranByName ? `${RETENTION_TRIGGER_LABEL[run.trigger]}: ${run.ranByName}` : RETENTION_TRIGGER_LABEL[run.trigger]} · {formatDateTimeWithYear(run.createdAt)}
