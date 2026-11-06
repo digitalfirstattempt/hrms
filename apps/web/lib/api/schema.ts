@@ -5652,6 +5652,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/invoices/{id}/reconciliation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["InvoiceReconciliationController_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/payments": {
         parameters: {
             query?: never;
@@ -15088,6 +15104,61 @@ export interface components {
         };
         WithdrawBillingDisputeDto: {
             note: string;
+        };
+        ReconciliationDispute: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "DISPUTE" | "DEDUCTION";
+            /** @enum {string} */
+            reason: "RATE" | "DAYS" | "DUPLICATE" | "QUALITY" | "TAX" | "OTHER";
+            amountPaise: number;
+            description: string;
+            /** @enum {string} */
+            status: "OPEN" | "PENDING_APPROVAL" | "RESOLVED" | "UPHELD" | "WITHDRAWN";
+            /** Format: date-time */
+            createdAt: string;
+            noteNumber: string | null;
+        };
+        ReconciliationNote: {
+            /** Format: uuid */
+            id: string;
+            number: string;
+            /** @enum {string} */
+            kind: "CREDIT" | "DEBIT";
+            /** @enum {string} */
+            reason: "CORRECTION" | "REPLACEMENT" | "CANCELLATION";
+            /** Format: date */
+            noteDate: string;
+            subtotalPaise: number;
+            totalPaise: number;
+            /** Format: uuid */
+            disputeId: string | null;
+        };
+        InvoiceReconciliationResponse: {
+            /** Format: uuid */
+            invoiceId: string;
+            number: string;
+            /** @enum {string} */
+            status: "ISSUED" | "VOID";
+            billedPaise: number;
+            creditedPaise: number;
+            paidPaise: number;
+            voidedPaise: number;
+            owedPaise: number;
+            debitNotesPaise: number;
+            disputeCount: number;
+            contestedPaise: number;
+            openCount: number;
+            openPaise: number;
+            pendingApprovalCount: number;
+            disputeCreditedPaise: number;
+            disputeDebitedPaise: number;
+            upheldPaise: number;
+            disputes: components["schemas"]["ReconciliationDispute"][];
+            disputesTotal: number;
+            notes: components["schemas"]["ReconciliationNote"][];
+            notesTotal: number;
         };
         PaymentClient: {
             /** Format: uuid */
@@ -33303,6 +33374,34 @@ export interface operations {
             };
             /** @description Already decided. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    InvoiceReconciliationController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceReconciliationResponse"];
+                };
+            };
+            /** @description This invoice was not found. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

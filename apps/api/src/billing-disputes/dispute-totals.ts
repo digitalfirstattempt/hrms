@@ -1,4 +1,4 @@
-import { BILLING_DISPUTE_LIVE_STATUSES } from '@fa/shared';
+import { BILLING_DISPUTE_LIVE_STATUSES, type InvoiceStatus } from '@fa/shared';
 import { invoiceScope } from '../common/data-scope.js';
 import { indiaDayRange } from '../common/date-only.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -107,5 +107,35 @@ export function disputesRecordedBetween(
 ): Prisma.BillingDisputeWhereInput {
   return {
     createdAt: { gte: indiaDayRange(from).gte, lt: indiaDayRange(to).lt },
+  };
+}
+
+/**
+ * What one invoice owes, broken down (T-1171, D-590). Gross paise, GST included, because that is what a client pays.
+ * `billed - credited - paid - voided = owed` always holds, and `owed` is `outstandingOf` (D-039):
+ * - `credited`: the totals of every credit note on the invoice (a credit note adds its total to `settledPaise`, D-286);
+ * - `paid`: the rest of `settledPaise`, payments, TDS withheld, write-offs and deposit offsets;
+ * - `voided`: what a void invoice no longer asks for, so a void invoice still adds up to 0.
+ * A debit note changes nothing on the invoice (D-286), so it stays out of this sum.
+ */
+export type InvoiceBridge = {
+  billedPaise: number;
+  creditedPaise: number;
+  paidPaise: number;
+  voidedPaise: number;
+  owedPaise: number;
+};
+
+export function invoiceBridge(
+  invoice: { status: InvoiceStatus; totalPaise: number; settledPaise: number },
+  creditNotesPaise: number,
+): InvoiceBridge {
+  const voided = invoice.status === 'VOID';
+  return {
+    billedPaise: invoice.totalPaise,
+    creditedPaise: creditNotesPaise,
+    paidPaise: invoice.settledPaise - creditNotesPaise,
+    voidedPaise: voided ? invoice.totalPaise - invoice.settledPaise : 0,
+    owedPaise: voided ? 0 : invoice.totalPaise - invoice.settledPaise,
   };
 }

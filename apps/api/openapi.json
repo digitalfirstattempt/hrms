@@ -21131,6 +21131,39 @@
         ]
       }
     },
+    "/invoices/{id}/reconciliation": {
+      "get": {
+        "operationId": "InvoiceReconciliationController_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceReconciliationResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "This invoice was not found."
+          }
+        },
+        "tags": [
+          "InvoiceReconciliation"
+        ]
+      }
+    },
     "/payments": {
       "get": {
         "operationId": "PaymentsController_list",
@@ -55508,6 +55541,240 @@
         },
         "required": [
           "note"
+        ]
+      },
+      "ReconciliationDispute": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "DISPUTE",
+              "DEDUCTION"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "RATE",
+              "DAYS",
+              "DUPLICATE",
+              "QUALITY",
+              "TAX",
+              "OTHER"
+            ]
+          },
+          "amountPaise": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "description": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "OPEN",
+              "PENDING_APPROVAL",
+              "RESOLVED",
+              "UPHELD",
+              "WITHDRAWN"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "noteNumber": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "reason",
+          "amountPaise",
+          "description",
+          "status",
+          "createdAt",
+          "noteNumber"
+        ]
+      },
+      "ReconciliationNote": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "CREDIT",
+              "DEBIT"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "CORRECTION",
+              "REPLACEMENT",
+              "CANCELLATION"
+            ]
+          },
+          "noteDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "subtotalPaise": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "totalPaise": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "disputeId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "kind",
+          "reason",
+          "noteDate",
+          "subtotalPaise",
+          "totalPaise",
+          "disputeId"
+        ]
+      },
+      "InvoiceReconciliationResponse": {
+        "type": "object",
+        "properties": {
+          "invoiceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ISSUED",
+              "VOID"
+            ]
+          },
+          "billedPaise": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "creditedPaise": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "paidPaise": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "voidedPaise": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "owedPaise": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "debitNotesPaise": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "disputeCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "contestedPaise": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "openCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "openPaise": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "pendingApprovalCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "disputeCreditedPaise": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "disputeDebitedPaise": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "upheldPaise": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "disputes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReconciliationDispute"
+            }
+          },
+          "disputesTotal": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReconciliationNote"
+            }
+          },
+          "notesTotal": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "invoiceId",
+          "number",
+          "status",
+          "billedPaise",
+          "creditedPaise",
+          "paidPaise",
+          "voidedPaise",
+          "owedPaise",
+          "debitNotesPaise",
+          "disputeCount",
+          "contestedPaise",
+          "openCount",
+          "openPaise",
+          "pendingApprovalCount",
+          "disputeCreditedPaise",
+          "disputeDebitedPaise",
+          "upheldPaise",
+          "disputes",
+          "disputesTotal",
+          "notes",
+          "notesTotal"
         ]
       },
       "PaymentClient": {
