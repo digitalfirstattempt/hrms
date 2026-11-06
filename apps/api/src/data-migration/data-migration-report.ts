@@ -2,6 +2,11 @@ import type { MigrationRowResponse } from './dto/data-migration.response.js';
 import { DATA_MIGRATION_OUTCOME_LABEL } from '@fa/shared';
 import { csvField } from '../reports/report-csv.js';
 
+/** One stored outcome; a run saved before T-1029 has no `person`. */
+export type StoredOutcome = Omit<MigrationRowResponse, 'person'> & {
+  person?: string;
+};
+
 /** Lets Excel read UTF-8 names correctly. */
 const BOM = '﻿';
 
@@ -12,11 +17,21 @@ const BOM = '﻿';
  */
 export function reconciliationCsv(
   headers: readonly string[],
-  rows: readonly MigrationRowResponse[],
+  rows: readonly StoredOutcome[],
   sourceRows: number = rows.length,
+  personLabel = 'Person',
 ): string {
+  // Runs saved before T-1029 have no `person`; the column shows only when some row names one (D-396).
+  const hasPerson = rows.some((row) => (row.person ?? '') !== '');
   const lines = [
-    ['Row', 'Id in the old system', 'Result', 'Why', ...headers]
+    [
+      'Row',
+      'Id in the old system',
+      'Result',
+      'Why',
+      ...(hasPerson ? [personLabel] : []),
+      ...headers,
+    ]
       .map(csvField)
       .join(','),
     ...rows.map((row) =>
@@ -25,6 +40,7 @@ export function reconciliationCsv(
         row.externalId,
         DATA_MIGRATION_OUTCOME_LABEL[row.outcome],
         row.reason,
+        ...(hasPerson ? [row.person ?? ''] : []),
         ...row.cells,
       ]
         .map(csvField)

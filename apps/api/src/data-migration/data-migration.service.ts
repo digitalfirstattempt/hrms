@@ -49,7 +49,10 @@ import {
   type ClientCells,
   type RequirementCells,
 } from './data-migration-rows.js';
-import { reconciliationCsv } from './data-migration-report.js';
+import {
+  reconciliationCsv,
+  type StoredOutcome,
+} from './data-migration-report.js';
 import {
   ListMigrationRunsQuery,
   MigrationImportDto,
@@ -454,11 +457,16 @@ export class DataMigrationService {
       },
     });
     if (!run) throw new NotFoundException(MIGRATION_NOT_FOUND);
-    const outcomes = run.outcomes as unknown as MigrationRowResponse[];
+    const outcomes = run.outcomes as unknown as StoredOutcome[];
     const day = run.createdAt.toISOString().slice(0, 10);
     return {
       fileName: `migration-${DATA_MIGRATION_ENTITY_LABEL[run.entity].toLowerCase()}-${day}.csv`,
-      csv: reconciliationCsv(run.headers, outcomes, run.sourceRows),
+      csv: reconciliationCsv(
+        run.headers,
+        outcomes,
+        run.sourceRows,
+        run.entity === 'CLIENT' ? 'Manager' : 'Owner',
+      ),
     };
   }
 
@@ -479,7 +487,11 @@ export class DataMigrationService {
     ];
     if (emails.length === 0) return new Map();
     const users = await this.prisma.user.findMany({
-      where: { email: { in: emails }, role: { in: [...roles] }, archivedAt: null },
+      where: {
+        email: { in: emails },
+        role: { in: [...roles] },
+        archivedAt: null,
+      },
       select: { id: true, name: true, email: true },
     });
     return new Map(users.map((u) => [u.email, { id: u.id, name: u.name }]));
@@ -543,12 +555,12 @@ export class DataMigrationService {
     }
     const owners = await this.people(rows, RECRUITING_ROLES);
     return async (cells) => {
-      const owner = pickPerson(owners, cells.ownerEmail, NOT_AN_OWNER);
-      if ('reason' in owner) return owner;
       const converted = await convertRow({
         ...cells,
       } as Parameters<typeof convertRow>[0]);
       if ('reason' in converted) return converted;
+      const owner = pickPerson(owners, cells.ownerEmail, NOT_AN_OWNER);
+      if ('reason' in owner) return owner;
       const { dto: candidate, consent } = converted;
       return {
         check: () =>

@@ -43,11 +43,11 @@ export type DataMigrationField = {
  * The column that names who the record starts with (T-1029, D-396): the email of an active person. A client takes an active
  * Manager or the Owner, a candidate an active person who may own candidates. Left unmapped or empty, the Owner keeps it.
  */
-const owner = (label: string): DataMigrationField => ({
+const owner = (label: string, aliases: readonly string[]): DataMigrationField => ({
   key: "ownerEmail",
   label,
   required: false,
-  aliases: ["owneremail", "manageremail", "accountmanageremail", "recruiteremail", "assignedtoemail", "assigneeemail", "ownermail", "managermail"],
+  aliases,
 });
 
 const EXTERNAL_ID: DataMigrationField = {
@@ -68,7 +68,7 @@ export const DATA_MIGRATION_FIELDS: Record<DataMigrationEntity, readonly DataMig
     { key: "address", label: "Address", required: false, aliases: ["address", "streetaddress", "billingaddress"] },
     { key: "city", label: "City", required: false, aliases: ["city", "town", "location"] },
     { key: "state", label: "State", required: false, aliases: ["state", "province"] },
-    owner("Manager's email (an active Manager or the Owner)"),
+    owner("Manager's email (an active Manager or the Owner)", ["manageremail", "accountmanageremail", "managermail", "relationshipmanageremail"]),
   ],
   REQUIREMENT: [
     EXTERNAL_ID,
@@ -80,5 +80,5 @@ export const DATA_MIGRATION_FIELDS: Record<DataMigrationEntity, readonly DataMig
     { key: "location", label: "Location", required: false, aliases: ["location", "joblocation", "city", "worklocation"] },
     { key: "description", label: "Job description", required: false, aliases: ["description", "jobdescription", "jd", "details", "notes"] },
   ],
-  CANDIDATE: [EXTERNAL_ID, ...CANDIDATE_IMPORT_FIELDS, owner("Owner's email (an active Manager, Team Lead or Recruiter)")],
+  CANDIDATE: [EXTERNAL_ID, ...CANDIDATE_IMPORT_FIELDS, owner("Owner's email (an active Manager, Team Lead or Recruiter)", ["owneremail", "ownermail", "recruiteremail", "assignedtoemail", "assigneeemail"])],
 };

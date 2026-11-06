@@ -292,12 +292,14 @@ function ImportCard() {
 }
 
 const OUTCOME_STYLE = { CREATED: "text-success", SKIPPED: "text-muted-foreground", FAILED: "text-danger" } as const;
+/** Failed rows first, so a long file never hides one behind the created rows. */
+const OUTCOME_ORDER = { FAILED: 0, SKIPPED: 1, CREATED: 2 } as const;
 const OUTCOME_WORD = { CREATED: "Created", SKIPPED: "Skipped", FAILED: "Failed" } as const;
 
 function ResultView({ result, headers, onReport, reporting }: { result: MigrationResult; headers: string[]; onReport: (id: string) => void; reporting: boolean }) {
   // With an owner column mapped, every row is listed so the Owner sees who each record would start with (T-1029); otherwise only the rows that were not added.
   const hasPerson = result.rows.some((row) => row.person !== "");
-  const listed = hasPerson ? result.rows : result.rows.filter((row) => row.outcome !== "CREATED");
+  const listed = hasPerson ? [...result.rows].sort((a, b) => OUTCOME_ORDER[a.outcome] - OUTCOME_ORDER[b.outcome]) : result.rows.filter((row) => row.outcome !== "CREATED");
   const shown = listed.slice(0, ROWS_SHOWN);
   const failed = result.rows.filter((row) => row.outcome === "FAILED");
   return (
