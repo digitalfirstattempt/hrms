@@ -1,8 +1,12 @@
 "use client";
 
+import { Download } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { errorMessage } from "@/lib/api/errors";
 import { formatMonth } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
-import { usePayrollCost } from "./queries";
+import { useDownloadStatutoryReturn, usePayrollCost } from "./queries";
 
 /**
  * What the month's payslips cost the agency (T-754, D-086): pay and earnings plus the employer contributions
@@ -10,6 +14,7 @@ import { usePayrollCost } from "./queries";
  */
 export function PayrollCostCard({ month }: { month: string }) {
   const { data } = usePayrollCost(month);
+  const download = useDownloadStatutoryReturn();
   if (!data || data.payslips === 0) return null;
   return (
     <section aria-label={`Payroll cost for ${formatMonth(month)}`} className="rounded-xl border bg-card px-4 py-3">
@@ -25,6 +30,17 @@ export function PayrollCostCard({ month }: { month: string }) {
           <CostRow key={line.name} label={line.name} amount={line.amountPaise} />
         ))}
       </dl>
+      {data.statutoryPayslips > 0 && (
+        <Button
+          variant="outline"
+          size="sm"
+          className="mt-3"
+          disabled={download.isPending}
+          onClick={() => download.mutate(month, { onError: (err) => toast.error(errorMessage(err)) })}
+        >
+          <Download aria-hidden /> Statutory returns CSV
+        </Button>
+      )}
     </section>
   );
 }

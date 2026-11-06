@@ -1687,6 +1687,7 @@ describe('PayrollService', () => {
       expect(report).toEqual({
         month: '2026-10',
         payslips: 2,
+        statutoryPayslips: 1,
         grossPaise: 3_000_000,
         earningsPaise: 100_000,
         deductionsPaise: 250_000,
@@ -1733,6 +1734,7 @@ describe('PayrollService', () => {
     });
 
     it('is zero for a month with no payslips', async () => {
+      prisma.payslip.count.mockResolvedValue(0);
       prisma.payslip.aggregate.mockResolvedValue({
         _count: { _all: 0 },
         _sum: {
@@ -1745,6 +1747,7 @@ describe('PayrollService', () => {
       expect(await service.costReport(as('BOSS'), '2026-09')).toEqual({
         month: '2026-09',
         payslips: 0,
+        statutoryPayslips: 0,
         grossPaise: 0,
         earningsPaise: 0,
         deductionsPaise: 0,
@@ -1754,6 +1757,23 @@ describe('PayrollService', () => {
         agencyCostPaise: 0,
         contributions: [],
       });
+    });
+  });
+
+  describe('statutoryReturn (T-1102, D-381)', () => {
+    it('refuses a month with more exportable payslips than a run holds', async () => {
+      prisma.payslip.findMany.mockResolvedValue(
+        Array.from({ length: PAYROLL_RUN_MAX + 1 }, () => ({
+          user: { name: 'Deepa', email: 'd@example.test' },
+          employerContributions: [],
+        })),
+      );
+      await expect(
+        service.statutoryReturn(as('BOSS'), '2026-10'),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(prisma.payslip.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ take: PAYROLL_RUN_MAX + 1 }),
+      );
     });
   });
 
@@ -1883,7 +1903,7 @@ describe('PayrollService', () => {
       });
     });
 
-    it('prices a week that ends in the next month on its own month\'s version (T-900, D-357)', async () => {
+    it("prices a week that ends in the next month on its own month's version (T-900, D-357)", async () => {
       // The week of Monday 26 October 2026 ends on 1 November: it is an October payslip, read on 31 October like the preview.
       await service.runWeekly(
         as('BOSS'),

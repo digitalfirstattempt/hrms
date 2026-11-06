@@ -3236,6 +3236,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/payslips/cost-report/statutory-export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PayrollController_statutoryExport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/payslips/run": {
         parameters: {
             query?: never;
@@ -11486,6 +11502,7 @@ export interface components {
             /** @example 2026-10 */
             month: string;
             payslips: number;
+            statutoryPayslips: number;
             grossPaise: number;
             earningsPaise: number;
             unpaidLeavePaise: number;
@@ -25239,6 +25256,35 @@ export interface operations {
                 };
             };
             /** @description A bad month. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PayrollController_statutoryExport: {
+        parameters: {
+            query: {
+                month: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Employer PF and ESIC per person for the month, as a CSV. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description A bad month, or too many payslips to export. */
             400: {
                 headers: {
                     [name: string]: unknown;

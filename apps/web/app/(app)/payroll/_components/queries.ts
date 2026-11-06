@@ -56,6 +56,18 @@ export function useVoidPayslip() {
   });
 }
 
+/** Fetches the month's employer PF and ESIC per person as a CSV (`GET /payslips/cost-report/statutory-export`, T-1102) and hands it to the browser. */
+export function useDownloadStatutoryReturn() {
+  return useMutation({
+    mutationFn: async (month: string) => {
+      const blob = await unwrap(
+        api.GET("/payslips/cost-report/statutory-export", { params: { query: { month } }, parseAs: "blob" }),
+      );
+      saveBlob(blob, `statutory-returns-${month}.csv`);
+    },
+  });
+}
+
 /** Fetches the payslip PDF through the API client and hands it to the browser as a download. */
 export function useDownloadPayslip() {
   return useMutation({
