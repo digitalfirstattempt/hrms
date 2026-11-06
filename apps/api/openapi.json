@@ -62474,7 +62474,8 @@
               "LOGIN_RECORDS",
               "ENDED_SESSIONS",
               "READ_NOTIFICATIONS",
-              "AUTOMATION_RUNS"
+              "AUTOMATION_RUNS",
+              "WEBHOOK_DELIVERIES"
             ]
           },
           "days": {
@@ -62554,7 +62555,8 @@
               "LOGIN_RECORDS",
               "ENDED_SESSIONS",
               "READ_NOTIFICATIONS",
-              "AUTOMATION_RUNS"
+              "AUTOMATION_RUNS",
+              "WEBHOOK_DELIVERIES"
             ]
           },
           "trigger": {
@@ -62625,7 +62627,8 @@
               "LOGIN_RECORDS",
               "ENDED_SESSIONS",
               "READ_NOTIFICATIONS",
-              "AUTOMATION_RUNS"
+              "AUTOMATION_RUNS",
+              "WEBHOOK_DELIVERIES"
             ]
           },
           "deleted": {

@@ -5,7 +5,7 @@ import { Prisma } from '../generated/prisma/client.js';
  * The rows of each class that are past `days`, as one `WHERE` the count and the delete share, so the number the Owner
  * sees is the number deleted. Age is measured by the database's `now()`, never this process's clock, so a skewed or faked
  * clock can never delete a live row (D-175). A session's age runs from when it ended, a notification's from when it was
- * read; unread notices and live sessions have no age and are never matched.
+ * read, a webhook delivery's from when it finished; unread notices, live sessions and unfinished deliveries have no age and are never matched.
  */
 export function expiredWhere(
   dataClass: RetentionClass,
@@ -34,6 +34,13 @@ export function expiredWhere(
       return {
         table: Prisma.raw('"automation_runs"'),
         where: Prisma.sql`"createdAt" < ${cutoff} AND NOT EXISTS (SELECT 1 FROM "automation_approvals" a WHERE a."runId" = "automation_runs"."id" AND (a."status" = 'PENDING' OR a."decidedAt" IS NULL OR a."decidedAt" >= ${cutoff}))`,
+      };
+    case 'WEBHOOK_DELIVERIES':
+      // T-988: only a finished delivery has an age. `updatedAt` is when it reached DELIVERED or FAILED (nothing writes a finished
+      // row again; an Owner's retry turns a FAILED row PENDING first), so PENDING rows, retried or in flight, never match.
+      return {
+        table: Prisma.raw('"webhook_deliveries"'),
+        where: Prisma.sql`"status" IN ('DELIVERED', 'FAILED') AND "updatedAt" < ${cutoff}`,
       };
   }
 }

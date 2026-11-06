@@ -25,6 +25,11 @@ describe("retention", () => {
     expect(retentionDaysError("ENDED_SESSIONS", 7)).toBeNull();
   });
 
+  it("keeps a webhook delivery at least a week", () => {
+    expect(retentionDaysError("WEBHOOK_DELIVERIES", 6)).toMatch(/webhook delivery log for a whole number of days from 7 to 3650/);
+    expect(retentionDaysError("WEBHOOK_DELIVERIES", 7)).toBeNull();
+  });
+
   it("only the Owner manages retention", () => {
     expect(ROLES.filter(canManageRetention)).toEqual(["BOSS"]);
   });
