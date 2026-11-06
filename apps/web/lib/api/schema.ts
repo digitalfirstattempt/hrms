@@ -1236,6 +1236,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/payroll-funding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PayrollFundingController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/payroll-profitability": {
         parameters: {
             query?: never;
@@ -9008,6 +9024,49 @@ export interface components {
             /** @example 2026-10 */
             month: string;
             totals: components["schemas"]["CostSheetFigures"];
+        };
+        PayrollFundingRow: {
+            headcount: number;
+            payslipCount: number;
+            netPayPaise: number;
+            employerCostPaise: number;
+            requiredPaise: number;
+            advanceBalancePaise: number;
+            prefundedPaise: number;
+            fundsPaise: number;
+            shortagePaise: number;
+            surplusPaise: number;
+            disbursedPaise: number;
+            exposurePaise: number;
+            shortClients: number;
+            /** Format: uuid */
+            clientId: string;
+            clientName: string;
+            clientCode: number;
+        };
+        PayrollFundingFigures: {
+            headcount: number;
+            payslipCount: number;
+            netPayPaise: number;
+            employerCostPaise: number;
+            requiredPaise: number;
+            advanceBalancePaise: number;
+            prefundedPaise: number;
+            fundsPaise: number;
+            shortagePaise: number;
+            surplusPaise: number;
+            disbursedPaise: number;
+            exposurePaise: number;
+            shortClients: number;
+        };
+        PayrollFundingPage: {
+            items: components["schemas"]["PayrollFundingRow"][];
+            total: number;
+            page: number;
+            pageSize: number;
+            /** @example 2026-10 */
+            month: string;
+            totals: components["schemas"]["PayrollFundingFigures"];
         };
         PayrollProfitabilityRow: {
             headcount: number;
@@ -19496,6 +19555,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CostSheetPage"];
+                };
+            };
+        };
+    };
+    PayrollFundingController_list: {
+        parameters: {
+            query: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                /** @description YYYY-MM. */
+                month: string;
+                clientId?: string;
+                /** @description Only clients whose funds do not cover the month. */
+                shortageOnly?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollFundingPage"];
                 };
             };
         };

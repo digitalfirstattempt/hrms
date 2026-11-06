@@ -1,0 +1,88 @@
+import { ForbiddenException } from '@nestjs/common';
+import type { PrismaService } from '../prisma/prisma.service.js';
+import type { ListPayrollFundingQuery } from './dto/list-payroll-funding.query.js';
+import {
+  PayrollFundingService,
+  fundingFigures,
+} from './payroll-funding.service.js';
+
+const BOSS = { id: 'b', role: 'BOSS' as const, reportsToId: null };
+const MANAGER = { id: 'm', role: 'MANAGER' as const, reportsToId: 'b' };
+const TL = { id: 't', role: 'TL' as const, reportsToId: 'm' };
+
+const query = (over: Partial<ListPayrollFundingQuery> = {}) =>
+  ({
+    month: '2026-10',
+    page: 1,
+    pageSize: 20,
+    ...over,
+  }) as ListPayrollFundingQuery;
+
+const raw = {
+  headcount: 3n,
+  payslipCount: 2n,
+  netPayPaise: 900_000n,
+  employerCostPaise: 100_000n,
+  advanceBalancePaise: 600_000n,
+  prefundedPaise: 150_000n,
+  shortagePaise: 250_000n,
+  surplusPaise: 0n,
+  disbursedPaise: 800_000n,
+  exposurePaise: 50_000n,
+  shortClients: 1n,
+};
+
+function setup(totals: object, rows: object[]) {
+  const queryRaw = vi
+    .fn()
+    .mockResolvedValueOnce([totals])
+    .mockResolvedValueOnce(rows);
+  const prisma = {
+    $transaction: vi.fn((fn: (tx: unknown) => unknown) =>
+      fn({ $queryRaw: queryRaw }),
+    ),
+  } as unknown as PrismaService;
+  return { service: new PayrollFundingService(prisma), queryRaw };
+}
+
+describe('fundingFigures', () => {
+  it('needs net pay plus employer cost and counts advance plus prefunding as funds', () => {
+    expect(fundingFigures(raw)).toMatchObject({
+      requiredPaise: 1_000_000,
+      fundsPaise: 750_000,
+      shortagePaise: 250_000,
+      surplusPaise: 0,
+      disbursedPaise: 800_000,
+      exposurePaise: 50_000,
+    });
+  });
+});
+
+describe('PayrollFundingService', () => {
+  it('maps rows and totals', async () => {
+    const { service } = setup({ ...raw, groups: 1n }, [
+      { ...raw, clientId: 'c1', clientName: 'Deepa Ltd', clientCode: 4 },
+    ]);
+    const page = await service.list(BOSS, query());
+    expect(page.total).toBe(1);
+    expect(page.items[0]).toMatchObject({
+      clientId: 'c1',
+      clientCode: 4,
+      shortagePaise: 250_000,
+    });
+    expect(page.totals.requiredPaise).toBe(1_000_000);
+  });
+
+  it('scopes a Manager to the clients they run', async () => {
+    const { service, queryRaw } = setup({ ...raw, groups: 0n }, []);
+    await service.list(MANAGER, query());
+    expect(JSON.stringify(queryRaw.mock.calls[0][0])).toContain('managerId');
+  });
+
+  it('refuses a Team Lead', async () => {
+    const { service } = setup({ ...raw, groups: 0n }, []);
+    await expect(service.list(TL, query())).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+  });
+});

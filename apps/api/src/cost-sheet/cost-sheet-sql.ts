@@ -47,7 +47,7 @@ export function payrollCtes(month: string): Prisma.Sql {
       ),
       pay AS (
         SELECT p."userId", p."grossPaise", p."earningsPaise", p."unpaidLeavePaise",
-          p."employerContributionsPaise",
+          p."employerContributionsPaise", p."deductionsPaise", p."disbursedPaise",
           COALESCE((
             SELECT SUM(e."amountPaise") FROM "payslip_earnings" e
             WHERE e."payslipId" = p."id" AND e."componentId" IS NULL

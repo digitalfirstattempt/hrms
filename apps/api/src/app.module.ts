@@ -29,6 +29,7 @@ import { EmployeesModule } from './employees/employees.module.js';
 import { TimesheetsModule } from './timesheets/timesheets.module.js';
 import { PayrollDisbursementsModule } from './payroll-disbursements/payroll-disbursements.module.js';
 import { CostSheetModule } from './cost-sheet/cost-sheet.module.js';
+import { PayrollFundingModule } from './payroll-funding/payroll-funding.module.js';
 import { PayrollProfitabilityModule } from './payroll-profitability/payroll-profitability.module.js';
 import { ExpensesModule } from './expenses/expenses.module.js';
 import { FeedbackModule } from './feedback/feedback.module.js';
@@ -86,6 +87,7 @@ import { VendorsModule } from './vendors/vendors.module.js';
     EmployeesModule,
     TimesheetsModule,
     CostSheetModule,
+    PayrollFundingModule,
     PayrollProfitabilityModule,
     PayrollDisbursementsModule,
     AssetsModule,
