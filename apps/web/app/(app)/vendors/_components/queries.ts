@@ -259,6 +259,54 @@ export function useResetVendorLogin(id: string) {
   });
 }
 
+export type VendorSeat = components["schemas"]["VendorSeatResponse"];
+export type VendorSeatEvent = components["schemas"]["VendorSeatEventResponse"];
+
+const SEATS_PAGE_SIZE = 5;
+const SEAT_EVENTS_PAGE_SIZE = 5;
+
+/** One page of a vendor's recruiter seats (`GET /vendors/:id/seats`, T-1140). Owner and Manager only. */
+export function useVendorSeats(vendorId: string, page: number) {
+  return useQuery({
+    queryKey: [VENDORS, "seats", vendorId, "list", page],
+    queryFn: () => unwrap(api.GET("/vendors/{vendorId}/seats", { params: { path: { vendorId }, query: { page, pageSize: SEATS_PAGE_SIZE } } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** One page of the vendor's seat audit trail, newest first (`GET /vendors/:id/seats/events`, T-1140). */
+export function useVendorSeatEvents(vendorId: string, page: number) {
+  return useQuery({
+    queryKey: [VENDORS, "seats", vendorId, "events", page],
+    queryFn: () => unwrap(api.GET("/vendors/{vendorId}/seats/events", { params: { path: { vendorId }, query: { page, pageSize: SEAT_EVENTS_PAGE_SIZE } } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Switches a seat off or on (`POST /vendors/:id/seats/:seatId/disable|enable`): its sessions end either way. */
+export function useSwitchVendorSeat(vendorId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ seatId, off }: { seatId: string; off: boolean }) =>
+      unwrap(
+        api.POST(off ? "/vendors/{vendorId}/seats/{seatId}/disable" : "/vendors/{vendorId}/seats/{seatId}/enable", {
+          params: { path: { vendorId, seatId } },
+        }),
+      ),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [VENDORS, "seats", vendorId] }),
+  });
+}
+
+/** Sets a new password on a seat (`POST /vendors/:id/seats/:seatId/password`); its open sessions end. */
+export function useResetVendorSeat(vendorId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ seatId, password }: { seatId: string; password: string }) =>
+      unwrap(api.POST("/vendors/{vendorId}/seats/{seatId}/password", { params: { path: { vendorId, seatId } }, body: { password } })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [VENDORS, "seats", vendorId] }),
+  });
+}
+
 /** Suspends a vendor (`POST /vendors/:id/suspend`, T-854): its portal access stops at once. */
 export function useSuspendVendor(id: string) {
   const queryClient = useQueryClient();

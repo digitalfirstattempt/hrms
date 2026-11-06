@@ -808,11 +808,11 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     detail: '"note"',
   },
   {
-    // The actor is a vendor login, not a staff user, so the Owner sees who by in `detail`.
+    // The actor is the staff user when staff did it (T-1140), else a vendor login, so the Owner sees who by in `detail`.
     key: 'vendor-seat',
     table: 'vendor_seat_events',
     area: 'VENDORS',
-    actor: '"actorId"',
+    actor: '"staffActorId"',
     action: `'Vendor seat ' || lower(replace("kind"::text, '_', ' '))`,
     subject: through('vendor_users', 'seatId', 'vendorId', 'vendors'),
     detail: `'By ' || ${lookup('vendor_users', 'actorId', 'email')}`,

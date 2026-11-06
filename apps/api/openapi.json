@@ -23702,6 +23702,285 @@
         ]
       }
     },
+    "/vendors/{vendorId}/seats": {
+      "get": {
+        "operationId": "VendorSeatsController_list",
+        "parameters": [
+          {
+            "name": "vendorId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorSeatPage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner and Managers."
+          },
+          "404": {
+            "description": "Vendor or seat not found, or outside your vendors."
+          }
+        },
+        "tags": [
+          "VendorSeats"
+        ]
+      }
+    },
+    "/vendors/{vendorId}/seats/events": {
+      "get": {
+        "operationId": "VendorSeatsController_events",
+        "parameters": [
+          {
+            "name": "vendorId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "seatId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorSeatEventPage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner and Managers."
+          },
+          "404": {
+            "description": "Vendor or seat not found, or outside your vendors."
+          }
+        },
+        "tags": [
+          "VendorSeats"
+        ]
+      }
+    },
+    "/vendors/{vendorId}/seats/{seatId}/password": {
+      "post": {
+        "operationId": "VendorSeatsController_resetPassword",
+        "parameters": [
+          {
+            "name": "vendorId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "seatId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResetVendorSeatPasswordDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorSeatResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid password."
+          },
+          "403": {
+            "description": "Only the Owner and Managers."
+          },
+          "404": {
+            "description": "Vendor or seat not found, or outside your vendors."
+          }
+        },
+        "tags": [
+          "VendorSeats"
+        ]
+      }
+    },
+    "/vendors/{vendorId}/seats/{seatId}/disable": {
+      "post": {
+        "operationId": "VendorSeatsController_disable",
+        "parameters": [
+          {
+            "name": "vendorId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "seatId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorSeatResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner and Managers."
+          },
+          "404": {
+            "description": "Vendor or seat not found, or outside your vendors."
+          }
+        },
+        "tags": [
+          "VendorSeats"
+        ]
+      }
+    },
+    "/vendors/{vendorId}/seats/{seatId}/enable": {
+      "post": {
+        "operationId": "VendorSeatsController_enable",
+        "parameters": [
+          {
+            "name": "vendorId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "seatId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorSeatResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner and Managers."
+          },
+          "404": {
+            "description": "Vendor or seat not found, or outside your vendors."
+          }
+        },
+        "tags": [
+          "VendorSeats"
+        ]
+      }
+    },
     "/vendor-portal/submissions": {
       "get": {
         "operationId": "VendorPortalController_list",
@@ -37642,6 +37921,22 @@
           "name"
         ]
       },
+      "CandidateVendorSeat": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
       "CandidateResumeResponse": {
         "type": "object",
         "properties": {
@@ -37769,6 +38064,15 @@
               }
             ]
           },
+          "vendorSeat": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CandidateVendorSeat"
+              }
+            ]
+          },
           "vendorRemark": {
             "type": "string",
             "nullable": true
@@ -37812,6 +38116,7 @@
           "notes",
           "customFields",
           "vendor",
+          "vendorSeat",
           "vendorRemark",
           "resume",
           "owner",
@@ -57575,6 +57880,152 @@
           "reason"
         ]
       },
+      "VendorSeatResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "disabled": {
+            "type": "boolean"
+          },
+          "submissionsCount": {
+            "type": "number"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "email",
+          "disabled",
+          "submissionsCount",
+          "createdAt"
+        ]
+      },
+      "VendorSeatPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VendorSeatResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "VendorSeatEventResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "seatId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "seatName": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "CREATED",
+              "PASSWORD_RESET",
+              "DISABLED",
+              "ENABLED"
+            ]
+          },
+          "actorKind": {
+            "type": "string",
+            "enum": [
+              "VENDOR",
+              "STAFF"
+            ]
+          },
+          "actorName": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "seatId",
+          "seatName",
+          "kind",
+          "actorKind",
+          "actorName",
+          "createdAt"
+        ]
+      },
+      "VendorSeatEventPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VendorSeatEventResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "ResetVendorSeatPasswordDto": {
+        "type": "object",
+        "properties": {
+          "password": {
+            "type": "string",
+            "format": "password",
+            "minLength": 8
+          }
+        },
+        "required": [
+          "password"
+        ]
+      },
       "VendorRejection": {
         "type": "object",
         "properties": {
@@ -57984,65 +58435,6 @@
           "steps"
         ]
       },
-      "VendorSeatResponse": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "name": {
-            "type": "string"
-          },
-          "email": {
-            "type": "string"
-          },
-          "disabled": {
-            "type": "boolean"
-          },
-          "submissionsCount": {
-            "type": "number"
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "email",
-          "disabled",
-          "submissionsCount",
-          "createdAt"
-        ]
-      },
-      "VendorSeatPage": {
-        "type": "object",
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/VendorSeatResponse"
-            }
-          },
-          "total": {
-            "type": "number"
-          },
-          "page": {
-            "type": "number"
-          },
-          "pageSize": {
-            "type": "number"
-          }
-        },
-        "required": [
-          "items",
-          "total",
-          "page",
-          "pageSize"
-        ]
-      },
       "CreateVendorSeatDto": {
         "type": "object",
         "properties": {
@@ -58063,19 +58455,6 @@
         "required": [
           "name",
           "email",
-          "password"
-        ]
-      },
-      "ResetVendorSeatPasswordDto": {
-        "type": "object",
-        "properties": {
-          "password": {
-            "type": "string",
-            "format": "password",
-            "minLength": 8
-          }
-        },
-        "required": [
           "password"
         ]
       },

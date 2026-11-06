@@ -27,9 +27,9 @@ import type {
 export const MAX_VENDOR_SEATS = 25;
 export const SEAT_LIMIT = `A vendor can have at most ${MAX_VENDOR_SEATS} recruiter seats.`;
 export const SEAT_EMAIL_TAKEN = 'This email is already used for a login.';
-const SEAT_NOT_FOUND = 'This recruiter seat was not found.';
+export const SEAT_NOT_FOUND = 'This recruiter seat was not found.';
 
-const SEAT_SELECT = {
+export const SEAT_SELECT = {
   id: true,
   name: true,
   email: true,
@@ -40,7 +40,7 @@ const SEAT_SELECT = {
 
 type SeatRow = Prisma.VendorUserGetPayload<{ select: typeof SEAT_SELECT }>;
 
-function toResponse(row: SeatRow): VendorSeatResponse {
+export function toSeatResponse(row: SeatRow): VendorSeatResponse {
   return {
     id: row.id,
     name: row.name ?? '',
@@ -61,35 +61,11 @@ function toResponse(row: SeatRow): VendorSeatResponse {
 export class VendorPortalSeatsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async list(
+  list(
     vendor: VendorSession,
     query: ListVendorSeatsQuery,
   ): Promise<VendorSeatPage> {
-    const where: Prisma.VendorUserWhereInput = {
-      vendorId: vendor.id,
-      isMain: false,
-      ...(query.q && {
-        OR: [
-          { name: { contains: query.q, mode: 'insensitive' } },
-          { email: { contains: query.q, mode: 'insensitive' } },
-        ],
-      }),
-    };
-    const [rows, total] = await this.prisma.$transaction([
-      this.prisma.vendorUser.findMany({
-        where,
-        select: SEAT_SELECT,
-        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
-        ...pageArgs(query),
-      }),
-      this.prisma.vendorUser.count({ where }),
-    ]);
-    return {
-      items: rows.map(toResponse),
-      total,
-      page: query.page,
-      pageSize: query.pageSize,
-    };
+    return listSeats(this.prisma, vendor.id, query);
   }
 
   async create(
@@ -125,7 +101,7 @@ export class VendorPortalSeatsService {
         await tx.vendorSeatEvent.create({
           data: { seatId: seat.id, actorId: vendor.userId, kind: 'CREATED' },
         });
-        return toResponse(seat);
+        return toSeatResponse(seat);
       });
     } catch (error) {
       if (isUniqueViolation(error))
@@ -152,23 +128,80 @@ export class VendorPortalSeatsService {
     return this.change(vendor, id, 'ENABLED', { disabledAt: null });
   }
 
-  /** The write and its audit row are one transaction; a seat of another vendor is a 404 and writes nothing. */
-  private async change(
+  /** A seat of another vendor is a 404 and writes nothing. */
+  private change(
     vendor: VendorSession,
     id: string,
     kind: VendorSeatEventKind,
     data: Prisma.VendorUserUpdateManyMutationInput,
   ): Promise<VendorSeatResponse> {
-    const where = { id, vendorId: vendor.id, isMain: false };
-    return this.prisma.$transaction(async (tx) => {
-      const result = await tx.vendorUser.updateMany({ where, data });
-      if (result.count === 0) throw new NotFoundException(SEAT_NOT_FOUND);
-      await tx.vendorSeatEvent.create({
-        data: { seatId: id, actorId: vendor.userId, kind },
-      });
-      return toResponse(
-        await tx.vendorUser.findFirstOrThrow({ where, select: SEAT_SELECT }),
-      );
-    });
+    return this.prisma.$transaction((tx) =>
+      changeSeat(
+        tx,
+        { id, vendorId: vendor.id },
+        { actorId: vendor.userId },
+        kind,
+        data,
+      ),
+    );
   }
+}
+
+/** A vendor's seats (its non-main logins), newest first, one page. Shared by the portal and the staff view (T-1140). */
+export async function listSeats(
+  prisma: PrismaService,
+  vendorId: string,
+  query: ListVendorSeatsQuery,
+): Promise<VendorSeatPage> {
+  const where: Prisma.VendorUserWhereInput = {
+    vendorId,
+    isMain: false,
+    ...(query.q && {
+      OR: [
+        { name: { contains: query.q, mode: 'insensitive' } },
+        { email: { contains: query.q, mode: 'insensitive' } },
+      ],
+    }),
+  };
+  const [rows, total] = await prisma.$transaction([
+    prisma.vendorUser.findMany({
+      where,
+      select: SEAT_SELECT,
+      orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+      ...pageArgs(query),
+    }),
+    prisma.vendorUser.count({ where }),
+  ]);
+  return {
+    items: rows.map(toSeatResponse),
+    total,
+    page: query.page,
+    pageSize: query.pageSize,
+  };
+}
+
+/** Who made a seat change: the vendor's main login, or a staff user (T-1140, D-430). */
+export type SeatActor = { actorId: string } | { staffActorId: string };
+
+/**
+ * The one writer of a seat change and its `vendor_seat_events` row, inside the caller's transaction (T-886, T-1140). A
+ * seat that is not the vendor's own non-main login matches nothing: 404. The write moves `updatedAt`, which ends the
+ * seat's sessions.
+ */
+export async function changeSeat(
+  tx: Prisma.TransactionClient,
+  seat: { id: string; vendorId: string },
+  actor: SeatActor,
+  kind: VendorSeatEventKind,
+  data: Prisma.VendorUserUpdateManyMutationInput,
+): Promise<VendorSeatResponse> {
+  const where = { id: seat.id, vendorId: seat.vendorId, isMain: false };
+  const result = await tx.vendorUser.updateMany({ where, data });
+  if (result.count === 0) throw new NotFoundException(SEAT_NOT_FOUND);
+  await tx.vendorSeatEvent.create({
+    data: { seatId: seat.id, kind, ...actor },
+  });
+  return toSeatResponse(
+    await tx.vendorUser.findFirstOrThrow({ where, select: SEAT_SELECT }),
+  );
 }

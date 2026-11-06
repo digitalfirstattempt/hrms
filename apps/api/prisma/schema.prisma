@@ -725,6 +725,7 @@ model User {
   salaryChangesMade                     SalaryChange[]                        @relation("SalaryChangeBy")
   userChanges                           UserChange[]                          @relation("UserChangeUser")
   vendorStatusChangesMade               VendorStatusChange[]                  @relation("VendorStatusChangeBy")
+  vendorSeatEventsMade                  VendorSeatEvent[]                     @relation("VendorSeatEventStaff")
   vendorAgreementsCreated               VendorCommercialAgreement[]           @relation("VendorAgreementCreatedBy")
   vendorAgreementsVoided                VendorCommercialAgreement[]           @relation("VendorAgreementVoidedBy")
   vendorAgreementEvents                 VendorAgreementEvent[]                @relation("VendorAgreementEventBy")
@@ -4521,19 +4522,23 @@ model VendorStatusChange {
 /// The vendor portal login (T-701, D-040): a principal of its own, separate from `users`. One per
 /// vendor. Staff create it and reset its password; there is no self-service reset.
 /// Audit log of the recruiter seats (T-886, D-371): one row per create, password reset, switch off and on, written in
-/// the action's transaction. The actor is the main login that did it. Never updated or deleted.
+/// the action's transaction. The actor is the main login that did it (`actorId`), or, when staff switched a seat off or
+/// reset it (T-1140, D-430), the staff user (`staffActorId`); a CHECK says exactly one is set. Never updated or deleted.
 model VendorSeatEvent {
-  id        String              @id @default(uuid())
-  seatId    String
-  actorId   String
-  kind      VendorSeatEventKind
-  createdAt DateTime            @default(now())
+  id           String              @id @default(uuid())
+  seatId       String
+  actorId      String?
+  staffActorId String?
+  kind         VendorSeatEventKind
+  createdAt    DateTime            @default(now())
 
-  seat  VendorUser @relation("VendorSeatEventSeat", fields: [seatId], references: [id], onDelete: Restrict)
-  actor VendorUser @relation("VendorSeatEventActor", fields: [actorId], references: [id], onDelete: Restrict)
+  seat       VendorUser  @relation("VendorSeatEventSeat", fields: [seatId], references: [id], onDelete: Restrict)
+  actor      VendorUser? @relation("VendorSeatEventActor", fields: [actorId], references: [id], onDelete: Restrict)
+  staffActor User?       @relation("VendorSeatEventStaff", fields: [staffActorId], references: [id], onDelete: Restrict)
 
   @@index([seatId, createdAt])
   @@index([actorId])
+  @@index([staffActorId])
   @@map("vendor_seat_events")
 }
 

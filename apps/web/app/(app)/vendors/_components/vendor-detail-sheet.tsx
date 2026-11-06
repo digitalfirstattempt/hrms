@@ -29,6 +29,7 @@ import { VendorVerificationBadge } from "./vendor-verification-badge";
 import { VendorLogin } from "./vendor-login";
 import { VendorPayouts } from "./vendor-payouts";
 import { VendorRequirements } from "./vendor-requirements";
+import { VendorSeats } from "./vendor-seats";
 import { VendorStatusBadge } from "./vendor-status-badge";
 import { VendorSuspension } from "./vendor-suspension";
 
@@ -178,6 +179,8 @@ function VendorDetail({ vendorId, onClose, onEdit }: { vendorId: string; onClose
         {/* Shared jobs name their clients, and Accounts has no requirements to see: Owner and Managers only. */}
         {canWriteVendors(me.role) && <VendorRequirements vendor={vendor} canWrite={canWrite} />}
         <VendorLogin vendor={vendor} canWrite={canWrite} />
+        {/* Seat names and emails are the vendor's staff: Owner and Managers only (the API refuses the rest). */}
+        {canWriteVendors(me.role) && <VendorSeats vendor={vendor} canWrite={canWrite} />}
         <VendorSuspension vendor={vendor} canWrite={canWrite} />
       </div>
       <ArchiveDialog

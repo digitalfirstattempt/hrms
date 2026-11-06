@@ -207,7 +207,7 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
                         <span className="block font-medium hover:underline">{candidate.name}</span>
                         <span className="block text-xs text-muted-foreground">
                           <span className="font-mono">{candidateCode(candidate.code)}</span>
-                          {candidate.vendor && ` · via ${candidate.vendor.name}`}
+                          {candidate.vendor && ` · via ${candidate.vendor.name}${candidate.vendorSeat ? ` (${candidate.vendorSeat.name})` : ""}`}
                         </span>
                       </button>
                     </TableCell>
