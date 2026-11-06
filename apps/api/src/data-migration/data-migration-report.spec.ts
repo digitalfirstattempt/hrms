@@ -5,12 +5,20 @@ describe('reconciliationCsv', () => {
     const csv = reconciliationCsv(
       ['Id', 'Company'],
       [
-        { row: 2, externalId: 'A1', outcome: 'CREATED', reason: '', cells: [] },
+        {
+          row: 2,
+          externalId: 'A1',
+          outcome: 'CREATED',
+          reason: '',
+          person: '',
+          cells: [],
+        },
         {
           row: 3,
           externalId: 'A2',
           outcome: 'SKIPPED',
           reason: 'This id was imported before, so nothing was added.',
+          person: '',
           cells: [],
         },
         {
@@ -18,6 +26,7 @@ describe('reconciliationCsv', () => {
           externalId: 'A3',
           outcome: 'FAILED',
           reason: 'Enter the client name.',
+          person: '',
           cells: ['A3', ''],
         },
       ],
@@ -39,10 +48,33 @@ describe('reconciliationCsv', () => {
           externalId: '=1+1',
           outcome: 'FAILED',
           reason: 'x',
+          person: '',
           cells: ['@SUM(A1)'],
         },
       ],
     );
     expect(csv).toContain("2,'=1+1,Failed,x,'@SUM(A1)");
+  });
+
+  it('adds a person column only when some row names one, and reads an old run with no person', () => {
+    const row = {
+      row: 2,
+      externalId: 'A1',
+      outcome: 'CREATED' as const,
+      reason: '',
+      cells: [],
+    };
+    const withPerson = reconciliationCsv(
+      ['Id'],
+      [
+        { ...row, person: 'Deepa' },
+        { ...row, row: 3, person: '' },
+      ],
+      2,
+      'Manager',
+    );
+    expect(withPerson).toContain('Why,Manager,Id');
+    expect(withPerson).toContain('2,A1,Created,,Deepa');
+    expect(reconciliationCsv(['Id'], [row])).not.toContain('Person');
   });
 });

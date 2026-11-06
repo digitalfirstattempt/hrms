@@ -59,6 +59,10 @@ export class MigrationRowResponse {
   @ApiProperty({ example: 'This id was already imported.' })
   reason: string;
 
+  /** Name of the person the row's email column resolved to (the manager of a client, the owner of a candidate); empty when the row has no email or it did not resolve. */
+  @ApiProperty({ example: 'Deepa' })
+  person: string;
+
   /** The row exactly as the file had it, one cell per header. Only a failed row carries it. */
   @ApiProperty({ type: [String] })
   cells: string[];

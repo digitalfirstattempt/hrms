@@ -59621,6 +59621,10 @@
             "type": "string",
             "example": "This id was already imported."
           },
+          "person": {
+            "type": "string",
+            "example": "Deepa"
+          },
           "cells": {
             "type": "array",
             "items": {
@@ -59633,6 +59637,7 @@
           "externalId",
           "outcome",
           "reason",
+          "person",
           "cells"
         ]
       },
