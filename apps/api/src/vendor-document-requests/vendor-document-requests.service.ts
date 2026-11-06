@@ -7,6 +7,7 @@ import {
 import {
   canWorkVendorDocRequests,
   VENDOR_DOC_REQUEST_KIND_LABEL,
+  VENDOR_DOC_REQUEST_MAX_COMMENTS,
   VENDOR_DOC_REQUEST_MAX_OPEN,
   VENDOR_DOC_REQUEST_OPEN_STATUSES,
   VENDOR_DOC_REQUEST_REJECTED_MESSAGE,
@@ -21,10 +22,7 @@ import type { StoredFile } from '../common/stored-file-download.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import {
-  findVendorInScope,
-  VENDOR_NOT_FOUND,
-} from '../vendors/vendor-access.js';
+import { findVendorInScope } from '../vendors/vendor-access.js';
 import type {
   CreateVendorDocRequestDto,
   ListVendorDocRequestsQuery,
@@ -37,6 +35,7 @@ import type {
 } from './dto/vendor-document-request.response.js';
 import {
   lockRequest,
+  lockVendorOpen,
   openVersion,
   recordStep,
   REQUEST_NOT_FOUND,
@@ -164,7 +163,7 @@ export class VendorDocumentRequestsService {
     await this.assertWritable(caller, vendorId);
     try {
       const id = await this.prisma.$transaction(async (tx) => {
-        await this.lockVendor(tx, vendorId);
+        await lockVendorOpen(tx, vendorId);
         const open = await tx.vendorDocumentRequest.findMany({
           where: {
             vendorId,
@@ -216,6 +215,14 @@ export class VendorDocumentRequestsService {
     return this.step(caller, vendorId, id, async (tx, locked) => {
       if (!VENDOR_DOC_REQUEST_OPEN_STATUSES.some((s) => s === locked.status)) {
         throw new ConflictException(ALREADY_CLOSED);
+      }
+      const comments = await tx.vendorDocumentRequestEvent.count({
+        where: { requestId: id, kind: 'COMMENTED' },
+      });
+      if (comments >= VENDOR_DOC_REQUEST_MAX_COMMENTS) {
+        throw new ConflictException(
+          `A request holds at most ${VENDOR_DOC_REQUEST_MAX_COMMENTS} comments. Accept it, cancel it or ask for a correction.`,
+        );
       }
       await tx.vendorDocumentRequestEvent.create({
         data: {
@@ -363,13 +370,6 @@ export class VendorDocumentRequestsService {
     });
     if (!row) throw new NotFoundException(REQUEST_NOT_FOUND);
     return staffRequestResponse(row, canWorkVendorDocRequests(caller.role));
-  }
-
-  /** The vendor row lock the review's own steps take, so a request and an approval never interleave. */
-  private async lockVendor(tx: Tx, vendorId: string): Promise<void> {
-    const rows = await tx.$queryRaw<{ id: string }[]>`
-      SELECT "id" FROM "vendors" WHERE "id" = ${vendorId} AND "archivedAt" IS NULL FOR UPDATE`;
-    if (rows.length === 0) throw new NotFoundException(VENDOR_NOT_FOUND);
   }
 
   private alreadyOpen(label: string): string {

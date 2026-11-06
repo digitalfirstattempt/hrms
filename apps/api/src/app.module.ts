@@ -131,7 +131,6 @@ import { VendorsModule } from './vendors/vendors.module.js';
     VendorPayoutsModule,
     VendorStatementModule,
     VendorTicketsModule,
-    VendorDocumentRequestsModule,
     IncentivesModule,
     ReportsModule,
     ScheduledReportsModule,
@@ -144,6 +143,7 @@ import { VendorsModule } from './vendors/vendors.module.js';
     DailyCountsModule,
     AssistantModule,
     ClientOnboardingModule,
+    VendorDocumentRequestsModule,
   ],
 })
 export class AppModule implements NestModule {

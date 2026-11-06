@@ -8,6 +8,7 @@ import {
   EMPLOYEE_DOCUMENT_MAX_BYTES,
   isVendorDocRequestOpen,
   VENDOR_DOC_REQUEST_MAX_FILES,
+  VENDOR_DOC_REQUEST_REJECTED_MESSAGE,
   VENDOR_DOC_REQUEST_UPLOAD_STATUSES,
   type VendorDocRequestEventKind,
   type VendorDocRequestStatus,
@@ -22,6 +23,7 @@ import {
 } from '../employees/document-file.js';
 import { DOCUMENT_TOO_LARGE } from '../employees/document-upload.interceptor.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { VENDOR_NOT_FOUND } from '../vendors/vendor-access.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type {
   PortalDocRequestResponse,
@@ -68,7 +70,7 @@ export type RequestRow = Prisma.VendorDocumentRequestGetPayload<{
   select: typeof REQUEST_SELECT;
 }>;
 
-/** The portal's read adds the whole history (bounded: at most `VENDOR_DOC_REQUEST_MAX_FILES` submissions). */
+/** The portal's read adds the whole history, bounded per request: one request event, at most `VENDOR_DOC_REQUEST_MAX_FILES` submissions and corrections, at most `VENDOR_DOC_REQUEST_MAX_COMMENTS` comments and one closing event. */
 export const PORTAL_REQUEST_SELECT = {
   id: true,
   kind: true,
@@ -147,6 +149,24 @@ export function portalRequestResponse(
       !reviewRejected &&
       VENDOR_DOC_REQUEST_UPLOAD_STATUSES.some((s) => s === row.status),
   };
+}
+
+/**
+ * Locks the vendor row (the lock the review's own steps take) and 409s when its review is rejected (D-334). A request
+ * is created or a file stored only after this, so a rejection that commits first is always seen. Take it before
+ * `lockRequest`, never after.
+ */
+export async function lockVendorOpen(
+  tx: Prisma.TransactionClient,
+  vendorId: string,
+): Promise<void> {
+  const [row] = await tx.$queryRaw<{ verificationStatus: string }[]>`
+    SELECT "verificationStatus" FROM "vendors"
+    WHERE "id" = ${vendorId} AND "archivedAt" IS NULL FOR UPDATE`;
+  if (!row) throw new NotFoundException(VENDOR_NOT_FOUND);
+  if (row.verificationStatus === 'REJECTED') {
+    throw new ConflictException(VENDOR_DOC_REQUEST_REJECTED_MESSAGE);
+  }
 }
 
 /**
@@ -231,6 +251,7 @@ export async function addVersion(
   await storage.write(key, file.buffer);
   try {
     await prisma.$transaction(async (tx) => {
+      await lockVendorOpen(tx, request.vendorId);
       const locked = await lockRequest(tx, request.id, request.vendorId);
       if (locked.fileCount >= VENDOR_DOC_REQUEST_MAX_FILES) {
         throw new ConflictException(

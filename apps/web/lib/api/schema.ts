@@ -5860,182 +5860,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/vendors/{vendorId}/document-requests": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["VendorDocumentRequestsController_list"];
-        put?: never;
-        post: operations["VendorDocumentRequestsController_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/vendors/{vendorId}/document-requests/history": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["VendorDocumentRequestsController_history"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/vendors/{vendorId}/document-requests/{id}/comment": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["VendorDocumentRequestsController_comment"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/vendors/{vendorId}/document-requests/{id}/request-correction": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["VendorDocumentRequestsController_requestCorrection"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/vendors/{vendorId}/document-requests/{id}/accept": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["VendorDocumentRequestsController_accept"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/vendors/{vendorId}/document-requests/{id}/cancel": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["VendorDocumentRequestsController_cancel"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/vendors/{vendorId}/document-requests/{id}/files/{fileId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["VendorDocumentRequestsController_file"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/vendor-portal/document-requests": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["VendorPortalDocumentRequestsController_list"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/vendor-portal/document-requests/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["VendorPortalDocumentRequestsController_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/vendor-portal/document-requests/{id}/file": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["VendorPortalDocumentRequestsController_upload"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/vendor-portal/document-requests/{id}/files/{fileId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["VendorPortalDocumentRequestsController_file"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/incentive-rules": {
         parameters: {
             query?: never;
@@ -7150,6 +6974,182 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["OnboardingPublicController_upload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendors/{vendorId}/document-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorDocumentRequestsController_list"];
+        put?: never;
+        post: operations["VendorDocumentRequestsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendors/{vendorId}/document-requests/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorDocumentRequestsController_history"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendors/{vendorId}/document-requests/{id}/comment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["VendorDocumentRequestsController_comment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendors/{vendorId}/document-requests/{id}/request-correction": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["VendorDocumentRequestsController_requestCorrection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendors/{vendorId}/document-requests/{id}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["VendorDocumentRequestsController_accept"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendors/{vendorId}/document-requests/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["VendorDocumentRequestsController_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendors/{vendorId}/document-requests/{id}/files/{fileId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorDocumentRequestsController_file"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendor-portal/document-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorPortalDocumentRequestsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendor-portal/document-requests/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorPortalDocumentRequestsController_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendor-portal/document-requests/{id}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["VendorPortalDocumentRequestsController_upload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendor-portal/document-requests/{id}/files/{fileId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorPortalDocumentRequestsController_file"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -13359,102 +13359,6 @@ export interface components {
             subject: string;
             description: string;
         };
-        VendorDocRequestFileResponse: {
-            /** Format: uuid */
-            id: string;
-            version: number;
-            fileName: string;
-            mimeType: string;
-            sizeBytes: number;
-            /** Format: date-time */
-            uploadedAt: string;
-        };
-        VendorDocRequestResponse: {
-            /** Format: uuid */
-            id: string;
-            /** @enum {string} */
-            kind: "IDENTITY_PROOF" | "PAN_CARD" | "BANK_PROOF" | "GST_CERTIFICATE" | "COMPANY_REGISTRATION" | "AGREEMENT" | "OTHER";
-            label: string;
-            /** @enum {string} */
-            status: "REQUESTED" | "SUBMITTED" | "CORRECTION_NEEDED" | "ACCEPTED" | "CANCELLED";
-            requestedBy: components["schemas"]["PersonSummary"];
-            /** Format: date-time */
-            createdAt: string;
-            latestComment: string | null;
-            files: components["schemas"]["VendorDocRequestFileResponse"][];
-            canAct: boolean;
-        };
-        VendorDocRequestPage: {
-            items: components["schemas"]["VendorDocRequestResponse"][];
-            total: number;
-            page: number;
-            pageSize: number;
-        };
-        VendorDocRequestEventResponse: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            requestId: string;
-            requestLabel: string;
-            /** @enum {string} */
-            kind: "REQUESTED" | "SUBMITTED" | "RESUBMITTED" | "COMMENTED" | "CORRECTION_REQUESTED" | "ACCEPTED" | "CANCELLED";
-            comment: string | null;
-            fileVersion: number | null;
-            by: components["schemas"]["PersonSummary"] | null;
-            /** Format: date-time */
-            at: string;
-        };
-        VendorDocRequestEventPage: {
-            items: components["schemas"]["VendorDocRequestEventResponse"][];
-            total: number;
-            page: number;
-            pageSize: number;
-        };
-        CreateVendorDocRequestDto: {
-            /** @enum {string} */
-            kind: "IDENTITY_PROOF" | "PAN_CARD" | "BANK_PROOF" | "GST_CERTIFICATE" | "COMPANY_REGISTRATION" | "AGREEMENT" | "OTHER";
-            /** @description Required for kind OTHER. */
-            label?: string | null;
-            /** @description What the vendor should send. The vendor reads it. */
-            comment?: string | null;
-        };
-        VendorDocRequestCommentDto: {
-            comment: string;
-        };
-        VendorDocRequestOptionalCommentDto: {
-            comment?: string | null;
-        };
-        PortalDocRequestEventResponse: {
-            /** Format: uuid */
-            id: string;
-            /** @enum {string} */
-            kind: "REQUESTED" | "SUBMITTED" | "RESUBMITTED" | "COMMENTED" | "CORRECTION_REQUESTED" | "ACCEPTED" | "CANCELLED";
-            comment: string | null;
-            fileVersion: number | null;
-            byVendor: boolean;
-            /** Format: date-time */
-            at: string;
-        };
-        PortalDocRequestResponse: {
-            /** Format: uuid */
-            id: string;
-            /** @enum {string} */
-            kind: "IDENTITY_PROOF" | "PAN_CARD" | "BANK_PROOF" | "GST_CERTIFICATE" | "COMPANY_REGISTRATION" | "AGREEMENT" | "OTHER";
-            label: string;
-            /** @enum {string} */
-            status: "REQUESTED" | "SUBMITTED" | "CORRECTION_NEEDED" | "ACCEPTED" | "CANCELLED";
-            /** Format: date-time */
-            createdAt: string;
-            files: components["schemas"]["VendorDocRequestFileResponse"][];
-            history: components["schemas"]["PortalDocRequestEventResponse"][];
-            canUpload: boolean;
-        };
-        PortalDocRequestPage: {
-            items: components["schemas"]["PortalDocRequestResponse"][];
-            total: number;
-            page: number;
-            pageSize: number;
-        };
         IncentiveSlabResponse: {
             fromJoinings: number;
             amountPaise: number;
@@ -14597,6 +14501,102 @@ export interface components {
             kind: "GST_CERTIFICATE" | "PAN_CARD" | "INCORPORATION" | "ADDRESS_PROOF" | "AGREEMENT" | "OTHER";
             fileName: string;
             sizeBytes: number;
+        };
+        VendorDocRequestFileResponse: {
+            /** Format: uuid */
+            id: string;
+            version: number;
+            fileName: string;
+            mimeType: string;
+            sizeBytes: number;
+            /** Format: date-time */
+            uploadedAt: string;
+        };
+        VendorDocRequestResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "IDENTITY_PROOF" | "PAN_CARD" | "BANK_PROOF" | "GST_CERTIFICATE" | "COMPANY_REGISTRATION" | "AGREEMENT" | "OTHER";
+            label: string;
+            /** @enum {string} */
+            status: "REQUESTED" | "SUBMITTED" | "CORRECTION_NEEDED" | "ACCEPTED" | "CANCELLED";
+            requestedBy: components["schemas"]["PersonSummary"];
+            /** Format: date-time */
+            createdAt: string;
+            latestComment: string | null;
+            files: components["schemas"]["VendorDocRequestFileResponse"][];
+            canAct: boolean;
+        };
+        VendorDocRequestPage: {
+            items: components["schemas"]["VendorDocRequestResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        VendorDocRequestEventResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            requestId: string;
+            requestLabel: string;
+            /** @enum {string} */
+            kind: "REQUESTED" | "SUBMITTED" | "RESUBMITTED" | "COMMENTED" | "CORRECTION_REQUESTED" | "ACCEPTED" | "CANCELLED";
+            comment: string | null;
+            fileVersion: number | null;
+            by: components["schemas"]["PersonSummary"] | null;
+            /** Format: date-time */
+            at: string;
+        };
+        VendorDocRequestEventPage: {
+            items: components["schemas"]["VendorDocRequestEventResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        CreateVendorDocRequestDto: {
+            /** @enum {string} */
+            kind: "IDENTITY_PROOF" | "PAN_CARD" | "BANK_PROOF" | "GST_CERTIFICATE" | "COMPANY_REGISTRATION" | "AGREEMENT" | "OTHER";
+            /** @description Required for kind OTHER. */
+            label?: string | null;
+            /** @description What the vendor should send. The vendor reads it. */
+            comment?: string | null;
+        };
+        VendorDocRequestCommentDto: {
+            comment: string;
+        };
+        VendorDocRequestOptionalCommentDto: {
+            comment?: string | null;
+        };
+        PortalDocRequestEventResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "REQUESTED" | "SUBMITTED" | "RESUBMITTED" | "COMMENTED" | "CORRECTION_REQUESTED" | "ACCEPTED" | "CANCELLED";
+            comment: string | null;
+            fileVersion: number | null;
+            byVendor: boolean;
+            /** Format: date-time */
+            at: string;
+        };
+        PortalDocRequestResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "IDENTITY_PROOF" | "PAN_CARD" | "BANK_PROOF" | "GST_CERTIFICATE" | "COMPANY_REGISTRATION" | "AGREEMENT" | "OTHER";
+            label: string;
+            /** @enum {string} */
+            status: "REQUESTED" | "SUBMITTED" | "CORRECTION_NEEDED" | "ACCEPTED" | "CANCELLED";
+            /** Format: date-time */
+            createdAt: string;
+            files: components["schemas"]["VendorDocRequestFileResponse"][];
+            history: components["schemas"]["PortalDocRequestEventResponse"][];
+            canUpload: boolean;
+        };
+        PortalDocRequestPage: {
+            items: components["schemas"]["PortalDocRequestResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
         };
     };
     responses: never;
@@ -30399,476 +30399,6 @@ export interface operations {
             };
         };
     };
-    VendorDocumentRequestsController_list: {
-        parameters: {
-            query?: {
-                page?: number;
-                pageSize?: number;
-                /** @description Search text. */
-                q?: string;
-                status?: "REQUESTED" | "SUBMITTED" | "CORRECTION_NEEDED" | "ACCEPTED" | "CANCELLED";
-            };
-            header?: never;
-            path: {
-                vendorId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["VendorDocRequestPage"];
-                };
-            };
-            /** @description Not found or outside your vendors. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    VendorDocumentRequestsController_create: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                vendorId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateVendorDocRequestDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["VendorDocRequestResponse"];
-                };
-            };
-            /** @description An OTHER request has no name. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Not found or outside your vendors. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Already open for this kind, too many open, or review rejected. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    VendorDocumentRequestsController_history: {
-        parameters: {
-            query?: {
-                page?: number;
-                pageSize?: number;
-                /** @description Search text. */
-                q?: string;
-                requestId?: string;
-            };
-            header?: never;
-            path: {
-                vendorId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["VendorDocRequestEventPage"];
-                };
-            };
-            /** @description Not found or outside your vendors. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    VendorDocumentRequestsController_comment: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                vendorId: string;
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["VendorDocRequestCommentDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["VendorDocRequestResponse"];
-                };
-            };
-            /** @description Not found or outside your vendors. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description The request is closed. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    VendorDocumentRequestsController_requestCorrection: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                vendorId: string;
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["VendorDocRequestCommentDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["VendorDocRequestResponse"];
-                };
-            };
-            /** @description Not found or outside your vendors. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description No submitted file waits for review. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    VendorDocumentRequestsController_accept: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                vendorId: string;
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["VendorDocRequestOptionalCommentDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["VendorDocRequestResponse"];
-                };
-            };
-            /** @description Not found or outside your vendors. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description No submitted file waits for review. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    VendorDocumentRequestsController_cancel: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                vendorId: string;
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["VendorDocRequestOptionalCommentDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["VendorDocRequestResponse"];
-                };
-            };
-            /** @description Not found or outside your vendors. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description The request is already closed. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    VendorDocumentRequestsController_file: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                vendorId: string;
-                id: string;
-                fileId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The file, as an attachment. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/pdf": string;
-                    "image/jpeg": string;
-                    "image/png": string;
-                };
-            };
-            /** @description Not found or outside your vendors. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    VendorPortalDocumentRequestsController_list: {
-        parameters: {
-            query?: {
-                page?: number;
-                pageSize?: number;
-                /** @description Search text. */
-                q?: string;
-                status?: "REQUESTED" | "SUBMITTED" | "CORRECTION_NEEDED" | "ACCEPTED" | "CANCELLED";
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PortalDocRequestPage"];
-                };
-            };
-            /** @description No valid vendor session. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    VendorPortalDocumentRequestsController_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PortalDocRequestResponse"];
-                };
-            };
-            /** @description No valid vendor session. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Request not found or not yours. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    VendorPortalDocumentRequestsController_upload: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        /** @description PDF, JPG or PNG, at most 2 MB. A corrected file is sent the same way. */
-        requestBody: {
-            content: {
-                "multipart/form-data": {
-                    /** Format: binary */
-                    file: string;
-                };
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PortalDocRequestResponse"];
-                };
-            };
-            /** @description No file, not a PDF/JPG/PNG, or larger than 2 MB. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description No valid vendor session. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Request not found or not yours. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Already with staff, closed, review rejected, or ten files held. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    VendorPortalDocumentRequestsController_file: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-                fileId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The file, as an attachment. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/pdf": string;
-                    "image/jpeg": string;
-                    "image/png": string;
-                };
-            };
-            /** @description No valid vendor session. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description No such request or file. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
     IncentiveRulesController_list: {
         parameters: {
             query?: {
@@ -33743,6 +33273,476 @@ export interface operations {
             };
             /** @description Too many requests from this address. `Retry-After` gives the wait in seconds. */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorDocumentRequestsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                status?: "REQUESTED" | "SUBMITTED" | "CORRECTION_NEEDED" | "ACCEPTED" | "CANCELLED";
+            };
+            header?: never;
+            path: {
+                vendorId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorDocRequestPage"];
+                };
+            };
+            /** @description Not found or outside your vendors. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorDocumentRequestsController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vendorId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateVendorDocRequestDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorDocRequestResponse"];
+                };
+            };
+            /** @description An OTHER request has no name. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your vendors. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already open for this kind, too many open, or review rejected. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorDocumentRequestsController_history: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                requestId?: string;
+            };
+            header?: never;
+            path: {
+                vendorId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorDocRequestEventPage"];
+                };
+            };
+            /** @description Not found or outside your vendors. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorDocumentRequestsController_comment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vendorId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VendorDocRequestCommentDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorDocRequestResponse"];
+                };
+            };
+            /** @description Not found or outside your vendors. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request is closed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorDocumentRequestsController_requestCorrection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vendorId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VendorDocRequestCommentDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorDocRequestResponse"];
+                };
+            };
+            /** @description Not found or outside your vendors. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No submitted file waits for review. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorDocumentRequestsController_accept: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vendorId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VendorDocRequestOptionalCommentDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorDocRequestResponse"];
+                };
+            };
+            /** @description Not found or outside your vendors. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No submitted file waits for review. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorDocumentRequestsController_cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vendorId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VendorDocRequestOptionalCommentDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorDocRequestResponse"];
+                };
+            };
+            /** @description Not found or outside your vendors. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request is already closed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorDocumentRequestsController_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vendorId: string;
+                id: string;
+                fileId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file, as an attachment. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                    "image/jpeg": string;
+                    "image/png": string;
+                };
+            };
+            /** @description Not found or outside your vendors. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorPortalDocumentRequestsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                status?: "REQUESTED" | "SUBMITTED" | "CORRECTION_NEEDED" | "ACCEPTED" | "CANCELLED";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalDocRequestPage"];
+                };
+            };
+            /** @description No valid vendor session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorPortalDocumentRequestsController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalDocRequestResponse"];
+                };
+            };
+            /** @description No valid vendor session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request not found or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorPortalDocumentRequestsController_upload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description PDF, JPG or PNG, at most 2 MB. A corrected file is sent the same way. */
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalDocRequestResponse"];
+                };
+            };
+            /** @description No file, not a PDF/JPG/PNG, or larger than 2 MB. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No valid vendor session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request not found or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already with staff, closed, review rejected, or ten files held. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorPortalDocumentRequestsController_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                fileId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file, as an attachment. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                    "image/jpeg": string;
+                    "image/png": string;
+                };
+            };
+            /** @description No valid vendor session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such request or file. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

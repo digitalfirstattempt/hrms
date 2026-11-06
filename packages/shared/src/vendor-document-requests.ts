@@ -85,6 +85,8 @@ export const VENDOR_DOC_REQUEST_COMMENT_MAX = 500;
 export const VENDOR_DOC_REQUEST_LABEL_MAX = 80;
 /** Files (versions) one request keeps; the vendor cannot resubmit past it. */
 export const VENDOR_DOC_REQUEST_MAX_FILES = 10;
+/** Staff comments one request keeps (corrections are bounded by the files). */
+export const VENDOR_DOC_REQUEST_MAX_COMMENTS = 50;
 /** Open requests one vendor may have at once. */
 export const VENDOR_DOC_REQUEST_MAX_OPEN = 20;
 

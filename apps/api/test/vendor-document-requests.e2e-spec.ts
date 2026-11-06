@@ -404,6 +404,52 @@ describe('Vendor document requests (e2e)', () => {
       expect((await readdir(uploadDir)).length).toBe(files);
     });
 
+    it('caps staff comments per request', async () => {
+      const v = await vendorWithLogin('comments');
+      const made = await ask(v.id, { kind: 'AGREEMENT' });
+      const path = `/vendors/${v.id}/document-requests/${made.body.id}/comment`;
+      for (let i = 0; i < 50; i += 1) {
+        await post(c.manager, path, { comment: `Note ${i}` }).expect(200);
+      }
+      const over = await post(c.manager, path, { comment: 'One more' });
+      expect(over.status).toBe(409);
+      expect(over.body.message).toMatch(/at most 50 comments/);
+    });
+
+    it('re-checks a rejected review under the vendor lock: a rejection that lands first wins', async () => {
+      const v = await vendorWithLogin('race');
+      const made = await ask(v.id, { kind: 'PAN_CARD' });
+      // Both calls pass the early check; the rejection commits between that check and the lock.
+      await Promise.all([
+        post(c.boss, `/vendors/${v.id}/verification/reject`, { reason: 'No.' }),
+        ask(v.id, { kind: 'GST_CERTIFICATE' }),
+        attach(
+          v.cookie,
+          `/vendor-portal/document-requests/${made.body.id}/file`,
+          PDF,
+          'pan.pdf',
+        ),
+      ]);
+      const status = (
+        await prisma.vendor.findUniqueOrThrow({
+          where: { id: v.id },
+          select: { verificationStatus: true },
+        })
+      ).verificationStatus;
+      expect(status).toBe('REJECTED');
+      // Whatever order they ran in, nothing was written after the rejection.
+      const rejectedAt = (
+        await prisma.vendorVerificationEvent.findFirstOrThrow({
+          where: { vendorId: v.id, kind: 'REJECTED' },
+          select: { createdAt: true },
+        })
+      ).createdAt;
+      const late = await prisma.vendorDocumentRequestEvent.count({
+        where: { vendorId: v.id, createdAt: { gt: rejectedAt } },
+      });
+      expect(late).toBe(0);
+    });
+
     it('caps open requests per vendor', async () => {
       const v = await vendorWithLogin('cap');
       for (let i = 0; i < 20; i += 1) {
