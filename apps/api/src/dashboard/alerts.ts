@@ -15,9 +15,9 @@ import {
   joiningScope,
   vendorPayoutScope,
 } from '../common/data-scope.js';
-import { decidablePendingRevision } from '../clients/fee-revisions.js';
 import { renewalOpenWhere } from '../clients/agreement-expiry.js';
 import { readyToPropose } from '../clients/client-rate-escalations.service.js';
+import { decidablePendingRevision } from '../clients/fee-revisions.js';
 import {
   addDays,
   fromDbDate,

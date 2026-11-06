@@ -1418,10 +1418,12 @@ describe('Dashboard (e2e, T-601)', () => {
     'alerts (T-1380): GET /clients?feeRevision=PENDING lists the clients the fee revision alert counts, scope and paging intact',
     async () => {
       const otherManager = await createDeepa('MANAGER', fx.boss.id);
+      // A name fragment no other test uses, so `q` isolates this test's clients and totals are exact.
+      const tag = randomUUID().slice(0, 8);
       const client = async (managerId: string) => {
         const row = await prisma.client.create({
           data: {
-            name: `Deepa Mills ${randomUUID().slice(0, 8)}`,
+            name: `Deepa ${tag} ${randomUUID().slice(0, 4)}`,
             managerId,
             createdById: fx.boss.id,
           },
@@ -1493,6 +1495,35 @@ describe('Dashboard (e2e, T-601)', () => {
           alertOf(await dashboard(fx.boss), 'FEE_REVISIONS_PENDING')?.count,
         );
       });
+
+      // Exact totals with the other filters and the other roles' scopes.
+      const only = `feeRevision=PENDING&q=${tag}`;
+      const idsOf = async (user: TestUser, query: string) =>
+        (await list(user, query)).items.map((c) => c.id).sort();
+      const sorted = (...ids: string[]) => [...ids].sort();
+      // Owner: three live clients with a pending revision, their own requests included.
+      expect(await idsOf(fx.boss, only)).toEqual(
+        sorted(asked.id, managerOwn.id, other.id),
+      );
+      // With a manager filter: only that manager's clients.
+      expect(
+        await idsOf(fx.boss, `${only}&managerId=${otherManager.id}`),
+      ).toEqual([other.id]);
+      expect(
+        await idsOf(fx.boss, `${only}&managerId=${fx.manager.id}`),
+      ).toEqual(sorted(asked.id, managerOwn.id));
+      // The Manager: the Owner's request on their own client only.
+      expect(await idsOf(fx.manager, only)).toEqual([asked.id]);
+      // Accounts reads every client; a request is never theirs, so all three count.
+      expect(await idsOf(fx.accounts, only)).toEqual(
+        sorted(asked.id, managerOwn.id, other.id),
+      );
+      // The TL sees their Manager's clients only, the Manager's own request included.
+      expect(await idsOf(fx.tl, only)).toEqual(sorted(asked.id, managerOwn.id));
+      // Without the revision filter the live clients of the tag are listed.
+      expect(await idsOf(fx.boss, `q=${tag}`)).toEqual(
+        sorted(asked.id, managerOwn.id, other.id, none.id),
+      );
 
       // Paging keeps the total.
       const paged = await list(fx.boss, 'feeRevision=PENDING&pageSize=1');

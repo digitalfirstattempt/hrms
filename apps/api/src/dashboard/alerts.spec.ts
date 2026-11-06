@@ -170,7 +170,6 @@ describe('fee revision alert (T-1370)', () => {
     );
     expect(and).toContainEqual({ client: { managerId: ME } });
     expect(and).toContainEqual({ client: { archivedAt: null } });
-    expect(JSON.stringify(and)).toContain('"requestedById":{"not":');
     const query = db.clientFeeRevision.findMany.mock.calls[0][0];
     expect(query.where.AND).toEqual(and);
     expect(query.take).toBe(ALERT_ITEMS_MAX);

@@ -3,7 +3,6 @@ import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { addDays } from '../common/date-only.js';
 import type { Prisma } from '../generated/prisma/client.js';
 
-
 /** Why a requested effective date is refused, or null. A day already gone would change what past months were priced at (D-336). */
 export function effectiveFromError(
   effectiveFrom: string,
