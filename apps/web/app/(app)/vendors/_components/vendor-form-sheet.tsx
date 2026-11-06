@@ -1,21 +1,25 @@
 "use client";
 
 import { MAX_PAYOUT_DAYS, MAX_VENDOR_CAP, MAX_VENDOR_PREFERRED_CITIES, MAX_VENDOR_SOURCING_CAPACITY, ROLE_LABEL, VENDOR_SPECIALTIES, VENDOR_SPECIALTY_LABEL, VENDOR_PAYOUT_KIND_LABEL, VENDOR_PAYOUT_KINDS, VENDOR_EDIT_STATUSES, VENDOR_STATUS_LABEL, VENDOR_TYPES, VENDOR_TYPE_LABEL, isOwner, type VendorEditStatus, type VendorPayoutKind, type VendorSpecialty, type VendorType } from "@fa/shared";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ChoiceGroup } from "@/components/patterns/choice-group";
 import { Field } from "@/components/patterns/field";
+import { Stepper } from "@/components/patterns/stepper";
 import { Form, FormErrorNote } from "@/components/patterns/form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { ApiError } from "@/lib/api/errors";
 import { basisPointsToPercentText, percentTextToBasisPoints } from "@/lib/deductions";
 import { paiseToRupeeInput, rupeeInputToPaise } from "@/lib/money";
+import { describePayoutTerms } from "@/lib/vendor-payouts";
 import { wholeOrNull } from "@/lib/number-input";
 import { useCurrentUser } from "@/lib/session";
 import { parseCities } from "./format";
 import { useCreateVendor, useManagerOptions, useUpdateVendor, type Vendor } from "./queries";
+import { firstStepWithFieldError, LAST_VENDOR_WIZARD_STEP, stepProblems, VENDOR_WIZARD_STEPS } from "./vendor-wizard";
 
 /** The select's value for "no terms" (`null` cannot be a Select value). */
 const NO_TERMS = "none";
@@ -45,6 +49,41 @@ export function VendorFormSheet({
   );
 }
 
+type VendorFields = ReturnType<typeof readVendorFields>["fields"];
+
+/** The vendor the form holds, as the API takes it, and a reader for the text of an input by name. */
+function readVendorFields(form: HTMLFormElement, state: { payoutKind: VendorPayoutKind | null; specialties: VendorSpecialty[]; ownerId: string | null }) {
+  const { payoutKind, specialties, ownerId } = state;
+  const data = new FormData(form);
+  const text = (name: string) => String(data.get(name) ?? "").trim();
+  const fields = {
+    name: text("name"),
+    city: text("city"),
+    contactName: text("contactName"),
+    contactPhone: text("contactPhone"),
+    contactEmail: text("contactEmail") || null,
+    gstin: text("gstin") || null,
+    payoutTerms: text("payoutTerms") || null,
+    // Only the chosen kind's amount is sent; the others are cleared. The API checks the pair and says what is missing.
+    payoutKind,
+    payoutBasisPoints: payoutKind === "PERCENT_OF_CTC" ? percentTextToBasisPoints(text("payoutPercent")) : null,
+    payoutFlatPaise: payoutKind === "FLAT" ? (rupeeInputToPaise(text("payoutFlat")) ?? null) : null,
+    payoutDays: payoutKind === null ? null : wholeOrNull(text("payoutDays")),
+    // Empty clears it; a number the API refuses (negative, fractional) shows next to the field.
+    replacementDays: text("replacementDays") === "" ? null : Number(text("replacementDays")),
+    specialties,
+    preferredCities: parseCities(text("preferredCities")),
+    // Empty clears it; a number the API refuses (zero, fractional) shows next to the field.
+    sourcingCapacity: text("sourcingCapacity") === "" ? null : Number(text("sourcingCapacity")),
+    // Empty = no limit; a number the API refuses shows next to the field.
+    maxActiveJobs: text("maxActiveJobs") === "" ? null : Number(text("maxActiveJobs")),
+    maxOpenPerJob: text("maxOpenPerJob") === "" ? null : Number(text("maxOpenPerJob")),
+    // Only the Owner picks the manager; a Manager's vendors are always their own.
+    ...(ownerId === null ? {} : { ownerId }),
+  };
+  return { fields, text };
+}
+
 function VendorForm({ vendor, onCancel, onSaved }: { vendor: Vendor | null; onCancel: () => void; onSaved: (vendor: Vendor) => void }) {
   const me = useCurrentUser();
   const meIsOwner = isOwner(me.role);
@@ -52,6 +91,27 @@ function VendorForm({ vendor, onCancel, onSaved }: { vendor: Vendor | null; onCa
   const update = useUpdateVendor();
   const save = vendor ? update : create;
   const managers = useManagerOptions(meIsOwner);
+
+  // Adding is a wizard (T-874, D-366): every step's inputs stay mounted (`hidden` when not current), so one form and one
+  // FormData hold the whole vendor. Editing shows every section at once, as before.
+  const wizard = vendor === null;
+  const [step, setStep] = useState(0);
+  const [problems, setProblems] = useState<Record<string, string>>({});
+  const [summary, setSummary] = useState<VendorFields | null>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const shown = (index: number) => !wizard || step === index;
+
+  // A step change moves focus to its heading so a screen reader announces it; a refused step puts it on the first bad input.
+  const moved = useRef(false);
+  useEffect(() => {
+    if (!wizard) return;
+    if (moved.current) headingRef.current?.focus();
+    moved.current = true;
+  }, [wizard, step]);
+  useEffect(() => {
+    if (Object.keys(problems).length > 0) formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  }, [problems]);
 
   // A suspended vendor's status changes only by "Reinstate" in the detail sheet (T-854, D-168): no field, nothing sent.
   const suspended = vendor?.status === "SUSPENDED";
@@ -71,48 +131,56 @@ function VendorForm({ vendor, onCancel, onSaved }: { vendor: Vendor | null; onCa
     managerOptions.unshift({ id: vendor.owner.id, name: vendor.owner.name });
   }
 
+  const read = (form: HTMLFormElement) => readVendorFields(form, { payoutKind, specialties, ownerId: meIsOwner ? ownerId : null });
+
+  const goTo = (next: number) => {
+    setProblems({});
+    if (next === LAST_VENDOR_WIZARD_STEP && formRef.current) setSummary(read(formRef.current).fields);
+    setStep(next);
+  };
+
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    const text = (name: string) => String(form.get(name) ?? "").trim();
-    const fields = {
-      name: text("name"),
-      city: text("city"),
-      contactName: text("contactName"),
-      contactPhone: text("contactPhone"),
-      contactEmail: text("contactEmail") || null,
-      gstin: text("gstin") || null,
-      payoutTerms: text("payoutTerms") || null,
-      // Only the chosen kind's amount is sent; the others are cleared. The API checks the pair and says what is missing.
-      payoutKind,
-      payoutBasisPoints: payoutKind === "PERCENT_OF_CTC" ? percentTextToBasisPoints(text("payoutPercent")) : null,
-      payoutFlatPaise: payoutKind === "FLAT" ? (rupeeInputToPaise(text("payoutFlat")) ?? null) : null,
-      payoutDays: payoutKind === null ? null : wholeOrNull(text("payoutDays")),
-      // Empty clears it; a number the API refuses (negative, fractional) shows next to the field.
-      replacementDays: text("replacementDays") === "" ? null : Number(text("replacementDays")),
-      specialties,
-      preferredCities: parseCities(text("preferredCities")),
-      // Empty clears it; a number the API refuses (zero, fractional) shows next to the field.
-      sourcingCapacity: text("sourcingCapacity") === "" ? null : Number(text("sourcingCapacity")),
-      // Empty = no limit; a number the API refuses shows next to the field.
-      maxActiveJobs: text("maxActiveJobs") === "" ? null : Number(text("maxActiveJobs")),
-      maxOpenPerJob: text("maxOpenPerJob") === "" ? null : Number(text("maxOpenPerJob")),
-      // Only the Owner picks the manager; a Manager's vendors are always their own.
-      ...(meIsOwner ? { ownerId } : {}),
-    };
+    const { fields, text } = read(event.currentTarget);
+    // Enter or "Next" on a step before the last: check the step, then move on; nothing is sent yet.
+    if (wizard && step < LAST_VENDOR_WIZARD_STEP) {
+      const found = stepProblems(step, { text, payoutKind });
+      if (Object.keys(found).length > 0) setProblems(found);
+      else goTo(step + 1);
+      return;
+    }
     const body = suspended ? fields : { ...fields, status };
     const onSuccess = (saved: Vendor) => {
       toast.success(vendor ? `${saved.name} updated.` : `${saved.name} added.`);
       onSaved(saved);
     };
+    // The API checks everything again; a refused field sends the wizard back to the step that shows it.
+    const onError = (error: Error) => {
+      const refused = wizard && error instanceof ApiError ? firstStepWithFieldError(error.fields) : null;
+      if (refused !== null) setStep(refused);
+    };
     if (vendor) update.mutate({ id: vendor.id, body }, { onSuccess });
-    else create.mutate({ ...body, vendorType }, { onSuccess });
+    else create.mutate({ ...body, vendorType }, { onSuccess, onError });
   };
 
+  const fieldError = (name: string) => problems[name] ?? null;
+  // The wizard's step title is a focusable heading; editing keeps the plain section labels.
+  const heading = (index: number, editTitle: string) =>
+    wizard ? (
+      <h3 ref={step === index ? headingRef : undefined} tabIndex={-1} className="text-overline text-muted-foreground uppercase outline-none">
+        {VENDOR_WIZARD_STEPS[index].title}
+      </h3>
+    ) : (
+      <p className="text-overline text-muted-foreground uppercase">{editTitle}</p>
+    );
+  const section = "grid grid-cols-[minmax(0,1fr)] gap-4";
+
   return (
-    <Form error={save.error} className="flex flex-1 flex-col" onSubmit={onSubmit}>
+    <Form ref={formRef} error={save.error} className="flex flex-1 flex-col" noValidate={wizard} onSubmit={onSubmit}>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4">
-        <p className="text-overline text-muted-foreground uppercase">Agency details</p>
+        {wizard && <Stepper label="Add vendor progress" steps={VENDOR_WIZARD_STEPS} current={step} />}
+        <section hidden={!shown(0)} className={section}>
+        {heading(0, "Agency details")}
         <Field id="vendorType" label="Vendor type" hint={vendor ? "Fixed once the vendor is added." : "Decides which identity and tax details are collected."}>
           <Select value={vendorType} onValueChange={(v) => setVendorType(VENDOR_TYPES.find((t) => t === v) ?? "AGENCY")} disabled={vendor !== null}>
             <SelectTrigger id="vendorType" className="w-full">
@@ -127,11 +195,11 @@ function VendorForm({ vendor, onCancel, onSaved }: { vendor: Vendor | null; onCa
             </SelectContent>
           </Select>
         </Field>
-        <Field id="name" label={vendorType === "FREELANCER" ? "Name" : "Agency name"} required>
+        <Field id="name" error={fieldError("name")} label={vendorType === "FREELANCER" ? "Name" : "Agency name"} required>
           <Input id="name" name="name" required maxLength={160} defaultValue={vendor?.name} placeholder="Deepa Staffing Services" autoComplete="off" />
         </Field>
         <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
-          <Field id="city" label="City" required>
+          <Field id="city" error={fieldError("city")} label="City" required>
             <Input id="city" name="city" required maxLength={80} defaultValue={vendor?.city} placeholder="Pune" />
           </Field>
           {!suspended && <Field id="status" label="Status">
@@ -150,10 +218,10 @@ function VendorForm({ vendor, onCancel, onSaved }: { vendor: Vendor | null; onCa
           </Field>}
         </div>
         <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
-          <Field id="contactName" label="Contact person" required>
+          <Field id="contactName" error={fieldError("contactName")} label="Contact person" required>
             <Input id="contactName" name="contactName" required maxLength={120} defaultValue={vendor?.contactName} placeholder="Deepa" autoComplete="off" />
           </Field>
-          <Field id="contactPhone" label="Phone" required>
+          <Field id="contactPhone" error={fieldError("contactPhone")} label="Phone" required>
             <Input
               id="contactPhone"
               name="contactPhone"
@@ -168,7 +236,7 @@ function VendorForm({ vendor, onCancel, onSaved }: { vendor: Vendor | null; onCa
           </Field>
         </div>
         <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
-          <Field id="contactEmail" label="Email">
+          <Field id="contactEmail" error={fieldError("contactEmail")} label="Email">
             <Input id="contactEmail" name="contactEmail" type="email" maxLength={254} defaultValue={vendor?.contactEmail ?? ""} placeholder="contact@agency.in" />
           </Field>
           <Field id="gstin" label="GSTIN">
@@ -184,7 +252,9 @@ function VendorForm({ vendor, onCancel, onSaved }: { vendor: Vendor | null; onCa
             />
           </Field>
         </div>
-        <p className="text-overline text-muted-foreground uppercase">Specialization and geography</p>
+        </section>
+        <section hidden={!shown(1)} className={section}>
+        {heading(1, "Specialization and geography")}
         <ChoiceGroup
           legend="Specialties"
           hint="Tick what the vendor sources best. None ticked means not stated."
@@ -210,7 +280,9 @@ function VendorForm({ vendor, onCancel, onSaved }: { vendor: Vendor | null; onCa
             className="tabular sm:max-w-40"
           />
         </Field>
-        <p className="text-overline text-muted-foreground uppercase">Submission limits</p>
+        </section>
+        <section hidden={!shown(2)} className={section}>
+        {heading(2, "Submission limits")}
         <Field id="maxActiveJobs" name="maxActiveJobs" label="Most active jobs" hint="Jobs the vendor may have open candidates on at once. Leave empty for no limit.">
           <Input id="maxActiveJobs" name="maxActiveJobs" type="number" inputMode="numeric" min={1} max={MAX_VENDOR_CAP} step={1} defaultValue={vendor?.maxActiveJobs ?? ""} placeholder="No limit" className="tabular sm:max-w-40" />
         </Field>
@@ -237,7 +309,7 @@ function VendorForm({ vendor, onCancel, onSaved }: { vendor: Vendor | null; onCa
           <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
             {/* The keys make the two inputs separate elements, so switching kind never carries the old text over. */}
             {payoutKind === "PERCENT_OF_CTC" ? (
-              <Field key="percent" id="payoutPercent" name="payoutBasisPoints" label="Percentage of CTC (%)" required hint="Of the annual CTC entered on the joining, such as 8.33.">
+              <Field key="percent" id="payoutPercent" name="payoutBasisPoints" error={fieldError("payoutPercent")} label="Percentage of CTC (%)" required hint="Of the annual CTC entered on the joining, such as 8.33.">
                 <Input
                   id="payoutPercent"
                   name="payoutPercent"
@@ -249,7 +321,7 @@ function VendorForm({ vendor, onCancel, onSaved }: { vendor: Vendor | null; onCa
                 />
               </Field>
             ) : (
-              <Field key="flat" id="payoutFlat" name="payoutFlatPaise" label="Flat amount (₹)" required>
+              <Field key="flat" id="payoutFlat" name="payoutFlatPaise" error={fieldError("payoutFlat")} label="Flat amount (₹)" required>
                 <Input
                   id="payoutFlat"
                   name="payoutFlat"
@@ -261,7 +333,7 @@ function VendorForm({ vendor, onCancel, onSaved }: { vendor: Vendor | null; onCa
                 />
               </Field>
             )}
-            <Field id="payoutDays" label="Due after joining (days)" required hint="0 = due on the joining day.">
+            <Field id="payoutDays" error={fieldError("payoutDays")} label="Due after joining (days)" required hint="0 = due on the joining day.">
               <Input
                 id="payoutDays"
                 name="payoutDays"
@@ -294,6 +366,10 @@ function VendorForm({ vendor, onCancel, onSaved }: { vendor: Vendor | null; onCa
             className="tabular sm:max-w-40"
           />
         </Field>
+        </section>
+        <section hidden={!shown(3)} className={section}>
+        {wizard && heading(3, "")}
+        {wizard && summary && <VendorSummary fields={summary} status={status} />}
         {meIsOwner && (
           <Field id="ownerId" label="Manager" required>
             <Select value={ownerId} onValueChange={setOwnerId}>
@@ -312,15 +388,52 @@ function VendorForm({ vendor, onCancel, onSaved }: { vendor: Vendor | null; onCa
           </Field>
         )}
         <FormErrorNote />
+        </section>
       </div>
       <SheetFooter className="sm:flex-row sm:justify-end">
         <Button type="button" variant="outline" onClick={onCancel}>
           Cancel
         </Button>
+        {wizard && step > 0 && (
+          <Button type="button" variant="outline" onClick={() => goTo(step - 1)}>
+            Back
+          </Button>
+        )}
         <Button type="submit" disabled={save.isPending}>
-          {save.isPending ? "Saving…" : vendor ? "Save changes" : "Add vendor"}
+          {wizard && step < LAST_VENDOR_WIZARD_STEP ? "Next" : save.isPending ? "Saving…" : vendor ? "Save changes" : "Add vendor"}
         </Button>
       </SheetFooter>
     </Form>
+  );
+}
+
+/** The last step's read-back of what will be sent; nothing here is editable, "Back" goes to the step that is. */
+function VendorSummary({ fields, status }: { fields: VendorFields; status: VendorEditStatus }) {
+  const payout = describePayoutTerms({ kind: fields.payoutKind, basisPoints: fields.payoutBasisPoints, flatPaise: fields.payoutFlatPaise, days: fields.payoutDays });
+  const rows: [string, string | null][] = [
+    ["Name", fields.name],
+    ["City", fields.city],
+    ["Contact", `${fields.contactName}, ${fields.contactPhone}`],
+    ["Email", fields.contactEmail],
+    ["GSTIN", fields.gstin],
+    ["Status", VENDOR_STATUS_LABEL[status]],
+    ["Specialties", fields.specialties.map((s) => VENDOR_SPECIALTY_LABEL[s]).join(", ") || null],
+    ["Hiring cities", fields.preferredCities.join(", ") || null],
+    ["Sourcing capacity", fields.sourcingCapacity === null ? null : `${fields.sourcingCapacity} a month`],
+    ["Most active jobs", fields.maxActiveJobs === null ? null : String(fields.maxActiveJobs)],
+    ["Most open per job", fields.maxOpenPerJob === null ? null : String(fields.maxOpenPerJob)],
+    ["Payout", payout],
+    ["Payout note", fields.payoutTerms],
+    ["Replacement period", fields.replacementDays === null ? null : `${fields.replacementDays} days after joining`],
+  ];
+  return (
+    <dl className="grid grid-cols-[minmax(0,1fr)] gap-x-4 gap-y-2 rounded-md border p-3 text-sm sm:grid-cols-[auto_minmax(0,1fr)]">
+      {rows.map(([label, value]) => (
+        <div key={label} className="contents">
+          <dt className="text-muted-foreground">{label}</dt>
+          <dd className="min-w-0 break-words">{value ?? "Not stated"}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
