@@ -23,7 +23,7 @@ import type {
   RetentionPurgedResponse,
   RetentionRunPage,
 } from './dto/retention.response.js';
-import { deleteBatch, expiredWhere } from './retention.sql.js';
+import { RETENTION_BATCH, deleteBatch, expiredWhere } from './retention.sql.js';
 
 type Caller = Pick<SessionUser, 'id'>;
 
@@ -194,33 +194,36 @@ export class RetentionService {
     trigger: RetentionTrigger,
     caller: Caller | undefined,
   ): Promise<number> {
-    return this.prisma.$transaction(async (tx) => {
-      // The same per-class lock as `setPolicy`: the keep time is read after it, so a raised value is never overrun by a stale shorter one.
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`retention:${dataClass}`}))`;
-      const policy = await tx.retentionPolicy.findUnique({
-        where: { dataClass },
-        select: { days: true },
-      });
-      const days = policy?.days ?? RETENTION_DEFAULT_DAYS[dataClass];
-      let deleted = 0;
-      for (;;) {
-        const n = await tx.$executeRaw(deleteBatch(dataClass, days));
-        deleted += n;
-        if (n === 0) break;
-      }
-      if (deleted > 0 || trigger === 'MANUAL') {
-        await tx.retentionRun.create({
-          data: {
-            dataClass,
-            trigger,
-            ranById: caller?.id ?? null,
-            days,
-            deleted,
-          },
+    // One short transaction per batch (Prisma's interactive transaction times out at 5 s, so a large backlog in one would roll back
+    // and never finish). Each takes the same per-class lock as `setPolicy` and reads the keep time after it, so a raised value is
+    // never overrun by a stale shorter one. The run row is written once at the end with the total.
+    let deleted = 0;
+    let days = RETENTION_DEFAULT_DAYS[dataClass];
+    for (;;) {
+      const n = await this.prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`retention:${dataClass}`}))`;
+        const policy = await tx.retentionPolicy.findUnique({
+          where: { dataClass },
+          select: { days: true },
         });
-      }
-      return deleted;
-    });
+        days = policy?.days ?? RETENTION_DEFAULT_DAYS[dataClass];
+        return tx.$executeRaw(deleteBatch(dataClass, days));
+      });
+      deleted += n;
+      if (n < RETENTION_BATCH) break;
+    }
+    if (deleted > 0 || trigger === 'MANUAL') {
+      await this.prisma.retentionRun.create({
+        data: {
+          dataClass,
+          trigger,
+          ranById: caller?.id ?? null,
+          days,
+          deleted,
+        },
+      });
+    }
+    return deleted;
   }
 
   private async countExpired(

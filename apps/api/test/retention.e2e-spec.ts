@@ -348,4 +348,64 @@ describe('Data retention (e2e)', () => {
     });
     expect(row?.deleted).toBeGreaterThanOrEqual(2);
   });
+
+  it('keeps an old run whose approval was decided recently, by the decision age and not the run age (T-1001)', async () => {
+    const owner = await createDeepa('BOSS');
+    const cookie = await sessionFor(owner);
+    const rule = await prisma.automationRule.create({
+      data: {
+        name: 'Deepa late decision rule',
+        event: 'submission.stage_changed',
+        conditions: [],
+        actions: [],
+        active: false,
+        createdById: owner.id,
+      },
+    });
+    const old = await prisma.automationRun.create({
+      data: {
+        ruleId: rule.id,
+        event: 'submission.stage_changed',
+        subjectId: 'deepa',
+        status: 'SUCCEEDED',
+        results: [],
+        createdAt: ago(4000),
+      },
+    });
+    const lateApproval = await prisma.automationApproval.create({
+      data: {
+        ruleId: rule.id,
+        runId: old.id,
+        subjectId: 'deepa',
+        title: 'Deepa late approval',
+        approverId: owner.id,
+        status: 'APPROVED',
+        decidedAt: ago(10),
+        createdAt: ago(4000),
+      },
+    });
+    await write('post', '/retention/purge', cookie).expect(200);
+    expect(
+      await prisma.automationRun.findUnique({ where: { id: old.id } }),
+    ).not.toBeNull();
+    expect(
+      await prisma.automationApproval.findUnique({
+        where: { id: lateApproval.id },
+      }),
+    ).not.toBeNull();
+    // Once the decision is older than the keep time, the run and its approval go together.
+    await prisma.automationApproval.update({
+      where: { id: lateApproval.id },
+      data: { decidedAt: ago(400) },
+    });
+    await write('post', '/retention/purge', cookie).expect(200);
+    expect(
+      await prisma.automationRun.findUnique({ where: { id: old.id } }),
+    ).toBeNull();
+    expect(
+      await prisma.automationApproval.findUnique({
+        where: { id: lateApproval.id },
+      }),
+    ).toBeNull();
+  });
 });
