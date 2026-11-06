@@ -3824,6 +3824,87 @@
         ]
       }
     },
+    "/payroll-funding": {
+      "get": {
+        "operationId": "PayrollFundingController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "month",
+            "required": true,
+            "in": "query",
+            "description": "YYYY-MM.",
+            "schema": {
+              "example": "2026-10",
+              "type": "string"
+            }
+          },
+          {
+            "name": "clientId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "shortageOnly",
+            "required": false,
+            "in": "query",
+            "description": "Only clients whose funds do not cover the month.",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayrollFundingPage"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "PayrollFunding"
+        ]
+      }
+    },
     "/payroll-profitability": {
       "get": {
         "operationId": "PayrollProfitabilityController_list",
@@ -32908,6 +32989,172 @@
           },
           "totals": {
             "$ref": "#/components/schemas/CostSheetFigures"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize",
+          "month",
+          "totals"
+        ]
+      },
+      "PayrollFundingRow": {
+        "type": "object",
+        "properties": {
+          "headcount": {
+            "type": "number"
+          },
+          "payslipCount": {
+            "type": "number"
+          },
+          "netPayPaise": {
+            "type": "number"
+          },
+          "employerCostPaise": {
+            "type": "number"
+          },
+          "requiredPaise": {
+            "type": "number"
+          },
+          "advanceBalancePaise": {
+            "type": "number"
+          },
+          "prefundedPaise": {
+            "type": "number"
+          },
+          "fundsPaise": {
+            "type": "number"
+          },
+          "shortagePaise": {
+            "type": "number"
+          },
+          "surplusPaise": {
+            "type": "number"
+          },
+          "disbursedPaise": {
+            "type": "number"
+          },
+          "exposurePaise": {
+            "type": "number"
+          },
+          "shortClients": {
+            "type": "number"
+          },
+          "clientId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "clientName": {
+            "type": "string"
+          },
+          "clientCode": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "headcount",
+          "payslipCount",
+          "netPayPaise",
+          "employerCostPaise",
+          "requiredPaise",
+          "advanceBalancePaise",
+          "prefundedPaise",
+          "fundsPaise",
+          "shortagePaise",
+          "surplusPaise",
+          "disbursedPaise",
+          "exposurePaise",
+          "shortClients",
+          "clientId",
+          "clientName",
+          "clientCode"
+        ]
+      },
+      "PayrollFundingFigures": {
+        "type": "object",
+        "properties": {
+          "headcount": {
+            "type": "number"
+          },
+          "payslipCount": {
+            "type": "number"
+          },
+          "netPayPaise": {
+            "type": "number"
+          },
+          "employerCostPaise": {
+            "type": "number"
+          },
+          "requiredPaise": {
+            "type": "number"
+          },
+          "advanceBalancePaise": {
+            "type": "number"
+          },
+          "prefundedPaise": {
+            "type": "number"
+          },
+          "fundsPaise": {
+            "type": "number"
+          },
+          "shortagePaise": {
+            "type": "number"
+          },
+          "surplusPaise": {
+            "type": "number"
+          },
+          "disbursedPaise": {
+            "type": "number"
+          },
+          "exposurePaise": {
+            "type": "number"
+          },
+          "shortClients": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "headcount",
+          "payslipCount",
+          "netPayPaise",
+          "employerCostPaise",
+          "requiredPaise",
+          "advanceBalancePaise",
+          "prefundedPaise",
+          "fundsPaise",
+          "shortagePaise",
+          "surplusPaise",
+          "disbursedPaise",
+          "exposurePaise",
+          "shortClients"
+        ]
+      },
+      "PayrollFundingPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PayrollFundingRow"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          },
+          "month": {
+            "type": "string",
+            "example": "2026-10"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/PayrollFundingFigures"
           }
         },
         "required": [

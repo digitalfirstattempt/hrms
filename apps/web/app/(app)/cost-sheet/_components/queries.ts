@@ -28,3 +28,16 @@ export function usePayrollProfitability(params: ProfitabilityParams) {
     placeholderData: keepPreviousData,
   });
 }
+
+export type FundingRow = components["schemas"]["PayrollFundingRow"];
+export type FundingFigures = components["schemas"]["PayrollFundingFigures"];
+export type FundingParams = NonNullable<operations["PayrollFundingController_list"]["parameters"]["query"]>;
+
+/** One page of client rows with the totals (`GET /payroll-funding`). The previous page stays while the next loads. */
+export function usePayrollFunding(params: FundingParams) {
+  return useQuery({
+    queryKey: ["payroll-funding", params],
+    queryFn: () => unwrap(api.GET("/payroll-funding", { params: { query: params } })),
+    placeholderData: keepPreviousData,
+  });
+}
