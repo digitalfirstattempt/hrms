@@ -651,9 +651,10 @@ describe('data scope', () => {
 
   describe('vendor portal scopes take the vendor id from the session, not a role', () => {
     const VENDOR = '9d8c7b6a-5f4e-4d3c-8b2a-1f0e9d8c7b6a';
+    const main = (id: string) => ({ id, userId: 'login', isMain: true });
 
     it('vendorCandidateScope is the vendor id and nothing else', () => {
-      expect(vendorCandidateScope(VENDOR)).toEqual({ vendorId: VENDOR });
+      expect(vendorCandidateScope(main(VENDOR))).toEqual({ vendorId: VENDOR });
     });
 
     it('vendorRequirementScope is the requirements shared with that vendor or published to all', () => {
@@ -665,10 +666,16 @@ describe('data scope', () => {
       });
     });
 
+    it('a recruiter seat is limited to what it submitted itself', () => {
+      expect(
+        vendorCandidateScope({ id: VENDOR, userId: 'seat-1', isMain: false }),
+      ).toEqual({ vendorId: VENDOR, submittedByVendorUserId: 'seat-1' });
+    });
+
     it('two vendors never get the same filter', () => {
       const OTHER = '11111111-2222-4333-8444-555555555555';
-      expect(vendorCandidateScope(VENDOR)).not.toEqual(
-        vendorCandidateScope(OTHER),
+      expect(vendorCandidateScope(main(VENDOR))).not.toEqual(
+        vendorCandidateScope(main(OTHER)),
       );
       expect(vendorRequirementScope(VENDOR)).not.toEqual(
         vendorRequirementScope(OTHER),
@@ -676,7 +683,9 @@ describe('data scope', () => {
     });
 
     it('is never the Owner-style empty filter that would match every row', () => {
-      expect(Object.keys(vendorCandidateScope(VENDOR))).not.toHaveLength(0);
+      expect(Object.keys(vendorCandidateScope(main(VENDOR)))).not.toHaveLength(
+        0,
+      );
       expect(Object.keys(vendorRequirementScope(VENDOR))).not.toHaveLength(0);
     });
   });

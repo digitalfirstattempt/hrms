@@ -15,7 +15,7 @@ import {
   ApiProduces,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
-import { VendorPortal } from '../auth/audience.decorator.js';
+import { VendorPortal, VendorSeatAllowed } from '../auth/audience.decorator.js';
 import { CurrentVendor } from '../auth/current-vendor.decorator.js';
 import type { VendorSession } from '../auth/vendor-session.js';
 import { attachmentDisposition } from '../common/content-disposition.js';
@@ -39,6 +39,7 @@ import { VendorPortalRequirementsService } from './vendor-portal-requirements.se
 export class VendorPortalRequirementsController {
   constructor(private readonly requirements: VendorPortalRequirementsService) {}
 
+  @VendorSeatAllowed()
   @Get()
   @ApiOkResponse({ type: PortalRequirementPage })
   @ApiUnauthorizedResponse({ description: 'No valid vendor session.' })
@@ -50,6 +51,7 @@ export class VendorPortalRequirementsController {
   }
 
   /** Every open assigned requirement's JD, one text file each, in one zip. Declared before `:id`. */
+  @VendorSeatAllowed()
   @Get('jds.zip')
   @ApiProduces('application/zip')
   @ApiOkResponse({
@@ -71,6 +73,7 @@ export class VendorPortalRequirementsController {
     });
   }
 
+  @VendorSeatAllowed()
   @Get(':id')
   @ApiOkResponse({ type: PortalRequirementResponse })
   @ApiUnauthorizedResponse({ description: 'No valid vendor session.' })
@@ -96,6 +99,7 @@ export class VendorPortalRequirementsController {
   }
 
   /** The job description as a plain-text attachment. */
+  @VendorSeatAllowed()
   @Get(':id/jd')
   @ApiProduces('text/plain')
   @ApiOkResponse({

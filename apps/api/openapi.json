@@ -22278,6 +22278,233 @@
         ]
       }
     },
+    "/vendor-portal/seats": {
+      "get": {
+        "operationId": "VendorPortalSeatsController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorSeatPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid vendor session."
+          },
+          "403": {
+            "description": "Only the main vendor login."
+          }
+        },
+        "tags": [
+          "VendorPortalSeats"
+        ]
+      },
+      "post": {
+        "operationId": "VendorPortalSeatsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateVendorSeatDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorSeatResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input."
+          },
+          "401": {
+            "description": "No valid vendor session."
+          },
+          "403": {
+            "description": "Only the main vendor login."
+          },
+          "409": {
+            "description": "The email is already a login, or the seat limit is reached."
+          }
+        },
+        "tags": [
+          "VendorPortalSeats"
+        ]
+      }
+    },
+    "/vendor-portal/seats/{id}/password": {
+      "post": {
+        "operationId": "VendorPortalSeatsController_resetPassword",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResetVendorSeatPasswordDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorSeatResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid vendor session."
+          },
+          "403": {
+            "description": "Only the main vendor login."
+          },
+          "404": {
+            "description": "Not one of your seats."
+          }
+        },
+        "tags": [
+          "VendorPortalSeats"
+        ]
+      }
+    },
+    "/vendor-portal/seats/{id}/disable": {
+      "post": {
+        "operationId": "VendorPortalSeatsController_disable",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorSeatResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid vendor session."
+          },
+          "403": {
+            "description": "Only the main vendor login."
+          },
+          "404": {
+            "description": "Not one of your seats."
+          }
+        },
+        "tags": [
+          "VendorPortalSeats"
+        ]
+      }
+    },
+    "/vendor-portal/seats/{id}/enable": {
+      "post": {
+        "operationId": "VendorPortalSeatsController_enable",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorSeatResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid vendor session."
+          },
+          "403": {
+            "description": "Only the main vendor login."
+          },
+          "404": {
+            "description": "Not one of your seats."
+          }
+        },
+        "tags": [
+          "VendorPortalSeats"
+        ]
+      }
+    },
     "/vendor-visibility/ranking": {
       "get": {
         "operationId": "VendorVisibilityController_ranking",
@@ -29658,6 +29885,9 @@
           },
           "email": {
             "type": "string"
+          },
+          "isMain": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -29665,7 +29895,8 @@
           "code",
           "name",
           "contactName",
-          "email"
+          "email",
+          "isMain"
         ]
       },
       "AppSettingUpdatedBy": {
@@ -53486,6 +53717,101 @@
           "vendorType",
           "status",
           "steps"
+        ]
+      },
+      "VendorSeatResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "disabled": {
+            "type": "boolean"
+          },
+          "submissionsCount": {
+            "type": "number"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "email",
+          "disabled",
+          "submissionsCount",
+          "createdAt"
+        ]
+      },
+      "VendorSeatPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VendorSeatResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "CreateVendorSeatDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Deepa"
+          },
+          "email": {
+            "type": "string",
+            "example": "recruiter@agency.example"
+          },
+          "password": {
+            "type": "string",
+            "format": "password",
+            "minLength": 8
+          }
+        },
+        "required": [
+          "name",
+          "email",
+          "password"
+        ]
+      },
+      "ResetVendorSeatPasswordDto": {
+        "type": "object",
+        "properties": {
+          "password": {
+            "type": "string",
+            "format": "password",
+            "minLength": 8
+          }
+        },
+        "required": [
+          "password"
         ]
       },
       "VendorRankingRow": {

@@ -10,6 +10,7 @@ import { MyVerification } from "./my-verification";
 import { MyDocumentRequests } from "./my-document-requests";
 import { MyPayouts } from "./my-payouts";
 import { MyTickets } from "./my-tickets";
+import { MySeats } from "./my-seats";
 import { MySubmissions } from "./my-submissions";
 import { SubmitCandidateForm } from "./submit-candidate-form";
 
@@ -19,18 +20,26 @@ export function VendorHome() {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
       <PageHeader title={`Welcome, ${vendor.name}`} description="See the jobs First Attempt shared with you, submit candidates and follow where they are. You only see your own jobs and the candidates you submitted." />
-      <MyVerification />
-      <MyDocumentRequests />
-      {/* Reads its page from the URL like the lists below, so it renders below a Suspense boundary too. */}
-      <Suspense fallback={<Skeleton className="h-40" />}>
-        <MyBroadcasts />
-      </Suspense>
-      <Suspense fallback={<Skeleton className="h-40" />}>
-        <MyPayouts />
-      </Suspense>
-      <Suspense fallback={<Skeleton className="h-40" />}>
-        <MyTickets />
-      </Suspense>
+      {/* A recruiter seat (T-886, D-369) sees only jobs and its own submissions; the rest is the main login's and the API answers 403 to a seat. */}
+      {vendor.isMain && (
+        <>
+          <MyVerification />
+          <MyDocumentRequests />
+          {/* Reads its page from the URL like the lists below, so it renders below a Suspense boundary too. */}
+          <Suspense fallback={<Skeleton className="h-40" />}>
+            <MyBroadcasts />
+          </Suspense>
+          <Suspense fallback={<Skeleton className="h-40" />}>
+            <MyPayouts />
+          </Suspense>
+          <Suspense fallback={<Skeleton className="h-40" />}>
+            <MyTickets />
+          </Suspense>
+          <Suspense fallback={<Skeleton className="h-40" />}>
+            <MySeats />
+          </Suspense>
+        </>
+      )}
       <Suspense fallback={<Skeleton className="h-40" />}>
         <AssignedRequirements />
       </Suspense>

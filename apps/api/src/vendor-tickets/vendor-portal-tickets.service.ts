@@ -8,7 +8,7 @@ import { VENDOR_TICKET_KIND_LABEL } from '@fa/shared';
 import type { VendorSession } from '../auth/vendor-session.js';
 import { createNotifications } from '../common/create-notifications.js';
 import {
-  vendorCandidateScope,
+  vendorWideCandidateScope,
   vendorPayoutPortalScope,
   vendorTicketPortalScope,
 } from '../common/data-scope.js';
@@ -179,7 +179,7 @@ export class VendorPortalTicketsService {
         where: {
           AND: [
             { id: dto.candidateId },
-            vendorCandidateScope(vendor.id),
+            vendorWideCandidateScope(vendor.id),
             { archivedAt: null },
           ],
         },

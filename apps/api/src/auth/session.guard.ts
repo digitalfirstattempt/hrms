@@ -1,6 +1,7 @@
 import {
   CanActivate,
   ExecutionContext,
+  ForbiddenException,
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -8,7 +9,11 @@ import { ConfigService } from '@nestjs/config';
 import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
 import { ALLOW_OUTSIDE_SHIFT } from './allow-outside-shift.decorator.js';
-import { AUDIENCE_KEY, type Audience } from './audience.decorator.js';
+import {
+  AUDIENCE_KEY,
+  VENDOR_SEAT_ALLOWED_KEY,
+  type Audience,
+} from './audience.decorator.js';
 import { PresenceService } from '../presence/presence.service.js';
 import { AuthService } from './auth.service.js';
 import type { SessionUser } from './dto/session-user.response.js';
@@ -73,6 +78,15 @@ export class SessionGuard implements CanActivate {
           ? await this.vendorAuth.vendorFromToken(token)
           : null;
       if (!vendor) throw new UnauthorizedException('Please sign in.');
+      if (
+        !vendor.isMain &&
+        this.reflector.getAllAndOverride<boolean | undefined>(
+          VENDOR_SEAT_ALLOWED_KEY,
+          targets,
+        ) !== true
+      ) {
+        throw new ForbiddenException('Only the main vendor login can do this.');
+      }
       request.vendor = vendor;
       return true;
     }

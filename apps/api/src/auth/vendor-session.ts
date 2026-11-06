@@ -25,6 +25,10 @@ export type VendorSession = {
   contactName: string;
   /** The portal login's email. */
   email: string;
+  /** The signed-in login's own id (`vendor_users.id`): a seat is scoped by it (T-886, D-369). */
+  userId: string;
+  /** The vendor's main login; false = a restricted recruiter seat that sees only what it submitted. */
+  isMain: boolean;
   /** The staff member who manages the vendor; owns the candidates it submits. Never sent to the vendor. */
   ownerId: string;
   /** The onboarding review (T-846, D-295): only `APPROVED` sees jobs or puts candidates forward. */

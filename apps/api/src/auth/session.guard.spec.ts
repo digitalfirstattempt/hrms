@@ -63,6 +63,8 @@ const acme: VendorSession = {
   email: 'deepa@agency.example',
   ownerId: '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e',
   verificationStatus: 'APPROVED',
+  userId: 'login-1',
+  isMain: true,
 };
 
 type FakeRequest = {

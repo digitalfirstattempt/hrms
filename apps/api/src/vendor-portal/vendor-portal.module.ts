@@ -2,6 +2,8 @@ import { Module } from '@nestjs/common';
 import { CandidatesModule } from '../candidates/candidates.module.js';
 import { SubmissionsModule } from '../submissions/submissions.module.js';
 import { VendorVisibilityModule } from '../vendor-visibility/vendor-visibility.module.js';
+import { VendorPortalSeatsController } from './vendor-portal-seats.controller.js';
+import { VendorPortalSeatsService } from './vendor-portal-seats.service.js';
 import { VendorPortalVerificationController } from './vendor-portal-verification.controller.js';
 import { VendorPortalRequirementsController } from './vendor-portal-requirements.controller.js';
 import { VendorPortalRequirementsService } from './vendor-portal-requirements.service.js';
@@ -14,7 +16,12 @@ import { VendorPortalService } from './vendor-portal.service.js';
     VendorPortalController,
     VendorPortalRequirementsController,
     VendorPortalVerificationController,
+    VendorPortalSeatsController,
   ],
-  providers: [VendorPortalService, VendorPortalRequirementsService],
+  providers: [
+    VendorPortalService,
+    VendorPortalRequirementsService,
+    VendorPortalSeatsService,
+  ],
 })
 export class VendorPortalModule {}

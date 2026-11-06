@@ -109,7 +109,12 @@ const VENDOR_SELECT = {
   },
   owner: { select: PERSON_SELECT },
   _count: { select: { candidates: { where: { archivedAt: null } } } },
-  login: { select: { email: true, createdAt: true } },
+  /** Only the main login is the staff-facing "portal login"; seats are the vendor's own (T-886, D-369). */
+  logins: {
+    where: { isMain: true },
+    take: 1,
+    select: { email: true, createdAt: true },
+  },
   createdAt: true,
   archivedAt: true,
 } satisfies Prisma.VendorSelect;
@@ -264,7 +269,7 @@ function toResponse(
 ): VendorResponse {
   const {
     _count,
-    login,
+    logins,
     statusChanges,
     archivedAt,
     createdAt,
@@ -309,8 +314,11 @@ function toResponse(
     payoutDueCount: totals?.dueCount ?? 0,
     payoutPaidPaise: totals?.paidPaise ?? 0,
     candidatesCount: _count.candidates,
-    login: login
-      ? { email: login.email, createdAt: login.createdAt.toISOString() }
+    login: logins[0]
+      ? {
+          email: logins[0].email,
+          createdAt: logins[0].createdAt.toISOString(),
+        }
       : null,
     createdAt: createdAt.toISOString(),
     archivedAt: archivedAt?.toISOString() ?? null,
@@ -581,12 +589,14 @@ export class VendorsService {
       throw new ConflictException(VENDOR_LOGIN_IS_STAFF_EMAIL);
     }
     const existing = await this.prisma.vendorUser.findFirst({
-      where: { OR: [{ vendorId: id }, { email: dto.email }] },
-      select: { vendorId: true },
+      where: { OR: [{ vendorId: id, isMain: true }, { email: dto.email }] },
+      select: { vendorId: true, isMain: true },
     });
     if (existing) {
       throw new ConflictException(
-        existing.vendorId === id ? LOGIN_EXISTS : LOGIN_EMAIL_TAKEN,
+        existing.vendorId === id && existing.isMain
+          ? LOGIN_EXISTS
+          : LOGIN_EMAIL_TAKEN,
       );
     }
     const passwordHash = await hashPassword(dto.password);
@@ -596,6 +606,7 @@ export class VendorsService {
           vendorId: id,
           email: dto.email,
           passwordHash,
+          isMain: true,
           createdById: caller.id,
         },
         select: { id: true },
@@ -604,7 +615,7 @@ export class VendorsService {
       if (!isUniqueViolation(error)) throw error;
       // Lost a race for the vendor's one login or for the email.
       const taken = await this.prisma.vendorUser.findFirst({
-        where: { vendorId: id },
+        where: { vendorId: id, isMain: true },
         select: { id: true },
       });
       throw new ConflictException(taken ? LOGIN_EXISTS : LOGIN_EMAIL_TAKEN);
@@ -624,7 +635,7 @@ export class VendorsService {
     await this.editable(caller, id);
     const passwordHash = await hashPassword(dto.password);
     const result = await this.prisma.vendorUser.updateMany({
-      where: { vendorId: id },
+      where: { vendorId: id, isMain: true },
       data: { passwordHash },
     });
     if (result.count === 0) throw new NotFoundException(NO_LOGIN);

@@ -20,7 +20,7 @@ import {
   ApiOkResponse,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
-import { VendorPortal } from '../auth/audience.decorator.js';
+import { VendorPortal, VendorSeatAllowed } from '../auth/audience.decorator.js';
 import { CurrentVendor } from '../auth/current-vendor.decorator.js';
 import type { VendorSession } from '../auth/vendor-session.js';
 import { CandidateResumeResponse } from '../candidates/dto/candidate-resume.response.js';
@@ -43,6 +43,7 @@ import { VendorPortalService } from './vendor-portal.service.js';
  */
 @Controller('vendor-portal/submissions')
 @VendorPortal()
+@VendorSeatAllowed()
 export class VendorPortalController {
   constructor(private readonly portal: VendorPortalService) {}
 

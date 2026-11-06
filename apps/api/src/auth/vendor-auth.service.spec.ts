@@ -26,6 +26,7 @@ const UPDATED = new Date('2026-10-10T12:30:00.000Z');
 const row = {
   id: '3b0d6c1e-5a44-4d0a-8f0a-6a1d2b3c4d5e',
   email: 'deepa@agency.example',
+  isMain: true,
   updatedAt: UPDATED,
   vendor: {
     id: '0c9f7c1e-2b44-4d0a-8f0a-6a1d2b3c4d5e',
@@ -71,7 +72,12 @@ describe('VendorAuthService', () => {
         's3cret-pass',
         IP,
       );
-      expect(vendor).toEqual({ ...row.vendor, email: row.email });
+      expect(vendor).toEqual({
+        ...row.vendor,
+        email: row.email,
+        userId: row.id,
+        isMain: true,
+      });
       const payload = await jwt.verifyAsync<Record<string, unknown>>(token);
       expect(payload).toMatchObject({
         sub: row.id,
@@ -90,6 +96,7 @@ describe('VendorAuthService', () => {
         expect.objectContaining({
           where: {
             email: row.email,
+            disabledAt: null,
             vendor: { archivedAt: null, status: 'ACTIVE' },
           },
         }),
@@ -180,6 +187,8 @@ describe('VendorAuthService', () => {
       await expect(service.vendorFromToken(token)).resolves.toEqual({
         ...row.vendor,
         email: row.email,
+        userId: row.id,
+        isMain: true,
       });
     });
 
@@ -229,6 +238,7 @@ describe('VendorAuthService', () => {
         expect.objectContaining({
           where: {
             id: row.id,
+            disabledAt: null,
             vendor: { archivedAt: null, status: 'ACTIVE' },
           },
         }),
@@ -237,7 +247,12 @@ describe('VendorAuthService', () => {
   });
 
   describe('changePassword (T-706)', () => {
-    const vendor = { ...row.vendor, email: row.email };
+    const vendor = {
+      ...row.vendor,
+      email: row.email,
+      userId: row.id,
+      isMain: true,
+    };
     const LATER = new Date(UPDATED.getTime() + 5000);
 
     it('hashes the new password, guards on the old hash and returns a token for the new version', async () => {

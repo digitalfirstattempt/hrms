@@ -1,4 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { api } from "@/lib/api/client";
 import { errorMessage, unwrap } from "@/lib/api/errors";
 import type { components, operations } from "@/lib/api/schema";
@@ -328,5 +329,49 @@ export function useDownloadDocRequestFile() {
   return useMutation({
     mutationFn: ({ id, fileId }: { id: string; fileId: string }) =>
       unwrap(api.GET("/vendor-portal/document-requests/{id}/files/{fileId}", { params: { path: { id, fileId } }, parseAs: "blob" })),
+  });
+}
+
+export type VendorSeat = components["schemas"]["VendorSeatResponse"];
+export type SeatListParams = NonNullable<operations["VendorPortalSeatsController_list"]["parameters"]["query"]>;
+type CreateSeatBody = components["schemas"]["CreateVendorSeatDto"];
+const SEATS = [VENDOR_PORTAL, "seats"] as const;
+
+/** One page of the main login's recruiter seats (`GET /vendor-portal/seats`, T-886). Main login only: a seat gets 403. */
+export function useSeats(params: SeatListParams) {
+  return useQuery({
+    queryKey: [...SEATS, "list", params],
+    queryFn: () => unwrap(api.GET("/vendor-portal/seats", { params: { query: params } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Makes a recruiter seat (`POST /vendor-portal/seats`). */
+export function useCreateSeat() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CreateSeatBody) => unwrap(api.POST("/vendor-portal/seats", { body })),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: SEATS }),
+  });
+}
+
+/** Sets a seat's new password (`POST /vendor-portal/seats/:id/password`); its open sessions end. */
+export function useResetSeatPassword() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, password }: { id: string; password: string }) =>
+      unwrap(api.POST("/vendor-portal/seats/{id}/password", { params: { path: { id } }, body: { password } })),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: SEATS }),
+  });
+}
+
+/** Switches a seat off or on (`POST /vendor-portal/seats/:id/disable|enable`). */
+export function useSetSeatDisabled() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, disabled }: { id: string; disabled: boolean }) =>
+      unwrap(api.POST(disabled ? "/vendor-portal/seats/{id}/disable" : "/vendor-portal/seats/{id}/enable", { params: { path: { id } } })),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: SEATS }),
+    onError: (e) => toast.error(errorMessage(e)),
   });
 }

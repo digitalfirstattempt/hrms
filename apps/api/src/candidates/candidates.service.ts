@@ -46,7 +46,12 @@ type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
 type Owner = Pick<SessionUser, 'id'>;
 
 /** Set when a vendor submits the candidate through the portal (T-701, D-040). */
-export type VendorOrigin = { vendorId: string; vendorConsentAt: Date };
+export type VendorOrigin = {
+  vendorId: string;
+  vendorConsentAt: Date;
+  /** The portal login (main or seat) that added it (T-886, D-369). */
+  submittedByVendorUserId: string;
+};
 
 const NOT_FOUND = 'This candidate was not found.';
 const NO_RESUME = 'This candidate has no resume yet.';

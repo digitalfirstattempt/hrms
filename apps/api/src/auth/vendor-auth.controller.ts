@@ -17,7 +17,7 @@ import {
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
-import { VendorPortal } from './audience.decorator.js';
+import { VendorPortal, VendorSeatAllowed } from './audience.decorator.js';
 import { CurrentVendor } from './current-vendor.decorator.js';
 import { ChangePasswordDto } from './dto/change-password.dto.js';
 import { LoginDto } from './dto/login.dto.js';
@@ -33,8 +33,8 @@ import { VendorAuthService } from './vendor-auth.service.js';
 import { VENDOR_SESSION_COOKIE, type VendorSession } from './vendor-session.js';
 
 function toResponse(vendor: VendorSession): VendorSessionResponse {
-  const { id, code, name, contactName, email } = vendor;
-  return { id, code, name, contactName, email };
+  const { id, code, name, contactName, email, isMain } = vendor;
+  return { id, code, name, contactName, email, isMain };
 }
 
 /**
@@ -43,6 +43,7 @@ function toResponse(vendor: VendorSession): VendorSessionResponse {
  */
 @Controller('vendor-portal/auth')
 @VendorPortal()
+@VendorSeatAllowed()
 export class VendorAuthController {
   constructor(
     private readonly auth: VendorAuthService,
