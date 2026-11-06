@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
 import request from 'supertest';
+import { InvoicesService } from './../src/invoices/invoices.service.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import {
   ensureCompanySettings,
@@ -500,5 +501,143 @@ describe('Minimum billing (e2e)', () => {
     });
     expect(res.status).toBe(409);
     expect(JSON.stringify(res.body)).toContain(raised.body.number);
+  });
+
+  it('a raise stops with 409 when an exception is added or cancelled after its lines were built', async () => {
+    const issue = InvoicesService.prototype.issue;
+    const spy = vi.spyOn(InvoicesService.prototype, 'issue');
+    try {
+      // Added in between: the lines were built with the standing minimum.
+      const added = await twoSites();
+      await put(cookies.boss, path(added.id), { minMonthlyPaise: 1_000_000 });
+      spy.mockImplementationOnce(async function (
+        this: InvoicesService,
+        ...args
+      ) {
+        const res = await post(cookies.boss, path(added.id, '/exceptions'), {
+          month: MONTH,
+          kind: 'WAIVED',
+          reason: 'Raised at the same time',
+        });
+        expect(res.status).toBe(201);
+        return issue.apply(this, args);
+      });
+      const first = await raise(cookies.accounts, {
+        clientId: added.id,
+        month: MONTH,
+      });
+      expect(first.status, JSON.stringify(first.body)).toBe(409);
+      expect(JSON.stringify(first.body)).toMatch(
+        /changed while the invoice was being raised/,
+      );
+      expect(
+        await prisma.invoice.count({ where: { clientId: added.id } }),
+      ).toBe(0);
+      // A fresh raise sees the waiver.
+      const retry = await raise(cookies.accounts, {
+        clientId: added.id,
+        month: MONTH,
+      });
+      expect(retry.status, JSON.stringify(retry.body)).toBe(201);
+      expect(retry.body.subtotalPaise).toBe(400_000);
+      expect(retry.body.staffingBasis.minimum).toBeNull();
+
+      // Cancelled in between: the lines were built without the minimum.
+      const cancelled = await twoSites();
+      await put(cookies.boss, path(cancelled.id), {
+        minMonthlyPaise: 1_000_000,
+      });
+      const ex = await post(cookies.boss, path(cancelled.id, '/exceptions'), {
+        month: MONTH,
+        kind: 'WAIVED',
+        reason: 'Paused',
+      });
+      spy.mockImplementationOnce(async function (
+        this: InvoicesService,
+        ...args
+      ) {
+        const res = await post(
+          cookies.boss,
+          path(cancelled.id, `/exceptions/${ex.body.id}/cancel`),
+          {
+            reason: 'Resumed at the same time',
+          },
+        );
+        expect(res.status).toBe(201);
+        return issue.apply(this, args);
+      });
+      const second = await raise(cookies.accounts, {
+        clientId: cancelled.id,
+        month: MONTH,
+      });
+      expect(second.status, JSON.stringify(second.body)).toBe(409);
+      const again = await raise(cookies.accounts, {
+        clientId: cancelled.id,
+        month: MONTH,
+      });
+      expect(again.status).toBe(201);
+      expect(again.body.subtotalPaise).toBe(1_000_000);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('warns when saved figures no longer fit the fee model, in the minimum and the quote', async () => {
+    const client = await twoSites();
+    await put(cookies.boss, path(client.id), {
+      minMonthlyPaise: 1_000_000,
+      minHeadcount: 4,
+    });
+    expect((await get(cookies.boss, path(client.id))).body.warning).toBeNull();
+    const switched = await put(
+      cookies.boss,
+      `/clients/${client.id}/commercial-terms`,
+      {
+        model: 'RETAINER',
+        feePaise: 500_000,
+      },
+    );
+    expect(switched.status, JSON.stringify(switched.body)).toBe(200);
+    const res = await get(cookies.boss, path(client.id));
+    expect(res.body).toMatchObject({
+      minMonthlyPaise: 1_000_000,
+      minHeadcount: 4,
+    });
+    expect(res.body.warning).toMatch(/not applied/i);
+    // The retainer starts today, so this month is priced on it.
+    const thisMonth = new Date().toISOString().slice(0, 7);
+    const quote = await get(
+      cookies.boss,
+      `/clients/${client.id}/commercial-terms/staffing-quote?month=${thisMonth}`,
+    );
+    expect(quote.status, JSON.stringify(quote.body)).toBe(200);
+    expect(quote.body.minimumWarning).toMatch(/not applied/i);
+    expect(quote.body.minimumTopUpPaise).toBe(0);
+    expect(quote.body.commitmentPaise).toBe(0);
+  });
+
+  it('refuses to bill a minimum that cannot be priced or is over the invoice limit', async () => {
+    // 100,000 heads committed at 2,000 each overflows a 32-bit line: cannot price.
+    const big = await twoSites();
+    await put(cookies.boss, path(big.id), { minHeadcount: 100_000 });
+    const priced = await raise(cookies.accounts, {
+      clientId: big.id,
+      month: MONTH,
+    });
+    expect(priced.status).toBe(400);
+    expect(JSON.stringify(priced.body)).toMatch(/cannot price/i);
+
+    // A 2,000,000,000 paise minimum fits a line but its invoice total passes the limit.
+    const over = await twoSites();
+    await put(cookies.boss, path(over.id), { minMonthlyPaise: 2_000_000_000 });
+    const res = await raise(cookies.accounts, {
+      clientId: over.id,
+      month: MONTH,
+    });
+    expect(res.status).toBe(400);
+    expect(JSON.stringify(res.body)).toMatch(/over/i);
+    expect(await prisma.invoice.count({ where: { clientId: over.id } })).toBe(
+      0,
+    );
   });
 });

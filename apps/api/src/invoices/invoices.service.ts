@@ -1236,6 +1236,8 @@ export class InvoicesService {
       notes: string | null;
       /** The 409 sentence when a unique index stops the write (a line or a month already billed). */
       conflict?: string;
+      /** Runs first inside the write transaction, so a kind can lock and re-check what its lines were built from (T-896). */
+      beforeWrite?: (tx: Prisma.TransactionClient) => Promise<void>;
       eligibilityOverride?: {
         reason: string;
         failures: { code: string; message: string }[];
@@ -1280,6 +1282,7 @@ export class InvoicesService {
 
     try {
       const row = await this.prisma.$transaction(async (tx) => {
+        await input.beforeWrite?.(tx);
         const seq = await this.nextSeq(tx, financialYear);
         await this.assertNotBackdated(tx, financialYear, invoiceDate);
         const created = await tx.invoice.create({

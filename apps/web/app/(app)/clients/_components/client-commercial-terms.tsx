@@ -94,6 +94,11 @@ function TryMonth({ clientId }: { clientId: string }) {
           <dd className="font-medium">{formatPaise(data.totalPaise)}</dd>
         </dl>
       )}
+      {data?.minimumWarning && (
+        <p role="status" className="rounded-lg border border-warning/40 bg-warning/10 p-2 text-xs">
+          {data.minimumWarning}
+        </p>
+      )}
       {data?.effectiveFrom && <p className="text-xs text-muted-foreground">Priced on the terms in force from {formatBusinessDate(data.effectiveFrom)}.</p>}
       <p className="text-xs text-muted-foreground">Preview only. A whole head counts for the whole month and payslip cost is not split between clients.</p>
     </div>

@@ -10919,6 +10919,7 @@ export interface components {
             passThroughPaise: number;
             minMonthlyPaise: number | null;
             minHeadcount: number | null;
+            minimumWarning: string | null;
             commitmentHeads: number;
             commitmentPaise: number;
             minimumTopUpPaise: number;
@@ -10930,6 +10931,7 @@ export interface components {
             /** Format: date-time */
             updatedAt: string | null;
             updatedBy: components["schemas"]["ClientManager"] | null;
+            warning: string | null;
         };
         SetBillingMinimumDto: {
             /** @description The least the month’s service fee may be, integer paise. Per head, markup and cost-plus only. */

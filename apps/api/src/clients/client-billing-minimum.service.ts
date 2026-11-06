@@ -7,6 +7,7 @@ import {
 import {
   billingMinimumError,
   effectiveMinimum,
+  ignoredMinimumNote,
   NO_BILLING_MINIMUM,
   type BillingMinimum,
   type MinimumException,
@@ -67,7 +68,11 @@ export class ClientBillingMinimumService {
     private readonly revisions: FeeRevisionsService,
   ) {}
 
-  async get(caller: Caller, clientId: string): Promise<BillingMinimumResponse> {
+  async get(
+    caller: Caller,
+    clientId: string,
+    now: Date = new Date(),
+  ): Promise<BillingMinimumResponse> {
     await this.visible(caller, clientId);
     const row = await this.prisma.clientBillingMinimum.findUnique({
       where: { clientId },
@@ -78,10 +83,21 @@ export class ClientBillingMinimumService {
         updatedBy: WHO,
       },
     });
+    const standing = row ?? NO_BILLING_MINIMUM;
+    // The model may have changed since the figures were saved; say so rather than show figures that do nothing (D-374).
+    const terms = await this.revisions.inForce(clientId, indiaDay(now));
+    const warning = terms
+      ? ignoredMinimumNote(terms.terms.model, standing)
+      : null;
     if (!row) {
-      return { ...NO_BILLING_MINIMUM, updatedAt: null, updatedBy: null };
+      return {
+        ...NO_BILLING_MINIMUM,
+        updatedAt: null,
+        updatedBy: null,
+        warning,
+      };
     }
-    return { ...row, updatedAt: row.updatedAt.toISOString() };
+    return { ...row, updatedAt: row.updatedAt.toISOString(), warning };
   }
 
   async set(

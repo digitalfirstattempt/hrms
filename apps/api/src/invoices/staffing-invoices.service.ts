@@ -4,6 +4,7 @@ import {
   Injectable,
 } from '@nestjs/common';
 import {
+  ignoredMinimumNote,
   MAX_INVOICE_LINES,
   isStaffingFeeModel,
   type CommercialTerms,
@@ -13,6 +14,7 @@ import {
   ClientBillingMinimumService,
   type MinimumForMonth,
 } from '../clients/client-billing-minimum.service.js';
+import { lockClient } from '../clients/lock-client.js';
 import { FeeRevisionsService } from '../clients/fee-revisions.service.js';
 import {
   indiaDay,
@@ -35,6 +37,15 @@ import {
   type StaffingPlan,
 } from './staffing-invoice.js';
 import type { StaffingBasis } from './staffing-basis.js';
+
+/** The figures a month's invoice was built from: the same standing figures and the same live exception, or it is stale. */
+function sameMinimum(a: MinimumForMonth, b: MinimumForMonth): boolean {
+  return (
+    a.effective.minMonthlyPaise === b.effective.minMonthlyPaise &&
+    a.effective.minHeadcount === b.effective.minHeadcount &&
+    (a.exception?.kind ?? null) === (b.exception?.kind ?? null)
+  );
+}
 
 interface RawGroup {
   site: string;
@@ -80,7 +91,7 @@ export class StaffingInvoicesService {
         'Invoices need approval before they are issued, and a staffing invoice can not go through a draft yet.',
       );
     }
-    const { preview, client, company, basis, revisionId, plan } =
+    const { preview, client, company, basis, revisionId, plan, minimum } =
       await this.build(caller, dto, now);
     if (preview.existingInvoice) throw this.alreadyBilled(preview);
     return this.invoices.issue(caller, {
@@ -91,6 +102,17 @@ export class StaffingInvoicesService {
       dueDate: preview.dueDate,
       notes: dto.notes ?? null,
       conflict: this.alreadyBilled(preview).message,
+      // An exception added or cancelled since the preview must not be missed: under the client lock (which every exception
+      // write takes) the month's figures are read again and must be the ones the lines were built from (D-374).
+      beforeWrite: async (tx) => {
+        await lockClient(tx, client.id);
+        const now = await this.minimums.forMonth(client.id, dto.month, tx);
+        if (!sameMinimum(minimum, now)) {
+          throw new ConflictException(
+            'The minimum billing for this month changed while the invoice was being raised. Refresh and try again.',
+          );
+        }
+      },
       lines: plan.lines.map((line) => ({
         candidateName: line.title,
         requirementTitle: line.description,
@@ -226,7 +248,13 @@ export class StaffingInvoicesService {
       igstPaise: gst.igstPaise,
       totalPaise: gst.totalPaise,
       existingInvoice: existing,
-      warning: this.revisionWarning(atFirst, atLast),
+      warning:
+        [
+          this.revisionWarning(atFirst, atLast),
+          ignoredMinimumNote(terms.model, minimum.standing),
+        ]
+          .filter(Boolean)
+          .join(' ') || null,
     };
     return {
       preview,
@@ -235,6 +263,7 @@ export class StaffingInvoicesService {
       basis,
       revisionId: found.revisionId,
       plan,
+      minimum,
     };
   }
 

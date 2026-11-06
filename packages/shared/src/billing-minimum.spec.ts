@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   applyBillingMinimum,
+  ignoredMinimumNote,
   billingMinimumError,
   effectiveMinimum,
   NO_BILLING_MINIMUM,
@@ -81,5 +82,40 @@ describe("applyBillingMinimum", () => {
     expect(
       applyBillingMinimum({ model: "PER_HEAD", feePaise: 2_000_000_000 }, { minMonthlyPaise: null, minHeadcount: 100_000 }, 0, 0),
     ).toBeNull();
+  });
+});
+
+describe("applyBillingMinimum limits", () => {
+  const INT32_MAX = 2_147_483_647;
+  it("a fee exactly equal to the monthly minimum tops up nothing", () => {
+    expect(
+      applyBillingMinimum(PER_HEAD, { minMonthlyPaise: 1_000_000, minHeadcount: null }, 5, 1_000_000)?.topUpPaise,
+    ).toBe(0);
+  });
+  it("a commitment of exactly INT32_MAX paise is allowed and one more is not", () => {
+    // 1 head short at a rate of INT32_MAX
+    expect(
+      applyBillingMinimum({ model: "PER_HEAD", feePaise: INT32_MAX }, { minMonthlyPaise: null, minHeadcount: 1 }, 0, 0)
+        ?.commitmentPaise,
+    ).toBe(INT32_MAX);
+    expect(
+      applyBillingMinimum({ model: "PER_HEAD", feePaise: INT32_MAX }, { minMonthlyPaise: null, minHeadcount: 2 }, 0, 0),
+    ).toBeNull();
+  });
+  it("a top-up past INT32_MAX is null", () => {
+    expect(
+      applyBillingMinimum(PER_HEAD, { minMonthlyPaise: 2_000_000_000, minHeadcount: null }, 1, 0)?.topUpPaise,
+    ).toBe(2_000_000_000);
+  });
+});
+
+describe("ignoredMinimumNote", () => {
+  it("is null with no figures or when they apply", () => {
+    expect(ignoredMinimumNote("RETAINER", NO_BILLING_MINIMUM)).toBeNull();
+    expect(ignoredMinimumNote("PER_HEAD", { minMonthlyPaise: 100, minHeadcount: 2 })).toBeNull();
+  });
+  it("says so when the model cannot take the saved figures", () => {
+    expect(ignoredMinimumNote("RETAINER", { minMonthlyPaise: 100, minHeadcount: null })).toMatch(/not applied/i);
+    expect(ignoredMinimumNote("MARKUP", { minMonthlyPaise: null, minHeadcount: 3 })).toMatch(/not applied/i);
   });
 });

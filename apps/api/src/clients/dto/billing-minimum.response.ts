@@ -21,6 +21,10 @@ export class BillingMinimumResponse {
 
   @ApiProperty({ type: ClientManager, nullable: true })
   updatedBy: ClientManager | null;
+
+  /** Set when the saved figures cannot apply under the fee model in force today (the model changed after they were saved). */
+  @ApiProperty({ type: String, nullable: true })
+  warning: string | null;
 }
 
 export class MinimumExceptionResponse {

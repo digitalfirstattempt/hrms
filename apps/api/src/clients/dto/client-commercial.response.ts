@@ -180,6 +180,10 @@ export class ClientStaffingQuoteResponse {
   @ApiProperty({ type: Number, nullable: true })
   minHeadcount: number | null;
 
+  /** Set when saved minimum figures exist but cannot apply under this month's fee model. */
+  @ApiProperty({ type: String, nullable: true })
+  minimumWarning: string | null;
+
   /** PER_HEAD: people short of the commitment and what they bill at the rate. Included in `totalPaise`. */
   @ApiProperty()
   commitmentHeads: number;

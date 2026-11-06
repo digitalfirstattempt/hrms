@@ -321,7 +321,8 @@ function StaffingInvoiceForm() {
               )}
               <p className="text-sm text-muted-foreground">
                 {result.basis.headcount} {result.basis.headcount === 1 ? "person" : "people"} billed
-                {result.basis.excludedHeadcount > 0 && `, ${result.basis.excludedHeadcount} left out (no client-approved timesheet or no payslip)`}. Gross pay {formatPaise(result.basis.grossPaise)}, employer
+                {result.basis.excludedHeadcount > 0 && `, ${result.basis.excludedHeadcount} left out (no client-approved timesheet or no payslip)`}.
+                {result.basis.excludedHeadcount > 0 && result.basis.minimum?.minHeadcount != null && " People left out count as short of the committed head count."} Gross pay {formatPaise(result.basis.grossPaise)}, employer
                 contributions {formatPaise(result.basis.employerContributionsPaise)}.
                 {result.basis.effectiveFrom && ` Terms in force since ${formatBusinessDate(result.basis.effectiveFrom)}.`}
               </p>

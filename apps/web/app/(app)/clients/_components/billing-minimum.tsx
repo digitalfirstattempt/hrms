@@ -156,12 +156,12 @@ function ExceptionForm({ clientId, model, onDone }: { clientId: string; model: C
       {kind === "OVERRIDE" && (
         <>
           {model !== "RETAINER" && (
-            <Field id="exception-min" name="minMonthlyPaise" label="Minimum monthly charge (₹)" hint="Empty keeps the standing figure.">
+            <Field id="exception-min" name="minMonthlyPaise" label="Minimum monthly charge (₹)" hint="Empty keeps the standing figure. A different figure replaces it; to have none that month, waive the month instead.">
               <Input id="exception-min" inputMode="decimal" value={money} onChange={(e) => setMoney(e.target.value)} />
             </Field>
           )}
           {model === "PER_HEAD" && (
-            <Field id="exception-heads" name="minHeadcount" label="Committed head count" hint="Empty keeps the standing figure.">
+            <Field id="exception-heads" name="minHeadcount" label="Committed head count" hint="Empty keeps the standing figure. A different figure replaces it; to have none that month, waive the month instead.">
               <Input id="exception-heads" type="number" inputMode="numeric" min={1} step={1} value={heads} onChange={(e) => setHeads(e.target.value)} />
             </Field>
           )}
@@ -322,6 +322,11 @@ export function BillingMinimum({ clientId, model, isOwner }: { clientId: string;
       ) : (
         <>
           <p className="tabular text-sm">{none ? "No minimum." : figures(data)}</p>
+          {data.warning && (
+            <p role="status" className="rounded-lg border border-warning/40 bg-warning/10 p-2 text-xs">
+              {data.warning}
+            </p>
+          )}
           <p className="text-xs text-muted-foreground">Applies to the whole client once, not to each site. Heads short of a commitment bill first, then the fee tops up to the monthly minimum.</p>
           <Exceptions clientId={clientId} canWrite={isOwner} />
           {isOwner && !adding && (

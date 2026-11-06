@@ -62,6 +62,16 @@ export function billingMinimumError(model: ClientCommercialModel | null, m: Bill
   return null;
 }
 
+/**
+ * Why saved figures are not applied under `model`, as a sentence for a warning, or null when they apply (or there are
+ * none). The terms may change after the minimum was saved (D-374), so the API and the sheet say so instead of hiding them.
+ */
+export function ignoredMinimumNote(model: ClientCommercialModel, m: BillingMinimum): string | null {
+  if (m.minMonthlyPaise === null && m.minHeadcount === null) return null;
+  const error = billingMinimumError(model, m);
+  return error ? `The saved minimum is not applied under this fee model. ${error}` : null;
+}
+
 export interface MinimumResult {
   /** The figures that applied (after any exception). */
   minMonthlyPaise: number | null;

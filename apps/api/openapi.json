@@ -39962,6 +39962,10 @@
             "type": "number",
             "nullable": true
           },
+          "minimumWarning": {
+            "type": "string",
+            "nullable": true
+          },
           "commitmentHeads": {
             "type": "number"
           },
@@ -39988,6 +39992,7 @@
           "passThroughPaise",
           "minMonthlyPaise",
           "minHeadcount",
+          "minimumWarning",
           "commitmentHeads",
           "commitmentPaise",
           "minimumTopUpPaise",
@@ -40018,13 +40023,18 @@
                 "$ref": "#/components/schemas/ClientManager"
               }
             ]
+          },
+          "warning": {
+            "type": "string",
+            "nullable": true
           }
         },
         "required": [
           "minMonthlyPaise",
           "minHeadcount",
           "updatedAt",
-          "updatedBy"
+          "updatedBy",
+          "warning"
         ]
       },
       "SetBillingMinimumDto": {

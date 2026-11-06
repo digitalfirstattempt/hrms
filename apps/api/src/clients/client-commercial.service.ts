@@ -6,6 +6,7 @@ import {
 import {
   applyBillingMinimum,
   commercialTermsError,
+  ignoredMinimumNote,
   isStaffingFeeModel,
   quoteFee,
   staffingFee,
@@ -238,7 +239,10 @@ export class ClientCommercialService {
       throw new BadRequestException('These terms cannot price this month.');
     }
     // The month's minimum billing applies to the whole client (D-372), so the quote adds it to the total.
-    const { effective } = await this.minimums.forMonth(clientId, month);
+    const { standing, effective } = await this.minimums.forMonth(
+      clientId,
+      month,
+    );
     const applied = applyBillingMinimum(
       terms,
       effective,
@@ -261,6 +265,7 @@ export class ClientCommercialService {
       minimumTopUpPaise: applied.topUpPaise,
       minMonthlyPaise: applied.minMonthlyPaise,
       minHeadcount: applied.minHeadcount,
+      minimumWarning: ignoredMinimumNote(terms.model, standing),
       totalPaise:
         quote.totalPaise + applied.commitmentPaise + applied.topUpPaise,
     };
