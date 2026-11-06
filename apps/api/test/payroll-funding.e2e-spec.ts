@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
 import request from 'supertest';
+import { parseCsv } from './../src/leads/lead-csv.js';
 import { toDbDate } from './../src/common/date-only.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import {
@@ -492,5 +493,172 @@ describe('Payroll funding (e2e)', () => {
     ).expect(200);
     expect(p.body.items.length).toBeLessThanOrEqual(1);
     expect(p.body.total).toBeGreaterThanOrEqual(2);
+  });
+
+  describe('export (T-1160)', () => {
+    type Report = {
+      items: Record<string, string | number>[];
+      totals: Record<string, number>;
+      total: number;
+    };
+
+    /** The screen's read, every row on one page. */
+    const screen = async (user: TestUser, extra = '') =>
+      (
+        await (
+          await get(
+            user,
+            `/payroll-funding?month=${MONTH}&pageSize=100${extra}`,
+          )
+        ).expect(200)
+      ).body as Report;
+
+    async function download(user: TestUser, extra = '', month = MONTH) {
+      const cookie = await sessionFor(user);
+      return http()
+        .get(`/api/v1/payroll-funding/export?month=${month}${extra}`)
+        .set('Cookie', cookie)
+        .buffer(true)
+        .parse((res, callback) => {
+          const chunks: Buffer[] = [];
+          res.on('data', (c: Buffer) => chunks.push(c));
+          res.on('end', () => callback(null, Buffer.concat(chunks)));
+        });
+    }
+
+    const rupees = (paise: number | string) => (Number(paise) / 100).toFixed(2);
+    const code = (n: number | string) => `CLI-${String(n).padStart(4, '0')}`;
+
+    /** The cells the screen's rows and totals must give, as CSV text. */
+    function expected(report: Report, shortageOnly = false): string[][] {
+      const figs = (f: Record<string, string | number>) => [
+        String(f.headcount),
+        String(f.payslipCount),
+        rupees(f.netPayPaise),
+        rupees(f.employerCostPaise),
+        rupees(f.requiredPaise),
+        rupees(f.advanceBalancePaise),
+        rupees(f.prefundedPaise),
+        rupees(f.shortagePaise),
+        rupees(f.surplusPaise),
+        rupees(f.disbursedPaise),
+        rupees(f.exposurePaise),
+      ];
+      return [
+        ...report.items.map((r) => [
+          String(r.clientName),
+          code(r.clientCode),
+          ...figs(r),
+        ]),
+        [
+          shortageOnly
+            ? 'All clients (not only those shown)'
+            : `All ${report.total} clients`,
+          '',
+          ...figs(report.totals),
+        ],
+      ];
+    }
+
+    const csvRows = (res: request.Response) =>
+      parseCsv((res.body as Buffer).toString('utf8').replace('﻿', ''))
+        .slice(1)
+        .map((r) => r.fields);
+
+    it('gives a CSV whose rows and totals equal the screen read, for the Owner, the Manager and Accounts', async () => {
+      const { boss, accounts, manager, first, second } = await build();
+      await advance(first.id, boss.id, 700_000);
+      for (const user of [boss, accounts]) {
+        for (const c of [first, second]) {
+          const only = `&clientId=${c.id}`;
+          const res = await download(user, only);
+          expect(res.status).toBe(200);
+          expect(res.headers['content-type']).toContain('text/csv');
+          expect(res.headers['content-disposition']).toContain(
+            `payroll-funding-${MONTH}.csv`,
+          );
+          expect(csvRows(res)).toEqual(expected(await screen(user, only)));
+        }
+      }
+      const rows = csvRows(await download(manager));
+      expect(rows).toEqual(expected(await screen(manager)));
+      expect(rows).toHaveLength(2);
+      // Needed 5_600_000, advance 700_000: shortage 4_900_000.
+      expect(rows[0].slice(2)).toEqual([
+        '2',
+        '2',
+        '50000.00',
+        '6000.00',
+        '56000.00',
+        '7000.00',
+        '0.00',
+        '49000.00',
+        '0.00',
+        '0.00',
+        '0.00',
+      ]);
+      expect(rows[1][0]).toBe('All 1 clients');
+    });
+
+    it('keeps a Manager to their own clients and refuses roles that cannot read the report', async () => {
+      const { manager, otherManager, tl, recruiter, first, second } =
+        await build();
+      const hidden = csvRows(await download(manager, `&clientId=${second.id}`));
+      expect(hidden).toEqual(
+        expected(await screen(manager, `&clientId=${second.id}`)),
+      );
+      expect(hidden).toHaveLength(1);
+      expect(hidden[0][0]).toBe('All 0 clients');
+      const mine = csvRows(await download(otherManager));
+      expect(mine.map((r) => r[0])).not.toContain(first.name);
+      expect(mine).toEqual(expected(await screen(otherManager)));
+      for (const user of [tl, recruiter]) {
+        expect((await download(user)).status).toBe(403);
+      }
+    });
+
+    it('applies the search and the shortage filter like the screen, with totals over every client', async () => {
+      const { boss, manager, first } = await build();
+      const rich = await client(manager);
+      await advance(rich.id, boss.id, 700_000);
+      const q = `&q=${encodeURIComponent(first.name)}`;
+      expect(csvRows(await download(manager, q))).toEqual(
+        expected(await screen(manager, q)),
+      );
+      const short = '&shortageOnly=true';
+      const res = await download(manager, short);
+      const rows = csvRows(res);
+      expect(rows).toEqual(expected(await screen(manager, short), true));
+      // One client row, then the totals of both clients.
+      expect(rows).toHaveLength(2);
+      expect(rows[0][0]).toBe(first.name);
+      expect(rows[1][0]).toBe('All clients (not only those shown)');
+      expect(rows[1][10]).toBe('7000.00');
+      expect(csvRows(await download(manager, '&q=zzz-no-such-client'))).toEqual(
+        [expected(await screen(manager, '&q=zzz-no-such-client'))[0]],
+      );
+    });
+
+    it('is only a zero totals row for a month with nothing, and refuses a bad month, client or page parameter', async () => {
+      const { manager, boss } = await build();
+      const rows = csvRows(await download(manager, '', '2031-12'));
+      expect(rows).toEqual([
+        ['All 0 clients', '', ...['0', '0', ...Array<string>(9).fill('0.00')]],
+      ]);
+      expect((await download(boss, '', '2032-13')).status).toBe(400);
+      expect((await download(boss, '&clientId=nope')).status).toBe(400);
+      const cookie = await sessionFor(boss);
+      for (const query of [
+        `month=${MONTH}&page=2`,
+        `month=${MONTH}&pageSize=5`,
+        `month=${MONTH}&format=XLSX`,
+        'shortageOnly=true',
+      ]) {
+        await http()
+          .get(`/api/v1/payroll-funding/export?${query}`)
+          .set('Cookie', cookie)
+          .expect(400);
+      }
+    });
   });
 });

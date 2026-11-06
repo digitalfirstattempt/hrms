@@ -69,3 +69,15 @@ export function usePayrollFunding(params: FundingParams) {
     placeholderData: keepPreviousData,
   });
 }
+
+export type FundingExportParams = Omit<FundingParams, "page" | "pageSize">;
+
+/** Downloads the month's funding (`GET /payroll-funding/export`) for the search and shortage filter on screen: every client row and the same totals as the table (T-1160). */
+export function useDownloadPayrollFunding() {
+  return useMutation({
+    mutationFn: async (query: FundingExportParams) => {
+      const blob = await unwrap(api.GET("/payroll-funding/export", { params: { query }, parseAs: "blob" }));
+      saveBlob(blob, `payroll-funding-${query.month}.csv`);
+    },
+  });
+}
