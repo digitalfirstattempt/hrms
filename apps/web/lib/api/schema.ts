@@ -1300,6 +1300,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/payroll-disbursements/bank-file/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PayrollDisbursementsController_bankFilePreview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/payroll-disbursements/bank-file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PayrollDisbursementsController_bankFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/payroll-disbursements/statement/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PayrollDisbursementsController_statementPreview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/payroll-disbursements/statement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PayrollDisbursementsController_statementImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/payroll-disbursements/approve": {
         parameters: {
             query?: never;
@@ -9431,6 +9495,53 @@ export interface components {
             total: number;
             page: number;
             pageSize: number;
+        };
+        BankFileSkipped: {
+            /** @description The payslip code number, shown as PAY-0001. */
+            code: number;
+            employee: string;
+        };
+        BankFilePreviewResponse: {
+            /** @example 2026-10 */
+            month: string;
+            /** @description Payslips in the file. */
+            count: number;
+            /** @description Their balances owed, integer paise. */
+            totalPaise: number;
+            /** @description Approved payslips with a balance but no account number or IFSC on file. */
+            missingBankDetails: components["schemas"]["BankFileSkipped"][];
+            /** @description Payslips with a balance that are not approved for payment yet. */
+            notApprovedCount: number;
+        };
+        StatementLineResult: {
+            /** @description Line number in the file, the header being line 1. */
+            line: number;
+            reference: string;
+            /** Format: date */
+            paidOn: string | null;
+            /** @description Integer paise. */
+            amountPaise: number | null;
+            /** @description The payslip code number. */
+            payslipCode: number | null;
+            employee: string | null;
+            /**
+             * @description MATCHED (a dry run: would be recorded), RECORDED, ALREADY_RECORDED (this reference was recorded for the payslip before) or ERROR.
+             * @enum {string}
+             */
+            outcome: "MATCHED" | "RECORDED" | "ALREADY_RECORDED" | "ERROR";
+            /** @description The sentence for an error or an already recorded line. */
+            message: string | null;
+        };
+        StatementImportResponse: {
+            /** @description True when nothing was written. */
+            dryRun: boolean;
+            /** @description Lines that are (or would be) recorded. */
+            matchedCount: number;
+            /** @description Their total, integer paise. */
+            matchedPaise: number;
+            alreadyRecordedCount: number;
+            errorCount: number;
+            lines: components["schemas"]["StatementLineResult"][];
         };
         ApprovePayslipsDto: {
             /**
@@ -20213,6 +20324,140 @@ export interface operations {
             };
             /** @description The payslip is not approved, more than is owed, or the reference is already recorded. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PayrollDisbursementsController_bankFilePreview: {
+        parameters: {
+            query: {
+                month: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankFilePreviewResponse"];
+                };
+            };
+            /** @description A bad month, or too many payslips. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PayrollDisbursementsController_bankFile: {
+        parameters: {
+            query: {
+                month: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The month's unpaid approved net pay as a bank bulk-transfer CSV. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description A bad month, or too many payslips. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Nothing to put in a file. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PayrollDisbursementsController_statementPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description A UTF-8 CSV or .xlsx bank statement, at most 2 MB and 500 lines, with Reference, Date, Amount and Narration columns; the narration names the payslip (PAY-0001). */
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description A dry run: every line judged, nothing written. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatementImportResponse"];
+                };
+            };
+            /** @description No file, an unreadable file or a missing column. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PayrollDisbursementsController_statementImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description A UTF-8 CSV or .xlsx bank statement, at most 2 MB and 500 lines, with Reference, Date, Amount and Narration columns; the narration names the payslip (PAY-0001). */
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Matched lines are recorded as paid; the rest are listed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatementImportResponse"];
+                };
+            };
+            /** @description No file, an unreadable file or a missing column. */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };

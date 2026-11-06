@@ -1,7 +1,7 @@
 "use client";
 
 import { DEFAULT_PAGE_SIZE, DISBURSEMENT_STATES, isMonth, type DisbursementState } from "@fa/shared";
-import { Banknote, CheckCheck, History, Layers, Plus } from "lucide-react";
+import { Banknote, CheckCheck, FileDown, FileUp, History, Layers, Plus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/patterns/empty-state";
@@ -19,6 +19,8 @@ import { currentMonthInIndia } from "@/lib/datetime";
 import { useListParams } from "@/lib/list-params";
 import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
+import { BankFileDialog } from "./bank-file-dialog";
+import { StatementImportDialog } from "./statement-import-dialog";
 import { BatchDisbursementDialog } from "./batch-disbursement-dialog";
 import { DISBURSEMENT_EXCEPTION_LABEL, DISBURSEMENT_STATE_LABEL, EXCEPTION_TONE, STATE_TONE } from "./disbursement";
 import { DisbursementHistoryDialog } from "./disbursement-history-dialog";
@@ -46,6 +48,8 @@ export function DisbursementTab() {
   const [viewing, setViewing] = useState<ReconciliationRow | null>(null);
   const [selected, setSelected] = useState<ReadonlyMap<string, number>>(new Map());
   const [batching, setBatching] = useState(false);
+  const [bankFile, setBankFile] = useState(false);
+  const [importing, setImporting] = useState(false);
   const approve = useApprovePayslips();
 
   const { data, isPending, error, isFetching } = useReconciliation({ month, q: q || undefined, state, exceptionsOnly: exceptionsOnly || undefined, page, pageSize: DEFAULT_PAGE_SIZE });
@@ -82,6 +86,12 @@ export function DisbursementTab() {
         <div className="flex flex-wrap gap-2">
           <Button onClick={onApprove} disabled={unapproved === 0 || approve.isPending}>
             <CheckCheck /> {approve.isPending ? "Approving…" : `Approve for payment${unapproved > 0 ? ` (${unapproved})` : ""}`}
+          </Button>
+          <Button variant="outline" onClick={() => setBankFile(true)}>
+            <FileDown /> Bank file
+          </Button>
+          <Button variant="outline" onClick={() => setImporting(true)}>
+            <FileUp /> Import statement
           </Button>
           <Button variant="outline" disabled={selected.size === 0} onClick={() => setBatching(true)}>
             <Layers /> Record batch payment{selected.size > 0 ? ` (${selected.size})` : ""}
@@ -194,6 +204,8 @@ export function DisbursementTab() {
           </div>
         </div>
       )}
+      <BankFileDialog month={month} open={bankFile} onOpenChange={setBankFile} />
+      <StatementImportDialog open={importing} onOpenChange={setImporting} />
       <RecordDisbursementDialog row={recording} onOpenChange={(open) => !open && setRecording(null)} />
       <DisbursementHistoryDialog row={viewing} onOpenChange={(open) => !open && setViewing(null)} />
       <BatchDisbursementDialog
