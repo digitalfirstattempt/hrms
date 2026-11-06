@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { API_URL, WRITE_HEADERS } from "./env";
-import { signInAs } from "./users";
+import { signInAs, userFor } from "./users";
 
 test("a Manager adds a vendor through the form and finds it in the list", async ({ page }) => {
   const name = `Deepa Staffing ${Date.now().toString(36)}`;
@@ -10,9 +10,18 @@ test("a Manager adds a vendor through the form and finds it in the list", async 
   await page.getByRole("button", { name: "Add vendor" }).first().click();
   const sheet = page.getByRole("dialog", { name: "Add vendor" });
   await sheet.getByLabel("Agency name").fill(name);
-  await sheet.getByLabel("City").fill("Pune");
+  await sheet.getByRole("textbox", { name: "City" }).fill("Pune");
   await sheet.getByLabel("Contact person").fill("Deepa");
   await sheet.getByLabel("Phone").fill("+91 98765 43210");
+  for (const next of [2, 3, 4]) {
+    await sheet.getByRole("button", { name: "Next" }).click();
+    await expect(sheet.getByText(`Step ${next} of 4`)).toBeVisible();
+  }
+  await expect(sheet.getByRole("heading", { name: "Review and add" })).toBeFocused();
+  const summary = sheet.locator("dl");
+  await expect(summary).toContainText(name);
+  await expect(summary).toContainText("Pune");
+  await expect(summary).toContainText("Deepa, +91 98765 43210");
   await sheet.getByRole("button", { name: "Add vendor" }).click();
 
   await expect(page.getByText(`${name} added.`)).toBeVisible();
@@ -27,6 +36,76 @@ test("a Manager adds a vendor through the form and finds it in the list", async 
   await expect(row).toContainText("Pune");
   await expect(row).toContainText("9876543210");
   await expect(row.locator(".font-mono")).toHaveText(/^VEN-\d{4,}$/);
+});
+
+test("an Owner picks the manager on the Review step and a stray close asks before discarding", async ({ page }) => {
+  const name = `Deepa Owner Pick ${Date.now().toString(36)}`;
+  const manager = userFor("MANAGER").name;
+  await signInAs(page, "BOSS");
+  await page.goto("/vendors");
+  await page.getByRole("button", { name: "Add vendor" }).first().click();
+  const sheet = page.getByRole("dialog", { name: "Add vendor" });
+
+  // Escape with typed input asks first; "Cancel" keeps the form and what was typed.
+  await sheet.getByLabel("Agency name").fill(name);
+  await page.keyboard.press("Escape");
+  const confirm = page.getByRole("dialog", { name: "Discard this vendor?" });
+  await expect(confirm).toBeVisible();
+  await confirm.getByRole("button", { name: "Cancel" }).click();
+  await expect(sheet.getByLabel("Agency name")).toHaveValue(name);
+
+  await sheet.getByRole("textbox", { name: "City" }).fill("Pune");
+  await sheet.getByLabel("Contact person").fill("Deepa");
+  await sheet.getByLabel("Phone").fill("9876543210");
+  for (let i = 0; i < 3; i++) await sheet.getByRole("button", { name: "Next" }).click();
+  await sheet.getByRole("combobox", { name: "Manager" }).click();
+  await page.getByRole("option", { name: manager }).first().click();
+  await sheet.getByRole("button", { name: "Add vendor" }).click();
+  await expect(page.getByText(`${name} added.`)).toBeVisible();
+  await page.getByRole("button", { name: "Close" }).click();
+  await page.getByRole("textbox", { name: "Search vendors" }).fill(name);
+  await page.getByRole("textbox", { name: "Search vendors" }).press("Enter");
+  await expect(page.getByRole("row").filter({ hasText: name })).toContainText(manager);
+
+  // Discard really closes.
+  await page.getByRole("button", { name: "Add vendor" }).first().click();
+  await page.getByLabel("Agency name").fill("Deepa draft");
+  await page.keyboard.press("Escape");
+  await page.getByRole("dialog", { name: "Discard this vendor?" }).getByRole("button", { name: "Discard" }).click();
+  await expect(page.getByRole("dialog", { name: "Add vendor" })).toBeHidden();
+});
+
+test("the add-vendor wizard stops on a missing field, keeps values on Back, and returns to the step the API refuses", async ({ page }) => {
+  await signInAs(page, "MANAGER");
+  await page.goto("/vendors");
+  await page.getByRole("button", { name: "Add vendor" }).first().click();
+  const sheet = page.getByRole("dialog", { name: "Add vendor" });
+  const progress = sheet.getByRole("list", { name: "Add vendor progress" });
+  await expect(progress.locator("[aria-current=step]")).toContainText("Agency");
+
+  // Nothing filled: Next stays on step 1 and names every missing field.
+  await sheet.getByRole("button", { name: "Next" }).click();
+  await expect(sheet.getByText("Enter the agency name.")).toBeVisible();
+  await expect(sheet.getByText("Enter the phone number.")).toBeVisible();
+  await expect(sheet.getByLabel("Agency name")).toBeFocused();
+  await expect(sheet.getByText("Step 1 of 4")).toBeVisible();
+
+  // A bad phone passes the step check; Enter acts as Next; the API refuses it at the end and the wizard goes back to step 1.
+  await sheet.getByLabel("Agency name").fill(`Deepa Staffing ${Date.now().toString(36)}`);
+  await sheet.getByRole("textbox", { name: "City" }).fill("Pune");
+  await sheet.getByLabel("Contact person").fill("Deepa");
+  await sheet.getByLabel("Phone").fill("12345");
+  await sheet.getByLabel("Phone").press("Enter");
+  await expect(sheet.getByText("Step 2 of 4")).toBeVisible();
+  await sheet.getByRole("button", { name: "Back" }).click();
+  await expect(sheet.getByRole("textbox", { name: "City" })).toHaveValue("Pune");
+  await sheet.getByRole("button", { name: "Next" }).click();
+  await sheet.getByRole("button", { name: "Next" }).click();
+  await sheet.getByRole("button", { name: "Next" }).click();
+  await sheet.getByRole("button", { name: "Add vendor" }).click();
+  await expect(sheet.getByText("Step 1 of 4")).toBeVisible();
+  await expect(sheet.getByText("Enter a 10-digit mobile number, with or without +91.")).toBeVisible();
+  await expect(sheet.getByLabel("Phone")).toBeFocused();
 });
 
 test("the performance page lists a new vendor with zero counts, and a TL has no access", async ({ page }) => {
@@ -116,13 +195,13 @@ test("a Manager uploads the signed agreement and sets the replacement period; Ac
   await sheet.getByLabel("Signed agreement file").setInputFiles({ name: "Deepa agreement.docx", mimeType: "application/msword", buffer: Buffer.from("Deepa") });
   await expect(sheet.getByText("The agreement must be a PDF file.")).toBeVisible();
   await sheet.getByLabel("Signed agreement file").setInputFiles({ name: "Deepa agreement.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.7\nDeepa signed agreement\n%%EOF\n") });
-  await expect(sheet.getByText("Deepa agreement.pdf")).toBeVisible();
+  await expect(sheet.getByText("Deepa agreement.pdf", { exact: true })).toBeVisible();
   await expect(sheet.getByRole("button", { name: "Replace agreement" })).toBeVisible();
 
   const [download] = await Promise.all([page.waitForEvent("download"), sheet.getByRole("button", { name: "Download" }).click()]);
   expect(download.suggestedFilename()).toBe("Deepa agreement.pdf");
 
-  await sheet.getByRole("button", { name: "Edit" }).click();
+  await sheet.getByRole("button", { name: "Edit", exact: true }).click();
   const form = page.getByRole("dialog", { name: "Edit vendor" });
   await form.getByLabel("Replacement period (days)").fill("45");
   await form.getByRole("button", { name: "Save changes" }).click();
@@ -132,7 +211,7 @@ test("a Manager uploads the signed agreement and sets the replacement period; Ac
 
   await signInAs(page, "ACCOUNTS");
   sheet = await openVendor();
-  await expect(sheet.getByText("Deepa agreement.pdf")).toBeVisible();
+  await expect(sheet.getByText("Deepa agreement.pdf", { exact: true })).toBeVisible();
   await expect(sheet.getByText("45 days after joining")).toBeVisible();
   await expect(sheet.getByRole("button", { name: "Download" })).toBeVisible();
   await expect(sheet.getByLabel("Signed agreement file")).toHaveCount(0);
@@ -153,28 +232,35 @@ test("a Manager sets payout terms in the vendor form, sees them in the list and 
   await page.getByRole("button", { name: "Add vendor" }).first().click();
   const sheet = page.getByRole("dialog", { name: "Add vendor" });
   await sheet.getByLabel("Agency name").fill(name);
-  await sheet.getByLabel("City").fill("Pune");
+  await sheet.getByRole("textbox", { name: "City" }).fill("Pune");
   await sheet.getByLabel("Contact person").fill("Deepa");
   await sheet.getByLabel("Phone").fill("+91 98765 43210");
 
-  // A flat payout with no amount is refused by the API, and its sentence shows by the amount field.
+  await sheet.getByRole("button", { name: "Next" }).click();
+  await sheet.getByRole("button", { name: "Next" }).click();
+
+  // A flat payout with no amount stops the step, and the sentence shows by the amount field.
   await sheet.getByRole("combobox", { name: "How the vendor is paid" }).click();
   await page.getByRole("option", { name: "Flat amount" }).click();
   await sheet.getByLabel("Due after joining (days)").fill("30");
-  await sheet.getByRole("button", { name: "Add vendor" }).click();
-  await expect(sheet.getByText("Enter the flat amount the vendor is paid.")).toBeVisible();
+  await sheet.getByRole("button", { name: "Next" }).click();
+  await expect(sheet.getByText("Enter the flat amount.")).toBeVisible();
+  await expect(sheet.getByText("Step 3 of 4")).toBeVisible();
 
   // Switching to a percentage starts with an empty field, not the old text.
   await sheet.getByRole("combobox", { name: "How the vendor is paid" }).click();
   await page.getByRole("option", { name: "Percent of CTC" }).click();
   await expect(sheet.getByLabel("Percentage of CTC (%)")).toHaveValue("");
   await sheet.getByLabel("Percentage of CTC (%)").fill("8.33");
+  await sheet.getByRole("button", { name: "Next" }).click();
+  await expect(sheet.getByText("8.33% of CTC, due 30 days after joining")).toBeVisible();
   await sheet.getByRole("button", { name: "Add vendor" }).click();
   await expect(page.getByText(`${name} added.`)).toBeVisible();
+  await expect(sheet).toBeHidden();
 
   // The sheet that opens after the save words the terms and has an empty Payouts section.
   const detail = page.getByRole("dialog");
-  await expect(detail.getByText("8.33% of CTC, due 30 days after joining")).toBeVisible();
+  await expect(detail.getByText("8.33% of CTC, due 30 days after joining", { exact: true })).toBeVisible();
   await expect(detail.getByText("No payouts yet.")).toBeVisible();
 
   await page.getByRole("button", { name: "Close" }).click();

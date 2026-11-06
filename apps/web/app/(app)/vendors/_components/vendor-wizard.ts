@@ -1,0 +1,52 @@
+/** The steps of the add-vendor wizard (T-874, F-141, D-366) and the checks that run when "Next" is pressed. */
+export const VENDOR_WIZARD_STEPS = [
+  { key: "agency", label: "Agency", title: "Agency details", fields: ["vendorType", "name", "city", "status", "contactName", "contactPhone", "contactEmail", "gstin"] },
+  { key: "sourcing", label: "Sourcing", title: "Specialization and geography", fields: ["specialties", "preferredCities", "sourcingCapacity"] },
+  {
+    key: "terms",
+    label: "Terms",
+    title: "Limits and payout",
+    fields: ["maxActiveJobs", "maxOpenPerJob", "payoutKind", "payoutBasisPoints", "payoutFlatPaise", "payoutDays", "payoutTerms", "replacementDays"],
+  },
+  { key: "review", label: "Review", title: "Review and add", fields: ["ownerId"] },
+] as const;
+
+export const LAST_VENDOR_WIZARD_STEP = VENDOR_WIZARD_STEPS.length - 1;
+
+/** What the checks read: the text of each input by its name, and the chosen payout kind (`null` = no terms). */
+export type VendorWizardValues = { text: (name: string) => string; payoutKind: string | null };
+
+/** The step that shows the API property `name`, or `null` for a name no step owns. */
+export function stepOfField(name: string): number | null {
+  const at = VENDOR_WIZARD_STEPS.findIndex((step) => (step.fields as readonly string[]).includes(name));
+  return at < 0 ? null : at;
+}
+
+/** The first step holding a field the API refused (`fields` of an `ApiError`), or `null`. */
+export function firstStepWithFieldError(fields: Readonly<Record<string, readonly string[]>>): number | null {
+  const steps = Object.keys(fields)
+    .map(stepOfField)
+    .filter((step): step is number => step !== null);
+  return steps.length === 0 ? null : Math.min(...steps);
+}
+
+/**
+ * What is missing on step `step`, by input name. It only stops the vendor going
+ * on with an empty required field; formats (email and phone included), ranges and the payout rules stay with the API, which
+ * checks everything again when the vendor is added (the wizard goes back to the step it refuses).
+ */
+export function stepProblems(step: number, values: VendorWizardValues): Record<string, string> {
+  const problems: Record<string, string> = {};
+  if (step === 0) {
+    if (!values.text("name")) problems.name = "Enter the agency name.";
+    if (!values.text("city")) problems.city = "Enter the city.";
+    if (!values.text("contactName")) problems.contactName = "Enter the contact person.";
+    if (!values.text("contactPhone")) problems.contactPhone = "Enter the phone number.";
+  }
+  if (step === 2 && values.payoutKind !== null) {
+    if (values.payoutKind === "PERCENT_OF_CTC" && !values.text("payoutPercent")) problems.payoutPercent = "Enter the percentage of CTC.";
+    if (values.payoutKind === "FLAT" && !values.text("payoutFlat")) problems.payoutFlat = "Enter the flat amount.";
+    if (!values.text("payoutDays")) problems.payoutDays = "Enter the days after joining.";
+  }
+  return problems;
+}
