@@ -4,7 +4,8 @@ import type { DataMigrationEntity } from '@fa/shared';
 export const UNDO_NOTHING_TO_UNDO =
   'This import added no records that are still linked, so there is nothing to undo.';
 export const UNDO_ALREADY_UNDONE = 'This import was already undone.';
-export const UNDO_TRY_AGAIN = 'The records changed while undoing. Try again.';
+export const UNDO_STILL_RUNNING =
+  'The import is still running, so it cannot be undone yet.';
 
 /** The table each kind of record lives in; fixed literals, so they are safe in raw SQL. */
 export const UNDO_TABLE: Record<DataMigrationEntity, string> = {

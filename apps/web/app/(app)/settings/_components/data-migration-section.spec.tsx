@@ -122,14 +122,14 @@ describe("DataMigrationSection", () => {
     it("shows the Owner Undo run on a standing import, named for the file", () => {
       history(run());
       render(<DataMigrationSection />);
-      expect(screen.getByRole("button", { name: "Undo the import Clients: clients.csv" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Undo run… Clients: clients.csv" })).toBeTruthy();
     });
 
     it("shows no button to anyone but the Owner", () => {
       session.useCurrentUser.mockReturnValue({ id: "me", role: "MANAGER" });
       history(run());
       render(<DataMigrationSection />);
-      expect(screen.queryByRole("button", { name: /Undo the import/ })).toBeNull();
+      expect(screen.queryByRole("button", { name: /^Undo run…/ })).toBeNull();
     });
 
     it("shows an undone import with who, when, why and how many, and no button", () => {
@@ -138,14 +138,14 @@ describe("DataMigrationSection", () => {
       expect(screen.getByText("Undone")).toBeTruthy();
       expect(screen.getByText("Wrong file.")).toBeTruthy();
       expect(screen.getByText(/2 records archived/)).toBeTruthy();
-      expect(screen.queryByRole("button", { name: /Undo the import/ })).toBeNull();
+      expect(screen.queryByRole("button", { name: /^Undo run…/ })).toBeNull();
     });
 
     it("sends the reason with the run id, and does not send a blank one", async () => {
       const user = userEvent.setup();
       history(run());
       render(<DataMigrationSection />);
-      await user.click(screen.getByRole("button", { name: /Undo the import/ }));
+      await user.click(screen.getByRole("button", { name: /^Undo run…/ }));
       const submit = screen.getByRole("button", { name: "Undo run" });
       expect((submit as HTMLButtonElement).disabled).toBe(true);
       await user.type(screen.getByLabelText(/Reason/), "Wrong file.");
@@ -160,7 +160,7 @@ describe("DataMigrationSection", () => {
       const error = new ApiError(409, ['The candidate CAND-0001 (old id K-1) was changed after the import, so it cannot be undone.']);
       hooks.useUndoMigrationRun.mockReturnValue({ mutate: undo, reset: vi.fn(), isPending: false, error });
       render(<DataMigrationSection />);
-      await user.click(screen.getByRole("button", { name: /Undo the import/ }));
+      await user.click(screen.getByRole("button", { name: /^Undo run…/ }));
       expect(screen.getByText(/archived and erased/)).toBeTruthy();
       expect(screen.getByText(/was changed after the import/)).toBeTruthy();
     });

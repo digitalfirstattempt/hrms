@@ -123,6 +123,8 @@ export function sameNameWarnings(
   return warnings;
 }
 
+/** The note on the consent row an import records; undo tells it from a row a person added (D-501). */
+export const MIGRATION_CONSENT_NOTE = 'Recorded by data migration.';
 export const MIGRATION_NOT_FOUND = 'There is no such import.';
 export const MIGRATION_ALREADY_IN =
   'This id was imported before, so nothing was added.';
@@ -565,7 +567,7 @@ export class DataMigrationService {
                 purpose: 'PROCESSING',
                 status: 'GRANTED',
                 source: dto.consentSource,
-                note: 'Recorded by data migration.',
+                note: MIGRATION_CONSENT_NOTE,
                 recordedById: caller.id,
               },
             });

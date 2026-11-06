@@ -110,6 +110,9 @@ describe('Data migration undo (e2e)', () => {
         ],
       },
     });
+    await prisma.candidateNote.deleteMany({
+      where: { candidateId: { in: idsOf('CANDIDATE') } },
+    });
     await prisma.migrationRecord.deleteMany({
       where: { runId: { in: runIds } },
     });
@@ -433,5 +436,123 @@ describe('Data migration undo (e2e)', () => {
     const none = await undo(empty.runId as string);
     expect(none.status).toBe(409);
     expect(none.body.message).toContain('nothing to undo');
+  });
+
+  it('is 409 while the import is still running (counts not written yet)', async () => {
+    const run = await prisma.migrationRun.create({
+      data: {
+        entity: 'CLIENT',
+        fileName: 'running.csv',
+        headers: ['Id', 'Company'],
+        sourceRows: 5,
+        createdRows: 0,
+        skippedRows: 0,
+        failedRows: 0,
+        outcomes: [],
+        createdById: ownerId,
+      },
+      select: { id: true },
+    });
+    const res = await undo(run.id);
+    expect(res.status).toBe(409);
+    expect(res.body.message).toBe(
+      'The import is still running, so it cannot be undone yet.',
+    );
+  });
+
+  it('is 409 for a candidate with a note a person wrote, but not for an archived one', async () => {
+    const [p1, p2] = [phone(), phone()];
+    phones.push(p1, p2);
+    const file = [
+      'Id,Name,Mobile,Email',
+      `N-${tag}-1,Deepa Noted,${p1},`,
+      `N-${tag}-2,Deepa Quiet,${p2},`,
+    ].join('\n');
+    const run = await importFile('CANDIDATE', CAND_MAP, file);
+    const [noted, quiet] = await recordIds(run.runId as string);
+    await prisma.candidateNote.create({
+      data: { candidateId: noted, authorId: ownerId, body: 'Called twice.' },
+    });
+    const res = await undo(run.runId as string);
+    expect(res.status).toBe(409);
+    expect(res.body.message).toMatch(
+      /^The candidate CAND-\d{4} \(old id N-.+-1\) has a note, so it cannot be undone\.$/,
+    );
+    expect(
+      await prisma.candidate.count({
+        where: { id: { in: [noted, quiet] }, erasedAt: null },
+      }),
+    ).toBe(2);
+
+    // An archived note is gone from view and does not block.
+    await prisma.candidateNote.updateMany({
+      where: { candidateId: noted },
+      data: { archivedAt: new Date(), archivedById: ownerId },
+    });
+    await undo(run.runId as string).expect(200);
+  });
+
+  it('undoes a run of 300 candidates inside the transaction limit', async () => {
+    const run = await prisma.migrationRun.create({
+      data: {
+        entity: 'CANDIDATE',
+        fileName: 'big.csv',
+        headers: [],
+        sourceRows: 300,
+        createdRows: 300,
+        skippedRows: 0,
+        failedRows: 0,
+        outcomes: [],
+        createdById: ownerId,
+      },
+      select: { id: true },
+    });
+    const start = randomInt(0, 600_000_000);
+    const made = await prisma.candidate.createManyAndReturn({
+      data: Array.from({ length: 300 }, (_, i) => ({
+        name: `Deepa Bulk ${i}`,
+        phone: `6${String(start + i).padStart(9, '0')}`,
+        ownerId,
+      })),
+      select: { id: true },
+    });
+    await prisma.migrationRecord.createMany({
+      data: made.map((c, i) => ({
+        entity: 'CANDIDATE' as const,
+        externalId: `BULK-${tag}-${i}`,
+        recordId: c.id,
+        runId: run.id,
+        settledAt: new Date(),
+      })),
+    });
+    const res = await undo(run.id);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect((res.body as Run).undoneRows).toBe(300);
+    expect(
+      await prisma.candidate.count({
+        where: { id: { in: made.map((c) => c.id) }, erasedAt: { not: null } },
+      }),
+    ).toBe(300);
+  }, 120_000);
+
+  it('two undos at once: one wins, the other is 409, one audit row', async () => {
+    const run = await importFile(
+      'CLIENT',
+      CLIENT_MAP,
+      clientsFile(`R-${tag}`, ['Race']),
+    );
+    const racer = await createDeepa('BOSS');
+    const racerCookie = await sessionFor(racer);
+    const [a, b] = await Promise.all([
+      undo(run.runId as string, { reason: 'First.' }, racerCookie),
+      undo(run.runId as string, { reason: 'Second.' }, racerCookie),
+    ]);
+    expect([a.status, b.status].sort()).toEqual([200, 409]);
+    const loser = a.status === 409 ? a : b;
+    expect(loser.body.message).toBe('This import was already undone.');
+    const audit = await request(app.getHttpServer())
+      .get(`/api/v1/audit-events?actorId=${racer.id}&area=SETTINGS&q=undone`)
+      .set('Cookie', racerCookie);
+    expect(audit.body.items).toHaveLength(1);
   });
 });

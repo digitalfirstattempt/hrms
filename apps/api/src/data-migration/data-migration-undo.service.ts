@@ -8,18 +8,24 @@ import { SessionUser } from '../auth/dto/session-user.response.js';
 import { eraseCandidate } from '../candidate-privacy/erase-candidate.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { MIGRATION_NOT_FOUND } from './data-migration.service.js';
+import {
+  MIGRATION_CONSENT_NOTE,
+  MIGRATION_NOT_FOUND,
+} from './data-migration.service.js';
 import { RUN_SELECT, runResponse } from './data-migration-run.js';
 import {
   UNDO_ALREADY_UNDONE,
   UNDO_NOTHING_TO_UNDO,
+  UNDO_STILL_RUNNING,
   UNDO_TABLE,
-  UNDO_TRY_AGAIN,
   firstUndoConflict,
   type UndoRecord,
 } from './data-migration-undo.js';
 import type { UndoMigrationRunDto } from './dto/undo-migration-run.dto.js';
 import type { MigrationRunResponse } from './dto/data-migration.response.js';
+
+/** A run of 500 candidates is a few thousand queries (the erasure writes several tables per person): well past Prisma's 5 s default. */
+const UNDO_TRANSACTION = { timeout: 60_000, maxWait: 10_000 };
 
 /**
  * Undo one data migration run (T-1031, F-137, D-500, D-501). Owner only. Under a row lock on the run and on every record it
@@ -43,9 +49,23 @@ export class DataMigrationUndoService {
       if (locked.length === 0) throw new NotFoundException(MIGRATION_NOT_FOUND);
       const run = await tx.migrationRun.findUniqueOrThrow({
         where: { id: runId },
-        select: { entity: true, undoneAt: true },
+        select: {
+          entity: true,
+          undoneAt: true,
+          sourceRows: true,
+          createdRows: true,
+          skippedRows: true,
+          failedRows: true,
+        },
       });
       if (run.undoneAt) throw new ConflictException(UNDO_ALREADY_UNDONE);
+      // The counts are written when the import ends, so all zero with rows in the file means it is still writing (D-501).
+      if (
+        run.sourceRows > 0 &&
+        run.createdRows + run.skippedRows + run.failedRows === 0
+      ) {
+        throw new ConflictException(UNDO_STILL_RUNNING);
+      }
 
       const links = await tx.migrationRecord.findMany({
         where: { runId, releasedAt: null },
@@ -75,8 +95,6 @@ export class DataMigrationUndoService {
           run.entity === 'CLIENT'
             ? await tx.client.updateMany({ where, data })
             : await tx.requirement.updateMany({ where, data }));
-        if (archived !== ids.length)
-          throw new ConflictException(UNDO_TRY_AGAIN);
       }
       await tx.migrationRecord.updateMany({
         where: { runId, releasedAt: null },
@@ -98,7 +116,7 @@ export class DataMigrationUndoService {
           select: RUN_SELECT,
         }),
       );
-    });
+    }, UNDO_TRANSACTION);
   }
 
   /** The records of one kind as the undo needs them: name, archive, last write and what still hangs off them. */
@@ -164,14 +182,9 @@ export class DataMigrationUndoService {
     }
     const rows = await tx.candidate.findMany({
       where,
-      select: {
-        id: true,
-        code: true,
-        archivedAt: true,
-        updatedAt: true,
-        submissions: { take: 1, select: { id: true } },
-      },
+      select: { id: true, code: true, archivedAt: true, updatedAt: true },
     });
+    const used = await this.candidatesInUse(tx, ids);
     return new Map(
       rows.map((r) => [
         r.id,
@@ -180,9 +193,73 @@ export class DataMigrationUndoService {
           label: padded('CAND', r.code),
           archivedAt: r.archivedAt,
           updatedAt: r.updatedAt,
-          inUse: r.submissions[0] ? 'was submitted to a job' : null,
+          inUse: used.get(r.id) ?? null,
         },
       ]),
     );
+  }
+
+  /**
+   * What a person added around each candidate, first kind found: erasing blanks the free text on notes, contacts and consent
+   * rows, and these rows do not touch `candidates.updatedAt`, so they are looked for here (D-501). The consent row the import
+   * itself writes is not one.
+   */
+  private async candidatesInUse(
+    tx: Prisma.TransactionClient,
+    ids: string[],
+  ): Promise<Map<string, string>> {
+    const where = { candidateId: { in: ids } };
+    const owners = (rows: { candidateId: string | null }[]) =>
+      rows.flatMap((r) => (r.candidateId ? [r.candidateId] : []));
+    const select = { candidateId: true } as const;
+    const kinds: [string, string[]][] = [
+      [
+        'was submitted to a job',
+        owners(await tx.submission.findMany({ where, select })),
+      ],
+      [
+        'has a note',
+        owners(
+          await tx.candidateNote.findMany({
+            where: { ...where, archivedAt: null },
+            select,
+          }),
+        ),
+      ],
+      [
+        'has a contact record',
+        owners(await tx.candidateContact.findMany({ where, select })),
+      ],
+      ['has a task', owners(await tx.task.findMany({ where, select }))],
+      [
+        'has a vendor ticket',
+        owners(await tx.vendorTicket.findMany({ where, select })),
+      ],
+      [
+        'has a privacy request',
+        owners(await tx.candidatePrivacyRequest.findMany({ where, select })),
+      ],
+      [
+        'was converted from a lead',
+        owners(await tx.lead.findMany({ where, select })),
+      ],
+      [
+        'has a consent record added by a person',
+        owners(
+          await tx.candidateConsentEvent.findMany({
+            where: {
+              ...where,
+              OR: [{ note: null }, { note: { not: MIGRATION_CONSENT_NOTE } }],
+            },
+            select,
+          }),
+        ),
+      ],
+    ];
+    const used = new Map<string, string>();
+    for (const [reason, owned] of kinds) {
+      for (const id of owned) if (!used.has(id)) used.set(id, reason);
+    }
+    return used;
   }
 }

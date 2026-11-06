@@ -58,7 +58,7 @@ export function UndoRun({ run, standing }: { run: MigrationRun; standing: boolea
   return (
     <>
       {standing && (
-        <Button type="button" variant="outline" size="sm" aria-label={`Undo the import ${label}`} onClick={() => setOpen(true)}>
+        <Button type="button" variant="outline" size="sm" aria-label={`Undo run… ${label}`} onClick={() => setOpen(true)}>
           Undo run…
         </Button>
       )}
