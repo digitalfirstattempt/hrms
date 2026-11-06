@@ -20,6 +20,7 @@ import { InvoiceNotesService } from '../invoice-notes/invoice-notes.service.js';
 import { outstandingOf } from '../invoices/gst.js';
 import { formatRupees } from '../payments/rupees.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { disputeBase, disputeTotals } from './dispute-totals.js';
 import type {
   BillingDisputeDetailResponse,
   BillingDisputePage,
@@ -117,68 +118,24 @@ export class BillingDisputesService {
     caller: Caller,
     query: ListBillingDisputesQuery,
   ): Promise<BillingDisputePage> {
-    const filters: Prisma.BillingDisputeWhereInput[] = [
-      { invoice: invoiceScope(caller) },
-    ];
-    if (query.invoiceId) filters.push({ invoiceId: query.invoiceId });
-    if (query.q) {
-      const contains = { contains: query.q, mode: 'insensitive' } as const;
-      filters.push({
-        OR: [
-          { description: contains },
-          { invoice: { OR: [{ clientName: contains }, { number: contains }] } },
-        ],
-      });
-    }
-    const base: Prisma.BillingDisputeWhereInput = { AND: filters };
+    const base = disputeBase(caller, query);
     const narrow: Prisma.BillingDisputeWhereInput[] = [base];
     if (query.status) narrow.push({ status: query.status });
     if (query.kind) narrow.push({ kind: query.kind });
     const where: Prisma.BillingDisputeWhereInput = { AND: narrow };
-    const live = [...BILLING_DISPUTE_LIVE_STATUSES];
 
     const found = await this.prisma.$transaction(async (tx) => {
-      const [rows, total, open, pending, credited, debited, upheld] =
-        await Promise.all([
-          tx.billingDispute.findMany({
-            where,
-            select: SELECT,
-            orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
-            ...pageArgs(query),
-          }),
-          tx.billingDispute.count({ where }),
-          tx.billingDispute.aggregate({
-            where: {
-              AND: [
-                base,
-                { status: { in: live }, invoice: { status: 'ISSUED' } },
-              ],
-            },
-            _count: { _all: true },
-            _sum: { amountPaise: true },
-          }),
-          tx.billingDispute.count({
-            where: {
-              AND: [
-                base,
-                { status: 'PENDING_APPROVAL', invoice: { status: 'ISSUED' } },
-              ],
-            },
-          }),
-          tx.invoiceNote.aggregate({
-            where: { kind: 'CREDIT', dispute: { is: base } },
-            _sum: { subtotalPaise: true },
-          }),
-          tx.invoiceNote.aggregate({
-            where: { kind: 'DEBIT', dispute: { is: base } },
-            _sum: { subtotalPaise: true },
-          }),
-          tx.billingDispute.aggregate({
-            where: { AND: [base, { status: 'UPHELD' }] },
-            _sum: { amountPaise: true },
-          }),
-        ]);
-      return { rows, total, open, pending, credited, debited, upheld };
+      const [rows, total, totals] = await Promise.all([
+        tx.billingDispute.findMany({
+          where,
+          select: SELECT,
+          orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+          ...pageArgs(query),
+        }),
+        tx.billingDispute.count({ where }),
+        disputeTotals(tx, base),
+      ]);
+      return { rows, total, totals };
     }, READ_TRANSACTION);
 
     return {
@@ -186,12 +143,13 @@ export class BillingDisputesService {
       total: found.total,
       page: query.page,
       pageSize: query.pageSize,
-      openCount: found.open._count._all,
-      openPaise: found.open._sum.amountPaise ?? 0,
-      pendingApprovalCount: found.pending,
-      creditedPaise: found.credited._sum.subtotalPaise ?? 0,
-      debitedPaise: found.debited._sum.subtotalPaise ?? 0,
-      upheldPaise: found.upheld._sum.amountPaise ?? 0,
+      contestedPaise: found.totals.contestedPaise,
+      openCount: found.totals.openCount,
+      openPaise: found.totals.openPaise,
+      pendingApprovalCount: found.totals.pendingApprovalCount,
+      creditedPaise: found.totals.creditedPaise,
+      debitedPaise: found.totals.debitedPaise,
+      upheldPaise: found.totals.upheldPaise,
     };
   }
 

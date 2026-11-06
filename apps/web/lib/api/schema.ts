@@ -14971,6 +14971,7 @@ export interface components {
             page: number;
             pageSize: number;
             openCount: number;
+            contestedPaise: number;
             openPaise: number;
             pendingApprovalCount: number;
             creditedPaise: number;
@@ -16765,7 +16766,7 @@ export interface components {
         };
         ReportResponse: {
             /** @enum {string} */
-            kind: "RECRUITER" | "TEAM" | "CLIENT" | "JOB" | "VENDOR" | "CLIENT_BILLING" | "EXPENSES" | "CLIENT_PROFITABILITY" | "PLACEMENT_PROFITABILITY";
+            kind: "RECRUITER" | "TEAM" | "CLIENT" | "JOB" | "VENDOR" | "CLIENT_BILLING" | "EXPENSES" | "CLIENT_PROFITABILITY" | "PLACEMENT_PROFITABILITY" | "BILLING_DISPUTES";
             title: string;
             /** Format: date */
             from: string;
@@ -16810,7 +16811,7 @@ export interface components {
             id: string;
             owner: components["schemas"]["PersonSummary"];
             /** @enum {string} */
-            kind: "RECRUITER" | "TEAM" | "CLIENT" | "JOB" | "VENDOR" | "CLIENT_BILLING" | "EXPENSES" | "CLIENT_PROFITABILITY" | "PLACEMENT_PROFITABILITY";
+            kind: "RECRUITER" | "TEAM" | "CLIENT" | "JOB" | "VENDOR" | "CLIENT_BILLING" | "EXPENSES" | "CLIENT_PROFITABILITY" | "PLACEMENT_PROFITABILITY" | "BILLING_DISPUTES";
             statusFilter: string | null;
             /** @enum {string} */
             frequency: "WEEKLY" | "MONTHLY";
@@ -16848,7 +16849,7 @@ export interface components {
         };
         CreateScheduledReportDto: {
             /** @enum {string} */
-            kind: "RECRUITER" | "TEAM" | "CLIENT" | "JOB" | "VENDOR" | "CLIENT_BILLING" | "EXPENSES" | "CLIENT_PROFITABILITY" | "PLACEMENT_PROFITABILITY";
+            kind: "RECRUITER" | "TEAM" | "CLIENT" | "JOB" | "VENDOR" | "CLIENT_BILLING" | "EXPENSES" | "CLIENT_PROFITABILITY" | "PLACEMENT_PROFITABILITY" | "BILLING_DISPUTES";
             /** @description The report’s status or category filter. Empty means all. */
             statusFilter?: string | null;
             /** @enum {string} */
@@ -31178,7 +31179,7 @@ export interface operations {
     InvoicesController_accountingExport: {
         parameters: {
             query: {
-                kind: "SALES" | "RECEIPTS";
+                kind: "SALES" | "RECEIPTS" | "DISPUTES";
                 target: "TALLY" | "ZOHO";
                 from: string;
                 to: string;
@@ -31189,7 +31190,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Invoices (SALES) or payments (RECEIPTS) of the date range as a CSV attachment. */
+            /** @description Invoices (SALES), payments (RECEIPTS) or billing disputes with their notes (DISPUTES) of the date range as a CSV attachment. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -38011,7 +38012,7 @@ export interface operations {
             header?: never;
             path: {
                 /** @description Which report. */
-                kind: "RECRUITER" | "TEAM" | "CLIENT" | "JOB" | "VENDOR" | "CLIENT_BILLING" | "EXPENSES" | "CLIENT_PROFITABILITY" | "PLACEMENT_PROFITABILITY";
+                kind: "RECRUITER" | "TEAM" | "CLIENT" | "JOB" | "VENDOR" | "CLIENT_BILLING" | "EXPENSES" | "CLIENT_PROFITABILITY" | "PLACEMENT_PROFITABILITY" | "BILLING_DISPUTES";
             };
             cookie?: never;
         };
@@ -38061,7 +38062,7 @@ export interface operations {
             header?: never;
             path: {
                 /** @description Which report. */
-                kind: "RECRUITER" | "TEAM" | "CLIENT" | "JOB" | "VENDOR" | "CLIENT_BILLING" | "EXPENSES" | "CLIENT_PROFITABILITY" | "PLACEMENT_PROFITABILITY";
+                kind: "RECRUITER" | "TEAM" | "CLIENT" | "JOB" | "VENDOR" | "CLIENT_BILLING" | "EXPENSES" | "CLIENT_PROFITABILITY" | "PLACEMENT_PROFITABILITY" | "BILLING_DISPUTES";
             };
             cookie?: never;
         };

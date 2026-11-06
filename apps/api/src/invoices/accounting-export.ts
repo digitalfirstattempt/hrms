@@ -1,5 +1,13 @@
 import {
+  BILLING_DISPUTE_KIND_LABEL,
+  BILLING_DISPUTE_REASON_LABEL,
+  BILLING_DISPUTE_STATUS_LABEL,
+  INVOICE_NOTE_KIND_LABEL,
   PAYMENT_METHOD_LABEL,
+  type BillingDisputeKind,
+  type BillingDisputeReason,
+  type BillingDisputeStatus,
+  type InvoiceNoteKind,
   type AccountingExportKind,
   type AccountingExportTarget,
   type PaymentMethod,
@@ -39,6 +47,28 @@ export type ReceiptRow = {
   tdsPaise: number;
   invoiceNumber: string;
   clientName: string;
+};
+
+/**
+ * One billing dispute that was not withdrawn (T-1170, D-530), with the note it raised. The four amounts are taxable
+ * paise and are the same figures `GET /billing-disputes` totals: credited and debited are the note's taxable value
+ * under its own kind, upheld is the contested amount of an UPHELD dispute, so each column adds up to the list's total.
+ */
+export type DisputeRow = {
+  /** `YYYY-MM-DD`, the India day the dispute was recorded. */
+  recordedOn: string;
+  clientName: string;
+  invoiceNumber: string;
+  kind: BillingDisputeKind;
+  reason: BillingDisputeReason;
+  status: BillingDisputeStatus;
+  contestedPaise: number;
+  note: {
+    number: string;
+    kind: InvoiceNoteKind;
+    subtotalPaise: number;
+    totalPaise: number;
+  } | null;
 };
 
 type Column<R> = readonly [header: string, cell: (row: R) => string];
@@ -114,6 +144,51 @@ const RECEIPTS: Layout<ReceiptRow> = {
   ],
 };
 
+const creditedOf = (r: DisputeRow) =>
+  r.note?.kind === 'CREDIT' ? r.note.subtotalPaise : 0;
+const debitedOf = (r: DisputeRow) =>
+  r.note?.kind === 'DEBIT' ? r.note.subtotalPaise : 0;
+const upheldOf = (r: DisputeRow) =>
+  r.status === 'UPHELD' ? r.contestedPaise : 0;
+const noteType = (r: DisputeRow) =>
+  r.note ? INVOICE_NOTE_KIND_LABEL[r.note.kind] : '';
+const noteNumber = (r: DisputeRow) => r.note?.number ?? '';
+const noteAmount = (r: DisputeRow) =>
+  r.note ? rupeesText(r.note.totalPaise) : '';
+
+const DISPUTES: Layout<DisputeRow> = {
+  TALLY: [
+    ['Voucher Date', (r) => dmy(r.recordedOn)],
+    ['Party Ledger Name', (r) => r.clientName],
+    ['Against Invoice', (r) => r.invoiceNumber],
+    ['Dispute Type', (r) => BILLING_DISPUTE_KIND_LABEL[r.kind]],
+    ['Reason', (r) => BILLING_DISPUTE_REASON_LABEL[r.reason]],
+    ['Status', (r) => BILLING_DISPUTE_STATUS_LABEL[r.status]],
+    ['Contested Taxable Value', (r) => rupeesText(r.contestedPaise)],
+    ['Credited Taxable Value', (r) => rupeesText(creditedOf(r))],
+    ['Debited Taxable Value', (r) => rupeesText(debitedOf(r))],
+    ['Upheld Taxable Value', (r) => rupeesText(upheldOf(r))],
+    ['Note Voucher Type', noteType],
+    ['Note Voucher Number', noteNumber],
+    ['Note Amount', noteAmount],
+  ],
+  ZOHO: [
+    ['Dispute Date', (r) => iso(r.recordedOn)],
+    ['Customer Name', (r) => r.clientName],
+    ['Invoice Number', (r) => r.invoiceNumber],
+    ['Dispute Type', (r) => BILLING_DISPUTE_KIND_LABEL[r.kind]],
+    ['Reason', (r) => BILLING_DISPUTE_REASON_LABEL[r.reason]],
+    ['Status', (r) => BILLING_DISPUTE_STATUS_LABEL[r.status]],
+    ['Contested Amount', (r) => rupeesText(r.contestedPaise)],
+    ['Credited Amount', (r) => rupeesText(creditedOf(r))],
+    ['Debited Amount', (r) => rupeesText(debitedOf(r))],
+    ['Upheld Amount', (r) => rupeesText(upheldOf(r))],
+    ['Note Type', noteType],
+    ['Note Number', noteNumber],
+    ['Note Total', noteAmount],
+  ],
+};
+
 function build<R>(columns: readonly Column<R>[], rows: R[]): string {
   const lines = [
     columns.map(([header]) => csvField(header)),
@@ -137,11 +212,27 @@ const cancelled = (row: SalesRow): SalesRow =>
 
 /** The CSV for the books: the package's column names and dates, money in rupees by integer maths, CRLF, UTF-8 with a BOM. */
 export function accountingCsv(
+  kind: 'SALES',
+  target: AccountingExportTarget,
+  rows: SalesRow[],
+): string;
+export function accountingCsv(
+  kind: 'RECEIPTS',
+  target: AccountingExportTarget,
+  rows: ReceiptRow[],
+): string;
+export function accountingCsv(
+  kind: 'DISPUTES',
+  target: AccountingExportTarget,
+  rows: DisputeRow[],
+): string;
+export function accountingCsv(
   kind: AccountingExportKind,
   target: AccountingExportTarget,
-  rows: SalesRow[] | ReceiptRow[],
+  rows: SalesRow[] | ReceiptRow[] | DisputeRow[],
 ): string {
-  return kind === 'SALES'
-    ? build(SALES[target], (rows as SalesRow[]).map(cancelled))
-    : build(RECEIPTS[target], rows as ReceiptRow[]);
+  if (kind === 'SALES')
+    return build(SALES[target], (rows as SalesRow[]).map(cancelled));
+  if (kind === 'RECEIPTS') return build(RECEIPTS[target], rows as ReceiptRow[]);
+  return build(DISPUTES[target], rows as DisputeRow[]);
 }

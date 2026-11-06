@@ -18236,7 +18236,8 @@
               "type": "string",
               "enum": [
                 "SALES",
-                "RECEIPTS"
+                "RECEIPTS",
+                "DISPUTES"
               ]
             }
           },
@@ -18273,7 +18274,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Invoices (SALES) or payments (RECEIPTS) of the date range as a CSV attachment.",
+            "description": "Invoices (SALES), payments (RECEIPTS) or billing disputes with their notes (DISPUTES) of the date range as a CSV attachment.",
             "content": {
               "text/csv": {
                 "schema": {
@@ -27615,7 +27616,8 @@
                 "CLIENT_BILLING",
                 "EXPENSES",
                 "CLIENT_PROFITABILITY",
-                "PLACEMENT_PROFITABILITY"
+                "PLACEMENT_PROFITABILITY",
+                "BILLING_DISPUTES"
               ],
               "type": "string"
             }
@@ -27702,7 +27704,8 @@
                 "CLIENT_BILLING",
                 "EXPENSES",
                 "CLIENT_PROFITABILITY",
-                "PLACEMENT_PROFITABILITY"
+                "PLACEMENT_PROFITABILITY",
+                "BILLING_DISPUTES"
               ],
               "type": "string"
             }
@@ -55015,6 +55018,10 @@
             "type": "integer",
             "minimum": 0
           },
+          "contestedPaise": {
+            "type": "integer",
+            "minimum": 0
+          },
           "openPaise": {
             "type": "integer",
             "minimum": 0
@@ -55042,6 +55049,7 @@
           "page",
           "pageSize",
           "openCount",
+          "contestedPaise",
           "openPaise",
           "pendingApprovalCount",
           "creditedPaise",
@@ -61886,7 +61894,8 @@
               "CLIENT_BILLING",
               "EXPENSES",
               "CLIENT_PROFITABILITY",
-              "PLACEMENT_PROFITABILITY"
+              "PLACEMENT_PROFITABILITY",
+              "BILLING_DISPUTES"
             ]
           },
           "title": {
@@ -62073,7 +62082,8 @@
               "CLIENT_BILLING",
               "EXPENSES",
               "CLIENT_PROFITABILITY",
-              "PLACEMENT_PROFITABILITY"
+              "PLACEMENT_PROFITABILITY",
+              "BILLING_DISPUTES"
             ]
           },
           "statusFilter": {
@@ -62213,7 +62223,8 @@
               "CLIENT_BILLING",
               "EXPENSES",
               "CLIENT_PROFITABILITY",
-              "PLACEMENT_PROFITABILITY"
+              "PLACEMENT_PROFITABILITY",
+              "BILLING_DISPUTES"
             ]
           },
           "statusFilter": {

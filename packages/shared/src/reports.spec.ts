@@ -42,7 +42,7 @@ describe("reports", () => {
     expect(reportsForRole("MANAGER")).toEqual([...REPORT_KINDS]);
     expect(reportsForRole("TL")).toEqual(["RECRUITER", "TEAM", "CLIENT", "JOB"]);
     expect(reportsForRole("RECRUITER")).toEqual([]);
-    expect(reportsForRole("ACCOUNTS")).toEqual(["CLIENT_BILLING", "EXPENSES", "CLIENT_PROFITABILITY", "PLACEMENT_PROFITABILITY"]);
+    expect(reportsForRole("ACCOUNTS")).toEqual(["CLIENT_BILLING", "EXPENSES", "CLIENT_PROFITABILITY", "PLACEMENT_PROFITABILITY", "BILLING_DISPUTES"]);
   });
 
   it("agrees with canOpenReport", () => {
@@ -60,5 +60,12 @@ describe("workloadLevel", () => {
     expect(workloadLevel(RECRUITER_JOB_CAPACITY - 1)).toBe("AVAILABLE");
     expect(workloadLevel(RECRUITER_JOB_CAPACITY)).toBe("FULL");
     expect(workloadLevel(RECRUITER_JOB_CAPACITY + 1)).toBe("OVER");
+  });
+});
+
+describe("Billing disputes report (T-1170)", () => {
+  it("is a finance report for the dispute roles, with no status filter", () => {
+    expect(REPORT_ROLES.BILLING_DISPUTES).toEqual(["BOSS", "MANAGER", "ACCOUNTS"]);
+    expect(REPORT_STATUS_FILTER.BILLING_DISPUTES).toBeNull();
   });
 });

@@ -1,0 +1,111 @@
+import { BILLING_DISPUTE_LIVE_STATUSES } from '@fa/shared';
+import { invoiceScope } from '../common/data-scope.js';
+import { indiaDayRange } from '../common/date-only.js';
+import type { Prisma } from '../generated/prisma/client.js';
+
+/**
+ * The one definition of the dispute reconciliation (T-909, D-380; T-1170, D-530). `GET /billing-disputes`, the Billing disputes
+ * report and the accounting export all read it, so their numbers cannot drift. Every figure is taxable paise.
+ */
+export type DisputeTotals = {
+  /** Disputes that count: every one but WITHDRAWN. */
+  count: number;
+  /** Contested paise of those disputes, whatever came of them. */
+  contestedPaise: number;
+  /** Disputes still OPEN or PENDING_APPROVAL on an ISSUED invoice. */
+  openCount: number;
+  openPaise: number;
+  pendingApprovalCount: number;
+  /** Taxable value of the credit and debit notes disputes raised. */
+  creditedPaise: number;
+  debitedPaise: number;
+  /** Contested paise of UPHELD disputes. */
+  upheldPaise: number;
+};
+
+/** The disputes a caller may read, narrowed by an invoice and a search over client, invoice number and description. */
+export function disputeBase(
+  caller: Parameters<typeof invoiceScope>[0],
+  filter: { invoiceId?: string; q?: string },
+): Prisma.BillingDisputeWhereInput {
+  const filters: Prisma.BillingDisputeWhereInput[] = [
+    { invoice: invoiceScope(caller) },
+  ];
+  if (filter.invoiceId) filters.push({ invoiceId: filter.invoiceId });
+  if (filter.q) {
+    const contains = { contains: filter.q, mode: 'insensitive' } as const;
+    filters.push({
+      OR: [
+        { description: contains },
+        { invoice: { OR: [{ clientName: contains }, { number: contains }] } },
+      ],
+    });
+  }
+  return { AND: filters };
+}
+
+/** The totals over every dispute in `base` (a status or kind filter is never part of it). */
+export async function disputeTotals(
+  db: Prisma.TransactionClient,
+  base: Prisma.BillingDisputeWhereInput,
+): Promise<DisputeTotals> {
+  const live = [...BILLING_DISPUTE_LIVE_STATUSES];
+  const counted: Prisma.BillingDisputeWhereInput = {
+    AND: [base, { status: { not: 'WITHDRAWN' } }],
+  };
+  const [contested, open, pending, credited, debited, upheld] =
+    await Promise.all([
+      db.billingDispute.aggregate({
+        where: counted,
+        _count: { _all: true },
+        _sum: { amountPaise: true },
+      }),
+      db.billingDispute.aggregate({
+        where: {
+          AND: [base, { status: { in: live }, invoice: { status: 'ISSUED' } }],
+        },
+        _count: { _all: true },
+        _sum: { amountPaise: true },
+      }),
+      db.billingDispute.count({
+        where: {
+          AND: [
+            base,
+            { status: 'PENDING_APPROVAL', invoice: { status: 'ISSUED' } },
+          ],
+        },
+      }),
+      db.invoiceNote.aggregate({
+        where: { kind: 'CREDIT', dispute: { is: base } },
+        _sum: { subtotalPaise: true },
+      }),
+      db.invoiceNote.aggregate({
+        where: { kind: 'DEBIT', dispute: { is: base } },
+        _sum: { subtotalPaise: true },
+      }),
+      db.billingDispute.aggregate({
+        where: { AND: [base, { status: 'UPHELD' }] },
+        _sum: { amountPaise: true },
+      }),
+    ]);
+  return {
+    count: contested._count._all,
+    contestedPaise: contested._sum.amountPaise ?? 0,
+    openCount: open._count._all,
+    openPaise: open._sum.amountPaise ?? 0,
+    pendingApprovalCount: pending,
+    creditedPaise: credited._sum.subtotalPaise ?? 0,
+    debitedPaise: debited._sum.subtotalPaise ?? 0,
+    upheldPaise: upheld._sum.amountPaise ?? 0,
+  };
+}
+
+/** Disputes recorded in the India days `from` to `to`, both included. A dispute belongs to the month it was recorded in, with its note and outcome (D-530). */
+export function disputesRecordedBetween(
+  from: string,
+  to: string,
+): Prisma.BillingDisputeWhereInput {
+  return {
+    createdAt: { gte: indiaDayRange(from).gte, lt: indiaDayRange(to).lt },
+  };
+}

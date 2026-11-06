@@ -107,7 +107,8 @@ function DisputesList() {
         actions={<InvoicesViewSwitch current="disputes" />}
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
+          <StatCard label="Contested" value={data ? formatPaise(data.contestedPaise) : undefined} error={Boolean(error)} />
           <StatCard label="Open" value={data ? `${data.openCount} · ${formatPaise(data.openPaise)}` : undefined} error={Boolean(error)} />
           <StatCard label="Waiting for approval" value={data ? String(data.pendingApprovalCount) : undefined} error={Boolean(error)} />
           <StatCard label="Credited" value={data ? formatPaise(data.creditedPaise) : undefined} error={Boolean(error)} />

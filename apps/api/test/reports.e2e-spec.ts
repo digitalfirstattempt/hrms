@@ -535,7 +535,8 @@ describe('Reports (e2e, T-602)', () => {
         kind !== 'CLIENT_BILLING' &&
         kind !== 'EXPENSES' &&
         kind !== 'CLIENT_PROFITABILITY' &&
-        kind !== 'PLACEMENT_PROFITABILITY',
+        kind !== 'PLACEMENT_PROFITABILITY' &&
+        kind !== 'BILLING_DISPUTES',
     );
     for (const user of [fx.recruiter, fx.accounts]) {
       for (const kind of user === fx.recruiter ? REPORT_KINDS : recruitment) {

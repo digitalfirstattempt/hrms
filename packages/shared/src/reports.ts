@@ -9,7 +9,7 @@ import { VENDOR_STATUSES, VENDOR_STATUS_LABEL } from "./vendors.js";
  * recruitment performance, three are finance (T-604, D-063, T-835, D-231). The API computes every number; the web app
  * only shows and exports what it returns.
  */
-export const REPORT_KINDS = ["RECRUITER", "TEAM", "CLIENT", "JOB", "VENDOR", "CLIENT_BILLING", "EXPENSES", "CLIENT_PROFITABILITY", "PLACEMENT_PROFITABILITY"] as const;
+export const REPORT_KINDS = ["RECRUITER", "TEAM", "CLIENT", "JOB", "VENDOR", "CLIENT_BILLING", "EXPENSES", "CLIENT_PROFITABILITY", "PLACEMENT_PROFITABILITY", "BILLING_DISPUTES"] as const;
 export type ReportKind = (typeof REPORT_KINDS)[number];
 
 export const REPORT_LABEL: Record<ReportKind, string> = {
@@ -22,6 +22,7 @@ export const REPORT_LABEL: Record<ReportKind, string> = {
   EXPENSES: "Expenses",
   CLIENT_PROFITABILITY: "Client profitability",
   PLACEMENT_PROFITABILITY: "Placement profitability",
+  BILLING_DISPUTES: "Billing disputes",
 };
 
 export const REPORT_PURPOSE: Record<ReportKind, string> = {
@@ -34,6 +35,7 @@ export const REPORT_PURPOSE: Record<ReportKind, string> = {
   EXPENSES: "Expenses by month and category.",
   CLIENT_PROFITABILITY: "Revenue less vendor payouts, and the margin, per client.",
   PLACEMENT_PROFITABILITY: "Revenue less the vendor payout, and the margin, per placement.",
+  BILLING_DISPUTES: "Contested, credited, debited and upheld per client and month, with the notes raised.",
 };
 
 /** The hint inside a report's search box: what the search matches. */
@@ -47,6 +49,7 @@ export const REPORT_SEARCH_HINT: Record<ReportKind, string> = {
   EXPENSES: "Search expense title",
   CLIENT_PROFITABILITY: "Search by client",
   PLACEMENT_PROFITABILITY: "Search candidate, client or job",
+  BILLING_DISPUTES: "Search client, invoice number or description",
 };
 
 const PIPELINE_NOTE =
@@ -67,6 +70,8 @@ export const REPORT_NOTE: Record<ReportKind, string> = {
     "Revenue is the issued invoices dated in the dates above, before GST, less the approved write-offs on them (void invoices left out). Vendor payouts are the payouts due in the dates above on the client's placements (cancelled ones left out). Profit is revenue less vendor payouts, and Margin is profit divided by revenue. Other direct costs are not counted: expenses are not linked to a client. The total row covers every client that matches, not only this page.",
   PLACEMENT_PROFITABILITY:
     "One row per placement (a candidate placed at a client's job). Revenue is the placement's invoice lines on issued invoices dated in the dates above, before GST, less its share of the approved write-offs on those invoices (void invoices left out). Vendor payout is the placement's payout due in the dates above (cancelled ones left out). Profit is revenue less vendor payout, and Margin is profit divided by revenue. A placement with a payout and no invoice yet shows a loss. Search a client's name to list its placements: they add up to that client's row in Client profitability. The total row covers every placement that matches, not only this page.",
+  BILLING_DISPUTES:
+    "Counts the billing disputes and client deductions recorded in the dates above (withdrawn ones left out), in the month they were recorded, with their outcome. Contested is the taxable amount the client disputed. Credited and Debited are the taxable value of the credit and debit notes those disputes raised (listed under Notes raised), and Upheld is the contested amount of disputes that ended with no change to the invoice. The total row uses the same sums as the Disputes tab of Invoices and covers every row that matches, not only this page.",
 };
 
 /** Who may open each report. Finance reports are for the Owner, Managers (their own clients and team) and Accounts (T-604, D-063). */
@@ -83,6 +88,8 @@ export const REPORT_ROLES: Record<ReportKind, readonly Role[]> = {
   // A TL and a Recruiter have no invoices in their data scope (T-835, D-231).
   CLIENT_PROFITABILITY: ["BOSS", "MANAGER", "ACCOUNTS"],
   PLACEMENT_PROFITABILITY: ["BOSS", "MANAGER", "ACCOUNTS"],
+  // The dispute roles (T-1170, D-380): the Owner, a Manager on their own clients, Accounts.
+  BILLING_DISPUTES: ["BOSS", "MANAGER", "ACCOUNTS"],
 };
 
 export function reportsForRole(role: Role): ReportKind[] {
@@ -113,6 +120,7 @@ export const REPORT_STATUS_FILTER: Record<ReportKind, ReportStatusFilter | null>
   EXPENSES: { noun: "category", values: EXPENSE_CATEGORIES, label: EXPENSE_CATEGORY_LABEL },
   CLIENT_PROFITABILITY: null,
   PLACEMENT_PROFITABILITY: null,
+  BILLING_DISPUTES: null,
 };
 
 /**
