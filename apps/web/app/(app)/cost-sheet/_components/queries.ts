@@ -45,6 +45,18 @@ export function usePayrollProfitability(params: ProfitabilityParams) {
   });
 }
 
+export type ProfitabilityExportParams = Omit<ProfitabilityParams, "page" | "pageSize">;
+
+/** Downloads the month's profitability (`GET /payroll-profitability/export`) for the search on screen: every client row and the same totals as the table (T-1034). */
+export function useDownloadPayrollProfitability() {
+  return useMutation({
+    mutationFn: async ({ format, ...query }: ProfitabilityExportParams & { format: CostSheetExportFormat }) => {
+      const blob = await unwrap(api.GET("/payroll-profitability/export", { params: { query: { ...query, format } }, parseAs: "blob" }));
+      saveBlob(blob, `payroll-profitability-${query.month}.${EXPORT_EXTENSION[format]}`);
+    },
+  });
+}
+
 export type FundingRow = components["schemas"]["PayrollFundingRow"];
 export type FundingFigures = components["schemas"]["PayrollFundingFigures"];
 export type FundingParams = NonNullable<operations["PayrollFundingController_list"]["parameters"]["query"]>;

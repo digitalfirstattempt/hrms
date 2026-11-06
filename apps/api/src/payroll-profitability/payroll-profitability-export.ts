@@ -1,0 +1,87 @@
+import { reportCsv } from '../reports/report-csv.js';
+import type {
+  ReportCell,
+  ReportColumn,
+} from '../reports/dto/report.response.js';
+import { reportXlsx } from '../reports/report-xlsx.js';
+import type {
+  PayrollProfitabilityFigures,
+  PayrollProfitabilityRow,
+} from './dto/payroll-profitability.response.js';
+
+/** Client code as the screen prints it, `CLI-0001`. */
+function clientCodeText(code: number): string {
+  return `CLI-${String(code).padStart(4, '0')}`;
+}
+
+const COLUMNS: ReportColumn[] = [
+  { key: 'client', label: 'Client', format: 'TEXT' },
+  { key: 'clientCode', label: 'Client code', format: 'CODE' },
+  { key: 'sites', label: 'Sites', format: 'TEXT' },
+  { key: 'headcount', label: 'People', format: 'COUNT' },
+  { key: 'payslipCount', label: 'People with a payslip', format: 'COUNT' },
+  { key: 'invoiced', label: 'Invoiced (INR)', format: 'MONEY' },
+  { key: 'writtenOff', label: 'Written off (INR)', format: 'MONEY' },
+  { key: 'revenue', label: 'Revenue by invoice date (INR)', format: 'MONEY' },
+  { key: 'payroll', label: 'Payroll (INR)', format: 'MONEY' },
+  { key: 'employer', label: 'Employer (INR)', format: 'MONEY' },
+  { key: 'feeMargin', label: 'Fee margin (INR)', format: 'MONEY' },
+  { key: 'margin', label: 'Margin (%)', format: 'BASIS_POINTS' },
+  { key: 'outstanding', label: 'Outstanding (INR)', format: 'MONEY' },
+];
+
+const figureCells = (f: PayrollProfitabilityFigures): ReportCell[] => [
+  f.headcount,
+  f.payslipCount,
+  f.invoicedPaise,
+  f.writtenOffPaise,
+  f.revenuePaise,
+  f.payrollCostPaise,
+  f.employerCostPaise,
+  f.feeMarginPaise,
+  f.marginBasisPoints,
+  f.outstandingPaise,
+];
+
+/**
+ * The profitability report's download (T-1034, D-490). Rows and totals are the ones the screen shows, taken from
+ * the same read (`PayrollProfitabilityService.read`), so a file cannot differ from the screen. Money cells are
+ * integer paise written as rupees by integer maths and the margin is basis points written as a percent
+ * (`reportCsv` / `reportXlsx`); a margin with no revenue is an empty cell (the screen's dash). Text cells are
+ * formula-safe (`csvField` for CSV, inline strings for Excel). The last row is the totals over every client.
+ * No per-person figure is ever in it (D-345).
+ */
+function cells(
+  rows: readonly PayrollProfitabilityRow[],
+  totals: PayrollProfitabilityFigures,
+  total: number,
+) {
+  return {
+    rows: rows.map((r): ReportCell[] => [
+      r.clientName,
+      clientCodeText(r.clientCode),
+      r.sites,
+      ...figureCells(r),
+    ]),
+    totals: [`All ${total} clients`, null, null, ...figureCells(totals)],
+  };
+}
+
+export function payrollProfitabilityCsv(
+  rows: readonly PayrollProfitabilityRow[],
+  totals: PayrollProfitabilityFigures,
+  total: number,
+): string {
+  const c = cells(rows, totals, total);
+  return reportCsv(COLUMNS, c.rows, c.totals);
+}
+
+export function payrollProfitabilityXlsx(
+  month: string,
+  rows: readonly PayrollProfitabilityRow[],
+  totals: PayrollProfitabilityFigures,
+  total: number,
+): Buffer {
+  const c = cells(rows, totals, total);
+  return reportXlsx(`Profitability ${month}`, COLUMNS, [...c.rows, c.totals]);
+}

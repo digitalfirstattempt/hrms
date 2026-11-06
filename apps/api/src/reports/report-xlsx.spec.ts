@@ -58,6 +58,18 @@ describe('reportXlsx', () => {
     expect(sheet).not.toContain('r="B3"');
   });
 
+  it('writes basis points as a percent with two decimals, as the CSV does (T-1034)', () => {
+    const margin: ReportColumn[] = [
+      { key: 'm', label: 'Margin (%)', format: 'BASIS_POINTS' },
+    ];
+    const sheet = unzip(reportXlsx('M', margin, [[6429], [-5], [null]]))[
+      'xl/worksheets/sheet1.xml'
+    ];
+    expect(sheet).toContain('<c r="A2"><v>64.29</v></c>');
+    expect(sheet).toContain('<c r="A3"><v>-0.05</v></c>');
+    expect(sheet).not.toContain('r="A4"');
+  });
+
   it('keeps a formula-looking name as text and escapes markup and control characters', () => {
     const sheet = unzip(reportXlsx('X', columns, [['=1+1 <b>&"\u0007', 1, 1]]))[
       'xl/worksheets/sheet1.xml'

@@ -1,5 +1,6 @@
-import { ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import type { PrismaService } from '../prisma/prisma.service.js';
+import type { ExportPayrollProfitabilityQuery } from './dto/export-payroll-profitability.query.js';
 import type { ListPayrollProfitabilityQuery } from './dto/list-payroll-profitability.query.js';
 import {
   PayrollProfitabilityService,
@@ -117,5 +118,45 @@ describe('PayrollProfitabilityService', () => {
     await expect(service.list(TL, query())).rejects.toBeInstanceOf(
       ForbiddenException,
     );
+  });
+
+  describe('export (T-1034)', () => {
+    const rawRow = {
+      ...raw,
+      clientId: 'c1',
+      clientName: 'Deepa Ltd',
+      clientCode: 7,
+      sites: 'Pune',
+      siteCount: 1n,
+    };
+    const exportQuery = (format: 'CSV' | 'XLSX') =>
+      ({ month: '2026-10', format }) as ExportPayrollProfitabilityQuery;
+
+    it('reads everything on one page and names the file by month and format', async () => {
+      const { service, queryRaw } = setup({ ...raw, groups: 1n }, [rawRow]);
+      const csv = await service.export(BOSS, exportQuery('CSV'));
+      expect(csv.fileName).toBe('payroll-profitability-2026-10.csv');
+      expect(csv.type).toContain('text/csv');
+      expect(csv.bytes.toString('utf8')).toContain('Deepa Ltd,CLI-0007,Pune');
+      const sql = JSON.stringify(queryRaw.mock.calls[1][0]);
+      expect(sql).toContain('5001');
+      const second = setup({ ...raw, groups: 1n }, [rawRow]);
+      const xlsx = await second.service.export(BOSS, exportQuery('XLSX'));
+      expect(xlsx.fileName).toBe('payroll-profitability-2026-10.xlsx');
+      expect(xlsx.bytes.subarray(0, 2).toString()).toBe('PK');
+    });
+
+    it('refuses a report over the row cap rather than cut it short', async () => {
+      const { service } = setup({ ...raw, groups: 5001n }, [rawRow]);
+      await expect(
+        service.export(BOSS, exportQuery('CSV')),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('scopes a Manager like the screen', async () => {
+      const { service, queryRaw } = setup({ ...raw, groups: 0n }, []);
+      await service.export(MANAGER, exportQuery('CSV'));
+      expect(JSON.stringify(queryRaw.mock.calls[0][0])).toContain('managerId');
+    });
   });
 });

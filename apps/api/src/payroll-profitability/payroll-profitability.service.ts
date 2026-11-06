@@ -1,5 +1,5 @@
-import { Injectable } from '@nestjs/common';
-import { costSheetTotal } from '@fa/shared';
+import { BadRequestException, Injectable } from '@nestjs/common';
+import { COST_SHEET_EXPORT_MAX_ROWS, costSheetTotal } from '@fa/shared';
 import { monthEndOf, toDbDate } from '../common/date-only.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
@@ -17,7 +17,15 @@ import type {
   PayrollProfitabilityPage,
   PayrollProfitabilityRow,
 } from './dto/payroll-profitability.response.js';
+import type { ExportPayrollProfitabilityQuery } from './dto/export-payroll-profitability.query.js';
 import type { ListPayrollProfitabilityQuery } from './dto/list-payroll-profitability.query.js';
+import {
+  payrollProfitabilityCsv,
+  payrollProfitabilityXlsx,
+} from './payroll-profitability-export.js';
+
+const XLSX_TYPE =
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
 /** What the database sends back for a group: sums arrive as bigint or numeric strings. */
 interface RawFigures {
@@ -87,8 +95,66 @@ export class PayrollProfitabilityService {
     caller: Caller,
     query: ListPayrollProfitabilityQuery,
   ): Promise<PayrollProfitabilityPage> {
+    const { items, total, totals } = await this.read(
+      caller,
+      query,
+      pageArgs(query),
+    );
+    return {
+      items,
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+      month: query.month,
+      totals,
+    };
+  }
+
+  /**
+   * The month's report as a CSV or Excel file (T-1034, D-490): `read` is the same read as the screen's, with the
+   * whole result in one page, so rows and totals are the screen's. Over `COST_SHEET_EXPORT_MAX_ROWS` clients it is
+   * a 400, never a cut-short file.
+   */
+  async export(
+    caller: Caller,
+    query: ExportPayrollProfitabilityQuery,
+  ): Promise<{ fileName: string; type: string; bytes: Buffer }> {
+    const { items, total, totals } = await this.read(caller, query, {
+      skip: 0,
+      take: COST_SHEET_EXPORT_MAX_ROWS + 1,
+    });
+    if (total > COST_SHEET_EXPORT_MAX_ROWS) {
+      throw new BadRequestException(
+        `This report has ${total} clients and a file holds at most ${COST_SHEET_EXPORT_MAX_ROWS}. Narrow it with a client or a search.`,
+      );
+    }
+    const base = `payroll-profitability-${query.month}`;
+    if (query.format === 'XLSX') {
+      return {
+        fileName: `${base}.xlsx`,
+        type: XLSX_TYPE,
+        bytes: payrollProfitabilityXlsx(query.month, items, totals, total),
+      };
+    }
+    return {
+      fileName: `${base}.csv`,
+      type: 'text/csv; charset=utf-8',
+      bytes: Buffer.from(payrollProfitabilityCsv(items, totals, total), 'utf8'),
+    };
+  }
+
+  /** The one read of the report: the rows for `paging`, and the count and totals over every client the caller may see. */
+  private async read(
+    caller: Caller,
+    query: ListPayrollProfitabilityQuery | ExportPayrollProfitabilityQuery,
+    paging: { skip: number; take: number },
+  ): Promise<{
+    items: PayrollProfitabilityRow[];
+    total: number;
+    totals: PayrollProfitabilityFigures;
+  }> {
     const base = this.scoped(caller, query);
-    const { skip, take } = pageArgs(query);
+    const { skip, take } = paging;
     const [totals, rows] = await this.prisma.$transaction(async (tx) => {
       const totalRows = await tx.$queryRaw<RawTotals[]>(Prisma.sql`
           ${base}
@@ -121,9 +187,6 @@ export class PayrollProfitabilityService {
     return {
       items,
       total: Number(totals.groups),
-      page: query.page,
-      pageSize: query.pageSize,
-      month: query.month,
       totals: profitabilityFigures(totals),
     };
   }
@@ -134,7 +197,7 @@ export class PayrollProfitabilityService {
    */
   private scoped(
     caller: Caller,
-    query: ListPayrollProfitabilityQuery,
+    query: ListPayrollProfitabilityQuery | ExportPayrollProfitabilityQuery,
   ): Prisma.Sql {
     const first = toDbDate(`${query.month}-01`);
     const last = toDbDate(monthEndOf(`${query.month}-01`));
