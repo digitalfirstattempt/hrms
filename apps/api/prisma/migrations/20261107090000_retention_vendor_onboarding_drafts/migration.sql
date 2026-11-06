@@ -1,0 +1,2 @@
+-- AlterEnum
+ALTER TYPE "RetentionClass" ADD VALUE 'VENDOR_ONBOARDING_DRAFTS';

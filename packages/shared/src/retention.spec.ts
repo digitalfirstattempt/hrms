@@ -30,6 +30,11 @@ describe("retention", () => {
     expect(retentionDaysError("WEBHOOK_DELIVERIES", 7)).toBeNull();
   });
 
+  it("keeps an ended vendor draft at least a week", () => {
+    expect(retentionDaysError("VENDOR_ONBOARDING_DRAFTS", 6)).toMatch(/ended vendor drafts for a whole number of days from 7 to 3650/);
+    expect(retentionDaysError("VENDOR_ONBOARDING_DRAFTS", 7)).toBeNull();
+  });
+
   it("only the Owner manages retention", () => {
     expect(ROLES.filter(canManageRetention)).toEqual(["BOSS"]);
   });

@@ -63178,7 +63178,8 @@
               "ENDED_SESSIONS",
               "READ_NOTIFICATIONS",
               "AUTOMATION_RUNS",
-              "WEBHOOK_DELIVERIES"
+              "WEBHOOK_DELIVERIES",
+              "VENDOR_ONBOARDING_DRAFTS"
             ]
           },
           "days": {
@@ -63259,7 +63260,8 @@
               "ENDED_SESSIONS",
               "READ_NOTIFICATIONS",
               "AUTOMATION_RUNS",
-              "WEBHOOK_DELIVERIES"
+              "WEBHOOK_DELIVERIES",
+              "VENDOR_ONBOARDING_DRAFTS"
             ]
           },
           "trigger": {
@@ -63331,7 +63333,8 @@
               "ENDED_SESSIONS",
               "READ_NOTIFICATIONS",
               "AUTOMATION_RUNS",
-              "WEBHOOK_DELIVERIES"
+              "WEBHOOK_DELIVERIES",
+              "VENDOR_ONBOARDING_DRAFTS"
             ]
           },
           "deleted": {

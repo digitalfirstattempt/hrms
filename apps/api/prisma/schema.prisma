@@ -5709,6 +5709,7 @@ enum RetentionClass {
   READ_NOTIFICATIONS
   AUTOMATION_RUNS
   WEBHOOK_DELIVERIES
+  VENDOR_ONBOARDING_DRAFTS
 }
 
 /// What started a purge (T-869).

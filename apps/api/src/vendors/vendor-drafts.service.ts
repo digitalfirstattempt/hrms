@@ -327,8 +327,8 @@ export class VendorDraftsService {
 
   /**
    * Drops the typed text and the link of every draft that idled out, so an expired draft keeps no personal data
-   * (D-384). Only rows that still hold something are touched. Runs on create and list; a scheduled sweep of the rows
-   * themselves is T-1190.
+   * (D-384). Only rows that still hold something are touched. Runs on create and list; the retention job deletes the
+   * emptied rows after 90 days (T-1190, D-520).
    */
   private async clearExpired(now: Date): Promise<void> {
     await this.prisma.$executeRaw`
