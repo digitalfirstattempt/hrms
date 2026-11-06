@@ -70,6 +70,7 @@ import { VendorStatementModule } from './vendor-statement/vendor-statement.modul
 import { VendorDocumentRequestsModule } from './vendor-document-requests/vendor-document-requests.module.js';
 import { VendorTicketsModule } from './vendor-tickets/vendor-tickets.module.js';
 import { VendorBroadcastsModule } from './vendor-broadcasts/vendor-broadcasts.module.js';
+import { VendorVisibilityModule } from './vendor-visibility/vendor-visibility.module.js';
 import { VendorPortalModule } from './vendor-portal/vendor-portal.module.js';
 import { VendorsModule } from './vendors/vendors.module.js';
 
@@ -133,6 +134,7 @@ import { VendorsModule } from './vendors/vendors.module.js';
     VendorsModule,
     VendorPortalModule,
     VendorBroadcastsModule,
+    VendorVisibilityModule,
     VendorPayoutsModule,
     VendorStatementModule,
     VendorTicketsModule,

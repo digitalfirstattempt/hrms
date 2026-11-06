@@ -63,7 +63,9 @@ const ORDER_BY: Record<VendorPerformanceSort, Prisma.Sql> = {
 };
 
 /** The supply window on `candidates.createdAt`: India days, both inclusive; either may be open. */
-function suppliedWithin(query: VendorPerformanceQuery): Prisma.Sql {
+function suppliedWithin(
+  query: Pick<VendorPerformanceQuery, 'from' | 'to'>,
+): Prisma.Sql {
   const bounds = [
     query.from && Prisma.sql`AND c."createdAt" >= ${indiaDayStart(query.from)}`,
     query.to &&
@@ -81,12 +83,15 @@ function suppliedWithin(query: VendorPerformanceQuery): Prisma.Sql {
  * row both read `pc`, so the totals are the sum of the rows. e2e compares every number with the
  * candidate and submission rows.
  */
-function cohort(caller: Caller, query: VendorPerformanceQuery): Prisma.Sql {
+function cohort(
+  vendors: Prisma.Sql,
+  query: Pick<VendorPerformanceQuery, 'from' | 'to'>,
+): Prisma.Sql {
   const shortlisted = Prisma.join([...SHORTLISTED_STAGES]);
   return Prisma.sql`
     WITH "v" AS (
       SELECT "id", "code", "name", "createdAt" FROM "vendors"
-      WHERE ${vendorListSql(caller, query)}
+      WHERE ${vendors}
     ), "pc" AS (
       SELECT c."vendorId", c."createdAt", f."firstAt",
              COALESCE(f."shortlisted", FALSE) AS "shortlisted",
@@ -134,7 +139,7 @@ export class VendorPerformanceService {
     caller: Caller,
     query: VendorPerformanceQuery,
   ): Promise<VendorPerformancePage> {
-    const base = cohort(caller, query);
+    const base = cohort(vendorListSql(caller, query), query);
     const { skip, take } = pageArgs(query);
     const { rows, totals, vendors } = await this.prisma.$transaction(
       async (db) => {
@@ -185,6 +190,33 @@ export class VendorPerformanceService {
       totals: numbers(totals),
     };
   }
+}
+
+/** A vendor's all-time numbers for the visibility rule (T-883, D-360). */
+export type VendorScore = { supplied: number; placed: number };
+
+/**
+ * The supplied and placed counts of the given vendors over all time, from the same cohort as the page
+ * (`cohort`, D-049), so the rule never has a formula of its own. No caller scope: the numbers are
+ * the vendor's own track record and the rule applies to every vendor alike. A vendor with nothing
+ * supplied has no row in the result.
+ */
+export async function vendorScores(
+  prisma: Pick<PrismaService, '$queryRaw'>,
+  vendorIds: readonly string[],
+): Promise<Map<string, VendorScore>> {
+  if (vendorIds.length === 0) return new Map();
+  const base = cohort(
+    Prisma.sql`"archivedAt" IS NULL AND "id" IN (${Prisma.join([...vendorIds])})`,
+    {},
+  );
+  const rows = await prisma.$queryRaw<(VendorScore & { id: string })[]>`
+    ${base}
+    SELECT pc."vendorId" AS "id", ${COUNTS}
+    FROM "pc" GROUP BY pc."vendorId"`;
+  return new Map(
+    rows.map((row) => [row.id, { supplied: row.supplied, placed: row.placed }]),
+  );
 }
 
 type Counts = {

@@ -277,6 +277,40 @@ export const APP_SETTINGS = {
     description:
       "How long the client's shortlist decision should take after a CV is submitted. Past it the submission shows as breached on the SLA tracker.",
   },
+  "vendorVisibility.enabled": {
+    type: "boolean",
+    default: false,
+    label: "Priority access to published jobs for top vendors",
+    description:
+      "When on, a job published to every vendor reaches vendors who meet the success rate below at once, and every other vendor after the head start. Jobs shared with a vendor by name are never held back. Staff can override any job. Off: every vendor sees a published job at once.",
+  },
+  "vendorVisibility.headStartHours": {
+    type: "integer",
+    default: 24,
+    min: 1,
+    max: 168,
+    label: "Head start for priority vendors (hours)",
+    description:
+      "How long after a job is published only priority vendors see it. Counted from the moment of publication.",
+  },
+  "vendorVisibility.minSuccessPercent": {
+    type: "integer",
+    default: 20,
+    min: 0,
+    max: 100,
+    label: "Priority: minimum success rate (%)",
+    description:
+      "A vendor is priority when placed candidates divided by supplied candidates, the success rate on the Vendor performance page, reaches this percentage over all its time with us.",
+  },
+  "vendorVisibility.minSupplied": {
+    type: "integer",
+    default: 5,
+    min: 1,
+    max: 1000,
+    label: "Priority: minimum candidates supplied",
+    description:
+      "A vendor needs at least this many supplied candidates to be priority, so one lucky placement does not decide.",
+  },
 } as const satisfies Record<string, SettingDefinition>;
 
 /** `area.name`, camelCase: the shape every registered key has. */

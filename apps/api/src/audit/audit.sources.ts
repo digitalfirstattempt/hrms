@@ -209,6 +209,15 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     detail: null,
   },
   {
+    key: 'vendor-visibility',
+    table: 'vendor_visibility_changes',
+    area: 'REQUIREMENTS',
+    actor: ACTOR,
+    action: `CASE WHEN "toMode" IS NULL THEN 'Vendor visibility override cleared' WHEN "toMode"::text = 'HOLD' THEN 'Job held back from vendors' ELSE 'Job shown to vendors now' END`,
+    subject: lookup('requirements', 'requirementId', 'title'),
+    detail: '"reason"',
+  },
+  {
     key: 'requirement-approval',
     table: 'requirement_approval_changes',
     area: 'REQUIREMENTS',

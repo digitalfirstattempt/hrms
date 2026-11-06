@@ -27,7 +27,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { SubmissionsService } from '../submissions/submissions.service.js';
 import type { VendorCapsResponse } from '../vendors/dto/vendor-caps.response.js';
 import { vendorCaps } from '../vendors/vendor-caps.js';
-import { visibleTo } from './vendor-portal-requirements.service.js';
+import { VendorVisibilityService } from '../vendor-visibility/vendor-visibility.service.js';
 import type { ListVendorSubmissionsQuery } from './dto/list-vendor-submissions.query.js';
 import type { SubmitCandidateDto } from './dto/submit-candidate.dto.js';
 import type { SubmitToRequirementDto } from './dto/submit-to-requirement.dto.js';
@@ -158,6 +158,7 @@ export class VendorPortalService {
     private readonly prisma: PrismaService,
     private readonly candidates: CandidatesService,
     private readonly submissions: SubmissionsService,
+    private readonly visibility: VendorVisibilityService,
   ) {}
 
   /** The vendor's own submissions, newest first. */
@@ -252,7 +253,12 @@ export class VendorPortalService {
       // One sentence for every other case, so an id never reveals another vendor's job or a job's
       // state (D-051).
       const shared = await tx.requirement.findFirst({
-        where: { AND: [{ id: dto.requirementId }, visibleTo(vendor)] },
+        where: {
+          AND: [
+            { id: dto.requirementId },
+            await this.visibility.visibleWhere(vendor),
+          ],
+        },
         select: { id: true, publishedToVendors: true },
       });
       if (!shared) throw new BadRequestException(REQUIREMENT_UNAVAILABLE);

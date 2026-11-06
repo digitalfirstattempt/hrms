@@ -123,6 +123,11 @@ describe('RequirementsService rules', () => {
       'create',
       ReturnType<typeof vi.fn>
     >;
+    vendorVisibilityOverride: Record<
+      'findMany' | 'deleteMany',
+      ReturnType<typeof vi.fn>
+    >;
+    vendorVisibilityChange: Record<'createMany', ReturnType<typeof vi.fn>>;
     $queryRaw: ReturnType<typeof vi.fn>;
     $transaction: (
       arg: ((tx: unknown) => Promise<unknown>) | Promise<unknown>[],
@@ -164,6 +169,12 @@ describe('RequirementsService rules', () => {
       },
       requirementChange: { create: vi.fn(), findMany: vi.fn(), count: vi.fn() },
       requirementVendorPublicationChange: { create: vi.fn() },
+      // Publishing or withdrawing ends the job's overrides (T-883, D-361); none here.
+      vendorVisibilityOverride: {
+        findMany: vi.fn().mockResolvedValue([]),
+        deleteMany: vi.fn(),
+      },
+      vendorVisibilityChange: { createMany: vi.fn() },
       $queryRaw: vi.fn().mockResolvedValue([{ id: id(20) }]),
       // The interactive transaction runs on the same mocks; the batch form awaits each query.
       $transaction: (arg) =>
@@ -461,7 +472,7 @@ describe('RequirementsService rules', () => {
           publishedToVendors: false,
           approvalStatus: 'APPROVED',
         },
-        data: { publishedToVendors: true },
+        data: { publishedToVendors: true, publishedAt: expect.any(Date) },
       });
       expect(
         prisma.requirementVendorPublicationChange.create,

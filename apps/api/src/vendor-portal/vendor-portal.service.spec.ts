@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import type { VendorSession } from '../auth/vendor-session.js';
 import type { CandidatesService } from '../candidates/candidates.service.js';
+import type { VendorVisibilityService } from '../vendor-visibility/vendor-visibility.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { SubmissionsService } from '../submissions/submissions.service.js';
 import type { ListVendorSubmissionsQuery } from './dto/list-vendor-submissions.query.js';
@@ -84,6 +85,10 @@ describe('VendorPortalService', () => {
   const submissions = {
     createScreened,
   } as unknown as SubmissionsService;
+  // The visibility rule has its own spec (`visible-to.spec.ts`): here the guard is a marker.
+  const visibility = {
+    visibleWhere: vi.fn().mockResolvedValue({ AND: ['visible'] }),
+  } as unknown as VendorVisibilityService;
   let service: VendorPortalService;
 
   beforeEach(() => {
@@ -99,7 +104,12 @@ describe('VendorPortalService', () => {
     user.findFirst.mockResolvedValue({ id: vendor.ownerId, role: 'MANAGER' });
     vendorRow.findUnique.mockReset();
     vendorRow.findUnique.mockResolvedValue({ verificationStatus: 'APPROVED' });
-    service = new VendorPortalService(prisma, candidates, submissions);
+    service = new VendorPortalService(
+      prisma,
+      candidates,
+      submissions,
+      visibility,
+    );
   });
 
   const query = (extra: Partial<ListVendorSubmissionsQuery> = {}) =>
@@ -485,8 +495,9 @@ describe('VendorPortalService', () => {
       const visible = JSON.stringify(
         requirement.findFirst.mock.calls[0][0].where,
       );
-      expect(visible).toContain('vendorId');
-      expect(visible).toContain('"status":"OPEN"');
+      // The guard is `VendorVisibilityService.visibleWhere` (D-360), asked for this vendor.
+      expect(visibility.visibleWhere).toHaveBeenCalledWith(vendor);
+      expect(visible).toContain('"AND":["visible"]');
       const scoped = JSON.stringify(
         requirement.findFirst.mock.calls[1][0].where,
       );

@@ -3,12 +3,12 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { isVendorApproved, MAX_PRESCREEN_QUESTIONS } from '@fa/shared';
+import { MAX_PRESCREEN_QUESTIONS } from '@fa/shared';
 import type { VendorSession } from '../auth/vendor-session.js';
-import { vendorRequirementScope } from '../common/data-scope.js';
 import { pageArgs } from '../common/pagination.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { VendorVisibilityService } from '../vendor-visibility/vendor-visibility.service.js';
 import type { RespondToRequirementDto } from './dto/respond-to-requirement.dto.js';
 import type {
   ListPortalRequirementsQuery,
@@ -66,41 +66,27 @@ function toResponse({
   return { ...job, myResponse: vendorResponses[0] ?? null };
 }
 
-/**
- * A requirement the vendor may see: shared with it, open, approved (D-234), not archived, client not archived (D-051,
- * D-016). A vendor whose own review is not approved sees none (T-846, D-295), published jobs included.
- */
-export function visibleTo(
-  vendor: Pick<VendorSession, 'id' | 'verificationStatus'>,
-): Prisma.RequirementWhereInput {
-  if (!isVendorApproved(vendor.verificationStatus)) return { id: { in: [] } };
-  return {
-    AND: [
-      vendorRequirementScope(vendor.id),
-      { archivedAt: null },
-      { status: 'OPEN' },
-      { approvalStatus: 'APPROVED' },
-      { client: { archivedAt: null } },
-    ],
-  };
-}
-
 export type JdDownload = { fileName: string; content: Buffer };
 
 /**
  * The requirements shared with the signed-in vendor, for the portal (T-705, D-051). Every query is
- * limited by `vendorRequirementScope(vendor.id)`; one that is not shared with this vendor, is
+ * limited by `visibleTo` (through `VendorVisibilityService.visibleWhere`, D-360); one that is not shared with this vendor, is
  * closed or archived, or does not exist is the same 404, so no id reveals another vendor's job.
  */
 @Injectable()
 export class VendorPortalRequirementsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly visibility: VendorVisibilityService,
+  ) {}
 
   async list(
     vendor: VendorSession,
     query: ListPortalRequirementsQuery,
   ): Promise<PortalRequirementPage> {
-    const filters: Prisma.RequirementWhereInput[] = [visibleTo(vendor)];
+    const filters: Prisma.RequirementWhereInput[] = [
+      await this.visibility.visibleWhere(vendor),
+    ];
     if (query.q) {
       const contains = { contains: query.q, mode: 'insensitive' } as const;
       filters.push({ OR: [{ title: contains }, { location: contains }] });
@@ -128,7 +114,7 @@ export class VendorPortalRequirementsService {
     id: string,
   ): Promise<PortalRequirementResponse> {
     const row = await this.prisma.requirement.findFirst({
-      where: { AND: [{ id }, visibleTo(vendor)] },
+      where: { AND: [{ id }, await this.visibility.visibleWhere(vendor)] },
       select: requirementSelect(vendor.id),
     });
     if (!row) throw new NotFoundException(NOT_FOUND);
@@ -145,7 +131,7 @@ export class VendorPortalRequirementsService {
     dto: RespondToRequirementDto,
   ): Promise<PortalJobResponse> {
     const job = await this.prisma.requirement.findFirst({
-      where: { AND: [{ id }, visibleTo(vendor)] },
+      where: { AND: [{ id }, await this.visibility.visibleWhere(vendor)] },
       select: { id: true },
     });
     if (!job) throw new NotFoundException(NOT_FOUND);
@@ -180,7 +166,7 @@ export class VendorPortalRequirementsService {
    */
   async jdZip(vendor: VendorSession): Promise<JdDownload> {
     const rows = await this.prisma.requirement.findMany({
-      where: visibleTo(vendor),
+      where: await this.visibility.visibleWhere(vendor),
       select: JD_SELECT,
       orderBy: [{ title: 'asc' }, { id: 'asc' }],
       take: JD_ZIP_MAX + 1,

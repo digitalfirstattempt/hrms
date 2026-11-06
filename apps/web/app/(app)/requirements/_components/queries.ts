@@ -280,3 +280,43 @@ export function useArchivePrescreenQuestion(requirementId: string) {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: [REQUIREMENTS] }),
   });
 }
+
+export type JobVisibility = components["schemas"]["JobVisibilityResponse"];
+export type VisibilityOverride = components["schemas"]["VisibilityOverrideRow"];
+export type VisibilityOverrideInput = components["schemas"]["SetVisibilityOverrideDto"];
+
+/** Who sees a published job now: the rule, the publication time and the overrides (`GET /requirements/:id/vendor-visibility`, T-883, D-361). */
+export function useJobVisibility(id: string, page: number, enabled: boolean) {
+  return useQuery({
+    queryKey: [REQUIREMENTS, "visibility", id, page],
+    queryFn: () => unwrap(api.GET("/requirements/{id}/vendor-visibility", { params: { path: { id }, query: { page, pageSize: DEFAULT_PAGE_SIZE } } })),
+    enabled,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Sets an override (`PUT`) or clears it (`POST .../clear`); each needs a reason, the API keeps it in the log. */
+export function useVisibilityOverride(id: string) {
+  const queryClient = useQueryClient();
+  const done = () => queryClient.invalidateQueries({ queryKey: [REQUIREMENTS, "visibility", id] });
+  const set = useMutation({
+    mutationFn: (body: VisibilityOverrideInput) => unwrap(api.PUT("/requirements/{id}/vendor-visibility", { params: { path: { id } }, body })),
+    onSuccess: done,
+  });
+  const clear = useMutation({
+    mutationFn: (body: { vendorId?: string; reason: string }) =>
+      unwrap(api.POST("/requirements/{id}/vendor-visibility/clear", { params: { path: { id } }, body })),
+    onSuccess: done,
+  });
+  return { set, clear };
+}
+
+/** Active vendors the caller may override, by name or code (`GET /vendors`, one small page), for the override form's picker. */
+export function useVendorOptions(enabled: boolean, q: string) {
+  return useQuery({
+    queryKey: [REQUIREMENTS, "vendor-options", q],
+    queryFn: () => unwrap(api.GET("/vendors", { params: { query: { q: q || undefined, status: "ACTIVE", pageSize: PICKER_SIZE } } })),
+    enabled,
+    placeholderData: keepPreviousData,
+  });
+}

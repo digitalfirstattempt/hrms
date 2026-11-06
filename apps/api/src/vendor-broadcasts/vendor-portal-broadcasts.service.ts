@@ -4,7 +4,7 @@ import { pageArgs } from '../common/pagination.query.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { visibleTo } from '../vendor-portal/vendor-portal-requirements.service.js';
+import { VendorVisibilityService } from '../vendor-visibility/vendor-visibility.service.js';
 import type { ListPortalBroadcastsQuery } from './dto/list-vendor-broadcasts.query.js';
 import type {
   PortalBroadcast,
@@ -37,7 +37,10 @@ type Row = Prisma.VendorBroadcastRecipientGetPayload<{ select: typeof SELECT }>;
  */
 @Injectable()
 export class VendorPortalBroadcastsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly visibility: VendorVisibilityService,
+  ) {}
 
   async list(
     vendor: VendorSession,
@@ -47,6 +50,7 @@ export class VendorPortalBroadcastsService {
       vendorId: vendor.id,
     };
     const where = query.unread ? { ...own, seenAt: null } : own;
+    const visible = await this.visibility.visibleWhere(vendor);
     return this.prisma.$transaction(async (tx) => {
       const rows = await tx.vendorBroadcastRecipient.findMany({
         where,
@@ -62,7 +66,7 @@ export class VendorPortalBroadcastsService {
         where: {
           AND: [
             { id: { in: rows.map((r) => r.broadcast.requirementId) } },
-            visibleTo(vendor),
+            visible,
           ],
         },
         select: { id: true },
@@ -91,7 +95,10 @@ export class VendorPortalBroadcastsService {
     if (!row) throw new NotFoundException(NOT_FOUND);
     const open = await this.prisma.requirement.findFirst({
       where: {
-        AND: [{ id: row.broadcast.requirementId }, visibleTo(vendor)],
+        AND: [
+          { id: row.broadcast.requirementId },
+          await this.visibility.visibleWhere(vendor),
+        ],
       },
       select: { id: true },
     });

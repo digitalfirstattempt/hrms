@@ -1,12 +1,12 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import type { VendorSession } from '../auth/vendor-session.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
+import type { VendorVisibilityService } from '../vendor-visibility/vendor-visibility.service.js';
 import type { ListPortalRequirementsQuery } from './dto/portal-requirement.response.js';
 import { inflateRawSync } from 'node:zlib';
 import {
   TOO_MANY_FOR_ZIP,
   VendorPortalRequirementsService,
-  visibleTo,
 } from './vendor-portal-requirements.service.js';
 
 const VENDOR_ID = '00000000-0000-4000-8000-0000000000a1';
@@ -48,23 +48,16 @@ function setup() {
     prisma,
     service: new VendorPortalRequirementsService(
       prisma as unknown as PrismaService,
+      visibility,
     ),
   };
 }
 
-/** The five rules every portal read applies, in the order the service builds them. */
-const visible = [
-  {
-    OR: [
-      { vendorAssignments: { some: { vendorId: VENDOR_ID } } },
-      { publishedToVendors: true },
-    ],
-  },
-  { archivedAt: null },
-  { status: 'OPEN' },
-  { approvalStatus: 'APPROVED' },
-  { client: { archivedAt: null } },
-];
+/** What `VendorVisibilityService.visibleWhere` answers here; its own rules are tested in `visible-to.spec.ts`. */
+const VISIBLE = { id: 'visible-marker' };
+const visibility = {
+  visibleWhere: vi.fn().mockResolvedValue(VISIBLE),
+} as unknown as VendorVisibilityService;
 
 describe('VendorPortalRequirementsService.list', () => {
   it('limits to shared, open, unarchived jobs and pages them', async () => {
@@ -82,7 +75,7 @@ describe('VendorPortalRequirementsService.list', () => {
       take: number;
       select: Record<string, boolean>;
     };
-    expect(args.where).toEqual({ AND: [{ AND: visible }] });
+    expect(args.where).toEqual({ AND: [VISIBLE] });
     expect(args).toMatchObject({ skip: 10, take: 5 });
     // nothing about the client, fee or staff is ever selected
     expect(Object.keys(args.select).sort()).toEqual([
@@ -122,7 +115,7 @@ describe('VendorPortalRequirementsService.findOne', () => {
     const { prisma, service } = setup();
     await expect(service.findOne(vendor, JOB_ID)).resolves.toEqual(portalJob);
     expect(prisma.requirement.findFirst).toHaveBeenCalledWith({
-      where: { AND: [{ id: JOB_ID }, { AND: visible }] },
+      where: { AND: [{ id: JOB_ID }, VISIBLE] },
       select: expect.objectContaining({
         id: true,
         title: true,
@@ -162,7 +155,7 @@ describe('VendorPortalRequirementsService.respond', () => {
       service.respond(vendor, JOB_ID, { response: 'INTERESTED' }),
     ).resolves.toEqual(saved);
     expect(prisma.requirement.findFirst).toHaveBeenCalledWith({
-      where: { AND: [{ id: JOB_ID }, { AND: visible }] },
+      where: { AND: [{ id: JOB_ID }, VISIBLE] },
       select: { id: true },
     });
     expect(upsert).toHaveBeenCalledWith(
@@ -228,7 +221,7 @@ describe('VendorPortalRequirementsService.jdZip', () => {
       select: Record<string, boolean>;
       take: number;
     };
-    expect(args.where).toEqual({ AND: visible });
+    expect(args.where).toEqual(VISIBLE);
     expect(Object.keys(args.select).sort()).toEqual([
       'description',
       'id',
@@ -265,37 +258,6 @@ describe('VendorPortalRequirementsService.jdZip', () => {
     const error = await service.jdZip(vendor).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(BadRequestException);
     expect((error as BadRequestException).message).toBe(TOO_MANY_FOR_ZIP);
-  });
-});
-
-describe('visibleTo (the requirement-assignment guard)', () => {
-  it.each(['PENDING_REVIEW', 'IN_VERIFICATION', 'REJECTED'] as const)(
-    'matches no job for a %s vendor, published ones included (T-846, D-295)',
-    (verificationStatus) => {
-      expect(visibleTo({ id: VENDOR_ID, verificationStatus })).toEqual({
-        id: { in: [] },
-      });
-    },
-  );
-
-  it('needs all five: shared with this vendor or published, not archived, open, approved, client not archived', () => {
-    expect(visibleTo(vendor)).toEqual({ AND: visible });
-  });
-
-  it('is keyed on the vendor it is given, so another vendor’s id gives a different guard', () => {
-    const other = '00000000-0000-4000-8000-0000000000a2';
-    const another = { id: other, verificationStatus: 'APPROVED' } as const;
-    expect(JSON.stringify(visibleTo(another))).toContain(other);
-    expect(JSON.stringify(visibleTo(another))).not.toContain(VENDOR_ID);
-  });
-
-  it('never admits a closed, on-hold or archived job or one of an archived client', () => {
-    const rules = (visibleTo(vendor).AND as object[]).map((r) =>
-      JSON.stringify(r),
-    );
-    expect(rules).toContain(JSON.stringify({ status: 'OPEN' }));
-    expect(rules).toContain(JSON.stringify({ archivedAt: null }));
-    expect(rules).toContain(JSON.stringify({ client: { archivedAt: null } }));
   });
 });
 

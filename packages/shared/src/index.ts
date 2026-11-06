@@ -83,3 +83,4 @@ export * from "./payroll-disbursement.js";
 export * from "./candidate-fields.js";
 export * from "./mfa.js";
 export * from "./vendor-document-requests.js";
+export * from "./vendor-visibility.js";

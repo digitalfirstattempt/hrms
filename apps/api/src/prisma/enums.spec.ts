@@ -10,6 +10,7 @@ import {
   STAFFING_FEE_BASES,
   COLLECTION_ESCALATION_STATUSES,
   VENDOR_BROADCAST_KINDS,
+  VENDOR_VISIBILITY_MODES,
   CLIENT_ONBOARDING_DOCUMENT_KINDS,
   CLIENT_ONBOARDING_EVENT_KINDS,
   CLIENT_ONBOARDING_STATUSES,
@@ -109,6 +110,7 @@ import {
   CollectionEscalationStatus,
   VendorDocumentEventKind,
   VendorBroadcastKind,
+  VendorVisibilityMode,
   ClientOnboardingDocumentKind,
   ClientOnboardingEventKind,
   ClientOnboardingStatus,
@@ -222,6 +224,7 @@ describe('Prisma enums match @fa/shared', () => {
       COLLECTION_ESCALATION_STATUSES,
     ],
     ['VendorBroadcastKind', VendorBroadcastKind, VENDOR_BROADCAST_KINDS],
+    ['VendorVisibilityMode', VendorVisibilityMode, VENDOR_VISIBILITY_MODES],
     [
       'ClientOnboardingStatus',
       ClientOnboardingStatus,
