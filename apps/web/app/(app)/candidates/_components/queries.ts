@@ -321,6 +321,16 @@ export function useMergeCandidates() {
   });
 }
 
+/** Takes a merge back (`POST /candidates/:id/merges/:mergeId/undo`, T-996, Owner only). Every candidate key refreshes: both records and their history. */
+export function useUndoMerge() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, mergeId, ...body }: { id: string; mergeId: string; reason: string }) =>
+      unwrap(api.POST("/candidates/{candidateId}/merges/{mergeId}/undo", { params: { path: { candidateId: id, mergeId } }, body })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [CANDIDATES] }),
+  });
+}
+
 /** What the import needs besides the file: the column choices, where a consent column's "yes" came from, and whether to only check. */
 export type CandidateImportInput = { file: File; mapping: Record<string, string>; consentSource?: string; validateOnly: boolean };
 
