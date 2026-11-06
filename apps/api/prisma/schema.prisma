@@ -995,6 +995,10 @@ model EmployeeIdentity {
   aadhaarCipher     String?
   panCipher         String?
   bankAccountCipher String?
+  /// Universal Account Number of the PF portal (T-1180, D-440): 12 digits, encrypted like the others.
+  uanCipher         String?
+  /// ESIC insurance number (T-1180, D-440): 10 or 17 digits, encrypted like the others.
+  esicNumberCipher  String?
   bankName          String?
   ifsc              String?
   accountHolderName String?
@@ -1017,6 +1021,8 @@ enum EmployeeIdentityField {
   BANK_NAME
   IFSC
   ACCOUNT_HOLDER_NAME
+  UAN
+  ESIC_NUMBER
 }
 
 /// What an identity event records. Mirrors `IDENTITY_EVENT_KINDS` in `@fa/shared`.

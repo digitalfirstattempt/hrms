@@ -21,14 +21,19 @@ import {
 const AADHAAR = '234567890123';
 const PAN = 'ABCDE1234F';
 const ACCOUNT = '123456789012';
+// T-1180 (D-440): a 12-digit UAN and a 10-digit ESIC number.
+const UAN = '100123456789';
+const ESIC_NUMBER = '5551234567';
 const BANK = 'Deepa Test Bank';
 const IFSC = 'TEST0001234';
-const SECRETS = [AADHAAR, PAN, ACCOUNT];
+const SECRETS = [AADHAAR, PAN, ACCOUNT, UAN, ESIC_NUMBER];
 
 const MASKED = {
   aadhaar: 'XXXX XXXX 0123',
   pan: 'XXXXXX234F',
   bankAccount: 'XXXXXX9012',
+  uan: 'XXXXXXXX6789',
+  esicNumber: 'XXXXXX4567',
 };
 
 // T-407 (D-096): employee Aadhaar, PAN and bank account. Encrypted in the database (AES-256-GCM,
@@ -85,6 +90,8 @@ describe('Employee identity (e2e)', () => {
       aadhaar: AADHAAR,
       pan: PAN,
       bankAccount: ACCOUNT,
+      uan: UAN,
+      esicNumber: ESIC_NUMBER,
       bankName: BANK,
       ifsc: IFSC,
       accountHolderName: 'Deepa',
@@ -158,6 +165,8 @@ describe('Employee identity (e2e)', () => {
       aadhaar: null,
       pan: null,
       bankAccount: null,
+      uan: null,
+      esicNumber: null,
       bankName: null,
       ifsc: null,
       accountHolderName: null,
@@ -187,12 +196,16 @@ describe('Employee identity (e2e)', () => {
       row.aadhaarCipher,
       row.panCipher,
       row.bankAccountCipher,
+      row.uanCipher,
+      row.esicNumberCipher,
     ]) {
       expect(cipher).toMatch(
         /^1\.[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+$/,
       );
       for (const secret of SECRETS) expect(cipher).not.toContain(secret);
     }
+    // The two statutory IDs have their own columns, never a plain one.
+    expect(row.uanCipher).not.toBe(row.esicNumberCipher);
     // A raw dump of the table holds none of the values either.
     const dump = JSON.stringify(
       await prisma.$queryRaw`SELECT * FROM "employee_identities" WHERE "userId" = ${recruiter.id}`,
@@ -217,6 +230,65 @@ describe('Employee identity (e2e)', () => {
       ifsc: null,
     });
     await reveal(cookies.BOSS, id, 'AADHAAR').expect(404);
+  });
+
+  describe('UAN and ESIC number (T-1180, D-440)', () => {
+    it('accepts a 10 or a 17 digit ESIC number, stores each encrypted, and clears one with null or empty text', async () => {
+      const person = await createDeepa('RECRUITER', tl.id);
+      const seventeen = '12345678901234567';
+      const saved = await write(cookies.ACCOUNTS, person.id, {
+        uan: UAN,
+        esicNumber: seventeen,
+      }).expect(200);
+      expect(saved.body).toMatchObject({
+        uan: 'XXXXXXXX6789',
+        esicNumber: 'XXXXXX4567',
+      });
+      const row = await prisma.employeeIdentity.findUniqueOrThrow({
+        where: { userId: person.id },
+      });
+      for (const cipher of [row.uanCipher ?? '', row.esicNumberCipher ?? '']) {
+        expect(cipher).toMatch(/^1\./);
+        expect(cipher).not.toContain(UAN);
+        expect(cipher).not.toContain(seventeen);
+      }
+      expect(
+        (await reveal(cookies.BOSS, person.id, 'ESIC_NUMBER').expect(200)).body,
+      ).toEqual({ field: 'ESIC_NUMBER', value: seventeen });
+      await write(cookies.BOSS, person.id, { esicNumber: ESIC_NUMBER }).expect(
+        200,
+      );
+      const cleared = await write(cookies.BOSS, person.id, {
+        uan: '',
+        esicNumber: null,
+      }).expect(200);
+      expect(cleared.body).toMatchObject({ uan: null, esicNumber: null });
+      await reveal(cookies.BOSS, person.id, 'UAN').expect(404);
+      expect(
+        (await events(person.id)).map((e) => [e.field, e.kind]).sort(),
+      ).toEqual(
+        [
+          ['UAN', 'CHANGED'],
+          ['ESIC_NUMBER', 'CHANGED'],
+          ['ESIC_NUMBER', 'CHANGED'],
+          ['ESIC_NUMBER', 'REVEALED'],
+          ['UAN', 'CHANGED'],
+          ['ESIC_NUMBER', 'CHANGED'],
+        ].sort(),
+      );
+    });
+
+    it('a Manager, Team Lead or Recruiter can not write or reveal them on someone else', async () => {
+      const person = await createDeepa('RECRUITER', tl.id);
+      await fillAll(person.id);
+      for (const role of ['MANAGER', 'TL', 'RECRUITER'] as const) {
+        await write(cookies[role], person.id, { uan: '999999999999' }).expect(
+          403,
+        );
+        await reveal(cookies[role], person.id, 'UAN').expect(403);
+      }
+      expect((await read(cookies.BOSS, person.id)).body.uan).toBe(MASKED.uan);
+    });
   });
 
   describe('role matrix on someone else', () => {
@@ -368,7 +440,7 @@ describe('Employee identity (e2e)', () => {
       ]);
     });
 
-    it('reveals each of the three secret fields', async () => {
+    it('reveals each of the five secret fields', async () => {
       const person = await createDeepa('RECRUITER', tl.id);
       await fillAll(person.id);
       const values: Record<string, string> = {};
@@ -376,7 +448,13 @@ describe('Employee identity (e2e)', () => {
         const res = await reveal(cookies.BOSS, person.id, field).expect(200);
         values[field] = res.body.value;
       }
-      expect(values).toEqual({ AADHAAR, PAN, BANK_ACCOUNT: ACCOUNT });
+      expect(values).toEqual({
+        AADHAAR,
+        PAN,
+        BANK_ACCOUNT: ACCOUNT,
+        UAN,
+        ESIC_NUMBER,
+      });
     });
 
     it('400 for a field that is not secret or not known, 404 with no event when nothing is stored', async () => {
@@ -499,6 +577,14 @@ describe('Employee identity (e2e)', () => {
       ['pan', 'ABCDE12345'],
       ['bankAccount', '12345'],
       ['bankAccount', 'abcdefghijk'],
+      ['uan', '12345678901'],
+      ['uan', '1234567890123'],
+      ['uan', 'ABCDEFGHIJKL'],
+      ['esicNumber', '123456789'],
+      ['esicNumber', '12345678901'],
+      ['esicNumber', '1234567890123456'],
+      ['esicNumber', '123456789012345678'],
+      ['esicNumber', 'ABCDEFGHIJ'],
       ['ifsc', 'HDFC1001234'],
       ['bankName', 'x'.repeat(81)],
       ['accountHolderName', 'x'.repeat(121)],
@@ -522,6 +608,8 @@ describe('Employee identity (e2e)', () => {
         aadhaar: '2345 6789 0123',
         pan: ' abcde1234f ',
         bankAccount: '1234-5678-9012',
+        uan: '1001 2345 6789',
+        esicNumber: '55512-34567',
         ifsc: 'test0001234',
       }).expect(200);
       expect(res.body).toMatchObject({ ...MASKED, ifsc: IFSC });
@@ -664,7 +752,9 @@ describe('Employee identity (e2e)', () => {
           .expect(200);
         for (const text of [list.text, detail.text]) {
           for (const secret of SECRETS) expect(text).not.toContain(secret);
-          expect(text).not.toMatch(/aadhaar|"pan"|bankAccount|Cipher/i);
+          expect(text).not.toMatch(
+            /aadhaar|"pan"|bankAccount|"uan"|esicNumber|Cipher/i,
+          );
         }
       }
     });

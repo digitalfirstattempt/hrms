@@ -9229,6 +9229,8 @@ export interface components {
             aadhaar: string | null;
             pan: string | null;
             bankAccount: string | null;
+            uan: string | null;
+            esicNumber: string | null;
             bankName: string | null;
             ifsc: string | null;
             accountHolderName: string | null;
@@ -9239,17 +9241,19 @@ export interface components {
             aadhaar?: string | null;
             pan?: string | null;
             bankAccount?: string | null;
+            uan?: string | null;
+            esicNumber?: string | null;
             bankName?: string | null;
             ifsc?: string | null;
             accountHolderName?: string | null;
         };
         RevealIdentityDto: {
             /** @enum {string} */
-            field: "AADHAAR" | "PAN" | "BANK_ACCOUNT";
+            field: "AADHAAR" | "PAN" | "BANK_ACCOUNT" | "UAN" | "ESIC_NUMBER";
         };
         RevealedIdentityResponse: {
             /** @enum {string} */
-            field: "AADHAAR" | "PAN" | "BANK_ACCOUNT";
+            field: "AADHAAR" | "PAN" | "BANK_ACCOUNT" | "UAN" | "ESIC_NUMBER";
             value: string;
         };
         DeploymentEmployee: {

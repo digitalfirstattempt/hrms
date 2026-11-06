@@ -2,8 +2,8 @@ import { ApiProperty } from '@nestjs/swagger';
 import { IDENTITY_SECRET_FIELDS, type IdentitySecretField } from '@fa/shared';
 
 /**
- * An employee's identity and bank details, masked (T-407, D-096). The three secret values carry
- * their last four characters only (`XXXX XXXX 1234`, `XXXXXX234F`, `XXXXXX7890`); `null` means not
+ * An employee's identity and bank details, masked (T-407, D-096). The five secret values carry
+ * their last four characters only (`XXXX XXXX 1234`, `XXXXXX234F`, `XXXXXX7890`, `XXXXXXXX9012`); `null` means not
  * added. The full value is only ever in `RevealedIdentityResponse`.
  */
 export class EmployeeIdentityResponse {
@@ -16,6 +16,12 @@ export class EmployeeIdentityResponse {
 
   @ApiProperty({ type: String, nullable: true })
   bankAccount: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  uan: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  esicNumber: string | null;
 
   @ApiProperty({ type: String, nullable: true })
   bankName: string | null;

@@ -1,11 +1,11 @@
 import { isOwner, type Role } from "./roles.js";
 
 /**
- * The fields of an employee's identity and bank details (T-407, D-096). The first three are secret:
+ * The fields of an employee's identity and bank details (T-407, D-096). The first three, UAN and ESIC number are secret:
  * the API keeps them encrypted, shows them masked and logs every reveal. The other three are plain
  * text. Mirrors the Prisma enum `EmployeeIdentityField`.
  */
-export const IDENTITY_FIELDS = ["AADHAAR", "PAN", "BANK_ACCOUNT", "BANK_NAME", "IFSC", "ACCOUNT_HOLDER_NAME"] as const;
+export const IDENTITY_FIELDS = ["AADHAAR", "PAN", "BANK_ACCOUNT", "BANK_NAME", "IFSC", "ACCOUNT_HOLDER_NAME", "UAN", "ESIC_NUMBER"] as const;
 export type IdentityField = (typeof IDENTITY_FIELDS)[number];
 
 export const IDENTITY_FIELD_LABEL: Record<IdentityField, string> = {
@@ -15,10 +15,12 @@ export const IDENTITY_FIELD_LABEL: Record<IdentityField, string> = {
   BANK_NAME: "Bank name",
   IFSC: "IFSC code",
   ACCOUNT_HOLDER_NAME: "Account holder name",
+  UAN: "UAN (PF)",
+  ESIC_NUMBER: "ESIC number",
 };
 
 /** The fields stored encrypted: shown masked, and the only ones `POST /employees/:id/identity/reveal` accepts. */
-export const IDENTITY_SECRET_FIELDS = ["AADHAAR", "PAN", "BANK_ACCOUNT"] as const satisfies readonly IdentityField[];
+export const IDENTITY_SECRET_FIELDS = ["AADHAAR", "PAN", "BANK_ACCOUNT", "UAN", "ESIC_NUMBER"] as const satisfies readonly IdentityField[];
 export type IdentitySecretField = (typeof IDENTITY_SECRET_FIELDS)[number];
 
 /** What an identity log row records. Mirrors the Prisma enum `EmployeeIdentityEventKind`. */

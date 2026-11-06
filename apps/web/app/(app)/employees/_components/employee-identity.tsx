@@ -15,11 +15,13 @@ import { useEmployeeIdentity, useRevealIdentity, type EmployeeIdentity as Identi
 /** How long a revealed value stays on screen before it is masked again. */
 const REVEAL_MS = 30_000;
 
-/** The three secret rows, with the response key each reads. */
+/** The secret rows, with the response key each reads. */
 const SECRET_ROWS = [
   { field: "AADHAAR", key: "aadhaar" },
   { field: "PAN", key: "pan" },
   { field: "BANK_ACCOUNT", key: "bankAccount" },
+  { field: "UAN", key: "uan" },
+  { field: "ESIC_NUMBER", key: "esicNumber" },
 ] as const satisfies readonly { field: IdentitySecretField; key: keyof Identity }[];
 
 /**

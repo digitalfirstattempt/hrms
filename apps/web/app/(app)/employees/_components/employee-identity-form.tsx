@@ -9,14 +9,16 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useUpdateEmployeeIdentity, type EmployeeIdentity, type UpdateEmployeeIdentityBody } from "./queries";
 
-/** The three secret inputs: the request key, the form id, and what the API's pattern allows. */
+/** The secret inputs: the request key, the form id, and what the API's pattern allows. */
 const SECRETS = [
   { field: "AADHAAR", key: "aadhaar", placeholder: "12 digits", hint: "Optional. Only add it when you need it.", inputMode: "numeric" },
   { field: "PAN", key: "pan", placeholder: "ABCDE1234F", hint: "5 letters, 4 digits, 1 letter.", inputMode: "text" },
   { field: "BANK_ACCOUNT", key: "bankAccount", placeholder: "9 to 18 digits", hint: "Digits only.", inputMode: "numeric" },
+  { field: "UAN", key: "uan", placeholder: "12 digits", hint: "For the PF filing. Digits only.", inputMode: "numeric" },
+  { field: "ESIC_NUMBER", key: "esicNumber", placeholder: "10 or 17 digits", hint: "For the ESIC filing. Digits only.", inputMode: "numeric" },
 ] as const satisfies readonly {
   field: IdentitySecretField;
-  key: "aadhaar" | "pan" | "bankAccount";
+  key: "aadhaar" | "pan" | "bankAccount" | "uan" | "esicNumber";
   placeholder: string;
   hint: string;
   inputMode: "numeric" | "text";
