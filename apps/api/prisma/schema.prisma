@@ -6245,23 +6245,23 @@ model ClientDepositEntry {
 /// re-pointed to the survivor and the loser is archived, never deleted. `moved` lists the ids that were re-pointed, by
 /// kind, so the merge can be reversed from this row. A record is merged away once (`loserId` unique).
 model CandidateMerge {
-  id         String @id @default(uuid())
-  survivorId String
-  loserId    String
-  mergedById String
+  id              String    @id @default(uuid())
+  survivorId      String
+  loserId         String
+  mergedById      String
   /// 1 to 500 characters, trimmed.
-  reason     String
+  reason          String
   /// `{ submissions, notes, contacts, consentEvents, privacyRequests, tasks, vendorTickets, leads }`: arrays of row ids,
   /// plus `customFields` (the adopted values, T-845) and, since T-996, `undo` (`{ settledAt, survivorBefore }`, D-411).
-  moved      Json
+  moved           Json
   /// The vendor the survivor took from the loser when it had none; null otherwise.
   adoptedVendorId String?
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
   /// Set when the Owner undid the merge (T-996, D-411): when, who, why. All three or none (CHECK). The row stays.
-  undoneAt     DateTime?
-  undoneById   String?
-  undoneReason String?
+  undoneAt        DateTime?
+  undoneById      String?
+  undoneReason    String?
 
   survivor Candidate @relation("MergeSurvivor", fields: [survivorId], references: [id])
   loser    Candidate @relation("MergeLoser", fields: [loserId], references: [id])
