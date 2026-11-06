@@ -28836,6 +28836,55 @@
         ]
       }
     },
+    "/data-migration/runs/{id}/undo": {
+      "post": {
+        "operationId": "DataMigrationController_undo",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UndoMigrationRunDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The run, now marked undone. Every record it created is archived (a candidate is erased) and its old ids can be imported again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MigrationRunResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner migrates data."
+          },
+          "404": {
+            "description": "There is no such import."
+          },
+          "409": {
+            "description": "Already undone, or a record it created was changed, archived or put to use after the import (the sentence names the first)."
+          }
+        },
+        "tags": [
+          "DataMigration"
+        ]
+      }
+    },
     "/data-migration/runs/{id}/report": {
       "get": {
         "operationId": "DataMigrationController_report",
@@ -62889,6 +62938,24 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "undoneAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "undoneBy": {
+            "type": "string",
+            "example": "Deepa",
+            "nullable": true
+          },
+          "undoneReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "undoneRows": {
+            "type": "number",
+            "nullable": true
           }
         },
         "required": [
@@ -62901,7 +62968,11 @@
           "failed",
           "incomplete",
           "byName",
-          "createdAt"
+          "createdAt",
+          "undoneAt",
+          "undoneBy",
+          "undoneReason",
+          "undoneRows"
         ]
       },
       "MigrationRunPage": {
@@ -62928,6 +62999,19 @@
           "total",
           "page",
           "pageSize"
+        ]
+      },
+      "UndoMigrationRunDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "example": "Wrong export: the file was from the old test system.",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "reason"
         ]
       },
       "RetentionLastRunResponse": {

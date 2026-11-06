@@ -19,6 +19,7 @@ import {
 import {
   ApiBadRequestResponse,
   ApiBody,
+  ApiConflictResponse,
   ApiConsumes,
   ApiForbiddenResponse,
   ApiNotFoundResponse,
@@ -32,15 +33,18 @@ import type { UploadedImport } from '../candidate-import/candidate-import.servic
 import { DataMigrationInterceptor } from '../candidate-import/import-upload.interceptor.js';
 import { attachmentDisposition } from '../common/content-disposition.js';
 import { DataMigrationService } from './data-migration.service.js';
+import { DataMigrationUndoService } from './data-migration-undo.service.js';
 import {
   ListMigrationRunsQuery,
   MigrationImportDto,
   MigrationPreviewDto,
 } from './dto/data-migration.dto.js';
+import { UndoMigrationRunDto } from './dto/undo-migration-run.dto.js';
 import {
   MigrationPreviewResponse,
   MigrationResultResponse,
   MigrationRunPage,
+  MigrationRunResponse,
   MigrationSummaryResponse,
 } from './dto/data-migration.response.js';
 
@@ -51,7 +55,10 @@ const FILE_NOTE = `A UTF-8 CSV or .xlsx file, at most ${CANDIDATE_IMPORT_MAX_MB}
 @Roles(...DATA_MIGRATION_ROLES)
 @ApiForbiddenResponse({ description: 'Only the Owner migrates data.' })
 export class DataMigrationController {
-  constructor(private readonly migration: DataMigrationService) {}
+  constructor(
+    private readonly migration: DataMigrationService,
+    private readonly undoService: DataMigrationUndoService,
+  ) {}
 
   @Post('preview')
   @HttpCode(200)
@@ -130,6 +137,26 @@ export class DataMigrationController {
   @ApiOkResponse({ type: MigrationRunPage })
   runs(@Query() query: ListMigrationRunsQuery): Promise<MigrationRunPage> {
     return this.migration.runs(query);
+  }
+
+  @Post('runs/:id/undo')
+  @HttpCode(200)
+  @ApiOkResponse({
+    type: MigrationRunResponse,
+    description:
+      'The run, now marked undone. Every record it created is archived (a candidate is erased) and its old ids can be imported again.',
+  })
+  @ApiNotFoundResponse({ description: 'There is no such import.' })
+  @ApiConflictResponse({
+    description:
+      'Already undone, or a record it created was changed, archived or put to use after the import (the sentence names the first).',
+  })
+  undo(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: UndoMigrationRunDto,
+  ): Promise<MigrationRunResponse> {
+    return this.undoService.undo(user, id, body);
   }
 
   @Get('runs/:id/report')

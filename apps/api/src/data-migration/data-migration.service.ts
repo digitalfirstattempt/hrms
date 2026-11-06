@@ -43,6 +43,7 @@ import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { RequirementsService } from '../requirements/requirements.service.js';
+import { RUN_SELECT, runResponse } from './data-migration-run.js';
 import {
   convertClientRow,
   convertRequirementRow,
@@ -314,7 +315,14 @@ export class DataMigrationService {
             await this.prisma.$transaction(async (tx) => {
               const recordId = await prepared.create(tx);
               await tx.migrationRecord.create({
-                data: { entity, externalId, recordId, runId: run.id },
+                data: {
+                  entity,
+                  externalId,
+                  recordId,
+                  runId: run.id,
+                  // After the record's last write, so a later write to it shows as after this (undo, D-501).
+                  settledAt: new Date(),
+                },
               });
             });
           }
@@ -373,35 +381,13 @@ export class DataMigrationService {
       this.prisma.migrationRun.findMany({
         where,
         orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
-        select: {
-          id: true,
-          entity: true,
-          fileName: true,
-          sourceRows: true,
-          createdRows: true,
-          skippedRows: true,
-          failedRows: true,
-          createdAt: true,
-          createdBy: { select: { name: true } },
-        },
+        select: RUN_SELECT,
         ...pageArgs(query as PaginationQuery),
       }),
       this.prisma.migrationRun.count({ where }),
     ]);
     return {
-      items: rows.map((r) => ({
-        id: r.id,
-        entity: r.entity,
-        fileName: r.fileName,
-        sourceRows: r.sourceRows,
-        created: r.createdRows,
-        skipped: r.skippedRows,
-        failed: r.failedRows,
-        incomplete:
-          r.createdRows + r.skippedRows + r.failedRows !== r.sourceRows,
-        byName: r.createdBy.name,
-        createdAt: r.createdAt.toISOString(),
-      })),
+      items: rows.map(runResponse),
       total,
       page: query.page,
       pageSize: query.pageSize,
@@ -424,6 +410,7 @@ export class DataMigrationService {
       }),
       this.prisma.migrationRecord.groupBy({
         by: ['entity'],
+        where: { releasedAt: null },
         orderBy: { entity: 'asc' },
         _count: { _all: true },
       }),
@@ -611,7 +598,11 @@ export class DataMigrationService {
   ): Promise<Map<string, string>> {
     if (externalIds.length === 0) return new Map();
     const links = await this.prisma.migrationRecord.findMany({
-      where: { entity, externalId: { in: [...new Set(externalIds)] } },
+      where: {
+        entity,
+        externalId: { in: [...new Set(externalIds)] },
+        releasedAt: null,
+      },
       select: { externalId: true, recordId: true },
     });
     return new Map(links.map((l) => [l.externalId, l.recordId]));
@@ -623,7 +614,7 @@ export class DataMigrationService {
   ): Promise<boolean> {
     return (
       (await this.prisma.migrationRecord.count({
-        where: { entity, externalId },
+        where: { entity, externalId, releasedAt: null },
       })) > 0
     );
   }
