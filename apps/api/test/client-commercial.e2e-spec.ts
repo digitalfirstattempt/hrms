@@ -87,7 +87,7 @@ describe('Client commercial terms (e2e)', () => {
   });
 
   it('a new client is FLAT with version 0, and a percentage with a minimum prices and snapshots', async () => {
-    const { manager } = await org();
+    const { boss, manager } = await org();
     const client = await seedClient(manager);
     const base = `/clients/${client.id}/commercial-terms`;
 
@@ -98,7 +98,7 @@ describe('Client commercial terms (e2e)', () => {
       version: 0,
     });
 
-    const saved = await put(manager, base, {
+    const saved = await put(boss, base, {
       model: 'PERCENT_OF_CTC',
       feeBasisPoints: 833,
       minFeePaise: 4000000,
@@ -125,7 +125,7 @@ describe('Client commercial terms (e2e)', () => {
     expect(low.body.feePaise).toBe(4000000);
 
     // Saving the same terms again adds no snapshot.
-    await put(manager, base, {
+    await put(boss, base, {
       model: 'PERCENT_OF_CTC',
       feeBasisPoints: 833,
       minFeePaise: 4000000,
@@ -137,7 +137,7 @@ describe('Client commercial terms (e2e)', () => {
     expect(history.body.items[0]).toMatchObject({
       version: 1,
       model: 'PERCENT_OF_CTC',
-      changedBy: { id: manager.id },
+      changedBy: { id: boss.id },
     });
   });
 
@@ -158,7 +158,7 @@ describe('Client commercial terms (e2e)', () => {
     );
     expect(slab.body.feePaise).toBe(6000000);
 
-    await put(manager, base, {
+    await put(boss, base, {
       model: 'MILESTONE',
       feePaise: 100001,
       milestones: [
@@ -222,7 +222,7 @@ describe('Client commercial terms (e2e)', () => {
   });
 
   it('rejects terms that do not add up', async () => {
-    const { manager } = await org();
+    const { boss, manager } = await org();
     const client = await seedClient(manager);
     const base = `/clients/${client.id}/commercial-terms`;
     const bad = [
@@ -244,7 +244,7 @@ describe('Client commercial terms (e2e)', () => {
       { model: 'NOPE' },
     ];
     for (const body of bad) {
-      await put(manager, base, body).then((r) => r.expect(400));
+      await put(boss, base, body).then((r) => r.expect(400));
     }
     await get(manager, `${base}/quote?ctcPaise=100`).then((r) => r.expect(400));
     const history = await get(manager, `${base}/history`).then((r) =>
@@ -260,7 +260,8 @@ describe('Client commercial terms (e2e)', () => {
     const base = `/clients/${client.id}/commercial-terms`;
     const body = { model: 'FLAT', feePaise: 100 };
 
-    for (const user of [tl, accounts, recruiter]) {
+    // A direct edit is the Owner's; the Manager asks through fee revisions (D-336).
+    for (const user of [manager, otherManager, tl, accounts, recruiter]) {
       await put(user, base, body).then((r) => r.expect(403));
     }
     await get(recruiter, base).then((r) => r.expect(403));
@@ -268,7 +269,6 @@ describe('Client commercial terms (e2e)', () => {
       await get(user, base).then((r) => r.expect(200));
     }
     await get(otherManager, base).then((r) => r.expect(404));
-    await put(otherManager, base, body).then((r) => r.expect(404));
 
     await prisma.client.update({
       where: { id: client.id },

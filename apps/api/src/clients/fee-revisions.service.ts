@@ -1,0 +1,644 @@
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import {
+  commercialTermsError,
+  isOwner,
+  type CommercialTerms,
+  type FeeRevisionStatus,
+} from '@fa/shared';
+import type { SessionUser } from '../auth/dto/session-user.response.js';
+import { clientScope } from '../common/data-scope.js';
+import {
+  fromDbDate,
+  indiaDay,
+  toDbDate,
+} from '../common/date-only.js';
+import { pageArgs } from '../common/pagination.query.js';
+import { isUniqueViolation } from '../common/prisma-errors.js';
+import { READ_TRANSACTION } from '../common/transaction-options.js';
+import { Prisma } from '../generated/prisma/client.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import {
+  applyTerms,
+  normaliseTerms,
+  rulesJson,
+  sameTerms,
+  termsOf,
+} from './client-commercial.js';
+import type { CreateFeeRevisionDto } from './dto/create-fee-revision.dto.js';
+import type {
+  ApproveFeeRevisionDto,
+  RejectFeeRevisionDto,
+} from './dto/decide-fee-revision.dto.js';
+import type { ListFeeRevisionsQuery } from './dto/fee-revision.query.js';
+import type {
+  FeeInForceResponse,
+  FeeRevisionPage,
+  FeeRevisionResponse,
+} from './dto/fee-revision.response.js';
+import { effectiveFromError, endsOnBefore } from './fee-revisions.js';
+import { CLIENT_NOT_FOUND, lockClient } from './lock-client.js';
+
+type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
+type Db = Pick<
+  Prisma.TransactionClient,
+  'client' | 'clientFeeRevision' | '$queryRaw'
+>;
+
+/** The fee terms in force for one client on one day, and the revision they come from (T-895, D-337). */
+export interface FeeInForce {
+  /** Null for a client that never had a dated revision: the live terms apply. */
+  revisionId: string | null;
+  effectiveFrom: string | null;
+  /** Last day the terms apply, or null while nothing follows. */
+  effectiveTo: string | null;
+  terms: CommercialTerms;
+  decidedById: string | null;
+}
+
+const REVISION_NOT_FOUND = 'This fee revision was not found.';
+const BASELINE_REASON = 'Terms in place when dated revisions began.';
+const WHO = { select: { id: true, name: true } } as const;
+
+const SELECT = {
+  id: true,
+  clientId: true,
+  effectiveFrom: true,
+  model: true,
+  feePaise: true,
+  feeBasisPoints: true,
+  minFeePaise: true,
+  feeBase: true,
+  feeRules: true,
+  status: true,
+  reason: true,
+  decisionNote: true,
+  decidedAt: true,
+  createdAt: true,
+  requestedBy: WHO,
+  decidedBy: WHO,
+} satisfies Prisma.ClientFeeRevisionSelect;
+
+type Row = Prisma.ClientFeeRevisionGetPayload<{ select: typeof SELECT }>;
+
+/** Where an approved revision ends: the day the next one starts, or `superseded` when a later decision for the same day replaced it. */
+interface Ending {
+  nextFrom: string | null;
+  superseded: boolean;
+}
+const OPEN: Ending = { nextFrom: null, superseded: false };
+
+const TERMS_SELECT = {
+  commercialModel: true,
+  feePaise: true,
+  feeBasisPoints: true,
+  minFeePaise: true,
+  feeBase: true,
+  feeRules: true,
+} satisfies Prisma.ClientSelect;
+
+function respond(row: Row, end: Ending): FeeRevisionResponse {
+  const { feeRules, effectiveFrom, decidedAt, createdAt, ...rest } = row;
+  const terms = termsOf({ ...row, feeRules });
+  return {
+    id: rest.id,
+    clientId: rest.clientId,
+    effectiveFrom: fromDbDate(effectiveFrom),
+    effectiveTo:
+      rest.status === 'APPROVED' && !end.superseded
+        ? endsOnBefore(end.nextFrom)
+        : null,
+    superseded: rest.status === 'APPROVED' && end.superseded,
+    status: rest.status,
+    reason: rest.reason,
+    decisionNote: rest.decisionNote,
+    requestedBy: rest.requestedBy,
+    decidedBy: rest.decidedBy,
+    decidedAt: decidedAt?.toISOString() ?? null,
+    createdAt: createdAt.toISOString(),
+    model: terms.model,
+    feePaise: terms.feePaise,
+    feeBasisPoints: terms.feeBasisPoints,
+    minFeePaise: terms.minFeePaise,
+    feeBase: terms.feeBase,
+    slabs: terms.slabs,
+    milestones: terms.milestones,
+  };
+}
+
+/**
+ * Dated fee revisions (T-895, F-162, D-336 to D-338). A revision is a request to change a client's
+ * fee terms from a day not in the past; once approved it is the fee in force from that day to the day
+ * before the next approved revision, and it is never edited, so a past month keeps the rate it was
+ * priced at. Every read goes through `clientScope`; every write locks the client row first,
+ * re-checks scope under the lock, and writes the revision, its `client_fee_revision_changes` row and
+ * (when it starts today) the client's live terms in one transaction.
+ */
+@Injectable()
+export class FeeRevisionsService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async list(
+    caller: Caller,
+    clientId: string,
+    query: ListFeeRevisionsQuery,
+  ): Promise<FeeRevisionPage> {
+    await this.visible(caller, clientId);
+    const where: Prisma.ClientFeeRevisionWhereInput = {
+      clientId,
+      ...(query.status ? { status: query.status } : {}),
+    };
+    const { rows, total, endings } = await this.prisma.$transaction(
+      async (tx) => {
+        const [rows, total] = await Promise.all([
+          tx.clientFeeRevision.findMany({
+            where,
+            select: SELECT,
+            orderBy: [{ effectiveFrom: 'desc' }, { createdAt: 'desc' }],
+            ...pageArgs(query),
+          }),
+          tx.clientFeeRevision.count({ where }),
+        ]);
+        return { rows, total, endings: await this.endings(tx, rows) };
+      },
+      READ_TRANSACTION,
+    );
+    return {
+      items: rows.map((r) => respond(r, endings.get(r.id) ?? OPEN)),
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+    };
+  }
+
+  async request(
+    caller: Caller,
+    clientId: string,
+    dto: CreateFeeRevisionDto,
+  ): Promise<FeeRevisionResponse> {
+    const terms = normaliseTerms(dto);
+    const problem =
+      commercialTermsError(terms) ??
+      effectiveFromError(dto.effectiveFrom, indiaDay(new Date()));
+    if (problem) throw new BadRequestException(problem);
+    await this.editable(caller, clientId);
+    try {
+      const row = await this.prisma.$transaction(async (tx) => {
+        await lockClient(tx, clientId);
+        // Scope was checked before the lock; the client may have moved to another manager since.
+        await this.editable(caller, clientId, tx);
+        await this.ensureBaseline(tx, clientId);
+        const inForce = await this.inForce(clientId, dto.effectiveFrom, tx);
+        if (inForce && sameTerms(inForce.terms, terms)) {
+          throw new BadRequestException(
+            'These terms are already in force on that day.',
+          );
+        }
+        const open = await tx.clientFeeRevision.findFirst({
+          where: { clientId, status: 'PENDING' },
+          select: { id: true },
+        });
+        if (open) {
+          throw new ConflictException(
+            'This client already has a fee revision waiting for a decision.',
+          );
+        }
+        return tx.clientFeeRevision.create({
+          data: {
+            ...this.columns(terms),
+            clientId,
+            effectiveFrom: toDbDate(dto.effectiveFrom),
+            reason: dto.reason,
+            requestedById: caller.id,
+            changes: {
+              create: {
+                fromStatus: null,
+                toStatus: 'PENDING',
+                note: dto.reason,
+                changedById: caller.id,
+              },
+            },
+          },
+          select: SELECT,
+        });
+      });
+      return respond(row, OPEN);
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        throw new ConflictException(
+          'This client already has a fee revision waiting for a decision.',
+        );
+      }
+      throw error;
+    }
+  }
+
+  approve(
+    caller: Caller,
+    clientId: string,
+    id: string,
+    dto: ApproveFeeRevisionDto,
+  ): Promise<FeeRevisionResponse> {
+    return this.decide(caller, clientId, id, 'APPROVED', dto.note ?? null);
+  }
+
+  reject(
+    caller: Caller,
+    clientId: string,
+    id: string,
+    dto: RejectFeeRevisionDto,
+  ): Promise<FeeRevisionResponse> {
+    return this.decide(caller, clientId, id, 'REJECTED', dto.note);
+  }
+
+  /** The requester withdraws a revision that is still waiting. */
+  async cancel(
+    caller: Caller,
+    clientId: string,
+    id: string,
+  ): Promise<FeeRevisionResponse> {
+    const found = await this.visibleRevision(caller, clientId, id);
+    if (found.requestedById !== caller.id) {
+      throw new ForbiddenException(
+        'Only the person who asked can cancel a fee revision.',
+      );
+    }
+    return this.settle(caller, found, 'CANCELLED', null);
+  }
+
+  /**
+   * The fee terms in force for the client on `on` (`YYYY-MM-DD`): the last approved revision starting
+   * on or before it (the later decision wins a same-day tie). A client with no approved revision yet
+   * answers with its live terms and a null `revisionId`; a day before the first revision answers
+   * null. **Not scoped:** callers (reports, the invoice generator) apply their own data scope first.
+   * Pass `tx` to read inside a transaction.
+   */
+  async inForce(
+    clientId: string,
+    on: string,
+    db: Db = this.prisma,
+  ): Promise<FeeInForce | null> {
+    const current = await db.clientFeeRevision.findFirst({
+      where: {
+        clientId,
+        status: 'APPROVED',
+        effectiveFrom: { lte: toDbDate(on) },
+      },
+      orderBy: [{ effectiveFrom: 'desc' }, { decidedAt: 'desc' }, { id: 'desc' }],
+      select: { ...SELECT, decidedById: true },
+    });
+    if (!current) {
+      const any = await db.clientFeeRevision.findFirst({
+        where: { clientId, status: 'APPROVED' },
+        select: { id: true },
+      });
+      if (any) return null;
+      const live = await db.client.findUnique({
+        where: { id: clientId },
+        select: TERMS_SELECT,
+      });
+      return live
+        ? {
+            revisionId: null,
+            effectiveFrom: null,
+            effectiveTo: null,
+            terms: termsOf(live),
+            decidedById: null,
+          }
+        : null;
+    }
+    const next = await db.clientFeeRevision.findFirst({
+      where: {
+        clientId,
+        status: 'APPROVED',
+        effectiveFrom: { gt: current.effectiveFrom },
+      },
+      orderBy: { effectiveFrom: 'asc' },
+      select: { effectiveFrom: true },
+    });
+    return {
+      revisionId: current.id,
+      effectiveFrom: fromDbDate(current.effectiveFrom),
+      effectiveTo: endsOnBefore(next ? fromDbDate(next.effectiveFrom) : null),
+      terms: termsOf({ ...current, feeRules: current.feeRules }),
+      decidedById: current.decidedById,
+    };
+  }
+
+  /** `inForce` for a caller: 404 unless the client is in their scope. */
+  async inForceFor(
+    caller: Caller,
+    clientId: string,
+    on: string,
+  ): Promise<FeeInForceResponse> {
+    await this.visible(caller, clientId);
+    const found = await this.inForce(clientId, on);
+    return {
+      on,
+      revisionId: found?.revisionId ?? null,
+      effectiveFrom: found?.effectiveFrom ?? null,
+      effectiveTo: found?.effectiveTo ?? null,
+      terms: found?.terms ?? null,
+    };
+  }
+
+  /**
+   * Sets each client's `feePaise` in place to the fee in force on `day`, for callers that bill from a
+   * loaded row (invoices, incentives): the `clients` column only follows a later-dated revision when
+   * a write runs, so a reader must not trust it (D-337). Reads only. A client with no answer keeps
+   * its column. Pass `tx` inside a transaction.
+   */
+  async applyInForce(
+    clients: { id: string; feePaise: number | null }[],
+    day: string,
+    db: Db = this.prisma,
+  ): Promise<void> {
+    const fees = new Map<string, number | null>();
+    for (const client of clients) {
+      if (!fees.has(client.id)) {
+        const found = await this.inForce(client.id, day, db);
+        fees.set(client.id, found ? found.terms.feePaise : client.feePaise);
+      }
+      client.feePaise = fees.get(client.id) ?? null;
+    }
+  }
+
+  /**
+   * Makes the client's live terms the ones in force today. A revision that starts on a later day
+   * only reaches the `clients` row when its day arrives; the write paths (`ClientCommercialService.set`,
+   * a revision request) call this first so they compare against the right terms. Reads never write
+   * (D-337). Under the client lock the row is compared again, so two callers write one snapshot.
+   */
+  async syncToday(clientId: string): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      await lockClient(tx, clientId);
+      const due = await this.inForce(clientId, indiaDay(new Date()), tx);
+      if (!due || due.revisionId === null || due.decidedById === null) return;
+      const live = await tx.client.findUniqueOrThrow({
+        where: { id: clientId },
+        select: TERMS_SELECT,
+      });
+      if (sameTerms(termsOf(live), due.terms)) return;
+      await applyTerms(tx, clientId, due.terms, due.decidedById);
+    });
+  }
+
+  /**
+   * Records `terms` as an APPROVED revision starting today and makes them the live terms: the
+   * Owner's direct edit (`PUT .../commercial-terms`). The caller holds the client lock.
+   */
+  async setNow(
+    tx: Prisma.TransactionClient,
+    clientId: string,
+    terms: CommercialTerms,
+    caller: Caller,
+  ): Promise<void> {
+    await this.recordApprovedToday(tx, clientId, terms, caller, 'Set directly by the Owner.');
+    await applyTerms(tx, clientId, terms, caller.id);
+  }
+
+  /**
+   * Records `terms` as an APPROVED revision starting today without touching the `clients` row: for
+   * a write that has already changed the row itself (the client edit's flat fee). The caller holds
+   * the client lock.
+   */
+  async recordApprovedToday(
+    tx: Prisma.TransactionClient,
+    clientId: string,
+    terms: CommercialTerms,
+    caller: Caller,
+    reason: string,
+  ): Promise<void> {
+    await this.ensureBaseline(tx, clientId);
+    await tx.clientFeeRevision.create({
+      data: {
+        ...this.columns(terms),
+        clientId,
+        effectiveFrom: toDbDate(indiaDay(new Date())),
+        status: 'APPROVED',
+        reason,
+        requestedById: caller.id,
+        decidedById: caller.id,
+        decidedAt: new Date(),
+        changes: {
+          create: {
+            fromStatus: null,
+            toStatus: 'APPROVED',
+            note: reason,
+            changedById: caller.id,
+          },
+        },
+      },
+      select: { id: true },
+    });
+  }
+
+  private columns(terms: CommercialTerms) {
+    return {
+      model: terms.model,
+      feePaise: terms.feePaise,
+      feeBasisPoints: terms.feeBasisPoints,
+      minFeePaise: terms.minFeePaise,
+      feeBase: terms.feeBase,
+      feeRules: rulesJson(terms) ?? Prisma.DbNull,
+    };
+  }
+
+  /**
+   * A client with no approved revision gets one holding its live terms, starting the day it was
+   * created, so every earlier day has an answer. The migration did this for existing clients; new
+   * ones get it here the first time their terms are revised. The caller holds the client lock.
+   */
+  async ensureBaseline(
+    tx: Prisma.TransactionClient,
+    clientId: string,
+  ): Promise<void> {
+    const has = await tx.clientFeeRevision.findFirst({
+      where: { clientId, status: 'APPROVED' },
+      select: { id: true },
+    });
+    if (has) return;
+    const client = await tx.client.findUniqueOrThrow({
+      where: { id: clientId },
+      select: { ...TERMS_SELECT, createdAt: true, createdById: true },
+    });
+    await tx.clientFeeRevision.create({
+      data: {
+        ...this.columns(termsOf(client)),
+        clientId,
+        effectiveFrom: toDbDate(indiaDay(client.createdAt)),
+        status: 'APPROVED',
+        reason: BASELINE_REASON,
+        requestedById: client.createdById,
+        decidedById: client.createdById,
+        decidedAt: client.createdAt,
+        changes: {
+          create: {
+            fromStatus: null,
+            toStatus: 'APPROVED',
+            note: BASELINE_REASON,
+            changedById: client.createdById,
+          },
+        },
+      },
+      select: { id: true },
+    });
+  }
+
+  private async decide(
+    caller: Caller,
+    clientId: string,
+    id: string,
+    to: 'APPROVED' | 'REJECTED',
+    note: string | null,
+  ): Promise<FeeRevisionResponse> {
+    const found = await this.visibleRevision(caller, clientId, id);
+    // Nobody above the Owner can check the Owner's own request; everyone else is checked by someone else (D-336).
+    if (found.requestedById === caller.id && !isOwner(caller.role)) {
+      throw new ForbiddenException(
+        'You can not decide a fee revision you asked for.',
+      );
+    }
+    return this.settle(caller, found, to, note);
+  }
+
+  /** The one place a PENDING revision moves: lock the client, guarded `updateMany` on PENDING, the log row, and on approval the live terms when the revision starts today. */
+  private async settle(
+    caller: Caller,
+    found: { id: string; clientId: string },
+    to: FeeRevisionStatus,
+    note: string | null,
+  ): Promise<FeeRevisionResponse> {
+    const row = await this.prisma.$transaction(async (tx) => {
+      await lockClient(tx, found.clientId);
+      await this.visible(caller, found.clientId, tx);
+      const current = await tx.clientFeeRevision.findUniqueOrThrow({
+        where: { id: found.id },
+        select: { ...SELECT, status: true },
+      });
+      if (current.status !== 'PENDING') {
+        throw new ConflictException('This fee revision is already decided.');
+      }
+      const day = fromDbDate(current.effectiveFrom);
+      const today = indiaDay(new Date());
+      if (to === 'APPROVED' && effectiveFromError(day, today)) {
+        throw new ConflictException(
+          `The effective date ${day} has passed. Reject this revision and ask again with a new date.`,
+        );
+      }
+      const { count } = await tx.clientFeeRevision.updateMany({
+        where: { id: found.id, status: 'PENDING' },
+        data: {
+          status: to,
+          decisionNote: note,
+          ...(to === 'CANCELLED'
+            ? {}
+            : { decidedById: caller.id, decidedAt: new Date() }),
+        },
+      });
+      if (count === 0) {
+        throw new ConflictException('This fee revision is already decided.');
+      }
+      if (to === 'APPROVED' && day === today) {
+        const live = await tx.client.findUniqueOrThrow({
+          where: { id: found.clientId },
+          select: TERMS_SELECT,
+        });
+        const terms = termsOf(current);
+        if (!sameTerms(termsOf(live), terms)) {
+          await applyTerms(tx, found.clientId, terms, caller.id);
+        }
+      }
+      await tx.clientFeeRevisionChange.create({
+        data: {
+          revisionId: found.id,
+          fromStatus: 'PENDING',
+          toStatus: to,
+          note,
+          changedById: caller.id,
+        },
+      });
+      const updated = await tx.clientFeeRevision.findUniqueOrThrow({
+        where: { id: found.id },
+        select: SELECT,
+      });
+      const endings = await this.endings(tx, [updated]);
+      return { updated, end: endings.get(found.id) ?? OPEN };
+    });
+    return respond(row.updated, row.end);
+  }
+
+  /**
+   * For each approved row: the day the next approved revision of the client starts, and whether a
+   * later decision for the same day replaced it. The order is `inForce`'s (day, decision time, id),
+   * so the list and the lookup agree.
+   */
+  private async endings(
+    tx: Db,
+    rows: { id: string; status: FeeRevisionStatus }[],
+  ): Promise<Map<string, Ending>> {
+    const ids = rows.filter((r) => r.status === 'APPROVED').map((r) => r.id);
+    if (ids.length === 0) return new Map();
+    const found = await tx.$queryRaw<
+      { id: string; nextFrom: string | null; superseded: boolean }[]
+    >`
+      SELECT r."id",
+        (SELECT MIN(n."effectiveFrom") FROM "client_fee_revisions" n
+          WHERE n."clientId" = r."clientId" AND n."status" = 'APPROVED'
+            AND n."effectiveFrom" > r."effectiveFrom")::text AS "nextFrom",
+        EXISTS (SELECT 1 FROM "client_fee_revisions" o
+          WHERE o."clientId" = r."clientId" AND o."status" = 'APPROVED'
+            AND o."effectiveFrom" = r."effectiveFrom"
+            AND (o."decidedAt", o."id") > (r."decidedAt", r."id")) AS "superseded"
+      FROM "client_fee_revisions" r
+      WHERE r."id" IN (${Prisma.join(ids)})`;
+    return new Map(
+      found.map((r) => [
+        r.id,
+        { nextFrom: r.nextFrom, superseded: r.superseded },
+      ]),
+    );
+  }
+
+  /** The revision, 404 unless its client is in the caller's scope. */
+  private async visibleRevision(caller: Caller, clientId: string, id: string) {
+    const found = await this.prisma.clientFeeRevision.findFirst({
+      where: { id, clientId, client: clientScope(caller) },
+      select: { id: true, clientId: true, requestedById: true },
+    });
+    if (!found) throw new NotFoundException(REVISION_NOT_FOUND);
+    return found;
+  }
+
+  private async visible(
+    caller: Caller,
+    clientId: string,
+    db: Pick<Prisma.TransactionClient, 'client'> = this.prisma,
+  ) {
+    const row = await db.client.findFirst({
+      where: { AND: [{ id: clientId }, clientScope(caller)] },
+      select: { id: true },
+    });
+    if (!row) throw new NotFoundException(CLIENT_NOT_FOUND);
+  }
+
+  /** The client in the caller's scope and not archived, or 404. */
+  private async editable(
+    caller: Caller,
+    clientId: string,
+    db: Pick<Prisma.TransactionClient, 'client'> = this.prisma,
+  ) {
+    const row = await db.client.findFirst({
+      where: {
+        AND: [{ id: clientId }, { archivedAt: null }, clientScope(caller)],
+      },
+      select: { id: true },
+    });
+    if (!row) throw new NotFoundException(CLIENT_NOT_FOUND);
+  }
+}

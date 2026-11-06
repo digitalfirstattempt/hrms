@@ -29,7 +29,7 @@ import { SetClientCommercialDto } from './dto/set-client-commercial.dto.js';
 
 /**
  * One client's commercial terms (T-893, F-160, D-267). Reads are the client's own roles (Owner,
- * Manager, TL, Accounts) under `clientScope`; the write is Owner and Manager. Out of scope = 404.
+ * Manager, TL, Accounts) under `clientScope`; the write is Owner only (D-336); the Manager asks through `fee-revisions`. Out of scope = 404.
  */
 @Controller('clients/:clientId/commercial-terms')
 export class ClientCommercialController {
@@ -47,7 +47,7 @@ export class ClientCommercialController {
   }
 
   @Put()
-  @Roles('BOSS', 'MANAGER')
+  @Roles('BOSS')
   @ApiOkResponse({ type: ClientCommercialResponse })
   @ApiBadRequestResponse({ description: 'The terms do not add up.' })
   @ApiNotFoundResponse({ description: 'Not found or outside your clients.' })

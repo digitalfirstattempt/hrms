@@ -9144,6 +9144,335 @@
         ]
       }
     },
+    "/clients/{clientId}/fee-revisions": {
+      "get": {
+        "operationId": "FeeRevisionsController_list",
+        "parameters": [
+          {
+            "name": "clientId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PENDING",
+                "APPROVED",
+                "REJECTED",
+                "CANCELLED"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeeRevisionPage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your clients."
+          }
+        },
+        "tags": [
+          "FeeRevisions"
+        ]
+      },
+      "post": {
+        "operationId": "FeeRevisionsController_request",
+        "parameters": [
+          {
+            "name": "clientId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateFeeRevisionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeeRevisionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The terms do not add up, the day is past, or nothing changes."
+          },
+          "404": {
+            "description": "Not found or outside your clients."
+          },
+          "409": {
+            "description": "One revision is already waiting."
+          }
+        },
+        "tags": [
+          "FeeRevisions"
+        ]
+      }
+    },
+    "/clients/{clientId}/fee-revisions/in-force": {
+      "get": {
+        "operationId": "FeeRevisionsController_inForce",
+        "parameters": [
+          {
+            "name": "clientId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "on",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "example": "2026-10-01",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeeInForceResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your clients."
+          }
+        },
+        "tags": [
+          "FeeRevisions"
+        ]
+      }
+    },
+    "/clients/{clientId}/fee-revisions/{id}/approve": {
+      "post": {
+        "operationId": "FeeRevisionsController_approve",
+        "parameters": [
+          {
+            "name": "clientId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveFeeRevisionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeeRevisionResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Your own request."
+          },
+          "404": {
+            "description": "Not found or not yours."
+          },
+          "409": {
+            "description": "Already decided, or the day passed."
+          }
+        },
+        "tags": [
+          "FeeRevisions"
+        ]
+      }
+    },
+    "/clients/{clientId}/fee-revisions/{id}/reject": {
+      "post": {
+        "operationId": "FeeRevisionsController_reject",
+        "parameters": [
+          {
+            "name": "clientId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RejectFeeRevisionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeeRevisionResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Your own request."
+          },
+          "404": {
+            "description": "Not found or not yours."
+          },
+          "409": {
+            "description": "Already decided."
+          }
+        },
+        "tags": [
+          "FeeRevisions"
+        ]
+      }
+    },
+    "/clients/{clientId}/fee-revisions/{id}/cancel": {
+      "post": {
+        "operationId": "FeeRevisionsController_cancel",
+        "parameters": [
+          {
+            "name": "clientId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeeRevisionResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the requester can cancel."
+          },
+          "404": {
+            "description": "Not found or not yours."
+          },
+          "409": {
+            "description": "Already decided."
+          }
+        },
+        "tags": [
+          "FeeRevisions"
+        ]
+      }
+    },
     "/clients/{clientId}/contacts": {
       "get": {
         "operationId": "ClientContactsController_list",
@@ -36005,6 +36334,16 @@
             "type": "string",
             "example": "2026-10"
           },
+          "revisionId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
           "headcount": {
             "type": "number"
           },
@@ -36032,6 +36371,8 @@
         },
         "required": [
           "month",
+          "revisionId",
+          "effectiveFrom",
           "headcount",
           "payslipCount",
           "grossPaise",
@@ -36040,6 +36381,350 @@
           "feePaise",
           "passThroughPaise",
           "totalPaise"
+        ]
+      },
+      "FeeRevisionResponse": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string",
+            "enum": [
+              "FLAT",
+              "PERCENT_OF_CTC",
+              "SLAB",
+              "MILESTONE",
+              "PER_HEAD",
+              "RETAINER",
+              "MARKUP",
+              "COST_PLUS"
+            ]
+          },
+          "feePaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "feeBasisPoints": {
+            "type": "number",
+            "nullable": true
+          },
+          "minFeePaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "feeBase": {
+            "type": "string",
+            "enum": [
+              "GROSS_PAY",
+              "EMPLOYER_COST"
+            ],
+            "nullable": true
+          },
+          "slabs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FeeSlabBody"
+            }
+          },
+          "milestones": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FeeMilestoneBody"
+            }
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "clientId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "format": "date"
+          },
+          "effectiveTo": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "superseded": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "APPROVED",
+              "REJECTED",
+              "CANCELLED"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "decisionNote": {
+            "type": "string",
+            "nullable": true
+          },
+          "requestedBy": {
+            "$ref": "#/components/schemas/ClientManager"
+          },
+          "decidedBy": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ClientManager"
+              }
+            ]
+          },
+          "decidedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "model",
+          "feePaise",
+          "feeBasisPoints",
+          "minFeePaise",
+          "feeBase",
+          "slabs",
+          "milestones",
+          "id",
+          "clientId",
+          "effectiveFrom",
+          "effectiveTo",
+          "superseded",
+          "status",
+          "reason",
+          "decisionNote",
+          "requestedBy",
+          "decidedBy",
+          "decidedAt",
+          "createdAt"
+        ]
+      },
+      "FeeRevisionPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FeeRevisionResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "FeeTermsBody": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string",
+            "enum": [
+              "FLAT",
+              "PERCENT_OF_CTC",
+              "SLAB",
+              "MILESTONE",
+              "PER_HEAD",
+              "RETAINER",
+              "MARKUP",
+              "COST_PLUS"
+            ]
+          },
+          "feePaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "feeBasisPoints": {
+            "type": "number",
+            "nullable": true
+          },
+          "minFeePaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "feeBase": {
+            "type": "string",
+            "enum": [
+              "GROSS_PAY",
+              "EMPLOYER_COST"
+            ],
+            "nullable": true
+          },
+          "slabs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FeeSlabBody"
+            }
+          },
+          "milestones": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FeeMilestoneBody"
+            }
+          }
+        },
+        "required": [
+          "model",
+          "feePaise",
+          "feeBasisPoints",
+          "minFeePaise",
+          "feeBase",
+          "slabs",
+          "milestones"
+        ]
+      },
+      "FeeInForceResponse": {
+        "type": "object",
+        "properties": {
+          "on": {
+            "type": "string",
+            "format": "date"
+          },
+          "revisionId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "effectiveTo": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "terms": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FeeTermsBody"
+              }
+            ]
+          }
+        },
+        "required": [
+          "on",
+          "revisionId",
+          "effectiveFrom",
+          "effectiveTo",
+          "terms"
+        ]
+      },
+      "CreateFeeRevisionDto": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string",
+            "enum": [
+              "FLAT",
+              "PERCENT_OF_CTC",
+              "SLAB",
+              "MILESTONE",
+              "PER_HEAD",
+              "RETAINER",
+              "MARKUP",
+              "COST_PLUS"
+            ]
+          },
+          "feePaise": {
+            "type": "number",
+            "nullable": true,
+            "maximum": 2147483647
+          },
+          "feeBasisPoints": {
+            "type": "number",
+            "nullable": true,
+            "maximum": 10000
+          },
+          "minFeePaise": {
+            "type": "number",
+            "nullable": true,
+            "maximum": 2147483647
+          },
+          "feeBase": {
+            "type": "string",
+            "enum": [
+              "GROSS_PAY",
+              "EMPLOYER_COST"
+            ],
+            "nullable": true,
+            "description": "MARKUP and COST_PLUS: what the percentage is taken of."
+          },
+          "slabs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FeeSlabDto"
+            }
+          },
+          "milestones": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FeeMilestoneDto"
+            }
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-01"
+          },
+          "reason": {
+            "type": "string",
+            "example": "Annual rate review agreed with the client.",
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "model",
+          "effectiveFrom",
+          "reason"
+        ]
+      },
+      "ApproveFeeRevisionDto": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string",
+            "maxLength": 1000,
+            "nullable": true
+          }
+        }
+      },
+      "RejectFeeRevisionDto": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "note"
         ]
       },
       "ClientContactResponse": {

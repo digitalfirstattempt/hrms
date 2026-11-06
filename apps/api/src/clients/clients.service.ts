@@ -13,7 +13,8 @@ import { fromDbDate, indiaDay, toDbDate } from '../common/date-only.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { recordSnapshot } from './client-commercial.js';
+import { recordSnapshot, termsOf } from './client-commercial.js';
+import { FeeRevisionsService } from './fee-revisions.service.js';
 import { contractEndsInDays } from './contract-expiry.js';
 import type { ClientApprovalChangePage } from './dto/client-approval-change.response.js';
 import type { ClientChangePage } from './dto/client-change.response.js';
@@ -150,6 +151,7 @@ export class ClientsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly settings: AppSettingsService,
+    private readonly revisions: FeeRevisionsService,
   ) {}
 
   /** One client as the API sends it: the contract alert follows the Owner's setting. */
@@ -303,6 +305,8 @@ export class ClientsService {
       if (dependsOnManager && before.managerId !== current.managerId) {
         throw new ConflictException(CHANGED);
       }
+      // A first change of the fee keeps the terms it replaces as the baseline of the history (D-336).
+      if (dto.feePaise !== undefined) await this.revisions.ensureBaseline(tx, id);
       const updated = await tx.client.update({
         where: { id },
         data: {
@@ -319,6 +323,25 @@ export class ClientsService {
       // The flat amount is part of the commercial terms: a new one is a snapshot too (D-268).
       if (updated.feePaise !== before.feePaise) {
         await recordSnapshot(tx, id, caller.id);
+        // Billing reads the fee in force from the dated revisions (D-337), so this change is one too.
+        const live = await tx.client.findUniqueOrThrow({
+          where: { id },
+          select: {
+            commercialModel: true,
+            feePaise: true,
+            feeBasisPoints: true,
+            minFeePaise: true,
+            feeBase: true,
+            feeRules: true,
+          },
+        });
+        await this.revisions.recordApprovedToday(
+          tx,
+          id,
+          termsOf(live),
+          caller,
+          'Changed on the client record.',
+        );
       }
       // Only a different manager, status or contract date is a change worth a row (D-062, D-113).
       const startsOn = fromDbDate(updated.contractStartsOn);

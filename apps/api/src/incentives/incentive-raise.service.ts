@@ -8,6 +8,7 @@ import {
 } from '../common/date-only.js';
 import { JOINED_JOINING } from '../common/joined-joining.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { FeeRevisionsService } from '../clients/fee-revisions.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   incentiveDueOn,
@@ -39,7 +40,7 @@ const JOINING_SELECT = {
       requirement: {
         select: {
           feePaise: true,
-          client: { select: { feePaise: true, billingDays: true } },
+          client: { select: { id: true, feePaise: true, billingDays: true } },
         },
       },
     },
@@ -123,7 +124,10 @@ export function creatorCovers(
 export class IncentiveRaiseService {
   private readonly logger = new Logger(IncentiveRaiseService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly revisions: FeeRevisionsService,
+  ) {}
 
   async raise(now: Date = new Date()): Promise<RaiseResult> {
     const today = indiaDay(now);
@@ -171,6 +175,13 @@ export class IncentiveRaiseService {
       orderBy: [{ joiningDate: 'asc' }, { id: 'asc' }],
       take: RAISE_BATCH,
     });
+    // The fee in force today, not the column, which can lag a later-dated revision (D-337).
+    if (rule.kind === 'PERCENT_OF_FEE') {
+      await this.revisions.applyInForce(
+        joinings.map((j) => j.submission.requirement.client),
+        today,
+      );
+    }
     let noFee = 0;
     const data: Prisma.IncentiveCreateManyInput[] = [];
     for (const joining of joinings) {

@@ -411,6 +411,48 @@ describe('Invoices (e2e)', () => {
       });
     });
 
+    it('bills the fee in force today even when the client row was never synced to a revision (T-895, D-337)', async () => {
+      const client = await makeClient({ billingDays: 0, feePaise: 3_600_000 });
+      const joining = await placement(client, {
+        joiningDate: addDays(TODAY, -45),
+      });
+      const row = (effectiveFrom: string, feePaise: number) => ({
+        clientId: client.id,
+        effectiveFrom: new Date(`${effectiveFrom}T00:00:00.000Z`),
+        model: 'FLAT' as const,
+        feePaise,
+        status: 'APPROVED' as const,
+        reason: 'Test revision.',
+        requestedById: boss.id,
+        decidedById: boss.id,
+        decidedAt: new Date(),
+      });
+      // Approved earlier for a day that has come, and one for tomorrow; `clients.feePaise` still holds the old fee.
+      await prisma.clientFeeRevision.createMany({
+        data: [
+          row(addDays(TODAY, -90), 3_600_000),
+          row(addDays(TODAY, 0), 5_000_000),
+          row(addDays(TODAY, 1), 7_000_000),
+        ],
+      });
+      const res = await get(
+        cookies.accounts,
+        `/invoices/billable-joinings?clientId=${client.id}`,
+      ).expect(200);
+      const item = (res.body.items as BillableJoining[]).find(
+        (i) => i.joiningId === joining.joiningId,
+      );
+      expect(item?.feePaise).toBe(5_000_000);
+      expect(
+        (
+          await prisma.client.findUniqueOrThrow({
+            where: { id: client.id },
+            select: { feePaise: true },
+          })
+        ).feePaise,
+      ).toBe(3_600_000);
+    });
+
     it('leaves out a joining until joining date + billing days has come (India day)', async () => {
       const client = await makeClient({ billingDays: 30 });
       const onTheDay = await placement(client, {

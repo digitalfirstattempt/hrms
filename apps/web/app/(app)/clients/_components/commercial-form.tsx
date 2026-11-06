@@ -5,6 +5,7 @@ import {
   CLIENT_COMMERCIAL_MODELS,
   CLIENT_COMMERCIAL_RULES_MAX,
   commercialTermsError,
+  FEE_REVISION_NOTE_MAX,
   STAFFING_FEE_BASE_LABEL,
   STAFFING_FEE_BASES,
   type ClientCommercialModel,
@@ -21,7 +22,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { basisPointsToPercentInput, paiseToRupeeInput, percentInputToBasisPoints, rupeeInputToPaise } from "@/lib/money";
-import { useSetCommercial, type ClientCommercial } from "./commercial-queries";
+import { todayInIndia } from "@/lib/datetime";
+import { useRequestRevision, useSetCommercial, type ClientCommercial } from "./commercial-queries";
 
 /** What a row holds while typing: text, turned into paise and basis points on save. */
 interface SlabRow {
@@ -53,14 +55,15 @@ function toTerms(
   if (money(min) === undefined) return "Enter the minimum fee in rupees.";
   if (rate !== "" && percentInputToBasisPoints(rate) === null) return "Enter the percentage with at most two decimals, for example 8.33.";
   const slabTerms = [];
-  for (const row of slabs) {
+  // Only the rows of the chosen model are read: the untouched placeholder row of another model must not block saving.
+  for (const row of model === "SLAB" ? slabs : []) {
     const upTo = money(row.upTo);
     const value = row.kind === "FLAT" ? money(row.value) : percentInputToBasisPoints(row.value);
     if (upTo === undefined || value === undefined || value === null) return "Fill every slab with a limit in rupees and a fee or percentage.";
     slabTerms.push({ upToCtcPaise: upTo, flatPaise: row.kind === "FLAT" ? value : null, basisPoints: row.kind === "PERCENT" ? value : null });
   }
   const milestoneTerms = [];
-  for (const row of milestones) {
+  for (const row of model === "MILESTONE" ? milestones : []) {
     const share = percentInputToBasisPoints(row.share);
     if (share === null || !/^\d+$/.test(row.days) || row.label.trim() === "") return "Fill every instalment with a name, days after joining and a share.";
     milestoneTerms.push({ label: row.label.trim(), afterDays: Number(row.days), shareBasisPoints: share });
@@ -76,9 +79,16 @@ function toTerms(
   };
 }
 
-/** Change a client's fee model and its numbers, inline in the client sheet (T-893, D-267). */
-export function CommercialForm({ clientId, terms, onDone }: { clientId: string; terms: ClientCommercial; onDone: () => void }) {
-  const save = useSetCommercial(clientId);
+/**
+ * Change a client's fee model and its numbers, inline in the client sheet (T-893, D-267). `edit` saves
+ * them at once (the Owner); `revise` asks for them from a day, to be approved (T-895, D-336).
+ */
+export function CommercialForm({ clientId, terms, mode, onDone }: { clientId: string; terms: ClientCommercial; mode: "edit" | "revise"; onDone: () => void }) {
+  const edit = useSetCommercial(clientId);
+  const revise = useRequestRevision(clientId);
+  const save = mode === "edit" ? edit : revise;
+  const [effectiveFrom, setEffectiveFrom] = useState(todayInIndia());
+  const [reason, setReason] = useState("");
   const [model, setModel] = useState<ClientCommercialModel>(terms.model);
   const [fee, setFee] = useState(rupees(terms.feePaise));
   const [rate, setRate] = useState(percent(terms.feeBasisPoints));
@@ -106,19 +116,21 @@ export function CommercialForm({ clientId, terms, onDone }: { clientId: string; 
     const message = typeof next === "string" ? next : commercialTermsError(next);
     setProblem(message);
     if (typeof next === "string" || message) return;
-    save.mutate(next, {
+    const done = (text: string) => ({
       onSuccess: () => {
-        toast.success("Commercial terms saved.");
+        toast.success(text);
         onDone();
       },
     });
+    if (mode === "edit") edit.mutate(next, done("Commercial terms saved."));
+    else revise.mutate({ ...next, effectiveFrom, reason: reason.trim() }, done("Revision sent for approval."));
   };
 
   const setSlab = (i: number, patch: Partial<SlabRow>) => setSlabs((rows) => rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   const setMilestone = (i: number, patch: Partial<MilestoneRow>) => setMilestones((rows) => rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
 
   return (
-    <Form error={save.error} onSubmit={onSubmit} aria-label="Edit commercial terms" className="grid grid-cols-[minmax(0,1fr)] gap-3 rounded-xl border bg-muted/40 p-3">
+    <Form error={save.error} onSubmit={onSubmit} aria-label={mode === "edit" ? "Edit commercial terms" : "Revise commercial terms"} className="grid grid-cols-[minmax(0,1fr)] gap-3 rounded-xl border bg-muted/40 p-3">
       <Field id="commercial-model" name="model" label="Fee model" required>
         <Select value={model} onValueChange={(v) => setModel(CLIENT_COMMERCIAL_MODELS.find((m) => m === v) ?? "FLAT")}>
           <SelectTrigger id="commercial-model" className="w-full">
@@ -234,6 +246,16 @@ export function CommercialForm({ clientId, terms, onDone }: { clientId: string; 
           </Button>
         </fieldset>
       )}
+      {mode === "revise" && (
+        <>
+          <Field id="revision-from" name="effectiveFrom" label="Effective from" required hint="Months before this day keep the rate they were priced at.">
+            <Input id="revision-from" type="date" required min={todayInIndia()} value={effectiveFrom} onChange={(e) => setEffectiveFrom(e.target.value)} />
+          </Field>
+          <Field id="revision-reason" name="reason" label="Why the rate changes" required>
+            <Input id="revision-reason" required maxLength={FEE_REVISION_NOTE_MAX} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Annual rate review" />
+          </Field>
+        </>
+      )}
       {problem && <ErrorNote>{problem}</ErrorNote>}
       <FormErrorNote />
       <div className="flex justify-end gap-2">
@@ -241,7 +263,7 @@ export function CommercialForm({ clientId, terms, onDone }: { clientId: string; 
           Cancel
         </Button>
         <Button type="submit" size="sm" disabled={save.isPending}>
-          {save.isPending ? "Saving…" : "Save terms"}
+          {save.isPending ? "Saving…" : mode === "edit" ? "Save terms" : "Send for approval"}
         </Button>
       </div>
     </Form>

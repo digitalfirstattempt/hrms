@@ -131,11 +131,11 @@ describe('Payroll staffing fee models (e2e)', () => {
   });
 
   it('saves each staffing model, drops fields it does not use and keeps every version', async () => {
-    const { manager } = await org();
+    const { boss, manager } = await org();
     const client = await seedClient(manager);
     const base = `/clients/${client.id}/commercial-terms`;
 
-    const perHead = await put(manager, base, {
+    const perHead = await put(boss, base, {
       model: 'PER_HEAD',
       feePaise: 150000,
       feeBasisPoints: 500,
@@ -144,7 +144,7 @@ describe('Payroll staffing fee models (e2e)', () => {
     }).then((r) => r.expect(400));
     expect(perHead.body.message).toMatch(/minimum/);
 
-    const saved = await put(manager, base, {
+    const saved = await put(boss, base, {
       model: 'PER_HEAD',
       feePaise: 150000,
       feeBasisPoints: 500,
@@ -159,16 +159,16 @@ describe('Payroll staffing fee models (e2e)', () => {
       version: 1,
     });
 
-    await put(manager, base, { model: 'RETAINER', feePaise: 5000000 }).then(
+    await put(boss, base, { model: 'RETAINER', feePaise: 5000000 }).then(
       (r) => r.expect(200),
     );
-    await put(manager, base, {
+    await put(boss, base, {
       model: 'MARKUP',
       feePaise: 77,
       feeBasisPoints: 800,
       feeBase: 'GROSS_PAY',
     }).then((r) => r.expect(200));
-    const costPlus = await put(manager, base, {
+    const costPlus = await put(boss, base, {
       model: 'COST_PLUS',
       feeBasisPoints: 1000,
       feeBase: 'EMPLOYER_COST',
@@ -203,7 +203,7 @@ describe('Payroll staffing fee models (e2e)', () => {
   });
 
   it('rejects staffing terms that do not add up', async () => {
-    const { manager } = await org();
+    const { boss, manager } = await org();
     const client = await seedClient(manager);
     const base = `/clients/${client.id}/commercial-terms`;
     const bad = [
@@ -215,7 +215,7 @@ describe('Payroll staffing fee models (e2e)', () => {
       { model: 'COST_PLUS', feeBasisPoints: 500, feeBase: 'NOPE' },
     ];
     for (const body of bad) {
-      await put(manager, base, body).then((r) => r.expect(400));
+      await put(boss, base, body).then((r) => r.expect(400));
     }
     const history = await get(manager, `${base}/history`).then((r) =>
       r.expect(200),
@@ -259,7 +259,7 @@ describe('Payroll staffing fee models (e2e)', () => {
       get(u, `${base}/staffing-quote?month=${MONTH}`);
 
     // gross = 3.0M + 0.5M - 0.1M + 3.0M = 6.4M; contributions = 0.76M.
-    await put(manager, base, { model: 'PER_HEAD', feePaise: 150000 }).then(
+    await put(boss, base, { model: 'PER_HEAD', feePaise: 150000 }).then(
       (r) => r.expect(200),
     );
     let res = await quote(boss).then((r) => r.expect(200));
@@ -274,13 +274,13 @@ describe('Payroll staffing fee models (e2e)', () => {
       totalPaise: 300000,
     });
 
-    await put(manager, base, { model: 'RETAINER', feePaise: 5000000 }).then(
+    await put(boss, base, { model: 'RETAINER', feePaise: 5000000 }).then(
       (r) => r.expect(200),
     );
     res = await quote(accounts).then((r) => r.expect(200));
     expect(res.body).toMatchObject({ headcount: 2, feePaise: 5000000 });
 
-    await put(manager, base, {
+    await put(boss, base, {
       model: 'MARKUP',
       feeBasisPoints: 800,
       feeBase: 'EMPLOYER_COST',
@@ -292,7 +292,7 @@ describe('Payroll staffing fee models (e2e)', () => {
       totalPaise: 572_800,
     });
 
-    await put(manager, base, {
+    await put(boss, base, {
       model: 'COST_PLUS',
       feeBasisPoints: 1000,
       feeBase: 'GROSS_PAY',
@@ -320,7 +320,7 @@ describe('Payroll staffing fee models (e2e)', () => {
     const path = `${base}/staffing-quote?month=${MONTH}`;
 
     await get(boss, path).then((r) => r.expect(400));
-    await put(manager, base, { model: 'RETAINER', feePaise: 100 }).then((r) =>
+    await put(boss, base, { model: 'RETAINER', feePaise: 100 }).then((r) =>
       r.expect(200),
     );
     await get(boss, `${base}/staffing-quote?month=2031-13`).then((r) =>
