@@ -494,6 +494,7 @@ describe('Payroll funding (e2e)', () => {
     expect(p.body.items.length).toBeLessThanOrEqual(1);
     expect(p.body.total).toBeGreaterThanOrEqual(2);
   });
+
   describe('export (T-1160)', () => {
     type Report = {
       items: Record<string, string | number>[];

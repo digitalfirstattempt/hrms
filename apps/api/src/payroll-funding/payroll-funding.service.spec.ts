@@ -1,5 +1,7 @@
-import { ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import { COST_SHEET_EXPORT_MAX_ROWS } from '@fa/shared';
 import type { PrismaService } from '../prisma/prisma.service.js';
+import type { ExportPayrollFundingQuery } from './dto/export-payroll-funding.query.js';
 import type { ListPayrollFundingQuery } from './dto/list-payroll-funding.query.js';
 import {
   PayrollFundingService,
@@ -82,6 +84,56 @@ describe('PayrollFundingService', () => {
   it('refuses a Team Lead', async () => {
     const { service } = setup({ ...raw, groups: 0n }, []);
     await expect(service.list(TL, query())).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+  });
+});
+
+describe('PayrollFundingService.export', () => {
+  const exportQuery = { month: '2026-10' } as ExportPayrollFundingQuery;
+
+  it('reads one row more than the cap, and a file of exactly the cap is written', async () => {
+    const { service, queryRaw } = setup(
+      { ...raw, groups: BigInt(COST_SHEET_EXPORT_MAX_ROWS) },
+      [],
+    );
+    const file = await service.export(BOSS, exportQuery);
+    expect(file.fileName).toBe('payroll-funding-2026-10.csv');
+    expect(file.type).toContain('text/csv');
+    expect(JSON.stringify(queryRaw.mock.calls[1][0])).toContain(
+      String(COST_SHEET_EXPORT_MAX_ROWS + 1),
+    );
+  });
+
+  it('refuses a report one client over the cap instead of cutting it short', async () => {
+    const { service } = setup(
+      { ...raw, groups: BigInt(COST_SHEET_EXPORT_MAX_ROWS + 1) },
+      [],
+    );
+    await expect(service.export(BOSS, exportQuery)).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+  });
+
+  it('counts the cap on the clients the shortage filter leaves', async () => {
+    const { service } = setup(
+      {
+        ...raw,
+        groups: 9_000n,
+        shortClients: BigInt(COST_SHEET_EXPORT_MAX_ROWS),
+      },
+      [],
+    );
+    const file = await service.export(BOSS, {
+      ...exportQuery,
+      shortageOnly: true,
+    });
+    expect(file.bytes.length).toBeGreaterThan(0);
+  });
+
+  it('refuses a Team Lead', async () => {
+    const { service } = setup({ ...raw, groups: 0n }, []);
+    await expect(service.export(TL, exportQuery)).rejects.toBeInstanceOf(
       ForbiddenException,
     );
   });
