@@ -94,9 +94,10 @@ describe('Vendor onboarding drafts (e2e)', () => {
   });
 
   it('saves raw input, creates no vendor, and lists it open', async () => {
-    const before = await prisma.vendor.count();
+    const same = () => prisma.vendor.count({ where: { name: DATA.name } });
+    const before = await same();
     const { id } = await newDraft(managerCookie);
-    expect(await prisma.vendor.count()).toBe(before);
+    expect(await same()).toBe(before);
     const res = await get(managerCookie, `/${id}`).expect(200);
     expect(res.body).toMatchObject({
       state: 'OPEN',
@@ -291,14 +292,19 @@ describe('Vendor onboarding drafts (e2e)', () => {
 
     it('rolls the vendor back when the draft ended meanwhile', async () => {
       const { id } = await newDraft(managerCookie);
-      const before = await prisma.vendor.count();
+      const same = () =>
+        prisma.vendor.count({ where: { name: 'Deepa Rolled Back' } });
+      const before = await same();
       // The draft is discarded between the open check and the write: simulate the lost race by ending it directly.
       await prisma.vendorOnboardingDraft.update({
         where: { id },
         data: { discardedAt: new Date(), data: {} },
       });
-      await send('post', managerCookie, `/${id}/submit`, FINAL).expect(409);
-      expect(await prisma.vendor.count()).toBe(before);
+      await send('post', managerCookie, `/${id}/submit`, {
+        ...FINAL,
+        name: 'Deepa Rolled Back',
+      }).expect(409);
+      expect(await same()).toBe(before);
     });
 
     it('discard drops the data and a second discard is refused', async () => {
