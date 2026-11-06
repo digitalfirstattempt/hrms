@@ -25,6 +25,16 @@ function setup(total = 3) {
         },
       ]),
     },
+    clientFeeRevision: {
+      count: count(),
+      findMany: vi.fn().mockResolvedValue([
+        {
+          id: 'r1',
+          effectiveFrom: new Date('2026-11-12T00:00:00Z'),
+          client: { id: 'c2', name: 'Deepa Mills' },
+        },
+      ]),
+    },
     $queryRaw: vi.fn().mockResolvedValue([{ total }]),
   };
   return {
@@ -53,7 +63,8 @@ describe('dashboardAlerts', () => {
           count: 3,
         });
         expect(items !== undefined).toBe(
-          alert.kind === 'CLIENT_ESCALATIONS_OPEN',
+          alert.kind === 'CLIENT_ESCALATIONS_OPEN' ||
+            alert.kind === 'FEE_REVISIONS_PENDING',
         );
       }
     }
@@ -136,6 +147,53 @@ describe('dashboardAlerts', () => {
     const alerts = await none.run('BOSS');
     expect(none.db.clientEscalation.findMany).not.toHaveBeenCalled();
     expect(alerts.every((a) => a.items === undefined)).toBe(true);
+  });
+});
+
+describe('fee revision alert (T-1370)', () => {
+  it('goes to the Owner and Manager only', () => {
+    for (const role of ROLES) {
+      expect(alertsForRole(role).includes('FEE_REVISIONS_PENDING')).toBe(
+        role === 'BOSS' || role === 'MANAGER',
+      );
+    }
+  });
+
+  it("counts a Manager's pending revisions on their clients, never their own requests, and lists them as client links", async () => {
+    const { db, run } = setup();
+    const alerts = await run('MANAGER');
+    const and = db.clientFeeRevision.count.mock.calls[0][0].where.AND;
+    expect(and).toContainEqual({ status: 'PENDING' });
+    expect(and).toContainEqual({ client: { managerId: ME } });
+    expect(and).toContainEqual({ client: { archivedAt: null } });
+    expect(and).toContainEqual({ requestedById: { not: ME } });
+    const query = db.clientFeeRevision.findMany.mock.calls[0][0];
+    expect(query.where.AND).toEqual(and);
+    expect(query.take).toBe(ALERT_ITEMS_MAX);
+    expect(
+      alerts.find((a) => a.kind === 'FEE_REVISIONS_PENDING')?.items,
+    ).toEqual([
+      {
+        id: 'r1',
+        label: 'Deepa Mills',
+        detail: 'Fee change from 12 Nov 2026',
+        href: '/clients?open=c2',
+      },
+    ]);
+  });
+
+  it("counts the Owner's own requests too, over every client", async () => {
+    const { db, run } = setup();
+    await run('BOSS');
+    const and = db.clientFeeRevision.count.mock.calls[0][0].where.AND;
+    expect(and).toContainEqual({});
+    expect(JSON.stringify(and)).not.toContain('requestedById');
+  });
+
+  it('reads nothing for roles without the alert', async () => {
+    const { db, run } = setup();
+    for (const role of ['TL', 'RECRUITER', 'ACCOUNTS'] as const) await run(role);
+    expect(db.clientFeeRevision.count).not.toHaveBeenCalled();
   });
 });
 

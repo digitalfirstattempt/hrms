@@ -47259,7 +47259,8 @@
               "POLICIES_TO_READ",
               "CLIENT_ESCALATIONS_OPEN",
               "AGREEMENT_RENEWALS_OPEN",
-              "RATE_ESCALATIONS_DUE"
+              "RATE_ESCALATIONS_DUE",
+              "FEE_REVISIONS_PENDING"
             ]
           },
           "label": {

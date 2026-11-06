@@ -12957,7 +12957,7 @@ export interface components {
         };
         DashboardAlert: {
             /** @enum {string} */
-            kind: "INVOICES_TO_RAISE" | "BILLING_DUE" | "FEEDBACK_TO_REVIEW" | "JOININGS_TOMORROW" | "INTERVIEWS_TO_UPDATE" | "VENDOR_PAYOUTS_DUE" | "POLICIES_TO_READ" | "CLIENT_ESCALATIONS_OPEN" | "AGREEMENT_RENEWALS_OPEN" | "RATE_ESCALATIONS_DUE";
+            kind: "INVOICES_TO_RAISE" | "BILLING_DUE" | "FEEDBACK_TO_REVIEW" | "JOININGS_TOMORROW" | "INTERVIEWS_TO_UPDATE" | "VENDOR_PAYOUTS_DUE" | "POLICIES_TO_READ" | "CLIENT_ESCALATIONS_OPEN" | "AGREEMENT_RENEWALS_OPEN" | "RATE_ESCALATIONS_DUE" | "FEE_REVISIONS_PENDING";
             label: string;
             count: number;
             href: string;
