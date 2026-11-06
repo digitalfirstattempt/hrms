@@ -12,6 +12,11 @@ import type {
 /** Lets Excel read UTF-8 names correctly. */
 const BOM = '﻿';
 
+/** A rupee amount already written, kept out of `csvField`. */
+interface Money {
+  money: string;
+}
+
 /**
  * The month's disbursement reconciliation as a CSV (T-1024, D-417): the rows and totals the screen shows, written
  * from the same response (`PayrollDisbursementsService.reconciliation` builds both), so the file cannot differ from
@@ -24,8 +29,15 @@ export function reconciliationCsv(
   rows: readonly ReconciliationRow[],
   totals: ReconciliationTotals,
 ): string {
-  const line = (cells: (string | number | null)[]) =>
-    cells.map((cell) => csvField(cell)).join(',');
+  // A money cell is digits, `-` and `.` only, written as it is: `csvField` would prefix a negative with `'` and make
+  // it text (the way `csvCell` leaves a MONEY cell alone in the report exports). Every other cell is `csvField`.
+  const money = (paise: number): Money => ({ money: rupeesText(paise) });
+  const line = (cells: (string | number | Money | null)[]) =>
+    cells
+      .map((cell) =>
+        cell !== null && typeof cell === 'object' ? cell.money : csvField(cell),
+      )
+      .join(',');
   const out = [
     line([
       'Month',
@@ -45,9 +57,9 @@ export function reconciliationCsv(
         month,
         payslipCodeText(r.code),
         r.employee.name,
-        rupeesText(r.netPaise),
-        rupeesText(r.disbursedPaise),
-        rupeesText(r.balancePaise),
+        money(r.netPaise),
+        money(r.disbursedPaise),
+        money(r.balancePaise),
         DISBURSEMENT_STATE_LABEL[r.state],
         r.exception ? DISBURSEMENT_EXCEPTION_LABEL[r.exception] : null,
         r.failedCount,
@@ -59,9 +71,9 @@ export function reconciliationCsv(
       month,
       'Total',
       null,
-      rupeesText(totals.duePaise),
-      rupeesText(totals.disbursedPaise),
-      rupeesText(totals.balancePaise),
+      money(totals.duePaise),
+      money(totals.disbursedPaise),
+      money(totals.balancePaise),
       null,
       `${totals.exceptionCount} need attention`,
       null,

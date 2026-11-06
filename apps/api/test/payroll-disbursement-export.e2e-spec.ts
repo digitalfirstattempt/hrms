@@ -313,7 +313,13 @@ describe('Disbursement reconciliation export and alerts (T-1024, e2e)', () => {
         expect(n.message).toBe(
           `The salary payment for ${slip.person.name} (PAY-${String(slip.code).padStart(4, '0')}, ${MONTH}) failed. It needs to be paid again.`,
         );
-        expect(n.message).not.toMatch(/\d{5,}/); // no amount, no account number
+        // No amount, no account number: no digit is left once the code, month and name are taken out.
+        expect(
+          n.message
+            .replace(/PAY-\d+/, '')
+            .replace(MONTH, '')
+            .replace(slip.person.name, ''),
+        ).not.toMatch(/\d/);
       }
       // The same bank reference again is refused and tells nobody twice.
       const before = (await noticesOf(res.body.id)).length;
@@ -364,6 +370,73 @@ describe('Disbursement reconciliation export and alerts (T-1024, e2e)', () => {
         where: { id: otherAccounts.id },
         data: { mutedNotificationKinds: [] },
       });
+    });
+
+    it('does not ask for a voided payslip to be paid again', async () => {
+      const slip = await payslip();
+      const paid = await record(accounts, slip.id);
+      expect(paid.status).toBe(201);
+      await prisma.payslip.update({
+        where: { id: slip.id },
+        data: { archivedAt: new Date() },
+      });
+      const res = await post(
+        boss,
+        `/payroll-disbursements/${paid.body.id}/reverse`,
+        { reason: 'Bank returned it' },
+      );
+      expect(res.status).toBe(200);
+      const notices = await noticesOf(paid.body.id);
+      expect(notices.length).toBeGreaterThan(0);
+      for (const n of notices) {
+        expect(n.kind).toBe('DISBURSEMENT_REVERSED');
+        expect(n.message).toBe(
+          `The salary payment for ${slip.person.name} (PAY-${String(slip.code).padStart(4, '0')}, ${MONTH}) was reversed.`,
+        );
+      }
+    });
+
+    it('raises nothing for a batch payment or a statement import', async () => {
+      const batched = await payslip();
+      const dryRun = await payslip();
+      const imported = await payslip();
+      const noticesOfSlips = (ids: string[]) =>
+        prisma.notification.count({
+          where: { disbursement: { payslipId: { in: ids } } },
+        });
+      const ids = [batched.id, dryRun.id, imported.id];
+
+      const batch = await post(accounts, '/payroll-disbursements/batch', {
+        payslipIds: [batched.id],
+        reference: `UTR-${randomUUID().slice(0, 8)}`,
+        paidOn: '2005-09-01',
+      });
+      expect(batch.status).toBe(200);
+      expect(await noticesOfSlips(ids)).toBe(0);
+
+      const code = (n: number) => `PAY-${String(n).padStart(4, '0')}`;
+      const csv = (slip: { code: number }) =>
+        `Reference,Date,Amount,Narration\nUTR${randomUUID().slice(0, 8).toUpperCase()},2005-09-01,${rupees(NET)},Salary ${code(slip.code)}`;
+      const upload = async (url: string, body: string) =>
+        http()
+          .post(`/api/v1${url}`)
+          .set('Cookie', await sessionFor(accounts))
+          .set('X-Requested-With', 'fetch')
+          .attach('file', Buffer.from(body, 'utf8'), 'statement.csv');
+
+      const preview = await upload(
+        '/payroll-disbursements/statement/preview',
+        csv(dryRun),
+      );
+      expect(preview.status).toBe(200);
+      expect(preview.body.lines[0].outcome).toBe('MATCHED');
+      const real = await upload(
+        '/payroll-disbursements/statement',
+        csv(imported),
+      );
+      expect(real.status).toBe(200);
+      expect(real.body.lines[0].outcome).toBe('RECORDED');
+      expect(await noticesOfSlips(ids)).toBe(0);
     });
 
     it('never fails the payment when the notice cannot be written', async () => {

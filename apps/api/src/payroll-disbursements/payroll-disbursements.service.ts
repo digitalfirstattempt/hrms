@@ -496,7 +496,12 @@ export class PayrollDisbursementsService {
     try {
       const payslip = await this.prisma.payslip.findUniqueOrThrow({
         where: { id: payment.payslipId },
-        select: { code: true, month: true, user: { select: { name: true } } },
+        select: {
+          code: true,
+          month: true,
+          archivedAt: true,
+          user: { select: { name: true } },
+        },
       });
       const people = await this.prisma.user.findMany({
         where: {
@@ -509,7 +514,9 @@ export class PayrollDisbursementsService {
       });
       const failed = payment.status === 'FAILED';
       const month = payslip.month.toISOString().slice(0, 7);
-      const message = `The salary payment for ${payslip.user.name} (${payslipCodeText(payslip.code)}, ${month}) ${failed ? 'failed' : 'was reversed'}. It needs to be paid again.`;
+      // A voided payslip is not paid again, so the notice does not ask for it.
+      const ask = payslip.archivedAt ? '' : ' It needs to be paid again.';
+      const message = `The salary payment for ${payslip.user.name} (${payslipCodeText(payslip.code)}, ${month}) ${failed ? 'failed' : 'was reversed'}.${ask}`;
       await createNotifications(
         this.prisma,
         people.map((person) => ({

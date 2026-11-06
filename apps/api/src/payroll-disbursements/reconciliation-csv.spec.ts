@@ -73,6 +73,30 @@ describe('reconciliationCsv (T-1024)', () => {
     expect(lines[4]).toBe('');
   });
 
+  it('writes a negative amount as a number, never as text', () => {
+    const csv = reconciliationCsv(
+      '2026-10',
+      [
+        row({
+          netPaise: -1_200,
+          disbursedPaise: 0,
+          balancePaise: 0,
+          state: 'PENDING',
+          exception: null,
+        }),
+      ],
+      { ...TOTALS, duePaise: -1_200, disbursedPaise: 0, balancePaise: -1_200 },
+    );
+    expect(csv).not.toContain("'");
+    const lines = csv.slice(1).split('\r\n');
+    expect(lines[1]).toBe(
+      '2026-10,PAY-0007,Deepa,-12.00,0.00,0.00,Not paid,,1,0,Yes',
+    );
+    expect(lines[2]).toBe(
+      '2026-10,Total,,-12.00,0.00,-12.00,,2 need attention,,,1 not approved',
+    );
+  });
+
   it('writes only the header and the totals for an empty month', () => {
     const csv = reconciliationCsv('2026-10', [], {
       ...TOTALS,
