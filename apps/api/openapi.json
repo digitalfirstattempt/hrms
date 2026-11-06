@@ -63441,6 +63441,15 @@
             "type": "string",
             "example": "Deepa"
           },
+          "people": {
+            "example": [
+              "Deepa"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -63479,6 +63488,7 @@
           "failed",
           "incomplete",
           "byName",
+          "people",
           "createdAt",
           "detailsPurgedAt",
           "undoneAt",
