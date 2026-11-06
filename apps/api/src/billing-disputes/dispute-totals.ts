@@ -76,11 +76,11 @@ export async function disputeTotals(
         },
       }),
       db.invoiceNote.aggregate({
-        where: { kind: 'CREDIT', dispute: { is: base } },
+        where: { kind: 'CREDIT', dispute: { is: counted } },
         _sum: { subtotalPaise: true },
       }),
       db.invoiceNote.aggregate({
-        where: { kind: 'DEBIT', dispute: { is: base } },
+        where: { kind: 'DEBIT', dispute: { is: counted } },
         _sum: { subtotalPaise: true },
       }),
       db.billingDispute.aggregate({

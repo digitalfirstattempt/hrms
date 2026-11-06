@@ -338,6 +338,95 @@ describe('Billing disputes report and export (e2e)', () => {
       expect((await list(cookies.otherManager)).contestedPaise).toBe(8_000);
     });
 
+    it('files a dispute by its India month: 19:00 UTC on 31 October is 1 November', async () => {
+      const tag = randomUUID().slice(0, 8);
+      const edge = await prisma.client.create({
+        data: {
+          name: `Deepa Edge ${tag}`,
+          managerId: manager.id,
+          createdById: boss.id,
+        },
+        select: { id: true, name: true },
+      });
+      clientIds.push(edge.id);
+      const id = await dispute(edge, 'edge', 4_000, 'OPEN');
+      await prisma.billingDispute.update({
+        where: { id },
+        data: { createdAt: new Date('2026-10-31T19:00:00Z') },
+      });
+      const day = (from: string, to: string) => ({ q: tag, from, to });
+      const november = await report(
+        cookies.boss,
+        day('2026-11-01', '2026-11-01'),
+      );
+      expect(november.rows).toHaveLength(1);
+      expect(november.rows[0]).toMatchObject({
+        month: 'November 2026',
+        disputes: 1,
+        contested: 4_000,
+      });
+      expect(november.totals).toMatchObject({ disputes: 1, contested: 4_000 });
+      const october = await report(
+        cookies.boss,
+        day('2026-10-31', '2026-10-31'),
+      );
+      expect(october.rows).toHaveLength(0);
+      expect(october.totals).toMatchObject({ disputes: 0, contested: 0 });
+      // The export uses the same instants.
+      const exported = (from: string, to: string) =>
+        send(
+          'get',
+          cookies.boss,
+          '/invoices/accounting-export',
+          {},
+          {
+            kind: 'DISPUTES',
+            target: 'TALLY',
+            from,
+            to,
+          },
+        );
+      const inRange = (await exported('2026-11-01', '2026-11-01')).text;
+      expect(inRange).toContain(edge.name);
+      expect(inRange).toContain('01-11-2026');
+      expect((await exported('2026-10-31', '2026-10-31')).text).not.toContain(
+        edge.name,
+      );
+    });
+
+    it('shows an empty page and zero totals when nothing matches', async () => {
+      const none = await report(cookies.boss, {
+        q: `nothing-${run}`,
+        from: lastMonthStart,
+        to: today,
+      });
+      expect(none.rows).toHaveLength(0);
+      expect(none.body.total).toBe(0);
+      expect(none.totals).toMatchObject({
+        disputes: 0,
+        contested: 0,
+        credited: 0,
+      });
+    });
+
+    it('pages in the database and counts every group', async () => {
+      const page = await send(
+        'get',
+        cookies.boss,
+        '/reports/BILLING_DISPUTES',
+        {},
+        {
+          ...everything,
+          pageSize: '2',
+          page: '2',
+        },
+      );
+      const body = page.body as ReportResponse;
+      expect(body.total).toBe(3);
+      expect(body.items).toHaveLength(1);
+      expect(body.totals[3]).toBe(6);
+    });
+
     it('refuses a Team Lead and a Recruiter', async () => {
       for (const role of ['tl', 'recruiter'] as const) {
         await send(

@@ -856,7 +856,7 @@ export class InvoicesService {
           clientName: invoice.clientName,
         })),
       );
-    } else {
+    } else if (query.kind === 'DISPUTES') {
       // Disputes (T-1170, D-530): the same scope and filter `GET /billing-disputes` totals, so the columns add up to its totals.
       const found = await this.prisma.billingDispute.findMany({
         where: {
@@ -898,6 +898,9 @@ export class InvoicesService {
           contestedPaise: amountPaise,
         })),
       );
+    } else {
+      const unknown: never = query.kind;
+      throw new BadRequestException(`Unknown export kind ${String(unknown)}.`);
     }
     return {
       fileName: accountingExportFileName(query.kind, query.target, from, to),
