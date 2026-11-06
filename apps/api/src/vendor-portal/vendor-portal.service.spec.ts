@@ -69,11 +69,12 @@ describe('VendorPortalService', () => {
   const requirement = { findFirst: vi.fn() };
   // The list runs an array of queries, `submit` an interactive transaction over `tx`.
   // The vendor is approved unless a test says so (T-846, D-295).
-  const vendorRow = { findUnique: vi.fn() };
+  const vendorRow = { findUnique: vi.fn(), findUniqueOrThrow: vi.fn() };
   const tx = { requirement, candidate, vendor: vendorRow };
   const prisma = {
     candidate,
     user,
+    vendor: vendorRow,
     $transaction: vi.fn((work: unknown) =>
       typeof work === 'function'
         ? (work as (client: unknown) => Promise<unknown>)(tx)
@@ -379,6 +380,26 @@ describe('VendorPortalService', () => {
     await expect(service.list(vendor, query())).rejects.toThrow(
       'Candidate cand-1 has an unknown resume type.',
     );
+  });
+
+  describe('profile (T-960, D-408)', () => {
+    it('reads the signed-in vendor’s row by the session id and selects only the three fields', async () => {
+      const mine = {
+        specialties: ['IT'],
+        preferredCities: ['Pune'],
+        sourcingCapacity: 40,
+      };
+      vendorRow.findUniqueOrThrow.mockResolvedValue(mine);
+      await expect(service.profile(vendor)).resolves.toEqual(mine);
+      expect(vendorRow.findUniqueOrThrow).toHaveBeenCalledWith({
+        where: { id: vendor.id },
+        select: {
+          specialties: true,
+          preferredCities: true,
+          sourcingCapacity: true,
+        },
+      });
+    });
   });
 
   describe('search', () => {
