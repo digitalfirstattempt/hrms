@@ -5634,6 +5634,7 @@ enum RetentionClass {
   LOGIN_RECORDS
   ENDED_SESSIONS
   READ_NOTIFICATIONS
+  AUTOMATION_RUNS
 }
 
 /// What started a purge (T-869).

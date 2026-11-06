@@ -59866,7 +59866,8 @@
             "enum": [
               "LOGIN_RECORDS",
               "ENDED_SESSIONS",
-              "READ_NOTIFICATIONS"
+              "READ_NOTIFICATIONS",
+              "AUTOMATION_RUNS"
             ]
           },
           "days": {
@@ -59945,7 +59946,8 @@
             "enum": [
               "LOGIN_RECORDS",
               "ENDED_SESSIONS",
-              "READ_NOTIFICATIONS"
+              "READ_NOTIFICATIONS",
+              "AUTOMATION_RUNS"
             ]
           },
           "trigger": {
@@ -60015,7 +60017,8 @@
             "enum": [
               "LOGIN_RECORDS",
               "ENDED_SESSIONS",
-              "READ_NOTIFICATIONS"
+              "READ_NOTIFICATIONS",
+              "AUTOMATION_RUNS"
             ]
           },
           "deleted": {

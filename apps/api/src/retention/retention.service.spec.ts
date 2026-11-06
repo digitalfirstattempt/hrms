@@ -13,6 +13,7 @@ describe('RetentionService', () => {
   let changeCreate: ReturnType<typeof vi.fn>;
   let runCreate: ReturnType<typeof vi.fn>;
   let executeRaw: ReturnType<typeof vi.fn>;
+  let transaction: ReturnType<typeof vi.fn>;
   let service: RetentionService;
 
   beforeEach(() => {
@@ -26,13 +27,16 @@ describe('RetentionService', () => {
       $executeRaw: executeRaw,
       retentionPolicy: { findUnique: policyFindUnique, upsert: policyUpsert },
       retentionPolicyChange: { create: changeCreate },
-      retentionRun: { create: runCreate },
     };
+    transaction = vi.fn((fn: (t: typeof tx) => unknown) => fn(tx));
     const prisma = {
       retentionPolicy: { findMany: policyFindMany },
-      retentionRun: { findFirst: vi.fn().mockResolvedValue(null) },
+      retentionRun: {
+        findFirst: vi.fn().mockResolvedValue(null),
+        create: runCreate,
+      },
       $queryRaw: vi.fn().mockResolvedValue([{ n: 0n }]),
-      $transaction: vi.fn((fn: (t: typeof tx) => unknown) => fn(tx)),
+      $transaction: transaction,
     };
     service = new RetentionService(prisma as unknown as PrismaService);
   });
@@ -76,6 +80,31 @@ describe('RetentionService', () => {
   });
 
   describe('purge', () => {
+    it('deletes a backlog in one short transaction per batch and writes one run row with the total', async () => {
+      // Per batch: the lock, then the delete. 5000, 5000, 0 is three batches for the first class.
+      executeRaw
+        .mockResolvedValueOnce(0)
+        .mockResolvedValueOnce(5000)
+        .mockResolvedValueOnce(0)
+        .mockResolvedValueOnce(5000)
+        .mockResolvedValueOnce(0)
+        .mockResolvedValueOnce(0)
+        .mockResolvedValue(0);
+      const out = await service.purge('AUTO');
+      expect(out[0]).toEqual({
+        dataClass: RETENTION_CLASSES[0],
+        deleted: 10000,
+      });
+      // Three transactions for the first class, one each for the others.
+      expect(transaction).toHaveBeenCalledTimes(
+        3 + RETENTION_CLASSES.length - 1,
+      );
+      expect(runCreate).toHaveBeenCalledOnce();
+      expect(runCreate.mock.calls[0]?.[0]).toMatchObject({
+        data: { dataClass: RETENTION_CLASSES[0], deleted: 10000 },
+      });
+    });
+
     it('AUTO writes a run row only for a class that deleted something', async () => {
       // First call is the class's lock, second its delete.
       executeRaw
