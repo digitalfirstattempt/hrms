@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { agreementExpiry } from './agreement-expiry.js';
+import { agreementExpiry, renewalOpenWhere } from './agreement-expiry.js';
 
 const TODAY = '2026-11-03';
 const on = (day: string) => new Date(`${day}T00:00:00.000Z`);
@@ -46,5 +46,18 @@ describe('agreementExpiry', () => {
         7,
       ).state,
     ).toBe('EXPIRING');
+  });
+});
+
+describe('renewalOpenWhere (T-908)', () => {
+  it('reaches the end of the alert window, excludes terminated and decided agreements', () => {
+    const where = renewalOpenWhere('2026-11-06', 7);
+    expect(where.expiresOn).toEqual({ lte: new Date('2026-11-13T00:00:00Z') });
+    expect(where.status).toEqual({ not: 'TERMINATED' });
+    expect(where.archivedAt).toBeNull();
+    expect(where.OR).toEqual([
+      { renewalStatus: null },
+      { renewalStatus: 'RENEWED' },
+    ]);
   });
 });

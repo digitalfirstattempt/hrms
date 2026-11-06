@@ -1,5 +1,6 @@
 import { INVOICE_WRITE_ROLES } from "./invoices.js";
 import { JOINING_WRITE_ROLES } from "./joinings.js";
+import { RENEWAL_WRITE_ROLES } from "./client-renewals.js";
 import { canAccess, findNavItem } from "./nav.js";
 import { MANAGEMENT_ROLES, ROLES, SCHEDULING_ROLES, RECRUITING_ROLES, type Role } from "./roles.js";
 import { VENDOR_PAYOUT_WRITE_ROLES } from "./vendors.js";
@@ -26,6 +27,8 @@ export const ALERT_KINDS = [
   "VENDOR_PAYOUTS_DUE",
   "POLICIES_TO_READ",
   "CLIENT_ESCALATIONS_OPEN",
+  "AGREEMENT_RENEWALS_OPEN",
+  "RATE_ESCALATIONS_DUE",
 ] as const;
 export type AlertKind = (typeof ALERT_KINDS)[number];
 
@@ -57,6 +60,8 @@ export const ALERTS: Record<AlertKind, AlertInfo> = {
   VENDOR_PAYOUTS_DUE: { label: "Vendor payouts due", slug: "payments", href: "/payments?tab=vendors&status=DUE", roles: VENDOR_PAYOUT_WRITE_ROLES },
   POLICIES_TO_READ: { label: "Policies to read", slug: "policies", href: "/policies", roles: ROLES },
   CLIENT_ESCALATIONS_OPEN: { label: "Open client escalations", slug: "clients", href: "/clients", roles: MANAGEMENT_ROLES },
+  AGREEMENT_RENEWALS_OPEN: { label: "Agreements to renew", slug: "clients", href: "/clients/renewals", roles: RENEWAL_WRITE_ROLES },
+  RATE_ESCALATIONS_DUE: { label: "Rate escalations to propose", slug: "clients", href: "/clients/renewals?tab=escalations&due=1", roles: RENEWAL_WRITE_ROLES },
 };
 
 /** The alerts `role` sees, in `ALERT_KINDS` order: the role acts on it, and the page is in its nav. */

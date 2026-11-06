@@ -30,13 +30,18 @@ export class AgreementUploadInterceptor extends FileInterceptor('file', {
     try {
       return await super.intercept(context, next);
     } catch (error) {
-      if (error instanceof PayloadTooLargeException) {
-        throw new BadRequestException(AGREEMENT_TOO_LARGE);
-      }
-      if (error instanceof BadRequestException) {
-        throw new BadRequestException(AGREEMENT_ONE_FILE);
-      }
-      throw error;
+      return agreementUploadError(error);
     }
   }
+}
+
+/** Multer's errors as the plain 400 sentences above; any other error passes on. */
+export function agreementUploadError(error: unknown): never {
+  if (error instanceof PayloadTooLargeException) {
+    throw new BadRequestException(AGREEMENT_TOO_LARGE);
+  }
+  if (error instanceof BadRequestException) {
+    throw new BadRequestException(AGREEMENT_ONE_FILE);
+  }
+  throw error;
 }

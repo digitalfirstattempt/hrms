@@ -5,6 +5,7 @@ export * from "./dashboard-alerts.js";
 export * from "./activity.js";
 export * from "./stages.js";
 export * from "./client-agreements.js";
+export * from "./client-renewals.js";
 export * from "./clients.js";
 export * from "./client-commercial.js";
 export * from "./client-escalations.js";
@@ -83,3 +84,4 @@ export * from "./payroll-disbursement.js";
 export * from "./candidate-fields.js";
 export * from "./mfa.js";
 export * from "./vendor-document-requests.js";
+

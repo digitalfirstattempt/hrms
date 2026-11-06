@@ -64,7 +64,7 @@ type VersionRow = Prisma.ClientAgreementVersionGetPayload<{
   select: typeof VERSION_SELECT;
 }>;
 
-const AGREEMENT_SELECT = {
+export const AGREEMENT_SELECT = {
   id: true,
   clientId: true,
   kind: true,
@@ -72,6 +72,7 @@ const AGREEMENT_SELECT = {
   status: true,
   effectiveOn: true,
   expiresOn: true,
+  renewalStatus: true,
   archivedAt: true,
   _count: { select: { versions: true } },
   versions: {
@@ -81,7 +82,19 @@ const AGREEMENT_SELECT = {
   },
 } satisfies Prisma.ClientAgreementSelect;
 
-type AgreementRow = Prisma.ClientAgreementGetPayload<{
+const EDITABLE_SELECT = {
+  status: true,
+  effectiveOn: true,
+  expiresOn: true,
+  renewalStatus: true,
+} satisfies Prisma.ClientAgreementSelect;
+
+/** What a write needs to know about the agreement it is about to change. */
+export type EditableAgreement = Prisma.ClientAgreementGetPayload<{
+  select: typeof EDITABLE_SELECT;
+}>;
+
+export type AgreementRow = Prisma.ClientAgreementGetPayload<{
   select: typeof AGREEMENT_SELECT;
 }>;
 
@@ -118,7 +131,7 @@ export class ClientAgreementsService {
     return this.toResponse(row, indiaDay(new Date()), windowDays);
   }
 
-  private toResponse(
+  toResponse(
     row: AgreementRow,
     today: string,
     windowDays: number,
@@ -276,17 +289,34 @@ export class ClientAgreementsService {
     };
   }
 
-  /**
-   * Adds a file as the next version. The file is written first; the row is added under the
-   * client's row lock (so two uploads get two numbers), and a failed add deletes the file, so no
-   * row points at a missing file and no file is left without a row.
-   */
+  /** Adds a file as the next version (see `addVersion`). */
   async upload(
     caller: Caller,
     clientId: string,
     id: string,
     file: UploadedResume | undefined,
   ): Promise<ClientAgreementVersionResponse> {
+    const { version } = await this.addVersion(caller, clientId, id, file);
+    return version;
+  }
+
+  /**
+   * Adds a file as the next version. The file is written first; the row is added under the
+   * client's row lock (so two uploads get two numbers), and a failed add deletes the file, so no
+   * row points at a missing file and no file is left without a row. `alsoInTx` runs in the same
+   * transaction after the row is added (the renewal changes the dates there); if it throws, the
+   * version is not added and the file is removed.
+   */
+  async addVersion<T = undefined>(
+    caller: Caller,
+    clientId: string,
+    id: string,
+    file: UploadedResume | undefined,
+    alsoInTx?: (
+      tx: Prisma.TransactionClient,
+      added: { version: number; before: EditableAgreement },
+    ) => Promise<T>,
+  ): Promise<{ version: ClientAgreementVersionResponse; result: T }> {
     await this.editable(caller, clientId, id);
     if (!file) throw new BadRequestException(NO_FILE);
     if (file.size === 0) throw new BadRequestException(EMPTY_FILE);
@@ -299,14 +329,14 @@ export class ClientAgreementsService {
     const key = this.storage.newKey(type.extension);
     await this.storage.write(key, file.buffer);
     try {
-      const row = await this.prisma.$transaction(async (tx) => {
+      const done = await this.prisma.$transaction(async (tx) => {
         await lockClient(tx, clientId);
-        await this.editable(caller, clientId, id, tx);
+        const before = await this.editable(caller, clientId, id, tx);
         const last = await tx.clientAgreementVersion.aggregate({
           where: { agreementId: id },
           _max: { version: true },
         });
-        return tx.clientAgreementVersion.create({
+        const row = await tx.clientAgreementVersion.create({
           data: {
             agreementId: id,
             version: (last._max.version ?? 0) + 1,
@@ -322,12 +352,30 @@ export class ClientAgreementsService {
           },
           select: VERSION_SELECT,
         });
+        const result = alsoInTx
+          ? await alsoInTx(tx, { version: row.version, before })
+          : (undefined as T);
+        return { row, result };
       });
-      return toVersion(row);
+      return { version: toVersion(done.row), result: done.result };
     } catch (error) {
       await this.removeQuietly(key);
       throw error;
     }
+  }
+
+  /** One agreement as the API answers it, read fresh (after a write that changed more than the row it returned). */
+  async respondTo(
+    caller: Caller,
+    clientId: string,
+    id: string,
+  ): Promise<ClientAgreementResponse> {
+    const row = await this.prisma.clientAgreement.findFirst({
+      where: { AND: [{ id, clientId }, clientAgreementScope(caller)] },
+      select: AGREEMENT_SELECT,
+    });
+    if (!row) throw new NotFoundException(AGREEMENT_NOT_FOUND);
+    return this.respond(row);
   }
 
   /** One version's file (any version, archived agreement or client included), opened for streaming. */
@@ -402,7 +450,7 @@ export class ClientAgreementsService {
     clientId: string,
     id: string,
     db: Pick<Prisma.TransactionClient, 'clientAgreement'> = this.prisma,
-  ) {
+  ): Promise<EditableAgreement> {
     const row = await db.clientAgreement.findFirst({
       where: {
         AND: [
@@ -411,7 +459,7 @@ export class ClientAgreementsService {
           clientAgreementScope(caller),
         ],
       },
-      select: { effectiveOn: true, expiresOn: true },
+      select: EDITABLE_SELECT,
     });
     if (!row) throw new NotFoundException(AGREEMENT_NOT_FOUND);
     return row;

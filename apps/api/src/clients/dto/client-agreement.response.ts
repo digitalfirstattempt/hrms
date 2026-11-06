@@ -1,7 +1,9 @@
 import {
+  AGREEMENT_RENEWAL_STATUSES,
   CLIENT_AGREEMENT_EXPIRY_STATES,
   CLIENT_AGREEMENT_KINDS,
   CLIENT_AGREEMENT_STATUSES,
+  type AgreementRenewalStatus,
   type ClientAgreementExpiryState,
   type ClientAgreementKind,
   type ClientAgreementStatus,
@@ -86,6 +88,13 @@ export class ClientAgreementResponse {
 
   @ApiProperty({ type: ClientAgreementExpiry })
   expiry: ClientAgreementExpiry;
+
+  @ApiProperty({
+    enum: AGREEMENT_RENEWAL_STATUSES,
+    nullable: true,
+    description: 'Where the renewal stands (T-908, D-364); null = not decided.',
+  })
+  renewalStatus: AgreementRenewalStatus | null;
 
   @ApiProperty({ description: 'How many files were uploaded.' })
   versionCount: number;

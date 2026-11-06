@@ -38,6 +38,8 @@ function setup() {
     dailyFeedback: model(),
     vendorPayout: model(),
     clientEscalation: model(),
+    clientAgreement: model(),
+    clientRateEscalation: model(),
     payment: model(),
     performanceTarget: model(),
     client: { ...model(), findMany: vi.fn().mockResolvedValue([]) },

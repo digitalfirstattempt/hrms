@@ -4,6 +4,16 @@ import { FileStorageService } from '../common/file-storage.service.js';
 import { AllClientEscalationsController } from './all-client-escalations.controller.js';
 import { ClientAgreementsController } from './client-agreements.controller.js';
 import { ClientAgreementsService } from './client-agreements.service.js';
+import {
+  AgreementRenewalsController,
+  ClientAgreementRenewalsController,
+} from './client-agreement-renewals.controller.js';
+import { ClientAgreementRenewalsService } from './client-agreement-renewals.service.js';
+import {
+  ClientRateEscalationsController,
+  RateEscalationsController,
+} from './client-rate-escalations.controller.js';
+import { ClientRateEscalationsService } from './client-rate-escalations.service.js';
 import { ClientCommercialController } from './client-commercial.controller.js';
 import { ClientCommercialService } from './client-commercial.service.js';
 import { ClientContactsController } from './client-contacts.controller.js';
@@ -23,6 +33,10 @@ import { ClientsService } from './clients.service.js';
     FeeRevisionsController,
     ClientContactsController,
     ClientAgreementsController,
+    ClientAgreementRenewalsController,
+    AgreementRenewalsController,
+    ClientRateEscalationsController,
+    RateEscalationsController,
     ClientEscalationsController,
     AllClientEscalationsController,
   ],
@@ -33,6 +47,8 @@ import { ClientsService } from './clients.service.js';
     ClientContactsService,
     ClientEscalationsService,
     ClientAgreementsService,
+    ClientAgreementRenewalsService,
+    ClientRateEscalationsService,
     FileStorageService,
   ],
   exports: [ClientsService, FeeRevisionsService],

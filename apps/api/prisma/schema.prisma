@@ -106,6 +106,33 @@ enum FeeRevisionStatus {
   CANCELLED
 }
 
+/// Matches `RATE_ESCALATION_KINDS` in @fa/shared (T-908, D-363).
+enum RateEscalationKind {
+  PERCENT
+  FIXED_TERMS
+}
+
+/// Matches `RATE_ESCALATION_STATUSES` in @fa/shared (T-908, D-363).
+enum RateEscalationStatus {
+  ACTIVE
+  ENDED
+}
+
+/// Matches `RATE_ESCALATION_ACTIONS` in @fa/shared (T-908, D-363).
+enum RateEscalationAction {
+  CREATED
+  PROPOSED
+  SKIPPED
+  ENDED
+}
+
+/// Matches `AGREEMENT_RENEWAL_STATUSES` in @fa/shared (T-908, D-364).
+enum AgreementRenewalStatus {
+  RENEWED
+  NOT_RENEWING
+  LAPSED
+}
+
 /// Matches `WRITE_OFF_STATUSES` in @fa/shared (T-862, D-204).
 enum WriteOffStatus {
   PENDING
@@ -524,6 +551,9 @@ model User {
   feeRevisionsRequested                 ClientFeeRevision[]                   @relation("FeeRevisionRequestedBy")
   feeRevisionsDecided                   ClientFeeRevision[]                   @relation("FeeRevisionDecidedBy")
   feeRevisionChangesMade                ClientFeeRevisionChange[]             @relation("FeeRevisionChangeBy")
+  rateEscalationsCreated                ClientRateEscalation[]                @relation("RateEscalationCreatedBy")
+  rateEscalationStepsMade               ClientRateEscalationChange[]          @relation("RateEscalationChangeBy")
+  agreementRenewalChangesMade           ClientAgreementRenewalChange[]        @relation("AgreementRenewalChangeBy")
   depositsOpened                        ClientDeposit[]                       @relation("ClientDepositOpenedBy")
   depositsClosed                        ClientDeposit[]                       @relation("ClientDepositClosedBy")
   depositEntriesMade                    ClientDepositEntry[]                  @relation("ClientDepositEntryBy")
@@ -954,6 +984,7 @@ model Client {
   changes              ClientChange[]
   commercialSnapshots  ClientCommercialSnapshot[]
   feeRevisions         ClientFeeRevision[]
+  rateEscalations      ClientRateEscalation[]
   escalations          ClientEscalation[]
   deployments          EmployeeDeployment[]
   /// Incentive rules limited to this client (T-783, D-119).
@@ -1017,10 +1048,11 @@ model ClientFeeRevision {
   createdAt      DateTime              @default(now())
   updatedAt      DateTime              @updatedAt
 
-  client      Client                    @relation(fields: [clientId], references: [id], onDelete: Cascade)
-  requestedBy User                      @relation("FeeRevisionRequestedBy", fields: [requestedById], references: [id])
-  decidedBy   User?                     @relation("FeeRevisionDecidedBy", fields: [decidedById], references: [id])
-  changes     ClientFeeRevisionChange[]
+  client          Client                       @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  requestedBy     User                         @relation("FeeRevisionRequestedBy", fields: [requestedById], references: [id])
+  decidedBy       User?                        @relation("FeeRevisionDecidedBy", fields: [decidedById], references: [id])
+  changes         ClientFeeRevisionChange[]
+  escalationSteps ClientRateEscalationChange[]
 
   @@unique([clientId], where: raw("\"status\" = 'PENDING'"))
   @@index([clientId, status, effectiveFrom])
@@ -1028,6 +1060,88 @@ model ClientFeeRevision {
   @@index([decidedById])
   @@index([createdAt])
   @@map("client_fee_revisions")
+}
+
+/// A schedule that proposes dated fee revisions ahead of time (T-908, F-175, D-363). It never changes a rate: each occurrence becomes a PENDING `client_fee_revisions` row that a person decides. One ACTIVE schedule per client.
+model ClientRateEscalation {
+  id             String                 @id @default(uuid())
+  clientId       String
+  kind           RateEscalationKind
+  /// PERCENT: the rise applied to the terms in force on the effective day, in basis points (500 = +5%). Null for FIXED_TERMS.
+  basisPoints    Int?
+  /// FIXED_TERMS: the terms to propose (same columns as a revision). All null for PERCENT.
+  model          ClientCommercialModel?
+  feePaise       Int?
+  feeBasisPoints Int?
+  minFeePaise    Int?
+  feeBase        StaffingFeeBase?
+  feeRules       Json?
+  /// The next effective day. A repeating schedule moves it on by `repeatMonths` when an occurrence is proposed or skipped.
+  nextOn         DateTime               @db.Date
+  /// Null = happens once (always for FIXED_TERMS); else the months between occurrences.
+  repeatMonths   Int?
+  /// The first day a revision may be proposed: `nextOn` less `leadDays`, kept in step with them so the worklist can filter on it.
+  proposeFrom    DateTime               @db.Date
+  /// A revision may be proposed from this many days before `nextOn`.
+  leadDays       Int                    @default(30)
+  status         RateEscalationStatus   @default(ACTIVE)
+  reason         String
+  createdById    String
+  createdAt      DateTime               @default(now())
+  updatedAt      DateTime               @updatedAt
+
+  client    Client                       @relation(fields: [clientId], references: [id])
+  createdBy User                         @relation("RateEscalationCreatedBy", fields: [createdById], references: [id])
+  changes   ClientRateEscalationChange[]
+
+  @@unique([clientId], where: raw("\"status\" = 'ACTIVE'"))
+  @@index([clientId, status])
+  @@index([status, proposeFrom])
+  @@index([createdById])
+  @@map("client_rate_escalations")
+}
+
+/// Audit log: one row per step of a schedule (T-908, D-363). A PROPOSED row names the fee revision it made.
+model ClientRateEscalationChange {
+  id           String               @id @default(uuid())
+  escalationId String
+  action       RateEscalationAction
+  /// The occurrence day the step is about (the revision's effective day for PROPOSED).
+  occurrenceOn DateTime?            @db.Date
+  revisionId   String?
+  note         String?
+  changedById  String
+  createdAt    DateTime             @default(now())
+
+  escalation ClientRateEscalation @relation(fields: [escalationId], references: [id], onDelete: Cascade)
+  revision   ClientFeeRevision?   @relation(fields: [revisionId], references: [id])
+  changedBy  User                 @relation("RateEscalationChangeBy", fields: [changedById], references: [id])
+
+  @@index([escalationId, createdAt])
+  @@index([revisionId])
+  @@index([changedById])
+  @@map("client_rate_escalation_changes")
+}
+
+/// Audit log: one row per renewal decision on an agreement (T-908, D-364). A RENEWED row names the version it added and the dates before and after.
+model ClientAgreementRenewalChange {
+  id                String                  @id @default(uuid())
+  agreementId       String
+  fromStatus        AgreementRenewalStatus?
+  toStatus          AgreementRenewalStatus
+  previousExpiresOn DateTime?               @db.Date
+  newExpiresOn      DateTime?               @db.Date
+  versionNumber     Int?
+  note              String?
+  changedById       String
+  createdAt         DateTime                @default(now())
+
+  agreement ClientAgreement @relation(fields: [agreementId], references: [id], onDelete: Cascade)
+  changedBy User            @relation("AgreementRenewalChangeBy", fields: [changedById], references: [id])
+
+  @@index([agreementId, createdAt])
+  @@index([changedById])
+  @@map("client_agreement_renewal_changes")
 }
 
 /// Audit log: one row per revision step, asked (`fromStatus` null) and decided or cancelled (T-895, D-336).
@@ -1336,23 +1450,26 @@ model ClientContact {
 
 /// A client's MSA or addendum (T-832, F-099, D-225). The files are its versions; "expired" follows `expiresOn` and is never stored (D-226).
 model ClientAgreement {
-  id           String                @id @default(uuid())
-  clientId     String
-  kind         ClientAgreementKind
-  title        String
-  status       ClientAgreementStatus @default(DRAFT)
-  effectiveOn  DateTime              @db.Date
-  expiresOn    DateTime?             @db.Date
-  archivedAt   DateTime?
-  archivedById String?
-  createdAt    DateTime              @default(now())
-  updatedAt    DateTime              @updatedAt
+  id            String                  @id @default(uuid())
+  clientId      String
+  kind          ClientAgreementKind
+  title         String
+  status        ClientAgreementStatus   @default(DRAFT)
+  effectiveOn   DateTime                @db.Date
+  expiresOn     DateTime?               @db.Date
+  /// Where the renewal stands (T-908, D-364); null = not decided. Written only with a `client_agreement_renewal_changes` row.
+  renewalStatus AgreementRenewalStatus?
+  archivedAt    DateTime?
+  archivedById  String?
+  createdAt     DateTime                @default(now())
+  updatedAt     DateTime                @updatedAt
 
-  client      Client                   @relation(fields: [clientId], references: [id])
-  archivedBy  User?                    @relation("ClientAgreementArchivedBy", fields: [archivedById], references: [id])
-  versions    ClientAgreementVersion[]
-  deployments EmployeeDeployment[]
-  deposits    ClientDeposit[]
+  client         Client                         @relation(fields: [clientId], references: [id])
+  archivedBy     User?                          @relation("ClientAgreementArchivedBy", fields: [archivedById], references: [id])
+  versions       ClientAgreementVersion[]
+  renewalChanges ClientAgreementRenewalChange[]
+  deployments    EmployeeDeployment[]
+  deposits       ClientDeposit[]
 
   @@index([clientId])
   @@index([archivedById])
