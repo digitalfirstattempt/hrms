@@ -748,6 +748,40 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     subject: lookup('automation_rules', 'ruleId'),
     detail: null,
   },
+  {
+    key: 'billing-dispute',
+    table: 'billing_dispute_changes',
+    area: 'FINANCE',
+    actor: ACTOR,
+    action: `'Billing dispute: ' || ${move('"fromStatus"', '"toStatus"')}`,
+    subject: through(
+      'billing_disputes',
+      'disputeId',
+      'invoiceId',
+      'invoices',
+      'number',
+    ),
+    detail: '"note"',
+  },
+  {
+    key: 'billing-minimum',
+    table: 'client_billing_minimum_changes',
+    area: 'CLIENTS',
+    actor: ACTOR,
+    action: `'Minimum billing: ' || lower(replace("action"::text, '_', ' '))`,
+    subject: lookup('clients', 'clientId'),
+    detail: '"note"',
+  },
+  {
+    // The actor is a vendor login, not a staff user, so the Owner sees who by in `detail`.
+    key: 'vendor-seat',
+    table: 'vendor_seat_events',
+    area: 'VENDORS',
+    actor: '"actorId"',
+    action: `'Vendor seat ' || lower(replace("kind"::text, '_', ' '))`,
+    subject: through('vendor_users', 'seatId', 'vendorId', 'vendors'),
+    detail: `'By ' || ${lookup('vendor_users', 'actorId', 'email')}`,
+  },
 ];
 
 /**
