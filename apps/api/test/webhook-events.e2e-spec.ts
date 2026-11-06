@@ -6,10 +6,7 @@ import { hashPassword } from './../src/auth/password.js';
 import { addDays, indiaDay, toDbDate } from './../src/common/date-only.js';
 import { IntegrationSecret } from './../src/integrations/integration-secret.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
-import {
-  ensureCompanySettings,
-  restoreCompanySettings,
-} from './company-settings-fixture.js';
+import { ensureCompanySettings } from './company-settings-fixture.js';
 import {
   type TestUser,
   bootApp,
@@ -32,7 +29,7 @@ const ID_KEYS: Record<WebhookEvent, string> = {
 };
 
 /**
- * T-989 (F-139, D-414 to D-416): the events T-872 left out. Each one queues a delivery after its action committed, once per
+ * T-989 (F-139, D-414, D-415): the events T-872 left out. Each one queues a delivery after its action committed, once per
  * real event, with ids only; a failure to queue never fails the action. Other spec files share the table, so every check
  * looks at the deliveries that name this file's own ids.
  */
@@ -56,6 +53,31 @@ describe('Webhook events (e2e)', () => {
   const vendorIds: string[] = [];
 
   const http = () => request(app.getHttpServer());
+
+  const setActive = (active: boolean) =>
+    prisma.integration.update({
+      where: { id: integrationId },
+      data: { active },
+    });
+
+  /**
+   * Makes the integration live only while this request runs. The sender other spec files drive (`runDue`) takes any
+   * waiting row, so the integration must not collect events (or have rows waiting) longer than the action needs.
+   */
+  const live = <T extends request.Test>(req: T): T => {
+    const run = req.then.bind(req);
+    return Object.assign(req, {
+      then: (
+        onOk?: Parameters<typeof run>[0],
+        onErr?: Parameters<typeof run>[1],
+      ) =>
+        setActive(true)
+          .then(() => run((res) => res))
+          .finally(() => setActive(false))
+          .then(onOk, onErr),
+    });
+  };
+
   const send = (
     method: 'get' | 'post' | 'patch',
     cookie: string,
@@ -65,7 +87,7 @@ describe('Webhook events (e2e)', () => {
     const req = http()[method](`/api/v1${path}`).set('Cookie', cookie);
     return method === 'get'
       ? req
-      : req.set('X-Requested-With', 'fetch').send(body);
+      : live(req.set('X-Requested-With', 'fetch').send(body));
   };
 
   /** The deliveries of `event` that name `id` in this file's integration. */
@@ -77,6 +99,18 @@ describe('Webhook events (e2e)', () => {
         payload: { path: [ID_KEYS[event]], equals: id },
       },
     });
+
+  /** A rolled-back action must not leave a `candidate.created` for a candidate that does not exist. */
+  async function expectNoOrphanCandidateDeliveries() {
+    const rows = await prisma.webhookDelivery.findMany({
+      where: { integrationId, event: 'candidate.created' },
+      select: { payload: true },
+    });
+    const ids = rows.map((r) => (r.payload as { candidateId: string }).candidateId);
+    expect(await prisma.candidate.count({ where: { id: { in: ids } } })).toBe(
+      ids.length,
+    );
+  }
 
   /** Queued for every event any step of this file saw, so the last test can prove every shared event was exercised. */
   const seen = new Set<WebhookEvent>();
@@ -246,28 +280,15 @@ describe('Webhook events (e2e)', () => {
     ).id;
   });
 
-  // The integration is live only while a test runs and its rows are closed after it, so the sender other spec files
-  // drive (`runDue`, which takes any waiting row) never sees this file's rows or counts them in its batch.
-  beforeEach(async () => {
-    await prisma.integration.update({
-      where: { id: integrationId },
-      data: { active: true },
-    });
-  });
-
+  // Rows a test leaves waiting are pushed far ahead, so another file's `runDue` never counts them in its batch.
   afterEach(async () => {
-    await prisma.integration.update({
-      where: { id: integrationId },
-      data: { active: false },
-    });
     await prisma.webhookDelivery.updateMany({
       where: { integrationId, status: 'PENDING' },
-      data: { status: 'DELIVERED' },
+      data: { nextAttemptAt: new Date('2099-01-01T00:00:00.000Z') },
     });
   });
 
   afterAll(async () => {
-    await restoreCompanySettings(prisma);
     await prisma.webhookDelivery.deleteMany({ where: { integrationId } });
     await prisma.integration.deleteMany({ where: { id: integrationId } });
     const mine = { clientId: { in: clientIds } };
@@ -360,6 +381,7 @@ describe('Webhook events (e2e)', () => {
         select: { candidateId: true },
       });
       expect(row.candidateId).toBeNull();
+      await expectNoOrphanCandidateDeliveries();
     });
 
     it('assigning an open lead converts it and queues one delivery; assigning a converted lead queues none', async () => {
@@ -415,6 +437,7 @@ describe('Webhook events (e2e)', () => {
         select: { candidateId: true },
       });
       expect(row.candidateId).toBeNull();
+      await expectNoOrphanCandidateDeliveries();
     });
   });
 
@@ -433,23 +456,26 @@ describe('Webhook events (e2e)', () => {
         noticePeriodDays: 15,
         consent: true,
       };
-      const res = await http()
-        .post('/api/v1/vendor-portal/submissions')
-        .set('Cookie', cookie)
-        .set('X-Requested-With', 'fetch')
-        .send(body);
+      const res = await live(
+        http()
+          .post('/api/v1/vendor-portal/submissions')
+          .set('Cookie', cookie)
+          .set('X-Requested-With', 'fetch')
+          .send(body),
+      );
       expect(res.status, JSON.stringify(res.body)).toBe(201);
       const row = await expectOne('candidate.created', res.body.id, {
         candidateId: res.body.id,
       });
       expect(JSON.stringify(row.payload)).not.toContain(phone);
 
-      await http()
-        .post('/api/v1/vendor-portal/submissions')
-        .set('Cookie', cookie)
-        .set('X-Requested-With', 'fetch')
-        .send({ ...body, email: `deepa+${randomUUID()}@candidate.test` })
-        .expect(409);
+      await live(
+        http()
+          .post('/api/v1/vendor-portal/submissions')
+          .set('Cookie', cookie)
+          .set('X-Requested-With', 'fetch')
+          .send({ ...body, email: `deepa+${randomUUID()}@candidate.test` }),
+      ).expect(409);
       expect(await queued('candidate.created', res.body.id)).toHaveLength(1);
     });
   });
