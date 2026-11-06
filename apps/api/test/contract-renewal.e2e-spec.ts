@@ -123,6 +123,7 @@ describe('Contract renewal and rate escalation (e2e)', () => {
     await prisma.clientCommercialSnapshot.deleteMany({
       where: { client: owned },
     });
+    await prisma.clientChange.deleteMany({ where: { client: owned } });
     await prisma.client.deleteMany({ where: owned });
     for (const role of [...ROLES].reverse()) {
       await prisma.user.deleteMany({
@@ -361,6 +362,141 @@ describe('Contract renewal and rate escalation (e2e)', () => {
         trail.body.items.map((i: { toStatus: string }) => i.toStatus),
       ).toEqual(['RENEWED', 'LAPSED']);
       expect(trail.body.items[0].fromStatus).toBe('LAPSED');
+    });
+
+    // T-1122 (D-640): renewing can also move the client's own contract end date (T-773).
+    describe('also moving the client contract end date', () => {
+      const clientRow = (id: string) =>
+        prisma.client.findUniqueOrThrow({
+          where: { id },
+          select: { contractStartsOn: true, contractEndsOn: true },
+        });
+      const changes = (clientId: string) =>
+        prisma.clientChange.findMany({
+          where: { clientId },
+          orderBy: { createdAt: 'asc' },
+        });
+      const day = (d: Date | null) => d?.toISOString().slice(0, 10) ?? null;
+
+      it('moves the agreement and the client together, each with its audit row', async () => {
+        const o = await org();
+        await prisma.client.update({
+          where: { id: o.client.id },
+          data: { contractEndsOn: new Date(`${addDays(today, 3)}T00:00:00Z`) },
+        });
+        const id = await makeAgreement(o.manager, o.client.id);
+        const newEnd = addDays(today, 365);
+        const res = await renew(o.manager, o.client.id, id, {
+          expiresOn: newEnd,
+          alsoMoveClientContractEnd: 'true',
+        });
+        expect(res.status).toBe(201);
+        expect(res.body).toMatchObject({ expiresOn: newEnd });
+        expect(day((await clientRow(o.client.id)).contractEndsOn)).toBe(newEnd);
+        const rows = await changes(o.client.id);
+        expect(rows).toHaveLength(1);
+        expect(day(rows[0]!.fromContractEndsOn)).toBe(addDays(today, 3));
+        expect(day(rows[0]!.toContractEndsOn)).toBe(newEnd);
+        expect(rows[0]).toMatchObject({
+          fromManagerId: rows[0]!.toManagerId,
+          fromStatus: rows[0]!.toStatus,
+        });
+        const trail = await get(
+          o.manager,
+          `${agreementUrl(o.client.id, id)}/renewal-changes`,
+        );
+        expect(trail.body.total).toBe(1);
+        // The Owner may do it too.
+        const second = await makeAgreement(o.boss, o.client.id);
+        const later = addDays(today, 730);
+        const again = await renew(o.boss, o.client.id, second, {
+          expiresOn: later,
+          alsoMoveClientContractEnd: 'true',
+        });
+        expect(again.status).toBe(201);
+        expect(day((await clientRow(o.client.id)).contractEndsOn)).toBe(later);
+        expect(await changes(o.client.id)).toHaveLength(2);
+      });
+
+      it('leaves the client alone without the choice, or when it already ends that day', async () => {
+        const o = await org();
+        const id = await makeAgreement(o.manager, o.client.id);
+        const plain = await renew(o.manager, o.client.id, id, {
+          expiresOn: addDays(today, 100),
+          alsoMoveClientContractEnd: 'false',
+        });
+        expect(plain.status).toBe(201);
+        expect((await clientRow(o.client.id)).contractEndsOn).toBeNull();
+        expect(await changes(o.client.id)).toHaveLength(0);
+
+        const same = addDays(today, 200);
+        await prisma.client.update({
+          where: { id: o.client.id },
+          data: { contractEndsOn: new Date(`${same}T00:00:00Z`) },
+        });
+        const second = await renew(o.manager, o.client.id, id, {
+          expiresOn: same,
+          alsoMoveClientContractEnd: 'true',
+        });
+        expect(second.status).toBe(201);
+        expect(second.body.expiresOn).toBe(same);
+        expect(await changes(o.client.id)).toHaveLength(0);
+      });
+
+      it('refuses a client contract that would end before it starts and renews nothing', async () => {
+        const o = await org();
+        await prisma.client.update({
+          where: { id: o.client.id },
+          data: {
+            contractStartsOn: new Date(`${addDays(today, 400)}T00:00:00Z`),
+            contractEndsOn: new Date(`${addDays(today, 500)}T00:00:00Z`),
+          },
+        });
+        const id = await makeAgreement(o.manager, o.client.id);
+        const before = (await readdir(uploadDir)).length;
+        const res = await renew(o.manager, o.client.id, id, {
+          expiresOn: addDays(today, 365),
+          alsoMoveClientContractEnd: 'true',
+        });
+        expect(res.status).toBe(400);
+        expect((await readdir(uploadDir)).length).toBe(before);
+        const row = await prisma.clientAgreement.findUniqueOrThrow({
+          where: { id },
+          select: {
+            renewalStatus: true,
+            _count: { select: { versions: true } },
+          },
+        });
+        expect(row).toEqual({ renewalStatus: null, _count: { versions: 0 } });
+        expect(day((await clientRow(o.client.id)).contractEndsOn)).toBe(
+          addDays(today, 500),
+        );
+        expect(await changes(o.client.id)).toHaveLength(0);
+      });
+
+      it('keeps the roles and scope of renewing, and refuses a value that is not true or false', async () => {
+        const o = await org();
+        const id = await makeAgreement(o.manager, o.client.id);
+        const fields = {
+          expiresOn: addDays(today, 365),
+          alsoMoveClientContractEnd: 'true',
+        };
+        expect((await renew(o.tl, o.client.id, id, fields)).status).toBe(403);
+        expect((await renew(o.accounts, o.client.id, id, fields)).status).toBe(
+          403,
+        );
+        expect((await renew(o.rec, o.client.id, id, fields)).status).toBe(403);
+        expect((await renew(o.other, o.client.id, id, fields)).status).toBe(
+          404,
+        );
+        const bad = await renew(o.manager, o.client.id, id, {
+          ...fields,
+          alsoMoveClientContractEnd: 'maybe',
+        });
+        expect(bad.status).toBe(400);
+        expect((await clientRow(o.client.id)).contractEndsOn).toBeNull();
+        expect(await changes(o.client.id)).toHaveLength(0);
+      });
     });
   });
 

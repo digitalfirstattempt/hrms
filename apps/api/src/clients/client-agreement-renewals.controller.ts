@@ -72,12 +72,14 @@ export class ClientAgreementRenewalsController {
         expiresOn: { type: 'string', format: 'date' },
         effectiveOn: { type: 'string', format: 'date' },
         note: { type: 'string' },
+        alsoMoveClientContractEnd: { type: 'boolean' },
       },
     },
   })
   @ApiCreatedResponse({ type: ClientAgreementResponse })
   @ApiBadRequestResponse({
-    description: 'No file, not a PDF, over 2 MB, or the new dates do not fit.',
+    description:
+      'No file, not a PDF, over 2 MB, or the new dates do not fit (also a client contract end before its start).',
   })
   @ApiConflictResponse({ description: 'The agreement is terminated.' })
   @ApiNotFoundResponse({
