@@ -167,7 +167,7 @@ function Body({ submission }: { submission: OnboardingSubmission }) {
           )}
         </section>
 
-        {pending && submission.matches.length > 0 && <Matches matches={submission.matches} />}
+        {pending && submission.matches.length > 0 && <Matches matches={submission.matches} truncated={submission.matchesTruncated} />}
 
         {pending && <Decision submission={submission} meIsOwner={isOwner(me.role)} />}
       </div>
@@ -181,7 +181,7 @@ const MATCH_FIELD_LABEL: Record<OnboardingSubmission["matches"][number]["matched
  * A warning, never a block (T-830e, D-580): clients you can see that share this company's GSTIN or name, so staff
  * look before adding a duplicate. The API only lists clients in the caller's scope.
  */
-function Matches({ matches }: { matches: OnboardingSubmission["matches"] }) {
+function Matches({ matches, truncated }: { matches: OnboardingSubmission["matches"]; truncated: boolean }) {
   return (
     <section aria-labelledby="onb-matches" className="grid gap-2 rounded-md bg-warning-soft px-3 py-2">
       <h3 id="onb-matches" className="flex items-center gap-2 text-sm font-medium text-warning">
@@ -207,6 +207,7 @@ function Matches({ matches }: { matches: OnboardingSubmission["matches"] }) {
           </li>
         ))}
       </ul>
+      {truncated && <p className="text-xs text-muted-foreground">and possibly more clients with the same details.</p>}
     </section>
   );
 }

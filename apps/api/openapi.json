@@ -65435,6 +65435,9 @@
               "$ref": "#/components/schemas/OnboardingClientMatch"
             }
           },
+          "matchesTruncated": {
+            "type": "boolean"
+          },
           "submittedAt": {
             "type": "string",
             "format": "date-time"
@@ -65476,6 +65479,7 @@
           "contacts",
           "documents",
           "matches",
+          "matchesTruncated",
           "submittedAt",
           "decidedAt",
           "decidedBy",

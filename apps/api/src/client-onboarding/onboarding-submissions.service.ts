@@ -75,12 +75,13 @@ type DetailRow = Prisma.ClientOnboardingSubmissionGetPayload<{
 
 function toDetail(
   row: DetailRow,
-  matches: OnboardingClientMatch[],
+  { matches, matchesTruncated }: MatchResult,
 ): OnboardingSubmissionResponse {
   const { createdAt, decidedAt, documents, ...rest } = row;
   return {
     ...rest,
     matches,
+    matchesTruncated,
     documents: documents.map(({ createdAt: at, ...d }) => ({
       ...d,
       uploadedAt: at.toISOString(),
@@ -92,6 +93,12 @@ function toDetail(
 
 /** Most matches shown; a warning needs a few names, not a list. */
 const MAX_MATCHES = 10;
+
+type MatchResult = {
+  matches: OnboardingClientMatch[];
+  matchesTruncated: boolean;
+};
+const NO_MATCHES: MatchResult = { matches: [], matchesTruncated: false };
 
 const normalGstin = (v: string | null) => v?.trim().toUpperCase() || null;
 const normalName = (v: string) => v.trim().replace(/\s+/g, ' ').toLowerCase();
@@ -195,9 +202,11 @@ export class OnboardingSubmissionsService {
       select: DETAIL_SELECT,
     });
     if (!row) throw new NotFoundException(NOT_FOUND);
-    const matches =
-      row.status === 'PENDING' ? await this.matches(caller, row, db) : [];
-    return toDetail(row, matches);
+    const found =
+      row.status === 'PENDING'
+        ? await this.matches(caller, row, db)
+        : NO_MATCHES;
+    return toDetail(row, found);
   }
 
   /**
@@ -205,20 +214,21 @@ export class OnboardingSubmissionsService {
    * or the same company name (trimmed, inner spaces collapsed, case ignored). Exact only, no fuzzy
    * search. The candidates come from SQL over every client, but only ids; what is returned is read
    * back through `clientScope`, so a client outside the caller's scope is never named. Archived
-   * clients are included and marked.
+   * clients are included and marked. One more than `MAX_MATCHES` is read so the answer can say
+   * the list was cut (`matchesTruncated`).
    */
   private async matches(
     caller: Caller,
     row: Pick<DetailRow, 'companyName' | 'gstin'>,
     db: Prisma.TransactionClient | PrismaService,
-  ): Promise<OnboardingClientMatch[]> {
+  ): Promise<MatchResult> {
     const gstin = normalGstin(row.gstin);
     const name = normalName(row.companyName);
     const candidates = await db.$queryRaw<{ id: string }[]>`
       SELECT "id" FROM "clients"
       WHERE lower(regexp_replace(btrim("name"), '[[:space:]]+', ' ', 'g')) = ${name}
          OR (${gstin}::text IS NOT NULL AND upper(btrim("gstin")) = ${gstin})`;
-    if (candidates.length === 0) return [];
+    if (candidates.length === 0) return NO_MATCHES;
     const clients = await db.client.findMany({
       where: {
         AND: [{ id: { in: candidates.map((c) => c.id) } }, clientScope(caller)],
@@ -231,21 +241,30 @@ export class OnboardingSubmissionsService {
         archivedAt: true,
       },
       orderBy: [{ code: 'asc' }],
-      take: MAX_MATCHES,
+      take: MAX_MATCHES + 1,
     });
-    return clients.map((c) => {
+    const matches = clients.flatMap((c): OnboardingClientMatch[] => {
       const matchedOn: OnboardingMatchField[] = [];
       if (gstin && normalGstin(c.gstin) === gstin) matchedOn.push('GSTIN');
       if (normalName(c.name) === name) matchedOn.push('NAME');
-      return {
-        id: c.id,
-        code: c.code,
-        name: c.name,
-        gstin: c.gstin,
-        matchedOn,
-        archived: c.archivedAt !== null,
-      };
+      // SQL and JS can disagree on exotic white space or case (NBSP, some Unicode): a row
+      // the JS rule does not confirm is no match.
+      if (matchedOn.length === 0) return [];
+      return [
+        {
+          id: c.id,
+          code: c.code,
+          name: c.name,
+          gstin: c.gstin,
+          matchedOn,
+          archived: c.archivedAt !== null,
+        },
+      ];
     });
+    return {
+      matches: matches.slice(0, MAX_MATCHES),
+      matchesTruncated: matches.length > MAX_MATCHES,
+    };
   }
 
   /** One uploaded file, opened for streaming. The scope is checked first (404). */

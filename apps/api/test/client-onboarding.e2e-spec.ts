@@ -559,6 +559,45 @@ describe('Client self-onboarding (e2e)', () => {
         expect(await matchesOf(c.boss!, id)).toEqual([]);
       });
 
+      it('never matches two missing GSTINs', async () => {
+        const tag = `${uniq()}${uniq()}`;
+        await existing({
+          name: `Deepa Nogstin Old ${tag}`,
+          managerId: manager.id,
+        });
+        const id = await submitWith(c.manager!, `Deepa Nogstin New ${tag}`);
+        expect(await matchesOf(c.manager!, id)).toEqual([]);
+        expect(await matchesOf(c.boss!, id)).toEqual([]);
+      });
+
+      it('refuses the detail route to TL, Recruiter and Accounts', async () => {
+        const id = await submitWith(
+          c.manager!,
+          `Deepa Roles ${uniq()}${uniq()}`,
+        );
+        for (const role of ['tl', 'recruiter', 'accounts']) {
+          await staffGet(c[role]!, `/submissions/${id}`).expect(403);
+        }
+      });
+
+      it('lists ten and says there are more', async () => {
+        const tag = `${uniq()}${uniq()}`;
+        for (let i = 0; i < 11; i++) {
+          await existing({ name: `Deepa Many ${tag}`, managerId: manager.id });
+        }
+        const id = await submitWith(c.manager!, `Deepa Many ${tag}`);
+        const res = await staffGet(c.manager!, `/submissions/${id}`).expect(
+          200,
+        );
+        expect(res.body.matches).toHaveLength(10);
+        expect(res.body.matchesTruncated).toBe(true);
+        const few = await submitWith(c.manager!, `Deepa Nomatch ${tag}`);
+        const none = await staffGet(c.manager!, `/submissions/${few}`).expect(
+          200,
+        );
+        expect(none.body.matchesTruncated).toBe(false);
+      });
+
       it('matches by GSTIN and by name, ignoring case and spacing, archived ones marked', async () => {
         const tag = `${uniq()}${uniq()}`;
         const gstin = gstinOf();

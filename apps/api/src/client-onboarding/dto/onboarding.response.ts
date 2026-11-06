@@ -213,6 +213,10 @@ export class OnboardingSubmissionResponse {
   @ApiProperty({ type: [OnboardingClientMatch] })
   matches: OnboardingClientMatch[];
 
+  /** True when more clients matched than `matches` holds (at most 10 are listed). */
+  @ApiProperty()
+  matchesTruncated: boolean;
+
   @ApiProperty({ format: 'date-time' })
   submittedAt: string;
 

@@ -204,6 +204,41 @@ describe('OnboardingSubmissionsService', () => {
     ]);
   });
 
+  it('drops a candidate the JS rule does not confirm, and flags a list cut at ten', async () => {
+    findFirst.mockResolvedValueOnce({
+      ...detail,
+      companyName: 'Deepa Textiles',
+    });
+    rawCandidates.mockResolvedValueOnce([{ id: id(60) }]);
+    clientFindMany.mockResolvedValueOnce([
+      // SQL said yes (its lower() or white space rule can differ from JS), the JS comparison says no.
+      {
+        id: id(60),
+        code: 1,
+        name: 'Deepa Textilez',
+        gstin: null,
+        archivedAt: null,
+      },
+    ]);
+    const none = await service.findOne(MANAGER, detail.id);
+    expect(none).toMatchObject({ matches: [], matchesTruncated: false });
+
+    rawCandidates.mockResolvedValueOnce([{ id: id(61) }]);
+    clientFindMany.mockResolvedValueOnce(
+      Array.from({ length: 11 }, (_, i) => ({
+        id: id(100 + i),
+        code: i + 1,
+        name: 'Deepa Textiles',
+        gstin: null,
+        archivedAt: null,
+      })),
+    );
+    const cut = await service.findOne(MANAGER, detail.id);
+    expect(cut.matches).toHaveLength(10);
+    expect(cut.matchesTruncated).toBe(true);
+    expect(clientFindMany.mock.calls[1]![0].take).toBe(11);
+  });
+
   it('skips the match lookup when nothing is a candidate, or the submission is decided', async () => {
     const none = await service.findOne(MANAGER, detail.id);
     expect(none.matches).toEqual([]);

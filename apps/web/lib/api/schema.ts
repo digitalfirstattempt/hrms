@@ -17741,6 +17741,7 @@ export interface components {
             contacts: components["schemas"]["OnboardingContactResponse"][];
             documents: components["schemas"]["OnboardingDocumentResponse"][];
             matches: components["schemas"]["OnboardingClientMatch"][];
+            matchesTruncated: boolean;
             /** Format: date-time */
             submittedAt: string;
             /** Format: date-time */
