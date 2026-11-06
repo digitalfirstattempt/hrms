@@ -1,5 +1,6 @@
 import { ALERT_ITEMS_MAX, ALERTS, ROLES, alertsForRole } from '@fa/shared';
 import type { Prisma } from '../generated/prisma/client.js';
+import { decidablePendingRevision } from '../clients/fee-revisions.js';
 import { dashboardAlerts } from './alerts.js';
 
 const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
@@ -163,10 +164,12 @@ describe('fee revision alert (T-1370)', () => {
     const { db, run } = setup();
     const alerts = await run('MANAGER');
     const and = db.clientFeeRevision.count.mock.calls[0][0].where.AND;
-    expect(and).toContainEqual({ status: 'PENDING' });
+    // The revision filter is the one `GET /clients?feeRevision=PENDING` uses (T-1380).
+    expect(and).toContainEqual(
+      decidablePendingRevision({ id: ME, role: 'MANAGER' }),
+    );
     expect(and).toContainEqual({ client: { managerId: ME } });
     expect(and).toContainEqual({ client: { archivedAt: null } });
-    expect(and).toContainEqual({ requestedById: { not: ME } });
     const query = db.clientFeeRevision.findMany.mock.calls[0][0];
     expect(query.where.AND).toEqual(and);
     expect(query.take).toBe(ALERT_ITEMS_MAX);
@@ -186,7 +189,9 @@ describe('fee revision alert (T-1370)', () => {
     const { db, run } = setup();
     await run('BOSS');
     const and = db.clientFeeRevision.count.mock.calls[0][0].where.AND;
-    expect(and).toContainEqual({});
+    expect(and).toContainEqual(
+      decidablePendingRevision({ id: ME, role: 'BOSS' }),
+    );
     expect(JSON.stringify(and)).not.toContain('requestedById');
   });
 

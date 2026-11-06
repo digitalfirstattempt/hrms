@@ -1,6 +1,6 @@
 "use client";
 
-import { CLIENT_APPROVAL_STATUS_LABEL, CLIENT_APPROVAL_STATUSES, CLIENT_FEE_MODEL_LABEL, CLIENT_SERVICE_TYPE_LABEL, CLIENT_SERVICE_TYPES, CLIENT_STATUS_LABEL, CLIENT_STATUSES, DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, findNavItem, isOwner } from "@fa/shared";
+import { CLIENT_APPROVAL_STATUS_LABEL, CLIENT_APPROVAL_STATUSES, CLIENT_FEE_MODEL_LABEL, CLIENT_FEE_REVISION_FILTERS, CLIENT_SERVICE_TYPE_LABEL, CLIENT_SERVICE_TYPES, CLIENT_STATUS_LABEL, CLIENT_STATUSES, DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, canDecideFeeRevision, findNavItem, isOwner } from "@fa/shared";
 import { Building2, Lock, Plus } from "lucide-react";
 import { useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { cn } from "@/lib/utils";
 import { useListParams } from "@/lib/list-params";
 import { clientCode } from "@/lib/codes";
 import { formatPaise } from "@/lib/money";
@@ -53,6 +54,7 @@ function ClientList({ title, purpose }: { title: string; purpose: string }) {
   const status = CLIENT_STATUSES.find((s) => s === searchParams.get("status"));
   const approvalStatus = CLIENT_APPROVAL_STATUSES.find((s) => s === searchParams.get("approval"));
   const serviceType = CLIENT_SERVICE_TYPES.find((s) => s === searchParams.get("service"));
+  const feeRevision = CLIENT_FEE_REVISION_FILTERS.find((f) => f === searchParams.get("feeRevision"));
   const managerId = meIsOwner ? (searchParams.get("manager") ?? undefined) : undefined;
 
   // `"new"` = the add form; a client = its edit form.
@@ -62,11 +64,11 @@ function ClientList({ title, purpose }: { title: string; purpose: string }) {
   const setOpenId = (id: string | null) => setParams({ open: id });
 
   const managers = useManagerOptions(meIsOwner);
-  const { data, isPending, error, isFetching } = useClients({ q: q || undefined, status, approvalStatus, serviceType, managerId, page, pageSize: DEFAULT_PAGE_SIZE });
+  const { data, isPending, error, isFetching } = useClients({ q: q || undefined, status, approvalStatus, serviceType, feeRevision, managerId, page, pageSize: DEFAULT_PAGE_SIZE });
 
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
 
-  const filtered = Boolean(q || status || approvalStatus || serviceType || managerId);
+  const filtered = Boolean(q || status || approvalStatus || serviceType || feeRevision || managerId);
   const addButton = (
     <div className="flex max-w-full flex-wrap items-center gap-2">
       <ClientsViewSwitch current="list" />
@@ -140,6 +142,19 @@ function ClientList({ title, purpose }: { title: string; purpose: string }) {
               </SelectContent>
             </Select>
           )}
+          {(canDecideFeeRevision(me.role) || feeRevision) && (
+            <button
+              type="button"
+              aria-pressed={feeRevision !== undefined}
+              onClick={() => setParams({ feeRevision: feeRevision ? null : "PENDING", page: null })}
+              className={cn(
+                "inline-flex h-7 shrink-0 items-center whitespace-nowrap rounded-full border px-2.5 text-xs font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                feeRevision ? "border-primary bg-primary-soft text-primary" : "bg-card hover:bg-muted",
+              )}
+            >
+              Fee revision to decide
+            </button>
+          )}
         </div>
 
         {error ? (
@@ -156,7 +171,7 @@ function ClientList({ title, purpose }: { title: string; purpose: string }) {
             title={filtered ? "No clients match these filters" : "No clients yet"}
             hint={
               filtered
-                ? "Try another status, approval, service, manager or search."
+                ? "Try another status, approval, service, fee revision, manager or search."
                 : canWrite
                   ? "Add your first client to start creating requirements and tracking joinings."
                   : "Clients show here once the Owner or a manager adds them."

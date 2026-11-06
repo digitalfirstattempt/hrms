@@ -25341,6 +25341,8 @@ export interface operations {
                 status?: "ACTIVE" | "ON_HOLD" | "CLOSED";
                 approvalStatus?: "PENDING" | "APPROVED" | "REJECTED";
                 serviceType?: "RECRUITMENT" | "PAYROLL_STAFFING" | "BOTH";
+                /** @description PENDING: clients with a pending fee revision waiting for a decision (excluding the caller's own request unless Owner). */
+                feeRevision?: "PENDING";
                 managerId?: string;
                 sort?: "name" | "-name" | "code" | "-code" | "createdAt" | "-createdAt";
             };

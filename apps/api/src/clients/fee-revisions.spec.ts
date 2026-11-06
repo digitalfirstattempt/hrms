@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { effectiveFromError, endsOnBefore } from './fee-revisions.js';
+import {
+  decidablePendingRevision,
+  effectiveFromError,
+  endsOnBefore,
+} from './fee-revisions.js';
 
 describe('effectiveFromError', () => {
   it('accepts today and later', () => {
@@ -24,5 +28,21 @@ describe('endsOnBefore', () => {
 
   it('is before the start when a later revision starts the same day', () => {
     expect(endsOnBefore('2026-11-05')).toBe('2026-11-04');
+  });
+});
+
+describe('decidablePendingRevision', () => {
+  const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
+
+  it("leaves out a Manager's own requests", () => {
+    expect(decidablePendingRevision({ id: ME, role: 'MANAGER' })).toEqual({
+      AND: [{ status: 'PENDING' }, { requestedById: { not: ME } }],
+    });
+  });
+
+  it("keeps the Owner's own requests", () => {
+    expect(decidablePendingRevision({ id: ME, role: 'BOSS' })).toEqual({
+      AND: [{ status: 'PENDING' }, {}],
+    });
   });
 });

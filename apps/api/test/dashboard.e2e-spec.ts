@@ -1280,7 +1280,7 @@ describe('Dashboard (e2e, T-601)', () => {
         );
         expect(own).toMatchObject({
           label: ALERTS.FEE_REVISIONS_PENDING.label,
-          href: '/clients',
+          href: '/clients?feeRevision=PENDING',
           count: 1,
         });
         expect(own?.items).toEqual([
@@ -1410,6 +1410,135 @@ describe('Dashboard (e2e, T-601)', () => {
         expect(await count(managerA)).toBe(0);
         expect(await count(managerB)).toBe(2);
       });
+    },
+    WAIT_FOR_QUIET,
+  );
+
+  it(
+    'alerts (T-1380): GET /clients?feeRevision=PENDING lists the clients the fee revision alert counts, scope and paging intact',
+    async () => {
+      const otherManager = await createDeepa('MANAGER', fx.boss.id);
+      // A name fragment no other test uses, so `q` isolates this test's clients and totals are exact.
+      const tag = randomUUID().slice(0, 8);
+      const client = async (managerId: string) => {
+        const row = await prisma.client.create({
+          data: {
+            name: `Deepa ${tag} ${randomUUID().slice(0, 4)}`,
+            managerId,
+            createdById: fx.boss.id,
+          },
+          select: { id: true },
+        });
+        clientIds.push(row.id);
+        return row;
+      };
+      const revision = (clientId: string, requestedById: string) =>
+        prisma.clientFeeRevision.create({
+          data: {
+            clientId,
+            effectiveFrom: toDbDate(addDays(periods.today, 1)),
+            model: 'FLAT',
+            feePaise: 5_000_000,
+            reason: 'Annual rate review.',
+            requestedById,
+          },
+          select: { id: true },
+        });
+      const list = async (user: TestUser, query: string) => {
+        const res = await request(app.getHttpServer())
+          .get(`/api/v1/clients?${query}`)
+          .set('Cookie', await sessionFor(user))
+          .expect(200);
+        return res.body as {
+          items: { id: string }[];
+          total: number;
+          pageSize: number;
+        };
+      };
+
+      const asked = await client(fx.manager.id);
+      const managerOwn = await client(fx.manager.id);
+      const archived = await client(fx.manager.id);
+      const other = await client(otherManager.id);
+      const none = await client(fx.manager.id);
+      await revision(asked.id, fx.boss.id);
+      await revision(managerOwn.id, fx.manager.id);
+      await revision(archived.id, fx.boss.id);
+      await revision(other.id, fx.boss.id);
+      await prisma.client.update({
+        where: { id: archived.id },
+        data: { archivedAt: new Date(), archivedById: fx.boss.id },
+      });
+
+      await settled(async () => {
+        // The Manager: the Owner's request on their client only, the same number as their alert.
+        const manager = await list(fx.manager, 'feeRevision=PENDING');
+        const managerIds = manager.items.map((c) => c.id);
+        expect(managerIds).toContain(asked.id);
+        for (const id of [managerOwn.id, archived.id, other.id, none.id]) {
+          expect(managerIds).not.toContain(id);
+        }
+        expect(manager.total).toBe(
+          alertOf(await dashboard(fx.manager), 'FEE_REVISIONS_PENDING')?.count,
+        );
+
+        // The Owner: every live client with a pending revision, their own requests included.
+        const owner = await list(fx.boss, 'feeRevision=PENDING');
+        const ownerIds = owner.items.map((c) => c.id);
+        for (const id of [asked.id, managerOwn.id, other.id]) {
+          expect(ownerIds).toContain(id);
+        }
+        for (const id of [archived.id, none.id]) {
+          expect(ownerIds).not.toContain(id);
+        }
+        expect(owner.total).toBe(
+          alertOf(await dashboard(fx.boss), 'FEE_REVISIONS_PENDING')?.count,
+        );
+      });
+
+      // Exact totals with the other filters and the other roles' scopes.
+      const only = `feeRevision=PENDING&q=${tag}`;
+      const idsOf = async (user: TestUser, query: string) =>
+        (await list(user, query)).items.map((c) => c.id).sort();
+      const sorted = (...ids: string[]) => [...ids].sort();
+      // Owner: three live clients with a pending revision, their own requests included.
+      expect(await idsOf(fx.boss, only)).toEqual(
+        sorted(asked.id, managerOwn.id, other.id),
+      );
+      // With a manager filter: only that manager's clients.
+      expect(
+        await idsOf(fx.boss, `${only}&managerId=${otherManager.id}`),
+      ).toEqual([other.id]);
+      expect(
+        await idsOf(fx.boss, `${only}&managerId=${fx.manager.id}`),
+      ).toEqual(sorted(asked.id, managerOwn.id));
+      // The Manager: the Owner's request on their own client only.
+      expect(await idsOf(fx.manager, only)).toEqual([asked.id]);
+      // Accounts reads every client; a request is never theirs, so all three count.
+      expect(await idsOf(fx.accounts, only)).toEqual(
+        sorted(asked.id, managerOwn.id, other.id),
+      );
+      // The TL sees their Manager's clients only, the Manager's own request included.
+      expect(await idsOf(fx.tl, only)).toEqual(sorted(asked.id, managerOwn.id));
+      // Without the revision filter the live clients of the tag are listed.
+      expect(await idsOf(fx.boss, `q=${tag}`)).toEqual(
+        sorted(asked.id, managerOwn.id, other.id, none.id),
+      );
+
+      // Paging keeps the total.
+      const paged = await list(fx.boss, 'feeRevision=PENDING&pageSize=1');
+      expect(paged.items).toHaveLength(1);
+      expect(paged.total).toBeGreaterThanOrEqual(3);
+
+      // Without the filter the same clients are listed, so it narrows and does not widen.
+      const unfiltered = await list(fx.manager, 'pageSize=100');
+      expect(unfiltered.items.map((c) => c.id)).toContain(none.id);
+
+      // Only the enum is accepted.
+      await request(app.getHttpServer())
+        .get('/api/v1/clients?feeRevision=APPROVED')
+        .set('Cookie', await sessionFor(fx.boss))
+        .expect(400);
     },
     WAIT_FOR_QUIET,
   );

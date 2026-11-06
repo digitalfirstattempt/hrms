@@ -9853,6 +9853,18 @@
             }
           },
           {
+            "name": "feeRevision",
+            "required": false,
+            "in": "query",
+            "description": "PENDING: clients with a pending fee revision waiting for a decision (excluding the caller's own request unless Owner).",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PENDING"
+              ]
+            }
+          },
+          {
             "name": "managerId",
             "required": false,
             "in": "query",
