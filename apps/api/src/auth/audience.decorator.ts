@@ -15,3 +15,11 @@ export type Audience = 'vendor';
  */
 export const VendorPortal = () =>
   SetMetadata(AUDIENCE_KEY, 'vendor' satisfies Audience);
+
+export const VENDOR_MAIN_ONLY_KEY = 'vendorMainOnly';
+
+/**
+ * Marks a vendor portal controller or route as the main login's only (T-886, D-369): a recruiter
+ * seat gets 403 there. Seats reach submissions, assigned jobs (read-only) and their own password.
+ */
+export const VendorMainOnly = () => SetMetadata(VENDOR_MAIN_ONLY_KEY, true);

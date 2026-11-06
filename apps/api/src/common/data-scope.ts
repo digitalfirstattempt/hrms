@@ -841,10 +841,15 @@ export function vendorDocRequestPortalScope(
  * staff user, so it is not a role case: the vendor id comes from the vendor session
  * (`@CurrentVendor()`), never from the request. Compose with `{ archivedAt: null }` like the others.
  */
-export function vendorCandidateScope(
-  vendorId: string,
-): Prisma.CandidateWhereInput {
-  return { vendorId };
+export function vendorCandidateScope(vendor: {
+  id: string;
+  userId: string;
+  isMain: boolean;
+}): Prisma.CandidateWhereInput {
+  // A recruiter seat (T-886, D-369) sees only what it added itself; the main login sees the vendor's all.
+  return vendor.isMain
+    ? { vendorId: vendor.id }
+    : { vendorId: vendor.id, submittedByVendorUserId: vendor.userId };
 }
 
 /**

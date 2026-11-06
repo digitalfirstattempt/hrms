@@ -233,9 +233,10 @@ describe('Employees (e2e)', () => {
           contactPhone: '9876500000',
           ownerId,
           createdById: ownerId,
-          login: {
+          logins: {
             create: {
               email,
+              isMain: true,
               passwordHash: await testPasswordHash(),
               createdById: ownerId,
             },

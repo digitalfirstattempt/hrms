@@ -26,6 +26,8 @@ const vendor: VendorSession = {
   email: 'deepa@agency.example',
   ownerId: 'manager-1',
   verificationStatus: 'APPROVED',
+  userId: 'login-1',
+  isMain: true,
 };
 
 const row = {

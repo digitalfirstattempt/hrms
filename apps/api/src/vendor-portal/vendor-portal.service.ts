@@ -146,7 +146,7 @@ function toResponse(row: SubmissionRow): VendorSubmissionResponse {
 
 /**
  * The vendor portal's submissions (T-701, D-040). Every query is limited to the signed-in vendor
- * (`vendorCandidateScope(vendor.id)`, non-archived); a candidate of another vendor, or one staff
+ * (`vendorCandidateScope(vendor)`, non-archived); a candidate of another vendor, or one staff
  * added, is a 404, exactly like one that does not exist. A new candidate is created through
  * `CandidatesService.create` (the duplicate check stays in one place), owned by the vendor's
  * staff owner and tagged with the vendor and the consent time. `submitToRequirement` (T-881, D-180) is
@@ -167,7 +167,7 @@ export class VendorPortalService {
     query: ListVendorSubmissionsQuery,
   ): Promise<VendorSubmissionPage> {
     const filters: Prisma.CandidateWhereInput[] = [
-      vendorCandidateScope(vendor.id),
+      vendorCandidateScope(vendor),
       { archivedAt: null },
     ];
     if (query.q) {
@@ -218,6 +218,7 @@ export class VendorPortalService {
         return await this.candidates.create(owner, candidate, tx, {
           vendorId: vendor.id,
           vendorConsentAt: new Date(),
+          submittedByVendorUserId: vendor.userId,
         });
       } catch (error) {
         // Only the duplicate check is translated, so an unrelated 409 is never rewritten.
@@ -357,7 +358,7 @@ export class VendorPortalService {
   ): Promise<VendorSubmissionResponse> {
     const row = await this.prisma.candidate.findFirst({
       where: {
-        AND: [{ id }, vendorCandidateScope(vendor.id), { archivedAt: null }],
+        AND: [{ id }, vendorCandidateScope(vendor), { archivedAt: null }],
       },
       select: SUBMISSION_SELECT,
     });

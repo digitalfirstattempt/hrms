@@ -347,9 +347,10 @@ describe('Candidate merge (e2e)', () => {
         contactPhone: randomPhone(),
         ownerId: t.manager.id,
         createdById: t.boss.id,
-        login: {
+        logins: {
           create: {
             email,
+            isMain: true,
             passwordHash: await hashPassword('vendor-pass-1234'),
             createdById: t.boss.id,
           },

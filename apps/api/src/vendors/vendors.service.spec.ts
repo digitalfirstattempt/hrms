@@ -51,7 +51,7 @@ const row = {
   owner: { id: manager.id, name: 'Deepa', role: 'MANAGER' as const },
   _count: { candidates: 3 },
   statusChanges: [],
-  login: null,
+  logins: [],
   createdAt: new Date('2026-10-10T12:30:00.000Z'),
   archivedAt: null,
 };
@@ -424,7 +424,7 @@ describe('VendorsService', () => {
     it('refuses if the vendor already has a portal login (409)', async () => {
       vendor.findFirst.mockResolvedValue({ id: 'v-1', ownerId: manager.id });
       user.findFirst.mockResolvedValue(null); // not a staff email
-      vendorUser.findFirst.mockResolvedValue({ vendorId: 'v-1' }); // existing login for this vendor
+      vendorUser.findFirst.mockResolvedValue({ vendorId: 'v-1', isMain: true }); // existing login for this vendor
 
       await expect(
         service.createLogin(manager, 'v-1', loginDto),
@@ -448,10 +448,12 @@ describe('VendorsService', () => {
         .mockResolvedValueOnce({ id: 'v-1', ownerId: manager.id }) // editable()
         .mockResolvedValueOnce({
           ...row,
-          login: {
-            email: 'vendor@agency.example',
-            createdAt: new Date('2026-10-15T10:00:00Z'),
-          },
+          logins: [
+            {
+              email: 'vendor@agency.example',
+              createdAt: new Date('2026-10-15T10:00:00Z'),
+            },
+          ],
         }); // findOne()
       user.findFirst.mockResolvedValue(null);
       vendorUser.findFirst.mockResolvedValue(null);
@@ -464,6 +466,7 @@ describe('VendorsService', () => {
           vendorId: 'v-1',
           email: 'vendor@agency.example',
           passwordHash: expect.any(String),
+          isMain: true,
           createdById: manager.id,
         },
         select: { id: true },
@@ -556,17 +559,19 @@ describe('VendorsService', () => {
         .mockResolvedValueOnce({ id: 'v-1', ownerId: manager.id }) // editable()
         .mockResolvedValueOnce({
           ...row,
-          login: {
-            email: 'vendor@agency.example',
-            createdAt: new Date('2026-10-15T10:00:00Z'),
-          },
+          logins: [
+            {
+              email: 'vendor@agency.example',
+              createdAt: new Date('2026-10-15T10:00:00Z'),
+            },
+          ],
         }); // findOne()
       vendorUser.updateMany.mockResolvedValue({ count: 1 });
 
       const res = await service.resetLogin(manager, 'v-1', resetDto);
 
       expect(vendorUser.updateMany).toHaveBeenCalledWith({
-        where: { vendorId: 'v-1' },
+        where: { vendorId: 'v-1', isMain: true },
         data: { passwordHash: expect.any(String) },
       });
       expect(res.login?.email).toBe('vendor@agency.example');

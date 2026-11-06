@@ -73,9 +73,10 @@ describe('Vendor portal (e2e)', () => {
         ownerId: owner.id,
         createdById: owner.id,
         ...data,
-        login: {
+        logins: {
           create: {
             email,
+            isMain: true,
             passwordHash: await hashPassword(VENDOR_PASSWORD),
             createdById: owner.id,
           },
@@ -237,6 +238,7 @@ describe('Vendor portal (e2e)', () => {
         name: vendor.name,
         contactName: 'Deepa',
         email: vendor.email,
+        isMain: true,
       });
       expect(JSON.stringify(res.body)).not.toContain(boss.id);
       const cookies = res.headers['set-cookie'] as unknown as string[];

@@ -21,7 +21,7 @@ import {
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { EMPLOYEE_DOCUMENT_MIME_TYPES } from '@fa/shared';
-import { VendorPortal } from '../auth/audience.decorator.js';
+import { VendorMainOnly, VendorPortal } from '../auth/audience.decorator.js';
 import { CurrentVendor } from '../auth/current-vendor.decorator.js';
 import type { VendorSession } from '../auth/vendor-session.js';
 import { storedFileDownload } from '../common/stored-file-download.js';
@@ -41,6 +41,7 @@ import { VendorPortalDocumentRequestsService } from './vendor-portal-document-re
  */
 @Controller('vendor-portal/document-requests')
 @VendorPortal()
+@VendorMainOnly()
 @ApiUnauthorizedResponse({ description: 'No valid vendor session.' })
 export class VendorPortalDocumentRequestsController {
   constructor(private readonly requests: VendorPortalDocumentRequestsService) {}

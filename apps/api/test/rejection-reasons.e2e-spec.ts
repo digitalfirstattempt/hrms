@@ -66,9 +66,10 @@ describe('Rejection reasons (e2e)', () => {
         contactPhone: `6${String(randomInt(0, 1_000_000_000)).padStart(9, '0')}`,
         ownerId: manager.id,
         createdById: manager.id,
-        login: {
+        logins: {
           create: {
             email,
+            isMain: true,
             passwordHash: await hashPassword(VENDOR_PASSWORD),
             createdById: manager.id,
           },

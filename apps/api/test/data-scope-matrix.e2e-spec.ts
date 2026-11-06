@@ -2254,7 +2254,14 @@ describe('Data scope role matrix (e2e)', () => {
         (
           await prisma.candidate.findMany({
             where: {
-              AND: [vendorCandidateScope(vendorId), { id: { in: all } }],
+              AND: [
+                vendorCandidateScope({
+                  id: vendorId,
+                  userId: '',
+                  isMain: true,
+                }),
+                { id: { in: all } },
+              ],
             },
             select: { id: true },
           })

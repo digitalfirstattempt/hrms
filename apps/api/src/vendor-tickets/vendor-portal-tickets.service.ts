@@ -36,6 +36,8 @@ import {
 
 type Vendor = Pick<VendorSession, 'id' | 'name' | 'ownerId'>;
 
+/** Tickets are the main login's only (T-886, D-369), so a candidate here is any of the vendor's. */
+
 /**
  * The signed-in vendor's own tickets (T-884, D-219 to D-221), all through `vendorTicketPortalScope`
  * with the vendor id from the session. A vendor raises a ticket about one of its own candidates or
@@ -179,7 +181,7 @@ export class VendorPortalTicketsService {
         where: {
           AND: [
             { id: dto.candidateId },
-            vendorCandidateScope(vendor.id),
+            vendorCandidateScope({ id: vendor.id, userId: '', isMain: true }),
             { archivedAt: null },
           ],
         },

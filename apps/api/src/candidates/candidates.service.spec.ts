@@ -392,6 +392,7 @@ describe('CandidatesService duplicates', () => {
     await service.create(caller, { name: 'Deepa', phone }, undefined, {
       vendorId: 'vendor-123',
       vendorConsentAt: consentDate,
+      submittedByVendorUserId: 'login-1',
     });
     expect(prisma.candidate.create).toHaveBeenCalledWith(
       expect.objectContaining({

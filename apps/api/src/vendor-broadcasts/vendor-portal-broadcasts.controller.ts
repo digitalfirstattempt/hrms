@@ -12,7 +12,7 @@ import {
   ApiOkResponse,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
-import { VendorPortal } from '../auth/audience.decorator.js';
+import { VendorMainOnly, VendorPortal } from '../auth/audience.decorator.js';
 import { CurrentVendor } from '../auth/current-vendor.decorator.js';
 import type { VendorSession } from '../auth/vendor-session.js';
 import { ListPortalBroadcastsQuery } from './dto/list-vendor-broadcasts.query.js';
@@ -28,6 +28,7 @@ import { VendorPortalBroadcastsService } from './vendor-portal-broadcasts.servic
  */
 @Controller('vendor-portal/broadcasts')
 @VendorPortal()
+@VendorMainOnly()
 @ApiUnauthorizedResponse({ description: 'No valid vendor session.' })
 export class VendorPortalBroadcastsController {
   constructor(private readonly broadcasts: VendorPortalBroadcastsService) {}

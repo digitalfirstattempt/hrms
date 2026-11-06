@@ -15,6 +15,7 @@ import { pageParam, useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
 import { saveBlob } from "@/lib/save-blob";
 import { ALL_JDS_FILE_NAME, jdFileName } from "./format";
+import { useCurrentVendor } from "@/lib/vendor-session";
 import { JobResponse } from "./job-response";
 import { useAssignedRequirements, useDownloadAllJds, useDownloadJd, useHasAssignedRequirements, type AssignedRequirement } from "./queries";
 
@@ -90,6 +91,7 @@ export function AssignedRequirements() {
 }
 
 function RequirementCard({ requirement }: { requirement: AssignedRequirement }) {
+  const vendor = useCurrentVendor();
   const download = useDownloadJd();
   const onDownload = () => {
     download.mutate(requirement.id, {
@@ -123,7 +125,7 @@ function RequirementCard({ requirement }: { requirement: AssignedRequirement }) 
       ) : (
         <p className="mt-3 text-sm text-muted-foreground">No job description has been shared for this requirement yet.</p>
       )}
-      <JobResponse key={requirement.myResponse?.respondedAt ?? "none"} requirement={requirement} />
+      {vendor.isMain && <JobResponse key={requirement.myResponse?.respondedAt ?? "none"} requirement={requirement} />}
     </article>
   );
 }

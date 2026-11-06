@@ -25,6 +25,7 @@ const ACTIVE_VENDOR = { archivedAt: null, status: 'ACTIVE' } as const;
 const VENDOR_LOGIN_SELECT = {
   id: true,
   email: true,
+  isMain: true,
   updatedAt: true,
   vendor: {
     select: {
@@ -46,11 +47,17 @@ type VendorJwtPayload = { sub: string; typ: string; ver: number };
 type LoginRow = {
   id: string;
   email: string;
-  vendor: Omit<VendorSession, 'email'>;
+  isMain: boolean;
+  vendor: Omit<VendorSession, 'email' | 'userId' | 'isMain'>;
 };
 
 function toSession(row: LoginRow): VendorSession {
-  return { ...row.vendor, email: row.email };
+  return {
+    ...row.vendor,
+    email: row.email,
+    userId: row.id,
+    isMain: row.isMain,
+  };
 }
 
 /**
@@ -80,7 +87,11 @@ export class VendorAuthService {
     const attempt = this.throttle.reserve(key, ip);
     try {
       const found = await this.prisma.vendorUser.findFirst({
-        where: { email: normalizeEmail(email), vendor: ACTIVE_VENDOR },
+        where: {
+          email: normalizeEmail(email),
+          disabledAt: null,
+          vendor: ACTIVE_VENDOR,
+        },
         select: { ...VENDOR_LOGIN_SELECT, passwordHash: true },
       });
       if (!found) {
@@ -180,7 +191,7 @@ export class VendorAuthService {
       return null;
     }
     const found = await this.prisma.vendorUser.findFirst({
-      where: { id: payload.sub, vendor: ACTIVE_VENDOR },
+      where: { id: payload.sub, disabledAt: null, vendor: ACTIVE_VENDOR },
       select: VENDOR_LOGIN_SELECT,
     });
     if (!found || found.updatedAt.getTime() !== payload.ver) return null;

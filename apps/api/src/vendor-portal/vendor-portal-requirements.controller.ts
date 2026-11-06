@@ -15,7 +15,7 @@ import {
   ApiProduces,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
-import { VendorPortal } from '../auth/audience.decorator.js';
+import { VendorMainOnly, VendorPortal } from '../auth/audience.decorator.js';
 import { CurrentVendor } from '../auth/current-vendor.decorator.js';
 import type { VendorSession } from '../auth/vendor-session.js';
 import { attachmentDisposition } from '../common/content-disposition.js';
@@ -84,6 +84,7 @@ export class VendorPortalRequirementsController {
 
   /** Accept, show interest in or decline a job, or change that answer (T-879, D-258). */
   @Put(':id/response')
+  @VendorMainOnly()
   @ApiOkResponse({ type: PortalJobResponse })
   @ApiUnauthorizedResponse({ description: 'No valid vendor session.' })
   @ApiNotFoundResponse({ description: 'Not found or not shared with you.' })

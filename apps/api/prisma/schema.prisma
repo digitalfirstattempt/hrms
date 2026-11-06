@@ -1890,11 +1890,13 @@ model Candidate {
   /// The partner agency that submitted this candidate (T-307, D-040); null for candidates staff added.
   /// Set only when the vendor submits through the portal (T-701). vendorConsentAt is set with it
   /// (CHECK candidates_vendor_consent): the vendor confirmed the candidate agreed to be represented.
-  vendorId        String?
-  vendorConsentAt DateTime?
+  vendorId                String?
+  vendorConsentAt         DateTime?
+  /// The vendor login that submitted this candidate (T-886, D-369); a seat sees only its own. Null on older rows (the main login sees every candidate of its vendor).
+  submittedByVendorUserId String?
   /// A short message from staff to the vendor, shown in the vendor's "My submissions" (T-701). Only
   /// on a vendor's candidate (CHECK candidates_vendor_remark). Never put internal notes here.
-  vendorRemark    String?
+  vendorRemark            String?
 
   /// Set when an erasure request was completed (T-839, D-263): the personal fields are blanked, the row stays so
   /// submissions and invoices keep their link. Always archived too (CHECK candidates_erased_archived).
@@ -1911,26 +1913,28 @@ model Candidate {
   consentEvents   CandidateConsentEvent[]
   privacyRequests CandidatePrivacyRequest[]
 
-  owner         User               @relation("CandidateOwner", fields: [ownerId], references: [id])
-  vendor        Vendor?            @relation(fields: [vendorId], references: [id], onDelete: Restrict)
-  vendorTickets VendorTicket[]
-  submissions   Submission[]
+  owner                 User               @relation("CandidateOwner", fields: [ownerId], references: [id])
+  vendor                Vendor?            @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  submittedByVendorUser VendorUser?        @relation("CandidateSubmittedByVendorUser", fields: [submittedByVendorUserId], references: [id], onDelete: Restrict)
+  vendorTickets         VendorTicket[]
+  submissions           Submission[]
   /// Follow-ups about this candidate (T-410).
-  tasks         Task[]
+  tasks                 Task[]
   /// The lead it was converted from (T-306); relation only, no column on candidates.
-  lead          Lead?
+  lead                  Lead?
   /// Dated notes from the team (T-793, D-127).
-  noteLog       CandidateNote[]
+  noteLog               CandidateNote[]
   /// Re-engagement contact log (T-843, D-183).
-  contacts      CandidateContact[]
+  contacts              CandidateContact[]
   /// Duplicates merged into this record, and the merge that made this record a duplicate (T-841, D-291).
-  mergesIn      CandidateMerge[]   @relation("MergeSurvivor")
-  mergedInto    CandidateMerge?    @relation("MergeLoser")
+  mergesIn              CandidateMerge[]   @relation("MergeSurvivor")
+  mergedInto            CandidateMerge?    @relation("MergeLoser")
 
   @@index([ownerId])
   @@index([currentLocation])
   @@index([noticePeriodDays])
   @@index([vendorId])
+  @@index([submittedByVendorUserId])
   @@map("candidates")
 }
 
@@ -4083,7 +4087,7 @@ model Vendor {
 
   owner                 User                         @relation("VendorOwner", fields: [ownerId], references: [id])
   createdBy             User                         @relation("VendorCreatedBy", fields: [createdById], references: [id])
-  login                 VendorUser?
+  logins                VendorUser[]
   candidates            Candidate[]
   /// Requirements shared with this vendor (T-705, D-051).
   requirements          VendorRequirement[]
@@ -4387,20 +4391,38 @@ model VendorStatusChange {
 
 /// The vendor portal login (T-701, D-040): a principal of its own, separate from `users`. One per
 /// vendor. Staff create it and reset its password; there is no self-service reset.
+/// A vendor portal login (T-701). The vendor's main login (`isMain`, one per vendor: partial unique
+/// index) is made by staff; it makes restricted recruiter seats (T-886, D-369): `isMain` false, a
+/// `name`, made by a main login (`createdByVendorUserId`), switched off with `disabledAt`.
 model VendorUser {
-  id           String   @id @default(uuid())
-  vendorId     String   @unique
+  id                    String    @id @default(uuid())
+  vendorId              String
   /// Stored lower-case via normalizeEmail; CHECK vendor_users_email_lowercase enforces it.
-  email        String   @unique
-  passwordHash String
-  createdById  String
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  email                 String    @unique
+  passwordHash          String
+  isMain                Boolean   @default(false)
+  /// The seat holder's name; null on a main login.
+  name                  String?
+  /// Set when the main login switches a seat off; the seat cannot sign in and its sessions end.
+  disabledAt            DateTime?
+  /// Staff who made a main login; null on a seat.
+  createdById           String?
+  /// The main login that made a seat (CHECK: exactly one of the two creators is set).
+  createdByVendorUserId String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
 
-  vendor    Vendor @relation(fields: [vendorId], references: [id], onDelete: Restrict)
-  createdBy User   @relation("VendorUserCreatedBy", fields: [createdById], references: [id])
+  vendor              Vendor       @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  createdBy           User?        @relation("VendorUserCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  createdByVendorUser VendorUser?  @relation("VendorSeatCreatedBy", fields: [createdByVendorUserId], references: [id], onDelete: NoAction)
+  seatsMade           VendorUser[] @relation("VendorSeatCreatedBy")
+  /// Candidates a seat submitted (T-886).
+  candidatesSubmitted Candidate[]  @relation("CandidateSubmittedByVendorUser")
 
+  @@unique([vendorId], where: raw("\"isMain\""))
+  @@index([vendorId])
   @@index([createdById])
+  @@index([createdByVendorUserId])
   @@map("vendor_users")
 }
 

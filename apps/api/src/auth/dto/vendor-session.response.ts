@@ -18,4 +18,8 @@ export class VendorSessionResponse {
 
   @ApiProperty()
   email: string;
+
+  /** The vendor's main login; false = a recruiter seat (T-886, D-369). */
+  @ApiProperty()
+  isMain: boolean;
 }
