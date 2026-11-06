@@ -269,3 +269,37 @@ test("a Manager sets payout terms in the vendor form, sees them in the list and 
   const row = page.getByRole("row").filter({ hasText: name });
   await expect(row).toContainText("8.33% of CTC, due 30 days after joining");
 });
+
+test("a half-filled add-vendor wizard is saved as a draft and resumed from the Drafts list and from its link", async ({ page }) => {
+  const name = `Deepa Draft ${Date.now().toString(36)}`;
+  await signInAs(page, "MANAGER");
+  await page.goto("/vendors");
+  await page.getByRole("button", { name: "Add vendor" }).first().click();
+  const sheet = page.getByRole("dialog", { name: "Add vendor" });
+  await sheet.getByLabel("Agency name").fill(name);
+  await sheet.getByRole("textbox", { name: "City" }).fill("Pune");
+  await sheet.getByLabel("Phone").fill("98765");
+  await sheet.getByRole("button", { name: "Save draft" }).click();
+  await expect(sheet.getByRole("group", { name: "Saved draft" })).toBeVisible();
+
+  // The link carries a token only; opening it in the same session restores the text and drops the token from the address.
+  await sheet.getByRole("button", { name: "Copy resume link" }).click();
+  const link = await sheet.getByRole("textbox", { name: "Resume link" }).inputValue();
+  expect(link).toMatch(/\/vendors#resume=[A-Za-z0-9_-]{43}$/);
+  expect(link).not.toContain(encodeURIComponent(name));
+  await page.goto(link);
+  const resumed = page.getByRole("dialog", { name: "Add vendor" });
+  await expect(resumed.getByLabel("Agency name")).toHaveValue(name);
+  await expect(resumed.getByLabel("Phone")).toHaveValue("98765");
+  await expect(page).not.toHaveURL(/resume=/);
+  expect(new URL(page.url()).hash).toBe("");
+
+  // The same draft is in the Drafts list and can be discarded; its link then stops working.
+  await resumed.getByRole("button", { name: "Discard draft" }).click();
+  await page.getByRole("dialog", { name: "Discard this draft?" }).getByRole("button", { name: "Discard draft" }).click();
+  await expect(resumed).toBeHidden();
+  await page.goto(link);
+  await expect(page.getByRole("dialog", { name: "Add vendor" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Drafts" }).click();
+  await expect(page.getByRole("dialog", { name: "Saved drafts" }).getByText(name)).toHaveCount(0);
+});

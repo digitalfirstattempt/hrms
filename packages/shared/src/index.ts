@@ -51,6 +51,7 @@ export * from "./attendance.js";
 export * from "./pagination.js";
 export * from "./daily-counts.js";
 export * from "./vendor-sourcing.js";
+export * from "./vendor-drafts.js";
 export * from "./vendor-documents.js";
 export * from "./client-onboarding.js";
 export * from "./vendor-broadcasts.js";

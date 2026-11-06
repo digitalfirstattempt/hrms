@@ -2,6 +2,7 @@
 
 import { MAX_PAYOUT_DAYS, MAX_VENDOR_CAP, MAX_VENDOR_PREFERRED_CITIES, MAX_VENDOR_SOURCING_CAPACITY, ROLE_LABEL, VENDOR_SPECIALTIES, VENDOR_SPECIALTY_LABEL, VENDOR_PAYOUT_KIND_LABEL, VENDOR_PAYOUT_KINDS, VENDOR_EDIT_STATUSES, VENDOR_STATUS_LABEL, VENDOR_TYPES, VENDOR_TYPE_LABEL, isOwner, type VendorEditStatus, type VendorPayoutKind, type VendorSpecialty, type VendorType } from "@fa/shared";
 import { useEffect, useRef, useState } from "react";
+import { Copy, Link2Off, Save, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { ChoiceGroup } from "@/components/patterns/choice-group";
 import { ArchiveDialog } from "@/components/patterns/archive-dialog";
@@ -19,20 +20,26 @@ import { describePayoutTerms } from "@/lib/vendor-payouts";
 import { wholeOrNull } from "@/lib/number-input";
 import { useCurrentUser } from "@/lib/session";
 import { parseCities } from "./format";
-import { useCreateVendor, useManagerOptions, useUpdateVendor, type Vendor } from "./queries";
-import { firstStepWithFieldError, LAST_VENDOR_WIZARD_STEP, stepProblems, VENDOR_WIZARD_STEPS } from "./vendor-wizard";
+import { useCreateVendor, useDiscardVendorDraft, useIssueVendorDraftLink, useManagerOptions, useRevokeVendorDraftLink, useSaveVendorDraft, useSubmitVendorDraft, useUpdateVendor, type Vendor, type VendorDraft } from "./queries";
+import { draftDataFrom, firstStepWithFieldError, LAST_VENDOR_WIZARD_STEP, stepProblems, VENDOR_WIZARD_STEPS } from "./vendor-wizard";
+import { formatDateTimeWithYear } from "@/lib/datetime";
 
 /** The select's value for "no terms" (`null` cannot be a Select value). */
 const NO_TERMS = "none";
 
-/** Add vendor (`vendor` null) or edit vendor, in a right-hand sheet. Owner and Managers only. */
+/**
+ * Add vendor (`vendor` null) or edit vendor, in a right-hand sheet. Owner and Managers only. Adding can start from a saved
+ * `draft` (T-875, D-384): the wizard opens on the step it was saved on with its text back in place.
+ */
 export function VendorFormSheet({
   vendor,
+  draft,
   open,
   onOpenChange,
   onSaved,
 }: {
   vendor: Vendor | null;
+  draft: VendorDraft | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSaved: (vendor: Vendor) => void;
@@ -51,13 +58,13 @@ export function VendorFormSheet({
           <SheetTitle>{vendor ? "Edit vendor" : "Add vendor"}</SheetTitle>
           <SheetDescription>{vendor ? vendor.name : "A partner agency that shares candidates with you."}</SheetDescription>
         </SheetHeader>
-        {open && <VendorForm key={vendor?.id ?? "new"} vendor={vendor} onCancel={() => requestClose(false)} onDirty={() => setDirty(true)} onSaved={(saved) => { setDirty(false); onSaved(saved); }} />}
+        {open && <VendorForm key={vendor?.id ?? draft?.id ?? "new"} vendor={vendor} draft={draft} onCancel={() => requestClose(false)} onClose={() => { setDirty(false); onOpenChange(false); }} onDirty={setDirty} onSaved={(saved) => { setDirty(false); onSaved(saved); }} />}
       </SheetContent>
       <ArchiveDialog
         open={confirmingDiscard}
         onOpenChange={setConfirmingDiscard}
         title="Discard this vendor?"
-        description="What you entered is not saved. Closing now throws it away."
+        description="What you entered since the last save is lost. Use Save draft first to keep it."
         confirmLabel="Discard"
         pending={false}
         onConfirm={() => {
@@ -105,25 +112,30 @@ function readVendorFields(form: HTMLFormElement, state: { payoutKind: VendorPayo
   return { fields, text };
 }
 
-function VendorForm({ vendor, onCancel, onDirty, onSaved }: { vendor: Vendor | null; onCancel: () => void; onDirty: () => void; onSaved: (vendor: Vendor) => void }) {
+function VendorForm({ vendor, draft, onCancel, onClose, onDirty, onSaved }: { vendor: Vendor | null; draft: VendorDraft | null; onCancel: () => void; onClose: () => void; onDirty: (dirty: boolean) => void; onSaved: (vendor: Vendor) => void }) {
   const me = useCurrentUser();
   const meIsOwner = isOwner(me.role);
   const create = useCreateVendor();
   const update = useUpdateVendor();
-  const save = vendor ? update : create;
+  const submitDraft = useSubmitVendorDraft();
+  const saveDraft = useSaveVendorDraft();
+  // The draft this form is saved as (T-875, D-384): set by the draft it opened from or by the first "Save draft".
+  const [saved, setSaved] = useState<VendorDraft | null>(draft);
+  const save = vendor ? update : saved ? submitDraft : create;
   const managers = useManagerOptions(meIsOwner);
 
   // Adding is a wizard (T-874, D-366): every step's inputs stay mounted (`hidden` when not current), so one form and one
   // FormData hold the whole vendor. Editing shows every section at once, as before.
   const wizard = vendor === null;
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useState(draft?.step ?? 0);
+  const draftText = (name: keyof VendorDraft["data"] & string) => (typeof draft?.data[name] === "string" ? draft.data[name] : undefined);
   const [problems, setProblems] = useState<Record<string, string>>({});
   const [summary, setSummary] = useState<VendorFields | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   // Only the wizard guards its close; an edit is one screen and cheap to redo.
   const touch = () => {
-    if (wizard) onDirty();
+    if (wizard) onDirty(true);
   };
   const shown = (index: number) => !wizard || step === index;
 
@@ -146,13 +158,13 @@ function VendorForm({ vendor, onCancel, onDirty, onSaved }: { vendor: Vendor | n
 
   // A suspended vendor's status changes only by "Reinstate" in the detail sheet (T-854, D-168): no field, nothing sent.
   const suspended = vendor?.status === "SUSPENDED";
-  const [status, setStatus] = useState<VendorEditStatus>(vendor && vendor.status !== "SUSPENDED" ? vendor.status : "ACTIVE");
+  const [status, setStatus] = useState<VendorEditStatus>(vendor && vendor.status !== "SUSPENDED" ? vendor.status : (draft?.data.status ?? "ACTIVE"));
   // Freelancer or agency (T-846, D-294): chosen when the vendor is added, fixed after.
-  const [vendorType, setVendorType] = useState<VendorType>(vendor?.vendorType ?? "AGENCY");
+  const [vendorType, setVendorType] = useState<VendorType>(vendor?.vendorType ?? draft?.data.vendorType ?? "AGENCY");
   // How the vendor is paid per placement; `null` = no terms, so no payout is raised (T-702, D-100).
-  const [payoutKind, setPayoutKind] = useState<VendorPayoutKind | null>(vendor?.payoutKind ?? null);
+  const [payoutKind, setPayoutKind] = useState<VendorPayoutKind | null>(vendor ? vendor.payoutKind : (draft?.data.payoutKind ?? null));
   // What the vendor sources best (T-876, D-213); none ticked = not stated.
-  const [specialties, setSpecialties] = useState<VendorSpecialty[]>(vendor?.specialties ?? []);
+  const [specialties, setSpecialties] = useState<VendorSpecialty[]>(vendor?.specialties ?? draft?.data.specialties ?? []);
   // The Owner manages a vendor they leave unassigned, so "Me" is the default.
   const [ownerId, setOwnerId] = useState(vendor?.owner.id ?? me.id);
 
@@ -194,7 +206,26 @@ function VendorForm({ vendor, onCancel, onDirty, onSaved }: { vendor: Vendor | n
       }
     };
     if (vendor) update.mutate({ id: vendor.id, body }, { onSuccess });
+    else if (saved) submitDraft.mutate({ id: saved.id, body: { ...body, vendorType } }, { onSuccess, onError });
     else create.mutate({ ...body, vendorType }, { onSuccess, onError });
+  };
+
+  // "Save draft" keeps the text as typed (a half-filled phone is fine): nothing is checked, no vendor is made.
+  const onSaveDraft = () => {
+    const form = formRef.current;
+    if (!form) return;
+    const { text } = read(form);
+    const body = { data: draftDataFrom(text, { vendorType, status, payoutKind, specialties }), step };
+    saveDraft.mutate(
+      { id: saved?.id ?? null, body },
+      {
+        onSuccess: (next) => {
+          setSaved(next);
+          onDirty(false);
+          toast.success("Draft saved.");
+        },
+      },
+    );
   };
 
   const fieldError = (name: string) => problems[name] ?? null;
@@ -210,8 +241,9 @@ function VendorForm({ vendor, onCancel, onDirty, onSaved }: { vendor: Vendor | n
   const section = "grid grid-cols-[minmax(0,1fr)] gap-4";
 
   return (
-    <Form ref={formRef} error={save.error} className="flex flex-1 flex-col" noValidate={wizard} onInput={touch} onSubmit={onSubmit}>
+    <Form ref={formRef} error={saveDraft.error ?? save.error} className="flex flex-1 flex-col" noValidate={wizard} onInput={touch} onSubmit={onSubmit}>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4">
+        {wizard && saved && <DraftBar draft={saved} onChange={setSaved} onDiscarded={() => { setSaved(null); onClose(); }} />}
         {wizard && <Stepper id="vendor-wizard-progress" label="Add vendor progress" steps={VENDOR_WIZARD_STEPS} current={step} />}
         <section hidden={!shown(0)} className={section}>
         {heading(0, "Agency details")}
@@ -230,11 +262,11 @@ function VendorForm({ vendor, onCancel, onDirty, onSaved }: { vendor: Vendor | n
           </Select>
         </Field>
         <Field id="name" error={fieldError("name")} label={vendorType === "FREELANCER" ? "Name" : "Agency name"} required>
-          <Input id="name" name="name" required maxLength={160} defaultValue={vendor?.name} placeholder="Deepa Staffing Services" autoComplete="off" />
+          <Input id="name" name="name" required maxLength={160} defaultValue={vendor?.name ?? draftText("name")} placeholder="Deepa Staffing Services" autoComplete="off" />
         </Field>
         <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
           <Field id="city" error={fieldError("city")} label="City" required>
-            <Input id="city" name="city" required maxLength={80} defaultValue={vendor?.city} placeholder="Pune" />
+            <Input id="city" name="city" required maxLength={80} defaultValue={vendor?.city ?? draftText("city")} placeholder="Pune" />
           </Field>
           {!suspended && <Field id="status" label="Status">
             <Select value={status} onValueChange={(v) => { touch(); setStatus(VENDOR_EDIT_STATUSES.find((s) => s === v) ?? "ACTIVE"); }}>
@@ -253,7 +285,7 @@ function VendorForm({ vendor, onCancel, onDirty, onSaved }: { vendor: Vendor | n
         </div>
         <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
           <Field id="contactName" error={fieldError("contactName")} label="Contact person" required>
-            <Input id="contactName" name="contactName" required maxLength={120} defaultValue={vendor?.contactName} placeholder="Deepa" autoComplete="off" />
+            <Input id="contactName" name="contactName" required maxLength={120} defaultValue={vendor?.contactName ?? draftText("contactName")} placeholder="Deepa" autoComplete="off" />
           </Field>
           <Field id="contactPhone" error={fieldError("contactPhone")} label="Phone" required>
             <Input
@@ -262,7 +294,7 @@ function VendorForm({ vendor, onCancel, onDirty, onSaved }: { vendor: Vendor | n
               type="tel"
               required
               inputMode="tel"
-              defaultValue={vendor?.contactPhone}
+              defaultValue={vendor?.contactPhone ?? draftText("contactPhone")}
               placeholder="+91 98765 43210"
               autoComplete="off"
               className="tabular"
@@ -271,14 +303,14 @@ function VendorForm({ vendor, onCancel, onDirty, onSaved }: { vendor: Vendor | n
         </div>
         <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
           <Field id="contactEmail" error={fieldError("contactEmail")} label="Email">
-            <Input id="contactEmail" name="contactEmail" type="email" maxLength={254} defaultValue={vendor?.contactEmail ?? ""} placeholder="contact@agency.in" />
+            <Input id="contactEmail" name="contactEmail" type="email" maxLength={254} defaultValue={vendor?.contactEmail ?? draftText("contactEmail") ?? ""} placeholder="contact@agency.in" />
           </Field>
           <Field id="gstin" label="GSTIN">
             <Input
               id="gstin"
               name="gstin"
               maxLength={15}
-              defaultValue={vendor?.gstin ?? ""}
+              defaultValue={vendor?.gstin ?? draftText("gstin") ?? ""}
               placeholder="27AAPFU0939F1ZV"
               autoComplete="off"
               autoCapitalize="characters"
@@ -298,7 +330,7 @@ function VendorForm({ vendor, onCancel, onDirty, onSaved }: { vendor: Vendor | n
           onChange={(next) => { touch(); setSpecialties(next); }}
         />
         <Field id="preferredCities" name="preferredCities" label="Preferred hiring cities" hint={`Separate cities with commas, at most ${MAX_VENDOR_PREFERRED_CITIES}.`}>
-          <Input id="preferredCities" name="preferredCities" defaultValue={vendor?.preferredCities.join(", ") ?? ""} placeholder="Pune, Mumbai, Bengaluru" autoComplete="off" />
+          <Input id="preferredCities" name="preferredCities" defaultValue={vendor?.preferredCities.join(", ") ?? draftText("preferredCities") ?? ""} placeholder="Pune, Mumbai, Bengaluru" autoComplete="off" />
         </Field>
         <Field id="sourcingCapacity" name="sourcingCapacity" label="Sourcing capacity (candidates a month)" hint="How many candidates the vendor says it can supply a month. Leave empty if not stated.">
           <Input
@@ -309,7 +341,7 @@ function VendorForm({ vendor, onCancel, onDirty, onSaved }: { vendor: Vendor | n
             min={1}
             max={MAX_VENDOR_SOURCING_CAPACITY}
             step={1}
-            defaultValue={vendor?.sourcingCapacity ?? ""}
+            defaultValue={vendor?.sourcingCapacity ?? draftText("sourcingCapacity") ?? ""}
             placeholder="40"
             className="tabular sm:max-w-40"
           />
@@ -318,10 +350,10 @@ function VendorForm({ vendor, onCancel, onDirty, onSaved }: { vendor: Vendor | n
         <section hidden={!shown(2)} className={section}>
         {heading(2, "Submission limits")}
         <Field id="maxActiveJobs" name="maxActiveJobs" label="Most active jobs" hint="Jobs the vendor may have open candidates on at once. Leave empty for no limit.">
-          <Input id="maxActiveJobs" name="maxActiveJobs" type="number" inputMode="numeric" min={1} max={MAX_VENDOR_CAP} step={1} defaultValue={vendor?.maxActiveJobs ?? ""} placeholder="No limit" className="tabular sm:max-w-40" />
+          <Input id="maxActiveJobs" name="maxActiveJobs" type="number" inputMode="numeric" min={1} max={MAX_VENDOR_CAP} step={1} defaultValue={vendor?.maxActiveJobs ?? draftText("maxActiveJobs") ?? ""} placeholder="No limit" className="tabular sm:max-w-40" />
         </Field>
         <Field id="maxOpenPerJob" name="maxOpenPerJob" label="Most open candidates per job" hint="Candidates the vendor may have in the pipeline of one job at once. Leave empty for no limit.">
-          <Input id="maxOpenPerJob" name="maxOpenPerJob" type="number" inputMode="numeric" min={1} max={MAX_VENDOR_CAP} step={1} defaultValue={vendor?.maxOpenPerJob ?? ""} placeholder="No limit" className="tabular sm:max-w-40" />
+          <Input id="maxOpenPerJob" name="maxOpenPerJob" type="number" inputMode="numeric" min={1} max={MAX_VENDOR_CAP} step={1} defaultValue={vendor?.maxOpenPerJob ?? draftText("maxOpenPerJob") ?? ""} placeholder="No limit" className="tabular sm:max-w-40" />
         </Field>
         <p className="text-overline text-muted-foreground uppercase">Payout per placement</p>
         <Field id="payoutKind" label="How the vendor is paid" hint="A payout is raised when a candidate this vendor sent is marked Joined. With no terms, none is raised.">
@@ -348,7 +380,7 @@ function VendorForm({ vendor, onCancel, onDirty, onSaved }: { vendor: Vendor | n
                   id="payoutPercent"
                   name="payoutPercent"
                   inputMode="decimal"
-                  defaultValue={vendor?.payoutBasisPoints != null ? basisPointsToPercentText(vendor.payoutBasisPoints) : ""}
+                  defaultValue={vendor?.payoutBasisPoints != null ? basisPointsToPercentText(vendor.payoutBasisPoints) : (draftText("payoutPercent") ?? "")}
                   placeholder="8.33"
                   autoComplete="off"
                   className="tabular"
@@ -360,7 +392,7 @@ function VendorForm({ vendor, onCancel, onDirty, onSaved }: { vendor: Vendor | n
                   id="payoutFlat"
                   name="payoutFlat"
                   inputMode="decimal"
-                  defaultValue={vendor?.payoutFlatPaise != null ? paiseToRupeeInput(vendor.payoutFlatPaise) : ""}
+                  defaultValue={vendor?.payoutFlatPaise != null ? paiseToRupeeInput(vendor.payoutFlatPaise) : (draftText("payoutFlat") ?? "")}
                   placeholder="50000"
                   autoComplete="off"
                   className="tabular"
@@ -376,7 +408,7 @@ function VendorForm({ vendor, onCancel, onDirty, onSaved }: { vendor: Vendor | n
                 min={0}
                 max={MAX_PAYOUT_DAYS}
                 step={1}
-                defaultValue={vendor?.payoutDays ?? ""}
+                defaultValue={vendor?.payoutDays ?? draftText("payoutDays") ?? ""}
                 placeholder="30"
                 className="tabular"
               />
@@ -384,7 +416,7 @@ function VendorForm({ vendor, onCancel, onDirty, onSaved }: { vendor: Vendor | n
           </div>
         )}
         <Field id="payoutTerms" label="Payout note">
-          <Input id="payoutTerms" name="payoutTerms" maxLength={200} defaultValue={vendor?.payoutTerms ?? ""} placeholder="Anything else agreed about payouts" />
+          <Input id="payoutTerms" name="payoutTerms" maxLength={200} defaultValue={vendor?.payoutTerms ?? draftText("payoutTerms") ?? ""} placeholder="Anything else agreed about payouts" />
         </Field>
         <Field id="replacementDays" label="Replacement period (days)" hint="Days after joining within which the vendor replaces a candidate who leaves. Leave empty if not agreed.">
           <Input
@@ -395,7 +427,7 @@ function VendorForm({ vendor, onCancel, onDirty, onSaved }: { vendor: Vendor | n
             min={0}
             max={3650}
             step={1}
-            defaultValue={vendor?.replacementDays ?? ""}
+            defaultValue={vendor?.replacementDays ?? draftText("replacementDays") ?? ""}
             placeholder="90"
             className="tabular sm:max-w-40"
           />
@@ -428,6 +460,11 @@ function VendorForm({ vendor, onCancel, onDirty, onSaved }: { vendor: Vendor | n
         <Button type="button" variant="outline" onClick={onCancel}>
           Cancel
         </Button>
+        {wizard && (
+          <Button type="button" variant="outline" disabled={saveDraft.isPending} onClick={onSaveDraft}>
+            <Save aria-hidden /> {saveDraft.isPending ? "Saving…" : "Save draft"}
+          </Button>
+        )}
         {wizard && step > 0 && (
           <Button type="button" variant="outline" onClick={() => goTo(step - 1)}>
             Back
@@ -469,5 +506,86 @@ function VendorSummary({ fields, status }: { fields: VendorFields; status: Vendo
         </div>
       ))}
     </dl>
+  );
+}
+
+/**
+ * What a saved draft offers (T-875, D-384 to D-386): when it expires, a resume link to copy (a new one replaces the old; it
+ * carries a random token, nothing about the vendor), revoking that link, and throwing the draft away.
+ */
+function DraftBar({ draft, onChange, onDiscarded }: { draft: VendorDraft; onChange: (draft: VendorDraft) => void; onDiscarded: () => void }) {
+  const issue = useIssueVendorDraftLink();
+  const revoke = useRevokeVendorDraftLink();
+  const discard = useDiscardVendorDraft();
+  const [link, setLink] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState(false);
+
+  const copyLink = () =>
+    issue.mutate(draft.id, {
+      onSuccess: async ({ draft: next, token }) => {
+        onChange(next);
+        const url = `${window.location.origin}/vendors#resume=${token}`;
+        setLink(url);
+        try {
+          await navigator.clipboard.writeText(url);
+          toast.success("Resume link copied.");
+        } catch {
+          toast.message("Copy the resume link from the box.");
+        }
+      },
+    });
+
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-2 rounded-md border bg-muted/40 p-3 text-sm" role="group" aria-label="Saved draft">
+      <p>
+        Draft saved. It stays open until {formatDateTimeWithYear(draft.expiresAt)}; saving again extends it.
+        {draft.hasLink && draft.linkExpiresAt && <> Resume link works until {formatDateTimeWithYear(draft.linkExpiresAt)}.</>}
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" size="sm" variant="outline" disabled={issue.isPending} onClick={copyLink}>
+          <Copy aria-hidden /> {draft.hasLink ? "New resume link" : "Copy resume link"}
+        </Button>
+        {draft.hasLink && (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={revoke.isPending}
+            onClick={() =>
+              revoke.mutate(draft.id, {
+                onSuccess: (next) => {
+                  onChange(next);
+                  setLink(null);
+                  toast.success("Resume link turned off.");
+                },
+              })
+            }
+          >
+            <Link2Off aria-hidden /> Turn off link
+          </Button>
+        )}
+        <Button type="button" size="sm" variant="outline" onClick={() => setConfirming(true)}>
+          <Trash2 aria-hidden /> Discard draft
+        </Button>
+      </div>
+      {link && <Input readOnly aria-label="Resume link" value={link} onFocus={(event) => event.currentTarget.select()} className="font-mono text-xs" />}
+      <ArchiveDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title="Discard this draft?"
+        description="The saved draft and its resume link are deleted. No vendor is added."
+        confirmLabel="Discard draft"
+        pending={discard.isPending}
+        onConfirm={() =>
+          discard.mutate(draft.id, {
+            onSuccess: () => {
+              setConfirming(false);
+              toast.success("Draft discarded.");
+              onDiscarded();
+            },
+          })
+        }
+      />
+    </div>
   );
 }

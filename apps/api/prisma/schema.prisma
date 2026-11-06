@@ -772,6 +772,7 @@ model User {
   ownedLeads                            Lead[]                                @relation("LeadOwner")
   ownedVendors                          Vendor[]                              @relation("VendorOwner")
   createdVendors                        Vendor[]                              @relation("VendorCreatedBy")
+  vendorDrafts                          VendorOnboardingDraft[]               @relation("VendorDraftOwner")
   verifiedVendorDocuments               VendorDocument[]                      @relation("VendorDocumentVerifiedBy")
   vendorDocumentEvents                  VendorDocumentEvent[]                 @relation("VendorDocumentEventBy")
   vendorIdentitiesUpdated               VendorIdentity[]                      @relation("VendorIdentityUpdatedBy")
@@ -4152,6 +4153,7 @@ model Vendor {
 
   owner                 User                         @relation("VendorOwner", fields: [ownerId], references: [id])
   createdBy             User                         @relation("VendorCreatedBy", fields: [createdById], references: [id])
+  draft                 VendorOnboardingDraft?       @relation("VendorFromDraft")
   logins                VendorUser[]
   candidates            Candidate[]
   /// Requirements shared with this vendor (T-705, D-051).
@@ -6798,4 +6800,32 @@ model ClientBillingMinimumChange {
   @@index([clientId, createdAt])
   @@index([changedById])
   @@map("client_billing_minimum_changes")
+}
+
+/// What a staff member typed in the add-vendor wizard so far (T-875, F-142, D-384). Not a vendor: `POST /vendors/drafts/:id/submit`
+/// creates one and sets `vendorId`. `data` is raw input text by field name (checked on every save, never trusted as a vendor).
+/// The resume link is one random token; only its SHA-256 is kept, so a database read cannot open a link. A draft is open while
+/// not submitted, not discarded and before `expiresAt` (idle expiry, moved on each save). Submitting or discarding clears `data`
+/// and the token. CHECKs in the migration: submitted <=> vendor set, never both submitted and discarded, a link has an expiry.
+model VendorOnboardingDraft {
+  id            String    @id @default(uuid())
+  ownerId       String
+  /// The wizard step the person was on, 0-based.
+  step          Int       @default(0)
+  data          Json
+  /// Lower-case hex SHA-256 of the 256-bit random token in the resume link; null = no link.
+  linkTokenHash String?   @unique
+  linkExpiresAt DateTime?
+  expiresAt     DateTime
+  submittedAt   DateTime?
+  vendorId      String?   @unique
+  discardedAt   DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  owner  User    @relation("VendorDraftOwner", fields: [ownerId], references: [id])
+  vendor Vendor? @relation("VendorFromDraft", fields: [vendorId], references: [id], onDelete: Restrict)
+
+  @@index([ownerId, updatedAt])
+  @@map("vendor_onboarding_drafts")
 }

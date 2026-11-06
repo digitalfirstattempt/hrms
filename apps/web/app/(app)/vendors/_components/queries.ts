@@ -9,6 +9,9 @@ export type CreateVendorBody = components["schemas"]["CreateVendorDto"];
 export type UpdateVendorBody = components["schemas"]["UpdateVendorDto"];
 export type CreateVendorLoginBody = components["schemas"]["CreateVendorLoginDto"];
 export type VendorPayout = components["schemas"]["VendorPayoutResponse"];
+export type VendorDraft = components["schemas"]["VendorDraftResponse"];
+export type VendorDraftData = components["schemas"]["VendorDraftData"];
+export type SaveVendorDraftBody = components["schemas"]["SaveVendorDraftDto"];
 export type VendorListParams = NonNullable<operations["VendorsController_list"]["parameters"]["query"]>;
 
 export type VendorStatementParams = NonNullable<operations["VendorStatementController_statement"]["parameters"]["query"]>;
@@ -83,6 +86,66 @@ export function useCreateVendor() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (body: CreateVendorBody) => unwrap(api.POST("/vendors", { body })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [VENDORS] }),
+  });
+}
+
+/** The caller's open add-vendor drafts, latest save first (`GET /vendors/drafts`, T-875). */
+export function useVendorDrafts(enabled: boolean) {
+  return useQuery({
+    queryKey: [VENDORS, "drafts"],
+    queryFn: () => unwrap(api.GET("/vendors/drafts", { params: { query: { state: "OPEN", pageSize: MAX_PAGE_SIZE } } })),
+    enabled,
+  });
+}
+
+/** Creates (no `id`) or updates a draft. The saved draft is returned; drafts are not vendors, so the vendor list stays as it is. */
+export function useSaveVendorDraft() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string | null; body: SaveVendorDraftBody }) =>
+      id === null ? unwrap(api.POST("/vendors/drafts", { body })) : unwrap(api.PUT("/vendors/drafts/{id}", { params: { path: { id } }, body })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [VENDORS, "drafts"] }),
+  });
+}
+
+/** Makes a new resume link (an earlier one stops working). The token is in the response once. */
+export function useIssueVendorDraftLink() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => unwrap(api.POST("/vendors/drafts/{id}/link", { params: { path: { id } } })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [VENDORS, "drafts"] }),
+  });
+}
+
+export function useRevokeVendorDraftLink() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => unwrap(api.POST("/vendors/drafts/{id}/link/revoke", { params: { path: { id } } })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [VENDORS, "drafts"] }),
+  });
+}
+
+export function useDiscardVendorDraft() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => unwrap(api.POST("/vendors/drafts/{id}/discard", { params: { path: { id } } })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [VENDORS, "drafts"] }),
+  });
+}
+
+/** Opens the draft a resume link names (`POST /vendors/drafts/resume`). */
+export function useResumeVendorDraft() {
+  return useMutation({
+    mutationFn: (token: string) => unwrap(api.POST("/vendors/drafts/resume", { body: { token } })),
+  });
+}
+
+/** Adds the vendor from the wizard's last step and ends its draft in one request. */
+export function useSubmitVendorDraft() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: CreateVendorBody }) => unwrap(api.POST("/vendors/drafts/{id}/submit", { params: { path: { id } }, body })),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: [VENDORS] }),
   });
 }

@@ -392,7 +392,18 @@ export class VendorsService {
     return vendorCaps(this.prisma, id);
   }
 
-  async create(caller: Caller, dto: CreateVendorDto): Promise<VendorResponse> {
+  /**
+   * Adds a vendor. `inTransaction` runs in the same transaction after the row exists, so what must
+   * stand or fall with the vendor (a saved draft becoming submitted, T-875) does.
+   */
+  async create(
+    caller: Caller,
+    dto: CreateVendorDto,
+    inTransaction?: (
+      tx: Prisma.TransactionClient,
+      vendorId: string,
+    ) => Promise<void>,
+  ): Promise<VendorResponse> {
     const ownerId = ownerIdFor(caller, dto.ownerId);
     await this.assertActiveManager(ownerId);
     assertPayoutTerms(mergePayoutTerms(NO_PAYOUT_TERMS, dto));
@@ -416,6 +427,7 @@ export class VendorsService {
         },
       });
       await this.documents.ensure(tx, created.id);
+      await inTransaction?.(tx, created.id);
       return created;
     });
     return this.respond(row);

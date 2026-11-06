@@ -1,3 +1,6 @@
+import { VENDOR_DRAFT_TEXT_FIELDS, type VendorEditStatus, type VendorPayoutKind, type VendorSpecialty, type VendorType } from "@fa/shared";
+import type { VendorDraftData } from "./queries";
+
 /** The steps of the add-vendor wizard (T-874, F-141, D-366) and the checks that run when "Next" is pressed. */
 export const VENDOR_WIZARD_STEPS = [
   { key: "agency", label: "Agency", title: "Agency details", fields: ["vendorType", "name", "city", "status", "contactName", "contactPhone", "contactEmail", "gstin"] },
@@ -20,6 +23,15 @@ export type VendorWizardValues = { text: (name: string) => string; payoutKind: s
 export function stepOfField(name: string): number | null {
   const at = VENDOR_WIZARD_STEPS.findIndex((step) => (step.fields as readonly string[]).includes(name));
   return at < 0 ? null : at;
+}
+
+/** What the wizard keeps in a draft: the typed text of the inputs a draft holds (empty ones left out) and the choices. */
+export function draftDataFrom(
+  text: (name: string) => string,
+  choices: { vendorType: VendorType; status: VendorEditStatus; payoutKind: VendorPayoutKind | null; specialties: VendorSpecialty[] },
+): VendorDraftData {
+  const typed = Object.fromEntries(VENDOR_DRAFT_TEXT_FIELDS.map((name) => [name, text(name)]).filter(([, value]) => value !== ""));
+  return { ...typed, ...choices };
 }
 
 /** The first step holding a field the API refused (`fields` of an `ApiError`), or `null`. */

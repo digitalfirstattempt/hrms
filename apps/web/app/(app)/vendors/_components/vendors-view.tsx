@@ -1,8 +1,9 @@
 "use client";
 
 import { DEFAULT_PAGE_SIZE, ROLE_LABEL, VENDOR_SPECIALTIES, VENDOR_SPECIALTY_LABEL, VENDOR_STATUS_LABEL, VENDOR_STATUSES, VENDOR_VERIFICATION_STATUSES, VENDOR_VERIFICATION_STATUS_LABEL, canAccess, canWriteVendors, findNavItem, isOwner } from "@fa/shared";
-import { Handshake, Lock, Plus } from "lucide-react";
-import { useState } from "react";
+import { FileClock, Handshake, Lock, Plus } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { PageHeader } from "@/components/patterns/page-header";
 import { Pager } from "@/components/patterns/pager";
@@ -20,12 +21,13 @@ import { useClampPage } from "@/lib/pagination";
 import { describePayoutTerms } from "@/lib/vendor-payouts";
 import { useCurrentUser } from "@/lib/session";
 import { VendorDetailSheet } from "./vendor-detail-sheet";
+import { VendorDraftsSheet } from "./vendor-drafts-sheet";
 import { VendorFormSheet } from "./vendor-form-sheet";
 import { StatusBadge } from "@/components/patterns/status-badge";
 import { VendorStatusBadge } from "./vendor-status-badge";
 import { VendorVerificationBadge } from "./vendor-verification-badge";
 import { VendorsViewSwitch } from "./view-switch";
-import { useManagerOptions, useVendors, type Vendor } from "./queries";
+import { useManagerOptions, useResumeVendorDraft, useVendors, type Vendor, type VendorDraft } from "./queries";
 
 const ALL = "all";
 const NONE = <span className="text-muted-foreground">—</span>;
@@ -62,7 +64,40 @@ function VendorList({ title, purpose }: { title: string; purpose: string }) {
   const [editing, setEditing] = useState<Vendor | "new" | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
 
+  // A saved add-vendor draft the form opens from, and the list of them (T-875, D-384).
+  const [draft, setDraft] = useState<VendorDraft | null>(null);
+  const [draftsOpen, setDraftsOpen] = useState(false);
+  const closeForm = () => {
+    setEditing(null);
+    setDraft(null);
+  };
+
   useOpenCreateFromUrl(canWrite, () => setEditing("new"));
+
+  // `#resume=<token>` is a draft's resume link (T-875, D-385). A fragment is never sent to a server or copied into a
+  // `/login?next=` address; it is read here and removed from the bar at once, for every role (only a writer redeems it).
+  const resume = useResumeVendorDraft();
+  const resumed = useRef<string | null>(null);
+  const redeem = resume.mutate;
+  useEffect(() => {
+    const read = () => {
+      const token = new URLSearchParams(window.location.hash.slice(1)).get("resume");
+      if (token === null) return;
+      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+      if (!canWrite || resumed.current === token) return;
+      resumed.current = token;
+      redeem(token, {
+        onSuccess: (found) => {
+          setDraft(found);
+          setEditing("new");
+        },
+        onError: (failure) => toast.error(failure.message),
+      });
+    };
+    read();
+    window.addEventListener("hashchange", read);
+    return () => window.removeEventListener("hashchange", read);
+  }, [canWrite, redeem]);
 
   const managers = useManagerOptions(meIsOwner);
   const { data, isPending, error, isFetching } = useVendors({ q: q || undefined, status, specialty, verification, reviewDue, ownerId, page, pageSize: DEFAULT_PAGE_SIZE });
@@ -84,6 +119,11 @@ function VendorList({ title, purpose }: { title: string; purpose: string }) {
         actions={
           <>
             <VendorsViewSwitch current="list" />
+            {canWrite && (
+              <Button variant="outline" onClick={() => setDraftsOpen(true)}>
+                <FileClock /> Drafts
+              </Button>
+            )}
             {addButton}
           </>
         }
@@ -254,12 +294,24 @@ function VendorList({ title, purpose }: { title: string; purpose: string }) {
       {canWrite && (
         <VendorFormSheet
           vendor={editing === "new" ? null : editing}
+          draft={draft}
           open={editing !== null}
-          onOpenChange={(isOpen) => !isOpen && setEditing(null)}
+          onOpenChange={(isOpen) => !isOpen && closeForm()}
           onSaved={(saved) => {
             // After an add or an edit, show the vendor.
             setOpenId(saved.id);
-            setEditing(null);
+            closeForm();
+          }}
+        />
+      )}
+      {canWrite && (
+        <VendorDraftsSheet
+          open={draftsOpen}
+          onOpenChange={setDraftsOpen}
+          onResume={(picked) => {
+            setDraftsOpen(false);
+            setDraft(picked);
+            setEditing("new");
           }}
         />
       )}

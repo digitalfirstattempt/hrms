@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { firstStepWithFieldError, stepOfField, stepProblems } from "./vendor-wizard";
+import { draftDataFrom, firstStepWithFieldError, stepOfField, stepProblems } from "./vendor-wizard";
 
 const values = (text: Record<string, string>, payoutKind: string | null = null) => ({ text: (name: string) => text[name] ?? "", payoutKind });
 
@@ -39,5 +39,15 @@ describe("stepOfField", () => {
     expect(firstStepWithFieldError({ payoutDays: ["x"], contactPhone: ["y"] })).toBe(0);
     expect(firstStepWithFieldError({ unknown: ["x"] })).toBeNull();
     expect(firstStepWithFieldError({})).toBeNull();
+  });
+});
+
+describe("draftDataFrom", () => {
+  const choices = { vendorType: "AGENCY", status: "ACTIVE", payoutKind: null, specialties: ["IT"] } as const;
+
+  it("keeps typed text as typed, leaves empty inputs out and carries the choices", () => {
+    const typed: Record<string, string> = { name: "Deepa Staffing", contactPhone: "not a phone yet", city: "" };
+    const data = draftDataFrom((name) => typed[name] ?? "", { ...choices, specialties: [...choices.specialties] });
+    expect(data).toEqual({ name: "Deepa Staffing", contactPhone: "not a phone yet", vendorType: "AGENCY", status: "ACTIVE", payoutKind: null, specialties: ["IT"] });
   });
 });
