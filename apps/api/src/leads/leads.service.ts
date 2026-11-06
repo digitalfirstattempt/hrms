@@ -12,7 +12,7 @@ import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { CandidatesService } from '../candidates/candidates.service.js';
 import { WebhookDeliveryService } from '../integrations/webhook-delivery.service.js';
 import type { CreateCandidateDto } from '../candidates/dto/create-candidate.dto.js';
-import { normalizePhone, PHONE_MESSAGE } from '../candidates/phone.js';
+import { normalizePhone, PHONE_MESSAGE } from '@fa/shared';
 import { leadScope } from '../common/data-scope.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
 import { pageArgs } from '../common/pagination.query.js';

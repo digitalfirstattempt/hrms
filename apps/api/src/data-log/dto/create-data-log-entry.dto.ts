@@ -16,11 +16,9 @@ import {
   MaxLength,
   ValidateIf,
 } from 'class-validator';
-import {
-  PHONE_MESSAGE,
-  PHONE_PATTERN,
-  toPhone,
-} from '../../candidates/phone.js';
+import { PHONE_MESSAGE, PHONE_PATTERN } from '@fa/shared';
+
+import { toPhone } from '../../candidates/phone.js';
 import { OptionalDay } from '../../common/optional-day.js';
 import { trim, trimOrNull } from '../../common/text.js';
 

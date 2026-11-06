@@ -1,4 +1,4 @@
-import { VENDOR_DRAFT_TEXT_FIELDS, type VendorEditStatus, type VendorPayoutKind, type VendorSpecialty, type VendorType } from "@fa/shared";
+import { normalizePhone, PHONE_MESSAGE, VENDOR_DRAFT_TEXT_FIELDS, type VendorEditStatus, type VendorPayoutKind, type VendorSpecialty, type VendorType } from "@fa/shared";
 import type { VendorDraftData } from "./queries";
 
 /** The steps of the add-vendor wizard (T-874, F-141, D-366) and the checks that run when "Next" is pressed. */
@@ -43,9 +43,10 @@ export function firstStepWithFieldError(fields: Readonly<Record<string, readonly
 }
 
 /**
- * What is missing on step `step`, by input name. It only stops the vendor going
- * on with an empty required field; formats (email and phone included), ranges and the payout rules stay with the API, which
- * checks everything again when the vendor is added (the wizard goes back to the step it refuses).
+ * What is missing on step `step`, by input name. It stops the vendor going on with an empty required field
+ * or a phone that is not an Indian mobile number (the `@fa/shared` rule the API uses, T-1130, D-650); the other
+ * formats (email), ranges and the payout rules stay with the API, which checks everything again when the vendor
+ * is added (the wizard goes back to the step it refuses).
  */
 export function stepProblems(step: number, values: VendorWizardValues): Record<string, string> {
   const problems: Record<string, string> = {};
@@ -53,7 +54,9 @@ export function stepProblems(step: number, values: VendorWizardValues): Record<s
     if (!values.text("name")) problems.name = "Enter the agency name.";
     if (!values.text("city")) problems.city = "Enter the city.";
     if (!values.text("contactName")) problems.contactName = "Enter the contact person.";
-    if (!values.text("contactPhone")) problems.contactPhone = "Enter the phone number.";
+    const phone = values.text("contactPhone");
+    if (!phone) problems.contactPhone = "Enter the phone number.";
+    else if (normalizePhone(phone) === null) problems.contactPhone = PHONE_MESSAGE;
   }
   if (step === 2 && values.payoutKind !== null) {
     if (values.payoutKind === "PERCENT_OF_CTC" && !values.text("payoutPercent")) problems.payoutPercent = "Enter the percentage of CTC.";

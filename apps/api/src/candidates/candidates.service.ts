@@ -38,7 +38,7 @@ import {
   type ResumeMimeType,
   type UploadedResume,
 } from './resume-file.js';
-import { normalizePhone } from './phone.js';
+import { normalizePhone } from '@fa/shared';
 import { RESUME_TOO_LARGE } from './resume-upload.interceptor.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
