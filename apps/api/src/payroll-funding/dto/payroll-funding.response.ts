@@ -22,11 +22,11 @@ export class PayrollFundingFigures {
   @ApiProperty({ type: Number })
   requiredPaise: number;
 
-  /** Balance held today on the client's advances (D-312), after offsets, refunds and forfeits. */
+  /** Balance held TODAY on the client's advances (D-312), after offsets, refunds and forfeits; not as of the month. */
   @ApiProperty({ type: Number })
   advanceBalancePaise: number;
 
-  /** Already received on the issued invoices dated in the month (payments, TDS and offsets). */
+  /** Cash paid (payments, GST included, not TDS) plus advance applied to the issued staffing invoice of this work month. */
   @ApiProperty({ type: Number })
   prefundedPaise: number;
 
@@ -50,7 +50,7 @@ export class PayrollFundingFigures {
   @ApiProperty({ type: Number })
   exposurePaise: number;
 
-  /** How many clients have a shortage. Meaningful on the totals. */
+  /** Clients with a shortage; on a row 0 or 1. On the totals it counts every client in scope, whatever `shortageOnly` says. */
   @ApiProperty()
   shortClients: number;
 }
@@ -66,7 +66,7 @@ export class PayrollFundingRow extends PayrollFundingFigures {
   clientCode: number;
 }
 
-/** One page of client rows, plus the totals over every client the filters match. */
+/** One page of client rows. `totals` cover every client matching month, client and search, never the `shortageOnly` filter. */
 export class PayrollFundingPage {
   @ApiProperty({ type: [PayrollFundingRow] })
   items: PayrollFundingRow[];

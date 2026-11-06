@@ -71,8 +71,10 @@ export function fundingFigures(raw: RawFigures): PayrollFundingFigures {
 /**
  * Payroll funding and advance tracker (T-903, F-170, D-375 to D-377). Read-only and derived, no table: for one
  * month, per client, what payroll needs (net pay and employer contributions of the payslips in force, by the cost
- * sheet's rule through `payrollCtes`) against the money the client has put up (its advance balance, T-907, and
- * what was received on the month's invoices). The caller's client scope is applied in the one query.
+ * sheet's rule through `payrollCtes`) against the money the client has put up: its advance balance today (T-907)
+ * and the cash paid plus advance applied to the staffing invoice of that work month. The caller's client scope is
+ * applied inside every CTE that reads money. `totals` always cover every client in scope; `shortageOnly` only
+ * filters the rows.
  */
 @Injectable()
 export class PayrollFundingService {
@@ -100,10 +102,14 @@ export class PayrollFundingService {
             COALESCE(SUM("exposurePaise"), 0)::bigint AS "exposurePaise",
             COUNT(*) FILTER (WHERE "shortagePaise" > 0)::int AS "shortClients"
           FROM grouped`);
+      const only = query.shortageOnly
+        ? Prisma.sql`WHERE "shortagePaise" > 0`
+        : Prisma.empty;
       const pageRows = await tx.$queryRaw<RawRow[]>(Prisma.sql`
           ${base}
           SELECT *, (CASE WHEN "shortagePaise" > 0 THEN 1 ELSE 0 END)::int AS "shortClients"
           FROM grouped
+          ${only}
           ORDER BY "shortagePaise" DESC, "clientName", "clientId"
           LIMIT ${take} OFFSET ${skip}`);
       return [totalRows[0], pageRows] as const;
@@ -116,7 +122,9 @@ export class PayrollFundingService {
     }));
     return {
       items,
-      total: Number(totals.groups),
+      total: query.shortageOnly
+        ? Number(totals.shortClients)
+        : Number(totals.groups),
       page: query.page,
       pageSize: query.pageSize,
       month: query.month,
@@ -138,9 +146,6 @@ export class PayrollFundingService {
     const search = query.q
       ? Prisma.sql`AND c."name" ILIKE ${likePattern(query.q)}`
       : Prisma.empty;
-    const short = query.shortageOnly
-      ? Prisma.sql`WHERE f."netPayPaise" + f."employerCostPaise" > f."advanceBalancePaise" + f."prefundedPaise"`
-      : Prisma.empty;
     return Prisma.sql`
       ${payrollCtes(query.month)},
       need AS (
@@ -158,14 +163,34 @@ export class PayrollFundingService {
         SELECT d."clientId", SUM(e."deltaPaise")::bigint AS "advanceBalancePaise"
         FROM "client_deposits" d
         JOIN "client_deposit_entries" e ON e."depositId" = d."id"
-        WHERE d."kind" = 'ADVANCE'
+        JOIN "clients" c ON c."id" = d."clientId"
+        WHERE d."kind" = 'ADVANCE' ${scope}
         GROUP BY d."clientId"
       ),
-      rev AS (
-        SELECT i."clientId", SUM(i."settledPaise")::bigint AS "prefundedPaise"
+      staffing AS (
+        SELECT i."id", i."clientId"
         FROM "invoices" i
-        WHERE i."status" = 'ISSUED' AND i."invoiceDate" BETWEEN ${first}::date AND ${last}::date
-        GROUP BY i."clientId"
+        JOIN "clients" c ON c."id" = i."clientId"
+        WHERE i."status" = 'ISSUED' AND i."kind" = 'STAFFING' AND i."billingMonth" = ${first}::date ${scope}
+      ),
+      cash AS (
+        SELECT s."clientId", SUM(p."amountPaise")::bigint AS "paise"
+        FROM staffing s
+        JOIN "payments" p ON p."invoiceId" = s."id" AND p."archivedAt" IS NULL
+        GROUP BY s."clientId"
+      ),
+      applied AS (
+        SELECT s."clientId", (-SUM(e."deltaPaise"))::bigint AS "paise"
+        FROM staffing s
+        JOIN "client_deposit_entries" e ON e."invoiceId" = s."id" AND e."kind" IN ('OFFSET', 'REVERSAL')
+        GROUP BY s."clientId"
+      ),
+      rev AS (
+        SELECT c."id" AS "clientId", (COALESCE(cash."paise", 0) + COALESCE(applied."paise", 0))::bigint AS "prefundedPaise"
+        FROM "clients" c
+        LEFT JOIN cash ON cash."clientId" = c."id"
+        LEFT JOIN applied ON applied."clientId" = c."id"
+        WHERE cash."clientId" IS NOT NULL OR applied."clientId" IS NOT NULL
       ),
       merged AS (
         SELECT c."id" AS "clientId", c."name" AS "clientName", c."code" AS "clientCode",
@@ -190,7 +215,6 @@ export class PayrollFundingService {
           GREATEST(f."advanceBalancePaise" + f."prefundedPaise" - f."netPayPaise" - f."employerCostPaise", 0)::bigint AS "surplusPaise",
           GREATEST(f."disbursedPaise" - f."advanceBalancePaise" - f."prefundedPaise", 0)::bigint AS "exposurePaise"
         FROM merged f
-        ${short}
       )`;
   }
 }
