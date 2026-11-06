@@ -10,6 +10,15 @@ export const COST_SHEET_READ_ROLES = ["BOSS", "MANAGER", "ACCOUNTS"] as const sa
 
 export const canReadCostSheet = (role: Role) => (COST_SHEET_READ_ROLES as readonly Role[]).includes(role);
 
+/** File formats of the sheet's download (T-983, D-450): CSV and Excel, the same rows and totals as the screen. */
+export const COST_SHEET_EXPORT_FORMATS = ["CSV", "XLSX"] as const;
+export type CostSheetExportFormat = (typeof COST_SHEET_EXPORT_FORMATS)[number];
+
+export const COST_SHEET_EXPORT_LABEL: Record<CostSheetExportFormat, string> = { CSV: "CSV", XLSX: "Excel" };
+
+/** Most client-site rows a download holds. Over it the API answers 400 rather than cut the file short (D-450). */
+export const COST_SHEET_EXPORT_MAX_ROWS = 5000;
+
 /** The parts of a payslip's cost, in integer paise. `adjustmentsPaise` may be negative (unpaid leave taken off). */
 export interface CostSheetParts {
   grossPaise: number;

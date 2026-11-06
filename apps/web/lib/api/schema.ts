@@ -1236,6 +1236,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/payroll-cost-sheet/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CostSheetController_export"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/payroll-funding": {
         parameters: {
             query?: never;
@@ -20893,6 +20909,41 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["CostSheetPage"];
                 };
+            };
+        };
+    };
+    CostSheetController_export: {
+        parameters: {
+            query: {
+                /** @description Search text. */
+                q?: string;
+                /** @description YYYY-MM. */
+                month: string;
+                clientId?: string;
+                format: "CSV" | "XLSX";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The month's cost sheet (a row per client and site, then the totals) as a CSV or Excel attachment, the same rows and totals as the screen. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+            /** @description A bad month, client or format, or too many client sites. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

@@ -1,5 +1,5 @@
-import { Injectable } from '@nestjs/common';
-import { costSheetTotal } from '@fa/shared';
+import { BadRequestException, Injectable } from '@nestjs/common';
+import { COST_SHEET_EXPORT_MAX_ROWS, costSheetTotal } from '@fa/shared';
 import { toDbDate } from '../common/date-only.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
@@ -16,7 +16,9 @@ import type {
   CostSheetPage,
   CostSheetRow,
 } from './dto/cost-sheet.response.js';
+import type { ExportCostSheetQuery } from './dto/export-cost-sheet.query.js';
 import type { ListCostSheetQuery } from './dto/list-cost-sheet.query.js';
+import { costSheetCsv, costSheetXlsx } from './cost-sheet-export.js';
 
 /** What the database sends back for a group: sums arrive as bigint or numeric strings. */
 interface RawFigures {
@@ -39,6 +41,9 @@ interface RawRow extends RawFigures {
 interface RawTotals extends RawFigures {
   groups: number | bigint;
 }
+
+const XLSX_TYPE =
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
 function figures(raw: RawFigures): CostSheetFigures {
   const parts = {
@@ -70,8 +75,66 @@ export class CostSheetService {
     caller: Caller,
     query: ListCostSheetQuery,
   ): Promise<CostSheetPage> {
-    const base = this.scoped(caller, query);
     const { skip, take } = pageArgs(query);
+    const { items, total, totals } = await this.read(caller, query, {
+      skip,
+      take,
+    });
+    return {
+      items,
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+      month: query.month,
+      totals,
+    };
+  }
+
+  /**
+   * The month's sheet as a CSV or Excel file (T-983, D-450): `read` is the same read as the screen's, with the
+   * whole result in one page, so rows and totals are the screen's. Over `COST_SHEET_EXPORT_MAX_ROWS` client-site
+   * rows it is a 400, never a cut-short file.
+   */
+  async export(
+    caller: Caller,
+    query: ExportCostSheetQuery,
+  ): Promise<{ fileName: string; type: string; bytes: Buffer }> {
+    const { items, total, totals } = await this.read(caller, query, {
+      skip: 0,
+      take: COST_SHEET_EXPORT_MAX_ROWS + 1,
+    });
+    if (total > COST_SHEET_EXPORT_MAX_ROWS) {
+      throw new BadRequestException(
+        `This sheet has ${total} client sites and a file holds at most ${COST_SHEET_EXPORT_MAX_ROWS}. Narrow it with a client or a search.`,
+      );
+    }
+    const base = `payroll-cost-sheet-${query.month}`;
+    if (query.format === 'XLSX') {
+      return {
+        fileName: `${base}.xlsx`,
+        type: XLSX_TYPE,
+        bytes: costSheetXlsx(query.month, items, totals, total),
+      };
+    }
+    return {
+      fileName: `${base}.csv`,
+      type: 'text/csv; charset=utf-8',
+      bytes: Buffer.from(costSheetCsv(items, totals, total), 'utf8'),
+    };
+  }
+
+  /** The one read of the sheet: the rows for `paging`, and the count and totals over every row the caller may see. */
+  private async read(
+    caller: Caller,
+    query: ListCostSheetQuery | ExportCostSheetQuery,
+    paging: { skip: number; take: number },
+  ): Promise<{
+    items: CostSheetRow[];
+    total: number;
+    totals: CostSheetFigures;
+  }> {
+    const base = this.scoped(caller, query);
+    const { skip, take } = paging;
     const [totals, rows] = await this.prisma.$transaction(async (tx) => {
       const totalRows = await tx.$queryRaw<RawTotals[]>(Prisma.sql`
           ${base}
@@ -101,15 +164,15 @@ export class CostSheetService {
     return {
       items,
       total: Number(totals.groups),
-      page: query.page,
-      pageSize: query.pageSize,
-      month: query.month,
       totals: figures(totals),
     };
   }
 
   /** The CTEs up to `grouped`: one row per client and site the caller may see. */
-  private scoped(caller: Caller, query: ListCostSheetQuery): Prisma.Sql {
+  private scoped(
+    caller: Caller,
+    query: ListCostSheetQuery | ExportCostSheetQuery,
+  ): Prisma.Sql {
     const first = toDbDate(`${query.month}-01`);
     const scope = costClientScope(caller);
     const client = query.clientId

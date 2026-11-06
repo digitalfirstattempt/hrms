@@ -1,7 +1,9 @@
-import { ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import { COST_SHEET_EXPORT_MAX_ROWS } from '@fa/shared';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { CostSheetService } from './cost-sheet.service.js';
 import { likePattern } from './cost-sheet-sql.js';
+import type { ExportCostSheetQuery } from './dto/export-cost-sheet.query.js';
 import type { ListCostSheetQuery } from './dto/list-cost-sheet.query.js';
 
 const BOSS = { id: 'b', role: 'BOSS' as const, reportsToId: null };
@@ -99,5 +101,38 @@ describe('CostSheetService.list', () => {
     const sql = queryRaw.mock.calls[0][0] as { sql: string };
     expect(sql.sql).not.toContain('"managerId"');
     expect(sql.sql).not.toContain('ILIKE');
+  });
+});
+
+describe('CostSheetService.export', () => {
+  const exportQuery = (over: Partial<ExportCostSheetQuery> = {}) =>
+    ({ month: '2026-10', format: 'CSV', ...over }) as ExportCostSheetQuery;
+
+  it('reads one page of at most the cap plus one row, with the caller scope', async () => {
+    const { service, queryRaw } = setup({ ...raw, groups: 0n }, []);
+    const file = await service.export(MANAGER, exportQuery());
+    expect(file.fileName).toBe('payroll-cost-sheet-2026-10.csv');
+    const sql = queryRaw.mock.calls[0][0] as { sql: string };
+    expect(sql.sql).toContain('"managerId" =');
+    const paged = queryRaw.mock.calls[1][0] as { values: unknown[] };
+    expect(paged.values.slice(-2)).toEqual([COST_SHEET_EXPORT_MAX_ROWS + 1, 0]);
+  });
+
+  it('refuses a sheet over the cap instead of cutting the file short', async () => {
+    const { service } = setup(
+      { ...raw, groups: BigInt(COST_SHEET_EXPORT_MAX_ROWS + 1) },
+      [],
+    );
+    await expect(service.export(BOSS, exportQuery())).rejects.toThrow(
+      BadRequestException,
+    );
+  });
+
+  it('writes an Excel workbook for XLSX', async () => {
+    const { service } = setup({ ...raw, groups: 0n }, []);
+    const file = await service.export(BOSS, exportQuery({ format: 'XLSX' }));
+    expect(file.fileName).toBe('payroll-cost-sheet-2026-10.xlsx');
+    expect(file.type).toContain('spreadsheetml.sheet');
+    expect(file.bytes.subarray(0, 2).toString()).toBe('PK');
   });
 });
