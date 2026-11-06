@@ -1,13 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { API_URL, WRITE_HEADERS } from "./env";
 import { createApprovedRequirement } from "./requirements-fixture";
 import { signInAs } from "./users";
+import { approveVendor, VENDOR_PASSWORD, vendorPage, type PortalVendor } from "./vendor-fixture";
 
-const PASSWORD = "vendor-e2e-password";
 const PDF = Buffer.from("%PDF-1.7\nDeepa resume\n%%EOF\n");
-
-type Vendor = { id: string; name: string; email: string };
 
 /** A valid Indian mobile number that no other run uses. */
 function randomPhone() {
@@ -15,7 +13,7 @@ function randomPhone() {
 }
 
 /** A Manager (signed in on `page`) adds a vendor and gives it a portal login, as staff do in the vendors page. */
-async function createVendorWithLogin(page: Page, label: string, sourcing: object = {}): Promise<Vendor> {
+async function createVendorWithLogin(page: Page, label: string, sourcing: object = {}): Promise<PortalVendor> {
   const tag = randomUUID().slice(0, 8);
   const name = `Deepa Staffing ${label} ${tag}`;
   const email = `deepa.vendor.${tag}@agency.test`;
@@ -25,24 +23,11 @@ async function createVendorWithLogin(page: Page, label: string, sourcing: object
   });
   expect(created.ok(), "add vendor").toBe(true);
   const { id } = (await created.json()) as { id: string };
-  const login = await page.request.post(`${API_URL}/vendors/${id}/login`, { data: { email, password: PASSWORD }, headers: WRITE_HEADERS });
+  // Only an approved vendor may be given jobs or put candidates forward (D-295).
+  await approveVendor(page, id);
+  const login = await page.request.post(`${API_URL}/vendors/${id}/login`, { data: { email, password: VENDOR_PASSWORD }, headers: WRITE_HEADERS });
   expect(login.ok(), "give the vendor a login").toBe(true);
   return { id, name, email };
-}
-
-/** Signs a vendor in through the portal's own form, in a fresh browser context (no staff cookie). */
-async function vendorPage(browser: Browser, vendor: Vendor) {
-  const context = await browser.newContext();
-  const page = await context.newPage();
-  await page.goto("/vendor");
-  // No vendor session yet: the portal sends the visitor to its own sign-in.
-  await expect(page).toHaveURL(/\/vendor\/login$/);
-  await page.getByLabel("Email").fill(vendor.email);
-  await page.getByLabel("Password").fill(PASSWORD);
-  await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page).toHaveURL(/\/vendor$/);
-  await expect(page.getByRole("heading", { name: `Welcome, ${vendor.name}` })).toBeVisible();
-  return { context, page };
 }
 
 test("a vendor submits a candidate with a resume and sees only their own submissions", async ({ page, browser }) => {
@@ -212,6 +197,7 @@ test("a vendor submits against an assigned requirement and downloads every JD as
   await form.getByRole("combobox", { name: "Notice period" }).click();
   await portal.getByRole("option", { name: "30 days" }).click();
   await form.getByLabel("Current CTC").fill("240000");
+  await form.getByLabel("Expected CTC").fill("300000");
   await form.getByRole("combobox", { name: "Requirement" }).click();
   await expect(portal.getByRole("option", { name: "No specific requirement" })).toBeVisible();
   await expect(portal.getByRole("option", { name: new RegExp(clientName) })).toHaveCount(0);
@@ -303,6 +289,7 @@ test("with more than a page of assigned requirements the picker gets a search, a
   await form.getByRole("combobox", { name: "Notice period" }).click();
   await portal.getByRole("option", { name: "30 days" }).click();
   await form.getByLabel("Current CTC").fill("240000");
+  await form.getByLabel("Expected CTC").fill("300000");
   await form.getByLabel("Resume").setInputFiles({ name: "deepa-cv.pdf", mimeType: "application/pdf", buffer: PDF });
   await form.getByRole("checkbox").check();
   await form.getByRole("button", { name: "Submit candidate" }).click();
@@ -353,7 +340,7 @@ test("a recruiter seat does not see the sourcing profile card; a vendor with not
   await expect(card.getByText("Not stated")).toHaveCount(3);
 
   const seatEmail = `deepa.seat.${randomUUID().slice(0, 8)}@agency.test`;
-  const made = await main.request.post(`${API_URL}/vendor-portal/seats`, { data: { name: "Deepa Seat", email: seatEmail, password: PASSWORD }, headers: WRITE_HEADERS });
+  const made = await main.request.post(`${API_URL}/vendor-portal/seats`, { data: { name: "Deepa Seat", email: seatEmail, password: VENDOR_PASSWORD }, headers: WRITE_HEADERS });
   expect(made.ok(), "add recruiter seat").toBe(true);
 
   const { context: seatContext, page: seat } = await vendorPage(browser, { ...vendor, email: seatEmail });

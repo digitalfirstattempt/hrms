@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { vendorPayoutCode } from "@/lib/codes";
-import { formatBusinessDate } from "@/lib/datetime";
+import { formatBusinessDate, kolkataDay } from "@/lib/datetime";
 import { formatPaise, rupeeInputToPaise } from "@/lib/money";
 import { useAdjustPayout, usePayoutLedger, type VendorPayout, type VendorPayoutPayment } from "./queries";
 
@@ -120,7 +120,7 @@ function LedgerBody({ payout, canWrite, onReversePayment }: { payout: VendorPayo
                       <span className="tabular font-medium">
                         {adjustment.amountPaise < 0 ? "−" : "+"} {formatPaise(Math.abs(adjustment.amountPaise))}
                       </span>
-                      <span className="text-xs text-muted-foreground">{formatBusinessDate(adjustment.createdAt.slice(0, 10))}</span>
+                      <span className="text-xs text-muted-foreground">{formatBusinessDate(kolkataDay(adjustment.createdAt))}</span>
                     </span>
                     <span className="text-xs whitespace-normal text-muted-foreground">
                       {adjustment.reason} · by {adjustment.by.name}
