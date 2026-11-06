@@ -425,6 +425,8 @@ describe('Data retention (e2e)', () => {
         events: ['candidate.created'],
         secretCipher: 'cipher',
         secretHint: 'whsec_...abcd',
+        // Inactive, so the live runner (and `runDue` in the integrations spec) never sends the PENDING rows left here.
+        active: false,
         createdById: owner.id,
       },
     });
