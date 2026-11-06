@@ -1,6 +1,6 @@
 "use client";
 
-import { canManageAppSettings } from "@fa/shared";
+import { EMPLOYER_CONTRIBUTION_READ_ROLES, canManageAppSettings } from "@fa/shared";
 import type { ReactNode } from "react";
 import { PageHeader } from "@/components/patterns/page-header";
 import { useCurrentUser } from "@/lib/session";
@@ -63,16 +63,20 @@ const OWNER_SECTIONS: readonly Section[] = [
   { id: "elsewhere", label: "Managed elsewhere", node: <ManagedElsewhereSection /> },
 ];
 
+/** What Accounts reads without changing (T-900, D-357): the employer costs, with their dated versions and the preview. */
+const ACCOUNTS_SECTIONS: readonly Section[] = [{ id: "contributions", label: "Employer contributions", node: <EmployerContributionsSection /> }];
+
 /** The Settings page. Everyone gets their profile and password first; the Owner's agency settings follow. The API enforces the Owner's, so this only hides them. */
 export function SettingsView() {
   const { role } = useCurrentUser();
   const owner = canManageAppSettings(role);
-  const sections = owner ? [...PERSONAL_SECTIONS, ...OWNER_SECTIONS] : PERSONAL_SECTIONS;
+  const readsCosts = (EMPLOYER_CONTRIBUTION_READ_ROLES as readonly string[]).includes(role);
+  const sections = owner ? [...PERSONAL_SECTIONS, ...OWNER_SECTIONS] : readsCosts ? [...PERSONAL_SECTIONS, ...ACCOUNTS_SECTIONS] : PERSONAL_SECTIONS;
   return (
     <>
       <PageHeader
         title="Settings"
-        description={owner ? "Your own profile, password and notifications, then the choices that set how the agency's rules work. A change applies at once and is logged." : "See your profile, change your password and choose your notifications."}
+        description={owner ? "Your own profile, password and notifications, then the choices that set how the agency's rules work. A change applies at once and is logged." : readsCosts ? "See your profile, change your password and choose your notifications. You can read the employer costs but not change them." : "See your profile, change your password and choose your notifications."}
       />
       <nav aria-label="On this page" className="mb-6 flex flex-wrap gap-2">
         {sections.map(({ id, label }) => (
@@ -87,7 +91,7 @@ export function SettingsView() {
       </nav>
       <div className="grid gap-8">
         {sections.map(({ id, node }) => (
-          <div key={id} id={`settings-${id}`} className="scroll-mt-20">
+          <div key={id} id={`settings-${id}`} className="min-w-0 scroll-mt-20">
             {node}
           </div>
         ))}
