@@ -1081,31 +1081,31 @@ model Client {
   createdAt           DateTime              @default(now())
   updatedAt           DateTime              @updatedAt
 
-  manager              User                        @relation("ClientManager", fields: [managerId], references: [id])
-  createdBy            User                        @relation("ClientCreatedBy", fields: [createdById], references: [id])
-  archivedBy           User?                       @relation("ClientArchivedBy", fields: [archivedById], references: [id])
-  approvalDecidedBy    User?                       @relation("ClientApprovalDecidedBy", fields: [approvalDecidedById], references: [id])
-  approvalChanges      ClientApprovalChange[]
-  requirements         Requirement[]
-  contacts             ClientContact[]
-  agreements           ClientAgreement[]
-  deposits             ClientDeposit[]
-  invoices             Invoice[]
-  invoiceDrafts        InvoiceDraft[]
-  receipts             Receipt[]
-  changes              ClientChange[]
-  commercialSnapshots  ClientCommercialSnapshot[]
-  feeRevisions         ClientFeeRevision[]
-  rateEscalations      ClientRateEscalation[]
-  billingMinimum       ClientBillingMinimum?
+  manager                  User                            @relation("ClientManager", fields: [managerId], references: [id])
+  createdBy                User                            @relation("ClientCreatedBy", fields: [createdById], references: [id])
+  archivedBy               User?                           @relation("ClientArchivedBy", fields: [archivedById], references: [id])
+  approvalDecidedBy        User?                           @relation("ClientApprovalDecidedBy", fields: [approvalDecidedById], references: [id])
+  approvalChanges          ClientApprovalChange[]
+  requirements             Requirement[]
+  contacts                 ClientContact[]
+  agreements               ClientAgreement[]
+  deposits                 ClientDeposit[]
+  invoices                 Invoice[]
+  invoiceDrafts            InvoiceDraft[]
+  receipts                 Receipt[]
+  changes                  ClientChange[]
+  commercialSnapshots      ClientCommercialSnapshot[]
+  feeRevisions             ClientFeeRevision[]
+  rateEscalations          ClientRateEscalation[]
+  billingMinimum           ClientBillingMinimum?
   billingMinimumExceptions ClientBillingMinimumException[]
-  billingMinimumChanges ClientBillingMinimumChange[]
-  escalations          ClientEscalation[]
-  deployments          EmployeeDeployment[]
+  billingMinimumChanges    ClientBillingMinimumChange[]
+  escalations              ClientEscalation[]
+  deployments              EmployeeDeployment[]
   /// Incentive rules limited to this client (T-783, D-119).
-  incentiveRules       IncentiveRule[]             @relation("IncentiveRuleClient")
+  incentiveRules           IncentiveRule[]                 @relation("IncentiveRuleClient")
   /// The onboarding submission this client was approved from, if any (T-830, D-324).
-  onboardingSubmission ClientOnboardingSubmission?
+  onboardingSubmission     ClientOnboardingSubmission?
 
   @@index([managerId])
   @@index([createdById])
