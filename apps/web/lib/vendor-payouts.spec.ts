@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describePayoutDays, describePayoutTerms } from "./vendor-payouts";
+import { describePayoutDays, describePayoutTerms, portalLiabilityText } from "./vendor-payouts";
 
 describe("describePayoutDays", () => {
   it("says when a payout falls due", () => {
@@ -20,5 +20,24 @@ describe("describePayoutTerms", () => {
     expect(describePayoutTerms({ kind: null, basisPoints: null, flatPaise: null, days: null })).toBeNull();
     expect(describePayoutTerms({ kind: "FLAT", basisPoints: null, flatPaise: null, days: 5 })).toBeNull();
     expect(describePayoutTerms({ kind: "FLAT", basisPoints: null, flatPaise: 100_000, days: null })).toBe("₹1,000 flat");
+  });
+});
+
+describe("portalLiabilityText", () => {
+  const base = { reasonLabel: "Candidate dropped out", droppedOn: "2026-11-20", amountPaise: 4_888_889, heldBackPaise: 0, clawbackOpenPaise: 0, recoveredOn: null };
+
+  it("says the reason, the day and the amount", () => {
+    const { headline } = portalLiabilityText({ ...base, heldBackPaise: 4_888_889 });
+    expect(headline).toContain("Candidate dropped out");
+    expect(headline).toContain("48,888.89");
+  });
+
+  it("says what was held back and what is still to refund", () => {
+    expect(portalLiabilityText({ ...base, heldBackPaise: 1_000_000, clawbackOpenPaise: 3_888_889 }).detail).toBe("₹10,000 held back from this payout · ₹38,888.89 to refund");
+  });
+
+  it("says a claw-back was refunded, and nothing when there is nothing to settle", () => {
+    expect(portalLiabilityText({ ...base, recoveredOn: "2026-12-01" }).detail).toContain("refunded on");
+    expect(portalLiabilityText({ ...base, amountPaise: 0 }).detail).toBeNull();
   });
 });

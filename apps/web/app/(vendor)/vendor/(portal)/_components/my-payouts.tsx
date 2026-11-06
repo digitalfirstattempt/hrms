@@ -14,7 +14,7 @@ import { formatBusinessDate } from "@/lib/datetime";
 import { pageParam, useListParams } from "@/lib/list-params";
 import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
-import { describePayoutTerms } from "@/lib/vendor-payouts";
+import { describePayoutTerms, portalLiabilityText } from "@/lib/vendor-payouts";
 import { usePortalPayouts, type PortalPayout } from "./queries";
 
 /**
@@ -62,6 +62,7 @@ export function MyPayouts() {
 
 function PayoutRow({ payout }: { payout: PortalPayout }) {
   const paid = payout.status === "PAID" && payout.paidOn !== null;
+  const liability = payout.liability ? portalLiabilityText(payout.liability) : null;
   return (
     <article className="grid gap-1 rounded-xl border bg-card px-4 py-3 text-sm" aria-label={`Payout for ${payout.candidateName}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -78,6 +79,12 @@ function PayoutRow({ payout }: { payout: PortalPayout }) {
           {payout.adjustmentPaise !== 0 && payout.status === "DUE" && payout.paidPaise > 0 && " · "}
           {payout.status === "DUE" && payout.paidPaise > 0 && `${formatPaise(payout.paidPaise)} paid so far`}
         </p>
+      )}
+      {liability && (
+        <div className="grid gap-0.5 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs" role="note" aria-label="Liability on this payout">
+          <p className="font-medium text-destructive tabular">{liability.headline}</p>
+          {liability.detail && <p className="text-muted-foreground tabular">{liability.detail}</p>}
+        </div>
       )}
       <p className="text-xs text-muted-foreground">
         <span className="font-mono">{vendorPayoutCode(payout.code)}</span> · Joined {formatBusinessDate(payout.joiningDate)} ·{" "}
