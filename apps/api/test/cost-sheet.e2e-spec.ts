@@ -549,7 +549,7 @@ describe('Monthly payroll cost sheet (e2e)', () => {
       }
     });
 
-    it('applies the search like the screen and refuses a bad month, client or format', async () => {
+    it('applies the search like the screen and refuses a bad month, client or format and a page parameter', async () => {
       const { manager, boss } = await build();
       const res = await download(manager, 'CSV', '&q=nash');
       expect(csvRows(res)).toEqual(expected(await screen(manager, '&q=nash')));
@@ -559,6 +559,8 @@ describe('Monthly payroll cost sheet (e2e)', () => {
       const cookie = await sessionFor(boss);
       for (const query of [
         `month=${MONTH}&format=PDF`,
+        `month=${MONTH}&format=CSV&page=2`,
+        `month=${MONTH}&format=CSV&pageSize=5`,
         `month=${MONTH}`,
         'format=CSV',
       ]) {
