@@ -41918,6 +41918,9 @@
           "payslips": {
             "type": "number"
           },
+          "statutoryPayslips": {
+            "type": "number"
+          },
           "grossPaise": {
             "type": "number"
           },
@@ -41949,6 +41952,7 @@
         "required": [
           "month",
           "payslips",
+          "statutoryPayslips",
           "grossPaise",
           "earningsPaise",
           "unpaidLeavePaise",

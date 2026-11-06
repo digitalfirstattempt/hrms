@@ -11502,6 +11502,7 @@ export interface components {
             /** @example 2026-10 */
             month: string;
             payslips: number;
+            statutoryPayslips: number;
             grossPaise: number;
             earningsPaise: number;
             unpaidLeavePaise: number;

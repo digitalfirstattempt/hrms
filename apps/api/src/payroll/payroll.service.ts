@@ -107,6 +107,13 @@ export const NEGATIVE_NET_NAMES_MAX = 20;
 /** Most contribution names the cost report lists; a contribution renamed over a month can add to the 12 allowed. */
 const COST_REPORT_CONTRIBUTIONS_MAX = 50;
 
+/** Payslips with at least one employer PF or ESIC line: what the statutory returns file holds (T-1102, D-381). */
+const STATUTORY_PAYSLIPS: Prisma.PayslipWhereInput = {
+  employerContributions: {
+    some: { component: { category: { in: ['EMPLOYER_PF', 'EMPLOYER_ESIC'] } } },
+  },
+};
+
 function sumCategory(
   lines: readonly { amountPaise: number; component: { category: string } }[],
   category: string,
@@ -389,7 +396,7 @@ export class PayrollService {
         { month: monthBounds(month).first },
       ],
     };
-    const [sum, byName] = await this.prisma.$transaction([
+    const [sum, statutoryPayslips, byName] = await this.prisma.$transaction([
       this.prisma.payslip.aggregate({
         where,
         _count: { _all: true },
@@ -400,6 +407,9 @@ export class PayrollService {
           deductionsPaise: true,
           employerContributionsPaise: true,
         },
+      }),
+      this.prisma.payslip.count({
+        where: { AND: [where, STATUTORY_PAYSLIPS] },
       }),
       this.prisma.payslipEmployerContribution.groupBy({
         by: ['name'],
@@ -419,6 +429,7 @@ export class PayrollService {
     return {
       month,
       payslips: sum._count._all,
+      statutoryPayslips,
       ...totals,
       deductionsPaise,
       netPaise: netPayPaise({ ...totals, deductionsPaise }),
@@ -445,6 +456,7 @@ export class PayrollService {
           payslipScope(caller),
           { archivedAt: null },
           { month: monthBounds(month).first },
+          STATUTORY_PAYSLIPS,
         ],
       },
       select: {

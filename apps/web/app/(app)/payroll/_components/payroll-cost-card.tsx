@@ -30,15 +30,17 @@ export function PayrollCostCard({ month }: { month: string }) {
           <CostRow key={line.name} label={line.name} amount={line.amountPaise} />
         ))}
       </dl>
-      <Button
-        variant="outline"
-        size="sm"
-        className="mt-3"
-        disabled={download.isPending}
-        onClick={() => download.mutate(month, { onError: (err) => toast.error(errorMessage(err)) })}
-      >
-        <Download aria-hidden /> Statutory returns CSV
-      </Button>
+      {data.statutoryPayslips > 0 && (
+        <Button
+          variant="outline"
+          size="sm"
+          className="mt-3"
+          disabled={download.isPending}
+          onClick={() => download.mutate(month, { onError: (err) => toast.error(errorMessage(err)) })}
+        >
+          <Download aria-hidden /> Statutory returns CSV
+        </Button>
+      )}
     </section>
   );
 }

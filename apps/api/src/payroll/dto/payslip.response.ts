@@ -326,6 +326,10 @@ export class PayrollCostReportResponse {
   @ApiProperty()
   payslips: number;
 
+  /** Payslips with an employer PF or ESIC line: what the statutory returns export holds (T-1102). */
+  @ApiProperty()
+  statutoryPayslips: number;
+
   @ApiProperty()
   grossPaise: number;
 

@@ -41,13 +41,19 @@ describe('Statutory returns export (e2e)', () => {
       });
     const pf = await component('PF', 'EMPLOYER_PF');
     const esic = await component('ESIC', 'EMPLOYER_ESIC');
+    // A renamed PF version: its line name differs, its category is the same.
+    const pfRenamed = await component('Provident fund', 'EMPLOYER_PF');
     const gratuity = await component('Gratuity', 'GRATUITY');
+    const voidedPerson = await createDeepa('RECRUITER', tl.id);
+    const weeklyPerson = await createDeepa('RECRUITER', tl.id);
     const payslip = (
       userId: string,
       lines: { c: { id: string; name: string }; amountPaise: number }[],
+      extra: { archivedAt?: Date; weekStart?: Date } = {},
     ) =>
       prisma.payslip.create({
         data: {
+          ...extra,
           userId,
           month: MONTH_DATE,
           grossPaise: 2_000_000,
@@ -73,7 +79,17 @@ describe('Statutory returns export (e2e)', () => {
       { c: esic, amountPaise: 65_000 },
       { c: gratuity, amountPaise: 96_200 },
     ]);
-    await payslip(other.id, [{ c: pf, amountPaise: 150_050 }]);
+    await payslip(other.id, [
+      { c: pf, amountPaise: 100_050 },
+      { c: pfRenamed, amountPaise: 50_000 },
+    ]);
+    // A voided payslip and a weekly one (no contribution lines) are not in the file.
+    await payslip(voidedPerson.id, [{ c: pf, amountPaise: 777_700 }], {
+      archivedAt: new Date(),
+    });
+    await payslip(weeklyPerson.id, [], {
+      weekStart: new Date('2033-04-04T00:00:00.000Z'),
+    });
 
     for (const user of [boss, accounts]) {
       const res = await http()
@@ -92,23 +108,44 @@ describe('Statutory returns export (e2e)', () => {
       expect(lines).toContain(
         `${MONTH},Deepa,${other.email},1500.50,0.00,1500.50`,
       );
-      // Gratuity is not a statutory return line.
+      // Gratuity, the voided payslip and the weekly payslip are not in the file.
       expect(res.text).not.toContain('962.00');
+      expect(res.text).not.toContain('7777.00');
+      expect(res.text).not.toContain(voidedPerson.email);
+      expect(res.text).not.toContain(weeklyPerson.email);
 
       const report = await http()
         .get('/api/v1/payslips/cost-report')
         .query({ month: MONTH })
         .set('Cookie', await sessionFor(user))
         .expect(200);
-      const byName = new Map<string, number>(
-        (
-          report.body.contributions as { name: string; amountPaise: number }[]
-        ).map((c) => [c.name, c.amountPaise]),
-      );
+      // Every line name whose component is PF or ESIC, summed from the cost report.
+      const names = await prisma.payslipEmployerContribution.findMany({
+        where: {
+          payslip: { month: MONTH_DATE, archivedAt: null },
+          component: { category: { in: ['EMPLOYER_PF', 'EMPLOYER_ESIC'] } },
+        },
+        distinct: ['name'],
+        select: { name: true, component: { select: { category: true } } },
+      });
+      const reported = report.body.contributions as {
+        name: string;
+        amountPaise: number;
+      }[];
+      const total = (category: string) =>
+        reported
+          .filter((c) =>
+            names.some(
+              (n) => n.name === c.name && n.component.category === category,
+            ),
+          )
+          .reduce((sum, c) => sum + c.amountPaise, 0);
       const rupees = (paise: number) =>
         `${Math.trunc(paise / 100)}.${String(paise % 100).padStart(2, '0')}`;
-      const pfTotal = byName.get(pf.name) ?? 0;
-      const esicTotal = byName.get(esic.name) ?? 0;
+      const pfTotal = total('EMPLOYER_PF');
+      const esicTotal = total('EMPLOYER_ESIC');
+      expect(pfTotal).toBe(180_000 + 100_050 + 50_000);
+      expect(report.body.statutoryPayslips).toBe(2);
       expect(lines).toContain(
         `${MONTH},Total,,${rupees(pfTotal)},${rupees(esicTotal)},${rupees(pfTotal + esicTotal)}`,
       );
