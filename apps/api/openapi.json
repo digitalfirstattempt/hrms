@@ -12163,6 +12163,9 @@
                   },
                   "note": {
                     "type": "string"
+                  },
+                  "alsoMoveClientContractEnd": {
+                    "type": "boolean"
                   }
                 }
               }
@@ -12181,7 +12184,7 @@
             }
           },
           "400": {
-            "description": "No file, not a PDF, over 2 MB, or the new dates do not fit."
+            "description": "No file, not a PDF, over 2 MB, or the new dates do not fit (also a client contract end before its start)."
           },
           "404": {
             "description": "Agreement not found, archived, or not yours."
@@ -14949,7 +14952,8 @@
                 "DISBURSEMENT_REVERSED",
                 "FEE_REVISION_ASKED",
                 "FEE_REVISION_DECIDED",
-                "VENDOR_FILE_SUBMITTED"
+                "VENDOR_FILE_SUBMITTED",
+                "RATE_ESCALATION_DUE"
               ]
             }
           }
@@ -47175,7 +47179,8 @@
               "DISBURSEMENT_REVERSED",
               "FEE_REVISION_ASKED",
               "FEE_REVISION_DECIDED",
-              "VENDOR_FILE_SUBMITTED"
+              "VENDOR_FILE_SUBMITTED",
+              "RATE_ESCALATION_DUE"
             ]
           },
           "message": {
@@ -47321,7 +47326,8 @@
                 "DISBURSEMENT_REVERSED",
                 "FEE_REVISION_ASKED",
                 "FEE_REVISION_DECIDED",
-                "VENDOR_FILE_SUBMITTED"
+                "VENDOR_FILE_SUBMITTED",
+                "RATE_ESCALATION_DUE"
               ]
             }
           }
@@ -47379,7 +47385,8 @@
                 "DISBURSEMENT_REVERSED",
                 "FEE_REVISION_ASKED",
                 "FEE_REVISION_DECIDED",
-                "VENDOR_FILE_SUBMITTED"
+                "VENDOR_FILE_SUBMITTED",
+                "RATE_ESCALATION_DUE"
               ]
             }
           }

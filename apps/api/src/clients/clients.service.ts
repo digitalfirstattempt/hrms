@@ -16,7 +16,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { recordSnapshot, termsOf } from './client-commercial.js';
 import { decidablePendingRevision } from './fee-revisions.js';
 import { FeeRevisionsService } from './fee-revisions.service.js';
-import { contractEndsInDays } from './contract-expiry.js';
+import { assertContractOrder, contractEndsInDays } from './contract-expiry.js';
 import type { ClientApprovalChangePage } from './dto/client-approval-change.response.js';
 import type { ClientChangePage } from './dto/client-change.response.js';
 import type { ClientPage, ClientResponse } from './dto/client.response.js';
@@ -75,8 +75,6 @@ const ORDER_BY: Record<ClientSort, Prisma.ClientOrderByWithRelationInput> = {
 };
 
 const NOT_FOUND = 'This client was not found.';
-const CONTRACT_DATES_ORDER =
-  'The contract end date cannot be before its start date.';
 const CHANGED =
   'This client was changed by someone else. Reload and try again.';
 
@@ -107,16 +105,6 @@ export function managerIdFor(
     );
   }
   return caller.id;
-}
-
-/** A contract that ends before it starts is refused; either date may be missing. */
-function assertContractOrder(
-  startsOn: string | null | undefined,
-  endsOn: string | null | undefined,
-) {
-  if (startsOn && endsOn && endsOn < startsOn) {
-    throw new BadRequestException(CONTRACT_DATES_ORDER);
-  }
 }
 
 function toResponse(

@@ -70,6 +70,7 @@ const NOTIFICATION_KIND_DEFS = {
   FEE_REVISION_ASKED: { label: "Fee revision asked", href: "/clients", required: "A fee revision is waiting for your approval." },
   FEE_REVISION_DECIDED: { label: "Fee revision decided", href: "/clients", required: "It tells you the decision on your fee revision." },
   VENDOR_FILE_SUBMITTED: { label: "Vendor file sent", href: "/vendors?filesWaiting=true" },
+  RATE_ESCALATION_DUE: { label: "Rate escalation due", href: "/clients/renewals?tab=escalations&due=1" },
 } as const satisfies Record<string, NotificationKindDef>;
 export type NotificationKind = keyof typeof NOTIFICATION_KIND_DEFS;
 

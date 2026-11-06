@@ -1,3 +1,4 @@
+import { BadRequestException } from '@nestjs/common';
 import type { ClientStatus } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { clientScope } from '../common/data-scope.js';
@@ -9,6 +10,19 @@ import {
 } from '../common/date-only.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import type { ContractsEnding } from './dto/contracts-ending.response.js';
+
+const CONTRACT_DATES_ORDER =
+  'The contract end date cannot be before its start date.';
+
+/** A contract that ends before it starts is refused; either date may be missing. The one check for the client edit and the renewal's "also move" (T-773, T-1122). */
+export function assertContractOrder(
+  startsOn: string | null | undefined,
+  endsOn: string | null | undefined,
+): void {
+  if (startsOn && endsOn && endsOn < startsOn) {
+    throw new BadRequestException(CONTRACT_DATES_ORDER);
+  }
+}
 
 /** The most clients the dashboard alert lists; the clients list has the rest. */
 const ALERT_LISTED = 5;
