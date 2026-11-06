@@ -52,17 +52,29 @@ export const VENDOR_PAYOUT_STATUS_LABEL: Record<VendorPayoutStatus, string> = {
 };
 
 /**
- * Whether a vendor's commission can be paid today (T-849, F-116, D-297). Worked out on every read from the payout's
- * status, owed amount and due day, never stored: `ELIGIBLE` means only that a `DUE` payout's due day has come: it does not look at the client invoice, payments or the replacement period (D-297).
+ * Whether a vendor's commission is safe to pay today (T-849, F-116, D-297; gates T-995, D-390). Worked out on every read, never
+ * stored. A `DUE` payout is `NOT_YET_DUE` until both its due day and the end of its replacement period have come,
+ * `BLOCKED` once they have while the client has not paid the invoice in full or a replacement liability is still being
+ * decided (`VENDOR_COMMISSION_BLOCKERS` says which), and `ELIGIBLE` when none of that holds.
  */
-export const VENDOR_COMMISSION_ELIGIBILITIES = ["ELIGIBLE", "NOT_YET_DUE", "SETTLED", "CANCELLED"] as const;
+export const VENDOR_COMMISSION_ELIGIBILITIES = ["ELIGIBLE", "NOT_YET_DUE", "BLOCKED", "SETTLED", "CANCELLED"] as const;
 export type VendorCommissionEligibility = (typeof VENDOR_COMMISSION_ELIGIBILITIES)[number];
 
 export const VENDOR_COMMISSION_ELIGIBILITY_LABEL: Record<VendorCommissionEligibility, string> = {
-  ELIGIBLE: "Past due day",
+  ELIGIBLE: "Eligible",
   NOT_YET_DUE: "Not yet due",
+  BLOCKED: "Blocked",
   SETTLED: "Settled",
   CANCELLED: "Cancelled",
+};
+
+/** Why a payout whose time has come is `BLOCKED` (T-995, D-390). */
+export const VENDOR_COMMISSION_BLOCKERS = ["CLIENT_NOT_PAID", "LIABILITY_OPEN"] as const;
+export type VendorCommissionBlocker = (typeof VENDOR_COMMISSION_BLOCKERS)[number];
+
+export const VENDOR_COMMISSION_BLOCKER_LABEL: Record<VendorCommissionBlocker, string> = {
+  CLIENT_NOT_PAID: "Client invoice not paid in full",
+  LIABILITY_OPEN: "Replacement liability awaiting a decision",
 };
 
 /**

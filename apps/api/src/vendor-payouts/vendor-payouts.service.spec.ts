@@ -28,6 +28,7 @@ const LOCKED = {
 function prismaWith(payout: object | null, tx: object = {}) {
   return {
     vendorPayout: { findFirst: vi.fn().mockResolvedValue(payout) },
+    invoice: { fields: {} },
     $transaction: vi.fn((run: (t: object) => unknown) => run(tx)),
   };
 }

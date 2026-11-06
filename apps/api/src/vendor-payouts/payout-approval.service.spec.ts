@@ -34,6 +34,7 @@ function setup(read: object | null, locked: object = LOCKED) {
         // The re-read after the write is not under test: a 404 ends the call.
         .mockResolvedValue(null),
     },
+    invoice: { fields: {} },
     $transaction: vi.fn((run: (t: object) => unknown) => run(tx)),
   };
   const service = new VendorPayoutsService(prisma as unknown as PrismaService);
@@ -216,6 +217,7 @@ describe('VendorPayoutsService.markPaid approval gate', () => {
     };
     const prisma = {
       vendorPayout: { findFirst: vi.fn().mockResolvedValue(read) },
+      invoice: { fields: {} },
       $transaction: vi.fn((run: (t: object) => unknown) => run(tx)),
     };
     const service = new VendorPayoutsService(

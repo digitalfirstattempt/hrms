@@ -15245,7 +15245,8 @@ export interface components {
             cancelledReason: string | null;
             invoice: components["schemas"]["VendorPayoutInvoice"] | null;
             /** @enum {string} */
-            eligibility: "ELIGIBLE" | "NOT_YET_DUE" | "SETTLED" | "CANCELLED";
+            eligibility: "ELIGIBLE" | "NOT_YET_DUE" | "BLOCKED" | "SETTLED" | "CANCELLED";
+            blockedBy: ("CLIENT_NOT_PAID" | "LIABILITY_OPEN")[];
             agreementVersion: number | null;
             /** @example 2027-02-01 */
             replacementEndsOn: string | null;
@@ -15274,6 +15275,8 @@ export interface components {
             eligiblePaise: number;
             upcomingCount: number;
             upcomingPaise: number;
+            blockedCount: number;
+            blockedPaise: number;
         };
         VendorPayoutApprovals: {
             pendingCount: number;
@@ -34235,7 +34238,7 @@ export interface operations {
                 q?: string;
                 vendorId?: string;
                 status?: "DUE" | "PAID" | "CANCELLED";
-                eligibility?: "ELIGIBLE" | "NOT_YET_DUE" | "SETTLED" | "CANCELLED";
+                eligibility?: "ELIGIBLE" | "NOT_YET_DUE" | "BLOCKED" | "SETTLED" | "CANCELLED";
                 approval?: "PENDING" | "ELIGIBLE" | "APPROVED" | "HELD" | "PAID" | "CANCELLED";
             };
             header?: never;

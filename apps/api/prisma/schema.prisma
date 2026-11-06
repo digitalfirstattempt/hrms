@@ -4758,53 +4758,56 @@ model ShiftChange {
 /// (T-514 records it): `DUE` becomes `PAID`, a reversal puts it back to `DUE`, and `CANCELLED`
 /// ends it (the candidate left Joined, or an early leaver). One live row per joining.
 model VendorPayout {
-  id              String             @id @default(uuid())
+  id                String             @id @default(uuid())
   /// Human code, shown as VPY-0001.
-  code            Int                @unique @default(autoincrement())
-  vendorId        String
-  joiningId       String
+  code              Int                @unique @default(autoincrement())
+  vendorId          String
+  joiningId         String
   /// The commercial agreement version the row was raised under (T-847, D-330); null = the vendor's standard terms.
-  agreementId     String?
+  agreementId       String?
   /// The terms as they were when the row was raised.
-  kind            VendorPayoutKind
+  kind              VendorPayoutKind
   /// Set exactly when `kind` is PERCENT_OF_CTC (CHECK).
-  basisPoints     Int?
+  basisPoints       Int?
   /// Set exactly when `kind` is FLAT (CHECK).
-  flatPaise       Int?
+  flatPaise         Int?
   /// The joining's offered CTC at that time; required for a percent payout, null for a flat one with none.
-  ctcPaise        Int?
+  ctcPaise          Int?
   /// Integer paise, rounded half up (`payoutAmountPaise`). CHECK >= 0.
-  amountPaise     Int
+  amountPaise       Int
   /// Sum of the payout's adjustments (T-852, D-255), signed paise. What is owed is `amountPaise + adjustmentPaise`.
   /// Kept in step with `vendor_payout_adjustments` under the payout row lock.
-  adjustmentPaise Int                @default(0)
+  adjustmentPaise   Int                @default(0)
   /// Sum of the live payments (T-852), gross paise (TDS included). Kept in step with `vendor_payout_payments`
   /// under the payout row lock; the payout is `PAID` exactly when it equals the amount owed (CHECK).
-  paidPaise       Int                @default(0)
+  paidPaise         Int                @default(0)
   /// Joining date + the vendor's payout days when the row was raised.
-  dueOn           DateTime           @db.Date
-  status          VendorPayoutStatus @default(DUE)
+  dueOn             DateTime           @db.Date
+  /// Joining date + the replacement days of the terms the row was raised under (T-995, D-390); null when none. Moves with
+  /// `dueOn` when the joining date moves. A `DUE` payout is not eligible before it.
+  replacementEndsOn DateTime?          @db.Date
+  status            VendorPayoutStatus @default(DUE)
   // The payment (T-514). All set when `status` is PAID, all null otherwise (CHECK).
-  paidOn          DateTime?          @db.Date
-  method          PaymentMethod?
-  reference       String?
+  paidOn            DateTime?          @db.Date
+  method            PaymentMethod?
+  reference         String?
   /// TDS withheld from the payout, integer paise, 0 to `amountPaise` (CHECK).
-  tdsPaise        Int?
+  tdsPaise          Int?
   /// The vendor's own invoice number, optional.
-  vendorInvoiceNo String?
-  paidById        String?
+  vendorInvoiceNo   String?
+  paidById          String?
   /// Why it was cancelled; set exactly when `status` is CANCELLED (CHECK).
-  cancelledReason String?
+  cancelledReason   String?
   /// Approval to pay (T-850, F-117, D-325): both set or both null (CHECK). An approval is taken back, or cleared by a
   /// hold or an adjustment, by nulling both; the payout event log keeps every step.
-  approvedAt      DateTime?
-  approvedById    String?
+  approvedAt        DateTime?
+  approvedById      String?
   /// A hold (T-850): all three set or all null (CHECK), and never together with an approval. Blocks payment.
-  heldAt          DateTime?
-  heldById        String?
-  holdReason      String?
-  createdAt       DateTime           @default(now())
-  updatedAt       DateTime           @updatedAt
+  heldAt            DateTime?
+  heldById          String?
+  holdReason        String?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
 
   vendor      Vendor                     @relation(fields: [vendorId], references: [id])
   joining     Joining                    @relation(fields: [joiningId], references: [id])

@@ -1,4 +1,7 @@
+import type { Prisma } from '../generated/prisma/client.js';
 import { approvalTotals, commissionTotals } from './payout-totals.js';
+
+const fields = {} as Prisma.InvoiceFieldRefs;
 
 type Db = Parameters<typeof approvalTotals>[0];
 
@@ -26,7 +29,7 @@ describe('approvalTotals', () => {
       [3, 15_000_000, 0, 0],
       [4, 20_000_000, 100_000, 0],
     ]);
-    const totals = await approvalTotals(db, {}, '2026-11-05');
+    const totals = await approvalTotals(db, {}, '2026-11-05', fields);
     expect(totals).toEqual({
       pendingCount: 1,
       pendingPaise: 5_000_000,
@@ -48,7 +51,7 @@ describe('approvalTotals', () => {
     const empty = { _count: { _all: 0 }, _sum: {} };
     const aggregate = vi.fn().mockResolvedValue(empty);
     const db = { vendorPayout: { aggregate } } as unknown as Db;
-    expect(await approvalTotals(db, {}, '2026-11-05')).toEqual({
+    expect(await approvalTotals(db, {}, '2026-11-05', fields)).toEqual({
       pendingCount: 0,
       pendingPaise: 0,
       eligibleCount: 0,
@@ -62,16 +65,20 @@ describe('approvalTotals', () => {
 });
 
 describe('commissionTotals', () => {
-  it('splits the due payouts at the due day into eligible and upcoming', async () => {
-    const { db } = dbWith([
+  it('splits the due payouts into eligible, upcoming and blocked, in order', async () => {
+    const { db, aggregate } = dbWith([
       [2, 10_000_000, 0, 0],
       [1, 5_000_000, 0, 2_000_000],
+      [3, 9_000_000, -1_000_000, 0],
     ]);
-    expect(await commissionTotals(db, {}, '2026-11-05')).toEqual({
+    expect(await commissionTotals(db, {}, '2026-11-05', fields)).toEqual({
       eligibleCount: 2,
       eligiblePaise: 10_000_000,
       upcomingCount: 1,
       upcomingPaise: 3_000_000,
+      blockedCount: 3,
+      blockedPaise: 8_000_000,
     });
+    expect(aggregate).toHaveBeenCalledTimes(3);
   });
 });

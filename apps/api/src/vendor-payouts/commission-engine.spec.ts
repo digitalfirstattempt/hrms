@@ -1,97 +1,114 @@
+import type { CommissionInput } from './commission-engine.js';
+import type { Prisma } from '../generated/prisma/client.js';
 import {
   approvalOf,
   approvalWhere,
-  commissionOf,
+  eligibilityOf,
   eligibilityWhere,
 } from './commission-engine.js';
 
-const due = {
+const ready: CommissionInput = {
   status: 'DUE',
-  amountPaise: 4_998_000,
-  adjustmentPaise: 0,
-  paidPaise: 0,
   dueOn: '2026-12-03',
-  joiningDate: '2026-11-03',
-  replacementDays: null,
-} as const;
+  replacementEndsOn: null,
+  clientPaid: true,
+  liabilityOpen: false,
+};
 
-describe('commissionOf', () => {
+describe('eligibilityOf', () => {
   it('is not yet due before the due day', () => {
-    expect(commissionOf(due, '2026-12-02').eligibility).toBe('NOT_YET_DUE');
+    expect(eligibilityOf(ready, '2026-12-02')).toEqual({
+      eligibility: 'NOT_YET_DUE',
+      blockedBy: [],
+    });
   });
 
-  it('is eligible on the due day and after it', () => {
-    expect(commissionOf(due, '2026-12-03').eligibility).toBe('ELIGIBLE');
-    expect(commissionOf(due, '2027-03-01').eligibility).toBe('ELIGIBLE');
+  it('is eligible on the due day when the client has paid and nothing is open', () => {
+    expect(eligibilityOf(ready, '2026-12-03').eligibility).toBe('ELIGIBLE');
+    expect(eligibilityOf(ready, '2027-03-01').eligibility).toBe('ELIGIBLE');
   });
 
-  it('stays eligible after a part payment while something is owed', () => {
-    const part = { ...due, paidPaise: 1_000_000 };
-    expect(commissionOf(part, '2026-12-10').eligibility).toBe('ELIGIBLE');
+  it('is blocked, with the reason, when the client has not paid', () => {
+    expect(
+      eligibilityOf({ ...ready, clientPaid: false }, '2026-12-03'),
+    ).toEqual({ eligibility: 'BLOCKED', blockedBy: ['CLIENT_NOT_PAID'] });
   });
 
-  it('stays eligible after a negative adjustment on a part-paid payout', () => {
-    const adjusted = {
-      ...due,
-      adjustmentPaise: -500_000,
-      paidPaise: 1_000_000,
-    };
-    expect(commissionOf(adjusted, '2026-12-10').eligibility).toBe('ELIGIBLE');
+  it('is blocked while a replacement liability is undecided, and names both reasons', () => {
+    expect(
+      eligibilityOf({ ...ready, liabilityOpen: true }, '2026-12-03'),
+    ).toEqual({ eligibility: 'BLOCKED', blockedBy: ['LIABILITY_OPEN'] });
+    expect(
+      eligibilityOf(
+        { ...ready, clientPaid: false, liabilityOpen: true },
+        '2026-12-03',
+      ).blockedBy,
+    ).toEqual(['CLIENT_NOT_PAID', 'LIABILITY_OPEN']);
   });
 
-  it('is eligible on the due day when a payment was reversed', () => {
-    // A reversed payment leaves paidPaise at 0: the payout is plain DUE again.
-    expect(commissionOf(due, due.dueOn).eligibility).toBe('ELIGIBLE');
-    expect(commissionOf(due, '2026-12-02').eligibility).toBe('NOT_YET_DUE');
+  it('waits for the end of the replacement period even when the due day has passed', () => {
+    const guarded = { ...ready, replacementEndsOn: '2027-02-01' };
+    expect(eligibilityOf(guarded, '2027-01-31').eligibility).toBe(
+      'NOT_YET_DUE',
+    );
+    expect(eligibilityOf(guarded, '2027-02-01').eligibility).toBe('ELIGIBLE');
   });
 
-  it('is settled once paid and cancelled once cancelled', () => {
-    const paid = { ...due, status: 'PAID', paidPaise: 4_998_000 } as const;
-    expect(commissionOf(paid, '2026-12-10').eligibility).toBe('SETTLED');
-    const cancelled = { ...due, status: 'CANCELLED' } as const;
-    expect(commissionOf(cancelled, '2026-12-10').eligibility).toBe('CANCELLED');
+  it('keeps the time rule ahead of the blockers', () => {
+    expect(
+      eligibilityOf(
+        { ...ready, clientPaid: false, liabilityOpen: true },
+        '2026-12-02',
+      ),
+    ).toEqual({ eligibility: 'NOT_YET_DUE', blockedBy: [] });
   });
 
-  it('reports the replacement period end and never lets it block', () => {
-    const guarded = { ...due, replacementDays: 90 };
-    const result = commissionOf(guarded, '2026-12-03');
-    expect(result.replacementEndsOn).toBe('2027-02-01');
-    expect(result.eligibility).toBe('ELIGIBLE');
-    expect(commissionOf(due, '2026-12-03').replacementEndsOn).toBeNull();
+  it('is settled once paid and cancelled once cancelled, whatever else is set', () => {
+    const unpaid = { ...ready, clientPaid: false, liabilityOpen: true };
+    expect(
+      eligibilityOf({ ...unpaid, status: 'PAID' }, '2026-12-10').eligibility,
+    ).toBe('SETTLED');
+    expect(
+      eligibilityOf({ ...unpaid, status: 'CANCELLED' }, '2026-12-10')
+        .eligibility,
+    ).toBe('CANCELLED');
   });
 });
 
 describe('eligibilityWhere', () => {
-  it('splits the DUE payouts at the due day', () => {
-    const day = new Date('2026-12-03T00:00:00.000Z');
-    expect(eligibilityWhere('ELIGIBLE', '2026-12-03')).toEqual({
-      status: 'DUE',
-      dueOn: { lte: day },
-    });
-    expect(eligibilityWhere('NOT_YET_DUE', '2026-12-03')).toEqual({
-      status: 'DUE',
-      dueOn: { gt: day },
-    });
-    expect(eligibilityWhere('SETTLED', '2026-12-03')).toEqual({
+  const fields = {} as Prisma.InvoiceFieldRefs;
+
+  it('matches settled and cancelled by status', () => {
+    expect(eligibilityWhere('SETTLED', '2026-12-03', fields)).toEqual({
       status: 'PAID',
     });
-    expect(eligibilityWhere('CANCELLED', '2026-12-03')).toEqual({
+    expect(eligibilityWhere('CANCELLED', '2026-12-03', fields)).toEqual({
       status: 'CANCELLED',
     });
+  });
+
+  it('only ever selects DUE payouts for the three open states', () => {
+    for (const state of ['ELIGIBLE', 'NOT_YET_DUE', 'BLOCKED'] as const) {
+      expect(eligibilityWhere(state, '2026-12-03', fields)).toMatchObject({
+        status: 'DUE',
+      });
+    }
   });
 });
 
 describe('approvalOf', () => {
   const open = {
     status: 'DUE',
-    dueOn: '2026-12-03',
+    eligible: false,
     approved: false,
     held: false,
   } as const;
 
-  it('is pending before the due day and eligible from it', () => {
+  it('is pending until the commission is eligible, then eligible', () => {
     expect(approvalOf(open, '2026-12-02')).toBe('PENDING');
-    expect(approvalOf(open, '2026-12-03')).toBe('ELIGIBLE');
+    expect(approvalOf({ ...open, eligible: true }, '2026-12-03')).toBe(
+      'ELIGIBLE',
+    );
   });
 
   it('is approved once approved, held once held', () => {
@@ -113,34 +130,37 @@ describe('approvalOf', () => {
 });
 
 describe('approvalWhere', () => {
-  const day = new Date('2026-12-03T00:00:00.000Z');
+  const fields = {} as Prisma.InvoiceFieldRefs;
 
-  it('splits the open DUE payouts at the due day', () => {
-    expect(approvalWhere('PENDING', '2026-12-03')).toEqual({
+  it('splits the open DUE payouts by the commission eligibility', () => {
+    const eligible = eligibilityWhere('ELIGIBLE', '2026-12-03', fields);
+    expect(approvalWhere('PENDING', '2026-12-03', fields)).toEqual({
       status: 'DUE',
       approvedAt: null,
       heldAt: null,
-      dueOn: { gt: day },
+      NOT: eligible,
     });
-    expect(approvalWhere('ELIGIBLE', '2026-12-03')).toEqual({
+    expect(approvalWhere('ELIGIBLE', '2026-12-03', fields)).toEqual({
       status: 'DUE',
       approvedAt: null,
       heldAt: null,
-      dueOn: { lte: day },
+      ...eligible,
     });
   });
 
   it('matches approved, held, paid and cancelled', () => {
-    expect(approvalWhere('APPROVED', '2026-12-03')).toEqual({
+    expect(approvalWhere('APPROVED', '2026-12-03', fields)).toEqual({
       status: 'DUE',
       approvedAt: { not: null },
     });
-    expect(approvalWhere('HELD', '2026-12-03')).toEqual({
+    expect(approvalWhere('HELD', '2026-12-03', fields)).toEqual({
       status: 'DUE',
       heldAt: { not: null },
     });
-    expect(approvalWhere('PAID', '2026-12-03')).toEqual({ status: 'PAID' });
-    expect(approvalWhere('CANCELLED', '2026-12-03')).toEqual({
+    expect(approvalWhere('PAID', '2026-12-03', fields)).toEqual({
+      status: 'PAID',
+    });
+    expect(approvalWhere('CANCELLED', '2026-12-03', fields)).toEqual({
       status: 'CANCELLED',
     });
   });

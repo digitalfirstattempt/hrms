@@ -23778,6 +23778,7 @@
               "enum": [
                 "ELIGIBLE",
                 "NOT_YET_DUE",
+                "BLOCKED",
                 "SETTLED",
                 "CANCELLED"
               ]
@@ -56148,9 +56149,20 @@
             "enum": [
               "ELIGIBLE",
               "NOT_YET_DUE",
+              "BLOCKED",
               "SETTLED",
               "CANCELLED"
             ]
+          },
+          "blockedBy": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "CLIENT_NOT_PAID",
+                "LIABILITY_OPEN"
+              ]
+            }
           },
           "agreementVersion": {
             "type": "integer",
@@ -56235,6 +56247,7 @@
           "cancelledReason",
           "invoice",
           "eligibility",
+          "blockedBy",
           "agreementVersion",
           "replacementEndsOn",
           "approval",
@@ -56289,13 +56302,21 @@
           },
           "upcomingPaise": {
             "type": "integer"
+          },
+          "blockedCount": {
+            "type": "integer"
+          },
+          "blockedPaise": {
+            "type": "integer"
           }
         },
         "required": [
           "eligibleCount",
           "eligiblePaise",
           "upcomingCount",
-          "upcomingPaise"
+          "upcomingPaise",
+          "blockedCount",
+          "blockedPaise"
         ]
       },
       "VendorPayoutApprovals": {
