@@ -34,6 +34,16 @@ import { escalationSummary } from "./rate-escalation-text";
 import { RenewalStatusBadge } from "./renewal-status-badge";
 import { useAgreementRenewals, useRateEscalationWorklist } from "./renewal-queries";
 
+/**
+ * Phone layout of both worklist tables (T-1123): under `md` each row is a bordered card with its cells stacked and the
+ * actions last, so nothing scrolls sideways; from `md` up it is the plain table. One DOM, so the actions exist once.
+ */
+const CARD_TABLE = "max-md:block";
+const CARD_HEAD = "max-md:hidden";
+const CARD_BODY = "max-md:flex max-md:flex-col max-md:gap-3 max-md:p-3 max-md:[&_tr:last-child]:border";
+const CARD_ROW = "max-md:flex max-md:flex-col max-md:gap-1.5 max-md:rounded-lg max-md:border max-md:p-3";
+const CARD_CELL = "max-md:block max-md:min-w-0 max-md:max-w-none max-md:p-0";
+
 const VIEW_LABEL = { OPEN: "To decide", ...AGREEMENT_RENEWAL_STATUS_LABEL } as const;
 const EXPIRY_TONE: Record<string, Tone> = { EXPIRED: "danger", EXPIRING: "warning", OK: "neutral", NONE: "neutral" };
 
@@ -98,7 +108,7 @@ function RenewalsBody({ canWrite }: { canWrite: boolean }) {
 
 function ClientCell({ client }: { client: { id: string; code: number; name: string } }) {
   return (
-    <TableCell className="min-w-32 max-w-60 whitespace-normal">
+    <TableCell className={`min-w-32 max-w-60 whitespace-normal ${CARD_CELL}`}>
       <Link href={`/clients?open=${client.id}`} className="block font-medium hover:underline">
         {client.name}
       </Link>
@@ -143,29 +153,32 @@ function Agreements({ canWrite }: { canWrite: boolean }) {
         />
       ) : (
         <div className="rounded-xl border bg-card">
-          <Table aria-busy={isFetching}>
-            <TableHeader>
+          <Table aria-busy={isFetching} className={CARD_TABLE}>
+            <TableHeader className={CARD_HEAD}>
               <TableRow>
                 <TableHead className="text-overline uppercase">Client</TableHead>
                 <TableHead className="text-overline uppercase">Agreement</TableHead>
-                <TableHead className="hidden text-overline uppercase md:table-cell">Ends</TableHead>
+                <TableHead className="text-overline uppercase">Ends</TableHead>
                 {canWrite && <TableHead className="text-overline uppercase">Action</TableHead>}
               </TableRow>
             </TableHeader>
-            <TableBody>
+            <TableBody className={CARD_BODY}>
               {data.items.map((a) => (
-                <TableRow key={a.id}>
+                <TableRow key={a.id} className={CARD_ROW}>
                   <ClientCell client={a.client} />
-                  <TableCell className="min-w-32 max-w-72 whitespace-normal">
+                  <TableCell className={`min-w-32 max-w-72 whitespace-normal ${CARD_CELL}`}>
                     <span className="block font-medium">{a.title}</span>
                     <span className="mt-1 flex flex-wrap items-center gap-1.5">
                       <StatusBadge tone={EXPIRY_TONE[a.expiry.state]}>{expiryText(a.expiry.daysLeft)}</StatusBadge>
                       <RenewalStatusBadge status={a.renewalStatus} />
                     </span>
                   </TableCell>
-                  <TableCell className="hidden md:table-cell">{formatBusinessDate(a.expiresOn)}</TableCell>
+                  <TableCell className={`${CARD_CELL} max-md:text-sm max-md:text-muted-foreground`}>
+                    <span className="md:hidden">Ends </span>
+                    {formatBusinessDate(a.expiresOn)}
+                  </TableCell>
                   {canWrite && (
-                    <TableCell className="whitespace-normal">
+                    <TableCell className={`whitespace-normal ${CARD_CELL} max-md:mt-1.5`}>
                       <AgreementRenewalActions clientId={a.client.id} agreement={a} />
                     </TableCell>
                   )}
@@ -213,20 +226,20 @@ function Escalations({ canWrite }: { canWrite: boolean }) {
         <EmptyState icon={CalendarClock} title="No rate escalations" hint={`Open a client and use Schedule under Rate escalation to plan one.${q || due || status === "ENDED" ? " Try another filter or search." : ""}`} />
       ) : (
         <div className="rounded-xl border bg-card">
-          <Table aria-busy={isFetching}>
-            <TableHeader>
+          <Table aria-busy={isFetching} className={CARD_TABLE}>
+            <TableHeader className={CARD_HEAD}>
               <TableRow>
                 <TableHead className="text-overline uppercase">Client</TableHead>
                 <TableHead className="text-overline uppercase">Escalation</TableHead>
-                <TableHead className="hidden text-overline uppercase md:table-cell">Reason</TableHead>
+                <TableHead className="text-overline uppercase">Reason</TableHead>
                 {canWrite && <TableHead className="text-overline uppercase">Action</TableHead>}
               </TableRow>
             </TableHeader>
-            <TableBody>
+            <TableBody className={CARD_BODY}>
               {data.items.map((e) => (
-                <TableRow key={e.id}>
+                <TableRow key={e.id} className={CARD_ROW}>
                   <ClientCell client={e.client} />
-                  <TableCell className="min-w-32 max-w-72 whitespace-normal">
+                  <TableCell className={`min-w-32 max-w-72 whitespace-normal ${CARD_CELL}`}>
                     <span className="block font-medium">{escalationSummary(e)}</span>
                     {e.dueState && (
                       <StatusBadge tone={e.dueState === "OVERDUE" ? "danger" : e.dueState === "DUE" ? "warning" : "neutral"}>
@@ -234,9 +247,9 @@ function Escalations({ canWrite }: { canWrite: boolean }) {
                       </StatusBadge>
                     )}
                   </TableCell>
-                  <TableCell className="hidden max-w-60 whitespace-normal md:table-cell">{e.reason}</TableCell>
+                  <TableCell className={`max-w-60 whitespace-normal ${CARD_CELL} max-md:text-sm max-md:text-muted-foreground`}>{e.reason}</TableCell>
                   {canWrite && (
-                    <TableCell className="whitespace-normal">
+                    <TableCell className={`whitespace-normal ${CARD_CELL} max-md:mt-1.5`}>
                       <RateEscalationActions clientId={e.client.id} escalation={e} />
                     </TableCell>
                   )}
