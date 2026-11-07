@@ -40,7 +40,7 @@ export function DateRangeFilter({
   onTo: (value: string) => void;
 }) {
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2">
       <FilterLabel>{label}</FilterLabel>
       <Input type="date" value={from} max={to || undefined} onChange={(event) => onFrom(event.target.value)} aria-label={fromLabel} className={INPUT} />
       <FilterLabel>to</FilterLabel>

@@ -10,7 +10,9 @@ import {
   ValidateIf,
 } from 'class-validator';
 import { normalizeEmail } from '../../auth/email.js';
-import { PHONE_MESSAGE, PHONE_PATTERN, toPhone } from '../phone.js';
+import { PHONE_MESSAGE, PHONE_PATTERN } from '@fa/shared';
+
+import { toPhone } from '../phone.js';
 
 const NOTHING_TO_CHECK = 'Enter a phone number or an email to check.';
 

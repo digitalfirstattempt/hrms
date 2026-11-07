@@ -13705,6 +13705,9 @@
                   },
                   "note": {
                     "type": "string"
+                  },
+                  "alsoMoveClientContractEnd": {
+                    "type": "boolean"
                   }
                 }
               }
@@ -13723,7 +13726,7 @@
             }
           },
           "400": {
-            "description": "No file, not a PDF, over 2 MB, or the new dates do not fit."
+            "description": "No file, not a PDF, over 2 MB, or the new dates do not fit (also a client contract end before its start)."
           },
           "404": {
             "description": "Agreement not found, archived, or not yours."
@@ -16491,7 +16494,8 @@
                 "DISBURSEMENT_REVERSED",
                 "FEE_REVISION_ASKED",
                 "FEE_REVISION_DECIDED",
-                "VENDOR_FILE_SUBMITTED"
+                "VENDOR_FILE_SUBMITTED",
+                "RATE_ESCALATION_DUE"
               ]
             }
           }
@@ -20006,6 +20010,22 @@
             "in": "query",
             "schema": {
               "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "site",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "costCentre",
+            "required": false,
+            "in": "query",
+            "schema": {
               "type": "string"
             }
           }
@@ -51608,7 +51628,8 @@
               "DISBURSEMENT_REVERSED",
               "FEE_REVISION_ASKED",
               "FEE_REVISION_DECIDED",
-              "VENDOR_FILE_SUBMITTED"
+              "VENDOR_FILE_SUBMITTED",
+              "RATE_ESCALATION_DUE"
             ]
           },
           "message": {
@@ -51754,7 +51775,8 @@
                 "DISBURSEMENT_REVERSED",
                 "FEE_REVISION_ASKED",
                 "FEE_REVISION_DECIDED",
-                "VENDOR_FILE_SUBMITTED"
+                "VENDOR_FILE_SUBMITTED",
+                "RATE_ESCALATION_DUE"
               ]
             }
           }
@@ -51812,7 +51834,8 @@
                 "DISBURSEMENT_REVERSED",
                 "FEE_REVISION_ASKED",
                 "FEE_REVISION_DECIDED",
-                "VENDOR_FILE_SUBMITTED"
+                "VENDOR_FILE_SUBMITTED",
+                "RATE_ESCALATION_DUE"
               ]
             }
           }
@@ -57557,6 +57580,25 @@
           "included"
         ]
       },
+      "StaffingMinimumException": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "WAIVED",
+              "OVERRIDE"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "reason"
+        ]
+      },
       "StaffingSiteBilling": {
         "type": "object",
         "properties": {
@@ -57639,6 +57681,15 @@
             "type": "string",
             "nullable": true
           },
+          "minimumException": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StaffingMinimumException"
+              }
+            ]
+          },
           "siteBilling": {
             "nullable": true,
             "type": "object",
@@ -57674,6 +57725,7 @@
           "igstPaise",
           "totalPaise",
           "warning",
+          "minimumException",
           "siteBilling",
           "existingInvoice"
         ]
@@ -63695,6 +63747,17 @@
               "REJECTED"
             ]
           },
+          "onboardingState": {
+            "type": "string",
+            "enum": [
+              "SUBMITTED",
+              "IN_VERIFICATION",
+              "CORRECTION",
+              "APPROVED",
+              "REJECTED"
+            ],
+            "description": "The vendor's own derived onboarding state (D-402), the one the staff tracker shows: Submitted, In verification, Correction asked, Approved or Rejected."
+          },
           "steps": {
             "type": "array",
             "items": {
@@ -63705,6 +63768,7 @@
         "required": [
           "vendorType",
           "status",
+          "onboardingState",
           "steps"
         ]
       },
@@ -68536,6 +68600,15 @@
             "type": "string",
             "example": "Deepa"
           },
+          "people": {
+            "example": [
+              "Deepa"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -68574,6 +68647,7 @@
           "failed",
           "incomplete",
           "byName",
+          "people",
           "createdAt",
           "detailsPurgedAt",
           "undoneAt",

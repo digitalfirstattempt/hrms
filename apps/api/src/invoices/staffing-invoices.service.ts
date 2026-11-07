@@ -548,6 +548,10 @@ export class StaffingInvoicesService {
       igstPaise: gst.igstPaise,
       totalPaise: gst.totalPaise,
       existingInvoice: existing,
+      minimumException: minimum.exception && {
+        kind: minimum.exception.kind,
+        reason: minimum.exception.reason,
+      },
       siteBilling:
         split.context.site === null
           ? null

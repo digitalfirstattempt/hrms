@@ -176,7 +176,7 @@ function WriteOffsList() {
                   );
                   return (
                     <TableRow key={row.id}>
-                      <TableCell className="min-w-40 max-w-64">
+                      <TableCell className="max-w-64 md:min-w-40">
                         <span className="block font-medium whitespace-normal">{row.clientName}</span>
                         <span className="block font-mono text-xs text-muted-foreground">{row.number}</span>
                         <span className="block text-xs whitespace-normal text-muted-foreground md:hidden">{row.reason}</span>
@@ -192,7 +192,7 @@ function WriteOffsList() {
                           {row.requestedBy.name} · {formatDateTimeWithYear(row.createdAt)}
                         </span>
                       </TableCell>
-                      <TableCell className="min-w-32">
+                      <TableCell className="md:min-w-32">
                         <StatusBadge tone={TONE[row.status]}>{WRITE_OFF_STATUS_LABEL[row.status]}</StatusBadge>
                         {row.decidedBy && row.decidedAt && (
                           <span className="mt-1 hidden text-xs whitespace-normal text-muted-foreground md:block">

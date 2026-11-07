@@ -152,7 +152,7 @@ function BackupsCard() {
     });
 
   return (
-    <div className="grid gap-3 rounded-xl border bg-card p-4">
+    <div className="grid grid-cols-1 gap-3 rounded-xl border bg-card p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h3 className="text-base font-semibold">Backups</h3>
@@ -208,7 +208,7 @@ function TestsCard() {
   const [page, setPage] = useState(1);
   const { data, error, refetch } = useRestoreTests(page, DEFAULT_PAGE_SIZE);
   return (
-    <div className="grid gap-3 rounded-xl border bg-card p-4">
+    <div className="grid grid-cols-1 gap-3 rounded-xl border bg-card p-4">
       <div>
         <h3 className="text-base font-semibold">Restore tests</h3>
         <p className="mt-1 max-w-2xl text-sm text-muted-foreground">

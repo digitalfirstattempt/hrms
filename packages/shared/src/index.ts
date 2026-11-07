@@ -61,6 +61,7 @@ export * from "./agency-registration.js";
 export * from "./vendor-broadcasts.js";
 export * from "./vendor-job-responses.js";
 export * from "./vendors.js";
+export * from "./phone.js";
 export * from "./vendor-verification.js";
 export * from "./joinings.js";
 export * from "./reports.js";

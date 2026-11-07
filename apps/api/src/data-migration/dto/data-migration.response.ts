@@ -133,6 +133,10 @@ export class MigrationRunResponse {
   @ApiProperty({ example: 'Deepa' })
   byName: string;
 
+  /** Names of the people this run's records went to (the Managers of clients, the owners of candidates), A to Z; empty when the file had no owner column or the row details were purged. */
+  @ApiProperty({ type: [String], example: ['Deepa'] })
+  people: string[];
+
   @ApiProperty({ format: 'date-time' })
   createdAt: string;
 

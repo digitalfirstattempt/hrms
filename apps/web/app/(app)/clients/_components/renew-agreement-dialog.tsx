@@ -49,7 +49,7 @@ function RenewForm({ clientId, agreement, onClose }: { clientId: string; agreeme
     if (refused) return;
     const text = (name: string) => String(form.get(name) ?? "").trim();
     renew.mutate(
-      { id: agreement.id, file, expiresOn: text("expiresOn"), effectiveOn: text("effectiveOn") || null, note: text("note") || null },
+      { id: agreement.id, file, expiresOn: text("expiresOn"), effectiveOn: text("effectiveOn") || null, note: text("note") || null, alsoMoveClientContractEnd: form.get("alsoMoveClientContractEnd") === "on" },
       {
         onSuccess: (saved) => {
           toast.success(`${saved.title} renewed to ${formatBusinessDate(saved.expiresOn)}.`);
@@ -64,7 +64,7 @@ function RenewForm({ clientId, agreement, onClose }: { clientId: string; agreeme
       <DialogHeader>
         <DialogTitle>Renew {agreement.title}</DialogTitle>
         <DialogDescription>
-          The file becomes the next version and the dates change. {agreement.expiresOn ? `It now ends on ${formatBusinessDate(agreement.expiresOn)}.` : "It has no end date now."}
+          The file becomes the next version and the agreement&apos;s dates change. {agreement.expiresOn ? `It now ends on ${formatBusinessDate(agreement.expiresOn)}.` : "It has no end date now."}
         </DialogDescription>
       </DialogHeader>
       <Field id="renew-file" name="file" label="Renewed agreement (PDF, 2 MB or smaller)" required error={fileProblem}>
@@ -81,6 +81,13 @@ function RenewForm({ clientId, agreement, onClose }: { clientId: string; agreeme
       <Field id="renew-note" name="note" label="Note">
         <Textarea id="renew-note" name="note" maxLength={RENEWAL_NOTE_MAX} rows={2} placeholder="Terms agreed, who signed" />
       </Field>
+      <label className="flex items-start gap-2 text-sm">
+        <input type="checkbox" name="alsoMoveClientContractEnd" className="mt-0.5 size-4 accent-primary" />
+        <span>
+          <span className="block font-medium">Also move the client&apos;s contract end date</span>
+          <span className="block text-muted-foreground">Sets the contract end date on the client to the new expiry date, with its own entry in the client&apos;s history.</span>
+        </span>
+      </label>
       <FormErrorNote />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onClose}>

@@ -4,7 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
-import { normalizePhone } from '../candidates/phone.js';
+import { normalizePhone } from '@fa/shared';
 import { dataLogScope } from '../common/data-scope.js';
 import { fromDbDate, toDbDate } from '../common/date-only.js';
 import { pageArgs } from '../common/pagination.query.js';

@@ -88,7 +88,7 @@ function VendorList({ title, purpose }: { title: string; purpose: string }) {
       window.history.replaceState(null, "", window.location.pathname + window.location.search);
       if (!canWrite || resumed.current === token) return;
       resumed.current = token;
-      redeem(token, {
+      redeem({ token }, {
         onSuccess: (found) => {
           setDraft(found);
           setEditing("new");

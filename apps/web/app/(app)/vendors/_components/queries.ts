@@ -144,10 +144,15 @@ export function useDiscardVendorDraft() {
   });
 }
 
-/** Opens the draft a resume link names (`POST /vendors/drafts/resume`). */
+/**
+ * Opens a draft to carry on with: by the token of a resume link (`POST /vendors/drafts/resume`, T-875) or by the id of a
+ * draft the caller can already see in a list, such as a Draft row of the onboarding tracker (`GET /vendors/drafts/:id`,
+ * T-1261, D-651). The API scopes both: a Manager reaches only their own drafts.
+ */
 export function useResumeVendorDraft() {
   return useMutation({
-    mutationFn: (token: string) => unwrap(api.POST("/vendors/drafts/resume", { body: { token } })),
+    mutationFn: (draft: { token: string } | { id: string }) =>
+      "token" in draft ? unwrap(api.POST("/vendors/drafts/resume", { body: { token: draft.token } })) : unwrap(api.GET("/vendors/drafts/{id}", { params: { path: { id: draft.id } } })),
   });
 }
 

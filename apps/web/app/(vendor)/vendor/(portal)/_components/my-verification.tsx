@@ -1,20 +1,25 @@
 "use client";
 
-import { VENDOR_STEP_STATUS_LABEL, VENDOR_TYPE_LABEL, VENDOR_VERIFICATION_STEP_LABEL, type VendorStepStatus, type VendorVerificationStatus } from "@fa/shared";
+import { VENDOR_STEP_STATUS_LABEL, VENDOR_TYPE_LABEL, VENDOR_VERIFICATION_STEP_LABEL, type VendorPortalOnboardingState, type VendorStepStatus } from "@fa/shared";
 import { LoadError } from "@/components/patterns/load-error";
 import { StatusBadge, type Tone } from "@/components/patterns/status-badge";
+import { VendorOnboardingBadge } from "@/components/patterns/vendor-onboarding-badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { usePortalVerification } from "./queries";
 
 const STEP_TONE: Record<VendorStepStatus, Tone> = { PENDING: "neutral", VERIFIED: "success", FAILED: "danger" };
 
-/** What the vendor is told about each stage; it carries no staff name or note (D-296). */
-const STATUS_TEXT: Record<VendorVerificationStatus, { label: string; tone: Tone; text: string }> = {
-  PENDING_REVIEW: { label: "Pending review", tone: "warning", text: "Your details have been received and are waiting for review. You can put candidates forward once you are approved." },
-  IN_VERIFICATION: { label: "In verification", tone: "info", text: "First Attempt is checking your details. You can put candidates forward once you are approved." },
-  APPROVED: { label: "Approved", tone: "success", text: "You are approved. You can put candidates forward on the jobs shared with you." },
-  REJECTED: { label: "Rejected", tone: "danger", text: "Your registration was not approved. Contact First Attempt to find out more." },
+/**
+ * What the vendor is told in each onboarding state (the tracker's state, T-1260, D-652); it carries no staff name or note
+ * (D-296). 
+ */
+const STATE_TEXT: Record<VendorPortalOnboardingState, string> = {
+  SUBMITTED: "Your details have been received and are waiting for review. You can put candidates forward once you are approved.",
+  IN_VERIFICATION: "First Attempt is checking your details. You can put candidates forward once you are approved.",
+  CORRECTION: "First Attempt needs a corrected document. Send it under Documents we asked for. You can put candidates forward once you are approved.",
+  APPROVED: "You are approved. You can put candidates forward on the jobs shared with you.",
+  REJECTED: "Your registration was not approved. Contact First Attempt to find out more.",
 };
 
 /** "Your verification" (T-846, D-296): the vendor's onboarding stage and each step's result. Read only; always shown, it is the vendor's one record of its status. */
@@ -34,10 +39,10 @@ export function MyVerification() {
         ) : (
           <>
             <div className="flex flex-wrap items-center gap-2 text-sm">
-              <StatusBadge tone={STATUS_TEXT[data.status].tone}>{STATUS_TEXT[data.status].label}</StatusBadge>
+              <VendorOnboardingBadge state={data.onboardingState} />
               <span className="text-muted-foreground">{VENDOR_TYPE_LABEL[data.vendorType]}</span>
             </div>
-            <p className="text-sm">{STATUS_TEXT[data.status].text}</p>
+            <p className="text-sm">{STATE_TEXT[data.onboardingState]}</p>
             <ul className="grid gap-2 sm:grid-cols-3">
               {data.steps.map((step) => (
                 <li key={step.step} className="flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm">

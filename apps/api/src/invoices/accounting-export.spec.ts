@@ -14,6 +14,7 @@ const sale: SalesRow = {
   clientGstin: '27BBBBB1111B1Z5',
   placeOfSupply: 'Maharashtra (27)',
   sacCode: '998512',
+  costCentre: 'CC-Pune, Plant',
   subtotalPaise: 1_000_005,
   cgstPaise: 90_000,
   sgstPaise: 90_000,
@@ -53,11 +54,20 @@ describe('accountingCsv', () => {
   it('writes a Tally sales voucher: DD-MM-YYYY dates, rupees by integer maths, escaped party name', () => {
     const [head, row] = accountingCsv('SALES', 'TALLY', [sale]).split('\r\n');
     expect(head).toBe(
-      '﻿Voucher Date,Voucher Type Name,Voucher Number,Reference No,Party Ledger Name,Party GSTIN,Place of Supply,Sales Ledger,SAC,Taxable Value,CGST,SGST,IGST,Invoice Amount,Due Date,Voucher Status',
+      '﻿Voucher Date,Voucher Type Name,Voucher Number,Reference No,Party Ledger Name,Party GSTIN,Place of Supply,Sales Ledger,SAC,Taxable Value,CGST,SGST,IGST,Invoice Amount,Due Date,Voucher Status,Cost Centre',
     );
     expect(row).toBe(
-      `05-04-2026,Sales,FA/26-27/0007,INV-0007,"'=Deepa, ""Textiles""",27BBBBB1111B1Z5,Maharashtra (27),Placement Fees,998512,10000.05,900.00,900.00,0.00,11800.05,05-05-2026,Active`,
+      `05-04-2026,Sales,FA/26-27/0007,INV-0007,"'=Deepa, ""Textiles""",27BBBBB1111B1Z5,Maharashtra (27),Placement Fees,998512,10000.05,900.00,900.00,0.00,11800.05,05-05-2026,Active,"CC-Pune, Plant"`,
     );
+  });
+
+  it('leaves the Tally cost centre empty for an invoice with none and keeps the Zoho columns as they were', () => {
+    const [, none] = accountingCsv('SALES', 'TALLY', [
+      { ...sale, costCentre: null },
+    ]).split('\r\n');
+    expect(none.endsWith(',05-05-2026,Active,')).toBe(true);
+    const [zohoHead] = accountingCsv('SALES', 'ZOHO', [sale]).split('\r\n');
+    expect(zohoHead).not.toContain('Cost Centre');
   });
 
   it('writes a Zoho invoice with ISO dates and marks a void invoice', () => {

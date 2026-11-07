@@ -50,7 +50,8 @@ const EXCEPTION_NOT_FOUND =
 /** What applies to one month: the standing figures, the live exception and the two combined (D-372, D-373). */
 export interface MinimumForMonth {
   standing: BillingMinimum;
-  exception: MinimumException | null;
+  /** The live exception and why the Owner made it (shown in the staffing raise preview, T-1153). */
+  exception: (MinimumException & { reason: string }) | null;
   effective: BillingMinimum;
 }
 
@@ -160,15 +161,21 @@ export class ClientBillingMinimumService {
       }),
       db.clientBillingMinimumException.findFirst({
         where: { clientId, month: toDbDate(`${month}-01`), cancelledAt: null },
-        select: { kind: true, minMonthlyPaise: true, minHeadcount: true },
+        select: {
+          kind: true,
+          minMonthlyPaise: true,
+          minHeadcount: true,
+          reason: true,
+        },
       }),
     ]);
     const standing = row ?? NO_BILLING_MINIMUM;
-    const exception: MinimumException | null = ex
+    const exception: MinimumForMonth['exception'] = ex
       ? {
           kind: ex.kind,
           minMonthlyPaise: ex.minMonthlyPaise,
           minHeadcount: ex.minHeadcount,
+          reason: ex.reason,
         }
       : null;
     return {

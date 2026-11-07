@@ -28,6 +28,8 @@ export type SalesRow = {
   clientGstin: string;
   placeOfSupply: string | null;
   sacCode: string | null;
+  /** The cost centre of a site invoice (D-405), else null (T-1272, D-631). */
+  costCentre: string | null;
   subtotalPaise: number;
   cgstPaise: number;
   sgstPaise: number;
@@ -99,6 +101,7 @@ const SALES: Layout<SalesRow> = {
     ['Invoice Amount', (r) => rupeesText(r.totalPaise)],
     ['Due Date', (r) => dmy(r.dueDate)],
     ['Voucher Status', (r) => (r.void ? 'Cancelled' : 'Active')],
+    ['Cost Centre', (r) => text(r.costCentre)],
   ],
   ZOHO: [
     ['Invoice Date', (r) => iso(r.invoiceDate)],

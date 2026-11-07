@@ -33,7 +33,7 @@ import type {
 } from './dto/vendor-onboarding.response.js';
 import {
   trackerCte,
-  VENDOR_ONBOARDING_STATE_SQL,
+  vendorOnboardingState,
 } from './vendor-onboarding.sql.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
@@ -204,10 +204,8 @@ export class VendorOnboardingService {
       });
       if (!vendor) throw new NotFoundException(VENDOR_NOT_FOUND);
 
-      const [stateRows, requestCounts, submitted] = await Promise.all([
-        tx.$queryRaw<{ state: VendorOnboardingState }[]>(
-          Prisma.sql`SELECT ${VENDOR_ONBOARDING_STATE_SQL} AS "state" FROM "vendors" v WHERE v."id" = ${vendorId}`,
-        ),
+      const [state, requestCounts, submitted] = await Promise.all([
+        vendorOnboardingState(tx, vendorId),
         tx.vendorDocumentRequest.groupBy({
           by: ['status'],
           where: {
@@ -223,7 +221,6 @@ export class VendorOnboardingService {
           select: { createdAt: true },
         }),
       ]);
-      const state = stateRows[0]?.state;
       if (!state) throw new NotFoundException(VENDOR_NOT_FOUND);
 
       const decided =

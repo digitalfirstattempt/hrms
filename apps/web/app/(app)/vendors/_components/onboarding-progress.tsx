@@ -22,7 +22,7 @@ import { vendorCode } from "@/lib/codes";
 import { formatDateTime, formatDateTimeWithYear } from "@/lib/datetime";
 import { useClampPage } from "@/lib/pagination";
 import { useVendorOnboardingDetail, useVendorOnboardingTimeline } from "./queries";
-import { VendorOnboardingBadge } from "./vendor-onboarding-badge";
+import { VendorOnboardingBadge } from "@/components/patterns/vendor-onboarding-badge";
 import { VendorStatusBadge } from "./vendor-status-badge";
 
 const TIMELINE_PAGE_SIZE = 10;

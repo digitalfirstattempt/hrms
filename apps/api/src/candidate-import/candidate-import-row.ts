@@ -6,7 +6,7 @@ import {
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { CreateCandidateDto } from '../candidates/dto/create-candidate.dto.js';
-import { PHONE_MESSAGE } from '../candidates/phone.js';
+import { PHONE_MESSAGE } from '@fa/shared';
 
 export type ImportRejectCode =
   | 'INVALID'

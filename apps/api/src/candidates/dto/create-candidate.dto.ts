@@ -15,7 +15,9 @@ import {
 } from 'class-validator';
 import { normalizeEmail } from '../../auth/email.js';
 import { trim, trimOrNull } from '../../common/text.js';
-import { PHONE_MESSAGE, PHONE_PATTERN, toPhone } from '../phone.js';
+import { PHONE_MESSAGE, PHONE_PATTERN } from '@fa/shared';
+
+import { toPhone } from '../phone.js';
 
 /** Largest value of a Prisma `Int` column (₹2.14 crore in paise). */
 const INT_MAX = 2_147_483_647;

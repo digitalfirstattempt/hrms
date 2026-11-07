@@ -33,7 +33,7 @@ export function useAgreementRenewals(params: RenewalListParams) {
 export function useRenewAgreement(clientId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, file, expiresOn, effectiveOn, note }: { id: string; file: File; expiresOn: string; effectiveOn: string | null; note: string | null }) =>
+    mutationFn: ({ id, file, expiresOn, effectiveOn, note, alsoMoveClientContractEnd }: { id: string; file: File; expiresOn: string; effectiveOn: string | null; note: string | null; alsoMoveClientContractEnd: boolean }) =>
       unwrap(
         api.POST("/clients/{clientId}/agreements/{id}/renew", {
           params: { path: { clientId, id } },
@@ -45,6 +45,7 @@ export function useRenewAgreement(clientId: string) {
             form.append("expiresOn", expiresOn);
             if (effectiveOn) form.append("effectiveOn", effectiveOn);
             if (note) form.append("note", note);
+            if (alsoMoveClientContractEnd) form.append("alsoMoveClientContractEnd", "true");
             return form;
           },
         }),

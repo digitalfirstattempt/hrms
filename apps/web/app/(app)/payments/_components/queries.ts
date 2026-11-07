@@ -236,7 +236,11 @@ export function useRecordLiability() {
   const refresh = useRefreshPayouts();
   return useMutation({
     mutationFn: ({ id, body }: { id: string; body: RecordLiabilityBody }) => unwrap(api.POST("/vendor-payouts/{id}/liabilities", { params: { path: { id } }, body })),
-    onSuccess: refresh,
+    // Not awaited: the refetch removes the sheet's "Record a liability" form (one live liability per payout), and a callback
+    // passed to `mutate` never runs once its component is gone, so waiting here would swallow the form's success toast.
+    onSuccess: () => {
+      void refresh();
+    },
   });
 }
 

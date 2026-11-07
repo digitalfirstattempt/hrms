@@ -14,6 +14,8 @@ import {
   RateEscalationsController,
 } from './client-rate-escalations.controller.js';
 import { ClientRateEscalationsService } from './client-rate-escalations.service.js';
+import { RateEscalationNoticeRunner } from './rate-escalation-notice-runner.js';
+import { RateEscalationNoticesService } from './rate-escalation-notices.service.js';
 import { ClientBillingMinimumController } from './client-billing-minimum.controller.js';
 import { ClientBillingMinimumService } from './client-billing-minimum.service.js';
 import { ClientSiteBillingController } from './client-site-billing.controller.js';
@@ -57,6 +59,8 @@ import { ClientsService } from './clients.service.js';
     ClientAgreementsService,
     ClientAgreementRenewalsService,
     ClientRateEscalationsService,
+    RateEscalationNoticesService,
+    RateEscalationNoticeRunner,
     FileStorageService,
   ],
   exports: [
@@ -64,6 +68,8 @@ import { ClientsService } from './clients.service.js';
     FeeRevisionsService,
     ClientBillingMinimumService,
     ClientSiteBillingService,
+    RateEscalationNoticesService,
+    RateEscalationNoticeRunner,
   ],
 })
 export class ClientsModule {}

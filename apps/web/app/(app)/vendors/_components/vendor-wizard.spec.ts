@@ -1,3 +1,4 @@
+import { PHONE_MESSAGE } from "@fa/shared";
 import { describe, expect, it } from "vitest";
 import { draftDataFrom, firstStepWithFieldError, stepOfField, stepProblems } from "./vendor-wizard";
 
@@ -8,10 +9,18 @@ describe("stepProblems", () => {
     expect(Object.keys(stepProblems(0, values({})))).toEqual(["name", "city", "contactName", "contactPhone"]);
   });
 
-  it("passes a filled agency step and leaves formats to the API", () => {
+  it("passes a filled agency step and leaves the email format to the API", () => {
     const filled = { name: "Deepa Staffing", city: "Pune", contactName: "Deepa", contactPhone: "9876543210" };
     expect(stepProblems(0, values(filled))).toEqual({});
+    expect(stepProblems(0, values({ ...filled, contactPhone: "+91 98765 43210" }))).toEqual({});
     expect(stepProblems(0, values({ ...filled, contactEmail: "nope" }))).toEqual({});
+  });
+
+  it("refuses a malformed phone with the shared sentence (T-1130)", () => {
+    const filled = { name: "Deepa Staffing", city: "Pune", contactName: "Deepa" };
+    for (const contactPhone of ["12345", "5876543210", "+1 415 555 0100", "98765 4321O"]) {
+      expect(stepProblems(0, values({ ...filled, contactPhone }))).toEqual({ contactPhone: PHONE_MESSAGE });
+    }
   });
 
   it("needs nothing on the sourcing step", () => {

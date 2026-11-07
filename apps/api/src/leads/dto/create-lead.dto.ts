@@ -17,11 +17,9 @@ import {
   MAX_EXPERIENCE_MONTHS,
   toEmailOrNull,
 } from '../../candidates/dto/create-candidate.dto.js';
-import {
-  PHONE_MESSAGE,
-  PHONE_PATTERN,
-  toPhone,
-} from '../../candidates/phone.js';
+import { PHONE_MESSAGE, PHONE_PATTERN } from '@fa/shared';
+
+import { toPhone } from '../../candidates/phone.js';
 import { trim, trimOrNull } from '../../common/text.js';
 
 /**

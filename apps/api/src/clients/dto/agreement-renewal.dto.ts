@@ -7,6 +7,7 @@ import {
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
+  IsBoolean,
   IsIn,
   IsISO8601,
   IsNotEmpty,
@@ -47,6 +48,17 @@ export class RenewClientAgreementDto {
   @IsString()
   @MaxLength(RENEWAL_NOTE_MAX)
   note?: string | null;
+
+  /** Multipart text `true` or `false`. `true` also sets the client's own contract end date (T-773) to `expiresOn`, with its own audit row, in the same step (T-1122). */
+  @ApiPropertyOptional({ type: Boolean, default: false })
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    value === 'true' ? true : value === 'false' ? false : value,
+  )
+  @IsBoolean({
+    message: 'Also moving the contract end date must be true or false.',
+  })
+  alsoMoveClientContractEnd?: boolean;
 }
 
 /** A decision that the agreement will not renew, or that it lapsed. The reason is required. */

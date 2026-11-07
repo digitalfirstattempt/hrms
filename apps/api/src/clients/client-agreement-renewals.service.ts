@@ -14,6 +14,7 @@ import type { PaginationQuery } from '../common/pagination.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { agreementExpiry, renewalOpenWhere } from './agreement-expiry.js';
+import { assertContractOrder } from './contract-expiry.js';
 import {
   AGREEMENT_SELECT,
   ClientAgreementsService,
@@ -153,9 +154,55 @@ export class ClientAgreementRenewalsService {
             changedById: caller.id,
           },
         });
+        if (dto.alsoMoveClientContractEnd) {
+          await this.moveClientContractEnd(tx, caller, clientId, dto.expiresOn);
+        }
       },
     );
     return this.agreements.respondTo(caller, clientId, id);
+  }
+
+  /**
+   * Sets the client's own contract end date (T-773) to the renewal's new expiry, in the renewal's
+   * transaction under the client lock, with its `client_changes` row (T-1122, D-640). A client already
+   * ending that day writes nothing; an end before the client's contract start is a 400 and rolls the
+   * renewal back.
+   */
+  private async moveClientContractEnd(
+    tx: Prisma.TransactionClient,
+    caller: Caller,
+    clientId: string,
+    endsOn: string,
+  ): Promise<void> {
+    const client = await tx.client.findUniqueOrThrow({
+      where: { id: clientId },
+      select: {
+        managerId: true,
+        status: true,
+        contractStartsOn: true,
+        contractEndsOn: true,
+      },
+    });
+    assertContractOrder(fromDbDate(client.contractStartsOn), endsOn);
+    if (fromDbDate(client.contractEndsOn) === endsOn) return;
+    await tx.client.update({
+      where: { id: clientId },
+      data: { contractEndsOn: toDbDate(endsOn) },
+    });
+    await tx.clientChange.create({
+      data: {
+        clientId,
+        fromManagerId: client.managerId,
+        toManagerId: client.managerId,
+        fromStatus: client.status,
+        toStatus: client.status,
+        fromContractStartsOn: client.contractStartsOn,
+        toContractStartsOn: client.contractStartsOn,
+        fromContractEndsOn: client.contractEndsOn,
+        toContractEndsOn: toDbDate(endsOn),
+        changedById: caller.id,
+      },
+    });
   }
 
   async mark(

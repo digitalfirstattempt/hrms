@@ -586,6 +586,65 @@ describe('Data migration (e2e)', () => {
       expect(report.text).toContain('Created,,Deepa');
     });
 
+    it('names who a run’s records went to in the run history, once per person, and nobody for a run with no owner column or purged details', async () => {
+      const importer = await createDeepa('BOSS');
+      const cookie = await sessionFor(importer);
+      const zed = await createDeepa('MANAGER', importer.id, {
+        name: `Zed ${tag}`,
+      });
+      const amy = await createDeepa('MANAGER', importer.id, {
+        name: `Amy ${tag}`,
+      });
+      const csv = [
+        'Id,Company,Manager',
+        `N-${tag}-1,Deepa N1 ${tag},${zed.email}`,
+        `N-${tag}-2,Deepa N2 ${tag},${amy.email}`,
+        `N-${tag}-3,Deepa N3 ${tag},${zed.email.toUpperCase()}`,
+        `N-${tag}-4,Deepa N4 ${tag},`,
+      ].join('\n');
+      const named = (
+        await post('/import', cookie, csv, {
+          entity: 'CLIENT',
+          mapping: OWNER_CLIENT_MAP,
+        })
+      ).body as Result;
+      const plain = (
+        await post(
+          '/import',
+          cookie,
+          `Id,Company\nN-${tag}-5,Deepa N5 ${tag}`,
+          {
+            entity: 'CLIENT',
+            mapping: mapping({ externalId: 'Id', name: 'Company' }),
+          },
+        )
+      ).body as Result;
+      const purged = (
+        await post(
+          '/import',
+          cookie,
+          `Id,Company,Manager\nN-${tag}-6,Deepa N6 ${tag},${amy.email}`,
+          {
+            entity: 'CLIENT',
+            mapping: OWNER_CLIENT_MAP,
+          },
+        )
+      ).body as Result;
+      await prisma.migrationRun.update({
+        where: { id: purged.runId as string },
+        data: { outcomes: [], outcomesPurgedAt: new Date() },
+      });
+      const list = await get('/runs?entity=CLIENT&pageSize=100', cookie);
+      expect(list.status).toBe(200);
+      const people = (id: string | null) =>
+        (list.body.items as { id: string; people: string[] }[]).find(
+          (item) => item.id === id,
+        )?.people;
+      expect(people(named.runId)).toEqual([`Amy ${tag}`, `Zed ${tag}`]);
+      expect(people(plain.runId)).toEqual([]);
+      expect(people(purged.runId)).toEqual([]);
+    });
+
     it('stores a failed client row with its email cell hidden', async () => {
       const cookie = await owner();
       const csv = `Id,Company,Manager\nH-${tag}-1,Deepa H ${tag},hidden-${tag}@example.test`;

@@ -110,6 +110,7 @@ describe("DataMigrationSection", () => {
       failed: 0,
       incomplete: false,
       byName: "Deepa",
+      people: [],
       createdAt: "2026-11-06T10:00:00.000Z",
       detailsPurgedAt: null,
       undoneAt: null,
@@ -124,6 +125,14 @@ describe("DataMigrationSection", () => {
       history(run());
       render(<DataMigrationSection />);
       expect(screen.getByRole("button", { name: "Undo run… Clients: clients.csv" })).toBeTruthy();
+    });
+
+    it("says who the records went to in the history, Managers for clients and Owners for candidates, and nothing for a file with no owner column", () => {
+      history(run({ people: ["Amy", "Zed"] }), run({ id: "r2", entity: "CANDIDATE", fileName: "people.csv", people: ["Deepa"] }), run({ id: "r3", fileName: "plain.csv" }));
+      render(<DataMigrationSection />);
+      expect(screen.getByText("Managers: Amy, Zed")).toBeTruthy();
+      expect(screen.getByText("Owners: Deepa")).toBeTruthy();
+      expect(screen.queryAllByText(/^(Managers|Owners):/)).toHaveLength(2);
     });
 
     it("says an import's details were purged and still offers Undo run and the report", () => {
