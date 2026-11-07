@@ -1,11 +1,18 @@
 import { randomInt, randomUUID } from 'node:crypto';
-import { appendFileSync, createReadStream, mkdtempSync, rmSync } from 'node:fs';
+import {
+  appendFileSync,
+  createReadStream,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createGunzip } from 'node:zlib';
+import { createGunzip, gzipSync } from 'node:zlib';
 import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
 import request from 'supertest';
+import { fileSha256 } from './../src/data-recovery/backup-file.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import {
   type TestUser,
@@ -40,6 +47,7 @@ describe('Agency-scoped backups (e2e)', () => {
   let prisma: PrismaService;
   const agencyIds: string[] = [];
   const candidateIds: string[] = [];
+  const noteIds: string[] = [];
   const clientIds: string[] = [];
   const run = randomUUID().slice(0, 8);
 
@@ -82,7 +90,13 @@ describe('Agency-scoped backups (e2e)', () => {
       select: { id: true },
     });
     candidateIds.push(candidate.id);
-    return { id: made.id, boss, manager, clientId: client.id };
+    return {
+      id: made.id,
+      boss,
+      manager,
+      clientId: client.id,
+      candidateId: candidate.id,
+    };
   }
 
   let a: Awaited<ReturnType<typeof agency>>;
@@ -105,6 +119,7 @@ describe('Agency-scoped backups (e2e)', () => {
     await prisma.dataBackup.deleteMany({
       where: { createdById: { in: userIds } },
     });
+    await prisma.candidateNote.deleteMany({ where: { id: { in: noteIds } } });
     await prisma.candidate.deleteMany({ where: { id: { in: candidateIds } } });
     await prisma.client.deleteMany({ where: { id: { in: clientIds } } });
     await deleteAgencySubscriptions(prisma, agencyIds);
@@ -194,9 +209,7 @@ describe('Agency-scoped backups (e2e)', () => {
     const other = await get('/data-recovery/agency-backups', cookieB).expect(
       200,
     );
-    expect(
-      (other.body.items as Backup[]).some((i) => i.id === id),
-    ).toBe(false);
+    expect((other.body.items as Backup[]).some((i) => i.id === id)).toBe(false);
     await post(
       `/data-recovery/agency-backups/${id}/restore-tests`,
       cookieB,
@@ -211,9 +224,9 @@ describe('Agency-scoped backups (e2e)', () => {
       '/data-recovery/backups?pageSize=20',
       await sessionFor(operator),
     ).expect(200);
-    expect(
-      (platform.body.items as Backup[]).some((i) => i.id === id),
-    ).toBe(false);
+    expect((platform.body.items as Backup[]).some((i) => i.id === id)).toBe(
+      false,
+    );
     await post(
       `/data-recovery/backups/${id}/restore-tests`,
       await sessionFor(operator),
@@ -241,6 +254,77 @@ describe('Agency-scoped backups (e2e)', () => {
       '/data-recovery/agency-backups/not-a-uuid/restore-tests',
       cookieB,
     ).expect(400);
+  });
+
+  async function note(candidateId: string, authorId: string) {
+    const made = await prisma.candidateNote.create({
+      data: { candidateId, authorId, body: `Note ${randomUUID()}` },
+      select: { id: true },
+    });
+    noteIds.push(made.id);
+    return made.id;
+  }
+
+  it("a row that reaches an agency only through foreign keys is in that agency's file, and one that also points at another agency is not", async () => {
+    const mine = await note(a.candidateId, a.boss.id);
+    const mixed = await note(a.candidateId, b.boss.id);
+    const theirs = await note(b.candidateId, b.boss.id);
+    const taken = await post('/data-recovery/agency-backups', cookieA).expect(
+      201,
+    );
+    const backup = taken.body as Backup;
+    const text = await fileText(join(dir, backup.fileName ?? ''));
+    expect(text).toContain(mine);
+    expect(text).not.toContain(mixed);
+    expect(text).not.toContain(theirs);
+    const tested = await post(
+      `/data-recovery/agency-backups/${backup.id}/restore-tests`,
+      cookieA,
+    ).expect(201);
+    expect(tested.body).toMatchObject({ result: 'PASSED', problems: [] });
+  });
+
+  it("a restore test fails when a file carries another agency's rows, directly or through foreign keys", async () => {
+    const taken = await post('/data-recovery/agency-backups', cookieA).expect(
+      201,
+    );
+    const backup = taken.body as Backup;
+    const theirs = await note(b.candidateId, b.boss.id);
+    const mixed = await note(a.candidateId, b.boss.id);
+    const rows = await prisma.$queryRaw<{ t: string; j: string }[]>`
+      SELECT 'candidate_notes' AS t, to_jsonb(n)::text AS j FROM candidate_notes n WHERE n.id IN (${theirs}, ${mixed})
+      UNION ALL
+      SELECT 'candidates', to_jsonb(c)::text FROM candidates c WHERE c.id = ${b.candidateId}`;
+    const text = await fileText(join(dir, backup.fileName ?? ''));
+    const forged = rows.map((r) => `${r.t}\t${r.j}\n`).join('');
+    const path = join(dir, `forged-${run}.ndjson.gz`);
+    writeFileSync(path, gzipSync(Buffer.from(text + forged, 'utf8')));
+    await prisma.dataBackup.update({
+      where: { id: backup.id },
+      data: {
+        fileName: `forged-${run}.ndjson.gz`,
+        sha256: await fileSha256(path),
+      },
+    });
+    const tested = await post(
+      `/data-recovery/agency-backups/${backup.id}/restore-tests`,
+      cookieA,
+    ).expect(201);
+    expect(tested.body.result).toBe('FAILED');
+    const problems = tested.body.problems as string[];
+    expect(
+      problems.some(
+        (p) =>
+          p.startsWith('candidate_notes:') &&
+          p.includes('belong to another agency'),
+      ),
+    ).toBe(true);
+    expect(
+      problems.some(
+        (p) =>
+          p.startsWith('candidates:') && p.includes('belong to another agency'),
+      ),
+    ).toBe(true);
   });
 
   it('pages the agency lists on the server', async () => {
