@@ -50,6 +50,7 @@ describe('Two-agency list, detail, export and write cases (e2e)', () => {
   const candidateIds: string[] = [];
   const requirementIds: string[] = [];
   const invoiceIds: string[] = [];
+  const componentIds: string[] = [];
   const reportDay = '2009-06-15';
 
   async function agencyWith(agencyId: string, label: string) {
@@ -155,6 +156,34 @@ describe('Two-agency list, detail, export and write cases (e2e)', () => {
       });
       if (side === a) payslipA = row.id;
       else payslipB = row.id;
+      // One employer PF line, so the statutory return holds this agency's person.
+      const pf = await prisma.employerContributionComponent.create({
+        data: {
+          name: `PF ${run} ${side.boss.id.slice(0, 8)}`,
+          kind: 'PERCENT_OF_GROSS',
+          value: 100,
+          category: 'EMPLOYER_PF',
+          agencyId: side.boss.agencyId,
+          createdById: side.boss.id,
+        },
+        select: { id: true, name: true },
+      });
+      componentIds.push(pf.id);
+      await prisma.payslipEmployerContribution.create({
+        data: {
+          payslipId: row.id,
+          componentId: pf.id,
+          name: pf.name,
+          kind: 'PERCENT_OF_GROSS',
+          value: 100,
+          amountPaise: 1_000,
+          sortOrder: 0,
+        },
+      });
+      await prisma.payslip.update({
+        where: { id: row.id },
+        data: { employerContributionsPaise: 1_000 },
+      });
     }
   });
 
@@ -162,7 +191,16 @@ describe('Two-agency list, detail, export and write cases (e2e)', () => {
     await prisma.dataExportEvent.deleteMany({
       where: { createdById: { in: userIds } },
     });
+    await prisma.payslipEmployerContribution.deleteMany({
+      where: { payslip: { userId: { in: userIds } } },
+    });
     await prisma.payslip.deleteMany({ where: { userId: { in: userIds } } });
+    await prisma.employerContributionComponentChange.deleteMany({
+      where: { componentId: { in: componentIds } },
+    });
+    await prisma.employerContributionComponent.deleteMany({
+      where: { id: { in: componentIds } },
+    });
     await prisma.invoice.deleteMany({ where: { id: { in: invoiceIds } } });
     await prisma.requirement.deleteMany({
       where: { id: { in: requirementIds } },
@@ -307,28 +345,37 @@ describe('Two-agency list, detail, export and write cases (e2e)', () => {
       b.accounts,
       '/payslips/cost-report/statutory-export?month=2026-01',
     ).expect(200);
+    expect(statutory.text).toContain(b.recruiter.email);
     expect(statutory.text).not.toContain(a.recruiter.email);
   });
 
   it('reports: a report, its CSV and the builder hold only the agency own rows', async () => {
     const list = await get(b.boss, '/reports/CLIENT?pageSize=100').expect(200);
+    expect(seen(list.body)).toContain(b.client.name);
     expect(seen(list.body)).not.toContain(a.client.name);
     const billing = await get(
       b.boss,
-      '/reports/CLIENT_BILLING?pageSize=100',
+      '/reports/CLIENT_BILLING?from=2009-06-01&to=2009-06-30&pageSize=100',
     ).expect(200);
+    expect(seen(billing.body)).toContain(b.client.name);
     expect(seen(billing.body)).not.toContain(a.client.name);
-    const csv = await get(b.boss, '/reports/CLIENT_BILLING/export').expect(200);
+    const csv = await get(
+      b.boss,
+      '/reports/CLIENT_BILLING/export?from=2009-06-01&to=2009-06-30',
+    ).expect(200);
+    expect(csv.text).toContain(b.client.name);
     expect(csv.text).not.toContain(a.client.name);
     const builder = await get(
       b.boss,
       '/report-builder/CANDIDATES?columns=name&columns=code&pageSize=100',
     ).expect(200);
+    expect(seen(builder.body)).toContain(b.candidate.name);
     expect(seen(builder.body)).not.toContain(a.candidate.name);
     const builderInvoices = await get(
       b.boss,
-      '/report-builder/INVOICES?columns=number&columns=client&pageSize=100',
+      '/report-builder/INVOICES?from=2009-06-01&to=2009-06-30&columns=number&columns=client&pageSize=100',
     ).expect(200);
+    expect(seen(builderInvoices.body)).toContain(b.invoice.number);
     expect(seen(builderInvoices.body)).not.toContain(a.invoice.number);
   });
 
@@ -348,6 +395,16 @@ describe('Two-agency list, detail, export and write cases (e2e)', () => {
       b.boss,
       '/data-recovery/exports?pageSize=100',
     ).expect(200);
+    // History rows carry the dataset, not the person: the two exports above are agency B's.
+    const history_ = history.body as {
+      items: { dataset: string }[];
+      total: number;
+    };
+    expect(history_.items.map((i) => i.dataset).sort()).toEqual([
+      'CANDIDATES',
+      'INVOICES',
+    ]);
+    expect(history_.total).toBe(2);
     expect(seen(history.body)).not.toContain(a.boss.id);
   });
 });
