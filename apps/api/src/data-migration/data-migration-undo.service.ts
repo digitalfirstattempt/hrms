@@ -59,20 +59,12 @@ export class DataMigrationUndoService {
         select: {
           entity: true,
           undoneAt: true,
-          sourceRows: true,
-          createdRows: true,
-          skippedRows: true,
-          failedRows: true,
+          finishedAt: true,
         },
       });
       if (run.undoneAt) throw new ConflictException(UNDO_ALREADY_UNDONE);
-      // The counts are written when the import ends, so all zero with rows in the file means it is still writing (D-501).
-      if (
-        run.sourceRows > 0 &&
-        run.createdRows + run.skippedRows + run.failedRows === 0
-      ) {
-        throw new ConflictException(UNDO_STILL_RUNNING);
-      }
+      // `finishedAt` is written when the import ends, so null means it is still writing (D-865).
+      if (!run.finishedAt) throw new ConflictException(UNDO_STILL_RUNNING);
 
       const links = await tx.migrationRecord.findMany({
         where: { runId, releasedAt: null },

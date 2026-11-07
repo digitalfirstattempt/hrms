@@ -467,6 +467,81 @@ describe('Data migration undo (e2e)', () => {
     );
   });
 
+  it('is 409 for a legacy crashed run: zero counts, no finishedAt, a link written', async () => {
+    const client = await prisma.client.create({
+      data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
+        name: `Deepa Crashed ${tag}`,
+        managerId: ownerId,
+        createdById: ownerId,
+      },
+      select: { id: true },
+    });
+    const run = await prisma.migrationRun.create({
+      data: {
+        entity: 'CLIENT',
+        fileName: 'crashed.csv',
+        headers: ['Id', 'Company'],
+        sourceRows: 3,
+        createdRows: 0,
+        skippedRows: 0,
+        failedRows: 0,
+        outcomes: [],
+        createdById: ownerId,
+      },
+      select: { id: true },
+    });
+    await prisma.migrationRecord.create({
+      data: {
+        entity: 'CLIENT',
+        externalId: `CRASH-${tag}`,
+        recordId: client.id,
+        runId: run.id,
+        settledAt: new Date(),
+        agencyId: BOOTSTRAP_AGENCY_ID,
+      },
+    });
+    const res = await undo(run.id);
+    expect(res.status).toBe(409);
+    expect(res.body.message).toBe(
+      'The import is still running, so it cannot be undone yet.',
+    );
+    expect(
+      await prisma.client.count({ where: { id: client.id, archivedAt: null } }),
+    ).toBe(1);
+  });
+
+  it('is 409 while finishedAt is null even when rows are written, and works once it is set', async () => {
+    const created = await importFile(
+      'CLIENT',
+      CLIENT_MAP,
+      `Id,Company\nFIN-${tag}-1,Deepa Finish ${tag}`,
+    );
+    expect(created.rows[0], JSON.stringify(created.rows)).toMatchObject({ outcome: 'CREATED' });
+    const runId = created.runId as string;
+    const done = await prisma.migrationRun.findUniqueOrThrow({
+      where: { id: runId },
+      select: { finishedAt: true },
+    });
+    // An import that ends (here or by throwing) stamps the run.
+    expect(done.finishedAt).not.toBeNull();
+    await prisma.migrationRun.update({
+      where: { id: runId },
+      data: { finishedAt: null },
+    });
+    const res = await undo(runId);
+    expect(res.status).toBe(409);
+    expect(res.body.message).toBe(
+      'The import is still running, so it cannot be undone yet.',
+    );
+    await prisma.migrationRun.update({
+      where: { id: runId },
+      data: { finishedAt: new Date() },
+    });
+    const ok = await undo(runId);
+    expect(ok.status, JSON.stringify(ok.body)).toBe(200);
+  });
+
   it('is 409 for a candidate with a note a person wrote, but not for an archived one', async () => {
     const [p1, p2] = [phone(), phone()];
     phones.push(p1, p2);
@@ -509,6 +584,7 @@ describe('Data migration undo (e2e)', () => {
         createdRows: 300,
         skippedRows: 0,
         failedRows: 0,
+        finishedAt: new Date(),
         outcomes: [],
         createdById: ownerId,
       },
