@@ -124,12 +124,14 @@ describe('Vendor portal payout liability (e2e)', () => {
         where: { id },
         data: { replacementEndsOn: null },
       });
-      const res = await paid(cookie, id, body);
-      await prisma.vendorPayout.update({
-        where: { id },
-        data: { replacementEndsOn: before.replacementEndsOn },
-      });
-      return res;
+      try {
+        return await paid(cookie, id, body);
+      } finally {
+        await prisma.vendorPayout.update({
+          where: { id },
+          data: { replacementEndsOn: before.replacementEndsOn },
+        });
+      }
     })();
     return Object.assign(lifted, {
       expect: async (status: number) => {

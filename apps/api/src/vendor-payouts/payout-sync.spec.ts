@@ -257,7 +257,12 @@ describe('syncVendorPayout', () => {
 
 describe('moveDuePayout', () => {
   const tx = {
-    vendorPayout: { findFirst: vi.fn(), updateMany: vi.fn() },
+    vendorPayout: {
+      findFirst: vi.fn(),
+      findMany: vi.fn(),
+      update: vi.fn(),
+      updateMany: vi.fn(),
+    },
     vendorPayoutEvent: { create: vi.fn() },
   };
   const db = tx as unknown as Prisma.TransactionClient;
@@ -269,7 +274,22 @@ describe('moveDuePayout', () => {
   };
   const dueOn = new Date('2026-12-03T00:00:00.000Z');
 
-  beforeEach(() => vi.resetAllMocks());
+  beforeEach(() => {
+    vi.resetAllMocks();
+    tx.vendorPayout.findMany.mockResolvedValue([]);
+  });
+
+  it('moves the replacement end of a paid payout with the joining, keeping its period length', async () => {
+    tx.vendorPayout.findFirst.mockResolvedValue(null);
+    tx.vendorPayout.findMany.mockResolvedValue([
+      { id: 'p-9', replacementEndsOn: new Date('2027-02-01T00:00:00.000Z') },
+    ]);
+    await moveDuePayout(db, move);
+    expect(tx.vendorPayout.update).toHaveBeenCalledWith({
+      where: { id: 'p-9' },
+      data: { replacementEndsOn: new Date('2027-02-08T00:00:00.000Z') },
+    });
+  });
 
   it('does nothing when the joining has no payout still due', async () => {
     tx.vendorPayout.findFirst.mockResolvedValue(null);

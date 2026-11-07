@@ -138,6 +138,7 @@ function mock(
     },
     // No vendor payout still due (T-764): `moveDuePayout` finds none and writes nothing.
     vendorPayout: {
+      findMany: vi.fn().mockResolvedValue([]),
       findFirst: vi.fn().mockImplementation(async () => {
         order.push('due payout');
         return null;

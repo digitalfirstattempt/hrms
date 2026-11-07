@@ -217,6 +217,29 @@ export async function moveDuePayout(
   tx: Prisma.TransactionClient,
   move: JoiningMove,
 ): Promise<void> {
+  // A payout past DUE keeps its due day, but its replacement period is still counted from the joining date, so the stored end
+  // moves with the joining (T-1211): the liability's period length and pro-rata amount never change with an edit.
+  const settled = await tx.vendorPayout.findMany({
+    where: {
+      joiningId: move.joiningId,
+      status: { notIn: ['DUE', 'CANCELLED'] },
+      replacementEndsOn: { not: null },
+    },
+    select: { id: true, replacementEndsOn: true },
+  });
+  for (const row of settled) {
+    await tx.vendorPayout.update({
+      where: { id: row.id },
+      data: {
+        replacementEndsOn: toDbDate(
+          addDays(
+            fromDbDate(row.replacementEndsOn as Date),
+            daysBetween(move.from, move.to),
+          ),
+        ),
+      },
+    });
+  }
   const payout = await tx.vendorPayout.findFirst({
     where: { joiningId: move.joiningId, status: 'DUE' },
     select: { id: true, dueOn: true, replacementEndsOn: true },
