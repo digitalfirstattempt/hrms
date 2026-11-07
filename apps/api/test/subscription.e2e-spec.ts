@@ -376,6 +376,26 @@ describe('Subscription lifecycle (e2e)', () => {
     ).items;
     expect(items[0].action).toBe('RENEWED');
     expect(items[0].changedByName).toBeNull();
+
+    // The system's own step is in the Audit Center of its agency only (T-1521, D-890).
+    const audit = async (side: typeof renews) =>
+      (
+        (await get(side.boss, '/audit-events?area=SETTINGS&pageSize=100').expect(200)).body as {
+          items: { action: string; actor: unknown }[];
+        }
+      ).items;
+    const own = await audit(renews);
+    const renewed = own.filter((i) => i.action === 'Subscription: renewed');
+    expect(renewed).toHaveLength(1);
+    expect(renewed[0].actor).toBeNull();
+    expect(
+      (await audit(trial)).filter((i) => i.action === 'Subscription: renewed'),
+    ).toHaveLength(0);
+    expect(
+      (await audit(trial)).some(
+        (i) => i.action === 'Subscription: trial expired',
+      ),
+    ).toBe(true);
   });
 
   it('the Owner of one agency never reads or changes the subscription of another', async () => {
@@ -402,6 +422,19 @@ describe('Subscription lifecycle (e2e)', () => {
       (i) => i.id,
     );
     for (const id of idsB) expect(seen).not.toContain(id);
+
+    // A row with an actor (A's Owner subscribed) is listed through the actor: A's Owner sees it, B's never does (T-1521, D-890).
+    const auditActions = async (side: typeof a) =>
+      (
+        (
+          await get(
+            side.boss,
+            '/audit-events?area=SETTINGS&pageSize=100',
+          ).expect(200)
+        ).body as { items: { action: string }[] }
+      ).items.map((i) => i.action);
+    expect(await auditActions(a)).toContain('Subscription: subscribed');
+    expect(await auditActions(b)).not.toContain('Subscription: subscribed');
   });
 
   it('the first agency keeps an active subscription from the migration', async () => {

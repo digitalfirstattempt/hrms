@@ -74,9 +74,9 @@ export class AuditService {
     const { from, to } = auditWindow(query, now);
     // Tenant (T-822, D-600): the sources have no common root, so a row belongs to the agency of the person who did it. A row
     // with no known actor is not listed, except a sign-in attempt for an unknown email (`ACCESS`): it belongs to no agency, shows
-    // the address it came from and never the email typed, and the Owner reads it to spot guessing.
+    // the address it came from and never the email typed, and the Owner reads it to spot guessing. A step of the system itself (a renewal, a trial ending, T-1521, D-890) has no actor and names its agency in `agencyId`.
     const conditions = [
-      Prisma.sql`("actorId" IN (SELECT "id" FROM "users" WHERE "agencyId" = ${caller.agencyId}) OR ("actorId" IS NULL AND "area" = 'ACCESS'))`,
+      Prisma.sql`("actorId" IN (SELECT "id" FROM "users" WHERE "agencyId" = ${caller.agencyId}) OR "agencyId" = ${caller.agencyId} OR ("actorId" IS NULL AND "area" = 'ACCESS'))`,
       Prisma.sql`"at" >= ${indiaDayStart(from)}`,
       Prisma.sql`"at" < ${indiaDayStart(addDays(to, 1))}`,
     ];

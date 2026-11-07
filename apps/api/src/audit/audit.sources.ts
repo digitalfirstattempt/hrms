@@ -26,6 +26,11 @@ type AuditSource = {
    */
   at?: string;
   where?: string;
+  /**
+   * A SQL expression for the agency a step with no actor belongs to (T-1521, D-890): the system's own steps (a renewal, a
+   * trial ending) have no person to reach the agency through. It must be NULL whenever the row has an actor.
+   */
+  agency?: string;
 };
 
 /** The retention classes whose purge clears a column instead of deleting rows (T-1060), as SQL literals from the shared list. */
@@ -723,7 +728,7 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     detail: `${words('"dataClass"')} || ': ' || CASE WHEN "dataClass"::text IN (${CLEARED_RETENTION_CLASSES}) THEN "deleted" || ' imports cleared, older than ' ELSE "deleted" || ' rows older than ' END || "days" || ' days'`,
   },
   {
-    // A step the system took (renewal, trial ending) has no actor, so the Audit Center does not list it; the Subscription page does.
+    // A step the system took (renewal, trial ending) has no actor: it is listed through the subscription's agency (T-1521, D-890).
     key: 'subscription',
     table: 'subscription_changes',
     area: 'SETTINGS',
@@ -731,6 +736,7 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     action: `'Subscription: ' || lower(replace("action"::text, '_', ' '))`,
     subject: null,
     detail: `"toValue"->>'plan'`,
+    agency: `CASE WHEN t."changedById" IS NULL THEN ${lookup('agency_subscriptions', 'subscriptionId', 'agencyId')} END`,
   },
   {
     // Platform-wide catalogue (T-1520, D-803): no `agencyId`, so the Audit Center reaches it through the actor like `platform_admin_changes`.
@@ -939,12 +945,12 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
 ];
 
 /**
- * All sources as one `UNION ALL` of (`id`, `at`, `area`, `action`, `actorId`, `subject`, `detail`).
+ * All sources as one `UNION ALL` of (`id`, `at`, `area`, `action`, `actorId`, `agencyId`, `subject`, `detail`).
  * `area` is a literal per branch, so an area filter lets Postgres skip the other tables.
  */
 export const AUDIT_UNION = Prisma.raw(
   AUDIT_SOURCES.map(
     (s) =>
-      `SELECT '${s.key}:' || t."id" AS "id", ${s.at ? `t.${s.at}` : 't."createdAt"'} AS "at", '${s.area}' AS "area", ${s.action} AS "action", t.${s.actor} AS "actorId", ${s.subject ?? 'NULL::text'} AS "subject", ${s.detail ?? 'NULL::text'} AS "detail" FROM "${s.table}" t${s.where ? ` WHERE t.${s.where}` : ''}`,
+      `SELECT '${s.key}:' || t."id" AS "id", ${s.at ? `t.${s.at}` : 't."createdAt"'} AS "at", '${s.area}' AS "area", ${s.action} AS "action", t.${s.actor} AS "actorId", ${s.agency ?? 'NULL::text'} AS "agencyId", ${s.subject ?? 'NULL::text'} AS "subject", ${s.detail ?? 'NULL::text'} AS "detail" FROM "${s.table}" t${s.where ? ` WHERE t.${s.where}` : ''}`,
   ).join('\nUNION ALL\n'),
 );
