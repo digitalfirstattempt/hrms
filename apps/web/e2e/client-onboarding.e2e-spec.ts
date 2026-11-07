@@ -8,8 +8,8 @@ import { signInAs } from "./users";
 // and staff approve the submission into a client in Clients > Onboarding. The client sees nothing else of the app.
 //
 // The public intake counts per client IP in the API's memory: 5 submissions an hour (INTAKE_SUBMITS_PER_IP, D-324). A run sends one, so
-// the sixth run within an hour is answered "Too many requests. Try again in N minutes." and fails at "Send details"; restart the API
-// (the counters are in memory) or wait. Never raise the limit for tests.
+// the sixth run within an hour is answered "Too many requests. Try again in N minutes." and fails at "Send details"; set a higher INTAKE_SUBMITS_PER_IP
+// in the lane's own .env (T-1475, D-864), restart the API (the counters are in memory) or wait. Production keeps 5.
 
 /** A small PDF: the API checks the `%PDF` signature, not the rest. */
 const pdf = (text: string) => Buffer.from(`%PDF-1.7\n${text}\n%%EOF\n`);

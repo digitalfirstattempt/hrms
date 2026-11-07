@@ -1,10 +1,21 @@
 import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Clock } from '../auth/login-throttle.js';
 
 /** Requests of any kind one IP may make to the public intake in one window (T-830, D-324). */
 export const INTAKE_REQUESTS_PER_IP = 60;
-/** Submissions (the form itself) one IP may make in one hour. */
+/** Shipped cap of submissions (the form itself) one IP may make in one hour; `INTAKE_SUBMITS_PER_IP` in the environment sets it (T-1475). */
 export const INTAKE_SUBMITS_PER_IP = 5;
+
+/** Reads `INTAKE_SUBMITS_PER_IP`: a whole number from 1 up, else the API refuses to start. */
+export function intakeSubmitsPerIp(config: ConfigService): number {
+  const raw = config.getOrThrow<string | number>('INTAKE_SUBMITS_PER_IP');
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < 1) {
+    throw new Error('INTAKE_SUBMITS_PER_IP must be a whole number, 1 or more.');
+  }
+  return n;
+}
 /** Document uploads one IP may make in one hour. */
 export const INTAKE_UPLOADS_PER_IP = 40;
 export const INTAKE_WINDOW_MS = 15 * 60 * 1000;
@@ -70,14 +81,21 @@ export function intakeClientKey(ip: string): string {
 export class IntakeThrottle {
   private readonly windows = new Map<string, Window>();
 
-  constructor(private readonly clock: Clock) {}
+  private readonly submitsPerIp: number;
+
+  constructor(
+    private readonly clock: Clock,
+    config: ConfigService,
+  ) {
+    this.submitsPerIp = intakeSubmitsPerIp(config);
+  }
 
   /** Counts one request of `kind`; throws 429 over the limits. */
   hit(ip: string, kind: 'request' | 'submit' | 'upload' = 'request'): void {
     const client = intakeClientKey(ip);
     this.count(`all:${client}`, INTAKE_REQUESTS_PER_IP, INTAKE_WINDOW_MS);
     if (kind === 'submit') {
-      this.count(`submit:${client}`, INTAKE_SUBMITS_PER_IP, INTAKE_HOUR_MS);
+      this.count(`submit:${client}`, this.submitsPerIp, INTAKE_HOUR_MS);
     } else if (kind === 'upload') {
       this.count(`upload:${client}`, INTAKE_UPLOADS_PER_IP, INTAKE_HOUR_MS);
     }
