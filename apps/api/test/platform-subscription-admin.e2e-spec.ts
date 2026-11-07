@@ -65,10 +65,13 @@ describe('Platform subscription admin (e2e)', () => {
     await prisma.subscriptionPlanChange.deleteMany({
       where: { changedById: { in: userIds } },
     });
+    await deleteAgencySubscriptions(prisma, agencyIds);
+    await prisma.agencySubscription.deleteMany({
+      where: { agencyId: { in: agencyIds } },
+    });
     await prisma.subscriptionPlan.deleteMany({
       where: { id: { in: planIds } },
     });
-    await deleteAgencySubscriptions(prisma, agencyIds);
     await prisma.userSession.deleteMany({ where: { userId: { in: userIds } } });
     await prisma.loginRecord.deleteMany({ where: { userId: { in: userIds } } });
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
@@ -195,6 +198,67 @@ describe('Platform subscription admin (e2e)', () => {
       '/platform/subscription-plans?pageSize=1',
     );
     expect((first.body as { items: Plan[] }).items).toHaveLength(1);
+  });
+
+  it('an operator raising a plan cap changes what an agency on it sees and may do', async () => {
+    const plan = await prisma.subscriptionPlan.create({
+      data: {
+        code: `${code}L`,
+        name: 'Deepa Limits Plan',
+        description: 'Limits test.',
+        monthlyPaise: 0,
+        yearlyPaise: 0,
+        sortOrder: 950 + Math.floor(Math.random() * 40),
+        active: false,
+        maxSeats: 1,
+        maxAiCalls: 2,
+      },
+    });
+    planIds.push(plan.id);
+    const agency = await prisma.agency.create({
+      data: { name: 'Deepa Caps Agency' },
+    });
+    agencyIds.push(agency.id);
+    const now = new Date();
+    await prisma.agencySubscription.create({
+      data: {
+        agencyId: agency.id,
+        planId: plan.id,
+        interval: 'MONTHLY',
+        status: 'ACTIVE',
+        pricePaise: 0,
+        currentPeriodStart: now,
+        currentPeriodEnd: new Date(now.getTime() + 30 * 86_400_000),
+      },
+    });
+    const boss = await createDeepa('BOSS', null, { agencyId: agency.id });
+    const usage = async () =>
+      (await send('get', boss, '/subscription/usage')).body as {
+        limits: { seats: number | null; aiCalls: number | null };
+      };
+    expect((await usage()).limits).toMatchObject({ seats: 1, aiCalls: 2 });
+
+    const edited = await send(
+      'put',
+      admin,
+      `/platform/subscription-plans/${plan.id}`,
+      { maxSeats: 40, maxAiCalls: null },
+    );
+    expect(edited.status).toBe(200);
+    expect((await usage()).limits).toMatchObject({ seats: 40, aiCalls: null });
+
+    const neg = await send(
+      'put',
+      admin,
+      `/platform/subscription-plans/${plan.id}`,
+      { maxSeats: -1 },
+    );
+    expect(neg.status).toBe(400);
+    const row = await prisma.subscriptionPlanChange.findFirstOrThrow({
+      where: { planId: plan.id, action: 'UPDATED' },
+    });
+    expect(row.fromValue).toMatchObject({ maxSeats: 1, maxAiCalls: 2 });
+    expect(row.toValue).toMatchObject({ maxSeats: 40, maxAiCalls: null });
   });
 
   it('the trial plan cannot be switched off', async () => {
