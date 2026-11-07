@@ -10,6 +10,7 @@ function input(patch: Partial<AccessInput> = {}): AccessInput {
     currentPeriodEnd: addDays(NOW, 90),
     cancelAtPeriodEnd: false,
     graceUntil: null,
+    overdueSince: null,
     agencySuspended: false,
     ...patch,
   };
@@ -96,5 +97,40 @@ describe('accessOf', () => {
       state: 'SUSPENDED',
       notice: 'SUSPENDED_BY_PLATFORM',
     });
+  });
+});
+
+describe('accessOf with an overdue platform invoice (T-1594)', () => {
+  it('stays full before the invoice is overdue', () => {
+    const row = input({ overdueSince: addDays(NOW, 1) });
+    expect(hasLapsed(row, NOW)).toBe(false);
+    expect(accessOf(row, NOW).state).toBe('FULL');
+  });
+
+  it('enters grace when an invoice is overdue on a running paid plan', () => {
+    const row = input({ overdueSince: addDays(NOW, -1) });
+    expect(hasLapsed(row, NOW)).toBe(true);
+    expect(accessOf(row, NOW)).toMatchObject({
+      state: 'GRACE',
+      notice: 'LAPSED',
+      periodEnd: addDays(NOW, -1),
+    });
+  });
+
+  it('then becomes read only and suspended as the days pass', () => {
+    const row = input({ overdueSince: addDays(NOW, -8) });
+    expect(accessOf(row, NOW).state).toBe('RESTRICTED');
+    expect(
+      accessOf(input({ overdueSince: addDays(NOW, -60) }), NOW).state,
+    ).toBe('SUSPENDED');
+  });
+
+  it('counts the lapse from the earlier of the plan end and the overdue day', () => {
+    const row = input({
+      status: 'EXPIRED',
+      currentPeriodEnd: addDays(NOW, -2),
+      overdueSince: addDays(NOW, -5),
+    });
+    expect(accessOf(row, NOW).periodEnd).toEqual(addDays(NOW, -5));
   });
 });

@@ -12,6 +12,7 @@ import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { accessOf, hasLapsed } from './access-rules.js';
+import { overdueSinceByAgency } from './overdue-invoices.js';
 import type {
   PlatformSubscriptionPage,
   ReactivateAgencyDto,
@@ -64,6 +65,11 @@ export class PlatformSubscriptionsService {
       }),
       this.prisma.agencySubscription.count({ where }),
     ]);
+    const overdue = await overdueSinceByAgency(
+      this.prisma,
+      rows.map((r) => r.agencyId),
+      now,
+    );
     return {
       items: rows.map((r) => {
         const suspended = r.agency.status === 'SUSPENDED';
@@ -80,6 +86,7 @@ export class PlatformSubscriptionsService {
               currentPeriodEnd: r.currentPeriodEnd,
               cancelAtPeriodEnd: r.cancelAtPeriodEnd,
               graceUntil: r.graceUntil,
+              overdueSince: overdue.get(r.agencyId) ?? null,
               agencySuspended: suspended,
             },
             now,
@@ -128,7 +135,9 @@ export class PlatformSubscriptionsService {
     await this.prisma.$transaction(async (tx) => {
       const sub = await this.lock(tx, agencyId);
       const suspended = sub.agency.status === 'SUSPENDED';
+      const overdue = await overdueSinceByAgency(tx, [agencyId], now);
       const input = {
+        overdueSince: overdue.get(agencyId) ?? null,
         status: sub.status,
         currentPeriodEnd: sub.currentPeriodEnd,
         cancelAtPeriodEnd: sub.cancelAtPeriodEnd,
