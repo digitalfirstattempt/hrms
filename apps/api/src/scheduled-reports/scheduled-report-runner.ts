@@ -8,6 +8,7 @@ import {
 import { REPORT_LABEL } from '@fa/shared';
 import type { Prisma } from '../generated/prisma/client.js';
 import { MailSendError, MailService } from '../mail/mail.service.js';
+import { AgencyBrandingService } from '../agency-branding/agency-branding.service.js';
 import { scheduledReportMail } from '../mail/scheduled-report-mail.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ReportsService } from '../reports/reports.service.js';
@@ -68,6 +69,7 @@ export class ScheduledReportRunner implements OnModuleDestroy {
     private readonly prisma: PrismaService,
     private readonly reports: ReportsService,
     private readonly mail: MailService,
+    private readonly branding: AgencyBrandingService,
   ) {}
 
   start(): void {
@@ -181,6 +183,10 @@ export class ScheduledReportRunner implements OnModuleDestroy {
       { from, to: end, status: schedule.statusFilter ?? undefined },
       now,
     );
+    const wording = await this.branding.wording(
+      schedule.owner,
+      'SCHEDULED_REPORT_EMAIL',
+    );
     await this.mail.send(
       scheduledReportMail(
         {
@@ -192,6 +198,7 @@ export class ScheduledReportRunner implements OnModuleDestroy {
           csv: file.csv,
         },
         to,
+        wording,
       ),
     );
     return { rowCount: file.rowCount, recipientCount: to.length };

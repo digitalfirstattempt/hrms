@@ -51893,7 +51893,9 @@
             "type": "string",
             "enum": [
               "INVOICE_EMAIL",
-              "INVOICE_REMINDER_EMAIL"
+              "INVOICE_REMINDER_EMAIL",
+              "OFFER_LETTER_EMAIL",
+              "SCHEDULED_REPORT_EMAIL"
             ]
           },
           "label": {

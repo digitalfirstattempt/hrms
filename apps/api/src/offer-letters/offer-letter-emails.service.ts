@@ -4,6 +4,7 @@ import {
   Injectable,
   Logger,
 } from '@nestjs/common';
+import { renderTemplate } from '@fa/shared';
 import { isEmail } from 'class-validator';
 import { AgencyBrandingService } from '../agency-branding/agency-branding.service.js';
 import { AppSettingsService } from '../app-settings/app-settings.service.js';
@@ -117,18 +118,23 @@ export class OfferLetterEmailsService {
     const to = submission.candidate.email?.trim() ?? '';
     if (!isEmail(to)) throw new BadRequestException(NO_CANDIDATE_EMAIL);
 
+    // The agency's own template; without one the retired Owner settings read as its default (T-1530).
+    const wording = await this.branding.wording(caller, 'OFFER_LETTER_EMAIL', {
+      subject: await this.settings.get(
+        'offerLetters.emailSubject',
+        caller.agencyId,
+      ),
+      body: await this.settings.get('offerLetters.emailText', caller.agencyId),
+    });
+    const values = {
+      agencyName: wording.agencyName.replace(/\s+/g, ' ').trim(),
+    };
     const message = offerLetterMail(
       letter,
       to,
       {
-        subject: await this.settings.get(
-          'offerLetters.emailSubject',
-          caller.agencyId,
-        ),
-        body: await this.settings.get(
-          'offerLetters.emailText',
-          caller.agencyId,
-        ),
+        subject: renderTemplate(wording.subject, values),
+        body: renderTemplate(wording.body, values),
       },
       await this.branding.invoiceBranding(caller),
     );
