@@ -101,7 +101,7 @@ export class SupportRequestsController {
 
 /**
  * The platform's side of the same desk: every agency's requests. `@Roles('BOSS')` is the first gate; the service then
- * requires the Owner of the bootstrap agency (`isPlatformOperator`), so an agency's own Owner gets 403 here.
+ * requires a platform admin (`isPlatformOperator`, D-770), so an agency's own Owner, and an unflagged Owner of the platform agency, get 403 here.
  */
 @Controller('platform/support-requests')
 @Roles('BOSS')

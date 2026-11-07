@@ -55,6 +55,7 @@ describe('Support desk (e2e)', () => {
 
   let operator: TestUser;
   let operator2: TestUser;
+  let plainOwner: TestUser;
   let alphaOwner: TestUser;
   let alphaManager: TestUser;
   let alphaManager2: TestUser;
@@ -83,9 +84,10 @@ describe('Support desk (e2e)', () => {
       await prisma.agency.create({ data: { name: `Beta ${run}` } })
     ).id;
     agencyIds.push(alphaAgencyId, betaAgencyId);
-    // The platform operators are Owners of the bootstrap agency (the column default).
+    // The platform operators are flagged Owners of the platform agency (D-770); `plainOwner` is an unflagged one.
     operator = await createDeepa('BOSS', null, { platformAdmin: true });
     operator2 = await createDeepa('BOSS', null, { platformAdmin: true });
+    plainOwner = await createDeepa('BOSS', null, {});
     alphaOwner = await createDeepa('BOSS', null, { agencyId: alphaAgencyId });
     alphaManager = await createDeepa('MANAGER', null, {
       agencyId: alphaAgencyId,
@@ -107,6 +109,7 @@ describe('Support desk (e2e)', () => {
     const named: [string, TestUser][] = [
       ['operator', operator],
       ['operator2', operator2],
+      ['plainOwner', plainOwner],
       ['alphaOwner', alphaOwner],
       ['alphaManager', alphaManager],
       ['alphaManager2', alphaManager2],
@@ -248,7 +251,7 @@ describe('Support desk (e2e)', () => {
     );
     await get(c.operator, `/platform/support-requests/${b.id}`).expect(200);
 
-    for (const who of ['alphaOwner', 'betaOwner', 'alphaManager']) {
+    for (const who of ['alphaOwner', 'betaOwner', 'alphaManager', 'plainOwner']) {
       await get(c[who], '/platform/support-requests').expect(403);
       await get(c[who], `/platform/support-requests/${a.id}`).expect(403);
       await get(c[who], '/platform/support-requests/operators').expect(403);
@@ -465,6 +468,7 @@ describe('Support desk (e2e)', () => {
     ).body as { id: string }[];
     const ids = res.map((p) => p.id);
     expect(ids).toEqual(expect.arrayContaining([operator.id, operator2.id]));
+    expect(ids).not.toContain(plainOwner.id);
     expect(ids).not.toContain(alphaOwner.id);
     expect(ids).not.toContain(betaOwner.id);
   });
