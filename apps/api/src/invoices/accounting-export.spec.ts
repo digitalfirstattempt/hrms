@@ -61,13 +61,20 @@ describe('accountingCsv', () => {
     );
   });
 
-  it('leaves the Tally cost centre empty for an invoice with none and keeps the Zoho columns as they were', () => {
+  it('leaves the cost centre empty for an invoice with none, in Tally and Zoho', () => {
     const [, none] = accountingCsv('SALES', 'TALLY', [
       { ...sale, costCentre: null },
     ]).split('\r\n');
     expect(none.endsWith(',05-05-2026,Active,')).toBe(true);
-    const [zohoHead] = accountingCsv('SALES', 'ZOHO', [sale]).split('\r\n');
-    expect(zohoHead).not.toContain('Cost Centre');
+    const [zohoHead, zohoRow] = accountingCsv('SALES', 'ZOHO', [sale]).split(
+      '\r\n',
+    );
+    expect(zohoHead.endsWith(',Invoice Status,Cost Centre')).toBe(true);
+    expect(zohoRow.endsWith(',Sent,"CC-Pune, Plant"')).toBe(true);
+    const [, zohoNone] = accountingCsv('SALES', 'ZOHO', [
+      { ...sale, costCentre: null },
+    ]).split('\r\n');
+    expect(zohoNone.endsWith(',Sent,')).toBe(true);
   });
 
   it('writes a Zoho invoice with ISO dates and marks a void invoice', () => {
@@ -75,7 +82,7 @@ describe('accountingCsv', () => {
       { ...sale, void: true },
     ]).split('\r\n');
     expect(row).toContain('2026-04-05,FA/26-27/0007,INV-0007');
-    expect(row.endsWith(',2026-05-05,Void')).toBe(true);
+    expect(row.endsWith(',2026-05-05,Void,"CC-Pune, Plant"')).toBe(true);
   });
 
   it('writes receipts with the payment code, an empty reference and TDS', () => {

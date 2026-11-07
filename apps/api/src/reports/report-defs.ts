@@ -32,7 +32,12 @@ import {
 } from './report-metrics.js';
 
 /** The filters every report takes: the window plus the optional search and status. */
-export type ReportFilters = ReportRange & { q?: string; status?: string };
+export type ReportFilters = ReportRange & {
+  q?: string;
+  status?: string;
+  /** An invoice's cost centre, matched whole and ignoring case; Client billing only (T-1486). */
+  costCentre?: string;
+};
 
 export type PageArgs = { skip: number; take: number };
 

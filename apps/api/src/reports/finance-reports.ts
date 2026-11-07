@@ -47,7 +47,14 @@ function clientCode(code: number): string {
 
 /** Issued invoices dated in the window (void ones are in no total, D-038), as `GET /invoices?from&to` reads them. */
 function billedInWindow(f: ReportFilters): Prisma.InvoiceWhereInput {
-  return issuedBetween(f.from, f.to);
+  return {
+    AND: [
+      issuedBetween(f.from, f.to),
+      f.costCentre
+        ? { costCentre: { equals: f.costCentre, mode: 'insensitive' } }
+        : {},
+    ],
+  };
 }
 
 /** Clients the caller may bill-read that have an issued invoice in the window, narrowed by the name search. */

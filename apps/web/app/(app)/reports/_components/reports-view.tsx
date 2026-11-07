@@ -11,6 +11,7 @@ import {
   WORKLOAD_TAB_LABEL,
   DROPOUTS_TAB_LABEL,
   BUILDER_TAB_LABEL,
+  REPORT_COST_CENTRE_FILTER,
   REPORT_STATUS_FILTER,
   ROLE_LABEL,
   canAccess,
@@ -98,12 +99,15 @@ function ReportsBody({ title, purpose }: { title: string; purpose: string }) {
   const to = searchParams.get("to") ?? "";
   const statusFilter = kind ? REPORT_STATUS_FILTER[kind] : null;
   const status = statusFilter?.values.find((s) => s === searchParams.get("status"));
+  const hasCostCentre = kind !== null && REPORT_COST_CENTRE_FILTER.includes(kind);
+  const costCentre = hasCostCentre ? searchParams.get("costCentre") || undefined : undefined;
 
   const { data, isPending, isPlaceholderData, error, isFetching } = useReport(notAReport ? null : kind, {
     q: q || undefined,
     from: from || undefined,
     to: to || undefined,
     status,
+    costCentre,
     page,
     pageSize: DEFAULT_PAGE_SIZE,
   });
@@ -115,7 +119,7 @@ function ReportsBody({ title, purpose }: { title: string; purpose: string }) {
   const onExport = () => {
     if (!kind || !data || isPlaceholderData || exportReport.isPending) return;
     exportReport.mutate(
-      { kind, params: { q: q || undefined, from: data.from, to: data.to, status } },
+      { kind, params: { q: q || undefined, from: data.from, to: data.to, status, costCentre } },
       {
         onSuccess: (blob) => {
           saveBlob(blob, exportFileName(data.title, data.from, data.to));
@@ -135,7 +139,7 @@ function ReportsBody({ title, purpose }: { title: string; purpose: string }) {
   }
 
   const tooMany = data !== undefined && data.total > REPORT_EXPORT_MAX_ROWS;
-  const filtered = Boolean(q || status);
+  const filtered = Boolean(q || status || costCentre);
 
   return (
     <>
@@ -155,7 +159,7 @@ function ReportsBody({ title, purpose }: { title: string; purpose: string }) {
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <div className="overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          <Tabs value={scheduling ? SCHEDULES : building ? CUSTOM : comparing ? COMPARE : workloading ? WORKLOAD : dropping ? DROPOUTS : kind} onValueChange={(v) => setParams({ report: v, q: null, status: null, page: null, dataset: null, cols: null, filter: null })}>
+          <Tabs value={scheduling ? SCHEDULES : building ? CUSTOM : comparing ? COMPARE : workloading ? WORKLOAD : dropping ? DROPOUTS : kind} onValueChange={(v) => setParams({ report: v, q: null, status: null, costCentre: null, page: null, dataset: null, cols: null, filter: null })}>
             <TabsList>
               {kinds.map((k) => (
                 <TabsTrigger key={k} value={k}>
@@ -195,6 +199,9 @@ function ReportsBody({ title, purpose }: { title: string; purpose: string }) {
 
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
               <SearchBox key={kind} value={q} onSearch={(value) => setParams({ q: value, page: null })} placeholder={REPORT_SEARCH_HINT[kind]} label="Search report" />
+              {hasCostCentre && (
+                <SearchBox key={`${kind}-cc`} value={costCentre ?? ""} onSearch={(value) => setParams({ costCentre: value, page: null })} placeholder="Cost centre" label="Filter by cost centre" />
+              )}
               {statusFilter && (
                 <Select value={status ?? ALL} onValueChange={(v) => setParams({ status: v === ALL ? null : v, page: null })}>
                   <SelectTrigger className="w-full sm:w-40" aria-label={`Filter by ${statusFilter.noun}`}>

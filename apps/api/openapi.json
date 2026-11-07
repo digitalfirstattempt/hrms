@@ -31138,6 +31138,15 @@
             }
           },
           {
+            "name": "costCentre",
+            "required": false,
+            "in": "query",
+            "description": "An invoice cost centre, matched whole and ignoring case. Only the Client billing report has one (T-1486).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "kind",
             "required": true,
             "in": "path",
@@ -31221,6 +31230,15 @@
             "required": false,
             "in": "query",
             "description": "Client, job or vendor status. Not every report has one.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "costCentre",
+            "required": false,
+            "in": "query",
+            "description": "An invoice cost centre, matched whole and ignoring case. Only the Client billing report has one (T-1486).",
             "schema": {
               "type": "string"
             }

@@ -43262,6 +43262,8 @@ export interface operations {
                 to?: string;
                 /** @description Client, job or vendor status. Not every report has one. */
                 status?: string;
+                /** @description An invoice cost centre, matched whole and ignoring case. Only the Client billing report has one (T-1486). */
+                costCentre?: string;
             };
             header?: never;
             path: {
@@ -43312,6 +43314,8 @@ export interface operations {
                 to?: string;
                 /** @description Client, job or vendor status. Not every report has one. */
                 status?: string;
+                /** @description An invoice cost centre, matched whole and ignoring case. Only the Client billing report has one (T-1486). */
+                costCentre?: string;
             };
             header?: never;
             path: {
