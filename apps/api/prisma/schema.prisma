@@ -78,6 +78,7 @@ model Agency {
   incentiveRules                 IncentiveRule[]
   permissionOverrides            PermissionOverride[]
   pipelineStageRules             PipelineStageRule[]
+  billingChanges                 AgencyBillingChange[]
 
   /// Who the platform bills (T-825, F-092, D-740). All optional: without a GSTIN the agency is billed as unregistered, in
   /// the platform's own state. The Owner of the agency writes them.
@@ -806,6 +807,7 @@ model User {
   platformPaymentsRecorded        PlatformPayment[]                    @relation("PlatformPaymentRecordedBy")
   platformPaymentsReversed        PlatformPayment[]                    @relation("PlatformPaymentReversedBy")
   platformTransactionsMade        PlatformTransaction[]                @relation("PlatformTransactionBy")
+  agencyBillingChangesMade        AgencyBillingChange[]                @relation("AgencyBillingChangeBy")
   supportRequestsRaised           SupportRequest[]                     @relation("SupportRequestRaisedBy")
   supportRequestsAssigned         SupportRequest[]                     @relation("SupportRequestAssignedTo")
   supportRequestsResolved         SupportRequest[]                     @relation("SupportRequestResolvedBy")
@@ -7930,6 +7932,23 @@ model PlatformTransaction {
   @@index([paymentId])
   @@index([actorId])
   @@map("platform_transactions")
+}
+
+/// Log of an agency changing its billing name, GSTIN or address (T-1582, D-834): one row per save that changed something.
+/// `fields` names what changed ("name, gstin"), never the values (a GSTIN is a tax identity, the Audit Center keeps those out).
+model AgencyBillingChange {
+  id          String   @id @default(uuid())
+  agencyId    String
+  fields      String
+  changedById String
+  createdAt   DateTime @default(now())
+
+  agency    Agency @relation(fields: [agencyId], references: [id])
+  changedBy User   @relation("AgencyBillingChangeBy", fields: [changedById], references: [id])
+
+  @@index([agencyId, createdAt])
+  @@index([changedById])
+  @@map("agency_billing_changes")
 }
 
 /// One expiry notice mailed for one period end (T-826, F-093, D-750). The unique key makes each notice go out once per

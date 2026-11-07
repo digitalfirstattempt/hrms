@@ -821,6 +821,7 @@ export class PlatformBillingService {
 
   async updateDetails(
     agencyId: string,
+    changedById: string,
     dto: UpdateBillingDetailsDto,
   ): Promise<BillingDetailsResponse> {
     if (dto.gstin && !placeOfSupplyName(dto.gstin)) {
@@ -828,13 +829,36 @@ export class PlatformBillingService {
         `The GSTIN starts with ${dto.gstin.slice(0, 2)}, which is not a GST state code. Compare it with the GST certificate.`,
       );
     }
-    await this.prisma.agency.update({
-      where: { id: agencyId },
-      data: {
-        billingName: dto.name,
-        billingGstin: dto.gstin,
-        billingAddress: dto.address,
-      },
+    await this.prisma.$transaction(async (tx) => {
+      const before = await tx.agency.findFirstOrThrow({
+        where: { id: agencyId },
+        select: {
+          billingName: true,
+          billingGstin: true,
+          billingAddress: true,
+        },
+      });
+      await tx.agency.update({
+        where: { id: agencyId },
+        data: {
+          billingName: dto.name,
+          billingGstin: dto.gstin,
+          billingAddress: dto.address,
+        },
+      });
+      // T-1582: log which fields changed, never their values.
+      const fields = [
+        ['name', dto.name, before.billingName],
+        ['gstin', dto.gstin, before.billingGstin],
+        ['address', dto.address, before.billingAddress],
+      ]
+        .filter(([, next, prev]) => next !== undefined && next !== prev)
+        .map(([f]) => f);
+      if (fields.length > 0) {
+        await tx.agencyBillingChange.create({
+          data: { agencyId, changedById, fields: fields.join(', ') },
+        });
+      }
     });
     return this.details(agencyId);
   }

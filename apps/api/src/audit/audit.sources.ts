@@ -898,6 +898,26 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     detail: '"note"',
   },
   {
+    // Platform billing (T-1582, D-834): the platform operator's invoice and payment steps, attributed to the operator, so the
+    // platform agency's Owner reads them. A system renewal invoice has no actor and is not listed. Amounts stay on the billing page.
+    key: 'platform-billing',
+    table: 'platform_transactions',
+    area: 'FINANCE',
+    actor: '"actorId"',
+    action: `'Platform billing: ' || lower(replace("kind"::text, '_', ' '))`,
+    subject: lookup('platform_invoices', 'invoiceId', 'number'),
+    detail: `COALESCE("note", ${lookup('agencies', 'agencyId')})`,
+  },
+  {
+    key: 'agency-billing-details',
+    table: 'agency_billing_changes',
+    area: 'SETTINGS',
+    actor: ACTOR,
+    action: `'Billing details changed'`,
+    subject: lookup('agencies', 'agencyId'),
+    detail: '"fields"',
+  },
+  {
     // The actor is the staff user when staff did it (T-1140), else a vendor login, so the Owner sees who by in `detail`.
     key: 'vendor-seat',
     table: 'vendor_seat_events',
