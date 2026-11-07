@@ -27,6 +27,7 @@ const ID_KEYS: Record<WebhookEvent, string> = {
   'submission.stage_changed': 'submissionId',
   'joining.scheduled': 'joiningId',
   'invoice.issued': 'invoiceId',
+  'import.completed': 'runId',
 };
 
 /**
@@ -297,6 +298,16 @@ describe('Webhook events (e2e)', () => {
   afterAll(async () => {
     await prisma.webhookDelivery.deleteMany({ where: { integrationId } });
     await prisma.integration.deleteMany({ where: { id: integrationId } });
+    const runs = await prisma.migrationRun.findMany({
+      where: { createdById: { in: userIds } },
+      select: { id: true },
+    });
+    await prisma.migrationRecord.deleteMany({
+      where: { runId: { in: runs.map((r) => r.id) } },
+    });
+    await prisma.migrationRun.deleteMany({
+      where: { id: { in: runs.map((r) => r.id) } },
+    });
     const mine = { clientId: { in: clientIds } };
     await prisma.invoiceDraftChange.deleteMany({ where: { draft: mine } });
     await prisma.invoiceDraft.deleteMany({ where: mine });
@@ -732,6 +743,112 @@ describe('Webhook events (e2e)', () => {
       stage: 'CV_SUBMITTED',
     });
     seen.add('submission.stage_changed');
+  });
+
+  describe('import.completed (D-905)', () => {
+    const upload = (
+      path: string,
+      fields: Record<string, string>,
+      csv: string,
+    ) =>
+      live(
+        http()
+          .post(`/api/v1${path}`)
+          .set('Cookie', cookies.boss)
+          .set('X-Requested-With', 'fetch')
+          .field('mapping', fields.mapping)
+          .field(
+            path.startsWith('/data-migration') ? { entity: 'CANDIDATE' } : {},
+          )
+          .field('validateOnly', fields.validateOnly ?? 'false')
+          .attach('file', Buffer.from(csv), 'rows.csv'),
+      );
+    const rowsCsv = (tag: string, phonesOf: string[]) =>
+      [
+        'Id,Name,Mobile',
+        ...phonesOf.map((p, i) => `${tag}-${i},Deepa ${i},${p}`),
+      ].join('\n');
+    const MAP = JSON.stringify({
+      externalId: 'Id',
+      name: 'Name',
+      phone: 'Mobile',
+    });
+    const IMPORT_MAP = JSON.stringify({ name: 'Name', phone: 'Mobile' });
+    const candidateDeliveries = () =>
+      prisma.webhookDelivery.count({
+        where: { integrationId, event: 'candidate.created' },
+      });
+
+    it('a candidate import queues one summary with its run id and counts, and none per row', async () => {
+      const before = await candidateDeliveries();
+      const p = [randomPhone(), randomPhone(), randomPhone()];
+      const res = await upload(
+        '/candidates/import',
+        { mapping: IMPORT_MAP },
+        rowsCsv('imp', [...p, 'bad']),
+      ).expect(200);
+      expect(res.body).toMatchObject({ imported: 3 });
+      const rows = await queued('import.completed', res.body.runId);
+      expect(rows).toHaveLength(1);
+      expect(rows[0].payload).toEqual({
+        runId: res.body.runId,
+        source: 'candidate_import',
+        entity: 'CANDIDATE',
+        created: 3,
+        skipped: 0,
+        failed: 1,
+      });
+      seen.add('import.completed');
+      expect(await candidateDeliveries()).toBe(before);
+    });
+
+    it('a dry run, and a run that adds nothing, queue nothing', async () => {
+      const before = await prisma.webhookDelivery.count({
+        where: { integrationId, event: 'import.completed' },
+      });
+      await upload(
+        '/candidates/import',
+        { mapping: IMPORT_MAP, validateOnly: 'true' },
+        rowsCsv('dry', [randomPhone()]),
+      ).expect(200);
+      await upload(
+        '/candidates/import',
+        { mapping: IMPORT_MAP },
+        rowsCsv('none', ['bad']),
+      ).expect(200);
+      await upload(
+        '/data-migration/import',
+        { mapping: MAP, validateOnly: 'true' },
+        rowsCsv('dry2', [randomPhone()]),
+      ).expect(200);
+      expect(
+        await prisma.webhookDelivery.count({
+          where: { integrationId, event: 'import.completed' },
+        }),
+      ).toBe(before);
+    });
+
+    it('a data migration run queues one summary with the saved run id and counts, and none per row', async () => {
+      const before = await candidateDeliveries();
+      const p = randomPhone();
+      const res = await upload(
+        '/data-migration/import',
+        { mapping: MAP },
+        rowsCsv('mig', [p, p, randomPhone(), 'bad']),
+      ).expect(200);
+      expect(res.body).toMatchObject({ created: 2, skipped: 0, failed: 2 });
+      const rows = await queued('import.completed', res.body.runId);
+      expect(rows).toHaveLength(1);
+      expect(rows[0].payload).toEqual({
+        runId: res.body.runId,
+        source: 'data_migration',
+        entity: 'CANDIDATE',
+        created: 2,
+        skipped: 0,
+        failed: 2,
+      });
+      expect(await candidateDeliveries()).toBe(before);
+    });
   });
 
   it('every event in the shared list was queued by a real action in this file', () => {

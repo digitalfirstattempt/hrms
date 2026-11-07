@@ -5,7 +5,7 @@ import type { Role } from "./roles.js";
  * nothing else, and the Integrations screen shows these labels. A payload carries ids and the new state only, never a
  * person's name, phone, email or pay, so a receiver reads the details through its own signed-in access if it has any.
  */
-export const WEBHOOK_EVENTS = ["candidate.created", "submission.stage_changed", "joining.scheduled", "invoice.issued"] as const;
+export const WEBHOOK_EVENTS = ["candidate.created", "submission.stage_changed", "joining.scheduled", "invoice.issued", "import.completed"] as const;
 export type WebhookEvent = (typeof WEBHOOK_EVENTS)[number];
 
 /** `ping` is sent by the Owner's "Send test" only; it is not something an integration subscribes to. */
@@ -16,6 +16,7 @@ export const WEBHOOK_EVENT_LABEL: Record<WebhookEvent, string> = {
   "submission.stage_changed": "Submission moved to another stage",
   "joining.scheduled": "Joining date scheduled",
   "invoice.issued": "Invoice issued",
+  "import.completed": "Bulk import or migration finished",
 };
 
 export function isWebhookEvent(value: unknown): value is WebhookEvent {

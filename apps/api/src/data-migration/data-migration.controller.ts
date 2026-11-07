@@ -32,6 +32,7 @@ import { Roles } from '../auth/roles.decorator.js';
 import type { UploadedImport } from '../candidate-import/candidate-import.service.js';
 import { DataMigrationInterceptor } from '../candidate-import/import-upload.interceptor.js';
 import { attachmentDisposition } from '../common/content-disposition.js';
+import { WebhookDeliveryService } from '../integrations/webhook-delivery.service.js';
 import { DataMigrationService } from './data-migration.service.js';
 import { DataMigrationUndoService } from './data-migration-undo.service.js';
 import {
@@ -58,6 +59,7 @@ export class DataMigrationController {
   constructor(
     private readonly migration: DataMigrationService,
     private readonly undoService: DataMigrationUndoService,
+    private readonly webhooks: WebhookDeliveryService,
   ) {}
 
   @Post('preview')
@@ -119,12 +121,28 @@ export class DataMigrationController {
     description:
       'No file, an unreadable file, a bad mapping, or a missing consent source.',
   })
-  run(
+  async run(
     @CurrentUser() user: SessionUser,
     @UploadedFile() file: UploadedImport | undefined,
     @Body() body: MigrationImportDto,
   ): Promise<MigrationResultResponse> {
-    return this.migration.run(user, file, body);
+    const result = await this.migration.run(user, file, body);
+    // One summary for the whole run, never one per row (T-1300, D-905). A dry run or a run that created nothing announces nothing.
+    if (result.runId && result.created > 0) {
+      await this.webhooks.emit(
+        'import.completed',
+        {
+          runId: result.runId,
+          source: 'data_migration',
+          entity: result.entity,
+          created: result.created,
+          skipped: result.skipped,
+          failed: result.failed,
+        },
+        user.agencyId,
+      );
+    }
+    return result;
   }
 
   @Get('summary')

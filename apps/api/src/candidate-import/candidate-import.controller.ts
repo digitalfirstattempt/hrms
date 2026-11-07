@@ -13,6 +13,7 @@ import {
   ApiConsumes,
   ApiOkResponse,
 } from '@nestjs/swagger';
+import { WebhookDeliveryService } from '../integrations/webhook-delivery.service.js';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
@@ -37,7 +38,10 @@ const FILE_NOTE = `A UTF-8 CSV or .xlsx file, at most ${CANDIDATE_IMPORT_MAX_MB}
 @Controller('candidates/import')
 @Roles('BOSS', 'MANAGER', 'TL', 'RECRUITER')
 export class CandidateImportController {
-  constructor(private readonly imports: CandidateImportService) {}
+  constructor(
+    private readonly imports: CandidateImportService,
+    private readonly webhooks: WebhookDeliveryService,
+  ) {}
 
   @Post('preview')
   @HttpCode(200)
@@ -87,11 +91,27 @@ export class CandidateImportController {
     description:
       'No file, an unreadable file, a bad mapping, or a missing consent source.',
   })
-  run(
+  async run(
     @CurrentUser() user: SessionUser,
     @UploadedFile() file: UploadedImport | undefined,
     @Body() body: ImportCandidatesDto,
   ): Promise<CandidateImportResponse> {
-    return this.imports.run(user, file, body);
+    const result = await this.imports.run(user, file, body);
+    // One summary for the whole run, never one per row (T-1300, D-905). A dry run or a run that added nothing announces nothing.
+    if (!result.validateOnly && result.imported > 0) {
+      await this.webhooks.emit(
+        'import.completed',
+        {
+          runId: result.runId,
+          source: 'candidate_import',
+          entity: 'CANDIDATE',
+          created: result.imported,
+          skipped: 0,
+          failed: result.rejected.length,
+        },
+        user.agencyId,
+      );
+    }
+    return result;
   }
 }
