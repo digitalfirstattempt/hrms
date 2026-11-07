@@ -422,6 +422,19 @@ describe('Subscription lifecycle (e2e)', () => {
       (i) => i.id,
     );
     for (const id of idsB) expect(seen).not.toContain(id);
+
+    // A row with an actor (A's Owner subscribed) is listed through the actor: A's Owner sees it, B's never does (T-1521, D-890).
+    const auditActions = async (side: typeof a) =>
+      (
+        (
+          await get(
+            side.boss,
+            '/audit-events?area=SETTINGS&pageSize=100',
+          ).expect(200)
+        ).body as { items: { action: string }[] }
+      ).items.map((i) => i.action);
+    expect(await auditActions(a)).toContain('Subscription: subscribed');
+    expect(await auditActions(b)).not.toContain('Subscription: subscribed');
   });
 
   it('the first agency keeps an active subscription from the migration', async () => {
