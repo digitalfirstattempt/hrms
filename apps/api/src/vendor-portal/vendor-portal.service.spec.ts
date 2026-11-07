@@ -72,10 +72,13 @@ describe('VendorPortalService', () => {
   // The vendor is approved unless a test says so (T-846, D-295).
   const vendorRow = { findUnique: vi.fn(), findUniqueOrThrow: vi.fn() };
   const tx = { requirement, candidate, vendor: vendorRow };
+  // No agency has renamed a stage here, so every stage prints its default name (T-836a).
+  const pipelineStageRule = { findMany: vi.fn().mockResolvedValue([]) };
   const prisma = {
     candidate,
     user,
     vendor: vendorRow,
+    pipelineStageRule,
     $transaction: vi.fn((work: unknown) =>
       typeof work === 'function'
         ? (work as (client: unknown) => Promise<unknown>)(tx)

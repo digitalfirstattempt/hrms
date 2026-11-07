@@ -7,7 +7,6 @@ import {
   OFFER_LETTER_EMAIL_STATUS_LABEL,
   OFFER_LETTER_PLACEHOLDERS,
   OFFER_LETTER_STAGE,
-  STAGE_LABEL,
 } from "@fa/shared";
 import { Download, Eye, EyeOff, FilePlus, History, Mail, Pencil } from "lucide-react";
 import { useState } from "react";
@@ -35,6 +34,7 @@ import {
   type OfferLetter,
   type Submission,
 } from "./queries";
+import { useStageName } from "@/lib/pipeline-config";
 
 const PLACEHOLDER_HINT = OFFER_LETTER_PLACEHOLDERS.map((p) => `{{${p.key}}}`).join(", ");
 
@@ -44,6 +44,7 @@ const PLACEHOLDER_HINT = OFFER_LETTER_PLACEHOLDERS.map((p) => `{{${p.key}}}`).jo
  * A saved version can be emailed to the candidate by hand (T-790, D-123). The API checks the role, the scope and the stage; this only hides.
  */
 export function OfferLetterSection({ submission }: { submission: Submission }) {
+  const stageLabel = useStageName();
   const [page, setPage] = useState(1);
   const [editing, setEditing] = useState(false);
   const { data, error, isPending } = useOfferLetters(submission.id, page);
@@ -79,7 +80,7 @@ export function OfferLetterSection({ submission }: { submission: Submission }) {
         <Skeleton className="h-16" />
       ) : data.total === 0 ? (
         <p className="text-sm text-muted-foreground">
-          {canPrepare ? "No offer letter yet." : `An offer letter can be prepared when the candidate is at ${STAGE_LABEL[OFFER_LETTER_STAGE]}.`}
+          {canPrepare ? "No offer letter yet." : `An offer letter can be prepared when the candidate is at ${stageLabel(OFFER_LETTER_STAGE)}.`}
         </p>
       ) : (
         <>

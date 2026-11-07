@@ -46,6 +46,7 @@ const SUBMISSION_KEYS = [
   'remark',
   'resume',
   'stage',
+  'stageLabel',
   'submittedAt',
 ];
 
@@ -799,6 +800,7 @@ describe('Vendor portal (e2e)', () => {
       expect(row).toMatchObject({
         id: sub.id,
         stage: 'INTERVIEW_SCHEDULED',
+        stageLabel: 'Interview scheduled',
         remark: 'Round 1 on Monday',
       });
       const text = JSON.stringify(res.body);

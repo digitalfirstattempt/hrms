@@ -6,7 +6,7 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { Pager } from "@/components/patterns/pager";
-import { StageBadge, StatusBadge } from "@/components/patterns/status-badge";
+import { StageLabelBadge, StatusBadge } from "@/components/patterns/status-badge";
 import { LoadError } from "@/components/patterns/load-error";
 import { SearchBox } from "@/components/patterns/search-box";
 import { Button } from "@/components/ui/button";
@@ -109,7 +109,7 @@ function SubmissionRow({ submission, onPutForward }: { submission: VendorSubmiss
       <TableCell className="whitespace-nowrap">{formatBusinessDate(kolkataDay(submission.submittedAt))}</TableCell>
       <TableCell>
         {submission.stage ? (
-          <StageBadge stage={submission.stage} />
+          <StageLabelBadge stage={submission.stage} label={submission.stageLabel ?? submission.stage} />
         ) : (
           <div className="grid justify-items-start gap-1">
             <StatusBadge tone="info">Submitted</StatusBadge>

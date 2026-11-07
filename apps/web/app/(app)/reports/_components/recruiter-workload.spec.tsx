@@ -4,6 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installDomPolyfills } from "@/lib/testing/dom";
 import { RecruiterWorkloadTab } from "./recruiter-workload";
 
+vi.mock("@/lib/pipeline-config", async () => {
+  const { STAGE_LABEL } = await import("@fa/shared");
+  return { useStageName: () => (stage: keyof typeof STAGE_LABEL) => STAGE_LABEL[stage] };
+});
+
 const hooks = vi.hoisted(() => ({ useRecruiterWorkload: vi.fn() }));
 vi.mock("./queries", () => ({ useRecruiterWorkload: hooks.useRecruiterWorkload }));
 vi.mock("@/lib/list-params", () => ({

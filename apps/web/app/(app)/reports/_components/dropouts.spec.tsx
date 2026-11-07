@@ -4,6 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installDomPolyfills } from "@/lib/testing/dom";
 import { DropoutsTab } from "./dropouts";
 
+vi.mock("@/lib/pipeline-config", async () => {
+  const { STAGE_LABEL } = await import("@fa/shared");
+  return { useStageName: () => (stage: keyof typeof STAGE_LABEL) => STAGE_LABEL[stage] };
+});
+
 const hooks = vi.hoisted(() => ({ useDropouts: vi.fn() }));
 vi.mock("./queries", () => ({ useDropouts: hooks.useDropouts }));
 vi.mock("@/lib/list-params", () => ({

@@ -1,6 +1,5 @@
 "use client";
 
-import { STAGE_LABEL } from "@fa/shared";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ErrorNote } from "@/components/patterns/error-note";
@@ -10,6 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/api/errors";
 import { useChangeStageRequest, type StageRequest, type StageRequestAction } from "./queries";
+import { useStageName } from "@/lib/pipeline-config";
 
 /** Longest note the API takes. */
 const MAX_NOTE = 500;
@@ -34,6 +34,7 @@ export function DecisionDialog({ decision, onOpenChange }: { decision: Decision 
 }
 
 function DecisionForm({ decision, onDone }: { decision: Decision; onDone: () => void }) {
+  const stageLabel = useStageName();
   const { request, action } = decision;
   const change = useChangeStageRequest();
   const [noteError, setNoteError] = useState<string | null>(null);
@@ -65,7 +66,7 @@ function DecisionForm({ decision, onDone }: { decision: Decision; onDone: () => 
           {copy.title} {request.submission.candidate.name}
         </DialogTitle>
         <DialogDescription>
-          {STAGE_LABEL[request.fromStage]} → {STAGE_LABEL[request.toStage]} · asked by {request.requestedBy.name}
+          {stageLabel(request.fromStage)} → {stageLabel(request.toStage)} · asked by {request.requestedBy.name}
           {request.note ? `: “${request.note}”` : "."}
         </DialogDescription>
       </DialogHeader>

@@ -1,6 +1,6 @@
 "use client";
 
-import { STAGE_LABEL } from "@fa/shared";
+import type { Stage } from "@fa/shared";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -12,18 +12,19 @@ import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetT
 import { candidateCode } from "@/lib/codes";
 import { assignStopped, type Refusal } from "./assign-each";
 import { useAssignLeads, type Lead } from "./queries";
+import { useStageName } from "@/lib/pipeline-config";
 
 /** `1 lead` / `3 leads`. */
 const leadCount = (count: number) => `${count} ${count === 1 ? "lead" : "leads"}`;
 
-function assignHint(leads: readonly Lead[]) {
+function assignHint(leads: readonly Lead[], stageLabel: (stage: Stage) => string) {
   if (leads.length > 1) {
-    return `Open leads become candidates you own and start at ${STAGE_LABEL.INTERESTED} for the requirement you choose. Any it can't take are listed here with the reason; the others still go.`;
+    return `Open leads become candidates you own and start at ${stageLabel("INTERESTED")} for the requirement you choose. Any it can't take are listed here with the reason; the others still go.`;
   }
   const [lead] = leads;
   return lead?.candidate
-    ? `${lead.name} is already a candidate. They start at ${STAGE_LABEL.INTERESTED} for the requirement you choose.`
-    : `${lead?.name ?? "The lead"} becomes a candidate you own and starts at ${STAGE_LABEL.INTERESTED} for the requirement you choose.`;
+    ? `${lead.name} is already a candidate. They start at ${stageLabel("INTERESTED")} for the requirement you choose.`
+    : `${lead?.name ?? "The lead"} becomes a candidate you own and starts at ${stageLabel("INTERESTED")} for the requirement you choose.`;
 }
 
 /**
@@ -41,12 +42,13 @@ export function AssignLeadSheet({
   onOpenChange: (open: boolean) => void;
   onAssigned?: (assigned: readonly Lead[]) => void;
 }) {
+  const stageLabel = useStageName();
   return (
     <Sheet open={leads !== null && leads.length > 0} onOpenChange={onOpenChange}>
       <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
         <SheetHeader>
           <SheetTitle>Assign to requirement</SheetTitle>
-          <SheetDescription>{assignHint(leads ?? [])}</SheetDescription>
+          <SheetDescription>{assignHint(leads ?? [], stageLabel)}</SheetDescription>
         </SheetHeader>
         {leads && leads.length > 0 && (
           <AssignForm
@@ -73,6 +75,7 @@ function AssignForm({
   onDone: () => void;
   onAssigned?: (assigned: readonly Lead[]) => void;
 }) {
+  const stageLabel = useStageName();
   const router = useRouter();
   const assign = useAssignLeads();
   const [requirement, setRequirement] = useState<PickerOption | null>(null);
@@ -101,8 +104,8 @@ function AssignForm({
             const { candidate, requirement: job } = first.submission;
             toast.success(
               outcome.assigned.length === 1
-                ? `${candidate.name} (${candidateCode(candidate.code)}) assigned to ${job.title} at ${STAGE_LABEL.INTERESTED}.`
-                : `${leadCount(outcome.assigned.length)} assigned to ${job.title} at ${STAGE_LABEL.INTERESTED}.`,
+                ? `${candidate.name} (${candidateCode(candidate.code)}) assigned to ${job.title} at ${stageLabel("INTERESTED")}.`
+                : `${leadCount(outcome.assigned.length)} assigned to ${job.title} at ${stageLabel("INTERESTED")}.`,
               {
                 action: {
                   label: "Open pipeline",

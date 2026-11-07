@@ -56,6 +56,10 @@ export class VendorSubmissionResponse {
   @ApiProperty({ enum: STAGES, nullable: true })
   stage: Stage | null;
 
+  /** The agency's name for `stage` (T-836a), else the default name; null while `stage` is null. */
+  @ApiProperty({ type: 'string', nullable: true })
+  stageLabel: string | null;
+
   /** Why the candidate was dropped, only while the latest submission is Dropped with a reason; else null. */
   @ApiProperty({ type: VendorRejection, nullable: true })
   rejection: VendorRejection | null;

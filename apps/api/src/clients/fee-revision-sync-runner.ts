@@ -21,10 +21,7 @@ export class FeeRevisionSyncRunner implements OnModuleDestroy {
   start(): void {
     if (this.timer) return;
     void this.tick();
-    this.timer = setInterval(
-      () => void this.tick(),
-      FEE_REVISION_SYNC_TICK_MS,
-    );
+    this.timer = setInterval(() => void this.tick(), FEE_REVISION_SYNC_TICK_MS);
     this.timer.unref();
   }
 

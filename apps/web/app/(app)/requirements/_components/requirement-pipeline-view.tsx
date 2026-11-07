@@ -1,6 +1,6 @@
 "use client";
 
-import { ROLE_LABEL, STAGES, STAGE_LABEL, canAccess, canSeeRequirementBilling, canSeeRequirementFee, findNavItem, type Stage } from "@fa/shared";
+import { ROLE_LABEL, STAGES, canAccess, canSeeRequirementBilling, canSeeRequirementFee, findNavItem, type Stage } from "@fa/shared";
 import { ArrowLeft, Lock, Users } from "lucide-react";
 import Link from "next/link";
 import { Fragment } from "react";
@@ -22,6 +22,7 @@ import { cn } from "@/lib/utils";
 import { useRequirement, useRequirementPipeline, type PipelineCandidate, type Requirement } from "./queries";
 import { RequirementPriorityBadge } from "./requirement-priority-badge";
 import { RequirementStatusBadge } from "./requirement-status-badge";
+import { useStageName } from "@/lib/pipeline-config";
 
 /**
  * One requirement and its candidates by pipeline stage (T-794, F-023). Read-only: a stage move, an
@@ -121,6 +122,7 @@ function Summary({ req }: { req: Requirement }) {
 }
 
 function Candidates({ req }: { req: Requirement }) {
+  const stageLabel = useStageName();
   const me = useCurrentUser();
   const seesBilling = canSeeRequirementBilling(me.role);
   const { searchParams, page, setParams } = useListParams();
@@ -166,12 +168,12 @@ function Candidates({ req }: { req: Requirement }) {
         <>
           <div className="flex flex-wrap gap-2" role="group" aria-label="Filter by stage">
             {chip("All", undefined, everyone)}
-            {data.stages.map((s) => chip(STAGE_LABEL[s.stage], s.stage, s.total))}
+            {data.stages.map((s) => chip(stageLabel(s.stage), s.stage, s.total))}
           </div>
           {data.items.length === 0 ? (
             <EmptyState
               icon={Users}
-              title={stage ? `No candidates at ${STAGE_LABEL[stage]}` : "No candidates yet"}
+              title={stage ? `No candidates at ${stageLabel(stage)}` : "No candidates yet"}
               hint={
                 stage
                   ? "Choose another stage, or All."
@@ -202,10 +204,11 @@ function Candidates({ req }: { req: Requirement }) {
 }
 
 function StageHeading({ stage, total }: { stage: Stage; total: number }) {
+  const stageLabel = useStageName();
   return (
-    <li className="flex items-center gap-2 border-b bg-muted/50 px-4 py-2 first:rounded-t-xl" aria-label={`${STAGE_LABEL[stage]}, ${total} candidates`}>
+    <li className="flex items-center gap-2 border-b bg-muted/50 px-4 py-2 first:rounded-t-xl" aria-label={`${stageLabel(stage)}, ${total} candidates`}>
       <span className={cn("size-2 rounded-full", STAGE_DOT[stage])} />
-      <span className="text-overline uppercase">{STAGE_LABEL[stage]}</span>
+      <span className="text-overline uppercase">{stageLabel(stage)}</span>
       <span className="tabular text-xs text-muted-foreground">{total}</span>
     </li>
   );

@@ -6,6 +6,11 @@ import { ApiError } from "@/lib/api/errors";
 import { installDomPolyfills } from "@/lib/testing/dom";
 import { allowanceText, LeaveTypesCard } from "./leave-types-card";
 
+vi.mock("@/lib/pipeline-config", async () => {
+  const { STAGE_LABEL } = await import("@fa/shared");
+  return { useStageName: () => (stage: keyof typeof STAGE_LABEL) => STAGE_LABEL[stage] };
+});
+
 const hooks = vi.hoisted(() => ({ useLeaveTypes: vi.fn(), useSaveLeaveType: vi.fn() }));
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock("./leave-policy-queries", () => hooks);

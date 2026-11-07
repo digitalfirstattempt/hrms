@@ -65303,6 +65303,10 @@
             ],
             "nullable": true
           },
+          "stageLabel": {
+            "type": "string",
+            "nullable": true
+          },
           "rejection": {
             "nullable": true,
             "type": "object",
@@ -65333,6 +65337,7 @@
           "noticePeriodDays",
           "resume",
           "stage",
+          "stageLabel",
           "rejection",
           "remark",
           "submittedAt"

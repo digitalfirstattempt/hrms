@@ -1,12 +1,15 @@
-import { STAGE_LABEL } from "@fa/shared";
+import { STAGE_LABEL, type Stage } from "@fa/shared";
 import { formatDateTime, formatTime, kolkataDay, todayInIndia } from "@/lib/datetime";
 import type { ActivityEvent } from "./activity-queries";
 
 /** The muted line under an event: the stage change of a move, then the requirement it is for. */
-export function activityDetail(event: Pick<ActivityEvent, "kind" | "fromStage" | "toStage" | "requirementTitle">): string {
+export function activityDetail(
+  event: Pick<ActivityEvent, "kind" | "fromStage" | "toStage" | "requirementTitle">,
+  stageLabel: (stage: Stage) => string = (stage) => STAGE_LABEL[stage],
+): string {
   const parts: string[] = [];
-  if (event.kind === "STAGE_MOVED" && event.fromStage && event.toStage) parts.push(`${STAGE_LABEL[event.fromStage]} to ${STAGE_LABEL[event.toStage]}`);
-  if (event.kind === "SUBMISSION_CREATED" && event.toStage) parts.push(`at ${STAGE_LABEL[event.toStage]}`);
+  if (event.kind === "STAGE_MOVED" && event.fromStage && event.toStage) parts.push(`${stageLabel(event.fromStage)} to ${stageLabel(event.toStage)}`);
+  if (event.kind === "SUBMISSION_CREATED" && event.toStage) parts.push(`at ${stageLabel(event.toStage)}`);
   if (event.requirementTitle) parts.push(event.requirementTitle);
   return parts.join(" · ");
 }

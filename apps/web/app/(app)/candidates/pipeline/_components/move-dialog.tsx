@@ -1,6 +1,6 @@
 "use client";
 
-import { APPROVAL_STAGES, MAX_PAGE_SIZE, needsStageApproval, PIPELINE_CHECK_LABEL, STAGE_LABEL, STAGES, stageName, type Stage } from "@fa/shared";
+import { APPROVAL_STAGES, MAX_PAGE_SIZE, needsStageApproval, PIPELINE_CHECK_LABEL, STAGES, stageName, type Stage } from "@fa/shared";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Field } from "@/components/patterns/field";
@@ -10,7 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/api/errors";
 import { ErrorNote } from "@/components/patterns/error-note";
-import { usePipelineConfig } from "@/lib/pipeline-config";
+import { usePipelineConfig, useStageName } from "@/lib/pipeline-config";
 import { useCurrentUser } from "@/lib/session";
 import { useRejectionReasons } from "@/app/(app)/settings/_components/rejection-reason-queries";
 import { useAskStageChange, useMoveSubmission, type Submission } from "./queries";
@@ -42,6 +42,7 @@ export function MoveDialog({ request, onOpenChange }: { request: MoveRequest | n
 }
 
 function MoveForm({ request, onDone }: { request: MoveRequest; onDone: () => void }) {
+  const stageLabel = useStageName();
   const { submission } = request;
   const me = useCurrentUser();
   const move = useMoveSubmission();
@@ -76,7 +77,7 @@ function MoveForm({ request, onDone }: { request: MoveRequest; onDone: () => voi
         { submissionId: submission.id, stage: approvalStage, note: note || null, rejectionReasonId },
         {
           onSuccess: (saved) => {
-            toast.success(`Asked to move ${saved.submission.candidate.name} to ${STAGE_LABEL[saved.toStage]}. Waiting for approval.`);
+            toast.success(`Asked to move ${saved.submission.candidate.name} to ${stageLabel(saved.toStage)}. Waiting for approval.`);
             onDone();
           },
         },
@@ -153,7 +154,7 @@ function MoveForm({ request, onDone }: { request: MoveRequest; onDone: () => voi
         />
       </Field>
       {waiting && (
-        <ErrorNote tone="warning">A request to move this candidate to {STAGE_LABEL[waiting.toStage]} is already waiting for approval.</ErrorNote>
+        <ErrorNote tone="warning">A request to move this candidate to {stageLabel(waiting.toStage)} is already waiting for approval.</ErrorNote>
       )}
       {(move.isError || ask.isError) && <ErrorNote>{errorMessage(move.error ?? ask.error)}</ErrorNote>}
       <DialogFooter>

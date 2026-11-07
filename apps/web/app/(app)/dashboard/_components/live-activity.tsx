@@ -6,6 +6,7 @@ import Link from "next/link";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCurrentUser } from "@/lib/session";
+import { useStageName } from "@/lib/pipeline-config";
 import { activityDetail, activityHref, activityTime } from "./activity-format";
 import { useActivityFeed } from "./activity-queries";
 
@@ -16,6 +17,7 @@ import { useActivityFeed } from "./activity-queries";
  * An error shows once, in the dashboard's own banner.
  */
 export function LiveActivity() {
+  const stageLabel = useStageName();
   const me = useCurrentUser();
   const allowed = canManage(me.role);
   const { data, isPending } = useActivityFeed(allowed);
@@ -34,7 +36,7 @@ export function LiveActivity() {
       ) : (
         <ul className="max-h-96 divide-y overflow-y-auto rounded-xl border bg-card">
           {data.items.map((event) => {
-            const detail = activityDetail(event);
+            const detail = activityDetail(event, stageLabel);
             return (
               <li key={event.id}>
                 <Link href={activityHref(event)} className="flex items-start justify-between gap-3 px-4 py-3 text-sm hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring">

@@ -8,7 +8,6 @@ import {
   REENGAGE_CONTACT_FILTER_LABEL,
   REENGAGE_DEFAULT_IDLE_DAYS,
   ROLE_LABEL,
-  STAGE_LABEL,
   canAccess,
   findNavItem,
   type ReengageContactFilter,
@@ -36,6 +35,7 @@ import { cn } from "@/lib/utils";
 import { ViewSwitch } from "../../_components/view-switch";
 import { useReengagement, type ReengagementItem } from "../../_components/queries";
 import { ContactDialog } from "./contact-dialog";
+import { useStageName } from "@/lib/pipeline-config";
 
 const ALL = "all";
 
@@ -235,13 +235,14 @@ function ReengageBody() {
 }
 
 function LastRole({ row }: { row: ReengagementItem }) {
+  const stageLabel = useStageName();
   const last = row.lastSubmission;
   if (!last) return <span className="block text-muted-foreground">Never submitted</span>;
   return (
     <span className="block">
       <span className="block">{last.requirementTitle}</span>
       <span className="block text-xs text-muted-foreground">
-        {last.clientName} · {STAGE_LABEL[last.stage]} {formatDateTimeWithYear(last.updatedAt)}
+        {last.clientName} · {stageLabel(last.stage)} {formatDateTimeWithYear(last.updatedAt)}
         {last.rejectionReason ? ` · ${last.rejectionReason}` : ""}
       </span>
     </span>

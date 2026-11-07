@@ -4,7 +4,12 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { VENDOR_VERIFICATION_STEPS } from '@fa/shared';
+import {
+  VENDOR_VERIFICATION_STEPS,
+  stageName,
+  type PipelineStageRule,
+} from '@fa/shared';
+import { loadPipelineRules } from '../pipeline-config/pipeline-rules.js';
 import type { PortalVerificationResponse } from '../vendors/dto/vendor-verification.response.js';
 import { vendorOnboardingState } from '../vendor-onboarding/vendor-onboarding.sql.js';
 import { assertVendorApproved } from '../vendors/vendor-verification.service.js';
@@ -107,7 +112,10 @@ type SubmissionRow = Prisma.CandidateGetPayload<{
   select: typeof SUBMISSION_SELECT;
 }>;
 
-function toResponse(row: SubmissionRow): VendorSubmissionResponse {
+function toResponse(
+  row: SubmissionRow,
+  rules: readonly PipelineStageRule[],
+): VendorSubmissionResponse {
   const {
     resumeFileName,
     resumeMimeType,
@@ -140,6 +148,7 @@ function toResponse(row: SubmissionRow): VendorSubmissionResponse {
     ...fields,
     resume,
     stage: submissions[0]?.stage ?? null,
+    stageLabel: submissions[0] ? stageName(rules, submissions[0].stage) : null,
     rejection: submissions[0]?.rejectionReason ?? null,
     remark: vendorRemark,
     submittedAt: createdAt.toISOString(),
@@ -185,6 +194,7 @@ export class VendorPortalService {
       filters.push({ OR: match });
     }
     const where: Prisma.CandidateWhereInput = { AND: filters };
+    const rules = await loadPipelineRules(this.prisma, vendor.agencyId);
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.candidate.findMany({
         where,
@@ -195,7 +205,7 @@ export class VendorPortalService {
       this.prisma.candidate.count({ where }),
     ]);
     return {
-      items: rows.map(toResponse),
+      items: rows.map((row) => toResponse(row, rules)),
       total,
       page: query.page,
       pageSize: query.pageSize,
@@ -385,6 +395,9 @@ export class VendorPortalService {
       select: SUBMISSION_SELECT,
     });
     if (!row) throw new NotFoundException(NOT_FOUND);
-    return toResponse(row);
+    return toResponse(
+      row,
+      await loadPipelineRules(this.prisma, vendor.agencyId),
+    );
   }
 }

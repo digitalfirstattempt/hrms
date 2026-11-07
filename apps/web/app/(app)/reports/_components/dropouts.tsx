@@ -1,6 +1,6 @@
 "use client";
 
-import { DROPOUT_NO_REASON_LABEL, STAGE_LABEL } from "@fa/shared";
+import { DROPOUT_NO_REASON_LABEL } from "@fa/shared";
 import { UserX } from "lucide-react";
 import { DateRangeFilter } from "@/components/patterns/date-filter";
 import { EmptyState } from "@/components/patterns/empty-state";
@@ -13,6 +13,7 @@ import { errorMessage } from "@/lib/api/errors";
 import { useListParams } from "@/lib/list-params";
 import { formatCell } from "./format";
 import { useDropouts } from "./queries";
+import { useStageName } from "@/lib/pipeline-config";
 
 /** A percent the API sent, or a dash when there was nothing to divide. */
 const percent = (value: number | null) => (value === null ? "—" : formatCell("PERCENT", value));
@@ -23,6 +24,7 @@ const percent = (value: number | null) => (value === null ? "—" : formatCell("
  * the page prints what it returns.
  */
 export function DropoutsTab() {
+  const stageLabel = useStageName();
   const { searchParams, setParams } = useListParams();
   const from = searchParams.get("from") ?? "";
   const to = searchParams.get("to") ?? "";
@@ -107,7 +109,7 @@ export function DropoutsTab() {
                 {data.leakage.map((row) => (
                   <li key={row.stage} className="grid gap-1">
                     <div className="flex justify-between gap-2 text-sm">
-                      <span>{STAGE_LABEL[row.stage]}</span>
+                      <span>{stageLabel(row.stage)}</span>
                       <span className="tabular text-muted-foreground">
                         {formatCell("COUNT", row.count)} · {percent(row.percent)}
                       </span>

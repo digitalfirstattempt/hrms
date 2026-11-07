@@ -1,7 +1,6 @@
 import {
   ATTENDANCE_STATUS_LABEL,
   PRESENCE_STATUS_LABEL,
-  STAGE_LABEL,
   TASK_STATUS_LABEL,
   type AttendanceStatus,
   type PresenceStatus,
@@ -9,6 +8,7 @@ import {
   type TaskStatus,
 } from "@fa/shared";
 import { cn } from "@/lib/utils";
+import { useStageName } from "@/lib/pipeline-config";
 
 const TONES = {
   neutral: "bg-muted text-muted-foreground",
@@ -39,13 +39,20 @@ export function StatusBadge({ tone = "neutral", children }: { tone?: Tone; child
   );
 }
 
-export function StageBadge({ stage }: { stage: Stage }) {
+/** A stage pill with the name already known (the vendor portal gets it from the API, it cannot read the agency's rules). */
+export function StageLabelBadge({ stage, label }: { stage: Stage; label: string }) {
   return (
     <span className="inline-flex h-5 items-center gap-1.5 rounded-full border px-2 text-xs font-medium">
       <span className={cn("size-1.5 rounded-full", STAGE_DOT[stage])} />
-      {STAGE_LABEL[stage]}
+      {label}
     </span>
   );
+}
+
+/** A stage pill printing the agency's name for the stage (T-836a). */
+export function StageBadge({ stage }: { stage: Stage }) {
+  const stageLabel = useStageName();
+  return <StageLabelBadge stage={stage} label={stageLabel(stage)} />;
 }
 
 const TASK_STATUS_TONE: Record<TaskStatus, Tone> = {

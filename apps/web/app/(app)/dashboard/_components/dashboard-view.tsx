@@ -1,6 +1,5 @@
 "use client";
 
-import { STAGE_LABEL } from "@fa/shared";
 import { StatCard } from "@/components/patterns/stat-card";
 import { STAGE_DOT } from "@/components/patterns/status-badge";
 import { Button } from "@/components/ui/button";
@@ -9,6 +8,7 @@ import { errorMessage } from "@/lib/api/errors";
 import { cn } from "@/lib/utils";
 import { tileValue } from "./format";
 import { useDashboard, type Dashboard } from "./queries";
+import { useStageName } from "@/lib/pipeline-config";
 
 const SKELETON_TILES = 8;
 
@@ -38,6 +38,7 @@ export function DashboardView() {
 }
 
 function PipelineStrip({ pipeline }: { pipeline: NonNullable<Dashboard["pipeline"]> }) {
+  const stageLabel = useStageName();
   return (
     <section aria-labelledby="pipeline-heading">
       <h2 id="pipeline-heading" className="mb-3 text-sm font-semibold">
@@ -49,7 +50,7 @@ function PipelineStrip({ pipeline }: { pipeline: NonNullable<Dashboard["pipeline
             <div key={stage} className="bg-card p-3">
               <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
                 <span className={cn("size-1.5 shrink-0 rounded-full", STAGE_DOT[stage])} />
-                {STAGE_LABEL[stage]}
+                {stageLabel(stage)}
               </p>
               <p className="tabular mt-1 text-xl font-semibold tracking-tight">{count}</p>
             </div>

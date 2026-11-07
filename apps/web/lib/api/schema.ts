@@ -17982,6 +17982,7 @@ export interface components {
             resume: components["schemas"]["CandidateResumeResponse"] | null;
             /** @enum {string|null} */
             stage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED" | null;
+            stageLabel: string | null;
             rejection: components["schemas"]["VendorRejection"] | null;
             remark: string | null;
             /** Format: date-time */

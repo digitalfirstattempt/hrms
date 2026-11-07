@@ -158,7 +158,7 @@ describe('Pipeline config (e2e)', () => {
     await app.close();
   });
 
-  it('answers every stage with defaults; Accounts is 403', async () => {
+  it('answers every stage with defaults; Accounts reads it too', async () => {
     const { boss, accounts } = await world();
     const res = await get(await sessionFor(boss), '/pipeline-config').expect(
       200,
@@ -166,7 +166,8 @@ describe('Pipeline config (e2e)', () => {
     expect((res.body.items as Rule[]).map((r) => r.stage)).toEqual([...STAGES]);
     const joined = (res.body.items as Rule[]).find((r) => r.stage === 'JOINED');
     expect(joined?.canSwitchOff).toBe(false);
-    await get(await sessionFor(accounts), '/pipeline-config').expect(403);
+    // Accounts only reads the names (T-836a); the write stays with the Owner.
+    await get(await sessionFor(accounts), '/pipeline-config').expect(200);
   });
 
   it('only the Owner writes (Manager, TL, Recruiter get 403)', async () => {

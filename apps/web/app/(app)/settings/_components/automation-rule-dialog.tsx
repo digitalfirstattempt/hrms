@@ -14,7 +14,6 @@ import {
   AUTOMATION_OP_LABEL,
   AUTOMATION_OPS,
   AUTOMATION_TEXT_MAX,
-  STAGE_LABEL,
   STAGES,
   type AutomationActionType,
   type AutomationEvent,
@@ -32,6 +31,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { wholeOrNull } from "@/lib/number-input";
+import { useStageName } from "@/lib/pipeline-config";
 import { AutomationPersonPicker } from "./automation-person-picker";
 import { useCreateAutomationRule, useUpdateAutomationRule, type AutomationRule } from "./automation-queries";
 
@@ -49,6 +49,8 @@ export function AutomationRuleDialog({ open, rule, onOpenChange }: { open: boole
 }
 
 function RuleForm({ rule, onDone }: { rule: AutomationRule | null; onDone: () => void }) {
+  const stageLabel = useStageName();
+  const stageLabels = Object.fromEntries(STAGES.map((s) => [s, stageLabel(s)])) as Record<Stage, string>;
   const create = useCreateAutomationRule();
   const update = useUpdateAutomationRule();
   const mutation = rule ? update : create;
@@ -131,7 +133,7 @@ function RuleForm({ rule, onDone }: { rule: AutomationRule | null; onDone: () =>
               ))}
             </select>
           </Field>
-          <ChoiceGroup legend="Stages" hint="Choose the stages." options={STAGES} labels={STAGE_LABEL} chosen={stages} onChange={setStages} />
+          <ChoiceGroup legend="Stages" hint="Choose the stages." options={STAGES} labels={stageLabels} chosen={stages} onChange={setStages} />
         </div>
       ) : (
         <p className="text-sm text-muted-foreground">This event runs the rule every time. It has nothing to filter on.</p>
