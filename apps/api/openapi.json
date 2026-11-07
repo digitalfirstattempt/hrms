@@ -28249,6 +28249,16 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApprovePayoutDto"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "",
@@ -28260,11 +28270,14 @@
               }
             }
           },
+          "403": {
+            "description": "An override reason from anyone but the Owner."
+          },
           "404": {
             "description": "This vendor payout was not found."
           },
           "409": {
-            "description": "Paid, cancelled, held, already approved or not yet past its due day."
+            "description": "Paid, cancelled, held, already approved or not eligible (no override reason given)."
           }
         },
         "tags": [
@@ -28678,6 +28691,9 @@
           },
           "400": {
             "description": "Invalid input, a date in the future or before the joining date, an amount over what is owed, or TDS above the payment."
+          },
+          "403": {
+            "description": "An override reason from anyone but the Owner."
           },
           "404": {
             "description": "This vendor payout was not found."
@@ -66967,6 +66983,16 @@
           "adjustments"
         ]
       },
+      "ApprovePayoutDto": {
+        "type": "object",
+        "properties": {
+          "overrideReason": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          }
+        }
+      },
       "PayoutApprovalReasonDto": {
         "type": "object",
         "properties": {
@@ -67087,6 +67113,11 @@
             "type": "string",
             "nullable": true,
             "maxLength": 100
+          },
+          "overrideReason": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
           }
         },
         "required": [

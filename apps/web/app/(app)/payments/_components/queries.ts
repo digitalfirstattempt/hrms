@@ -199,7 +199,7 @@ export function useAdjustPayout() {
 }
 
 /** An approval step on a vendor payout (T-850, F-117): approve and release take no body, hold and revoke a reason. */
-export type PayoutApprovalStep = "approve" | "release" | "hold" | "revoke-approval";
+export type PayoutApprovalStep = "approve" | "release" | "hold" | "revoke-approval" | "override-approve";
 
 export function useApprovePayoutStep() {
   const refresh = useRefreshPayouts();
@@ -208,7 +208,9 @@ export function useApprovePayoutStep() {
       const params = { params: { path: { id } } };
       switch (step) {
         case "approve":
-          return unwrap(api.POST("/vendor-payouts/{id}/approve", params));
+          return unwrap(api.POST("/vendor-payouts/{id}/approve", { ...params, body: {} }));
+        case "override-approve":
+          return unwrap(api.POST("/vendor-payouts/{id}/approve", { ...params, body: { overrideReason: reason ?? "" } }));
         case "release":
           return unwrap(api.POST("/vendor-payouts/{id}/release", params));
         case "hold":

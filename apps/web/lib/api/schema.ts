@@ -18403,6 +18403,9 @@ export interface components {
             payments: components["schemas"]["VendorPayoutPaymentResponse"][];
             adjustments: components["schemas"]["VendorPayoutAdjustmentResponse"][];
         };
+        ApprovePayoutDto: {
+            overrideReason?: string | null;
+        };
         PayoutApprovalReasonDto: {
             /** @example Waiting for the client to confirm the candidate is still on the job. */
             reason: string;
@@ -18441,6 +18444,7 @@ export interface components {
             reference?: string | null;
             tdsPaise?: number | null;
             vendorInvoiceNo?: string | null;
+            overrideReason?: string | null;
         };
         ReversePayoutDto: {
             /** @example Paid to the wrong account. */
@@ -41143,7 +41147,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApprovePayoutDto"];
+            };
+        };
         responses: {
             200: {
                 headers: {
@@ -41153,6 +41161,13 @@ export interface operations {
                     "application/json": components["schemas"]["VendorPayoutResponse"];
                 };
             };
+            /** @description An override reason from anyone but the Owner. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description This vendor payout was not found. */
             404: {
                 headers: {
@@ -41160,7 +41175,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Paid, cancelled, held, already approved or not yet past its due day. */
+            /** @description Paid, cancelled, held, already approved or not eligible (no override reason given). */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -41530,6 +41545,13 @@ export interface operations {
             };
             /** @description Invalid input, a date in the future or before the joining date, an amount over what is owed, or TDS above the payment. */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description An override reason from anyone but the Owner. */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -2,6 +2,7 @@
 
 import {
   DEFAULT_PAGE_SIZE,
+  isOwner,
   PAYMENT_METHOD_LABEL,
   VENDOR_COMMISSION_BLOCKER_LABEL,
   VENDOR_COMMISSION_ELIGIBILITIES,
@@ -11,8 +12,9 @@ import {
   VENDOR_PAYOUT_STATUSES,
   VENDOR_PAYOUT_STATUS_LABEL,
 } from "@fa/shared";
-import { Ban, Check, CircleCheck, Handshake, ListChecks, Scale, Pause, Play, Undo2, X } from "lucide-react";
+import { Ban, Check, CircleCheck, ShieldAlert, Handshake, ListChecks, Scale, Pause, Play, Undo2, X } from "lucide-react";
 import { toast } from "sonner";
+import { useCurrentUser } from "@/lib/session";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { InvoiceStandingBadge } from "@/components/patterns/invoice-standing-badge";
 import { LoadError } from "@/components/patterns/load-error";
@@ -52,6 +54,7 @@ const STEP_DONE: Record<PayoutApprovalStep, string> = {
   release: "released from hold. Approve it to pay.",
   hold: "put on hold.",
   "revoke-approval": "approval taken back.",
+  "override-approve": "approved as an exception.",
 };
 
 /** The action column stays in view while the table scrolls sideways (T-052); copy of the leads table's. */
@@ -98,6 +101,7 @@ export function VendorPaymentsTab({
   const eligibility = VENDOR_COMMISSION_ELIGIBILITIES.find((e) => e === searchParams.get("eligibility"));
   const approval = VENDOR_PAYOUT_APPROVAL_STATES.find((a) => a === searchParams.get("approval"));
   const step = useApprovePayoutStep();
+  const isBoss = isOwner(useCurrentUser().role);
   const runStep = (payout: VendorPayout, which: "approve" | "release") =>
     step.mutate(
       { id: payout.id, step: which },
@@ -264,6 +268,11 @@ export function VendorPaymentsTab({
                         {canApprove && payout.status === "DUE" && payout.approval === "ELIGIBLE" && (
                           <Button variant="outline" size="sm" disabled={step.isPending} onClick={() => runStep(payout, "approve")} aria-label={`Approve ${vendorPayoutCode(payout.code)} to ${payout.vendor.name} for payment`}>
                             <CircleCheck /> Approve
+                          </Button>
+                        )}
+                        {isBoss && payout.status === "DUE" && payout.approval === "PENDING" && payout.eligibility !== "ELIGIBLE" && (
+                          <Button variant="outline" size="sm" onClick={() => onReasonStep({ payout, step: "override-approve" })} aria-label={`Approve ${vendorPayoutCode(payout.code)} to ${payout.vendor.name} anyway`}>
+                            <ShieldAlert /> Approve anyway
                           </Button>
                         )}
                         {canApprove && payout.approval === "HELD" && (

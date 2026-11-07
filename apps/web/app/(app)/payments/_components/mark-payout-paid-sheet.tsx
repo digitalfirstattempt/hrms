@@ -1,6 +1,6 @@
 "use client";
 
-import { PAYMENT_METHODS, PAYMENT_METHOD_LABEL, type PaymentMethod } from "@fa/shared";
+import { MAX_PAYOUT_APPROVAL_REASON, PAYMENT_METHODS, PAYMENT_METHOD_LABEL, isOwner, type PaymentMethod } from "@fa/shared";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Field, invalidProps } from "@/components/patterns/field";
@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { useCurrentUser } from "@/lib/session";
 import { vendorPayoutCode } from "@/lib/codes";
 import { formatBusinessDate, todayInIndia } from "@/lib/datetime";
 import { formatPaise, rupeeInputToPaise } from "@/lib/money";
@@ -41,6 +42,10 @@ function PayForm({ payout, onDone }: { payout: VendorPayout; onDone: () => void 
   const [tdsError, setTdsError] = useState<string | null>(null);
   const [amountError, setAmountError] = useState<string | null>(null);
   const today = todayInIndia();
+  // Only the Owner may pay a payout that is not eligible, and must say why (T-1210, D-902).
+  const owner = isOwner(useCurrentUser().role);
+  const needsOverride = payout.eligibility !== "ELIGIBLE" && owner;
+  const [overrideError, setOverrideError] = useState<string | null>(null);
 
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -58,6 +63,11 @@ function PayForm({ payout, onDone }: { payout: VendorPayout; onDone: () => void 
       return;
     }
     setAmountError(null);
+    if (needsOverride && !text("overrideReason")) {
+      setOverrideError("Give a reason.");
+      return;
+    }
+    setOverrideError(null);
     pay.mutate(
       {
         id: payout.id,
@@ -68,6 +78,7 @@ function PayForm({ payout, onDone }: { payout: VendorPayout; onDone: () => void 
           reference: text("reference") || null,
           tdsPaise: tdsPaise ?? 0,
           vendorInvoiceNo: text("vendorInvoiceNo") || null,
+          overrideReason: needsOverride ? text("overrideReason") : null,
         },
       },
       {
@@ -125,6 +136,11 @@ function PayForm({ payout, onDone }: { payout: VendorPayout; onDone: () => void 
         <Field id="payout-reference" name="reference" label="Reference">
           <Input id="payout-reference" name="reference" maxLength={100} placeholder="UTR or cheque number" autoComplete="off" />
         </Field>
+        {needsOverride && (
+          <Field id="overrideReason" name="overrideReason" label="Reason for paying early" required error={overrideError} hint="This payout is not eligible. As Owner you can pay it anyway; the reason is kept on its history.">
+            <Input id="overrideReason" name="overrideReason" maxLength={MAX_PAYOUT_APPROVAL_REASON} autoComplete="off" {...invalidProps("overrideReason", overrideError)} />
+          </Field>
+        )}
         <FormErrorNote />
       </div>
       <SheetFooter className="sm:flex-row sm:justify-end">
