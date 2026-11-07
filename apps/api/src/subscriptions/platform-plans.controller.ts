@@ -22,7 +22,7 @@ import { PaginationQuery } from '../common/pagination.query.js';
 import {
   CreatePlanDto,
   PlatformPlanChangePage,
-  PlatformPlanList,
+  PlatformPlanPage,
   PlatformPlanResponse,
   UpdatePlanDto,
 } from './dto/platform-plan.dto.js';
@@ -38,10 +38,13 @@ export class PlatformPlansController {
   constructor(private readonly plans: PlatformPlansService) {}
 
   @Get()
-  @ApiOkResponse({ type: PlatformPlanList })
+  @ApiOkResponse({ type: PlatformPlanPage })
   @ApiForbiddenResponse({ description: 'Only the platform owner.' })
-  list(@CurrentUser() user: SessionUser): Promise<PlatformPlanList> {
-    return this.plans.list(user);
+  list(
+    @CurrentUser() user: SessionUser,
+    @Query() query: PaginationQuery,
+  ): Promise<PlatformPlanPage> {
+    return this.plans.list(user, query);
   }
 
   @Get('changes')

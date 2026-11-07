@@ -15,7 +15,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import type {
   CreatePlanDto,
   PlatformPlanChangePage,
-  PlatformPlanList,
+  PlatformPlanPage,
   PlatformPlanResponse,
   UpdatePlanDto,
 } from './dto/platform-plan.dto.js';
@@ -67,13 +67,25 @@ const EDITABLE = [
 export class PlatformPlansService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async list(caller: Caller): Promise<PlatformPlanList> {
+  async list(
+    caller: Caller,
+    query: PaginationQuery,
+  ): Promise<PlatformPlanPage> {
     assertPlatform(caller);
-    const items = await this.prisma.subscriptionPlan.findMany({
-      select: PLAN_SELECT,
-      orderBy: { sortOrder: 'asc' },
-    });
-    return { items };
+    const [items, total] = await this.prisma.$transaction([
+      this.prisma.subscriptionPlan.findMany({
+        select: PLAN_SELECT,
+        orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+        ...pageArgs(query),
+      }),
+      this.prisma.subscriptionPlan.count(),
+    ]);
+    return {
+      items,
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+    };
   }
 
   async create(

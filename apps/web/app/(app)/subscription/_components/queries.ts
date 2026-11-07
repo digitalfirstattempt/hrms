@@ -111,11 +111,11 @@ export type PlatformPlan = components["schemas"]["PlatformPlanResponse"];
 export type CreatePlanBody = components["schemas"]["CreatePlanDto"];
 export type UpdatePlanBody = components["schemas"]["UpdatePlanDto"];
 
-/** Every plan of the catalogue, inactive ones too (`GET /platform/subscription-plans`, T-1520). */
+/** The plan catalogue, inactive ones too, one server page of up to 100 (`GET /platform/subscription-plans`, T-1520). */
 export function usePlatformPlans() {
   return useQuery({
     queryKey: [KEY, "platform-plans"],
-    queryFn: () => unwrap(api.GET("/platform/subscription-plans")),
+    queryFn: () => unwrap(api.GET("/platform/subscription-plans", { params: { query: { pageSize: 100 } } })),
   });
 }
 

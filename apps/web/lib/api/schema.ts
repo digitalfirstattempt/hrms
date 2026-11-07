@@ -10077,8 +10077,11 @@ export interface components {
             maxAiCalls: number | null;
             maxApiCalls: number | null;
         };
-        PlatformPlanList: {
+        PlatformPlanPage: {
             items: components["schemas"]["PlatformPlanResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
         };
         PlanChangeActor: {
             /** Format: uuid */
@@ -21367,7 +21370,12 @@ export interface operations {
     };
     PlatformPlansController_list: {
         parameters: {
-            query?: never;
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -21379,7 +21387,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PlatformPlanList"];
+                    "application/json": components["schemas"]["PlatformPlanPage"];
                 };
             };
             /** @description Only the platform owner. */

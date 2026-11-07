@@ -1299,14 +1299,46 @@
     "/platform/subscription-plans": {
       "get": {
         "operationId": "PlatformPlansController_list",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PlatformPlanList"
+                  "$ref": "#/components/schemas/PlatformPlanPage"
                 }
               }
             }
@@ -36205,7 +36237,7 @@
           "maxApiCalls"
         ]
       },
-      "PlatformPlanList": {
+      "PlatformPlanPage": {
         "type": "object",
         "properties": {
           "items": {
@@ -36213,10 +36245,22 @@
             "items": {
               "$ref": "#/components/schemas/PlatformPlanResponse"
             }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
           }
         },
         "required": [
-          "items"
+          "items",
+          "total",
+          "page",
+          "pageSize"
         ]
       },
       "PlanChangeActor": {

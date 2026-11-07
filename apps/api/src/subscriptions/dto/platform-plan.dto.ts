@@ -181,9 +181,18 @@ export class PlatformPlanResponse {
   maxApiCalls: number | null;
 }
 
-export class PlatformPlanList {
+export class PlatformPlanPage implements Page<PlatformPlanResponse> {
   @ApiProperty({ type: [PlatformPlanResponse] })
   items: PlatformPlanResponse[];
+
+  @ApiProperty()
+  total: number;
+
+  @ApiProperty()
+  page: number;
+
+  @ApiProperty()
+  pageSize: number;
 }
 
 export class PlanChangeActor {

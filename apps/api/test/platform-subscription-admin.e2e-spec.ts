@@ -176,10 +176,25 @@ describe('Platform subscription admin (e2e)', () => {
     );
     expect(log.status).toBe(200);
     expect((log.body as { total: number }).total).toBeGreaterThanOrEqual(2);
-    const list = await send('get', admin, '/platform/subscription-plans');
-    expect(
-      (list.body as { items: Plan[] }).items.some((p) => p.id === plan.id),
-    ).toBe(true);
+    const list = await send(
+      'get',
+      admin,
+      '/platform/subscription-plans?pageSize=100',
+    );
+    const listBody = list.body as {
+      items: Plan[];
+      total: number;
+      pageSize: number;
+    };
+    expect(listBody.items.some((p) => p.id === plan.id)).toBe(true);
+    expect(listBody.pageSize).toBe(100);
+    expect(listBody.total).toBeGreaterThanOrEqual(listBody.items.length);
+    const first = await send(
+      'get',
+      admin,
+      '/platform/subscription-plans?pageSize=1',
+    );
+    expect((first.body as { items: Plan[] }).items).toHaveLength(1);
   });
 
   it('the trial plan cannot be switched off', async () => {
