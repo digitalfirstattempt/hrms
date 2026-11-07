@@ -16775,7 +16775,8 @@
                 "FEE_REVISION_ASKED",
                 "FEE_REVISION_DECIDED",
                 "VENDOR_FILE_SUBMITTED",
-                "RATE_ESCALATION_DUE"
+                "RATE_ESCALATION_DUE",
+                "PLAN_LIMIT_NOTICE"
               ]
             }
           }
@@ -52298,7 +52299,8 @@
               "FEE_REVISION_ASKED",
               "FEE_REVISION_DECIDED",
               "VENDOR_FILE_SUBMITTED",
-              "RATE_ESCALATION_DUE"
+              "RATE_ESCALATION_DUE",
+              "PLAN_LIMIT_NOTICE"
             ]
           },
           "message": {
@@ -52445,7 +52447,8 @@
                 "FEE_REVISION_ASKED",
                 "FEE_REVISION_DECIDED",
                 "VENDOR_FILE_SUBMITTED",
-                "RATE_ESCALATION_DUE"
+                "RATE_ESCALATION_DUE",
+                "PLAN_LIMIT_NOTICE"
               ]
             }
           }
@@ -52504,7 +52507,8 @@
                 "FEE_REVISION_ASKED",
                 "FEE_REVISION_DECIDED",
                 "VENDOR_FILE_SUBMITTED",
-                "RATE_ESCALATION_DUE"
+                "RATE_ESCALATION_DUE",
+                "PLAN_LIMIT_NOTICE"
               ]
             }
           }
