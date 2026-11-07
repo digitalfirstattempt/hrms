@@ -570,9 +570,10 @@ export class EmployeesService {
     }
     try {
       return await this.prisma.$transaction(async (tx) => {
-        if (changes.length > 0) await this.lockUnchanged(tx, id, target);
+        // Admin-set lock first, then the person's row: the order `PlatformAdminsService.set` uses (T-1610).
         if (roleChanged && role !== 'BOSS')
           await this.assertNotLastPlatformAdmin(tx, id);
+        if (changes.length > 0) await this.lockUnchanged(tx, id, target);
         if (losesOwnership) await this.assertOwnsNothing(tx, id);
         // A record scope belongs to a TL or Recruiter; a new role starts from its default, and a role with no
         // record scope drops the branch too, so no stray branch widens anyone's view (T-865, D-591).
@@ -662,8 +663,8 @@ export class EmployeesService {
       throw new BadRequestException(OWNS_CLIENTS_OR_VENDORS);
     }
     return this.prisma.$transaction(async (tx) => {
-      await this.lockUnchanged(tx, id, target);
       await this.assertNotLastPlatformAdmin(tx, id);
+      await this.lockUnchanged(tx, id, target);
       const reports = await tx.user.count({
         where: { reportsToId: id, archivedAt: null },
       });
@@ -683,7 +684,8 @@ export class EmployeesService {
 
   /**
    * 409 when the person is the last active platform admin (T-1610): archiving or demoting them would leave the platform
-   * with no operator. The admin rows are locked `FOR UPDATE` and counted in the same transaction, like `PlatformAdminsService.set`.
+   * with no operator. The admin rows are locked `FOR UPDATE` (ordered by id) and counted in the same transaction, like
+   * `PlatformAdminsService.set`. Call it before `lockUnchanged` so every path takes the admin-set lock before a person's row.
    */
   private async assertNotLastPlatformAdmin(
     tx: Prisma.TransactionClient,
@@ -695,7 +697,8 @@ export class EmployeesService {
     if (!isAdmin) return;
     const admins = await tx.$queryRaw<{ id: string }[]>`
       SELECT "id" FROM "users"
-      WHERE "platformAdmin" = true AND "archivedAt" IS NULL FOR UPDATE`;
+      WHERE "platformAdmin" = true AND "archivedAt" IS NULL
+      ORDER BY "id" FOR UPDATE`;
     if (admins.length <= 1) {
       throw new ConflictException(LAST_PLATFORM_ADMIN);
     }

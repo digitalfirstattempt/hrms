@@ -524,6 +524,17 @@ describe('EmployeesService rules', () => {
       });
     });
 
+    it('an archive of the last platform admin is 409 and writes nothing (T-1610)', async () => {
+      findFirst.mockResolvedValueOnce(person('BOSS', id(3)));
+      count.mockResolvedValueOnce(1); // is a platform admin
+      queryRaw.mockResolvedValueOnce([{ id: id(5) }]); // the only active admin
+      await expect(service.archive(BOSS, id(5))).rejects.toThrow(
+        ConflictException,
+      );
+      expect(update).not.toHaveBeenCalled();
+      expect(logOne).not.toHaveBeenCalled();
+    });
+
     it('an archive refuses, and logs nothing, when a report arrived since the check', async () => {
       findFirst.mockResolvedValueOnce(person('TL', id(2)));
       queryRaw.mockResolvedValueOnce([{ role: 'TL', reportsToId: id(2) }]);

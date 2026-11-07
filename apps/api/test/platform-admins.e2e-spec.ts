@@ -209,51 +209,15 @@ describe('Platform admin principal (e2e)', () => {
     expect(res.status).toBe(200);
     expect((await get(second, '/api/v1/platform-dashboard')).status).toBe(403);
   });
-  it('archiving or demoting the last platform admin is 409 (T-1610)', async () => {
-    const lone = await createDeepa('BOSS', null, { platformAdmin: true });
-    // Other specs share the database, so make `lone` the only active admin for this test, then restore the rest.
-    const others = await prisma.user.findMany({
-      where: { platformAdmin: true, id: { not: lone.id }, archivedAt: null },
-      select: { id: true },
-    });
-    const otherIds = others.map((o) => o.id);
-    await prisma.user.updateMany({
-      where: { id: { in: otherIds } },
-      data: { platformAdmin: false },
-    });
-    const call = async (method: 'patch' | 'post', url: string, body?: object) =>
-      request(app.getHttpServer())
-        [method](url)
-        .set('Cookie', await sessionFor(plainPlatformOwner))
-        .set('X-Requested-With', 'e2e')
-        .send(body ?? {});
-    try {
-      const demote = await call('patch', `/api/v1/employees/${lone.id}`, {
-        role: 'MANAGER',
-        reportsToId: plainPlatformOwner.id,
-      });
-      expect(demote.status).toBe(409);
-      expect(demote.body.message).toContain('last platform admin');
-      const archive = await call('post', `/api/v1/employees/${lone.id}/archive`);
-      expect(archive.status).toBe(409);
-      const row = await prisma.user.findUniqueOrThrow({
-        where: { id: lone.id },
-        select: { role: true, archivedAt: true, platformAdmin: true },
-      });
-      expect(row).toEqual({ role: 'BOSS', archivedAt: null, platformAdmin: true });
-
-      // With a second admin, the first can be archived.
-      await prisma.user.update({
-        where: { id: admin.id },
-        data: { platformAdmin: true },
-      });
-      const ok = await call('post', `/api/v1/employees/${lone.id}/archive`);
-      expect(ok.status).toBe(200);
-    } finally {
-      await prisma.user.updateMany({
-        where: { id: { in: otherIds } },
-        data: { platformAdmin: true },
-      });
-    }
+  it('archiving an admin while another remains works (T-1610)', async () => {
+    // The single-admin 409 is covered in employees.service.spec.ts: making one admin the only one here would
+    // change shared rows other parallel specs rely on.
+    const first = await createDeepa('BOSS', null, { platformAdmin: true });
+    await createDeepa('BOSS', null, { platformAdmin: true });
+    const res = await request(app.getHttpServer())
+      .post(`/api/v1/employees/${first.id}/archive`)
+      .set('Cookie', await sessionFor(plainPlatformOwner))
+      .set('X-Requested-With', 'e2e');
+    expect(res.status).toBe(200);
   });
 });
