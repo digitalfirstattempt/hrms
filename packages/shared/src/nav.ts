@@ -112,6 +112,7 @@ export const NAV: NavSection[] = [
   {
     title: "Platform",
     items: [
+      { slug: "platform-dashboard", title: "Platform overview", icon: "BarChart3", purpose: "Agencies, trial and subscription health, recurring revenue and plans about to expire, across every agency.", roles: [...AGENCY_REGISTRATION_ROLES] },
       { slug: "agency-registrations", title: "Agency requests", icon: "Landmark", purpose: "Staffing agencies that signed up: review each request, then approve it into a new workspace or reject it.", roles: [...AGENCY_REGISTRATION_ROLES] },
     ],
   },
