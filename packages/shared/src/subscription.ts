@@ -47,6 +47,8 @@ export const SUBSCRIPTION_CHANGE_ACTIONS = [
   "TRIAL_EXPIRED",
   "SUSPENDED",
   "REACTIVATED",
+  "TRIAL_EXTENDED",
+  "COMP_GRANTED",
 ] as const;
 export type SubscriptionChangeAction = (typeof SUBSCRIPTION_CHANGE_ACTIONS)[number];
 
@@ -63,7 +65,13 @@ export const SUBSCRIPTION_CHANGE_LABEL: Record<SubscriptionChangeAction, string>
   TRIAL_EXPIRED: "Trial ended",
   SUSPENDED: "Suspended by the platform",
   REACTIVATED: "Reactivated by the platform",
+  TRIAL_EXTENDED: "Trial extended by the platform",
+  COMP_GRANTED: "Free period granted by the platform",
 };
+
+/** Platform subscription admin (T-1520, D-803): the most one extension or free period may add, in days. */
+export const PLATFORM_TRIAL_EXTENSION_MAX_DAYS = 90;
+export const PLATFORM_COMP_MAX_DAYS = 366;
 
 /** Length of the free trial every new agency gets, in days. */
 export const SUBSCRIPTION_TRIAL_DAYS = 14;

@@ -888,6 +888,7 @@ model User {
   shiftChangesAbout                     ShiftChange[]                         @relation("ShiftChangeUser")
   shiftChangesMade                      ShiftChange[]                         @relation("ShiftChangeBy")
   subscriptionChangesMade               SubscriptionChange[]                  @relation("SubscriptionChangeBy")
+  subscriptionPlanChangesMade           SubscriptionPlanChange[]              @relation("SubscriptionPlanChangeBy")
   employeeDocuments                     EmployeeDocument[]                    @relation("EmployeeDocumentOwner")
   documentsUploaded                     EmployeeDocument[]                    @relation("EmployeeDocumentUploadedBy")
   documentsArchived                     EmployeeDocument[]                    @relation("EmployeeDocumentArchivedBy")
@@ -7543,6 +7544,8 @@ enum SubscriptionChangeAction {
   TRIAL_EXPIRED
   SUSPENDED
   REACTIVATED
+  TRIAL_EXTENDED
+  COMP_GRANTED
 }
 
 /// Which expiry notice a mail was (T-826, F-093, D-750).
@@ -7574,6 +7577,7 @@ model SubscriptionPlan {
 
   subscriptions        AgencySubscription[] @relation("SubscriptionPlan")
   pendingSubscriptions AgencySubscription[] @relation("SubscriptionPendingPlan")
+  changes              SubscriptionPlanChange[]
 
   @@map("subscription_plans")
 }
@@ -7633,6 +7637,25 @@ model SubscriptionChange {
   @@index([subscriptionId, createdAt])
   @@index([changedById])
   @@map("subscription_changes")
+}
+
+/// Who created or edited a plan of the catalogue, when, from what to what (T-1520, D-803). Platform-wide like the plan.
+model SubscriptionPlanChange {
+  id          String   @id @default(uuid())
+  planId      String
+  action      String
+  fromValue   Json?
+  toValue     Json
+  changedById String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  plan      SubscriptionPlan @relation(fields: [planId], references: [id])
+  changedBy User             @relation("SubscriptionPlanChangeBy", fields: [changedById], references: [id])
+
+  @@index([planId, createdAt])
+  @@index([changedById])
+  @@map("subscription_plan_changes")
 }
 
 /// What an agency asks the platform's support staff about (T-828, F-095, D-700). Mirrors `SUPPORT_REQUEST_CATEGORIES` in `@fa/shared`.

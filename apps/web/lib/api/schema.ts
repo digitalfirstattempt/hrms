@@ -548,6 +548,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/platform/subscriptions/{agencyId}/extend-trial": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PlatformSubscriptionsController_extendTrial"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/platform/subscriptions/{agencyId}/grant-comp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PlatformSubscriptionsController_grantComp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/platform/subscription-plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PlatformPlansController_list"];
+        put?: never;
+        post: operations["PlatformPlansController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/platform/subscription-plans/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PlatformPlansController_changes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/platform/subscription-plans/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["PlatformPlansController_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/subscription-billing/summary": {
         parameters: {
             query?: never;
@@ -9925,7 +10005,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            action: "TRIAL_STARTED" | "SUBSCRIBED" | "UPGRADED" | "DOWNGRADE_SCHEDULED" | "CHANGE_UNSCHEDULED" | "CANCEL_SCHEDULED" | "RESUMED" | "RENEWED" | "CANCELLED" | "TRIAL_EXPIRED" | "SUSPENDED" | "REACTIVATED";
+            action: "TRIAL_STARTED" | "SUBSCRIBED" | "UPGRADED" | "DOWNGRADE_SCHEDULED" | "CHANGE_UNSCHEDULED" | "CANCEL_SCHEDULED" | "RESUMED" | "RENEWED" | "CANCELLED" | "TRIAL_EXPIRED" | "SUSPENDED" | "REACTIVATED" | "TRIAL_EXTENDED" | "COMP_GRANTED";
             detail: string;
             changedByName: string | null;
             /** Format: date-time */
@@ -9974,6 +10054,113 @@ export interface components {
         };
         ReactivateAgencyDto: {
             note?: string | null;
+        };
+        ExtendTrialDto: {
+            /** @description Days added to the trial, 1 to 90. */
+            days: number;
+            note?: string | null;
+        };
+        GrantCompDto: {
+            /** @description Free days added to the paid period, 1 to 366. */
+            days: number;
+            /** @description Why the period is free. */
+            reason: string;
+        };
+        PlatformPlanResponse: {
+            /** Format: uuid */
+            id: string;
+            code: string;
+            name: string;
+            description: string;
+            monthlyPaise: number;
+            yearlyPaise: number;
+            sortOrder: number;
+            active: boolean;
+            maxSeats: number | null;
+            maxBranches: number | null;
+            maxStorageMb: number | null;
+            maxAiCalls: number | null;
+            maxApiCalls: number | null;
+        };
+        PlatformPlanPage: {
+            items: components["schemas"]["PlatformPlanResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        PlanChangeActor: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        PlatformPlanChangeResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            planId: string;
+            planCode: string;
+            /** @enum {string} */
+            action: "CREATED" | "UPDATED";
+            fromValue: {
+                [key: string]: unknown;
+            } | null;
+            toValue: {
+                [key: string]: unknown;
+            };
+            changedBy: components["schemas"]["PlanChangeActor"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        PlatformPlanChangePage: {
+            items: components["schemas"]["PlatformPlanChangeResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        CreatePlanDto: {
+            /**
+             * @description Capital letters, digits and underscore. Never changes.
+             * @example ENTERPRISE
+             */
+            code: string;
+            name: string;
+            description: string;
+            /** @description Price for one month, in paise. */
+            monthlyPaise: number;
+            /** @description Price for one year, in paise. */
+            yearlyPaise: number;
+            /** @description Ranks the plans (higher is bigger). Left out: after the last plan. */
+            sortOrder?: number;
+            /** @description Offered to agencies. Default true. */
+            active?: boolean;
+            /** @description Null is no cap. */
+            maxSeats?: number | null;
+            maxBranches?: number | null;
+            /** @description Whole mebibytes. */
+            maxStorageMb?: number | null;
+            /** @description Per month. */
+            maxAiCalls?: number | null;
+            /** @description Per month. */
+            maxApiCalls?: number | null;
+        };
+        UpdatePlanDto: {
+            name?: string;
+            description?: string;
+            /** @description Price for one month, in paise. */
+            monthlyPaise?: number;
+            /** @description Price for one year, in paise. */
+            yearlyPaise?: number;
+            /** @description Offered to agencies. Default true. */
+            active?: boolean;
+            /** @description Null is no cap. */
+            maxSeats?: number | null;
+            maxBranches?: number | null;
+            /** @description Whole mebibytes. */
+            maxStorageMb?: number | null;
+            /** @description Per month. */
+            maxAiCalls?: number | null;
+            /** @description Per month. */
+            maxApiCalls?: number | null;
         };
         BillingSummaryResponse: {
             outstandingPaise: number;
@@ -21088,6 +21275,241 @@ export interface operations {
                 content?: never;
             };
             /** @description Nothing to reactivate. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PlatformSubscriptionsController_extendTrial: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agencyId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExtendTrialDto"];
+            };
+        };
+        responses: {
+            /** @description The trial is extended. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the platform owner. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Agency not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not on a trial. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PlatformSubscriptionsController_grantComp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agencyId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GrantCompDto"];
+            };
+        };
+        responses: {
+            /** @description Free days are added. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the platform owner. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Agency not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an active subscription. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PlatformPlansController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformPlanPage"];
+                };
+            };
+            /** @description Only the platform owner. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PlatformPlansController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatePlanDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformPlanResponse"];
+                };
+            };
+            /** @description Only the platform owner. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The code or order is taken. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PlatformPlansController_changes: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformPlanChangePage"];
+                };
+            };
+            /** @description Only the platform owner. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PlatformPlansController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdatePlanDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformPlanResponse"];
+                };
+            };
+            /** @description Only the platform owner. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Plan not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The trial plan cannot be switched off. */
             409: {
                 headers: {
                     [name: string]: unknown;

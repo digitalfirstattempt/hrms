@@ -1212,6 +1212,286 @@
         ]
       }
     },
+    "/platform/subscriptions/{agencyId}/extend-trial": {
+      "post": {
+        "operationId": "PlatformSubscriptionsController_extendTrial",
+        "parameters": [
+          {
+            "name": "agencyId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExtendTrialDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "The trial is extended."
+          },
+          "403": {
+            "description": "Only the platform owner."
+          },
+          "404": {
+            "description": "Agency not found."
+          },
+          "409": {
+            "description": "Not on a trial."
+          }
+        },
+        "tags": [
+          "PlatformSubscriptions"
+        ]
+      }
+    },
+    "/platform/subscriptions/{agencyId}/grant-comp": {
+      "post": {
+        "operationId": "PlatformSubscriptionsController_grantComp",
+        "parameters": [
+          {
+            "name": "agencyId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GrantCompDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Free days are added."
+          },
+          "403": {
+            "description": "Only the platform owner."
+          },
+          "404": {
+            "description": "Agency not found."
+          },
+          "409": {
+            "description": "Not an active subscription."
+          }
+        },
+        "tags": [
+          "PlatformSubscriptions"
+        ]
+      }
+    },
+    "/platform/subscription-plans": {
+      "get": {
+        "operationId": "PlatformPlansController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformPlanPage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the platform owner."
+          }
+        },
+        "tags": [
+          "PlatformPlans"
+        ]
+      },
+      "post": {
+        "operationId": "PlatformPlansController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePlanDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformPlanResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the platform owner."
+          },
+          "409": {
+            "description": "The code or order is taken."
+          }
+        },
+        "tags": [
+          "PlatformPlans"
+        ]
+      }
+    },
+    "/platform/subscription-plans/changes": {
+      "get": {
+        "operationId": "PlatformPlansController_changes",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformPlanChangePage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the platform owner."
+          }
+        },
+        "tags": [
+          "PlatformPlans"
+        ]
+      }
+    },
+    "/platform/subscription-plans/{id}": {
+      "put": {
+        "operationId": "PlatformPlansController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePlanDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformPlanResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the platform owner."
+          },
+          "404": {
+            "description": "Plan not found."
+          },
+          "409": {
+            "description": "The trial plan cannot be switched off."
+          }
+        },
+        "tags": [
+          "PlatformPlans"
+        ]
+      }
+    },
     "/subscription-billing/summary": {
       "get": {
         "operationId": "SubscriptionBillingController_summary",
@@ -35688,7 +35968,9 @@
               "CANCELLED",
               "TRIAL_EXPIRED",
               "SUSPENDED",
-              "REACTIVATED"
+              "REACTIVATED",
+              "TRIAL_EXTENDED",
+              "COMP_GRANTED"
             ]
           },
           "detail": {
@@ -35860,6 +36142,331 @@
           "note": {
             "type": "string",
             "nullable": true
+          }
+        }
+      },
+      "ExtendTrialDto": {
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": "number",
+            "description": "Days added to the trial, 1 to 90."
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "days"
+        ]
+      },
+      "GrantCompDto": {
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": "number",
+            "description": "Free days added to the paid period, 1 to 366."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why the period is free."
+          }
+        },
+        "required": [
+          "days",
+          "reason"
+        ]
+      },
+      "PlatformPlanResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "monthlyPaise": {
+            "type": "number"
+          },
+          "yearlyPaise": {
+            "type": "number"
+          },
+          "sortOrder": {
+            "type": "number"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "maxSeats": {
+            "type": "number",
+            "nullable": true
+          },
+          "maxBranches": {
+            "type": "number",
+            "nullable": true
+          },
+          "maxStorageMb": {
+            "type": "number",
+            "nullable": true
+          },
+          "maxAiCalls": {
+            "type": "number",
+            "nullable": true
+          },
+          "maxApiCalls": {
+            "type": "number",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "description",
+          "monthlyPaise",
+          "yearlyPaise",
+          "sortOrder",
+          "active",
+          "maxSeats",
+          "maxBranches",
+          "maxStorageMb",
+          "maxAiCalls",
+          "maxApiCalls"
+        ]
+      },
+      "PlatformPlanPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlatformPlanResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "PlanChangeActor": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "PlatformPlanChangeResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "planId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "planCode": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "CREATED",
+              "UPDATED"
+            ]
+          },
+          "fromValue": {
+            "type": "object",
+            "additionalProperties": true,
+            "nullable": true
+          },
+          "toValue": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "changedBy": {
+            "$ref": "#/components/schemas/PlanChangeActor"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "planId",
+          "planCode",
+          "action",
+          "fromValue",
+          "toValue",
+          "changedBy",
+          "createdAt"
+        ]
+      },
+      "PlatformPlanChangePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlatformPlanChangeResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "CreatePlanDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "ENTERPRISE",
+            "description": "Capital letters, digits and underscore. Never changes."
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "monthlyPaise": {
+            "type": "number",
+            "description": "Price for one month, in paise."
+          },
+          "yearlyPaise": {
+            "type": "number",
+            "description": "Price for one year, in paise."
+          },
+          "sortOrder": {
+            "type": "number",
+            "description": "Ranks the plans (higher is bigger). Left out: after the last plan."
+          },
+          "active": {
+            "type": "boolean",
+            "description": "Offered to agencies. Default true."
+          },
+          "maxSeats": {
+            "type": "number",
+            "nullable": true,
+            "description": "Null is no cap."
+          },
+          "maxBranches": {
+            "type": "number",
+            "nullable": true
+          },
+          "maxStorageMb": {
+            "type": "number",
+            "nullable": true,
+            "description": "Whole mebibytes."
+          },
+          "maxAiCalls": {
+            "type": "number",
+            "nullable": true,
+            "description": "Per month."
+          },
+          "maxApiCalls": {
+            "type": "number",
+            "nullable": true,
+            "description": "Per month."
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "description",
+          "monthlyPaise",
+          "yearlyPaise"
+        ]
+      },
+      "UpdatePlanDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "monthlyPaise": {
+            "type": "number",
+            "description": "Price for one month, in paise."
+          },
+          "yearlyPaise": {
+            "type": "number",
+            "description": "Price for one year, in paise."
+          },
+          "active": {
+            "type": "boolean",
+            "description": "Offered to agencies. Default true."
+          },
+          "maxSeats": {
+            "type": "number",
+            "nullable": true,
+            "description": "Null is no cap."
+          },
+          "maxBranches": {
+            "type": "number",
+            "nullable": true
+          },
+          "maxStorageMb": {
+            "type": "number",
+            "nullable": true,
+            "description": "Whole mebibytes."
+          },
+          "maxAiCalls": {
+            "type": "number",
+            "nullable": true,
+            "description": "Per month."
+          },
+          "maxApiCalls": {
+            "type": "number",
+            "nullable": true,
+            "description": "Per month."
           }
         }
       },

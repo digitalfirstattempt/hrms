@@ -13,6 +13,7 @@ import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { accessOf, hasLapsed } from './access-rules.js';
 import { overdueSinceByAgency } from './overdue-invoices.js';
+import type { ExtendTrialDto, GrantCompDto } from './dto/platform-plan.dto.js';
 import type {
   PlatformSubscriptionPage,
   ReactivateAgencyDto,
@@ -173,6 +174,79 @@ export class PlatformSubscriptionsService {
     });
   }
 
+  /** Adds days to a trial. Only a running trial (an ended one is reactivated, not extended). */
+  async extendTrial(
+    caller: Caller,
+    agencyId: string,
+    dto: ExtendTrialDto,
+    now: Date = new Date(),
+  ): Promise<void> {
+    assertPlatform(caller);
+    await this.prisma.$transaction(async (tx) => {
+      const sub = await this.lock(tx, agencyId);
+      if (sub.status !== 'TRIALING') {
+        throw new ConflictException('This agency is not on a trial.');
+      }
+      const from = sub.currentPeriodEnd;
+      const base = from > now ? from : now;
+      const end = addDays(base, dto.days);
+      await tx.agencySubscription.update({
+        where: { id: sub.id },
+        data: { trialEndsAt: end, currentPeriodEnd: end },
+      });
+      await this.log(
+        tx,
+        sub,
+        'TRIAL_EXTENDED',
+        caller.id,
+        {
+          status: sub.status,
+          trialEndsAt: end.toISOString(),
+          days: dto.days,
+          ...(dto.note ? { reason: dto.note } : {}),
+        },
+        { trialEndsAt: from.toISOString() },
+      );
+    });
+  }
+
+  /** Adds free days to a paid period. Only an active subscription. */
+  async grantComp(
+    caller: Caller,
+    agencyId: string,
+    dto: GrantCompDto,
+    now: Date = new Date(),
+  ): Promise<void> {
+    assertPlatform(caller);
+    await this.prisma.$transaction(async (tx) => {
+      const sub = await this.lock(tx, agencyId);
+      if (sub.status !== 'ACTIVE') {
+        throw new ConflictException(
+          'Free days can only be added to an active subscription.',
+        );
+      }
+      const from = sub.currentPeriodEnd;
+      const end = addDays(from > now ? from : now, dto.days);
+      await tx.agencySubscription.update({
+        where: { id: sub.id },
+        data: { currentPeriodEnd: end },
+      });
+      await this.log(
+        tx,
+        sub,
+        'COMP_GRANTED',
+        caller.id,
+        {
+          status: sub.status,
+          currentPeriodEnd: end.toISOString(),
+          days: dto.days,
+          reason: dto.reason,
+        },
+        { currentPeriodEnd: from.toISOString() },
+      );
+    });
+  }
+
   private async lock(tx: Prisma.TransactionClient, agencyId: string) {
     await tx.$queryRaw`SELECT "id" FROM "agency_subscriptions" WHERE "agencyId" = ${agencyId} FOR UPDATE`;
     const sub = await tx.agencySubscription.findUnique({
@@ -195,15 +269,16 @@ export class PlatformSubscriptionsService {
   private async log(
     tx: Prisma.TransactionClient,
     sub: { id: string; interval: string; plan: { name: string } },
-    action: 'SUSPENDED' | 'REACTIVATED',
+    action: 'SUSPENDED' | 'REACTIVATED' | 'TRIAL_EXTENDED' | 'COMP_GRANTED',
     changedById: string,
     to: Prisma.InputJsonObject,
+    from?: Prisma.InputJsonObject,
   ): Promise<void> {
     await tx.subscriptionChange.create({
       data: {
         subscriptionId: sub.id,
         action,
-        fromValue: Prisma.DbNull,
+        fromValue: from ?? Prisma.DbNull,
         toValue: { plan: sub.plan.name, interval: sub.interval, ...to },
         changedById,
       },
