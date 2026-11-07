@@ -1,5 +1,6 @@
 "use client";
 
+import { AGENCY_REQUIRED } from "@fa/shared";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { AuthenticatorSetup } from "@/components/patterns/authenticator-setup";
@@ -9,6 +10,7 @@ import { RecoveryCodes } from "@/components/patterns/recovery-codes";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { ApiError } from "@/lib/api/errors";
 import { useAdoptSession, useMfaEnrolConfirm, useMfaEnrolStart, useMfaVerify } from "@/lib/mfa";
 import { isMfaChallenge, useLogin, type SessionUser } from "@/lib/session";
 
@@ -28,6 +30,9 @@ export function LoginForm({ next }: { next: string }) {
   const confirm = useMfaEnrolConfirm();
   const adopt = useAdoptSession();
   const [step, setStep] = useState<Step>({ kind: "password" });
+  // An email used in more than one agency (T-1502, D-800): once the API asks, the form shows the agency code.
+  const needsAgency = login.error instanceof ApiError && login.error.code === AGENCY_REQUIRED;
+  const [askAgency, setAskAgency] = useState(false);
 
   const finish = (user: SessionUser) => {
     adopt(user);
@@ -38,8 +43,15 @@ export function LoginForm({ next }: { next: string }) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     login.mutate(
-      { email: String(form.get("email") ?? ""), password: String(form.get("password") ?? "") },
       {
+        email: String(form.get("email") ?? ""),
+        password: String(form.get("password") ?? ""),
+        ...(String(form.get("agency") ?? "").trim() ? { agency: String(form.get("agency")).trim() } : {}),
+      },
+      {
+        onError: (error) => {
+          if (error instanceof ApiError && error.code === AGENCY_REQUIRED) setAskAgency(true);
+        },
         onSuccess: (outcome) => {
           if (!isMfaChallenge(outcome)) return router.replace(next);
           if (!outcome.enrolmentRequired) return setStep({ kind: "code", challenge: outcome.challenge });
@@ -117,6 +129,12 @@ export function LoginForm({ next }: { next: string }) {
         <Label htmlFor="password">Password</Label>
         <Input id="password" name="password" type="password" autoComplete="current-password" required />
       </div>
+      {askAgency || needsAgency ? (
+        <div className="grid gap-2">
+          <Label htmlFor="agency">Agency code</Label>
+          <Input id="agency" name="agency" placeholder="AGY-0001" autoComplete="organization" autoFocus required maxLength={13} />
+        </div>
+      ) : null}
       <FormErrorNote id="login-error" />
       <Button type="submit" className="w-full" disabled={login.isPending || start.isPending}>
         {login.isPending || start.isPending ? "Signing in…" : "Sign in"}

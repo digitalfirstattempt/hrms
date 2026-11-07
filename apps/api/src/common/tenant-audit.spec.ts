@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
  * or `inAgency` (`src/common/agency.ts`), add its row to the audit file, and then change the number here.
  */
 const AUDITED: Record<string, number> = {
-  'agency-registrations/agency-registrations.service.ts': 2,
+  'agency-registrations/agency-registrations.service.ts': 1,
   'assets/employee-assets.service.ts': 1,
   'assistant/assistant-tools.ts': 2,
   'attendance/attendance.service.ts': 4,

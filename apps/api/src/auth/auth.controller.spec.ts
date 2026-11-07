@@ -64,10 +64,12 @@ describe('AuthController', () => {
       JWT_EXPIRES_IN: '3600',
     }).login({ email: deepa.email, password: 'pw' }, req, res);
 
-    expect(login).toHaveBeenCalledWith(deepa.email, 'pw', {
-      ip: '203.0.113.7',
-      userAgent: 'Test/1.0',
-    });
+    expect(login).toHaveBeenCalledWith(
+      deepa.email,
+      'pw',
+      { ip: '203.0.113.7', userAgent: 'Test/1.0' },
+      undefined,
+    );
     expect(body).toEqual(deepa);
     expect(cookie).toHaveBeenCalledWith('fa_session_3000', 'signed-token', {
       httpOnly: true,

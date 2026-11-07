@@ -5,7 +5,7 @@ import {
   AGENCY_VERIFICATION_RESEND_SECONDS,
 } from '@fa/shared';
 import { hashPassword } from '../auth/password.js';
-import { isStaffEmail, isVendorLoginEmail } from '../auth/login-identity.js';
+import { isVendorLoginEmail } from '../auth/login-identity.js';
 import {
   hashOnboardingToken,
   newOnboardingToken,
@@ -69,10 +69,8 @@ export class AgencyRegistrationPublicService {
       }
       return { message: RECEIPT_MESSAGE };
     }
-    if (
-      (await isStaffEmail(this.prisma, dto.email)) ||
-      (await isVendorLoginEmail(this.prisma, dto.email))
-    ) {
+    // A staff email in another agency is fine: emails are unique per agency (T-1502, D-800).
+    if (await isVendorLoginEmail(this.prisma, dto.email)) {
       return { message: RECEIPT_MESSAGE };
     }
     const token = newOnboardingToken();

@@ -9,7 +9,12 @@ import {
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import { AttendanceService } from '../attendance/attendance.service.js';
-import type { LoginResult } from '@fa/shared';
+import {
+  AGENCY_REQUIRED,
+  agencyCode,
+  parseAgencyCode,
+  type LoginResult,
+} from '@fa/shared';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { SessionUser } from './dto/session-user.response.js';
@@ -45,6 +50,9 @@ const SESSION_USER_SELECT = {
 
 /** Read with the session user to apply the shift window (D-028); not part of `SessionUser`. */
 const SHIFT_SELECT = { shiftStartMinute: true, shiftEndMinute: true } as const;
+
+/** Most people one email can name at sign-in; the check reads no more. */
+const MAX_SAME_EMAIL = 10;
 
 const BAD_LOGIN = 'Email or password is incorrect.';
 
@@ -125,26 +133,67 @@ export class AuthService {
     email: string,
     password: string,
     client: ClientInfo,
+    agency?: string | null,
   ): Promise<LoginOutcome> {
     const key = normalizeEmail(email);
     const ip = client.ip;
     const attempt = this.throttle.reserve(key, ip);
     try {
-      const found = await this.prisma.user.findFirst({
-        where: { email: key, archivedAt: null },
+      // An email is unique per agency (T-1502, D-800), so more than one person can hold it.
+      const agencyNumber = agency ? parseAgencyCode(agency) : null;
+      const candidates = await this.prisma.user.findMany({
+        where: {
+          email: key,
+          archivedAt: null,
+          ...(agencyNumber !== null
+            ? { agency: { code: agencyNumber } }
+            : agency
+              ? { id: { in: [] } }
+              : {}),
+        },
+        orderBy: { createdAt: 'asc' },
+        take: MAX_SAME_EMAIL,
         select: {
           ...SESSION_USER_SELECT,
           ...SHIFT_SELECT,
           passwordHash: true,
           passwordChangedAt: true,
           mfaEnabledAt: true,
+          agency: { select: { code: true, name: true } },
         },
       });
-      if (!found) {
+      // Every candidate's hash is checked, so the time does not tell how many agencies hold the email.
+      const matches: typeof candidates = [];
+      for (const candidate of candidates) {
+        if (await verifyPassword(candidate.passwordHash, password)) {
+          matches.push(candidate);
+        }
+      }
+      if (candidates.length === 0) {
         await verifyPassword(await this.dummyHash, password);
+      }
+      if (matches.length === 0) {
         attempt.fail();
-        await this.record(null, key, 'WRONG_PASSWORD', client);
+        await this.record(
+          candidates[0]?.id ?? null,
+          key,
+          'WRONG_PASSWORD',
+          client,
+        );
         throw new UnauthorizedException(BAD_LOGIN);
+      }
+      if (matches.length > 1) {
+        // The password is proven for each of these, so naming them leaks nothing.
+        attempt.fail();
+        const named = matches
+          .map((m) => `${m.agency.name} (${agencyCode(m.agency.code)})`)
+          .join(', ');
+        throw new ConflictException({
+          statusCode: 409,
+          error: 'Conflict',
+          code: AGENCY_REQUIRED,
+          message: `This email is used in more than one agency: ${named}. Enter your agency code and sign in again.`,
+        });
       }
       const {
         passwordHash,
@@ -152,13 +201,9 @@ export class AuthService {
         shiftStartMinute,
         shiftEndMinute,
         mfaEnabledAt,
+        agency: _agency,
         ...user
-      } = found;
-      if (!(await verifyPassword(passwordHash, password))) {
-        attempt.fail();
-        await this.record(user.id, key, 'WRONG_PASSWORD', client);
-        throw new UnauthorizedException(BAD_LOGIN);
-      }
+      } = matches[0];
       attempt.succeed();
       // A second factor is asked for after the password and before the shift and the session (T-866, D-327).
       const step = this.mfa.stepFor(user.role, mfaEnabledAt);

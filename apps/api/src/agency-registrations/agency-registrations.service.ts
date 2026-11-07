@@ -156,15 +156,11 @@ export class AgencyRegistrationsService {
         const reg = await this.lockPending(tx, id);
         if (reg.passwordHash === null)
           throw new ConflictException(ALREADY_DECIDED);
-        const taken = await tx.user.findFirst({
-          where: { email: reg.email },
-          select: { id: true },
-        });
         const vendorLogin = await tx.vendorUser.findUnique({
           where: { email: reg.email },
           select: { id: true },
         });
-        if (taken || vendorLogin) {
+        if (vendorLogin) {
           throw new ConflictException(EMAIL_IN_USE);
         }
         const agency = await tx.agency.create({

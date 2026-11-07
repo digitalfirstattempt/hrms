@@ -200,7 +200,7 @@ describe('Agency registration (e2e)', () => {
       expect(mails[0]!.text).not.toContain(PASSWORD);
     });
 
-    it('gives the same answer for a known sign-in, a pending request and a new email', async () => {
+    it('gives the same answer for a staff email elsewhere, a pending request and a new email', async () => {
       const fresh = await pub('', details(newEmail())).expect(202);
       const asStaff = await pub('', details(platformBoss.email)).expect(202);
       const pendingEmail = newEmail();
@@ -208,13 +208,12 @@ describe('Agency registration (e2e)', () => {
       const again = await pub('', details(pendingEmail)).expect(202);
       expect(asStaff.body).toEqual(fresh.body);
       expect(again.body).toEqual(fresh.body);
-      // A staff email gets no request and no mail.
+      // A staff email in another agency is no obstacle: emails are unique per agency (T-1502, D-800).
       expect(
         await prisma.agencyRegistration.count({
           where: { email: platformBoss.email },
         }),
-      ).toBe(0);
-      expect(mailsTo(platformBoss.email)).toHaveLength(0);
+      ).toBe(1);
       // A repeat keeps one open row (the cooldown holds the second mail back).
       expect(
         await prisma.agencyRegistration.count({
@@ -436,7 +435,7 @@ describe('Agency registration (e2e)', () => {
       if (row.agencyId) agencyIds.push(row.agencyId);
     });
 
-    it('refuses an approval when the email became a sign-in meanwhile', async () => {
+    it('approves an email that staff of another agency already use, as a separate Owner', async () => {
       const { email, id } = await verified();
       const taken = await prisma.user.create({
         data: {
@@ -447,8 +446,8 @@ describe('Agency registration (e2e)', () => {
         },
       });
       userIds.push(taken.id);
-      await staffPost(cookiePlatform, `/${id}/approve`).expect(409);
-      expect((await rowOf(email)).status).toBe('PENDING_APPROVAL');
+      await staffPost(cookiePlatform, `/${id}/approve`).expect(200);
+      expect((await rowOf(email)).status).toBe('APPROVED');
     });
 
     it('rejects with a reason, clears the password and mails the applicant', async () => {

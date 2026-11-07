@@ -1,3 +1,4 @@
+import { PLATFORM_AGENCY_ID } from '@fa/shared';
 import { fileURLToPath } from 'node:url';
 import { verifyPassword } from '../auth/password.js';
 import type { PrismaClient } from '../generated/prisma/client.js';
@@ -6,7 +7,7 @@ import { SEED_OWNER, assertSeedAllowed, seedOwner } from './seed.js';
 const SEED_PATH = fileURLToPath(new URL('./seed.ts', import.meta.url));
 
 type UpsertArgs = {
-  where: { email: string };
+  where: { agencyId_email: { agencyId: string; email: string } };
   create: Record<string, unknown>;
   update: Record<string, unknown>;
   select: Record<string, boolean>;
@@ -33,7 +34,12 @@ describe('seedOwner', () => {
     await seedOwner(prisma);
 
     const args = lastArgs();
-    expect(args.where).toEqual({ email: 'deepa@firstattempt.test' });
+    expect(args.where).toEqual({
+      agencyId_email: {
+        agencyId: PLATFORM_AGENCY_ID,
+        email: 'deepa@firstattempt.test',
+      },
+    });
     expect(args.create).toMatchObject({
       email: 'deepa@firstattempt.test',
       name: 'Deepa',
@@ -227,7 +233,14 @@ describe('seed script entry', () => {
     });
     expect(clientOptions).toHaveBeenCalledTimes(1);
     expect(upsert).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { email: SEED_OWNER.email } }),
+      expect.objectContaining({
+        where: {
+          agencyId_email: {
+            agencyId: PLATFORM_AGENCY_ID,
+            email: SEED_OWNER.email,
+          },
+        },
+      }),
     );
     expect(console.log).toHaveBeenCalledWith(
       `Seeded Owner ${SEED_OWNER.email} (BOSS).`,
