@@ -9,11 +9,7 @@ import {
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import { AttendanceService } from '../attendance/attendance.service.js';
-import {
-  AGENCY_REQUIRED,
-  parseAgencyCode,
-  type LoginResult,
-} from '@fa/shared';
+import { AGENCY_REQUIRED, parseAgencyCode, type LoginResult } from '@fa/shared';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { SessionUser } from './dto/session-user.response.js';

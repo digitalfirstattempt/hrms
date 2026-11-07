@@ -4,7 +4,10 @@ import request from 'supertest';
 import { addDays, indiaDay } from './../src/common/date-only.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import { SubscriptionsService } from './../src/subscriptions/subscriptions.service.js';
-import { ensureCompanySettings } from './company-settings-fixture.js';
+import {
+  COMPANY_GSTIN,
+  ensureCompanySettings,
+} from './company-settings-fixture.js';
 import {
   type TestUser,
   bootApp,
@@ -56,6 +59,18 @@ function karnatakaGstin(): string {
   const first14 = '29AABCU9603R1Z';
   return `${first14}${gstinCheckChar(first14)}`;
 }
+
+const SELLER_GSTIN = (() => {
+  const first14 = '27AABCD1234E1Z';
+  return `${first14}${gstinCheckChar(first14)}`;
+})();
+/** The platform's own seller details: not the client-billing company row (T-1584, D-816). */
+const SELLER = {
+  legalName: 'Deepa Platform Private Limited',
+  gstin: SELLER_GSTIN,
+  address: '7 Platform Lane, Mumbai, Maharashtra 400001',
+  sacCode: '998313',
+};
 
 // T-825 (F-092, D-740): SaaS subscription billing. Platform invoices to agencies, tax, manual payments, history.
 describe('Platform billing (e2e)', () => {
@@ -111,9 +126,11 @@ describe('Platform billing (e2e)', () => {
   beforeAll(async () => {
     ({ app, prisma } = await bootApp());
     subscriptions = app.get(SubscriptionsService);
+    // The client-billing company row stays in place: the platform invoices read the seller profile instead (T-1584).
     await ensureCompanySettings(prisma);
     operator = await createDeepa('BOSS', null, { platformAdmin: true });
     cookies.set(operator.id, await sessionFor(operator));
+    await send('put', operator, '/platform/billing/seller', SELLER).expect(200);
   });
 
   afterAll(async () => {
@@ -182,6 +199,59 @@ describe('Platform billing (e2e)', () => {
     expect(
       await prisma.platformInvoice.count({ where: { agencyId: agency.id } }),
     ).toBe(0);
+  });
+
+  it('keeps the platform seller profile apart from the client-billing company row', async () => {
+    expect(SELLER_GSTIN).not.toBe(COMPANY_GSTIN);
+    const read = await get(operator, '/platform/billing/seller').expect(200);
+    expect(read.body).toMatchObject({
+      legalName: SELLER.legalName,
+      gstin: SELLER_GSTIN,
+      placeOfSupply: 'Maharashtra (27)',
+    });
+    const { agency, boss } = await newAgency('Seller Agency');
+    // Agency Owner and a bad GSTIN are refused.
+    await get(boss, '/platform/billing/seller').expect(403);
+    await send('put', boss, '/platform/billing/seller', SELLER).expect(403);
+    const bad = await send('put', operator, '/platform/billing/seller', {
+      ...SELLER,
+      gstin: '27AABCD1234E1Z1',
+    }).expect(400);
+    expect(JSON.stringify(bad.body)).toContain('GSTIN');
+    await send('put', operator, '/platform/billing/seller', {
+      ...SELLER,
+      address: '',
+    }).expect(400);
+    const company = await prisma.companySettings.findUniqueOrThrow({
+      where: {
+        agencyId_singleton: {
+          agencyId: '00000000-0000-4000-8000-000000000001',
+          singleton: true,
+        },
+      },
+      select: { gstin: true, legalName: true },
+    });
+    const { invoice } = await issue(agency.id);
+    const row = await prisma.platformInvoice.findUniqueOrThrow({
+      where: { id: invoice.id },
+      select: { sellerGstin: true, sellerName: true, sellerPan: true },
+    });
+    expect(row.sellerGstin).toBe(SELLER_GSTIN);
+    expect(row.sellerName).toBe(SELLER.legalName);
+    expect(row.sellerPan).toBe('AABCD1234E');
+    expect(row.sellerGstin).not.toBe(company.gstin);
+    expect(row.sellerName).not.toBe(company.legalName);
+    // Editing the seller later never rewrites a raised invoice.
+    await send('put', operator, '/platform/billing/seller', {
+      ...SELLER,
+      sacCode: null,
+    }).expect(200);
+    await send('put', operator, '/platform/billing/seller', SELLER).expect(200);
+    const kept = await prisma.platformInvoice.findUniqueOrThrow({
+      where: { id: invoice.id },
+      select: { sellerGstin: true, sacCode: true },
+    });
+    expect(kept).toEqual({ sellerGstin: SELLER_GSTIN, sacCode: '998313' });
   });
 
   it('refuses to bill a trial, and issues nothing', async () => {

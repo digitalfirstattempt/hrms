@@ -34,6 +34,7 @@ import {
   RecordPlatformPaymentDto,
   ReversePlatformPaymentDto,
   UpdateBillingDetailsDto,
+  UpdateSellerProfileDto,
   VoidPlatformInvoiceDto,
 } from './dto/platform-billing.dto.js';
 import {
@@ -46,6 +47,7 @@ import {
   PlatformPaymentPage,
   PlatformPaymentResponse,
   PlatformTransactionPage,
+  SellerProfileResponse,
 } from './dto/platform-billing.response.js';
 import { PlatformBillingService } from './platform-billing.service.js';
 import {
@@ -154,6 +156,24 @@ export class SubscriptionBillingController {
 @Roles(...PLATFORM_BILLING_ROLES)
 export class PlatformBillingController {
   constructor(private readonly billing: PlatformBillingService) {}
+
+  @Get('seller')
+  @ApiOkResponse({ type: SellerProfileResponse })
+  @ApiForbiddenResponse({ description: 'Not a platform operator.' })
+  seller(@CurrentUser() user: SessionUser): Promise<SellerProfileResponse> {
+    return this.billing.sellerProfile(user);
+  }
+
+  @Put('seller')
+  @ApiOkResponse({ type: SellerProfileResponse })
+  @ApiBadRequestResponse({ description: 'Invalid GSTIN or text.' })
+  @ApiForbiddenResponse({ description: 'Not a platform operator.' })
+  updateSeller(
+    @CurrentUser() user: SessionUser,
+    @Body() body: UpdateSellerProfileDto,
+  ): Promise<SellerProfileResponse> {
+    return this.billing.updateSellerProfile(user, body);
+  }
 
   @Get('agencies')
   @ApiOkResponse({ type: PlatformBillingAgencyPage })

@@ -73,7 +73,9 @@ export class RateEscalationNoticesService {
       });
       const rows = ready.flatMap((schedule) => {
         const nextOn = fromDbDate(schedule.nextOn);
-        const people = new Set(ownersByAgency.get(schedule.client.agencyId) ?? []);
+        const people = new Set(
+          ownersByAgency.get(schedule.client.agencyId) ?? [],
+        );
         if (schedule.client.manager.archivedAt === null) {
           people.add(schedule.client.manager.id);
         }
