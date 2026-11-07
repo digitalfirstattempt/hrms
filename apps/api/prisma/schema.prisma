@@ -52,6 +52,7 @@ model Agency {
   templates                      AgencyNotificationTemplate[]
   supportRequests                SupportRequest[]
   platformInvoices               PlatformInvoice[]
+  platformCreditNotes            PlatformCreditNote[]
   platformPayments               PlatformPayment[]
   platformTransactions           PlatformTransaction[]
   usage                          AgencyUsage[]
@@ -804,6 +805,7 @@ model User {
   vendorTicketChangesMade         VendorTicketChange[]                 @relation("VendorTicketChangeBy")
   platformInvoicesIssued          PlatformInvoice[]                    @relation("PlatformInvoiceIssuedBy")
   platformInvoicesVoided          PlatformInvoice[]                    @relation("PlatformInvoiceVoidedBy")
+  platformCreditNotesIssued       PlatformCreditNote[]                 @relation("PlatformCreditNoteBy")
   platformPaymentsRecorded        PlatformPayment[]                    @relation("PlatformPaymentRecordedBy")
   platformPaymentsReversed        PlatformPayment[]                    @relation("PlatformPaymentReversedBy")
   platformTransactionsMade        PlatformTransaction[]                @relation("PlatformTransactionBy")
@@ -7645,6 +7647,7 @@ model AgencySubscription {
   pendingPlan SubscriptionPlan?    @relation("SubscriptionPendingPlan", fields: [pendingPlanId], references: [id])
   changes     SubscriptionChange[]
   invoices    PlatformInvoice[]
+  creditNotes PlatformCreditNote[]
   notices     SubscriptionNotice[]
 
   @@index([status, currentPeriodEnd])
@@ -7884,6 +7887,7 @@ model PlatformInvoice {
   voidedBy     User?                 @relation("PlatformInvoiceVoidedBy", fields: [voidedById], references: [id])
   payments     PlatformPayment[]
   transactions PlatformTransaction[]
+  creditNotes  PlatformCreditNote[]
 
   @@unique([financialYear, seq])
   @@index([agencyId, createdAt])
@@ -8048,4 +8052,53 @@ model PlatformAccessSetting {
 
   @@index([updatedById])
   @@map("platform_access_settings")
+}
+
+/// The counter behind `PlatformCreditNote.seq`, one row per financial year (T-1580, D-862).
+model PlatformCreditNoteSeries {
+  financialYear String   @id
+  lastSeq       Int
+  updatedAt     DateTime @updatedAt
+
+  @@map("platform_credit_note_series")
+}
+
+/// Credit for the unused part of a billed period when an upgrade starts a new one (T-1580, D-862). One per invoice
+/// (unique `invoiceId`); the tax and parties are those of the invoice it credits, copied. Append only, never edited.
+model PlatformCreditNote {
+  id             String   @id @default(uuid())
+  /// Shown as PCN-0001.
+  code           Int      @unique @default(autoincrement())
+  financialYear  String
+  seq            Int
+  /// `SCN/26-27/0001`.
+  number         String   @unique
+  agencyId       String
+  subscriptionId String
+  invoiceId      String   @unique
+  noteDate       DateTime @db.Date
+  /// Days of the credited period left when the plan changed, and the days it had.
+  unusedDays     Int
+  totalDays      Int
+  subtotalPaise  Int
+  cgstPaise      Int
+  sgstPaise      Int
+  igstPaise      Int
+  totalPaise     Int
+  totalInWords   String
+  reason         String
+  createdById    String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  agency       Agency              @relation(fields: [agencyId], references: [id])
+  subscription AgencySubscription  @relation(fields: [subscriptionId], references: [id])
+  invoice      PlatformInvoice     @relation(fields: [invoiceId], references: [id])
+  createdBy    User?               @relation("PlatformCreditNoteBy", fields: [createdById], references: [id])
+
+  @@unique([financialYear, seq])
+  @@index([agencyId, createdAt])
+  @@index([subscriptionId])
+  @@index([createdById])
+  @@map("platform_credit_notes")
 }

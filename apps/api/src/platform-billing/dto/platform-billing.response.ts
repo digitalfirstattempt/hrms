@@ -364,3 +364,76 @@ export class SellerProfileResponse {
   @ApiProperty({ type: String, nullable: true })
   placeOfSupply: string | null;
 }
+
+export class PlatformCreditNoteResponse {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  /** PCN-0001. */
+  @ApiProperty()
+  code: string;
+
+  /** SCN/26-27/0001. */
+  @ApiProperty()
+  number: string;
+
+  @ApiProperty({ format: 'uuid' })
+  agencyId: string;
+
+  @ApiProperty()
+  agencyName: string;
+
+  @ApiProperty({ format: 'uuid' })
+  invoiceId: string;
+
+  /** The invoice credited. */
+  @ApiProperty()
+  invoiceNumber: string;
+
+  @ApiProperty({ example: '2026-11-18' })
+  noteDate: string;
+
+  @ApiProperty()
+  unusedDays: number;
+
+  @ApiProperty()
+  totalDays: number;
+
+  @ApiProperty()
+  subtotalPaise: number;
+
+  @ApiProperty()
+  cgstPaise: number;
+
+  @ApiProperty()
+  sgstPaise: number;
+
+  @ApiProperty()
+  igstPaise: number;
+
+  @ApiProperty()
+  totalPaise: number;
+
+  @ApiProperty()
+  totalInWords: string;
+
+  @ApiProperty()
+  reason: string;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  createdAt: string;
+}
+
+export class PlatformCreditNotePage implements Page<PlatformCreditNoteResponse> {
+  @ApiProperty({ type: [PlatformCreditNoteResponse] })
+  items: PlatformCreditNoteResponse[];
+
+  @ApiProperty()
+  total: number;
+
+  @ApiProperty()
+  page: number;
+
+  @ApiProperty()
+  pageSize: number;
+}

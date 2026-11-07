@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  platformCreditNoteNumber,
   platformInvoiceNumber,
+  prorate,
   platformTax,
   supplyOf,
 } from './platform-billing-rules.js';
@@ -61,5 +63,40 @@ describe('supplyOf', () => {
   it('refuses a GSTIN that does not start with a state code', () => {
     expect(supplyOf(seller, '00AAAAA0000A1Z5')).toBeNull();
     expect(supplyOf('00AAPFU0939F1ZV', null)).toBeNull();
+  });
+});
+
+describe('prorate', () => {
+  const start = new Date('2026-11-01T00:00:00Z');
+  const end = new Date('2026-12-01T00:00:00Z');
+  it('credits whole unused days, rounded down in paise', () => {
+    const r = prorate(300_00, start, end, new Date('2026-11-11T00:00:00Z'));
+    expect(r).toEqual({ totalDays: 30, unusedDays: 20, creditPaise: 200_00 });
+    expect(
+      prorate(100_01, start, end, new Date('2026-11-11T00:00:00Z')).creditPaise,
+    ).toBe(6667);
+  });
+  it('keeps a part day with the old plan', () => {
+    expect(
+      prorate(300_00, start, end, new Date('2026-11-11T06:00:00Z')).unusedDays,
+    ).toBe(19);
+  });
+  it('gives nothing at or after the end, and all of it before the start', () => {
+    expect(prorate(300_00, start, end, end).creditPaise).toBe(0);
+    expect(
+      prorate(300_00, start, end, new Date('2027-01-01T00:00:00Z')).creditPaise,
+    ).toBe(0);
+    expect(
+      prorate(300_00, start, end, new Date('2026-10-01T00:00:00Z')).creditPaise,
+    ).toBe(300_00);
+  });
+  it('gives nothing for a period with no days', () => {
+    expect(prorate(300_00, start, start, start).creditPaise).toBe(0);
+  });
+});
+
+describe('platformCreditNoteNumber', () => {
+  it('writes SCN, short year and four digits', () => {
+    expect(platformCreditNoteNumber('2026-27', 7)).toBe('SCN/26-27/0007');
   });
 });

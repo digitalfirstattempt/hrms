@@ -42,6 +42,7 @@ import {
   BillingSummaryResponse,
   IssuedPlatformInvoiceResponse,
   PlatformBillingAgencyPage,
+  PlatformCreditNotePage,
   PlatformInvoicePage,
   PlatformInvoiceResponse,
   PlatformPaymentPage,
@@ -144,6 +145,15 @@ export class SubscriptionBillingController {
     @Query() query: PaginationQuery,
   ): Promise<PlatformTransactionPage> {
     return this.billing.listTransactions(inAgency(user), query);
+  }
+
+  @Get('credit-notes')
+  @ApiOkResponse({ type: PlatformCreditNotePage })
+  creditNotes(
+    @CurrentUser() user: SessionUser,
+    @Query() query: PaginationQuery,
+  ): Promise<PlatformCreditNotePage> {
+    return this.billing.listCreditNotes(inAgency(user), query);
   }
 }
 
@@ -290,5 +300,15 @@ export class PlatformBillingController {
     @Query() query: ListPlatformBillingByAgencyQuery,
   ): Promise<PlatformTransactionPage> {
     return this.billing.listAllTransactions(user, query);
+  }
+
+  @Get('credit-notes')
+  @ApiOkResponse({ type: PlatformCreditNotePage })
+  @ApiForbiddenResponse({ description: 'Not a platform operator.' })
+  creditNotes(
+    @CurrentUser() user: SessionUser,
+    @Query() query: ListPlatformBillingByAgencyQuery,
+  ): Promise<PlatformCreditNotePage> {
+    return this.billing.listAllCreditNotes(user, query);
   }
 }

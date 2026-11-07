@@ -41,6 +41,7 @@ import type {
   BillingSummaryResponse,
   IssuedPlatformInvoiceResponse,
   PlatformBillingAgencyPage,
+  PlatformCreditNotePage,
   PlatformInvoicePage,
   PlatformInvoiceResponse,
   PlatformPaymentPage,
@@ -50,7 +51,9 @@ import type {
 } from './dto/platform-billing.response.js';
 import {
   placeOfSupplyName,
+  platformCreditNoteNumber,
   platformInvoiceNumber,
+  prorate,
   platformTax,
   supplyOf,
 } from './platform-billing-rules.js';
@@ -374,6 +377,160 @@ export class PlatformBillingService {
   ): Promise<IssuedPlatformInvoiceResponse> {
     assertPlatform(caller);
     return this.issueForPeriod(agencyId, caller.id, now);
+  }
+
+  // ---- credit notes ---------------------------------------------------------------------------------------------
+
+  /**
+   * Credits the unused days of a billed period (T-1580, D-862). `SubscriptionsService.change` calls it inside its own
+   * transaction, with the subscription row already locked, before an upgrade replaces the period. The invoice is the live
+   * one of exactly that period; none (a trial, a period nobody billed), a day-less credit or an invoice already credited
+   * gives no note. The tax is the invoice's own split worked out again on the credited amount, and the note takes its number
+   * from its own gapless series. Returns the note's total in paise, 0 for none.
+   */
+  async creditUnusedIn(
+    tx: Prisma.TransactionClient,
+    sub: { id: string; agencyId: string; periodStart: Date; periodEnd: Date },
+    createdById: string | null,
+    now: Date,
+  ): Promise<number> {
+    const invoice = await tx.platformInvoice.findFirst({
+      where: {
+        agencyId: sub.agencyId,
+        periodStart: sub.periodStart,
+        periodEnd: sub.periodEnd,
+        status: 'ISSUED',
+      },
+      select: {
+        id: true,
+        number: true,
+        subtotalPaise: true,
+        interState: true,
+        creditNotes: { select: { id: true } },
+      },
+    });
+    if (!invoice || invoice.creditNotes.length > 0) return 0;
+    const share = prorate(
+      invoice.subtotalPaise,
+      sub.periodStart,
+      sub.periodEnd,
+      now,
+    );
+    if (share.creditPaise <= 0) return 0;
+    const tax = platformTax(share.creditPaise, invoice.interState);
+    const today = indiaDay(now);
+    const financialYear = financialYearOf(today);
+    const seq = await this.nextCreditSeq(tx, financialYear);
+    await tx.platformCreditNote.create({
+      data: {
+        financialYear,
+        seq,
+        number: platformCreditNoteNumber(financialYear, seq),
+        agencyId: sub.agencyId,
+        subscriptionId: sub.id,
+        invoiceId: invoice.id,
+        noteDate: toDbDate(today),
+        unusedDays: share.unusedDays,
+        totalDays: share.totalDays,
+        subtotalPaise: share.creditPaise,
+        cgstPaise: tax.cgstPaise,
+        sgstPaise: tax.sgstPaise,
+        igstPaise: tax.igstPaise,
+        totalPaise: tax.totalPaise,
+        totalInWords: amountInWords(tax.totalPaise),
+        reason: `Plan upgrade: ${share.unusedDays} of ${share.totalDays} days of ${invoice.number} unused.`,
+        createdById,
+      },
+    });
+    return tax.totalPaise;
+  }
+
+  async listCreditNotes(
+    scope: Scope,
+    query: PaginationQuery & { agencyId?: string },
+  ): Promise<PlatformCreditNotePage> {
+    const filters: Prisma.PlatformCreditNoteWhereInput[] = [scope];
+    if (query.agencyId) filters.push({ agencyId: query.agencyId });
+    const where: Prisma.PlatformCreditNoteWhereInput = { AND: filters };
+    const [rows, total] = await this.prisma.$transaction(
+      async (tx) =>
+        Promise.all([
+          tx.platformCreditNote.findMany({
+            where,
+            select: {
+              id: true,
+              code: true,
+              number: true,
+              agencyId: true,
+              agency: { select: { name: true } },
+              invoiceId: true,
+              invoice: { select: { number: true } },
+              noteDate: true,
+              unusedDays: true,
+              totalDays: true,
+              subtotalPaise: true,
+              cgstPaise: true,
+              sgstPaise: true,
+              igstPaise: true,
+              totalPaise: true,
+              totalInWords: true,
+              reason: true,
+              createdAt: true,
+            },
+            orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+            ...pageArgs(query),
+          }),
+          tx.platformCreditNote.count({ where }),
+        ]),
+      READ_TRANSACTION,
+    );
+    return {
+      items: rows.map((row) => ({
+        id: row.id,
+        code: `PCN-${String(row.code).padStart(4, '0')}`,
+        number: row.number,
+        agencyId: row.agencyId,
+        agencyName: row.agency.name,
+        invoiceId: row.invoiceId,
+        invoiceNumber: row.invoice.number,
+        noteDate: fromDbDate(row.noteDate),
+        unusedDays: row.unusedDays,
+        totalDays: row.totalDays,
+        subtotalPaise: row.subtotalPaise,
+        cgstPaise: row.cgstPaise,
+        sgstPaise: row.sgstPaise,
+        igstPaise: row.igstPaise,
+        totalPaise: row.totalPaise,
+        totalInWords: row.totalInWords,
+        reason: row.reason,
+        createdAt: row.createdAt.toISOString(),
+      })),
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+    };
+  }
+
+  async listAllCreditNotes(
+    caller: Caller,
+    query: ListPlatformBillingByAgencyQuery,
+  ): Promise<PlatformCreditNotePage> {
+    assertPlatform(caller);
+    return this.listCreditNotes({}, query);
+  }
+
+  private async nextCreditSeq(
+    tx: Prisma.TransactionClient,
+    financialYear: string,
+  ): Promise<number> {
+    const [row] = await tx.$queryRaw<{ lastSeq: number }[]>`
+      INSERT INTO "platform_credit_note_series" ("financialYear", "lastSeq", "updatedAt")
+      VALUES (${financialYear}, 1, CURRENT_TIMESTAMP)
+      ON CONFLICT ("financialYear")
+      DO UPDATE SET "lastSeq" = "platform_credit_note_series"."lastSeq" + 1, "updatedAt" = CURRENT_TIMESTAMP
+      RETURNING "lastSeq"`;
+    if (!row) throw new Error('The credit note counter returned no number.');
+    return row.lastSeq;
   }
 
   // ---- reads ----------------------------------------------------------------------------------------------------

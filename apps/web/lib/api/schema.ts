@@ -756,6 +756,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/subscription-billing/credit-notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SubscriptionBillingController_creditNotes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/platform/billing/seller": {
         parameters: {
             query?: never;
@@ -908,6 +924,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["PlatformBillingController_transactions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/platform/billing/credit-notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PlatformBillingController_creditNotes"];
         put?: never;
         post?: never;
         delete?: never;
@@ -10506,6 +10538,37 @@ export interface components {
         };
         PlatformTransactionPage: {
             items: components["schemas"]["PlatformTransactionResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        PlatformCreditNoteResponse: {
+            /** Format: uuid */
+            id: string;
+            code: string;
+            number: string;
+            /** Format: uuid */
+            agencyId: string;
+            agencyName: string;
+            /** Format: uuid */
+            invoiceId: string;
+            invoiceNumber: string;
+            /** @example 2026-11-18 */
+            noteDate: string;
+            unusedDays: number;
+            totalDays: number;
+            subtotalPaise: number;
+            cgstPaise: number;
+            sgstPaise: number;
+            igstPaise: number;
+            totalPaise: number;
+            totalInWords: string;
+            reason: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        PlatformCreditNotePage: {
+            items: components["schemas"]["PlatformCreditNoteResponse"][];
             total: number;
             page: number;
             pageSize: number;
@@ -22064,6 +22127,30 @@ export interface operations {
             };
         };
     };
+    SubscriptionBillingController_creditNotes: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformCreditNotePage"];
+                };
+            };
+        };
+    };
     PlatformBillingController_seller: {
         parameters: {
             query?: never;
@@ -22476,6 +22563,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PlatformTransactionPage"];
+                };
+            };
+            /** @description Not a platform operator. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PlatformBillingController_creditNotes: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                agencyId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformCreditNotePage"];
                 };
             };
             /** @description Not a platform operator. */

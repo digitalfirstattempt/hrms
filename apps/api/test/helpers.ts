@@ -387,6 +387,7 @@ export async function deleteAgencySubscriptions(
   });
   await prisma.platformTransaction.deleteMany({ where });
   await prisma.platformPayment.deleteMany({ where });
+  await prisma.platformCreditNote.deleteMany({ where });
   await prisma.platformInvoice.deleteMany({ where });
   await prisma.subscriptionNotice.deleteMany({
     where: { subscription: where },
