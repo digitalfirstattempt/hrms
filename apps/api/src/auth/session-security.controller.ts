@@ -13,6 +13,7 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
 } from '@nestjs/swagger';
+import { AllowWhenLapsed } from '../subscriptions/agency-access.js';
 import { OWNER_ROLE } from '@fa/shared';
 import { CurrentSessionId, CurrentUser } from './current-user.decorator.js';
 import {
@@ -30,6 +31,7 @@ import { SessionSecurityService } from './session-security.service.js';
  * the caller's own, any role; the company-wide history is the Owner's.
  */
 @Controller()
+@AllowWhenLapsed()
 export class SessionSecurityController {
   constructor(private readonly security: SessionSecurityService) {}
 

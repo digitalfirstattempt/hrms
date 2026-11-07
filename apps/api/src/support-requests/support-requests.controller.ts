@@ -15,6 +15,7 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
 } from '@nestjs/swagger';
+import { AllowWhenLapsed } from '../subscriptions/agency-access.js';
 import { SUPPORT_REQUEST_ROLES } from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
@@ -43,6 +44,7 @@ import { SupportRequestsService } from './support-requests.service.js';
  * own). A request outside it is 404.
  */
 @Controller('support-requests')
+@AllowWhenLapsed()
 @Roles(...SUPPORT_REQUEST_ROLES)
 export class SupportRequestsController {
   constructor(private readonly requests: SupportRequestsService) {}

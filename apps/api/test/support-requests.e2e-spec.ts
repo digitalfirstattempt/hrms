@@ -125,6 +125,12 @@ describe('Support desk (e2e)', () => {
     await prisma.supportRequest.deleteMany({
       where: { agencyId: { in: agencyIds } },
     });
+    await prisma.subscriptionChange.deleteMany({
+      where: { subscription: { agencyId: { in: agencyIds } } },
+    });
+    await prisma.agencySubscription.deleteMany({
+      where: { agencyId: { in: agencyIds } },
+    });
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
     await prisma.agency.deleteMany({ where: { id: { in: agencyIds } } });
     await app.close();

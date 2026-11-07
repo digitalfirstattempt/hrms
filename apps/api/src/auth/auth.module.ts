@@ -3,6 +3,8 @@ import { ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
 import { AttendanceModule } from '../attendance/attendance.module.js';
+import { AgencyAccessGuard } from '../subscriptions/agency-access.js';
+import { SubscriptionsModule } from '../subscriptions/subscriptions.module.js';
 import { PresenceModule } from '../presence/presence.module.js';
 import { PermissionGuard } from '../permissions/permission.guard.js';
 import { PermissionsModule } from '../permissions/permissions.module.js';
@@ -21,6 +23,7 @@ import { VendorAuthService } from './vendor-auth.service.js';
 
 @Module({
   imports: [
+    SubscriptionsModule,
     PresenceModule,
     PermissionsModule,
     AttendanceModule,
@@ -42,7 +45,7 @@ import { VendorAuthService } from './vendor-auth.service.js';
     SessionSecurityController,
     VendorAuthController,
   ],
-  // Order matters: SessionGuard sets request.user, then RolesGuard checks its role, then PermissionGuard checks the route's module action (T-864).
+  // Order matters: SessionGuard sets request.user, then AgencyAccessGuard applies the agency's access state (T-826, D-750), then RolesGuard checks its role, then PermissionGuard checks the route's module action (T-864).
   providers: [
     AuthService,
     MfaService,
@@ -51,6 +54,7 @@ import { VendorAuthService } from './vendor-auth.service.js';
     Clock,
     LoginThrottle,
     { provide: APP_GUARD, useClass: SessionGuard },
+    { provide: APP_GUARD, useClass: AgencyAccessGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
     { provide: APP_GUARD, useClass: PermissionGuard },
   ],

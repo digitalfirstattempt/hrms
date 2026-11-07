@@ -7,6 +7,7 @@ import {
   Req,
   Res,
 } from '@nestjs/common';
+import { AllowWhenLapsed } from '../subscriptions/agency-access.js';
 import { ConfigService } from '@nestjs/config';
 import {
   ApiAcceptedResponse,
@@ -115,6 +116,7 @@ export class AuthController {
   }
 
   @Get('me')
+  @AllowWhenLapsed()
   @ApiOkResponse({ type: SessionUser })
   @ApiUnauthorizedResponse({ description: 'No valid session.' })
   @ApiForbiddenResponse({ description: OUTSIDE_SHIFT_DOC })
@@ -127,6 +129,7 @@ export class AuthController {
    * response sets a fresh cookie so the caller stays signed in.
    */
   @Post('password')
+  @AllowWhenLapsed()
   @HttpCode(204)
   @ApiNoContentResponse({
     description: 'Password changed; other sessions ended.',
