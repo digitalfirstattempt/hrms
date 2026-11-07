@@ -6,6 +6,7 @@ import {
   PlanLimitException,
   LimitsService,
 } from './../src/limits/limits.service.js';
+import { PlanLimitNoticesService } from './../src/notifications/plan-limit-notices.service.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import {
   type TestUser,
@@ -319,5 +320,48 @@ describe('Plan limits (e2e)', () => {
     for (let i = 0; i < 5; i += 1) await limits.consume(agency.id, 'AI_CALLS');
     const used = await limits.usageOf(agency.id);
     expect(used.AI_CALLS).toBe(5);
+  });
+
+  it('limit notices: the Owner gets one notice per limit, level and month at 80 and 100 percent', async () => {
+    const { boss } = await agencyOn({ maxSeats: 5, maxAiCalls: 10 });
+    const notices = async () =>
+      (
+        await prisma.notification.findMany({
+          where: { userId: boss.id, kind: 'PLAN_LIMIT_NOTICE' },
+          select: { documentKey: true },
+          orderBy: { documentKey: 'asc' },
+        })
+      ).map((n) => n.documentKey);
+    const check = async (now: Date) => {
+      const svc = app.get(PlanLimitNoticesService);
+      await svc.raiseFor(
+        { id: boss.id, agencyId: boss.agencyId, role: 'BOSS' },
+        now,
+      );
+    };
+    const t0 = new Date('2031-05-10T10:00:00Z');
+    await check(t0);
+    expect(await notices()).toEqual([]);
+    for (let i = 0; i < 8; i += 1) await limits.consume(boss.agencyId, 'AI_CALLS', t0);
+    await check(new Date(t0.getTime() + 120_000));
+    expect(await notices()).toEqual(['limit:AI_CALLS:80:2031-05']);
+    await check(new Date(t0.getTime() + 240_000));
+    expect(await notices()).toHaveLength(1);
+    for (let i = 0; i < 2; i += 1) await limits.consume(boss.agencyId, 'AI_CALLS', t0);
+    await check(new Date(t0.getTime() + 360_000));
+    expect(await notices()).toEqual([
+      'limit:AI_CALLS:100:2031-05',
+      'limit:AI_CALLS:80:2031-05',
+    ]);
+    // Another role is never told.
+    const tl = await createDeepa('TL', boss.id, { agencyId: boss.agencyId });
+    await app
+      .get(PlanLimitNoticesService)
+      .raiseFor({ id: tl.id, agencyId: tl.agencyId, role: 'TL' }, t0);
+    expect(
+      await prisma.notification.count({
+        where: { userId: tl.id, kind: 'PLAN_LIMIT_NOTICE' },
+      }),
+    ).toBe(0);
   });
 });

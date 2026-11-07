@@ -4,6 +4,7 @@ import type { InterviewRemindersService } from './interview-reminders.service.js
 import type { SlaEscalationService } from './sla-escalation.service.js';
 import type { VendorDocumentNoticesService } from './vendor-document-notices.service.js';
 import type { OverdueInvoiceNoticesService } from './overdue-invoice-notices.service.js';
+import type { PlanLimitNoticesService } from './plan-limit-notices.service.js';
 import { NotificationsService } from './notifications.service.js';
 
 const id = (n: number) =>
@@ -69,6 +70,7 @@ describe('NotificationsService', () => {
       { raiseFor } as unknown as SlaEscalationService,
       { raiseFor } as unknown as OverdueInvoiceNoticesService,
       { raiseFor } as unknown as VendorDocumentNoticesService,
+      { raiseFor } as unknown as PlanLimitNoticesService,
     );
   });
 

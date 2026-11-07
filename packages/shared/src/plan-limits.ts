@@ -40,3 +40,23 @@ export function planLimitMessage(kind: LimitKind, limit: number): string {
       return `Your plan allows ${limit} API calls a month and they are used up. They reset next month, or upgrade your plan.`;
   }
 }
+
+/** The two levels of a limit the Owner is told about (T-1574, D-814): 80 percent used, and the cap itself. */
+export const LIMIT_NOTICE_LEVELS = [80, 100] as const;
+export type LimitNoticeLevel = (typeof LIMIT_NOTICE_LEVELS)[number];
+
+/** The notice level `used` has reached against `limit` (null = no cap): 100 at or past the cap, 80 from four fifths, else null. */
+export function limitNoticeLevel(used: number, limit: number | null): LimitNoticeLevel | null {
+  if (limit === null) return null;
+  if (used >= limit) return 100;
+  return used * 5 >= limit * 4 ? 80 : null;
+}
+
+/** The sentence of the bell notice and the Subscription page banner. `limit` and `used` are bytes for storage. */
+export function limitNoticeMessage(kind: LimitKind, level: LimitNoticeLevel, used: number, limit: number): string {
+  const fmt = (n: number) => (kind === "STORAGE_BYTES" ? `${Math.round((n / BYTES_PER_MB) * 10) / 10} MB` : String(n));
+  const label = LIMIT_KIND_LABEL[kind];
+  return level === 100
+    ? `${label}: your plan's limit of ${fmt(limit)} is reached. Upgrade your plan to add more.`
+    : `${label}: ${fmt(used)} of ${fmt(limit)} used (80 percent or more). Upgrade your plan before it runs out.`;
+}

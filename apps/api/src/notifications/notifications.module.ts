@@ -1,5 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AppSettingsModule } from '../app-settings/app-settings.module.js';
+import { LimitsModule } from '../limits/limits.module.js';
+import { PlanLimitNoticesService } from './plan-limit-notices.service.js';
 import { NotificationsController } from './notifications.controller.js';
 import { InterviewRemindersService } from './interview-reminders.service.js';
 import { SlaEscalationService } from './sla-escalation.service.js';
@@ -8,7 +10,7 @@ import { VendorDocumentNoticesService } from './vendor-document-notices.service.
 import { NotificationsService } from './notifications.service.js';
 
 @Module({
-  imports: [AppSettingsModule],
+  imports: [AppSettingsModule, LimitsModule],
   controllers: [NotificationsController],
   providers: [
     NotificationsService,
@@ -16,6 +18,7 @@ import { NotificationsService } from './notifications.service.js';
     SlaEscalationService,
     OverdueInvoiceNoticesService,
     VendorDocumentNoticesService,
+    PlanLimitNoticesService,
   ],
 })
 export class NotificationsModule {}
