@@ -256,6 +256,56 @@ describe('Plan limits (e2e)', () => {
     userIds.push((again.body as { id: string }).id);
   });
 
+  it.each(['EXPIRED', 'CANCELLED'] as const)(
+    'a %s subscription keeps its plan caps in grace; past grace the guard refuses before limits (T-1573, D-849)',
+    async (status) => {
+      const { boss, agency } = await agencyOn({ maxSeats: 3 });
+      const day = 86_400_000;
+      const lapseAt = (daysAgo: number) => ({
+        status,
+        currentPeriodStart: new Date(Date.now() - (daysAgo + 30) * day),
+        currentPeriodEnd: new Date(Date.now() - daysAgo * day),
+      });
+      await prisma.agencySubscription.update({
+        where: { agencyId: agency.id },
+        data: lapseAt(1),
+      });
+      expect(await limits.limitsOf(agency.id)).toMatchObject({ seats: 3 });
+      const tl = await createDeepa('TL', boss.id, { agencyId: boss.agencyId });
+      const first = await newPerson(boss, tl.id);
+      expect(first.status, JSON.stringify(first.body)).toBe(201);
+      userIds.push((first.body as { id: string }).id);
+      const refused = await newPerson(boss, tl.id);
+      expect(refused.status).toBe(402);
+      expect((refused.body as Limit402).kind).toBe('SEATS');
+
+      await prisma.agencySubscription.update({
+        where: { agencyId: agency.id },
+        data: lapseAt(15),
+      });
+      const readOnly = await newPerson(boss, tl.id);
+      expect(readOnly.status).toBe(403);
+      expect((readOnly.body as { code: string }).code).toBe(
+        'AGENCY_RESTRICTED',
+      );
+      expect((await limits.limitsOf(agency.id)).seats).toBe(3);
+    },
+  );
+
+  it('an agency with no subscription row has no caps in the service (T-1573, D-849)', async () => {
+    const agency = await prisma.agency.create({
+      data: { name: 'No Plan Agency' },
+    });
+    agencyIds.push(agency.id);
+    expect(await limits.limitsOf(agency.id)).toEqual({
+      seats: null,
+      branches: null,
+      storageBytes: null,
+      aiCalls: null,
+      apiCalls: null,
+    });
+  });
+
   it('seats: parallel creates never pass the cap', async () => {
     const { boss } = await agencyOn({ maxSeats: 4 });
     const tl = await createDeepa('TL', boss.id, { agencyId: boss.agencyId });

@@ -46,7 +46,7 @@ export function usagePeriod(now: Date): Date {
  *   transaction that makes the write.
  * - AI and API calls are metered per UTC month in `agency_usage`. `consume` raises the counter and checks the cap in
  *   one atomic statement.
- * No plan limit (null) or no subscription row means no cap; what an expired subscription may do is T-826's.
+ * No plan limit (null) or no subscription row means no cap; a lapsed subscription keeps its plan's caps, and whether it may write at all is the access guard's (D-750, D-849).
  */
 @Injectable()
 export class LimitsService {
