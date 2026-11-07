@@ -29,6 +29,7 @@ import type {
   SupportRequestPage,
   SupportRequestResponse,
 } from './dto/support-request.response.js';
+import { notifyAgencyOfStep } from './support-notices.js';
 import {
   lockSupportRequest,
   SUPPORT_NOT_FOUND,
@@ -149,6 +150,7 @@ export class PlatformSupportService {
           byAgency: false,
         },
       });
+      await notifyAgencyOfStep(tx, id, 'taken');
     });
     return this.read(id);
   }
@@ -236,6 +238,7 @@ export class PlatformSupportService {
           byAgency: false,
         },
       });
+      await notifyAgencyOfStep(tx, id, 'ended');
     });
     return this.read(id);
   }

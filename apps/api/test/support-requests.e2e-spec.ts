@@ -638,4 +638,77 @@ describe('Support desk (e2e)', () => {
       ).toBe(409);
     });
   });
+
+  // T-1541 (D-880): a raise and each platform step leave a notice for the right people only.
+  it('tells the right people of a raise, a take and an end, and no other agency', async () => {
+    const people = [
+      operator,
+      operator2,
+      plainOwner,
+      alphaOwner,
+      alphaManager,
+      alphaManager2,
+      alphaAccounts,
+      betaOwner,
+      betaManager,
+    ];
+    const notices = async (kind: string, key: string) =>
+      (
+        await prisma.notification.findMany({
+          where: {
+            userId: { in: people.map((p) => p.id) },
+            kind: kind as 'SUPPORT_REQUEST_RAISED',
+            documentKey: { startsWith: `support-request:${key}:` },
+          },
+          select: { userId: true, message: true },
+        })
+      )
+        .map((n) => n.userId)
+        .sort();
+    const ids = (...users: TestUser[]) => users.map((u) => u.id).sort();
+
+    const raised = (await raise(c.alphaManager, `Notice ${run}`).expect(201))
+      .body as Req;
+    expect(await notices('SUPPORT_REQUEST_RAISED', raised.id)).toEqual(
+      ids(operator, operator2),
+    );
+    expect(await notices('SUPPORT_REQUEST_UPDATED', raised.id)).toEqual([]);
+
+    await post(
+      c.operator,
+      `/platform/support-requests/${raised.id}/start`,
+    ).expect(200);
+    const taken = await notices('SUPPORT_REQUEST_UPDATED', raised.id);
+    expect(taken).toEqual(ids(alphaOwner, alphaManager));
+
+    await post(c.operator, `/platform/support-requests/${raised.id}/resolve`, {
+      outcome: 'RESOLVED',
+      note: 'Done.',
+    }).expect(200);
+    const all = await prisma.notification.findMany({
+      where: {
+        kind: 'SUPPORT_REQUEST_UPDATED',
+        documentKey: { startsWith: `support-request:${raised.id}:` },
+      },
+      select: { userId: true, message: true },
+    });
+    expect(all.map((n) => n.userId).sort()).toEqual(
+      [
+        ...ids(alphaOwner, alphaManager),
+        ...ids(alphaOwner, alphaManager),
+      ].sort(),
+    );
+    // Nobody in another agency, no unflagged platform Owner, and no platform name.
+    const outsiders = [
+      betaOwner,
+      betaManager,
+      plainOwner,
+      operator,
+      alphaManager2,
+    ];
+    expect(all.filter((n) => outsiders.some((o) => o.id === n.userId))).toEqual(
+      [],
+    );
+    expect(all.some((n) => n.message.includes(operator.name))).toBe(false);
+  });
 });
