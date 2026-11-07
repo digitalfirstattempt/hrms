@@ -476,6 +476,33 @@ describe('Agency registration (e2e)', () => {
       );
     });
 
+    it('shows approvals and rejections in the Audit Center for the platform Owner', async () => {
+      const approved = await verified();
+      await staffPost(cookiePlatform, `/${approved.id}/approve`).expect(200);
+      const rejected = await verified();
+      await staffPost(cookiePlatform, `/${rejected.id}/reject`, {
+        reason: 'Audit trail check.',
+      }).expect(200);
+      const res = await request(app.getHttpServer())
+        .get(
+          `/api/v1/audit-events?actorId=${platformBoss.id}&area=ACCESS&q=Agency%20registration`,
+        )
+        .set('Cookie', cookiePlatform)
+        .expect(200);
+      const items = res.body.items as {
+        action: string;
+        detail: string | null;
+        actor: { id: string } | null;
+      }[];
+      expect(
+        items.some((i) => i.action === 'Agency registration approved'),
+      ).toBe(true);
+      const rej = items.find(
+        (i) => i.action === 'Agency registration rejected',
+      );
+      expect(rej?.detail).toBe('Audit trail check.');
+    });
+
     it('can reject a request whose email was never confirmed', async () => {
       const email = newEmail();
       await pub('', details(email)).expect(202);
