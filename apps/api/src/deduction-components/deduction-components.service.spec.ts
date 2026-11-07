@@ -263,11 +263,15 @@ describe('DeductionComponentsService', () => {
       const page = await service.changes(caller, { page: 1, pageSize: 10 });
       expect(prisma.deductionComponentChange.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
+          where: { agencyId: caller.agencyId },
           orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
           skip: 0,
           take: 10,
         }),
       );
+      expect(prisma.deductionComponentChange.count).toHaveBeenCalledWith({
+        where: { agencyId: caller.agencyId },
+      });
       expect(page.total).toBe(2);
       expect(page.items[0]).toMatchObject({
         id: 'ch-2',

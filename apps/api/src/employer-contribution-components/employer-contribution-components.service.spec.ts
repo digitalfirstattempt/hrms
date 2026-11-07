@@ -330,11 +330,17 @@ describe('EmployerContributionComponentsService', () => {
         prisma.employerContributionComponentChange.findMany,
       ).toHaveBeenCalledWith(
         expect.objectContaining({
+          where: { agencyId: caller.agencyId },
           orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
           skip: 0,
           take: 10,
         }),
       );
+      expect(
+        prisma.employerContributionComponentChange.count,
+      ).toHaveBeenCalledWith({
+        where: { agencyId: caller.agencyId },
+      });
       expect(page.total).toBe(2);
       expect(page.items[0]).toMatchObject({
         id: 'ch-2',
@@ -483,6 +489,12 @@ describe('EmployerContributionComponentsService', () => {
           ([arg]) => (arg as { data: { action: string } }).data.action,
         );
       expect(actions).toEqual(['UPDATED', 'REVISED']);
+      for (const [arg] of prisma.employerContributionComponentChange.create.mock
+        .calls) {
+        expect((arg as { data: { agencyId: string } }).data.agencyId).toBe(
+          caller.agencyId,
+        );
+      }
     });
 
     it('refuses a new version that does not start after the old one, or follows one that has an end', async () => {

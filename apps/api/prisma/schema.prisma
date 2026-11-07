@@ -641,12 +641,12 @@ enum ExpenseCategory {
 }
 
 model User {
-  id                     String             @id @default(uuid())
+  id                     String                @id @default(uuid())
   /// The agency (tenant) this user belongs to (T-822, D-600). Set by the API from the caller's session, never from a request. The DB default is the bootstrap agency, for rows written outside the API.
-  agencyId               String             @default("00000000-0000-4000-8000-000000000001")
-  agency                 Agency             @relation(fields: [agencyId], references: [id])
+  agencyId               String                @default("00000000-0000-4000-8000-000000000001")
+  agency                 Agency                @relation(fields: [agencyId], references: [id])
   name                   String
-  email                  String             @unique
+  email                  String                @unique
   /// argon2id hash (T-102). Never selected outside the auth service, never returned.
   passwordHash           String
   /// When the user last changed their own password (T-787, D-122). Null = never. A session token
@@ -660,14 +660,14 @@ model User {
   /// The last 30-second step a code was accepted for, so one code cannot be used twice (D-315).
   mfaLastStep            Int?
   /// Platform Super Admin (T-1510, D-770): runs the product across agencies. Only ever true for an Owner of the platform agency; set by the migration, the seed and `PUT /platform/admins/:userId`, never by an agency API. Read from the database on every request.
-  platformAdmin          Boolean            @default(false)
+  platformAdmin          Boolean               @default(false)
   platformAdminChanges   PlatformAdminChange[] @relation("PlatformAdminTarget")
   platformAdminActs      PlatformAdminChange[] @relation("PlatformAdminActor")
   role                   Role
   /// Reporting line. A TL's team is the users whose reportsToId is that TL.
   reportsToId            String?
   // Employee profile (T-401). Nullable or defaulted so users created before it stay valid.
-  joiningDate            DateTime?          @db.Date
+  joiningDate            DateTime?             @db.Date
   /// Free text: the business has no fixed department list yet.
   department             String?
   /// Free text job title, e.g. "Senior recruiter". Access comes from `role`, not this.
@@ -678,10 +678,10 @@ model User {
   /// How far a TL or Recruiter sees other people's candidates and submissions (T-865, D-591). Null = the role's
   /// default (TL team, Recruiter own). Ignored for every other role. Only the Owner sets it.
   recordScope            RecordScope?
-  employeeType           EmployeeType       @default(FULL_TIME)
-  paymentFrequency       PaymentFrequency   @default(MONTHLY)
+  employeeType           EmployeeType          @default(FULL_TIME)
+  paymentFrequency       PaymentFrequency      @default(MONTHLY)
   /// How this person's salary is taxed (T-751, D-134). The Owner changes it; new is the default.
-  taxRegime              TaxRegime          @default(NEW)
+  taxRegime              TaxRegime             @default(NEW)
   /// Gross pay per payment period (`paymentFrequency`), integer paise (T-406, D-014). Null until set.
   /// Only `SALARY_ROLES` (Owner, Accounts) read or write it; the API leaves it out for every other role.
   salaryPaise            Int?
@@ -692,10 +692,10 @@ model User {
   shiftEndMinute         Int?
   /// Bell kinds this person turned off in Settings (T-788, D-124). A muted kind writes no notification row for
   /// them. Never holds a kind `isRequiredNotificationKind` names. Own preference only, never read for anyone else.
-  mutedNotificationKinds NotificationKind[] @default([])
+  mutedNotificationKinds NotificationKind[]    @default([])
   archivedAt             DateTime?
-  createdAt              DateTime           @default(now())
-  updatedAt              DateTime           @updatedAt
+  createdAt              DateTime              @default(now())
+  updatedAt              DateTime              @updatedAt
 
   reportsTo User?  @relation("UserReportsTo", fields: [reportsToId], references: [id])
   reports   User[] @relation("UserReportsTo")
@@ -3189,7 +3189,7 @@ enum DeductionComponentAction {
 /// `fromValue` is null on CREATED. Written in the same transaction as the change. Never updated or deleted.
 model DeductionComponentChange {
   id          String                   @id @default(uuid())
-  agencyId String @default("00000000-0000-4000-8000-000000000001")
+  agencyId    String
   componentId String
   action      DeductionComponentAction
   fromValue   Json?
@@ -3332,7 +3332,7 @@ enum EarningComponentAction {
 /// Same fields-as-JSON shape as `DeductionComponentChange`. Never updated or deleted.
 model EarningComponentChange {
   id          String                 @id @default(uuid())
-  agencyId String @default("00000000-0000-4000-8000-000000000001")
+  agencyId    String
   componentId String
   action      EarningComponentAction
   fromValue   Json?
@@ -3459,7 +3459,7 @@ enum EmployerContributionComponentAction {
 /// archive. Same fields-as-JSON shape as `EarningComponentChange`. Never updated or deleted.
 model EmployerContributionComponentChange {
   id          String                              @id @default(uuid())
-  agencyId String @default("00000000-0000-4000-8000-000000000001")
+  agencyId    String
   componentId String
   action      EmployerContributionComponentAction
   fromValue   Json?
@@ -3893,7 +3893,7 @@ enum LeavePolicySubject {
 /// updated or deleted.
 model LeavePolicyChange {
   id          String             @id @default(uuid())
-  agencyId String @default("00000000-0000-4000-8000-000000000001")
+  agencyId    String
   subject     LeavePolicySubject
   /// The leave type or holiday id; null for the weekly offs.
   subjectId   String?
@@ -4021,7 +4021,7 @@ model AppSetting {
 /// force before (the registry default when the key had never been set), `toValue` the new one. Never updated or deleted.
 model AppSettingChange {
   id          String   @id @default(uuid())
-  agencyId String @default("00000000-0000-4000-8000-000000000001")
+  agencyId    String
   settingKey  String
   fromValue   Json
   toValue     Json
@@ -5371,7 +5371,7 @@ model IncentiveRuleSlab {
 /// Audit of a rule (T-783, D-119): one row per create, edit that changed something and archive. Append only.
 model IncentiveRuleChange {
   id          String              @id @default(uuid())
-  agencyId String @default("00000000-0000-4000-8000-000000000001")
+  agencyId    String
   ruleId      String
   action      IncentiveRuleAction
   /// The rule's values before and after (name, amounts, slabs, client, active); null before a create.
@@ -6008,7 +6008,7 @@ model RetentionPolicy {
 /// effective value before (the default when no row existed). Append only.
 model RetentionPolicyChange {
   id          String         @id @default(uuid())
-  agencyId String @default("00000000-0000-4000-8000-000000000001")
+  agencyId    String
   dataClass   RetentionClass
   fromDays    Int
   toDays      Int

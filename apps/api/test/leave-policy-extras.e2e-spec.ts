@@ -482,6 +482,7 @@ describe('Leave policy extras (e2e, T-762)', () => {
           label: 'Weekly offs',
           fromValue: { days: [0], names: ['Sunday'] },
           toValue: { days: [0, 6], names: ['Sunday', 'Saturday'] },
+          agencyId: boss.agencyId,
           changedById: boss.id,
         },
       });

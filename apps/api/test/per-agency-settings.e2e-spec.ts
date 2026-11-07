@@ -127,6 +127,9 @@ describe('Per-agency settings (e2e)', () => {
     await prisma.leavePolicyChange.deleteMany({ where: byUser });
     await prisma.deductionComponentChange.deleteMany({ where: byUser });
     await prisma.earningComponentChange.deleteMany({ where: byUser });
+    await prisma.employerContributionComponentChange.deleteMany({
+      where: byUser,
+    });
     await prisma.permissionChange.deleteMany({ where: byUser });
     await prisma.retentionPolicyChange.deleteMany({ where: byUser });
     await prisma.incentiveRuleChange.deleteMany({ where: byUser });
@@ -141,6 +144,7 @@ describe('Per-agency settings (e2e)', () => {
     await prisma.leavePolicy.deleteMany({ where: own });
     await prisma.deductionComponent.deleteMany({ where: own });
     await prisma.earningComponent.deleteMany({ where: own });
+    await prisma.employerContributionComponent.deleteMany({ where: own });
     await prisma.rejectionReason.deleteMany({ where: own });
     await prisma.candidateField.deleteMany({ where: own });
     await prisma.permissionOverride.deleteMany({ where: own });
@@ -450,6 +454,7 @@ describe('Per-agency settings (e2e)', () => {
     });
 
     // T-1622 (D-804): a change log row stays in the agency that made it, even when its author later moves.
+    // A row written before the migration keeps the author's agency at the time of the migration (see the migration note).
     it("keeps a moved person's old changes in the agency that made them", async () => {
       const mover = await createDeepa('BOSS', null, { agencyId: xAgencyId });
       const cookie = await sessionFor(mover);
@@ -458,19 +463,38 @@ describe('Per-agency settings (e2e)', () => {
         kind: 'FLAT_PAISE',
         value: 50_000,
       }).expect(201);
-      const names = async (c: string) =>
+      await send('post', cookie, '/deduction-components', {
+        name: 'Moved Deduction',
+        kind: 'FLAT_PAISE',
+        value: 50_000,
+      }).expect(201);
+      await send('post', cookie, '/employer-contribution-components', {
+        name: 'Moved Contribution',
+        kind: 'FLAT_PAISE',
+        value: 50_000,
+      }).expect(201);
+      const paths = [
+        '/earning-components/changes',
+        '/deduction-components/changes',
+        '/employer-contribution-components/changes',
+      ];
+      const authors = async (c: string, path: string) =>
         (
-          (await get(c, '/earning-components/changes')).body as {
+          (await get(c, path)).body as {
             items: { changedBy: { id: string } }[];
           }
         ).items.map((i) => i.changedBy.id);
-      expect(await names(cx.BOSS)).toContain(mover.id);
+      for (const path of paths) {
+        expect(await authors(cx.BOSS, path)).toContain(mover.id);
+      }
       await prisma.user.update({
         where: { id: mover.id },
         data: { agencyId: yAgencyId },
       });
-      expect(await names(cx.BOSS)).toContain(mover.id);
-      expect(await names(cy.BOSS)).not.toContain(mover.id);
+      for (const path of paths) {
+        expect(await authors(cx.BOSS, path)).toContain(mover.id);
+        expect(await authors(cy.BOSS, path)).not.toContain(mover.id);
+      }
     });
   });
 
