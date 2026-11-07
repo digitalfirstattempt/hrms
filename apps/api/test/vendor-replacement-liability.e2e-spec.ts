@@ -113,9 +113,25 @@ describe('Vendor replacement liability (e2e)', () => {
         ...b,
       }),
     );
-    const lifted = prisma.vendorPayout
-      .update({ where: { id }, data: { replacementEndsOn: null } })
-      .then(() => paid(cookie, id, body));
+    // The stored end is put back after the payment: the liability window reads it (T-1211).
+    const lifted = (async () => {
+      const before = await prisma.vendorPayout.findUniqueOrThrow({
+        where: { id },
+        select: { replacementEndsOn: true },
+      });
+      await prisma.vendorPayout.update({
+        where: { id },
+        data: { replacementEndsOn: null },
+      });
+      try {
+        return await paid(cookie, id, body);
+      } finally {
+        await prisma.vendorPayout.update({
+          where: { id },
+          data: { replacementEndsOn: before.replacementEndsOn },
+        });
+      }
+    })();
     return Object.assign(lifted, {
       expect: async (status: number) => {
         const res = await lifted;
@@ -483,6 +499,85 @@ describe('Vendor replacement liability (e2e)', () => {
     ).toBe(201);
   });
 
+  it('editing the vendor or agreement replacement days after the raise leaves the window and amount unchanged', async () => {
+    const p = await payout();
+    const agreements = await prisma.vendorCommercialAgreement.findMany({
+      where: { vendorId },
+      select: { id: true, replacementDays: true },
+    });
+    await prisma.vendor.update({
+      where: { id: vendorId },
+      data: { replacementDays: 2 },
+    });
+    await prisma.vendorCommercialAgreement.updateMany({
+      where: { vendorId },
+      data: { replacementDays: 2 },
+    });
+    try {
+      expect(
+        (
+          await record(c.boss, p.id, {
+            reason: 'DROPOUT',
+            droppedOn: '2026-11-05',
+          })
+        ).status,
+      ).toBe(201);
+      const made = await get(
+        c.boss,
+        `/vendor-payouts?vendorId=${vendorId}&pageSize=100`,
+      );
+      const row = (made.body.items as PayoutBody[]).find((x) => x.id === p.id)!;
+      expect(row.liability).not.toBeNull();
+      const live = await prisma.vendorPayoutLiability.findFirstOrThrow({
+        where: { payoutId: p.id },
+        select: { amountPaise: true, periodDays: true, daysServed: true },
+      });
+      // 90-day window it was raised on, not the 2 days now on the vendor: 5,000,000 x 88 / 90.
+      expect(live).toEqual({
+        amountPaise: 4_888_889,
+        periodDays: 90,
+        daysServed: 2,
+      });
+    } finally {
+      await prisma.vendor.update({
+        where: { id: vendorId },
+        data: { replacementDays: 90 },
+      });
+      for (const a of agreements) {
+        await prisma.vendorCommercialAgreement.update({
+          where: { id: a.id },
+          data: { replacementDays: a.replacementDays },
+        });
+      }
+    }
+  });
+
+  it('a joining date edit after the payout is paid leaves the liability amount unchanged', async () => {
+    const p = await payout();
+    expect((await pay(c.accounts, p.id)).status).toBe(200);
+    const joining = await prisma.joining.findFirstOrThrow({
+      where: { vendorPayouts: { some: { id: p.id } } },
+      select: { id: true },
+    });
+    await http()
+      .patch(`/api/v1/joinings/${joining.id}`)
+      .set('Cookie', c.boss)
+      .set('X-Requested-With', 'fetch')
+      .send({ joiningDate: '2026-11-04' })
+      .expect(200);
+    const made = await record(c.boss, p.id, {
+      reason: 'DROPOUT',
+      droppedOn: '2026-11-05',
+    });
+    expect(made.status, JSON.stringify(made.body)).toBe(201);
+    // One day served of the same 90-day period: 5,000,000 x 89 / 90, as before the edit.
+    expect(made.body).toMatchObject({
+      daysServed: 1,
+      periodDays: 90,
+      amountPaise: 4_944_444,
+    });
+  });
+
   it('refuses a day outside the placement, and a vendor with no replacement period', async () => {
     const p = await payout();
     const bad = (body: object) =>
@@ -503,19 +598,19 @@ describe('Vendor replacement liability (e2e)', () => {
         })
       ).status,
     ).toBe(400); // amount is never sent
-    await prisma.vendor.update({
-      where: { id: vendorId },
-      data: { replacementDays: 2 },
+    await prisma.vendorPayout.update({
+      where: { id: p.id },
+      data: { replacementEndsOn: new Date('2026-11-04T00:00:00.000Z') },
     });
     expect((await bad({ droppedOn: '2026-11-05' })).status).toBe(400); // period ended on 2026-11-04
-    await prisma.vendor.update({
-      where: { id: vendorId },
-      data: { replacementDays: null },
+    await prisma.vendorPayout.update({
+      where: { id: p.id },
+      data: { replacementEndsOn: null },
     });
     expect((await bad({ droppedOn: '2026-11-04' })).status).toBe(400);
-    await prisma.vendor.update({
-      where: { id: vendorId },
-      data: { replacementDays: 90 },
+    await prisma.vendorPayout.update({
+      where: { id: p.id },
+      data: { replacementEndsOn: new Date('2027-01-31T00:00:00.000Z') },
     });
     expect((await get(c.tl, `/vendor-payouts/${p.id}/ledger`)).status).toBe(
       403,

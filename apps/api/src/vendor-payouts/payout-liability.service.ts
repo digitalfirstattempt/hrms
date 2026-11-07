@@ -57,8 +57,7 @@ export class PayoutLiabilityService {
   constructor(private readonly prisma: PrismaService) {}
 
   /**
-   * Records a liability. The period is the one the payout was raised under (its agreement version, else the vendor's
-   * standard days); the day must fall inside it. A dropout owes the share of the period not served, a replacement the
+   * Records a liability. The period is the payout's stored `replacementEndsOn`; the day must fall inside it. A dropout owes the share of the period not served, a replacement the
    * whole payout (D-351), never more than the payout still stands at. One live liability per payout.
    */
   async record(
@@ -73,8 +72,7 @@ export class PayoutLiabilityService {
         status: true,
         amountPaise: true,
         adjustmentPaise: true,
-        vendor: { select: { replacementDays: true } },
-        agreement: { select: { replacementDays: true } },
+        replacementEndsOn: true,
         joining: { select: { joiningDate: true } },
       },
     });
@@ -84,16 +82,15 @@ export class PayoutLiabilityService {
         'This payout is cancelled, so it carries no liability.',
       );
     }
-    const periodDays = payout.agreement
-      ? payout.agreement.replacementDays
-      : payout.vendor.replacementDays;
-    if (!periodDays) {
+    if (!payout.replacementEndsOn) {
       throw new BadRequestException(
         'This payout was raised with no replacement period, so the vendor owes nothing back.',
       );
     }
     const joiningDay = fromDbDate(payout.joining.joiningDate) as string;
-    const endsOn = addDays(joiningDay, periodDays);
+    // The payout's own stored window (T-995, D-390), so this check and the eligibility gate cannot differ.
+    const endsOn = fromDbDate(payout.replacementEndsOn) as string;
+    const periodDays = daysBetween(joiningDay, endsOn);
     if (dto.droppedOn < joiningDay) {
       throw new BadRequestException(
         `The day they left can't be before the joining on ${sentenceDay(joiningDay)}.`,

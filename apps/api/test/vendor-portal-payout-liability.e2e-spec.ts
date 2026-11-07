@@ -114,9 +114,25 @@ describe('Vendor portal payout liability (e2e)', () => {
         ...b,
       }),
     );
-    const lifted = prisma.vendorPayout
-      .update({ where: { id }, data: { replacementEndsOn: null } })
-      .then(() => paid(cookie, id, body));
+    // The stored end is put back after the payment: the liability window reads it (T-1211).
+    const lifted = (async () => {
+      const before = await prisma.vendorPayout.findUniqueOrThrow({
+        where: { id },
+        select: { replacementEndsOn: true },
+      });
+      await prisma.vendorPayout.update({
+        where: { id },
+        data: { replacementEndsOn: null },
+      });
+      try {
+        return await paid(cookie, id, body);
+      } finally {
+        await prisma.vendorPayout.update({
+          where: { id },
+          data: { replacementEndsOn: before.replacementEndsOn },
+        });
+      }
+    })();
     return Object.assign(lifted, {
       expect: async (status: number) => {
         const res = await lifted;
