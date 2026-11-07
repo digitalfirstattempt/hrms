@@ -384,3 +384,56 @@ describe('invoicePdf', () => {
     expect(pdf).toContain('(Account number)');
   });
 });
+
+describe('invoicePdf with agency branding (T-827)', () => {
+  const logo = {
+    data: {
+      kind: 'jpeg' as const,
+      width: 300,
+      height: 100,
+      components: 3 as const,
+      bytes: Buffer.from([0xff, 0xd8, 0xff, 0xd9]),
+    },
+    width: 300,
+    height: 100,
+  };
+
+  it('prints the plain invoice when there is no branding', () => {
+    expect(invoicePdf(invoice(), null).equals(invoicePdf(invoice()))).toBe(
+      true,
+    );
+    expect(text(invoice())).not.toContain('/XObject');
+  });
+
+  it('draws the logo above the heading, scaled into its box', () => {
+    const pdf = invoicePdf(invoice(), {
+      logo,
+      accentColor: null,
+      tagline: null,
+      footerNote: null,
+    }).toString('latin1');
+    expect(pdf).toContain('/XObject << /Im0 7 0 R >>');
+    // 300 x 100 fits 150 x 48 as 144 x 48.
+    expect(pdf).toMatch(/q 144 0 0 48 48 \d+ cm \/Im0 Do Q/);
+    expect(pdf).toContain('(TAX INVOICE)');
+  });
+
+  it('colours the heading, prints the tagline and a footer line on every page', () => {
+    const pdf = invoicePdf(
+      invoice({ lines: Array.from({ length: 30 }, (_, i) => line(i + 1)) }),
+      {
+        logo: null,
+        accentColor: '#FF0000',
+        tagline: 'Hiring made simple',
+        footerNote: 'deepa.example.test | 080 0000 0000',
+      },
+    ).toString('latin1');
+    expect(pdf).toContain('1 0 0 rg');
+    expect(pdf).toContain('(Hiring made simple)');
+    const pages = pageCount(pdf);
+    expect(pages).toBeGreaterThan(1);
+    expect(
+      pdf.match(/\(deepa\.example\.test \| 080 0000 0000\)/g),
+    ).toHaveLength(pages);
+  });
+});

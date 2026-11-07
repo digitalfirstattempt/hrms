@@ -4,6 +4,7 @@ import { EMPLOYER_CONTRIBUTION_READ_ROLES, canManageAppSettings } from "@fa/shar
 import type { ReactNode } from "react";
 import { PageHeader } from "@/components/patterns/page-header";
 import { useCurrentUser } from "@/lib/session";
+import { BrandingSection } from "./branding-section";
 import { CandidateFieldsSection } from "./candidate-fields-section";
 import { CompanySection } from "./company-section";
 import { ConfigurationSection } from "./configuration-section";
@@ -46,6 +47,7 @@ const PERSONAL_SECTIONS: readonly Section[] = [
 /** The Owner's sections in the order the Owner meets them: the company, then working time, then pay, then the rules, then the links. */
 const OWNER_SECTIONS: readonly Section[] = [
   { id: "company", label: "Company details", node: <CompanySection /> },
+  { id: "branding", label: "Agency branding", node: <BrandingSection /> },
   { id: "leave", label: "Leave policy", node: <LeavePolicySection /> },
   { id: "shifts", label: "Shifts", node: <ShiftsSection /> },
   { id: "pipeline-stages", label: "Pipeline stages", node: <PipelineSection /> },

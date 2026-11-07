@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { AgencyBrandingModule } from '../agency-branding/agency-branding.module.js';
 import { AppSettingsModule } from '../app-settings/app-settings.module.js';
 import { ClientsModule } from '../clients/clients.module.js';
 import { IntegrationsModule } from '../integrations/integrations.module.js';
@@ -13,7 +14,13 @@ import { StaffingInvoicesController } from './staffing-invoices.controller.js';
 import { StaffingInvoicesService } from './staffing-invoices.service.js';
 
 @Module({
-  imports: [MailModule, AppSettingsModule, ClientsModule, IntegrationsModule],
+  imports: [
+    MailModule,
+    AppSettingsModule,
+    AgencyBrandingModule,
+    ClientsModule,
+    IntegrationsModule,
+  ],
   controllers: [
     InvoicesController,
     InvoiceEmailsController,

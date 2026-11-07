@@ -1,3 +1,8 @@
+import {
+  colorOf,
+  logoBox,
+  type InvoiceBranding,
+} from '../agency-branding/invoice-branding.js';
 import { monthLabel, sentenceDay } from '../common/date-only.js';
 import {
   A4,
@@ -32,6 +37,10 @@ const BLOCK_WIDTH = META_X - LEFT - 16;
 
 const GRAY = 0.4;
 
+/** The logo box on the first page, in points. */
+const LOGO_MAX_WIDTH = 150;
+const LOGO_MAX_HEIGHT = 48;
+
 const KOLKATA_DAY = new Intl.DateTimeFormat('en-IN', {
   day: 'numeric',
   month: 'short',
@@ -54,8 +63,15 @@ export function invoiceFileName(invoice: InvoiceResponse): string {
  * Attempt's name, address and PAN, the client's address and PAN, place of supply, the SAC code per line,
  * the total in words, the bank to pay, terms and signatory. "Reverse charge: No" is a constant. An invoice
  * raised before T-518 has none of them stored and prints without those lines.
+ *
+ * Branding (T-827, D-690) is the agency's own look at the time of printing, never copied onto the invoice:
+ * its logo above the heading on the first page, the accent colour on the heading, a tagline under it and
+ * a footer line on every page. `null` prints the plain invoice.
  */
-export function invoicePdf(invoice: InvoiceResponse): Buffer {
+export function invoicePdf(
+  invoice: InvoiceResponse,
+  branding: InvoiceBranding | null = null,
+): Buffer {
   const { number } = invoice;
   const st = invoice.statutory;
   const hasStatutory = st.companyName !== null;
@@ -68,7 +84,12 @@ export function invoicePdf(invoice: InvoiceResponse): Buffer {
     x: number,
     size: number,
     value: string,
-    options: { bold?: boolean; gray?: number; right?: boolean } = {},
+    options: {
+      bold?: boolean;
+      gray?: number;
+      right?: boolean;
+      color?: readonly [number, number, number];
+    } = {},
   ) => {
     const at = options.right ? x - textWidth(value, size, options.bold) : x;
     page.texts.push({
@@ -78,6 +99,7 @@ export function invoicePdf(invoice: InvoiceResponse): Buffer {
       text: value,
       bold: options.bold,
       gray: options.gray,
+      color: options.color,
     });
   };
   const rule = (at: number) =>
@@ -121,8 +143,30 @@ export function invoicePdf(invoice: InvoiceResponse): Buffer {
 
   // First page: who is billing whom, and the invoice's numbers.
   startPage();
-  text(LEFT, 18, 'TAX INVOICE', { bold: true });
-  text(RIGHT, 12, number, { bold: true, right: true });
+  const accent = colorOf(branding?.accentColor ?? null) ?? undefined;
+  if (branding?.logo) {
+    const box = logoBox(
+      branding.logo.width,
+      branding.logo.height,
+      LOGO_MAX_WIDTH,
+      LOGO_MAX_HEIGHT,
+    );
+    y -= box.height;
+    (page.images ??= []).push({
+      x: LEFT,
+      y,
+      width: box.width,
+      height: box.height,
+      data: branding.logo.data,
+    });
+    y -= 22;
+  }
+  text(LEFT, 18, 'TAX INVOICE', { bold: true, color: accent });
+  text(RIGHT, 12, number, { bold: true, right: true, color: accent });
+  if (branding?.tagline) {
+    y -= 14;
+    text(LEFT, 9, fitText(branding.tagline, 9, RIGHT - LEFT), { gray: GRAY });
+  }
   if (invoice.voided) {
     y -= 18;
     const v = invoice.voided;
@@ -343,6 +387,12 @@ export function invoicePdf(invoice: InvoiceResponse): Buffer {
 
   pages.forEach((p, i) => {
     page = p;
+    if (branding?.footerNote) {
+      y = 48;
+      text(LEFT, 8, fitText(branding.footerNote, 8, RIGHT - LEFT), {
+        gray: GRAY,
+      });
+    }
     y = 34;
     if (!st.signatoryName) {
       text(

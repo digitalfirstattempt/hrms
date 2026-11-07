@@ -48,6 +48,8 @@ model Agency {
   taxConfigs   TaxRegimeConfig[]
   registration AgencyRegistration?
   subscription AgencySubscription?
+  branding     AgencyBranding?
+  templates    AgencyNotificationTemplate[]
 
   @@map("agencies")
 }
@@ -58,6 +60,52 @@ enum AgencyRegistrationStatus {
   PENDING_APPROVAL
   APPROVED
   REJECTED
+}
+
+/// An agency's look on what it sends out (T-827, F-094, D-690): the logo, accent colour, tagline and footer line of its
+/// invoice PDFs. One row per agency, made on the first save. The logo file is stored by key (`FileStorageService`).
+model AgencyBranding {
+  id           String   @id @default(uuid())
+  agencyId     String   @unique
+  /// `#RRGGBB`, the invoice heading colour. Null = black.
+  accentColor  String?
+  tagline      String?
+  /// A line printed in the invoice page footer (website, phone).
+  footerNote   String?
+  logoKey      String?
+  logoName     String?
+  logoMimeType String?
+  logoSize     Int?
+  logoWidth    Int?
+  logoHeight   Int?
+  updatedById  String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  agency    Agency @relation(fields: [agencyId], references: [id])
+  updatedBy User   @relation("AgencyBrandingUpdatedBy", fields: [updatedById], references: [id])
+
+  @@index([updatedById])
+  @@map("agency_brandings")
+}
+
+/// An agency's own wording of one of its mails (T-827, D-691). `key` is a `NOTIFICATION_TEMPLATE_KEYS` entry; no row = the shipped default.
+model AgencyNotificationTemplate {
+  id          String   @id @default(uuid())
+  agencyId    String
+  key         String
+  subject     String
+  body        String
+  updatedById String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  agency    Agency @relation(fields: [agencyId], references: [id])
+  updatedBy User   @relation("AgencyTemplateUpdatedBy", fields: [updatedById], references: [id])
+
+  @@unique([agencyId, key])
+  @@index([updatedById])
+  @@map("agency_notification_templates")
 }
 
 enum Stage {
@@ -826,6 +874,8 @@ model User {
   scheduledReportRecipients             ScheduledReportRecipient[]
   offerLetterEmailsSent                 OfferLetterEmail[]                    @relation("OfferLetterEmailSentBy")
   companySettingsEdits                  CompanySettings[]                     @relation("CompanySettingsUpdatedBy")
+  agencyBrandingEdits                   AgencyBranding[]                      @relation("AgencyBrandingUpdatedBy")
+  agencyTemplateEdits                   AgencyNotificationTemplate[]          @relation("AgencyTemplateUpdatedBy")
   appSettingEdits                       AppSetting[]                          @relation("AppSettingUpdatedBy")
   appSettingChanges                     AppSettingChange[]                    @relation("AppSettingChangeBy")
   leavePolicyEdits                      LeavePolicy[]                         @relation("LeavePolicyUpdatedBy")

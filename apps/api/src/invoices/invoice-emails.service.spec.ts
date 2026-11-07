@@ -4,6 +4,7 @@ import {
   ConflictException,
   NotFoundException,
 } from '@nestjs/common';
+import type { AgencyBrandingService } from '../agency-branding/agency-branding.service.js';
 import type { AppSettingsService } from '../app-settings/app-settings.service.js';
 import { MailSendError, type MailService } from '../mail/mail.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
@@ -115,13 +116,22 @@ function setup(
   const settings = {
     get: vi.fn().mockResolvedValue(options.minDays ?? 3),
   };
+  const branding = {
+    wording: vi.fn().mockResolvedValue({
+      agencyName: 'First Attempt',
+      subject: 'S',
+      body: 'B',
+    }),
+    invoiceBranding: vi.fn().mockResolvedValue(null),
+  };
   const service = new InvoiceEmailsService(
     prisma as unknown as PrismaService,
     invoices as unknown as InvoicesService,
     mail as unknown as MailService,
     settings as unknown as AppSettingsService,
+    branding as unknown as AgencyBrandingService,
   );
-  return { service, prisma, invoices, mail, settings };
+  return { service, prisma, invoices, mail, settings, branding };
 }
 
 describe('InvoiceEmailsService.send', () => {

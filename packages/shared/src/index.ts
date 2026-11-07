@@ -24,6 +24,7 @@ export * from "./employee-identity.js";
 export * from "./expenses.js";
 export * from "./accounting-export.js";
 export * from "./invoices.js";
+export * from "./agency-branding.js";
 export * from "./staffing-extras.js";
 export * from "./collections.js";
 export * from "./vendor-tickets.js";
