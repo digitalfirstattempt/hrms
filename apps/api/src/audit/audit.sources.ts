@@ -505,6 +505,7 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     actor: ACTOR,
     action: `'Debit note ' || CASE WHEN "toPaid" THEN 'marked paid' ELSE 'marked unpaid' END`,
     subject: lookup('invoice_notes', 'noteId', 'number'),
+    detail: null,
   },
   {
     key: 'invoice-draft',
