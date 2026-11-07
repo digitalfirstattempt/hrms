@@ -5,6 +5,7 @@ import { installDomPolyfills } from "@/lib/testing/dom";
 import { ClientsView } from "./clients-view";
 
 const mocks = vi.hoisted(() => ({ perms: {} as Record<string, boolean>, items: [] as unknown[] }));
+vi.mock("@/lib/pipeline-config", () => ({ useStageName: () => (s: string) => s }));
 vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ id: "u1", role: "MANAGER" }) }));
 vi.mock("@/lib/permissions", () => ({ useCan: (m: string, a: string) => mocks.perms[`${m}.${a}`] ?? true }));
 vi.mock("@/lib/list-params", () => ({ useListParams: () => ({ searchParams: new URLSearchParams(), page: 1, setParams: vi.fn() }) }));
