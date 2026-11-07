@@ -724,6 +724,15 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     detail: `"toValue"->>'plan'`,
   },
   {
+    key: 'support-request',
+    table: 'support_request_changes',
+    area: 'SETTINGS',
+    actor: ACTOR,
+    action: `'Support request: ' || lower(replace("toStatus"::text, '_', ' '))`,
+    subject: `(SELECT 'SUP-' || lpad(r."code"::text, 4, '0') FROM "support_requests" r WHERE r."id" = t."requestId")`,
+    detail: move('"fromStatus"', '"toStatus"'),
+  },
+  {
     key: 'setting',
     table: 'app_setting_changes',
     area: 'SETTINGS',
