@@ -16705,6 +16705,89 @@
         ]
       }
     },
+    "/pipeline-config": {
+      "get": {
+        "operationId": "PipelineConfigController_get",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PipelineConfigResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "PipelineConfig"
+        ]
+      }
+    },
+    "/pipeline-config/{stage}": {
+      "put": {
+        "operationId": "PipelineConfigController_update",
+        "parameters": [
+          {
+            "name": "stage",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "enum": [
+                "INTERESTED",
+                "CV_SUBMITTED",
+                "SCREENING",
+                "INTERVIEW_SCHEDULED",
+                "INTERVIEW_COMPLETED",
+                "SELECTED",
+                "JOINED",
+                "DROPPED"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePipelineStageDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PipelineConfigResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input."
+          },
+          "403": {
+            "description": "Only the Owner changes the rules."
+          },
+          "409": {
+            "description": "Another stage has this name."
+          },
+          "422": {
+            "description": "The rule would strand a stage or switches off a locked one."
+          }
+        },
+        "tags": [
+          "PipelineConfig"
+        ]
+      }
+    },
     "/deduction-overrides": {
       "get": {
         "operationId": "DeductionOverridesController_list",
@@ -49417,6 +49500,133 @@
             "maxLength": 300
           }
         }
+      },
+      "PipelineStageRuleResponse": {
+        "type": "object",
+        "properties": {
+          "stage": {
+            "type": "string",
+            "enum": [
+              "INTERESTED",
+              "CV_SUBMITTED",
+              "SCREENING",
+              "INTERVIEW_SCHEDULED",
+              "INTERVIEW_COMPLETED",
+              "SELECTED",
+              "JOINED",
+              "DROPPED"
+            ]
+          },
+          "label": {
+            "type": "string",
+            "nullable": true
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "canSwitchOff": {
+            "type": "boolean"
+          },
+          "allowedFrom": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "INTERESTED",
+                "CV_SUBMITTED",
+                "SCREENING",
+                "INTERVIEW_SCHEDULED",
+                "INTERVIEW_COMPLETED",
+                "SELECTED",
+                "JOINED",
+                "DROPPED"
+              ]
+            }
+          },
+          "requiredChecks": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "NOTE",
+                "RESUME",
+                "EXPECTED_CTC",
+                "NOTICE_PERIOD",
+                "INTERVIEW"
+              ]
+            }
+          }
+        },
+        "required": [
+          "stage",
+          "label",
+          "enabled",
+          "canSwitchOff",
+          "allowedFrom",
+          "requiredChecks"
+        ]
+      },
+      "PipelineConfigResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PipelineStageRuleResponse"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "UpdatePipelineStageDto": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "allowedFrom": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "INTERESTED",
+                "CV_SUBMITTED",
+                "SCREENING",
+                "INTERVIEW_SCHEDULED",
+                "INTERVIEW_COMPLETED",
+                "SELECTED",
+                "JOINED",
+                "DROPPED"
+              ]
+            }
+          },
+          "requiredChecks": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "NOTE",
+                "RESUME",
+                "EXPECTED_CTC",
+                "NOTICE_PERIOD",
+                "INTERVIEW"
+              ]
+            }
+          }
+        },
+        "required": [
+          "label",
+          "enabled",
+          "allowedFrom",
+          "requiredChecks"
+        ]
       },
       "DeductionOverrideRef": {
         "type": "object",

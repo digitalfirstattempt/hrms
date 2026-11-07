@@ -21,6 +21,11 @@ import {
   SubmissionsService,
 } from './submissions.service.js';
 
+// The agency's pipeline rules are covered by pipeline-config/pipeline-rules.spec.ts and the e2e spec (T-836).
+vi.mock('../pipeline-config/pipeline-rules.js', () => ({
+  assertMoveAllowed: vi.fn().mockResolvedValue(undefined),
+}));
+
 const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
 const OTHER = '0b2e7d1a-3c4f-4a5b-8c6d-7e8f9a0b1c2d';
 const SUBMISSION = '3e5b8c4d-6f70-4b92-9cde-4f5a6b7c8d9e';

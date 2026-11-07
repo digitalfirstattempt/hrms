@@ -30,6 +30,7 @@ import {
   assertRejectionReason,
   changeStage,
 } from '../submissions/change-stage.js';
+import { assertMoveAllowed } from '../pipeline-config/pipeline-rules.js';
 import { NO_SUBMISSION } from '../submissions/submission-messages.js';
 import type { CreateStageRequestDto } from './dto/create-stage-request.dto.js';
 import type { ListStageRequestsQuery } from './dto/list-stage-requests.query.js';
@@ -210,6 +211,12 @@ export class StageRequestsService {
       );
     }
     await assertJoiningSet(this.prisma, submission.id, dto.stage);
+    await assertMoveAllowed(this.prisma, {
+      submissionId: submission.id,
+      from: submission.stage,
+      to: dto.stage,
+      note: dto.note,
+    });
     await assertRejectionReason(this.prisma, dto.stage, dto.rejectionReasonId);
     const pending = await this.prisma.stageChangeRequest.findFirst({
       where: { submissionId: submission.id, status: 'PENDING' },

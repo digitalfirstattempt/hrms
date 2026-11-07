@@ -1,5 +1,6 @@
 import {
   ASSET_TYPES,
+  PIPELINE_CHECKS,
   CANDIDATE_FIELD_TYPES,
   DATA_MIGRATION_ENTITIES,
   CLIENT_AGREEMENT_KINDS,
@@ -220,6 +221,7 @@ import {
   RequirementStatus,
   Role,
   Stage,
+  PipelineCheck,
   TaskKind,
   TaskStatus,
   UserChangeKind,
@@ -459,6 +461,7 @@ describe('Prisma enums match @fa/shared', () => {
     ['VendorLiabilityStatus', VendorLiabilityStatus, VENDOR_LIABILITY_STATUSES],
     ['CandidateFieldType', CandidateFieldType, CANDIDATE_FIELD_TYPES],
     ['MigrationEntity', MigrationEntity, DATA_MIGRATION_ENTITIES],
+    ['PipelineCheck', PipelineCheck, PIPELINE_CHECKS],
   ])('%s', (_name, prismaEnum, sharedList) => {
     expect(Object.values(prismaEnum)).toEqual([...sharedList]);
   });

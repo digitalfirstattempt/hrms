@@ -4516,6 +4516,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/pipeline-config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PipelineConfigController_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pipeline-config/{stage}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["PipelineConfigController_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/deduction-overrides": {
         parameters: {
             query?: never;
@@ -13506,6 +13538,24 @@ export interface components {
         UpdateRejectionReasonDto: {
             label?: string;
             vendorFeedback?: string;
+        };
+        PipelineStageRuleResponse: {
+            /** @enum {string} */
+            stage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
+            label: string | null;
+            enabled: boolean;
+            canSwitchOff: boolean;
+            allowedFrom: ("INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED")[];
+            requiredChecks: ("NOTE" | "RESUME" | "EXPECTED_CTC" | "NOTICE_PERIOD" | "INTERVIEW")[];
+        };
+        PipelineConfigResponse: {
+            items: components["schemas"]["PipelineStageRuleResponse"][];
+        };
+        UpdatePipelineStageDto: {
+            label: string | null;
+            enabled: boolean;
+            allowedFrom: ("INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED")[];
+            requiredChecks: ("NOTE" | "RESUME" | "EXPECTED_CTC" | "NOTICE_PERIOD" | "INTERVIEW")[];
         };
         DeductionOverrideRef: {
             /** Format: uuid */
@@ -30156,6 +30206,78 @@ export interface operations {
             };
             /** @description This rejection reason was not found. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PipelineConfigController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineConfigResponse"];
+                };
+            };
+        };
+    };
+    PipelineConfigController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                stage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdatePipelineStageDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineConfigResponse"];
+                };
+            };
+            /** @description Invalid input. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the Owner changes the rules. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Another stage has this name. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The rule would strand a stage or switches off a locked one. */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
