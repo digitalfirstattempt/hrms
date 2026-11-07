@@ -18,7 +18,10 @@ import { requirementCode, vendorCode } from "@/lib/codes";
 import { useBroadcastJobs, useSendBroadcast, useVendors, type VendorBroadcast } from "./queries";
 
 /** New broadcast (T-890, D-300): a kind, the job it is about, the vendors and an optional message. The sender is the session user. */
-export function BroadcastFormSheet({ open, onOpenChange, onSent }: { open: boolean; onOpenChange: (open: boolean) => void; onSent: (broadcast: VendorBroadcast) => void }) {
+export type BroadcastPrefill = { kind: VendorBroadcastKind; job: PickerOption };
+
+/** `prefill` opens the sheet with the kind and job already chosen (T-991, D-904); the sender still picks the vendors. */
+export function BroadcastFormSheet({ open, onOpenChange, onSent, prefill }: { open: boolean; onOpenChange: (open: boolean) => void; onSent: (broadcast: VendorBroadcast) => void; prefill?: BroadcastPrefill }) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
@@ -26,16 +29,16 @@ export function BroadcastFormSheet({ open, onOpenChange, onSent }: { open: boole
           <SheetTitle>New broadcast</SheetTitle>
           <SheetDescription>Vendors see it in their portal and you see who has opened it. Only vendors the job is shared with can be chosen.</SheetDescription>
         </SheetHeader>
-        {open && <BroadcastForm onSent={onSent} onCancel={() => onOpenChange(false)} />}
+        {open && <BroadcastForm prefill={prefill} onSent={onSent} onCancel={() => onOpenChange(false)} />}
       </SheetContent>
     </Sheet>
   );
 }
 
-function BroadcastForm({ onSent, onCancel }: { onSent: (broadcast: VendorBroadcast) => void; onCancel: () => void }) {
+function BroadcastForm({ prefill, onSent, onCancel }: { prefill?: BroadcastPrefill; onSent: (broadcast: VendorBroadcast) => void; onCancel: () => void }) {
   const send = useSendBroadcast();
-  const [kind, setKind] = useState<VendorBroadcastKind>("NEW_JOB");
-  const [job, setJob] = useState<PickerOption | null>(null);
+  const [kind, setKind] = useState<VendorBroadcastKind>(prefill?.kind ?? "NEW_JOB");
+  const [job, setJob] = useState<PickerOption | null>(prefill?.job ?? null);
   // Chosen vendors by id, kept across searches and pages.
   const [chosen, setChosen] = useState<Map<string, string>>(new Map());
   const [missing, setMissing] = useState<{ job?: string; vendors?: string }>({});
