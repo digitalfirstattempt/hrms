@@ -32913,6 +32913,30 @@
         ]
       }
     },
+    "/platform-dashboard": {
+      "get": {
+        "operationId": "PlatformDashboardController_get",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformDashboardResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner of the platform agency."
+          }
+        },
+        "tags": [
+          "PlatformDashboard"
+        ]
+      }
+    },
     "/vendors/{vendorId}/document-requests": {
       "get": {
         "operationId": "VendorDocumentRequestsController_list",
@@ -69240,6 +69264,280 @@
         },
         "required": [
           "reason"
+        ]
+      },
+      "DashboardAgencies": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "number",
+            "description": "Customer agencies (the platform agency is left out)."
+          },
+          "active": {
+            "type": "number"
+          },
+          "suspended": {
+            "type": "number",
+            "description": "Agencies the platform suspended (T-826 sets this)."
+          },
+          "newLast30Days": {
+            "type": "number",
+            "description": "Created in the last 30 days."
+          },
+          "waitingApproval": {
+            "type": "number",
+            "description": "Registrations with a confirmed email that wait for a decision."
+          }
+        },
+        "required": [
+          "total",
+          "active",
+          "suspended",
+          "newLast30Days",
+          "waitingApproval"
+        ]
+      },
+      "DashboardStatusCount": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "TRIALING",
+              "ACTIVE",
+              "CANCELLED",
+              "EXPIRED"
+            ]
+          },
+          "count": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "status",
+          "count"
+        ]
+      },
+      "DashboardHealth": {
+        "type": "object",
+        "properties": {
+          "byStatus": {
+            "description": "One entry per status, zero included.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DashboardStatusCount"
+            }
+          },
+          "withoutSubscription": {
+            "type": "number",
+            "description": "Agencies that have no subscription row."
+          },
+          "trialsEndingSoon": {
+            "type": "number",
+            "description": "Trials that end within the next 7 days."
+          },
+          "cancelling": {
+            "type": "number",
+            "description": "Active subscriptions set to stop at the end of the period."
+          }
+        },
+        "required": [
+          "byStatus",
+          "withoutSubscription",
+          "trialsEndingSoon",
+          "cancelling"
+        ]
+      },
+      "DashboardPlanRow": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "trialing": {
+            "type": "number",
+            "description": "Agencies on a trial of this plan."
+          },
+          "active": {
+            "type": "number",
+            "description": "Agencies paying for this plan."
+          },
+          "mrrPaise": {
+            "type": "number",
+            "description": "Monthly recurring revenue of the paying agencies on this plan, in paise."
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "trialing",
+          "active",
+          "mrrPaise"
+        ]
+      },
+      "DashboardRevenue": {
+        "type": "object",
+        "properties": {
+          "mrrPaise": {
+            "type": "number",
+            "description": "Monthly recurring revenue in paise: active monthly prices plus yearly prices divided by 12."
+          },
+          "arrPaise": {
+            "type": "number",
+            "description": "Twelve times the MRR, in paise."
+          },
+          "payingAgencies": {
+            "type": "number",
+            "description": "Agencies that pay."
+          },
+          "arpaPaise": {
+            "type": "number",
+            "nullable": true,
+            "description": "Average revenue per paying agency per month, in paise; null with no paying agency."
+          },
+          "trialPipelinePaise": {
+            "type": "number",
+            "description": "Monthly price the current trials would add if all of them converted, in paise."
+          },
+          "collectedPaise": {
+            "type": "number",
+            "nullable": true,
+            "description": "Money actually collected. Null until platform billing (T-825) records payments."
+          },
+          "byPlan": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DashboardPlanRow"
+            }
+          }
+        },
+        "required": [
+          "mrrPaise",
+          "arrPaise",
+          "payingAgencies",
+          "arpaPaise",
+          "trialPipelinePaise",
+          "collectedPaise",
+          "byPlan"
+        ]
+      },
+      "DashboardExpiringRow": {
+        "type": "object",
+        "properties": {
+          "agencyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "agencyCode": {
+            "type": "string",
+            "description": "AGY-0001."
+          },
+          "agencyName": {
+            "type": "string"
+          },
+          "planName": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "TRIALING",
+              "ACTIVE",
+              "CANCELLED",
+              "EXPIRED"
+            ]
+          },
+          "interval": {
+            "type": "string",
+            "enum": [
+              "MONTHLY",
+              "YEARLY"
+            ]
+          },
+          "pricePaise": {
+            "type": "number",
+            "description": "In paise; 0 during a trial."
+          },
+          "currentPeriodEnd": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "cancelAtPeriodEnd": {
+            "type": "boolean",
+            "description": "Will not renew."
+          }
+        },
+        "required": [
+          "agencyId",
+          "agencyCode",
+          "agencyName",
+          "planName",
+          "status",
+          "interval",
+          "pricePaise",
+          "currentPeriodEnd",
+          "cancelAtPeriodEnd"
+        ]
+      },
+      "DashboardExpiry": {
+        "type": "object",
+        "properties": {
+          "windowDays": {
+            "type": "number",
+            "description": "Days ahead the list looks."
+          },
+          "total": {
+            "type": "number",
+            "description": "Subscriptions that end inside the window, whatever the list shows."
+          },
+          "expired": {
+            "type": "number",
+            "description": "Subscriptions already expired."
+          },
+          "items": {
+            "description": "Soonest first, at most 20.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DashboardExpiringRow"
+            }
+          }
+        },
+        "required": [
+          "windowDays",
+          "total",
+          "expired",
+          "items"
+        ]
+      },
+      "PlatformDashboardResponse": {
+        "type": "object",
+        "properties": {
+          "asOf": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "agencies": {
+            "$ref": "#/components/schemas/DashboardAgencies"
+          },
+          "health": {
+            "$ref": "#/components/schemas/DashboardHealth"
+          },
+          "revenue": {
+            "$ref": "#/components/schemas/DashboardRevenue"
+          },
+          "expiry": {
+            "$ref": "#/components/schemas/DashboardExpiry"
+          }
+        },
+        "required": [
+          "asOf",
+          "agencies",
+          "health",
+          "revenue",
+          "expiry"
         ]
       },
       "VendorDocRequestFileResponse": {

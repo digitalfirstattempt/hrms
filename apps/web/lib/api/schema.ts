@@ -9060,6 +9060,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/platform-dashboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PlatformDashboardController_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/vendors/{vendorId}/document-requests": {
         parameters: {
             query?: never;
@@ -18846,6 +18862,93 @@ export interface components {
         };
         RejectAgencyRegistrationDto: {
             reason: string;
+        };
+        DashboardAgencies: {
+            /** @description Customer agencies (the platform agency is left out). */
+            total: number;
+            active: number;
+            /** @description Agencies the platform suspended (T-826 sets this). */
+            suspended: number;
+            /** @description Created in the last 30 days. */
+            newLast30Days: number;
+            /** @description Registrations with a confirmed email that wait for a decision. */
+            waitingApproval: number;
+        };
+        DashboardStatusCount: {
+            /** @enum {string} */
+            status: "TRIALING" | "ACTIVE" | "CANCELLED" | "EXPIRED";
+            count: number;
+        };
+        DashboardHealth: {
+            /** @description One entry per status, zero included. */
+            byStatus: components["schemas"]["DashboardStatusCount"][];
+            /** @description Agencies that have no subscription row. */
+            withoutSubscription: number;
+            /** @description Trials that end within the next 7 days. */
+            trialsEndingSoon: number;
+            /** @description Active subscriptions set to stop at the end of the period. */
+            cancelling: number;
+        };
+        DashboardPlanRow: {
+            code: string;
+            name: string;
+            /** @description Agencies on a trial of this plan. */
+            trialing: number;
+            /** @description Agencies paying for this plan. */
+            active: number;
+            /** @description Monthly recurring revenue of the paying agencies on this plan, in paise. */
+            mrrPaise: number;
+        };
+        DashboardRevenue: {
+            /** @description Monthly recurring revenue in paise: active monthly prices plus yearly prices divided by 12. */
+            mrrPaise: number;
+            /** @description Twelve times the MRR, in paise. */
+            arrPaise: number;
+            /** @description Agencies that pay. */
+            payingAgencies: number;
+            /** @description Average revenue per paying agency per month, in paise; null with no paying agency. */
+            arpaPaise: number | null;
+            /** @description Monthly price the current trials would add if all of them converted, in paise. */
+            trialPipelinePaise: number;
+            /** @description Money actually collected. Null until platform billing (T-825) records payments. */
+            collectedPaise: number | null;
+            byPlan: components["schemas"]["DashboardPlanRow"][];
+        };
+        DashboardExpiringRow: {
+            /** Format: uuid */
+            agencyId: string;
+            /** @description AGY-0001. */
+            agencyCode: string;
+            agencyName: string;
+            planName: string;
+            /** @enum {string} */
+            status: "TRIALING" | "ACTIVE" | "CANCELLED" | "EXPIRED";
+            /** @enum {string} */
+            interval: "MONTHLY" | "YEARLY";
+            /** @description In paise; 0 during a trial. */
+            pricePaise: number;
+            /** Format: date-time */
+            currentPeriodEnd: string;
+            /** @description Will not renew. */
+            cancelAtPeriodEnd: boolean;
+        };
+        DashboardExpiry: {
+            /** @description Days ahead the list looks. */
+            windowDays: number;
+            /** @description Subscriptions that end inside the window, whatever the list shows. */
+            total: number;
+            /** @description Subscriptions already expired. */
+            expired: number;
+            /** @description Soonest first, at most 20. */
+            items: components["schemas"]["DashboardExpiringRow"][];
+        };
+        PlatformDashboardResponse: {
+            /** Format: date-time */
+            asOf: string;
+            agencies: components["schemas"]["DashboardAgencies"];
+            health: components["schemas"]["DashboardHealth"];
+            revenue: components["schemas"]["DashboardRevenue"];
+            expiry: components["schemas"]["DashboardExpiry"];
         };
         VendorDocRequestFileResponse: {
             /** Format: uuid */
@@ -43128,6 +43231,32 @@ export interface operations {
             };
             /** @description Already decided. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PlatformDashboardController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformDashboardResponse"];
+                };
+            };
+            /** @description Only the Owner of the platform agency. */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
