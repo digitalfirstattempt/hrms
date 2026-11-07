@@ -11,7 +11,6 @@ import {
   ACCOUNTING_EXPORT_TARGET_LABEL,
   ROLE_LABEL,
   accountingExportFileName,
-  canExportAccounting,
   type AccountingExportKind,
   type AccountingExportTarget,
 } from "@fa/shared";
@@ -25,6 +24,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { errorMessage } from "@/lib/api/errors";
 import { currentMonthInIndia, monthRange } from "@/lib/datetime";
+import { useCan } from "@/lib/permissions";
 import { saveBlob } from "@/lib/save-blob";
 import { useCurrentUser } from "@/lib/session";
 import { useAccountingExport } from "./queries";
@@ -37,7 +37,8 @@ import { InvoicesViewSwitch } from "./view-switch";
  */
 export function AccountingExportView() {
   const me = useCurrentUser();
-  if (!canExportAccounting(me.role)) {
+  const canExport = useCan("accounting", "export");
+  if (!canExport) {
     return <EmptyState icon={Lock} title="No access" hint={`${ROLE_LABEL[me.role]} can't export for the books. Ask the Owner or Accounts.`} />;
   }
   return <ExportForm />;

@@ -1,6 +1,7 @@
-import { canExportAccounting, canWriteInvoices } from "@fa/shared";
+import { canWriteInvoices } from "@fa/shared";
 import { BookOpenCheck, CalendarClock, FileDiff, FileMinus, Scale, FilePen, FileText, Hourglass, PhoneCall, PiggyBank, UsersRound } from "lucide-react";
 import { ViewSwitch } from "@/components/patterns/view-switch";
+import { useCan } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
 
 const VIEWS = [
@@ -20,6 +21,7 @@ const VIEWS = [
 /** The screens of Invoices: the invoices (T-802), the drafts waiting for approval (T-856), the placements still to bill, the receivables aging (T-860), the collections follow-up (T-861), write-off approval (T-862), the monthly payroll staffing invoice (T-901, Owner and Accounts only), credit and debit notes (T-858), billing disputes and adjustments (T-909), deposits and advances (T-907) and the export for the books (T-863, Owner and Accounts only). */
 export function InvoicesViewSwitch({ current }: { current: (typeof VIEWS)[number]["key"] }) {
   const { role } = useCurrentUser();
-  const views = VIEWS.filter((v) => (v.key !== "export" || canExportAccounting(role)) && (v.key !== "staffing" || canWriteInvoices(role)));
+  const canExport = useCan("accounting", "export");
+  const views = VIEWS.filter((v) => (v.key !== "export" || canExport) && (v.key !== "staffing" || canWriteInvoices(role)));
   return <ViewSwitch label="Invoices views" views={views} current={current} />;
 }

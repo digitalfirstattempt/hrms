@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({ role: "ACCOUNTS", mutate: vi.fn(), saveBlob: v
 vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ role: mocks.role }) }));
 vi.mock("./queries", () => ({ useAccountingExport: () => ({ mutate: mocks.mutate, isPending: false }) }));
 vi.mock("@/lib/save-blob", () => ({ saveBlob: mocks.saveBlob }));
+vi.mock("@/lib/permissions", () => ({ useCan: () => mocks.role === "ACCOUNTS" }));
 vi.mock("./view-switch", () => ({ InvoicesViewSwitch: () => null }));
 
 beforeEach(() => {

@@ -24,6 +24,7 @@ import { ClientHistory } from "./client-history";
 import { ClientRateEscalations } from "./client-rate-escalations";
 import { ClientStatusBadge } from "./client-status-badge";
 import { ContractChip } from "./contract-chip";
+import { useCan } from "@/lib/permissions";
 import { canSeeEscalations, canWriteClients } from "./format";
 import { useArchiveClient, useClient, type Client } from "./queries";
 
@@ -48,6 +49,9 @@ export function ClientDetailSheet({
 
 function ClientDetail({ clientId, onClose, onEdit }: { clientId: string; onClose: () => void; onEdit: (client: Client) => void }) {
   const me = useCurrentUser();
+  const canEditClient = useCan("clients", "edit");
+  const canArchiveClient = useCan("clients", "delete");
+  const canApproveClient = useCan("clients", "approve");
   const { data: client, error } = useClient(clientId);
   const archive = useArchiveClient();
   const [confirming, setConfirming] = useState(false);
@@ -84,6 +88,9 @@ function ClientDetail({ clientId, onClose, onEdit }: { clientId: string; onClose
 
   const archived = client.archivedAt !== null;
   const canWrite = canWriteClients(me.role) && !archived;
+  const canEdit = canEditClient && !archived;
+  const canArchive = canArchiveClient && !archived;
+  const canApprove = canApproveClient && !archived;
 
   const onArchive = () => {
     archive.mutate(client.id, {
@@ -126,14 +133,18 @@ function ClientDetail({ clientId, onClose, onEdit }: { clientId: string; onClose
           <ContractChip days={client.contractEndsInDays} />
         </div>
         <SheetDescription>{[client.industry, client.city].filter(Boolean).join(" · ") || "Client details and contacts."}</SheetDescription>
-        {canWrite && (
+        {(canEdit || canArchive) && (
           <div className="mt-2 flex gap-2">
-            <Button type="button" variant="outline" size="sm" onClick={() => onEdit(client)}>
-              <Pencil /> Edit
-            </Button>
-            <Button type="button" variant="outline" size="sm" onClick={() => setConfirming(true)}>
-              <Archive /> Archive
-            </Button>
+            {canEdit && (
+              <Button type="button" variant="outline" size="sm" onClick={() => onEdit(client)}>
+                <Pencil /> Edit
+              </Button>
+            )}
+            {canArchive && (
+              <Button type="button" variant="outline" size="sm" onClick={() => setConfirming(true)}>
+                <Archive /> Archive
+              </Button>
+            )}
           </div>
         )}
       </SheetHeader>
@@ -153,7 +164,7 @@ function ClientDetail({ clientId, onClose, onEdit }: { clientId: string; onClose
             </div>
           ))}
         </dl>
-        <ClientApproval client={client} canDecide={canWrite} />
+        <ClientApproval client={client} canDecide={canApprove} />
         <ClientCommercialTerms clientId={client.id} canWrite={canWrite} />
         {RENEWAL_READ_ROLES.some((r) => r === me.role) && <ClientRateEscalations clientId={client.id} canWrite={canWrite} />}
         {canSeeEscalations(me.role) && <ClientEscalations clientId={client.id} canWrite={canWrite} />}
