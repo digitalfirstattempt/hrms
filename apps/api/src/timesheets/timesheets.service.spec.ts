@@ -91,6 +91,7 @@ function setup(row: ReturnType<typeof sheetRow> | null = sheetRow()) {
   const service = new TimesheetsService(
     prisma as unknown as PrismaService,
     storage as unknown as FileStorageService,
+    { assertWithin: vi.fn().mockResolvedValue(undefined) } as never,
   );
   // `create` and the writes end by reading the sheet back; the guards under test throw before that.
   vi.spyOn(service, 'get').mockResolvedValue({} as never);

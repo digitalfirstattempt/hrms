@@ -47,6 +47,7 @@ function setup() {
       prisma as unknown as PrismaService,
       storage as unknown as FileStorageService,
       documents as unknown as VendorDocumentsService,
+      { assertWithin: vi.fn().mockResolvedValue(undefined) } as never,
     ),
   };
 }

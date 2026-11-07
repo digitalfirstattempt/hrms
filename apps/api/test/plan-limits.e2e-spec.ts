@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { BYTES_PER_MB, PLAN_LIMIT_REACHED, ROLES } from '@fa/shared';
 import request from 'supertest';
@@ -132,6 +132,12 @@ describe('Plan limits (e2e)', () => {
   });
 
   afterAll(async () => {
+    await prisma.dataBackup.deleteMany({
+      where: { agencyId: { in: agencyIds } },
+    });
+    await prisma.candidate.deleteMany({
+      where: { agencyId: { in: agencyIds } },
+    });
     await prisma.employeeDocument.deleteMany({
       where: { employee: { agencyId: { in: agencyIds } } },
     });
@@ -281,6 +287,72 @@ describe('Plan limits (e2e)', () => {
     expect(res.status, JSON.stringify(res.body)).toBe(201);
     const usage = (await get(boss, '/subscription/usage')).body as Usage;
     expect(usage.usage.storageBytes).toBe(data.length);
+  });
+
+  it('storage: a resume past the plan is a 402 and leaves the candidate unchanged (T-1572)', async () => {
+    const { boss } = await agencyOn({ maxStorageMb: 0 });
+    const candidate = await prisma.candidate.create({
+      data: {
+        agencyId: boss.agencyId,
+        name: 'Deepa',
+        phone: `9${String(randomInt(0, 1_000_000_000)).padStart(9, '0')}`,
+        ownerId: boss.id,
+      },
+      select: { id: true },
+    });
+    const res = await http()
+      .put(`/api/v1/candidates/${candidate.id}/resume`)
+      .set('Cookie', cookies.get(boss.id) ?? '')
+      .set('X-Requested-With', 'fetch')
+      .attach('file', Buffer.from('%PDF-1.7 deepa'), 'cv.pdf');
+    expect(res.status).toBe(402);
+    expect((res.body as Limit402).kind).toBe('STORAGE_BYTES');
+    const after = await prisma.candidate.findUniqueOrThrow({
+      where: { id: candidate.id },
+      select: { resumeKey: true },
+    });
+    expect(after.resumeKey).toBeNull();
+  });
+
+  it('storage: an agency backup cannot start when the plan has no room, and finished backups count (T-1572)', async () => {
+    const { boss, agency } = await agencyOn({ maxStorageMb: 0 });
+    const refused = await send('post', boss, '/data-recovery/agency-backups');
+    expect(refused.status).toBe(402);
+    expect((refused.body as Limit402).kind).toBe('STORAGE_BYTES');
+    expect(
+      await prisma.dataBackup.count({ where: { agencyId: agency.id } }),
+    ).toBe(0);
+
+    const roomy = await agencyOn({ maxStorageMb: 5 });
+    await prisma.dataBackup.create({
+      data: {
+        agencyId: roomy.agency.id,
+        scope: 'AGENCY',
+        status: 'DONE',
+        sizeBytes: 1234,
+        fileName: 'deepa.ndjson.gz',
+        sha256: 'a'.repeat(64),
+        tables: [],
+        rowCount: 0,
+        tableCount: 0,
+        createdById: roomy.boss.id,
+      },
+    });
+    await prisma.candidate.create({
+      data: {
+        agencyId: roomy.agency.id,
+        name: 'Deepa',
+        phone: `9${String(randomInt(0, 1_000_000_000)).padStart(9, '0')}`,
+        ownerId: roomy.boss.id,
+        resumeKey: `deepa-${randomUUID()}.pdf`,
+        resumeFileName: 'cv.pdf',
+        resumeMimeType: 'application/pdf',
+        resumeSizeBytes: 100,
+        resumeUploadedAt: new Date(),
+      },
+    });
+    const usage = (await get(roomy.boss, '/subscription/usage')).body as Usage;
+    expect(usage.usage.storageBytes).toBe(1334);
   });
 
   it('AI calls: counted per month, refused past the cap, never past it in parallel', async () => {

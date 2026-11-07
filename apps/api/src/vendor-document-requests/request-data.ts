@@ -32,6 +32,7 @@ import type {
   VendorDocRequestFileResponse,
   VendorDocRequestResponse,
 } from './dto/vendor-document-request.response.js';
+import { LimitsService } from '../limits/limits.service.js';
 
 export const REQUEST_NOT_FOUND = 'This document request was not found.';
 export const FILE_NOT_FOUND = 'This file was not found.';
@@ -312,6 +313,7 @@ export async function recordStep(
 export async function addVersion(
   prisma: PrismaService,
   storage: FileStorageService,
+  limits: LimitsService,
   request: { id: string; vendorId: string },
   file: UploadedDocument | undefined,
 ): Promise<void> {
@@ -334,6 +336,12 @@ export async function addVersion(
           `A request holds at most ${VENDOR_DOC_REQUEST_MAX_FILES} files. Ask staff to open a new one.`,
         );
       }
+      await limits.assertWithin(
+        tx,
+        vendor.agencyId,
+        'STORAGE_BYTES',
+        file.size,
+      );
       const version = locked.fileCount + 1;
       const resent = locked.status !== 'REQUESTED';
       await recordStep(tx, {

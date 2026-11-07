@@ -27,6 +27,7 @@ import type {
   TicketStepResponse,
   VendorTicketResponse,
 } from './dto/vendor-ticket.response.js';
+import { LimitsService } from '../limits/limits.service.js';
 
 export const TICKET_NOT_FOUND = 'This ticket was not found.';
 export const EVIDENCE_NOT_FOUND = 'This evidence file was not found.';
@@ -174,6 +175,7 @@ export async function lockTicket(
 export async function addEvidence(
   prisma: PrismaService,
   storage: FileStorageService,
+  limits: LimitsService,
   ticketId: string,
   file: UploadedDocument | undefined,
   uploadedById: string | null,
@@ -202,6 +204,16 @@ export async function addEvidence(
           `A ticket holds at most ${VENDOR_TICKET_EVIDENCE_MAX} files.`,
         );
       }
+      const owner = await tx.vendorTicket.findUniqueOrThrow({
+        where: { id: ticketId },
+        select: { vendor: { select: { agencyId: true } } },
+      });
+      await limits.assertWithin(
+        tx,
+        owner.vendor.agencyId,
+        'STORAGE_BYTES',
+        file.size,
+      );
       await tx.vendorTicketEvidence.create({
         data: {
           ticketId,

@@ -31,11 +31,9 @@ import type {
   RestoreTestPage,
   RestoreTestResponse,
 } from './dto/data-recovery.response.js';
+import { LimitsService } from '../limits/limits.service.js';
 
-type Caller = Pick<
-  SessionUser,
-  'id' | 'role' | 'agencyId' | 'platformAdmin'
->;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId' | 'platformAdmin'>;
 
 const PLATFORM = 'PLATFORM' satisfies DataBackupScope;
 const AGENCY = 'AGENCY' satisfies DataBackupScope;
@@ -108,6 +106,7 @@ export class DataBackupsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly config: ConfigService,
+    private readonly limits: LimitsService,
   ) {}
 
   async list(
@@ -141,12 +140,15 @@ export class DataBackupsService {
   ): Promise<DataBackupResponse> {
     this.assertScope(caller, scope);
     const started = await this.prisma.$transaction(async (tx) => {
-      const lockKey = scope === AGENCY ? `data_backup:${caller.agencyId}` : 'data_backup';
+      const lockKey =
+        scope === AGENCY ? `data_backup:${caller.agencyId}` : 'data_backup';
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`;
       const since = new Date(Date.now() - DATA_BACKUP_STALE_MINUTES * 60_000);
       const running = await tx.dataBackup.findFirst({
         where: {
-          ...(scope === AGENCY ? { agencyId: caller.agencyId, scope } : { scope }),
+          ...(scope === AGENCY
+            ? { agencyId: caller.agencyId, scope }
+            : { scope }),
           status: 'RUNNING' satisfies DataBackupStatus,
           createdAt: { gt: since },
         },
@@ -157,6 +159,9 @@ export class DataBackupsService {
           'A backup is already running. Wait for it to finish.',
         );
       }
+      // The size is known only once the file is written: a full agency cannot start one, and the finished size counts
+      // from then on (T-1572, D-836).
+      await this.limits.assertWithin(tx, caller.agencyId, 'STORAGE_BYTES', 1);
       return tx.dataBackup.create({
         data: {
           status: 'RUNNING',
@@ -176,7 +181,11 @@ export class DataBackupsService {
       await mkdir(dir, { recursive: true, mode: 0o700 });
       const manifest = await this.prisma.$transaction(
         (tx) =>
-          writeBackup(tx, partial, scope === AGENCY ? caller.agencyId : undefined),
+          writeBackup(
+            tx,
+            partial,
+            scope === AGENCY ? caller.agencyId : undefined,
+          ),
         LONG_TRANSACTION,
       );
       await rename(partial, path);

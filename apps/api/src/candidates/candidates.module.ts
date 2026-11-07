@@ -13,9 +13,10 @@ import { CandidatesController } from './candidates.controller.js';
 import { CandidatesService } from './candidates.service.js';
 import { ReengagementController } from './reengagement.controller.js';
 import { ReengagementService } from './reengagement.service.js';
+import { LimitsModule } from '../limits/limits.module.js';
 
 @Module({
-  imports: [IntegrationsModule],
+  imports: [LimitsModule, IntegrationsModule],
   controllers: [
     CandidatesController,
     CandidateFieldsController,

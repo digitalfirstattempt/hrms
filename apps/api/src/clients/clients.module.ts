@@ -30,9 +30,10 @@ import { FeeRevisionsController } from './fee-revisions.controller.js';
 import { FeeRevisionsService } from './fee-revisions.service.js';
 import { ClientsController } from './clients.controller.js';
 import { ClientsService } from './clients.service.js';
+import { LimitsModule } from '../limits/limits.module.js';
 
 @Module({
-  imports: [AppSettingsModule],
+  imports: [LimitsModule, AppSettingsModule],
   controllers: [
     ClientsController,
     ClientCommercialController,
