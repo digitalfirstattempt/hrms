@@ -1,4 +1,5 @@
 import type { ExecutionContext } from '@nestjs/common';
+import type { ConfigService } from '@nestjs/config';
 import type { Clock } from '../auth/login-throttle.js';
 import {
   INTAKE_HOUR_MS,
@@ -9,15 +10,24 @@ import {
   INTAKE_WINDOW_MS,
   IntakeThrottle,
   intakeClientKey,
+  intakeSubmitsPerIp,
   TooManyIntakeRequestsException,
 } from './intake-throttle.js';
 import { IntakeThrottleGuard } from './intake-throttle.guard.js';
 
-function setup() {
+const configWith = (value: string | undefined) =>
+  ({
+    getOrThrow: () => {
+      if (value === undefined) throw new Error('missing');
+      return value;
+    },
+  }) as unknown as ConfigService;
+
+function setup(submits = String(INTAKE_SUBMITS_PER_IP)) {
   let now = 1_000_000;
   const clock = { now: () => now } as Clock;
   return {
-    throttle: new IntakeThrottle(clock),
+    throttle: new IntakeThrottle(clock, configWith(submits)),
     advance: (ms: number) => {
       now += ms;
     },
@@ -25,6 +35,19 @@ function setup() {
 }
 
 describe('IntakeThrottle', () => {
+  it('reads the submission cap from the environment (T-1475)', () => {
+    const { throttle } = setup('7');
+    for (let i = 0; i < 7; i++) throttle.hit('a', 'submit');
+    expect(() => throttle.hit('a', 'submit')).toThrow(
+      TooManyIntakeRequestsException,
+    );
+    expect(intakeSubmitsPerIp(configWith('5'))).toBe(5);
+    for (const bad of ['0', '-1', 'x', '2.5', '']) {
+      expect(() => intakeSubmitsPerIp(configWith(bad))).toThrow();
+    }
+    expect(() => intakeSubmitsPerIp(configWith(undefined))).toThrow();
+  });
+
   it('allows the request limit, then refuses with the wait', () => {
     const { throttle, advance } = setup();
     for (let i = 0; i < INTAKE_REQUESTS_PER_IP; i++) throttle.hit('1.1.1.1');
