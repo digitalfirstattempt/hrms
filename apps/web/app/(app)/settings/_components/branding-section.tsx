@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useRef, useState } from "react";
 import {
   ACCENT_COLOR_PATTERN,
+  canEditAgencyBranding,
   FOOTER_NOTE_MAX,
   LOGO_MAX_BYTES,
   LOGO_MAX_DIMENSION,
@@ -21,6 +22,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
+import { useCurrentUser } from "@/lib/session";
 import { errorMessage } from "@/lib/api/errors";
 import { formatFileSize } from "@/lib/file-size";
 import {
@@ -37,12 +39,15 @@ import {
 } from "./branding-queries";
 
 /**
- * Owner-only "Agency branding" (T-827, F-094, D-690 to D-692): the logo, accent colour, tagline and footer line
+ * "Agency branding" (T-827, F-094, D-690 to D-692): the logo, accent colour, tagline and footer line
  * the agency's invoice PDFs print, and the wording of the mails it sends. Everything is the caller's own agency's;
  * the PDF takes the look at the time it is made, so a change here also changes how earlier invoices print.
+ * The Owner edits; Accounts reads it without upload, save or reset buttons (T-1532; the API enforces the write).
  */
 export function BrandingSection() {
   const { data, error, isPending, refetch } = useAgencyBranding();
+  const { role } = useCurrentUser();
+  const canEdit = canEditAgencyBranding(role);
   return (
     <section aria-labelledby="branding-heading" className="grid gap-4">
       <div>
@@ -59,16 +64,16 @@ export function BrandingSection() {
         <Skeleton className="h-64 rounded-xl" />
       ) : (
         <>
-          <LogoCard branding={data} />
-          <LookForm key={data.updatedAt ?? "new"} branding={data} />
-          <TemplatesCard agencyName={data.agencyName} />
+          <LogoCard branding={data} canEdit={canEdit} />
+          <LookForm key={data.updatedAt ?? "new"} branding={data} canEdit={canEdit} />
+          <TemplatesCard agencyName={data.agencyName} canEdit={canEdit} />
         </>
       )}
     </section>
   );
 }
 
-function LogoCard({ branding }: { branding: AgencyBranding }) {
+function LogoCard({ branding, canEdit }: { branding: AgencyBranding; canEdit: boolean }) {
   const upload = useUploadAgencyLogo();
   const remove = useRemoveAgencyLogo();
   const input = useRef<HTMLInputElement>(null);
@@ -111,11 +116,14 @@ function LogoCard({ branding }: { branding: AgencyBranding }) {
           )}
         </div>
       </div>
+      {canEdit ? (
       <p className="text-xs text-muted-foreground">
         A PNG or JPEG, at most {LOGO_MAX_BYTES / 1024} KB and {LOGO_MAX_DIMENSION} pixels wide or tall. A wide logo on a white or transparent background prints best.
       </p>
+      ) : null}
       {problem ? <ErrorNote>{problem}</ErrorNote> : null}
-      <input ref={input} type="file" accept="image/png,image/jpeg" className="sr-only" aria-label="Logo file" onChange={onPick} tabIndex={-1} />
+      {canEdit ? <input ref={input} type="file" accept="image/png,image/jpeg" className="sr-only" aria-label="Logo file" onChange={onPick} tabIndex={-1} /> : null}
+      {canEdit ? (
       <div className="flex flex-wrap gap-2">
         <Button type="button" disabled={upload.isPending} onClick={() => input.current?.click()}>
           {upload.isPending ? "Uploading…" : logo ? "Replace logo" : "Upload logo"}
@@ -126,6 +134,7 @@ function LogoCard({ branding }: { branding: AgencyBranding }) {
           </Button>
         ) : null}
       </div>
+      ) : null}
       <ArchiveDialog
         open={confirming}
         onOpenChange={setConfirming}
@@ -158,7 +167,7 @@ function LogoImage({ version, alt, width, height }: { version: string | null; al
 }
 
 /** The colour, tagline and footer line of the invoice. */
-function LookForm({ branding }: { branding: AgencyBranding }) {
+function LookForm({ branding, canEdit }: { branding: AgencyBranding; canEdit: boolean }) {
   const save = useSaveAgencyBranding();
   const [color, setColor] = useState(branding.accentColor ?? "");
   const validColor = ACCENT_COLOR_PATTERN.test(color);
@@ -176,6 +185,7 @@ function LookForm({ branding }: { branding: AgencyBranding }) {
   return (
     <Form error={save.error} onSubmit={onSubmit} className="grid gap-4 rounded-xl border bg-card p-4">
       <h3 className="text-base font-semibold">Invoice look</h3>
+      <fieldset disabled={!canEdit} className="grid min-w-0 gap-4 border-0 p-0">
       <div className="grid items-start gap-4 sm:grid-cols-2">
         <Field id="accentColor" label="Heading colour" hint="The colour of “TAX INVOICE” and the invoice number. Empty prints black.">
           <div className="flex items-center gap-2">
@@ -196,17 +206,20 @@ function LookForm({ branding }: { branding: AgencyBranding }) {
       <Field id="footerNote" label="Footer line" hint="Printed at the foot of every page, such as your website and phone. Optional.">
         <Input id="footerNote" name="footerNote" maxLength={FOOTER_NOTE_MAX} defaultValue={branding.footerNote ?? ""} autoComplete="off" />
       </Field>
+      </fieldset>
       <FormErrorNote />
+      {canEdit ? (
       <div className="flex justify-end">
         <Button type="submit" disabled={save.isPending}>
           {save.isPending ? "Saving…" : "Save invoice look"}
         </Button>
       </div>
+      ) : null}
     </Form>
   );
 }
 
-function TemplatesCard({ agencyName }: { agencyName: string }) {
+function TemplatesCard({ agencyName, canEdit }: { agencyName: string; canEdit: boolean }) {
   const { data, error, isPending, refetch } = useNotificationTemplates();
   return (
     <div className="grid gap-4 rounded-xl border bg-card p-4">
@@ -221,13 +234,13 @@ function TemplatesCard({ agencyName }: { agencyName: string }) {
       ) : isPending ? (
         <Skeleton className="h-48 rounded-xl" />
       ) : (
-        data.items.map((template) => <TemplateForm key={`${template.key}-${template.updatedAt ?? "default"}`} template={template} />)
+        data.items.map((template) => <TemplateForm key={`${template.key}-${template.updatedAt ?? "default"}`} template={template} canEdit={canEdit} />)
       )}
     </div>
   );
 }
 
-function TemplateForm({ template }: { template: NotificationTemplate }) {
+function TemplateForm({ template, canEdit }: { template: NotificationTemplate; canEdit: boolean }) {
   const save = useSaveNotificationTemplate();
   const reset = useResetNotificationTemplate();
   const id = template.key.toLowerCase();
@@ -249,12 +262,14 @@ function TemplateForm({ template }: { template: NotificationTemplate }) {
         </h4>
         <p className="text-sm text-muted-foreground">{template.purpose}</p>
       </div>
+      <fieldset disabled={!canEdit} className="grid min-w-0 gap-3 border-0 p-0">
       <Field id={`${id}-subject`} name="subject" label="Subject" required>
         <Input id={`${id}-subject`} name="subject" required maxLength={TEMPLATE_SUBJECT_MAX} defaultValue={template.subject} autoComplete="off" />
       </Field>
       <Field id={`${id}-body`} name="body" label="Message" required hint={`You can use: ${template.placeholders.map((p) => `{{${p.name}}}`).join(", ")}`}>
         <Textarea id={`${id}-body`} name="body" required maxLength={TEMPLATE_BODY_MAX} rows={8} defaultValue={template.body} autoComplete="off" />
       </Field>
+      </fieldset>
       <details className="text-sm">
         <summary className="cursor-pointer text-muted-foreground">Preview with sample values</summary>
         <div className="mt-2 grid gap-1 rounded-md bg-muted p-3">
@@ -263,6 +278,7 @@ function TemplateForm({ template }: { template: NotificationTemplate }) {
         </div>
       </details>
       <FormErrorNote />
+      {canEdit ? (
       <div className="flex flex-wrap justify-end gap-2">
         <Button
           type="button"
@@ -276,6 +292,7 @@ function TemplateForm({ template }: { template: NotificationTemplate }) {
           {save.isPending ? "Saving…" : "Save wording"}
         </Button>
       </div>
+      ) : null}
     </Form>
   );
 }
