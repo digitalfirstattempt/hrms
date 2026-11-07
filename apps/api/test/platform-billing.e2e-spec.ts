@@ -423,6 +423,9 @@ describe('Platform billing (e2e)', () => {
       ]),
     );
 
+    // The customer agency's Owner never sees the operator's rows.
+    expect((await events(boss, inv.number)).items).toEqual([]);
+
     await send('put', boss, '/subscription-billing/details', {
       name: 'Deepa Audit Pvt Ltd',
       gstin: karnatakaGstin(),
