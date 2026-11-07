@@ -85,7 +85,7 @@ describe('Data export and recovery (e2e)', () => {
   });
 
   it('exports every row as a CSV, safe against formulas, records it, and refuses bad input', async () => {
-    const owner = await createDeepa('BOSS');
+    const owner = await createDeepa('BOSS', null, { platformAdmin: true });
     const cookie = await sessionFor(owner);
     const row = await prisma.candidate.create({
       data: {
@@ -139,7 +139,9 @@ describe('Data export and recovery (e2e)', () => {
   });
 
   it('pages the histories on the server', async () => {
-    const cookie = await sessionFor(await createDeepa('BOSS'));
+    const cookie = await sessionFor(
+      await createDeepa('BOSS', null, { platformAdmin: true }),
+    );
     const res = await get(
       '/data-recovery/backups?pageSize=1&page=1',
       cookie,
@@ -150,7 +152,7 @@ describe('Data export and recovery (e2e)', () => {
   });
 
   it('takes a backup, restore-tests it clean, and fails the test when the file is corrupted or missing', async () => {
-    const owner = await createDeepa('BOSS');
+    const owner = await createDeepa('BOSS', null, { platformAdmin: true });
     const cookie = await sessionFor(owner);
 
     const made = await post('/data-recovery/backups', cookie).expect(201);
@@ -211,7 +213,7 @@ describe('Data export and recovery (e2e)', () => {
   });
 
   it('fails a test whose rows do not match the manifest', async () => {
-    const owner = await createDeepa('BOSS');
+    const owner = await createDeepa('BOSS', null, { platformAdmin: true });
     const cookie = await sessionFor(owner);
     const backup = (await post('/data-recovery/backups', cookie).expect(201))
       .body as Backup;
@@ -239,7 +241,7 @@ describe('Data export and recovery (e2e)', () => {
   });
 
   it('refuses a second backup while one is running, 404 and 400 on a bad id, 409 on an unfinished backup', async () => {
-    const owner = await createDeepa('BOSS');
+    const owner = await createDeepa('BOSS', null, { platformAdmin: true });
     const cookie = await sessionFor(owner);
     const stuck = await prisma.dataBackup.create({
       data: { status: 'RUNNING', createdById: owner.id },
@@ -265,7 +267,7 @@ describe('Data export and recovery (e2e)', () => {
   });
 
   it('shows each action in the Audit Center', async () => {
-    const owner = await createDeepa('BOSS');
+    const owner = await createDeepa('BOSS', null, { platformAdmin: true });
     const cookie = await sessionFor(owner);
     await post('/data-recovery/backups', cookie).expect(201);
     const events = await get(

@@ -24,6 +24,7 @@ export type TestUser = {
   role: Role;
   reportsToId: string | null;
   agencyId: string;
+  platformAdmin: boolean;
 };
 
 /**
@@ -121,6 +122,7 @@ export async function createDeepa(
       role: true,
       reportsToId: true,
       agencyId: true,
+      platformAdmin: true,
     },
   });
   userIds.push(user.id);

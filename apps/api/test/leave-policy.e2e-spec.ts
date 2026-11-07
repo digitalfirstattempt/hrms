@@ -630,6 +630,7 @@ describe('Leave policy (e2e, T-419)', () => {
       role: tl.role,
       agencyId: tl.agencyId,
       reportsToId: tl.reportsToId,
+      platformAdmin: tl.platformAdmin,
     };
   }
 });

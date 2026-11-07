@@ -724,6 +724,15 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     detail: `"toValue"->>'plan'`,
   },
   {
+    key: 'platform-admin',
+    table: 'platform_admin_changes',
+    area: 'ACCESS',
+    actor: '"actorId"',
+    action: `CASE WHEN "granted" THEN 'Platform admin granted' ELSE 'Platform admin revoked' END`,
+    subject: person('userId'),
+    detail: `coalesce("note", '')`,
+  },
+  {
     key: 'support-request',
     table: 'support_request_changes',
     area: 'SETTINGS',

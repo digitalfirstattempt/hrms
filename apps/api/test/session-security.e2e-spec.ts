@@ -203,7 +203,7 @@ describe('Session and login security (e2e)', () => {
   });
 
   it('the Owner reads every attempt, an unknown email included; nobody else may', async () => {
-    const owner = await createDeepa('BOSS');
+    const owner = await createDeepa('BOSS', null, { platformAdmin: true });
     const recruiter = await createDeepa('RECRUITER');
     const stranger = `nobody-${randomUUID()}@example.com`;
     strangers.push(stranger);
