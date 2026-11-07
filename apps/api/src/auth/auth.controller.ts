@@ -25,7 +25,7 @@ import { ChangePasswordDto } from './dto/change-password.dto.js';
 import { LoginDto } from './dto/login.dto.js';
 import { TooManyLoginAttemptsException } from './login-throttle.js';
 import { MfaChallengeResponse } from './mfa/dto/mfa.dto.js';
-import { SessionUser } from './dto/session-user.response.js';
+import { SessionUser, publicSessionUser } from './dto/session-user.response.js';
 import { Public } from './public.decorator.js';
 import {
   SESSION_COOKIE,
@@ -93,7 +93,7 @@ export class AuthController {
       ...sessionCookieOptions(this.config),
       maxAge: sessionTtlSeconds(this.config) * 1000,
     });
-    return user;
+    return publicSessionUser(user);
   }
 
   /**
@@ -119,7 +119,7 @@ export class AuthController {
   @ApiUnauthorizedResponse({ description: 'No valid session.' })
   @ApiForbiddenResponse({ description: OUTSIDE_SHIFT_DOC })
   me(@CurrentUser() user: SessionUser): SessionUser {
-    return user;
+    return publicSessionUser(user);
   }
 
   /**

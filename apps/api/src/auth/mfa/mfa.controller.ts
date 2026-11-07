@@ -24,7 +24,10 @@ import {
 import type { Request, Response } from 'express';
 import { AuthService } from '../auth.service.js';
 import { CurrentUser } from '../current-user.decorator.js';
-import { SessionUser } from '../dto/session-user.response.js';
+import {
+  SessionUser,
+  publicSessionUser,
+} from '../dto/session-user.response.js';
 import { TooManyLoginAttemptsException } from '../login-throttle.js';
 import { Public } from '../public.decorator.js';
 import { Roles } from '../roles.decorator.js';
@@ -103,7 +106,7 @@ export class MfaController {
       this.auth.verifyMfa(body.challenge, body.code, clientOf(req)),
     );
     this.setSession(res, token);
-    return user;
+    return publicSessionUser(user);
   }
 
   /** A person who must enrol gets their secret during sign-in. */
@@ -146,7 +149,7 @@ export class MfaController {
       this.auth.confirmMfaEnrolment(body.challenge, body.code, clientOf(req)),
     );
     this.setSession(res, token);
-    return { user, recoveryCodes };
+    return { user: publicSessionUser(user), recoveryCodes };
   }
 
   @Get()

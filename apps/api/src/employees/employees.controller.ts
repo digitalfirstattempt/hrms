@@ -17,7 +17,7 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
 } from '@nestjs/swagger';
-import { SALARY_ROLES } from '@fa/shared';
+import { RECORD_SCOPE_WRITE_ROLES, SALARY_ROLES } from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
@@ -31,6 +31,7 @@ import {
 } from './dto/employee.response.js';
 import { ListEmployeesQuery } from './dto/list-employees.query.js';
 import { SalaryRuleResponse } from './dto/salary-rule.response.js';
+import { SetRecordAccessDto } from './dto/set-record-access.dto.js';
 import { SetSalaryDto } from './dto/set-salary.dto.js';
 import { UpdateEmployeeDto } from './dto/update-employee.dto.js';
 import { EmployeesService } from './employees.service.js';
@@ -138,6 +139,27 @@ export class EmployeesController {
     @Body() body: SetSalaryDto,
   ): Promise<EmployeeResponse> {
     return this.employees.setSalary(user, id, body);
+  }
+
+  /**
+   * Owner only (T-865, F-132, D-591): how far a TL or Recruiter sees other people's candidates and
+   * submissions, and their branch. Logged in `record_scope_changes`.
+   */
+  @Patch(':id/record-access')
+  @Roles(...RECORD_SCOPE_WRITE_ROLES)
+  @ApiOkResponse({ type: EmployeeResponse })
+  @ApiBadRequestResponse({
+    description:
+      'Not a Team Lead or Recruiter, or branch access without a branch.',
+  })
+  @ApiForbiddenResponse({ description: 'Only the Owner.' })
+  @ApiNotFoundResponse({ description: 'This person was not found.' })
+  setRecordAccess(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: SetRecordAccessDto,
+  ): Promise<EmployeeResponse> {
+    return this.employees.setRecordAccess(user, id, body);
   }
 
   @Post(':id/archive')

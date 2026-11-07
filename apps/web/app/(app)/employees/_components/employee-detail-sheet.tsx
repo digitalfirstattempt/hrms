@@ -11,6 +11,7 @@ import { EmployeeDocuments } from "./employee-documents";
 import { EmployeeIdentity } from "./employee-identity";
 import { EmployeeHistory } from "./employee-history";
 import { EmployeeMfaReset } from "./employee-mfa-reset";
+import { EmployeeRecordAccess } from "./employee-record-access";
 import { RoleBadge } from "./role-badge";
 import type { Employee } from "./queries";
 
@@ -39,6 +40,7 @@ export function EmployeeDetailSheet({
         ["Reports to", employee.reportsTo?.name],
         ["Designation", employee.designation],
         ["Department", employee.department],
+        ["Branch", employee.branch],
         ["Type", EMPLOYEE_TYPE_LABEL[employee.employeeType]],
         ["Joined", employee.joiningDate ? formatBusinessDate(employee.joiningDate) : null],
       ]
@@ -58,6 +60,7 @@ export function EmployeeDetailSheet({
       </dl>
       {canReadEmployeeIdentity(me, employee.id) && <EmployeeIdentity key={`identity-${employee.id}`} employeeId={employee.id} employeeName={employee.name} />}
       {canReadEmployeeDocuments(me, employee.id) && <EmployeeDocuments key={employee.id} employeeId={employee.id} employeeName={employee.name} />}
+      {isOwner(me.role) && employee.archivedAt === null && <EmployeeRecordAccess key={`access-${employee.id}-${employee.recordScope ?? ""}-${employee.branch ?? ""}`} employee={employee} />}
       {isOwner(me.role) && employee.id !== me.id && employee.archivedAt === null && (
         <EmployeeMfaReset key={`mfa-${employee.id}`} employeeId={employee.id} employeeName={employee.name} />
       )}

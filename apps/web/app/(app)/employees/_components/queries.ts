@@ -1,4 +1,4 @@
-import type { IdentitySecretField } from "@fa/shared";
+import type { IdentitySecretField, RecordScope } from "@fa/shared";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
@@ -65,6 +65,16 @@ export function useSetSalary() {
   return useMutation({
     mutationFn: ({ id, salaryPaise }: { id: string; salaryPaise: number | null }) =>
       unwrap(api.PATCH("/employees/{id}/salary", { params: { path: { id } }, body: { salaryPaise } })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [EMPLOYEES] }),
+  });
+}
+
+/** Sets a TL's or Recruiter's record scope and branch (`PATCH /employees/:id/record-access`, Owner only, D-591). */
+export function useSetRecordAccess() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...body }: { id: string; recordScope: RecordScope | null; branch: string | null }) =>
+      unwrap(api.PATCH("/employees/{id}/record-access", { params: { path: { id } }, body })),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: [EMPLOYEES] }),
   });
 }

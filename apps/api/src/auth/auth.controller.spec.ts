@@ -129,6 +129,10 @@ describe('AuthController', () => {
   });
 
   it('me returns the session user', () => {
-    expect(controller({}).me(deepa)).toBe(deepa);
+    expect(controller({}).me(deepa)).toEqual(deepa);
+    // The data scope inputs are not part of the response (T-865, D-591).
+    expect(
+      controller({}).me({ ...deepa, recordScope: 'AGENCY', branch: 'Pune' }),
+    ).toEqual(deepa);
   });
 });

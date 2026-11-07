@@ -1,7 +1,10 @@
 import {
+  defaultRecordScope,
+  hasRecordScope,
   MANAGER_ASSIGNABLE_ROLES,
   OWNER_ROLE,
   RECRUITING_ROLES,
+  type RecordScope,
 } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { Prisma } from '../generated/prisma/client.js';
@@ -16,7 +19,8 @@ import { Prisma } from '../generated/prisma/client.js';
  *   reads fail closed. A role added to `Role` without a case here breaks the typecheck.
  * - A record outside the scope is a 404, not a 403 (`apps/api/CLAUDE.md` → Errors).
  */
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role'> &
+  Partial<Pick<SessionUser, 'recordScope' | 'branch' | 'reportsToId'>>;
 /** Client scopes also need the reporting line: a TL sees their Manager's clients. */
 type ClientCaller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
 
@@ -26,6 +30,69 @@ const NOTHING = { id: { in: [] } } satisfies { id: { in: string[] } };
 /** The caller and their direct reports (a TL's team, one level down `users.reportsToId`). */
 function team(user: Caller): Prisma.UserWhereInput {
   return { OR: [{ id: user.id }, { reportsToId: user.id }] };
+}
+
+/**
+ * Record-level access scope (T-865, D-591): how far a TL or Recruiter sees the candidates and submissions other
+ * people own. `null` = the role's default (TL team, Recruiter own). Other roles have no record scope.
+ */
+export function effectiveRecordScope(user: Caller): RecordScope | null {
+  if (!hasRecordScope(user.role)) return null;
+  return user.recordScope ?? defaultRecordScope(user.role);
+}
+
+/**
+ * The owners whose records `user` sees through their record scope, as a filter on the owner (a `User`), or `null`
+ * for "every owner". Fails closed to the caller alone when the data the level needs is missing: a BRANCH scope
+ * without a branch, a Recruiter's TEAM without a reporting line. A TL's team is their direct reports; a
+ * Recruiter's team is the people who share their TL.
+ */
+export function recordOwnerFilter(user: Caller): Prisma.UserWhereInput | null {
+  const level = effectiveRecordScope(user);
+  switch (level) {
+    case 'AGENCY':
+      return null;
+    case 'BRANCH':
+      return user.branch
+        ? { OR: [{ id: user.id }, { branch: user.branch }] }
+        : { id: user.id };
+    case 'TEAM':
+      if (user.role === 'TL') return team(user);
+      return user.reportsToId
+        ? { OR: [{ id: user.id }, { reportsToId: user.reportsToId }] }
+        : { id: user.id };
+    case 'OWN':
+    case null:
+      return { id: user.id };
+    default:
+      return unknownLevel(level);
+  }
+}
+
+/**
+ * `recordOwnerFilter` as a `where` on a record that has an owner (a candidate or a submission): `{}` for the
+ * whole agency, `{ ownerId }` for the caller alone, else a filter on the `owner` relation.
+ */
+function ownedByScope(
+  user: Caller,
+):
+  | { ownerId: string }
+  | { owner: Prisma.UserWhereInput }
+  | Record<string, never> {
+  const owners = recordOwnerFilter(user);
+  if (!owners) return {};
+  if (
+    'id' in owners &&
+    Object.keys(owners).length === 1 &&
+    typeof owners.id === 'string'
+  ) {
+    return { ownerId: owners.id };
+  }
+  return { owner: owners };
+}
+
+function unknownLevel(level: never): never {
+  throw new Error(`No record scope ${String(level)}.`);
 }
 
 function unknownRole(role: never): never {
@@ -205,9 +272,8 @@ export function submissionScope(user: Caller): Prisma.SubmissionWhereInput {
     case 'MANAGER':
       return { requirement: { client: { managerId: user.id } } };
     case 'TL':
-      return { owner: team(user) };
     case 'RECRUITER':
-      return { ownerId: user.id };
+      return ownedByScope(user);
     case 'ACCOUNTS':
       return NOTHING;
     default:
@@ -217,14 +283,14 @@ export function submissionScope(user: Caller): Prisma.SubmissionWhereInput {
 
 /**
  * Candidates: visible when the caller can see the owner or any of the candidate's
- * submissions. "Can see the owner": self (any role) or, for a TL, a direct report.
+ * submissions. "Can see the owner": self (any role), or the owners the TL's or Recruiter's record scope
+ * reaches (`recordOwnerFilter`, T-865).
  */
 export function candidateScope(user: Caller): Prisma.CandidateWhereInput {
   switch (user.role) {
     case 'BOSS':
       return {};
     case 'MANAGER':
-    case 'RECRUITER':
       return {
         OR: [
           { ownerId: user.id },
@@ -232,12 +298,14 @@ export function candidateScope(user: Caller): Prisma.CandidateWhereInput {
         ],
       };
     case 'TL':
+    case 'RECRUITER': {
+      const owned = ownedByScope(user);
+      // The whole agency: every candidate, whoever owns it.
+      if (Object.keys(owned).length === 0) return {};
       return {
-        OR: [
-          { owner: team(user) },
-          { submissions: { some: submissionScope(user) } },
-        ],
+        OR: [owned, { submissions: { some: submissionScope(user) } }],
       };
+    }
     case 'ACCOUNTS':
       return NOTHING;
     default:
