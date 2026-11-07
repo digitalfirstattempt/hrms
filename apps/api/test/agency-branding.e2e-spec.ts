@@ -471,6 +471,30 @@ describe('Agency branding (e2e)', () => {
       expect(res.status).toBe(400);
     });
 
+    it('shows in the shell for every role of the agency and for no other agency (T-1531)', async () => {
+      expect(
+        (await upload(cookies.x.BOSS, solidPng(6), 'logo.png')).status,
+      ).toBe(200);
+      const shell = await get(cookies.x.RECRUITER, '/agency-branding/shell');
+      expect(shell.status).toBe(200);
+      expect(shell.body).toMatchObject({ agencyName: expect.any(String) });
+      expect(
+        (shell.body as { logoVersion: string | null }).logoVersion,
+      ).not.toBeNull();
+      const file = await get(
+        cookies.x.RECRUITER,
+        '/agency-branding/shell/logo',
+      );
+      expect(file.status).toBe(200);
+      expect(file.headers['content-type']).toContain('image/png');
+      // Another agency has its own shell and no logo of ours.
+      const other = await get(cookies.y.RECRUITER, '/agency-branding/shell');
+      expect(
+        (other.body as { logoVersion: string | null }).logoVersion,
+      ).not.toBe((shell.body as { logoVersion: string | null }).logoVersion);
+      expect((await get('', '/agency-branding/shell')).status).toBe(401);
+    });
+
     it('is removed with its file', async () => {
       const res = await del(cookies.x.BOSS, '/agency-branding/logo');
       expect(res.status).toBe(200);

@@ -1,3 +1,4 @@
+import { AgencyBrandingModule } from '../agency-branding/agency-branding.module.js';
 import { Module } from '@nestjs/common';
 import { AppSettingsModule } from '../app-settings/app-settings.module.js';
 import { EmployeesModule } from '../employees/employees.module.js';
@@ -7,7 +8,12 @@ import { PayrollController } from './payroll.controller.js';
 import { PayrollService } from './payroll.service.js';
 
 @Module({
-  imports: [AppSettingsModule, EmployeesModule, LeavePolicyModule],
+  imports: [
+    AgencyBrandingModule,
+    AppSettingsModule,
+    EmployeesModule,
+    LeavePolicyModule,
+  ],
   controllers: [PayrollController, MyPayslipsController],
   providers: [PayrollService],
 })

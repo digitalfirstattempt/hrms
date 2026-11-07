@@ -329,3 +329,35 @@ describe('payslipPdf with TDS', () => {
     expect(text).toContain('(- INR 1,500.00)');
   });
 });
+
+describe('payslipPdf with agency branding (T-1531)', () => {
+  const branding = {
+    logo: {
+      data: {
+        kind: 'jpeg' as const,
+        width: 300,
+        height: 100,
+        components: 3 as const,
+        bytes: Buffer.from([0xff, 0xd8, 0xff, 0xd9]),
+      },
+      width: 300,
+      height: 100,
+    },
+    accentColor: '#FF0000',
+    tagline: null,
+    footerNote: 'deepa.example.test | 080 0000 0000',
+  };
+
+  it('is the plain payslip without branding', () => {
+    expect(payslipPdf(PAYSLIP, null).equals(payslipPdf(PAYSLIP))).toBe(true);
+    expect(payslipPdf(PAYSLIP).toString('latin1')).not.toContain('/XObject');
+  });
+
+  it('draws the logo and the footer line', () => {
+    const pdf = payslipPdf(PAYSLIP, branding).toString('latin1');
+    expect(pdf).toContain('/XObject << /Im0');
+    expect(pdf).toMatch(/q 144 0 0 48 56 \d+ cm \/Im0 Do Q/);
+    expect(pdf).toContain('1 0 0 rg');
+    expect(pdf).toContain('(deepa.example.test | 080 0000 0000)');
+  });
+});

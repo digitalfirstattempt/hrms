@@ -25,6 +25,13 @@ export class AgencyBrandingResponse {
   @ApiProperty({ nullable: true, type: String }) updatedAt!: string | null;
 }
 
+/** What the staff shell shows of the agency (T-1531): its name and whether a logo is set. Open to every signed-in person. */
+export class ShellBrandingResponse {
+  @ApiProperty() agencyName!: string;
+  /** Moves whenever the logo changes, so the shell refetches it; null when there is no logo. */
+  @ApiProperty({ nullable: true, type: String }) logoVersion!: string | null;
+}
+
 export class TemplatePlaceholderResponse {
   @ApiProperty() name!: string;
   @ApiProperty() description!: string;

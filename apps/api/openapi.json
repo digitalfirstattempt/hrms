@@ -15446,6 +15446,363 @@
         ]
       }
     },
+    "/agency-branding": {
+      "get": {
+        "operationId": "AgencyBrandingController_get",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgencyBrandingResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner and Accounts read it."
+          }
+        },
+        "tags": [
+          "AgencyBranding"
+        ]
+      },
+      "put": {
+        "operationId": "AgencyBrandingController_update",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAgencyBrandingDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgencyBrandingResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A colour or text that is not valid."
+          },
+          "403": {
+            "description": "Only the Owner sets it."
+          }
+        },
+        "tags": [
+          "AgencyBranding"
+        ]
+      }
+    },
+    "/agency-branding/shell": {
+      "get": {
+        "operationId": "AgencyBrandingController_shell",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShellBrandingResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "AgencyBranding"
+        ]
+      }
+    },
+    "/agency-branding/shell/logo": {
+      "get": {
+        "operationId": "AgencyBrandingController_shellLogo",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The agency logo, for the staff shell.",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No logo has been uploaded."
+          }
+        },
+        "tags": [
+          "AgencyBranding"
+        ]
+      }
+    },
+    "/agency-branding/logo": {
+      "get": {
+        "operationId": "AgencyBrandingController_logo",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The agency logo, as it was uploaded.",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No logo has been uploaded."
+          }
+        },
+        "tags": [
+          "AgencyBranding"
+        ]
+      },
+      "put": {
+        "operationId": "AgencyBrandingController_uploadLogo",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "description": "A PNG or JPEG logo, at most 512 KB and 2000 pixels wide or tall.",
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgencyBrandingResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No file, not a usable PNG or JPEG, or too large."
+          },
+          "403": {
+            "description": "Only the Owner sets it."
+          }
+        },
+        "tags": [
+          "AgencyBranding"
+        ]
+      },
+      "delete": {
+        "operationId": "AgencyBrandingController_removeLogo",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgencyBrandingResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner removes it."
+          },
+          "404": {
+            "description": "No logo has been uploaded."
+          }
+        },
+        "tags": [
+          "AgencyBranding"
+        ]
+      }
+    },
+    "/agency-branding/templates": {
+      "get": {
+        "operationId": "AgencyBrandingController_templates",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationTemplateList"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner and Accounts read them."
+          }
+        },
+        "tags": [
+          "AgencyBranding"
+        ]
+      }
+    },
+    "/agency-branding/templates/{key}": {
+      "put": {
+        "operationId": "AgencyBrandingController_setTemplate",
+        "parameters": [
+          {
+            "name": "key",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateNotificationTemplateDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationTemplateResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A subject on two lines, or a {{name}} the mail does not fill in."
+          },
+          "403": {
+            "description": "Only the Owner sets them."
+          },
+          "404": {
+            "description": "This mail template was not found."
+          }
+        },
+        "tags": [
+          "AgencyBranding"
+        ]
+      }
+    },
+    "/agency-branding/templates/{key}/reset": {
+      "post": {
+        "operationId": "AgencyBrandingController_resetTemplate",
+        "parameters": [
+          {
+            "name": "key",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationTemplateResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner resets them."
+          },
+          "404": {
+            "description": "This mail template was not found."
+          }
+        },
+        "tags": [
+          "AgencyBranding"
+        ]
+      }
+    },
+    "/platform/agency-branding/{agencyId}/logo": {
+      "delete": {
+        "operationId": "PlatformAgencyBrandingController_removeLogo",
+        "parameters": [
+          {
+            "name": "agencyId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgencyBrandingResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a platform operator."
+          },
+          "404": {
+            "description": "No such agency, or it has no logo."
+          }
+        },
+        "tags": [
+          "PlatformAgencyBranding"
+        ]
+      }
+    },
     "/announcements": {
       "get": {
         "operationId": "AnnouncementsController_list",
@@ -18197,311 +18554,6 @@
         },
         "tags": [
           "CompanySettings"
-        ]
-      }
-    },
-    "/agency-branding": {
-      "get": {
-        "operationId": "AgencyBrandingController_get",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AgencyBrandingResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Only the Owner and Accounts read it."
-          }
-        },
-        "tags": [
-          "AgencyBranding"
-        ]
-      },
-      "put": {
-        "operationId": "AgencyBrandingController_update",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateAgencyBrandingDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AgencyBrandingResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "A colour or text that is not valid."
-          },
-          "403": {
-            "description": "Only the Owner sets it."
-          }
-        },
-        "tags": [
-          "AgencyBranding"
-        ]
-      }
-    },
-    "/agency-branding/logo": {
-      "get": {
-        "operationId": "AgencyBrandingController_logo",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "The agency logo, as it was uploaded.",
-            "content": {
-              "image/png": {
-                "schema": {
-                  "type": "string",
-                  "format": "binary"
-                }
-              },
-              "image/jpeg": {
-                "schema": {
-                  "type": "string",
-                  "format": "binary"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "No logo has been uploaded."
-          }
-        },
-        "tags": [
-          "AgencyBranding"
-        ]
-      },
-      "put": {
-        "operationId": "AgencyBrandingController_uploadLogo",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "description": "A PNG or JPEG logo, at most 512 KB and 2000 pixels wide or tall.",
-          "content": {
-            "multipart/form-data": {
-              "schema": {
-                "type": "object",
-                "required": [
-                  "file"
-                ],
-                "properties": {
-                  "file": {
-                    "type": "string",
-                    "format": "binary"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AgencyBrandingResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "No file, not a usable PNG or JPEG, or too large."
-          },
-          "403": {
-            "description": "Only the Owner sets it."
-          }
-        },
-        "tags": [
-          "AgencyBranding"
-        ]
-      },
-      "delete": {
-        "operationId": "AgencyBrandingController_removeLogo",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AgencyBrandingResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Only the Owner removes it."
-          },
-          "404": {
-            "description": "No logo has been uploaded."
-          }
-        },
-        "tags": [
-          "AgencyBranding"
-        ]
-      }
-    },
-    "/agency-branding/templates": {
-      "get": {
-        "operationId": "AgencyBrandingController_templates",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NotificationTemplateList"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Only the Owner and Accounts read them."
-          }
-        },
-        "tags": [
-          "AgencyBranding"
-        ]
-      }
-    },
-    "/agency-branding/templates/{key}": {
-      "put": {
-        "operationId": "AgencyBrandingController_setTemplate",
-        "parameters": [
-          {
-            "name": "key",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateNotificationTemplateDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NotificationTemplateResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "A subject on two lines, or a {{name}} the mail does not fill in."
-          },
-          "403": {
-            "description": "Only the Owner sets them."
-          },
-          "404": {
-            "description": "This mail template was not found."
-          }
-        },
-        "tags": [
-          "AgencyBranding"
-        ]
-      }
-    },
-    "/agency-branding/templates/{key}/reset": {
-      "post": {
-        "operationId": "AgencyBrandingController_resetTemplate",
-        "parameters": [
-          {
-            "name": "key",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NotificationTemplateResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Only the Owner resets them."
-          },
-          "404": {
-            "description": "This mail template was not found."
-          }
-        },
-        "tags": [
-          "AgencyBranding"
-        ]
-      }
-    },
-    "/platform/agency-branding/{agencyId}/logo": {
-      "delete": {
-        "operationId": "PlatformAgencyBrandingController_removeLogo",
-        "parameters": [
-          {
-            "name": "agencyId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AgencyBrandingResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Not a platform operator."
-          },
-          "404": {
-            "description": "No such agency, or it has no logo."
-          }
-        },
-        "tags": [
-          "PlatformAgencyBranding"
         ]
       }
     },
@@ -51710,6 +51762,223 @@
           "enabled"
         ]
       },
+      "AgencyLogoResponse": {
+        "type": "object",
+        "properties": {
+          "fileName": {
+            "type": "string"
+          },
+          "mimeType": {
+            "type": "string",
+            "enum": [
+              "image/png",
+              "image/jpeg"
+            ]
+          },
+          "sizeBytes": {
+            "type": "number"
+          },
+          "width": {
+            "type": "number"
+          },
+          "height": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "fileName",
+          "mimeType",
+          "sizeBytes",
+          "width",
+          "height"
+        ]
+      },
+      "AgencyBrandingResponse": {
+        "type": "object",
+        "properties": {
+          "agencyName": {
+            "type": "string"
+          },
+          "accentColor": {
+            "type": "string",
+            "nullable": true
+          },
+          "tagline": {
+            "type": "string",
+            "nullable": true
+          },
+          "footerNote": {
+            "type": "string",
+            "nullable": true
+          },
+          "logo": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AgencyLogoResponse"
+              }
+            ]
+          },
+          "updatedAt": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "agencyName",
+          "accentColor",
+          "tagline",
+          "footerNote",
+          "logo",
+          "updatedAt"
+        ]
+      },
+      "ShellBrandingResponse": {
+        "type": "object",
+        "properties": {
+          "agencyName": {
+            "type": "string"
+          },
+          "logoVersion": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "agencyName",
+          "logoVersion"
+        ]
+      },
+      "UpdateAgencyBrandingDto": {
+        "type": "object",
+        "properties": {
+          "accentColor": {
+            "type": "string",
+            "example": "#1F4E79",
+            "nullable": true
+          },
+          "tagline": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 120
+          },
+          "footerNote": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 200
+          }
+        }
+      },
+      "TemplatePlaceholderResponse": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "description"
+        ]
+      },
+      "NotificationTemplateResponse": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "enum": [
+              "INVOICE_EMAIL",
+              "INVOICE_REMINDER_EMAIL"
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "isDefault": {
+            "type": "boolean"
+          },
+          "defaultSubject": {
+            "type": "string"
+          },
+          "defaultBody": {
+            "type": "string"
+          },
+          "placeholders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TemplatePlaceholderResponse"
+            }
+          },
+          "previewSubject": {
+            "type": "string"
+          },
+          "previewBody": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "purpose",
+          "subject",
+          "body",
+          "isDefault",
+          "defaultSubject",
+          "defaultBody",
+          "placeholders",
+          "previewSubject",
+          "previewBody",
+          "updatedAt"
+        ]
+      },
+      "NotificationTemplateList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotificationTemplateResponse"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "UpdateNotificationTemplateDto": {
+        "type": "object",
+        "properties": {
+          "subject": {
+            "type": "string",
+            "maxLength": 150
+          },
+          "body": {
+            "type": "string",
+            "maxLength": 4000
+          }
+        },
+        "required": [
+          "subject",
+          "body"
+        ]
+      },
       "AnnouncementAuthor": {
         "type": "object",
         "properties": {
@@ -54728,207 +54997,6 @@
         "required": [
           "gstin",
           "state"
-        ]
-      },
-      "AgencyLogoResponse": {
-        "type": "object",
-        "properties": {
-          "fileName": {
-            "type": "string"
-          },
-          "mimeType": {
-            "type": "string",
-            "enum": [
-              "image/png",
-              "image/jpeg"
-            ]
-          },
-          "sizeBytes": {
-            "type": "number"
-          },
-          "width": {
-            "type": "number"
-          },
-          "height": {
-            "type": "number"
-          }
-        },
-        "required": [
-          "fileName",
-          "mimeType",
-          "sizeBytes",
-          "width",
-          "height"
-        ]
-      },
-      "AgencyBrandingResponse": {
-        "type": "object",
-        "properties": {
-          "agencyName": {
-            "type": "string"
-          },
-          "accentColor": {
-            "type": "string",
-            "nullable": true
-          },
-          "tagline": {
-            "type": "string",
-            "nullable": true
-          },
-          "footerNote": {
-            "type": "string",
-            "nullable": true
-          },
-          "logo": {
-            "nullable": true,
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/AgencyLogoResponse"
-              }
-            ]
-          },
-          "updatedAt": {
-            "type": "string",
-            "nullable": true
-          }
-        },
-        "required": [
-          "agencyName",
-          "accentColor",
-          "tagline",
-          "footerNote",
-          "logo",
-          "updatedAt"
-        ]
-      },
-      "UpdateAgencyBrandingDto": {
-        "type": "object",
-        "properties": {
-          "accentColor": {
-            "type": "string",
-            "example": "#1F4E79",
-            "nullable": true
-          },
-          "tagline": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 120
-          },
-          "footerNote": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 200
-          }
-        }
-      },
-      "TemplatePlaceholderResponse": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string"
-          },
-          "description": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "name",
-          "description"
-        ]
-      },
-      "NotificationTemplateResponse": {
-        "type": "object",
-        "properties": {
-          "key": {
-            "type": "string",
-            "enum": [
-              "INVOICE_EMAIL",
-              "INVOICE_REMINDER_EMAIL"
-            ]
-          },
-          "label": {
-            "type": "string"
-          },
-          "purpose": {
-            "type": "string"
-          },
-          "subject": {
-            "type": "string"
-          },
-          "body": {
-            "type": "string"
-          },
-          "isDefault": {
-            "type": "boolean"
-          },
-          "defaultSubject": {
-            "type": "string"
-          },
-          "defaultBody": {
-            "type": "string"
-          },
-          "placeholders": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/TemplatePlaceholderResponse"
-            }
-          },
-          "previewSubject": {
-            "type": "string"
-          },
-          "previewBody": {
-            "type": "string"
-          },
-          "updatedAt": {
-            "type": "string",
-            "nullable": true
-          }
-        },
-        "required": [
-          "key",
-          "label",
-          "purpose",
-          "subject",
-          "body",
-          "isDefault",
-          "defaultSubject",
-          "defaultBody",
-          "placeholders",
-          "previewSubject",
-          "previewBody",
-          "updatedAt"
-        ]
-      },
-      "NotificationTemplateList": {
-        "type": "object",
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/NotificationTemplateResponse"
-            }
-          }
-        },
-        "required": [
-          "items"
-        ]
-      },
-      "UpdateNotificationTemplateDto": {
-        "type": "object",
-        "properties": {
-          "subject": {
-            "type": "string",
-            "maxLength": 150
-          },
-          "body": {
-            "type": "string",
-            "maxLength": 4000
-          }
-        },
-        "required": [
-          "subject",
-          "body"
         ]
       },
       "DeductionComponentResponse": {

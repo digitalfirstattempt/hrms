@@ -58,3 +58,45 @@ describe('offerLetterPdf', () => {
     expect(pdf).toContain('(Offer letter, Deepa Sharma \\(continued\\))');
   });
 });
+
+describe('offerLetterPdf with agency branding (T-1531)', () => {
+  const branding = {
+    logo: {
+      data: {
+        kind: 'jpeg' as const,
+        width: 300,
+        height: 100,
+        components: 3 as const,
+        bytes: Buffer.from([0xff, 0xd8, 0xff, 0xd9]),
+      },
+      width: 300,
+      height: 100,
+    },
+    accentColor: null,
+    tagline: null,
+    footerNote: 'deepa.example.test | 080 0000 0000',
+  };
+
+  it('is the plain letter without branding', () => {
+    expect(
+      offerLetterPdf(letter(), null).equals(offerLetterPdf(letter())),
+    ).toBe(true);
+  });
+
+  it('draws the logo once and the footer line on every page', () => {
+    const body = Array(60)
+      .fill('This offer is subject to verification of your documents.')
+      .join('\n\n');
+    const pdf = offerLetterPdf(
+      letter({ renderedBody: body }),
+      branding,
+    ).toString('latin1');
+    expect(pdf).toMatch(/q 144 0 0 48 56 \d+ cm \/Im0 Do Q/);
+    expect(pdf.match(/ \/Im0 Do Q/g)).toHaveLength(1);
+    const pages = pageCount(pdf);
+    expect(pages).toBeGreaterThan(1);
+    expect(
+      pdf.match(/\(deepa\.example\.test \| 080 0000 0000\)/g),
+    ).toHaveLength(pages);
+  });
+});

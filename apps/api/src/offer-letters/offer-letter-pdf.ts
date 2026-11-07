@@ -1,3 +1,8 @@
+import {
+  colorOf,
+  logoBox,
+  type InvoiceBranding,
+} from '../agency-branding/invoice-branding.js';
 import { indiaDay, sentenceDay } from '../common/date-only.js';
 import {
   A4,
@@ -29,7 +34,11 @@ const GRAY = 0.4;
  * already filled (`renderedBody`). A long text continues on the next page. Nothing is worked out here:
  * every value is what the version stored.
  */
-export function offerLetterPdf(letter: OfferLetterResponse): Buffer {
+export function offerLetterPdf(
+  letter: OfferLetterResponse,
+  branding: InvoiceBranding | null = null,
+): Buffer {
+  const accent = colorOf(branding?.accentColor ?? null) ?? undefined;
   const pages: PdfPage[] = [];
   let page: PdfPage = { texts: [], lines: [] };
   let y = TOP;
@@ -38,7 +47,12 @@ export function offerLetterPdf(letter: OfferLetterResponse): Buffer {
     x: number,
     size: number,
     value: string,
-    options: { bold?: boolean; gray?: number; right?: boolean } = {},
+    options: {
+      bold?: boolean;
+      gray?: number;
+      right?: boolean;
+      color?: [number, number, number];
+    } = {},
   ) => {
     const at = options.right ? x - textWidth(value, size, options.bold) : x;
     page.texts.push({
@@ -48,6 +62,7 @@ export function offerLetterPdf(letter: OfferLetterResponse): Buffer {
       text: value,
       bold: options.bold,
       gray: options.gray,
+      color: options.color,
     });
   };
   const rule = (at: number) =>
@@ -60,8 +75,20 @@ export function offerLetterPdf(letter: OfferLetterResponse): Buffer {
   const preparedOn = sentenceDay(indiaDay(new Date(letter.createdAt)));
 
   startPage();
-  text(LEFT, 18, COMPANY, { bold: true });
-  text(RIGHT, 12, 'OFFER LETTER', { bold: true, right: true });
+  if (branding?.logo) {
+    const box = logoBox(branding.logo.width, branding.logo.height, 150, 48);
+    y -= box.height - 12;
+    (page.images ??= []).push({
+      x: LEFT,
+      y,
+      width: box.width,
+      height: box.height,
+      data: branding.logo.data,
+    });
+    y -= 26;
+  }
+  text(LEFT, 18, COMPANY, { bold: true, color: accent });
+  text(RIGHT, 12, 'OFFER LETTER', { bold: true, right: true, color: accent });
   y -= 14;
   text(RIGHT, 9, `Version ${letter.version}`, { gray: GRAY, right: true });
   y -= 12;
@@ -123,6 +150,12 @@ export function offerLetterPdf(letter: OfferLetterResponse): Buffer {
       gray: GRAY,
       right: true,
     });
+    if (branding?.footerNote) {
+      y = 34;
+      text(LEFT, 8, fitText(branding.footerNote, 8, RIGHT - LEFT), {
+        gray: GRAY,
+      });
+    }
   });
   return renderPdf(pages);
 }

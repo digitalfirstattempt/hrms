@@ -1,3 +1,4 @@
+import { AgencyBrandingService } from '../agency-branding/agency-branding.service.js';
 import {
   BadRequestException,
   Body,
@@ -43,7 +44,10 @@ import { payslipFileName, payslipPdf } from './payslip-pdf.js';
 @Controller('payslips')
 @Roles(...SALARY_ROLES)
 export class PayrollController {
-  constructor(private readonly payroll: PayrollService) {}
+  constructor(
+    private readonly payroll: PayrollService,
+    private readonly branding: AgencyBrandingService,
+  ) {}
 
   @Get()
   @ApiOkResponse({ type: PayslipPage })
@@ -142,7 +146,10 @@ export class PayrollController {
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<StreamableFile> {
     const payslip = await this.payroll.findOne(user, id);
-    const bytes = payslipPdf(payslip);
+    const bytes = payslipPdf(
+      payslip,
+      await this.branding.invoiceBranding(user),
+    );
     return new StreamableFile(bytes, {
       type: 'application/pdf',
       length: bytes.length,

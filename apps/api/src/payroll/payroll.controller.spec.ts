@@ -1,3 +1,4 @@
+import type { AgencyBrandingService } from '../agency-branding/agency-branding.service.js';
 import 'reflect-metadata';
 import { BadRequestException, StreamableFile } from '@nestjs/common';
 import { SALARY_ROLES } from '@fa/shared';
@@ -56,6 +57,10 @@ const WEEKLY = {
   replaces: null,
 } as unknown as PayslipResponse;
 
+const BRANDING = {
+  invoiceBranding: vi.fn().mockResolvedValue(null),
+} as unknown as AgencyBrandingService;
+
 describe('PayrollController (T-506)', () => {
   let run: ReturnType<typeof vi.fn>;
   let runWeekly: ReturnType<typeof vi.fn>;
@@ -66,11 +71,14 @@ describe('PayrollController (T-506)', () => {
     run = vi.fn().mockResolvedValue(RUN);
     runWeekly = vi.fn().mockResolvedValue(RUN);
     findOne = vi.fn().mockResolvedValue(WEEKLY);
-    controller = new PayrollController({
-      run,
-      runWeekly,
-      findOne,
-    } as unknown as PayrollService);
+    controller = new PayrollController(
+      {
+        run,
+        runWeekly,
+        findOne,
+      } as unknown as PayrollService,
+      BRANDING,
+    );
   });
 
   it('is closed to every role but the Owner and Accounts', () => {
@@ -129,7 +137,10 @@ describe('PayrollController (T-506)', () => {
       findOne: vi.fn().mockResolvedValue('one'),
       void: vi.fn().mockResolvedValue('voided'),
     };
-    const c = new PayrollController(service as unknown as PayrollService);
+    const c = new PayrollController(
+      service as unknown as PayrollService,
+      BRANDING,
+    );
     const query = { page: 1, pageSize: 20, month: '2026-10' };
     await expect(c.list(USER, query)).resolves.toBe('page');
     expect(service.list).toHaveBeenCalledWith(USER, query);
@@ -162,9 +173,12 @@ describe('MyPayslipsController (T-506)', () => {
       Reflect.getMetadata(ROLES_KEY, MyPayslipsController),
     ).toBeUndefined();
     const findOwn = vi.fn().mockResolvedValue(WEEKLY);
-    const controller = new MyPayslipsController({
-      findOwn,
-    } as unknown as PayrollService);
+    const controller = new MyPayslipsController(
+      {
+        findOwn,
+      } as unknown as PayrollService,
+      BRANDING,
+    );
     const file = await controller.pdf(USER, ID);
     expect(file.getHeaders().disposition).toContain(
       'filename="payslip-PAY-0491-2026-10-26.pdf"',
@@ -179,6 +193,7 @@ describe('MyPayslipsController (T-506)', () => {
     };
     const controller = new MyPayslipsController(
       service as unknown as PayrollService,
+      BRANDING,
     );
     await expect(controller.status(USER)).resolves.toEqual({ enabled: false });
     expect(service.selfServiceOpen).toHaveBeenCalledWith(USER);

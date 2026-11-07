@@ -5,6 +5,7 @@ import {
   Logger,
 } from '@nestjs/common';
 import { isEmail } from 'class-validator';
+import { AgencyBrandingService } from '../agency-branding/agency-branding.service.js';
 import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { offerLetterScope } from '../common/data-scope.js';
@@ -68,6 +69,7 @@ export class OfferLetterEmailsService {
     private readonly letters: OfferLettersService,
     private readonly mail: MailService,
     private readonly settings: AppSettingsService,
+    private readonly branding: AgencyBrandingService,
   ) {}
 
   /** The version's mail attempts, latest first. 404 when the letter is out of the caller's scope. */
@@ -115,13 +117,21 @@ export class OfferLetterEmailsService {
     const to = submission.candidate.email?.trim() ?? '';
     if (!isEmail(to)) throw new BadRequestException(NO_CANDIDATE_EMAIL);
 
-    const message = offerLetterMail(letter, to, {
-      subject: await this.settings.get(
-        'offerLetters.emailSubject',
-        caller.agencyId,
-      ),
-      body: await this.settings.get('offerLetters.emailText', caller.agencyId),
-    });
+    const message = offerLetterMail(
+      letter,
+      to,
+      {
+        subject: await this.settings.get(
+          'offerLetters.emailSubject',
+          caller.agencyId,
+        ),
+        body: await this.settings.get(
+          'offerLetters.emailText',
+          caller.agencyId,
+        ),
+      },
+      await this.branding.invoiceBranding(caller),
+    );
     const base = {
       offerLetterId,
       toEmail: message.to,

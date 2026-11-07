@@ -7,9 +7,16 @@ import {
 } from '../common/date-only.js';
 import type { PayslipResponse } from './dto/payslip.response.js';
 import {
+  colorOf,
+  logoBox,
+  type InvoiceBranding,
+} from '../agency-branding/invoice-branding.js';
+import {
   A4,
+  fitText,
   formatInr,
   renderPdf,
+  type PdfImage,
   type PdfLine,
   type PdfText,
 } from '../common/pdf.js';
@@ -43,17 +50,40 @@ export function payslipFileName(payslip: PayslipResponse): string {
 }
 
 /** The payslip as a one-page A4 PDF. */
-export function payslipPdf(payslip: PayslipResponse): Buffer {
+export function payslipPdf(
+  payslip: PayslipResponse,
+  branding: InvoiceBranding | null = null,
+): Buffer {
   const left = 56;
   const valueX = 190;
   const amountX = 400;
   const right = A4.width - left;
   const texts: PdfText[] = [];
   const lines: PdfLine[] = [];
+  const images: PdfImage[] = [];
   const rule = (y: number) => lines.push({ x1: left, y1: y, x2: right, y2: y });
+  const accent = colorOf(branding?.accentColor ?? null) ?? undefined;
 
   let y = A4.height - 72;
-  texts.push({ x: left, y, size: 20, text: COMPANY, bold: true });
+  if (branding?.logo) {
+    const box = logoBox(branding.logo.width, branding.logo.height, 150, 48);
+    images.push({
+      x: left,
+      y: y - box.height + 8,
+      width: box.width,
+      height: box.height,
+      data: branding.logo.data,
+    });
+    y -= box.height + 10;
+  }
+  texts.push({
+    x: left,
+    y,
+    size: 20,
+    text: COMPANY,
+    bold: true,
+    color: accent,
+  });
   texts.push({
     x: amountX,
     y,
@@ -213,5 +243,15 @@ export function payslipPdf(payslip: PayslipResponse): Buffer {
     text: 'This is a computer-generated payslip and needs no signature.',
   });
 
-  return renderPdf({ texts, lines });
+  if (branding?.footerNote) {
+    texts.push({
+      x: left,
+      y: 48,
+      size: 8,
+      gray: 0.4,
+      text: fitText(branding.footerNote, 8, right - left),
+    });
+  }
+
+  return renderPdf({ texts, lines, images });
 }
