@@ -35,7 +35,8 @@ describe('scheduledReportMail', () => {
 
   it('says rows for any other count', () => {
     expect(
-      scheduledReportMail({ ...input, rowCount: 0 }, ['a@x.test'], shipped).text,
+      scheduledReportMail({ ...input, rowCount: 0 }, ['a@x.test'], shipped)
+        .text,
     ).toContain('(0 rows)');
   });
 
@@ -45,7 +46,9 @@ describe('scheduledReportMail', () => {
       subject: 'Report {{reportTitle}}\nfor {{agencyName}}',
       body: '{{rowCount}} from {{fromDate}}',
     });
-    expect(mail.subject).toBe('Report Recruiter performance for Deepa Staffing');
+    expect(mail.subject).toBe(
+      'Report Recruiter performance for Deepa Staffing',
+    );
     expect(mail.text).toBe('1 row from 26 Oct 2026');
   });
 });

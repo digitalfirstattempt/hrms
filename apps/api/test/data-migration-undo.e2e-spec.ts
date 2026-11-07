@@ -517,7 +517,9 @@ describe('Data migration undo (e2e)', () => {
       CLIENT_MAP,
       `Id,Company\nFIN-${tag}-1,Deepa Finish ${tag}`,
     );
-    expect(created.rows[0], JSON.stringify(created.rows)).toMatchObject({ outcome: 'CREATED' });
+    expect(created.rows[0], JSON.stringify(created.rows)).toMatchObject({
+      outcome: 'CREATED',
+    });
     const runId = created.runId as string;
     const done = await prisma.migrationRun.findUniqueOrThrow({
       where: { id: runId },

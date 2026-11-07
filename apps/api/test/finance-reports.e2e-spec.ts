@@ -468,6 +468,42 @@ describe('Finance reports (e2e, T-604)', () => {
       expect([...first.items, ...second.items]).toEqual(all.items);
     });
 
+    it('cost centre: narrows rows and totals to the invoices of that cost centre, any case', async () => {
+      const cc = `CC-${run}`;
+      const beta = await prisma.client.findFirstOrThrow({
+        where: { name: name('Beta') },
+      });
+      await prisma.invoice.updateMany({
+        where: { clientId: beta.id },
+        data: {
+          costCentre: cc,
+          kind: 'STAFFING',
+          site: 'Pune',
+          siteKey: 'pune',
+          billingMonth: new Date('2020-01-01'),
+        },
+      });
+      const body = await report(fx.accounts, 'CLIENT_BILLING', {
+        costCentre: cc.toLowerCase(),
+      });
+      expect(body.items.map((r) => r.cells[0])).toEqual([name('Beta')]);
+      expect(totalsOf(body)).toMatchObject({ invoices: 1, invoiced: 236_000 });
+      const csv = await get(fx.accounts, '/reports/CLIENT_BILLING/export', {
+        costCentre: cc,
+      });
+      expect(csv.status).toBe(200);
+      expect(csv.text).toContain(name('Beta'));
+      expect(csv.text).not.toContain(name('Alpha'));
+      const none = await report(fx.accounts, 'CLIENT_BILLING', {
+        costCentre: 'NOPE',
+      });
+      expect(none.items).toEqual([]);
+      const other = await get(fx.accounts, '/reports/EXPENSES', {
+        costCentre: cc,
+      });
+      expect(other.status).toBe(400);
+    });
+
     it('has no status filter', async () => {
       const res = await get(fx.accounts, '/reports/CLIENT_BILLING', {
         status: 'ACTIVE',

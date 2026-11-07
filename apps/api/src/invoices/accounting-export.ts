@@ -119,6 +119,7 @@ const SALES: Layout<SalesRow> = {
     ['Total', (r) => rupeesText(r.totalPaise)],
     ['Due Date', (r) => iso(r.dueDate)],
     ['Invoice Status', (r) => (r.void ? 'Void' : 'Sent')],
+    ['Cost Centre', (r) => text(r.costCentre)],
   ],
 };
 

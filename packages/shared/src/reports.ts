@@ -123,6 +123,9 @@ export const REPORT_STATUS_FILTER: Record<ReportKind, ReportStatusFilter | null>
   BILLING_DISPUTES: null,
 };
 
+/** The reports that can be narrowed to one invoice cost centre (T-1486). */
+export const REPORT_COST_CENTRE_FILTER: readonly ReportKind[] = ["CLIENT_BILLING"];
+
 /**
  * How a report column's cells are shown. `CODE` is a record code in the mono font, `PERCENT` a number with one decimal,
  * `MONEY` integer paise (the screen shows rupees, the CSV writes rupees with two decimals), `BASIS_POINTS` an integer in

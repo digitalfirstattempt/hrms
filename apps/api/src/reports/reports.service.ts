@@ -6,6 +6,7 @@ import {
 import {
   REPORT_EXPORT_MAX_ROWS,
   REPORT_LABEL,
+  REPORT_COST_CENTRE_FILTER,
   REPORT_STATUS_FILTER,
   canOpenReport,
   type ReportKind,
@@ -232,7 +233,7 @@ export class ReportsService {
   private filters(
     user: Caller,
     kind: ReportKind,
-    query: Pick<ReportQuery, 'from' | 'to' | 'q' | 'status'>,
+    query: Pick<ReportQuery, 'from' | 'to' | 'q' | 'status' | 'costCentre'>,
     now: Date,
   ): ReportFilters {
     if (!canOpenReport(user.role, kind)) {
@@ -249,6 +250,10 @@ export class ReportsService {
         throw new BadRequestException(`Choose a valid ${allowed.noun}.`);
       }
     }
-    return { from, to, q: query.q || undefined, status };
+    const costCentre = query.costCentre || undefined;
+    if (costCentre !== undefined && !REPORT_COST_CENTRE_FILTER.includes(kind)) {
+      throw new BadRequestException('This report has no cost centre filter.');
+    }
+    return { from, to, q: query.q || undefined, status, costCentre };
   }
 }
