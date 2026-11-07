@@ -8,6 +8,7 @@ import { isOwner, isRecruiter } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import {
   candidateScope,
+  candidateWriteScope,
   peopleScope,
   taskScope,
 } from '../common/data-scope.js';
@@ -353,7 +354,7 @@ export class TasksService {
         AND: [
           { id: candidateId },
           { archivedAt: null },
-          candidateScope(caller),
+          candidateWriteScope(caller),
         ],
       },
     });

@@ -2600,6 +2600,55 @@
         ]
       }
     },
+    "/employees/{id}/record-access": {
+      "patch": {
+        "operationId": "EmployeesController_setRecordAccess",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetRecordAccessDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployeeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a Team Lead or Recruiter, or branch access without a branch."
+          },
+          "403": {
+            "description": "Only the Owner."
+          },
+          "404": {
+            "description": "This person was not found."
+          }
+        },
+        "tags": [
+          "Employees"
+        ]
+      }
+    },
     "/employees/{id}/archive": {
       "post": {
         "operationId": "EmployeesController_archive",
@@ -34346,6 +34395,20 @@
             "type": "string",
             "nullable": true
           },
+          "branch": {
+            "type": "string",
+            "nullable": true
+          },
+          "recordScope": {
+            "type": "string",
+            "enum": [
+              "OWN",
+              "TEAM",
+              "BRANCH",
+              "AGENCY"
+            ],
+            "nullable": true
+          },
           "employeeType": {
             "type": "string",
             "enum": [
@@ -34410,6 +34473,7 @@
           "joiningDate",
           "department",
           "designation",
+          "branch",
           "employeeType",
           "paymentFrequency",
           "shiftStart",
@@ -34546,6 +34610,20 @@
             "type": "string",
             "nullable": true
           },
+          "branch": {
+            "type": "string",
+            "nullable": true
+          },
+          "recordScope": {
+            "type": "string",
+            "enum": [
+              "OWN",
+              "TEAM",
+              "BRANCH",
+              "AGENCY"
+            ],
+            "nullable": true
+          },
           "employeeType": {
             "type": "string",
             "enum": [
@@ -34590,6 +34668,7 @@
           "joiningDate",
           "department",
           "designation",
+          "branch",
           "employeeType",
           "paymentFrequency",
           "shiftStart",
@@ -34859,6 +34938,30 @@
         },
         "required": [
           "salaryPaise"
+        ]
+      },
+      "SetRecordAccessDto": {
+        "type": "object",
+        "properties": {
+          "recordScope": {
+            "type": "string",
+            "enum": [
+              "OWN",
+              "TEAM",
+              "BRANCH",
+              "AGENCY"
+            ],
+            "nullable": true
+          },
+          "branch": {
+            "type": "string",
+            "nullable": true,
+            "example": "Pune"
+          }
+        },
+        "required": [
+          "recordScope",
+          "branch"
         ]
       },
       "DocumentUploader": {

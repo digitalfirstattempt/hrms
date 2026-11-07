@@ -884,6 +884,22 @@ export interface paths {
         patch: operations["EmployeesController_setSalary"];
         trace?: never;
     };
+    "/employees/{id}/record-access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["EmployeesController_setRecordAccess"];
+        trace?: never;
+    };
     "/employees/{id}/archive": {
         parameters: {
             query?: never;
@@ -9337,6 +9353,9 @@ export interface components {
             joiningDate: string | null;
             department: string | null;
             designation: string | null;
+            branch: string | null;
+            /** @enum {string|null} */
+            recordScope?: "OWN" | "TEAM" | "BRANCH" | "AGENCY" | null;
             /** @enum {string} */
             employeeType: "FULL_TIME" | "INTERN";
             /** @enum {string} */
@@ -9388,6 +9407,9 @@ export interface components {
             joiningDate: string | null;
             department: string | null;
             designation: string | null;
+            branch: string | null;
+            /** @enum {string|null} */
+            recordScope?: "OWN" | "TEAM" | "BRANCH" | "AGENCY" | null;
             /** @enum {string} */
             employeeType: "FULL_TIME" | "INTERN";
             /** @enum {string} */
@@ -9481,6 +9503,12 @@ export interface components {
         SetSalaryDto: {
             /** @example 3500000 */
             salaryPaise: number | null;
+        };
+        SetRecordAccessDto: {
+            /** @enum {string|null} */
+            recordScope: "OWN" | "TEAM" | "BRANCH" | "AGENCY" | null;
+            /** @example Pune */
+            branch: string | null;
         };
         DocumentUploader: {
             /** Format: uuid */
@@ -20320,6 +20348,52 @@ export interface operations {
                 content?: never;
             };
             /** @description Only the Owner and Accounts. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This person was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    EmployeesController_setRecordAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetRecordAccessDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmployeeResponse"];
+                };
+            };
+            /** @description Not a Team Lead or Recruiter, or branch access without a branch. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the Owner. */
             403: {
                 headers: {
                     [name: string]: unknown;

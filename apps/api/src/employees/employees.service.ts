@@ -12,11 +12,14 @@ import {
   canAssignRole,
   canManage,
   canSeeSalary,
+  canSetRecordScope,
   canSetSalaryOf,
   isManager,
   isOwner,
   REPORTS_TO,
   type AttendanceStatus,
+  hasRecordScope,
+  type RecordScope,
   ROLE_LABEL,
   ROLES,
   type Role,
@@ -55,6 +58,7 @@ import type {
 } from './dto/employee.response.js';
 import type { ListEmployeesQuery } from './dto/list-employees.query.js';
 import type { SalaryRuleResponse } from './dto/salary-rule.response.js';
+import type { SetRecordAccessDto } from './dto/set-record-access.dto.js';
 import type { SetSalaryDto } from './dto/set-salary.dto.js';
 import type { UpdateEmployeeDto } from './dto/update-employee.dto.js';
 
@@ -73,6 +77,7 @@ const EMPLOYEE_SELECT = {
   joiningDate: true,
   department: true,
   designation: true,
+  branch: true,
   employeeType: true,
   paymentFrequency: true,
   shiftStartMinute: true,
@@ -88,6 +93,7 @@ export function employeeSelect(caller: Pick<Caller, 'role'>) {
   return {
     ...EMPLOYEE_SELECT,
     salaryPaise: canSeeSalary(caller.role),
+    recordScope: canSetRecordScope(caller.role),
   } satisfies Prisma.UserSelect;
 }
 
@@ -507,6 +513,7 @@ export class EmployeesService {
     const reportsToId =
       dto.reportsToId === undefined ? target.reportsToId : dto.reportsToId;
     const roleChanged = role !== target.role;
+    const clearsBranch = roleChanged && !hasRecordScope(role);
     const lineChanged = roleChanged || reportsToId !== target.reportsToId;
 
     if (dto.role !== undefined) assertCanAssignRole(caller, dto.role);
@@ -553,11 +560,40 @@ export class EmployeesService {
       return await this.prisma.$transaction(async (tx) => {
         if (changes.length > 0) await this.lockUnchanged(tx, id, target);
         if (losesOwnership) await this.assertOwnsNothing(tx, id);
+        // A record scope belongs to a TL or Recruiter; a new role starts from its default, and a role with no
+        // record scope drops the branch too, so no stray branch widens anyone's view (T-865, D-591).
+        const scopeBefore = roleChanged
+          ? await tx.user.findUnique({
+              where: { id },
+              select: { recordScope: true, branch: true },
+            })
+          : null;
         const row = await tx.user.update({
           where: { id },
-          data: { ...fields, ...shift, joiningDate: toDbDate(joiningDate) },
+          data: {
+            ...fields,
+            ...shift,
+            ...(roleChanged ? { recordScope: null } : {}),
+            ...(clearsBranch ? { branch: null } : {}),
+            joiningDate: toDbDate(joiningDate),
+          },
           select: employeeSelect(caller),
         });
+        if (
+          scopeBefore &&
+          (scopeBefore.recordScope || (clearsBranch && scopeBefore.branch))
+        ) {
+          await tx.recordScopeChange.create({
+            data: {
+              userId: id,
+              fromScope: scopeBefore.recordScope,
+              toScope: null,
+              fromBranch: scopeBefore.branch,
+              toBranch: clearsBranch ? null : scopeBefore.branch,
+              changedById: caller.id,
+            },
+          });
+        }
         // Role, line and archive decide data scope, so each change is logged (T-414, D-060).
         if (changes.length > 0)
           await tx.userChange.createMany({ data: changes });
@@ -728,6 +764,73 @@ export class EmployeesService {
       }
       return toResponse(row);
     });
+  }
+
+  /**
+   * Sets a TL's or Recruiter's record scope and branch and logs the change (`record_scope_changes`), in one
+   * transaction (T-865, D-591). Owner only (`@Roles` on the route). Anyone else's role is refused: only a TL or
+   * Recruiter has a record scope. BRANCH needs a branch. `recordScope: null` goes back to the role's default.
+   */
+  async setRecordAccess(
+    caller: Caller,
+    id: string,
+    dto: SetRecordAccessDto,
+  ): Promise<EmployeeResponse> {
+    const { recordScope, branch } = dto;
+    if (recordScope === 'BRANCH' && !branch) {
+      throw new BadRequestException(
+        'Enter the branch to give branch-wide access.',
+      );
+    }
+    return this.prisma.$transaction(async (tx) => {
+      const [current] = await tx.$queryRaw<
+        { role: Role; recordScope: RecordScope | null; branch: string | null }[]
+      >`
+        SELECT "role", "recordScope", "branch" FROM "users"
+        WHERE "id" = ${id} AND "archivedAt" IS NULL
+        FOR UPDATE`;
+      if (!current) throw new NotFoundException('This person was not found.');
+      if (
+        (recordScope !== null || branch !== null) &&
+        !hasRecordScope(current.role)
+      ) {
+        throw new BadRequestException(
+          'Only a Team Lead or a Recruiter has a record scope or a branch.',
+        );
+      }
+      // One spelling per branch: a name that matches an existing one ignoring case takes its spelling (D-591).
+      const spelled = branch ? await this.canonicalBranch(tx, branch) : null;
+      const row = await tx.user.update({
+        where: { id },
+        data: { recordScope, branch: spelled },
+        select: employeeSelect(caller),
+      });
+      if (current.recordScope !== recordScope || current.branch !== spelled) {
+        await tx.recordScopeChange.create({
+          data: {
+            userId: id,
+            fromScope: current.recordScope,
+            toScope: recordScope,
+            fromBranch: current.branch,
+            toBranch: spelled,
+            changedById: caller.id,
+          },
+        });
+      }
+      return toResponse(row);
+    });
+  }
+
+  /** The stored spelling of a branch that equals `branch` ignoring case, else `branch` itself (D-591). */
+  private async canonicalBranch(
+    tx: Prisma.TransactionClient,
+    branch: string,
+  ): Promise<string> {
+    const [known] = await tx.$queryRaw<{ branch: string }[]>`
+      SELECT "branch" FROM "users"
+      WHERE lower("branch") = lower(${branch})
+      ORDER BY "createdAt" ASC, "id" ASC LIMIT 1`;
+    return known?.branch ?? branch;
   }
 
   /** An active person the caller may change, or 404 (out of scope looks like missing). */

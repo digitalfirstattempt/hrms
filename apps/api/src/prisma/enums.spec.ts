@@ -82,6 +82,7 @@ import {
   MFA_EVENT_KINDS,
   RETENTION_CLASSES,
   PERMISSION_EFFECTS,
+  RECORD_SCOPES,
   RETENTION_TRIGGERS,
   SCHEDULE_FREQUENCIES,
   SCHEDULE_RUN_STATUSES,
@@ -202,6 +203,7 @@ import {
   MfaEventKind,
   RetentionClass,
   PermissionEffect,
+  RecordScope,
   RetentionTrigger,
   ScheduleFrequency,
   ScheduledReportRunStatus,
@@ -397,6 +399,7 @@ describe('Prisma enums match @fa/shared', () => {
     ['MfaEventKind', MfaEventKind, MFA_EVENT_KINDS],
     ['RetentionClass', RetentionClass, RETENTION_CLASSES],
     ['PermissionEffect', PermissionEffect, PERMISSION_EFFECTS],
+    ['RecordScope', RecordScope, RECORD_SCOPES],
     ['RetentionTrigger', RetentionTrigger, RETENTION_TRIGGERS],
     ['ScheduleFrequency', ScheduleFrequency, SCHEDULE_FREQUENCIES],
     [

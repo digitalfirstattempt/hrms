@@ -5,7 +5,10 @@ import {
 } from '@nestjs/common';
 import { OFFER_LETTER_DEFAULT_BODY, OFFER_LETTER_STAGE } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
-import { offerLetterScope, submissionScope } from '../common/data-scope.js';
+import {
+  offerLetterScope,
+  submissionWriteScope,
+} from '../common/data-scope.js';
 import { fromDbDate, indiaDay, toDbDate } from '../common/date-only.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import { pageArgs } from '../common/pagination.query.js';
@@ -126,7 +129,7 @@ export class OfferLettersService {
       where: {
         AND: [
           { id: dto.submissionId },
-          submissionScope(caller),
+          submissionWriteScope(caller),
           LIVE_SUBMISSION,
         ],
       },

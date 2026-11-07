@@ -6,7 +6,11 @@ import {
 } from '@nestjs/common';
 import type { InterviewStatus, Stage } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
-import { interviewScope, submissionScope } from '../common/data-scope.js';
+import {
+  interviewScope,
+  interviewWriteScope,
+  submissionWriteScope,
+} from '../common/data-scope.js';
 import { indiaDay, indiaDayRange } from '../common/date-only.js';
 import { interviewOutcomeWhere } from '../common/interview-outcome.js';
 import {
@@ -201,7 +205,7 @@ export class InterviewsService {
       where: {
         AND: [
           { id: dto.submissionId },
-          submissionScope(caller),
+          submissionWriteScope(caller),
           LIVE_SUBMISSION,
         ],
       },
@@ -276,7 +280,7 @@ export class InterviewsService {
     id: string,
     dto: UpdateInterviewDto,
   ): Promise<InterviewResponse> {
-    const current = await this.visible(caller, id);
+    const current = await this.visible(caller, id, true);
     const scheduledAt = dto.scheduledAt
       ? new Date(dto.scheduledAt)
       : current.scheduledAt;
@@ -381,10 +385,20 @@ export class InterviewsService {
     };
   }
 
-  /** An interview of an active submission in the caller's scope, or 404. */
-  private async visible(caller: Caller, id: string): Promise<InterviewRow> {
+  /** An interview of an active submission in the caller's scope (write scope for a change, D-591), or 404. */
+  private async visible(
+    caller: Caller,
+    id: string,
+    forWrite = false,
+  ): Promise<InterviewRow> {
     const row = await this.prisma.interview.findFirst({
-      where: { AND: [{ id }, interviewScope(caller), ACTIVE] },
+      where: {
+        AND: [
+          { id },
+          forWrite ? interviewWriteScope(caller) : interviewScope(caller),
+          ACTIVE,
+        ],
+      },
       select: INTERVIEW_SELECT,
     });
     if (!row) throw new NotFoundException(NOT_FOUND);

@@ -10,3 +10,10 @@ export const trimOrNull = ({ value }: { value: unknown }) => {
   const trimmed = value.trim();
   return trimmed === '' ? null : trimmed;
 };
+
+/** Trims and collapses runs of whitespace to one space; empty means "not set" (a branch name, D-591). */
+export const squashOrNull = ({ value }: { value: unknown }) => {
+  if (typeof value !== 'string') return value;
+  const squashed = value.trim().replace(/\s+/g, ' ');
+  return squashed === '' ? null : squashed;
+};

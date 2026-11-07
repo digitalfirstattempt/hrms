@@ -3,12 +3,14 @@ import {
   PRESENCE_STATUSES,
   EMPLOYEE_TYPES,
   PAYMENT_FREQUENCIES,
+  RECORD_SCOPES,
   ROLES,
   type AttendanceStatus,
   type PresenceStatus,
   type EmployeeType,
   type Page,
   type PaymentFrequency,
+  type RecordScope,
   type Role,
 } from '@fa/shared';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
@@ -51,6 +53,17 @@ export class EmployeeResponse {
 
   @ApiProperty({ type: String, nullable: true })
   designation: string | null;
+
+  /** Branch (T-865, D-591), free text. Null when none is set. */
+  @ApiProperty({ type: String, nullable: true })
+  branch: string | null;
+
+  /**
+   * The record scope the Owner set (T-865, D-591): null = the role's default. Present only for the Owner; absent
+   * for every other role, like `salaryPaise`.
+   */
+  @ApiPropertyOptional({ enum: RECORD_SCOPES, nullable: true })
+  recordScope?: RecordScope | null;
 
   @ApiProperty({ enum: EMPLOYEE_TYPES })
   employeeType: EmployeeType;

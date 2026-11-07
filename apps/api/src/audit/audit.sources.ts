@@ -122,6 +122,15 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     detail: null,
   },
   {
+    key: 'record-scope',
+    table: 'record_scope_changes',
+    area: 'ACCESS',
+    actor: ACTOR,
+    action: `'Record access changed'`,
+    subject: person('userId'),
+    detail: move('"fromScope"', '"toScope"'),
+  },
+  {
     key: 'deployment',
     table: 'employee_deployment_changes',
     area: 'PEOPLE',

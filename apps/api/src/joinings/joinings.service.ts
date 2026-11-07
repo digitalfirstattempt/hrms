@@ -9,7 +9,8 @@ import type { SessionUser } from '../auth/dto/session-user.response.js';
 import {
   billableJoiningScope,
   joiningScope,
-  submissionScope,
+  joiningWriteScope,
+  submissionWriteScope,
 } from '../common/data-scope.js';
 import {
   addDays,
@@ -163,7 +164,7 @@ export class JoiningsService {
       where: {
         AND: [
           { id: dto.submissionId },
-          submissionScope(caller),
+          submissionWriteScope(caller),
           LIVE_SUBMISSION,
         ],
       },
@@ -220,7 +221,7 @@ export class JoiningsService {
     id: string,
     dto: UpdateJoiningDto,
   ): Promise<JoiningResponse> {
-    const current = await this.visible(caller, id);
+    const current = await this.visible(caller, id, true);
     const joiningDate = toDbDate(dto.joiningDate);
     const dateMoved = joiningDate.getTime() !== current.joiningDate.getTime();
     const ctcChanged =
@@ -372,11 +373,19 @@ export class JoiningsService {
     if (!row) throw new NotFoundException(NOT_FOUND);
   }
 
-  /** A joining of an active submission in the caller's scope, or 404. */
-  private async visible(caller: Caller, id: string): Promise<JoiningRow> {
+  /** A joining of an active submission in the caller's scope (write scope for a change, D-591), or 404. */
+  private async visible(
+    caller: Caller,
+    id: string,
+    forWrite = false,
+  ): Promise<JoiningRow> {
     const row = await this.prisma.joining.findFirst({
       where: {
-        AND: [{ id }, joiningScope(caller), { submission: LIVE_SUBMISSION }],
+        AND: [
+          { id },
+          forWrite ? joiningWriteScope(caller) : joiningScope(caller),
+          { submission: LIVE_SUBMISSION },
+        ],
       },
       select: JOINING_SELECT,
     });

@@ -13,6 +13,7 @@ function person(id: string, role: Role, reportsTo: { id: string; role: Role } | 
     joiningDate: null,
     department: null,
     designation: null,
+    branch: null,
     employeeType: "FULL_TIME",
     paymentFrequency: "MONTHLY",
     shiftStart: null,
