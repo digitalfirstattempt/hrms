@@ -429,6 +429,23 @@ describe('Agency registration (e2e)', () => {
       ]);
       // A new agency's Owner is not the platform Owner.
       await staffGet(cookie).expect(403);
+      // The registered name is the default branding name on the invoice and the notices (T-1514).
+      const branding = await http()
+        .get('/api/v1/agency-branding')
+        .set('Cookie', cookie)
+        .expect(200);
+      expect(branding.body.agencyName).toBe('Deepa Staffing');
+      const templates = await http()
+        .get('/api/v1/agency-branding/templates')
+        .set('Cookie', cookie)
+        .expect(200);
+      // The notice defaults say {{agencyName}}, filled at send time with the registered name.
+      expect(JSON.stringify(templates.body)).toContain('{{agencyName}}');
+      expect(
+        await prisma.agencyNotificationTemplate.count({
+          where: { agencyId: agency.id },
+        }),
+      ).toBe(0);
       await prisma.userSession.deleteMany({ where: { userId: owner.id } });
       await prisma.loginRecord.deleteMany({ where: { userId: owner.id } });
     });
