@@ -1,6 +1,6 @@
 "use client";
 
-import { STAGE_LABEL, STAGES, type Stage } from "@fa/shared";
+import { STAGES, type Stage } from "@fa/shared";
 import { MoveRight } from "lucide-react";
 import { StatusBadge } from "@/components/patterns/status-badge";
 import { Button } from "@/components/ui/button";
@@ -14,6 +14,7 @@ import {
 import { candidateCode, requirementCode } from "@/lib/codes";
 import { ageInDays, formatAge } from "@/lib/datetime";
 import type { Submission } from "./queries";
+import { useStageName } from "@/lib/pipeline-config";
 
 /** `dataTransfer` type carrying a dragged card's submission id. */
 export const DRAG_TYPE = "application/x-fa-submission";
@@ -33,6 +34,7 @@ export function SubmissionCard({
   onMove: (to: Stage) => void;
   onDragStart: () => void;
 }) {
+  const stageLabel = useStageName();
   const { candidate, requirement } = submission;
   return (
     <li
@@ -57,7 +59,7 @@ export function SubmissionCard({
         </span>
       </button>
       {submission.pendingRequest && (
-        <StatusBadge tone="warning">Pending approval · {STAGE_LABEL[submission.pendingRequest.toStage]}</StatusBadge>
+        <StatusBadge tone="warning">Pending approval · {stageLabel(submission.pendingRequest.toStage)}</StatusBadge>
       )}
       <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
         <span className="min-w-0 truncate">
@@ -73,7 +75,7 @@ export function SubmissionCard({
             <DropdownMenuLabel>Move to</DropdownMenuLabel>
             {STAGES.filter((s) => s !== submission.stage).map((s) => (
               <DropdownMenuItem key={s} onSelect={() => onMove(s)}>
-                {STAGE_LABEL[s]}
+                {stageLabel(s)}
               </DropdownMenuItem>
             ))}
           </DropdownMenuContent>

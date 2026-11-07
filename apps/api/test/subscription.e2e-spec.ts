@@ -380,7 +380,12 @@ describe('Subscription lifecycle (e2e)', () => {
     // The system's own step is in the Audit Center of its agency only (T-1521, D-890).
     const audit = async (side: typeof renews) =>
       (
-        (await get(side.boss, '/audit-events?area=SETTINGS&pageSize=100').expect(200)).body as {
+        (
+          await get(
+            side.boss,
+            '/audit-events?area=SETTINGS&pageSize=100',
+          ).expect(200)
+        ).body as {
           items: { action: string; actor: unknown }[];
         }
       ).items;

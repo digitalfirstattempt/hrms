@@ -711,7 +711,9 @@ describe('Fee revisions (e2e)', () => {
           select: { feePaise: true },
         })
       ).feePaise;
-    type Syncer = { syncTodayAt: (id: string, day: string) => Promise<boolean> };
+    type Syncer = {
+      syncTodayAt: (id: string, day: string) => Promise<boolean>;
+    };
     const sync = app.get(FeeRevisionsService);
     const inner = sync as unknown as Syncer;
     const real = inner.syncTodayAt.bind(sync);

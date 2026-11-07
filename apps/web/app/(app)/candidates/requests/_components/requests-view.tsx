@@ -3,7 +3,6 @@
 import {
   DEFAULT_PAGE_SIZE,
   ROLE_LABEL,
-  STAGE_LABEL,
   STAGE_REQUEST_STATUSES,
   STAGE_REQUEST_STATUS_LABEL,
   canAccess,
@@ -35,6 +34,7 @@ import { ViewSwitch } from "../../_components/view-switch";
 import { DecisionDialog, type Decision } from "./decision-dialog";
 import { STAGE_REQUEST_TONE } from "./format";
 import { useStageRequests, type StageRequest } from "./queries";
+import { useStageName } from "@/lib/pipeline-config";
 
 const ALL = "all";
 
@@ -200,10 +200,11 @@ function RequestsBody() {
 }
 
 function RequestMove({ request }: { request: StageRequest }) {
+  const stageLabel = useStageName();
   return (
     <>
       <span className="block sm:whitespace-nowrap">
-        {STAGE_LABEL[request.fromStage]} → {STAGE_LABEL[request.toStage]}
+        {stageLabel(request.fromStage)} → {stageLabel(request.toStage)}
       </span>
       {request.note && (
         <span className="block max-w-48 truncate text-xs text-muted-foreground" title={request.note}>

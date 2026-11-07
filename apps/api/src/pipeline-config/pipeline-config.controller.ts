@@ -25,11 +25,11 @@ import { PipelineConfigService } from './pipeline-config.service.js';
 const STAGE_ENUM = Object.fromEntries(STAGES.map((s) => [s, s]));
 
 /**
- * The agency's pipeline rules (T-836, F-103). Owner, Manager, Team Lead and Recruiter read them (they move
- * candidates); only the Owner writes. Accounts has no use for them.
+ * The agency's pipeline rules (T-836, F-103). Every staff role reads them (those who move candidates use the rules,
+ * everyone sees the agency's stage names, T-836a); only the Owner writes.
  */
 @Controller('pipeline-config')
-@Roles('BOSS', 'MANAGER', 'TL', 'RECRUITER')
+@Roles('BOSS', 'MANAGER', 'TL', 'RECRUITER', 'ACCOUNTS')
 export class PipelineConfigController {
   constructor(private readonly config: PipelineConfigService) {}
 

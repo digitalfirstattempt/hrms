@@ -15,6 +15,7 @@ import { errorMessage } from "@/lib/api/errors";
 import { formatDateTimeWithYear } from "@/lib/datetime";
 import { AutomationRuleDialog } from "./automation-rule-dialog";
 import { AutomationRunsDialog } from "./automation-runs-dialog";
+import { useStageName } from "@/lib/pipeline-config";
 import { describeAction, describeCondition } from "./automation-summary";
 import { useArchiveAutomationRule, useAutomationRules, useSetAutomationRuleActive, type AutomationRule } from "./automation-queries";
 
@@ -23,6 +24,7 @@ import { useArchiveAutomationRule, useAutomationRules, useSetAutomationRuleActiv
  * The API checks the rule, runs it after the change is saved and stops loops; this only shows and asks.
  */
 export function AutomationSection() {
+  const stageLabel = useStageName();
   const [page, setPage] = useState(1);
   const { data, error, isPending, refetch } = useAutomationRules(page, DEFAULT_PAGE_SIZE);
   const [editing, setEditing] = useState<{ rule: AutomationRule | null } | null>(null);
@@ -90,7 +92,7 @@ export function AutomationSection() {
                     {rule.conditions.map((c) => (
                       <span key={c.field} className="text-muted-foreground">
                         {" "}
-                        · {describeCondition(c)}
+                        · {describeCondition(c, stageLabel)}
                       </span>
                     ))}
                   </p>

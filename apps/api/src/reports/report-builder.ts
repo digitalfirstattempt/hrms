@@ -1,7 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import {
   BUILDER_FILTER,
-  STAGE_LABEL,
+  stageName,
   INVOICE_STANDING_LABEL,
   type BuilderDataset,
   type InvoiceStanding,
@@ -20,6 +20,7 @@ import {
   submissionSearch,
 } from '../common/live-submission.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { loadPipelineRules } from '../pipeline-config/pipeline-rules.js';
 import { outstandingOf, standingOf } from '../invoices/gst.js';
 import { standingWhere } from '../invoices/invoice-totals.js';
 import type { ReportCell } from './dto/report.response.js';
@@ -224,6 +225,7 @@ const submissions: BuilderDatasetDef = {
   count: (db, user, f) =>
     db.submission.count({ where: submissionsWhere(user, f) }),
   async find(db, user, f, page, _today, fee) {
+    const rules = await loadPipelineRules(db, user.agencyId);
     const rows = await db.submission.findMany({
       where: submissionsWhere(user, f),
       select: {
@@ -241,7 +243,7 @@ const submissions: BuilderDatasetDef = {
       id: r.id,
       values: {
         ...briefValues(r),
-        stage: STAGE_LABEL[r.stage],
+        stage: stageName(rules, r.stage),
         submitted: day(r.createdAt),
         updated: day(r.updatedAt),
       },

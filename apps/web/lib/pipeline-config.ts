@@ -1,4 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
+import { stageName, type Stage } from "@fa/shared";
+import { useCallback } from "react";
 import { api } from "./api/client";
 import { unwrap } from "./api/errors";
 import type { components } from "./api/schema";
@@ -15,4 +17,13 @@ export function usePipelineConfig() {
     queryFn: () => unwrap(api.GET("/pipeline-config")),
     staleTime: 60_000,
   });
+}
+
+/**
+ * The name every screen prints for a stage: the agency's (`GET /pipeline-config`), else the default name while it loads (T-836a).
+ * Returns one stable function per config, so it is safe in effect and memo dependencies.
+ */
+export function useStageName(): (stage: Stage) => string {
+  const items = usePipelineConfig().data?.items;
+  return useCallback((stage: Stage) => stageName(items, stage), [items]);
 }

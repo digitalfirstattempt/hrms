@@ -1,6 +1,6 @@
 "use client";
 
-import { canPrepareOfferLetter, STAGE_LABEL } from "@fa/shared";
+import { canPrepareOfferLetter } from "@fa/shared";
 import { MoveRight } from "lucide-react";
 import { useState } from "react";
 import Link from "next/link";
@@ -15,6 +15,7 @@ import { ageInDays, formatAge, formatDateTime } from "@/lib/datetime";
 import { useCurrentUser } from "@/lib/session";
 import { OfferLetterSection } from "./offer-letter-section";
 import { useStageChanges, useSubmission, type Submission } from "./queries";
+import { useStageName } from "@/lib/pipeline-config";
 
 /** One candidate's place in the pipeline for one requirement, with the stage history (who, when, from, to). */
 export function SubmissionSheet({
@@ -36,6 +37,7 @@ export function SubmissionSheet({
 }
 
 function SubmissionDetail({ submissionId, onMove }: { submissionId: string; onMove: (submission: Submission) => void }) {
+  const stageLabel = useStageName();
   const me = useCurrentUser();
   const { data: sub, error } = useSubmission(submissionId);
 
@@ -107,7 +109,7 @@ function SubmissionDetail({ submissionId, onMove }: { submissionId: string; onMo
             <StatusBadge tone="warning">Pending approval</StatusBadge>
             <span>
               {sub.pendingRequest.requestedBy.name} asked on {formatDateTime(sub.pendingRequest.createdAt)} to move this candidate to{" "}
-              {STAGE_LABEL[sub.pendingRequest.toStage]}.
+              {stageLabel(sub.pendingRequest.toStage)}.
             </span>
             <Link href="/candidates/requests" className="font-medium underline underline-offset-2">
               Open requests
@@ -131,6 +133,7 @@ function SubmissionDetail({ submissionId, onMove }: { submissionId: string; onMo
 
 /** The stage log, newest first, a server page at a time. */
 function StageHistory({ submissionId }: { submissionId: string }) {
+  const stageLabel = useStageName();
   const [page, setPage] = useState(1);
   const { data, error, isPending } = useStageChanges(submissionId, page);
 
@@ -153,10 +156,10 @@ function StageHistory({ submissionId }: { submissionId: string }) {
               <li key={change.id} className="grid gap-1 border-l-2 pl-3 text-sm">
                 <p>
                   {change.fromStage === null ? (
-                    <>Put forward at {STAGE_LABEL[change.toStage]}</>
+                    <>Put forward at {stageLabel(change.toStage)}</>
                   ) : (
                     <>
-                      {STAGE_LABEL[change.fromStage]} → {STAGE_LABEL[change.toStage]}
+                      {stageLabel(change.fromStage)} → {stageLabel(change.toStage)}
                     </>
                   )}
                 </p>

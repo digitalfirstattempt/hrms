@@ -21,7 +21,10 @@ import { PERSON_SELECT } from '../common/person-summary.response.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { StoredFile } from '../common/stored-file-download.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
-import type { Prisma, VendorDocRequestKind } from '../generated/prisma/client.js';
+import type {
+  Prisma,
+  VendorDocRequestKind,
+} from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { VendorDocumentsService } from '../vendors/vendor-documents.service.js';
 import { findVendorInScope } from '../vendors/vendor-access.js';

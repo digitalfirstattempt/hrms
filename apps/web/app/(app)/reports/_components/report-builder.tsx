@@ -12,6 +12,7 @@ import {
   BUILDER_PDF_MAX_COLUMNS,
   BUILDER_SEARCH_HINT,
   DEFAULT_PAGE_SIZE,
+  STAGES,
   builderColumnsFor,
   type BuilderDataset,
   type BuilderExportFormat,
@@ -31,6 +32,7 @@ import { errorMessage } from "@/lib/api/errors";
 import { useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
 import { saveBlob } from "@/lib/save-blob";
+import { useStageName } from "@/lib/pipeline-config";
 import { useCurrentUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { builderFileName, formatCell, isNumeric } from "./format";
@@ -46,6 +48,7 @@ const ALL = "all";
  * preview's total.
  */
 export function ReportBuilder() {
+  const stageLabel = useStageName();
   const me = useCurrentUser();
   const { searchParams, page, setParams } = useListParams();
 
@@ -61,6 +64,11 @@ export function ReportBuilder() {
   const from = searchParams.get("from") ?? "";
   const to = searchParams.get("to") ?? "";
   const filter = BUILDER_FILTER[dataset];
+  /** A stage filter shows the agency's stage names; other filters keep their own labels. */
+  const filterName = (value: string) => {
+    const stage = STAGES.find((s) => s === value);
+    return filter?.noun === "stage" && stage ? stageLabel(stage) : (filter?.label[value] ?? value);
+  };
   const filterValue = filter?.values.find((v) => v === searchParams.get("filter"));
 
   const { data, isPending, isPlaceholderData, error, isFetching } = useBuilder(dataset, {
@@ -152,7 +160,7 @@ export function ReportBuilder() {
                 <SelectItem value={ALL}>{filter.noun === "stage" ? "All stages" : "All standings"}</SelectItem>
                 {filter.values.map((v) => (
                   <SelectItem key={v} value={v}>
-                    {filter.label[v]}
+                    {filterName(v)}
                   </SelectItem>
                 ))}
               </SelectContent>

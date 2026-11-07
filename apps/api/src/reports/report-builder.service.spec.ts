@@ -27,6 +27,7 @@ function setup(candidates = 0) {
       count: vi.fn().mockResolvedValue(0),
       findMany: vi.fn().mockResolvedValue([]),
     },
+    pipelineStageRule: { findMany: vi.fn().mockResolvedValue([]) },
   };
   const prisma = {
     $transaction: vi.fn((fn: (tx: typeof db) => unknown, _options?: unknown) =>

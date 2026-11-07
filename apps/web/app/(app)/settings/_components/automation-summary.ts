@@ -1,13 +1,15 @@
 import { AUTOMATION_ACTION_LABEL, AUTOMATION_FIELD_LABEL, AUTOMATION_OP_LABEL, STAGE_LABEL, STAGES, type AutomationActionType, type AutomationCondition, type Stage } from "@fa/shared";
 
-function stageName(value: string): string {
+type StageLabel = (stage: Stage) => string;
+
+function nameOf(value: string, stageLabel: StageLabel): string {
   const stage = STAGES.find((s): s is Stage => s === value);
-  return stage ? STAGE_LABEL[stage] : value;
+  return stage ? stageLabel(stage) : value;
 }
 
 /** A condition as one phrase: "New stage is one of Selected, Joined". */
-export function describeCondition(condition: AutomationCondition): string {
-  const values = condition.values.map(stageName).join(", ");
+export function describeCondition(condition: AutomationCondition, stageLabel: StageLabel = (stage) => STAGE_LABEL[stage]): string {
+  const values = condition.values.map((value) => nameOf(value, stageLabel)).join(", ");
   return `${AUTOMATION_FIELD_LABEL[condition.field]} ${AUTOMATION_OP_LABEL[condition.op]} ${values}`;
 }
 
