@@ -79,7 +79,6 @@ const AUDITED: Record<string, number> = {
   'performance/performance.service.ts': 3,
   'performance/rewards.service.ts': 3,
   'performance/team-targets.service.ts': 4,
-  'permissions/permissions.service.ts': 1,
   'platform-admins/platform-admins.service.ts': 3,
   'platform-billing/platform-invoice-notices.service.ts': 1,
   'policies/policies.service.ts': 3,
@@ -126,6 +125,26 @@ const AUDITED: Record<string, number> = {
 const CALL =
   /\b(?:prisma|tx|db)\.(?:user|client|vendor|candidate)\.(?:find|update|delete|count|create|upsert|aggregate|group)/g;
 
+/**
+ * Raw SQL tagged templates (`tx.$queryRaw`, `$executeRaw`) that read or lock `"users"` directly. The CALL pattern
+ * cannot see them, so they are pinned here and classified in the "Raw SQL on users" table of `docs/tenant-audit.md`.
+ */
+const RAW_USERS: Record<string, number> = {
+  'attendance/leaves.service.ts': 2,
+  'chat/chat.service.ts': 3,
+  'employees/employee-identity.service.ts': 1,
+  'employees/employees.service.ts': 5,
+  'limits/limits.service.ts': 3,
+  'permissions/permissions.service.ts': 1,
+  'platform-admins/platform-admins.service.ts': 1,
+  'policies/policies.service.ts': 1,
+  'shifts/shifts.service.ts': 1,
+  'usage-analytics/usage-analytics.service.ts': 3,
+};
+
+const RAW =
+  /\b(?:prisma|tx|db)\.\$(?:queryRaw|executeRaw)(?:<[^`]*?>)?`[^`]*?(?:FROM|JOIN|UPDATE)\s+"users"/g;
+
 function sources(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name);
@@ -146,5 +165,15 @@ describe('tenant audit ratchet', () => {
     }
     expect(found).toEqual(AUDITED);
     // It reads every source file, which takes about 5 s on a busy machine: more than the default limit.
+  }, 60_000);
+
+  it('has the audited number of raw SQL reads and locks of "users" in every file', () => {
+    const src = fileURLToPath(new URL('..', import.meta.url));
+    const found: Record<string, number> = {};
+    for (const file of sources(src)) {
+      const n = readFileSync(file, 'utf8').match(RAW)?.length ?? 0;
+      if (n > 0) found[relative(src, file)] = n;
+    }
+    expect(found).toEqual(RAW_USERS);
   }, 60_000);
 });

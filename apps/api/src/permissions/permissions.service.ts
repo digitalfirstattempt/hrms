@@ -241,32 +241,9 @@ export class PermissionsService {
           ? body.effect
           : null;
 
-    let subjectRole: Role | null = null;
-    let targetRole: Role;
-    if (body.userId != null) {
-      const person = await this.prisma.user.findFirst({
-        where: { id: body.userId, ...inAgency(caller) },
-        select: { role: true },
-      });
-      if (!person) throw new NotFoundException('This person was not found.');
-      if (isOwner(person.role)) {
-        throw new BadRequestException('The Owner always has every permission.');
-      }
-      targetRole = person.role;
-    } else {
-      subjectRole = body.role ?? null;
-      if (subjectRole === null) {
-        throw new BadRequestException('Choose either a role or one person.');
-      }
-      targetRole = subjectRole;
-    }
-    if (
-      next === 'GRANT' &&
-      !isGrantablePermission(targetRole, module, action)
-    ) {
-      throw new BadRequestException(
-        'This role cannot be given this action: it cannot run what the action changes.',
-      );
+    const subjectRole: Role | null = body.userId != null ? null : (body.role ?? null);
+    if (body.userId == null && subjectRole === null) {
+      throw new BadRequestException('Choose either a role or one person.');
     }
     const subjectKey = body.userId ?? subjectRole;
     const where: Prisma.PermissionOverrideWhereInput = {
@@ -279,6 +256,34 @@ export class PermissionsService {
     };
 
     await this.prisma.$transaction(async (tx) => {
+      // Row lock (Prisma can't express FOR UPDATE): the person's role is read here, so a role change cannot
+      // land between this read and the write and leave an override chosen for the old role (T-864d).
+      let targetRole: Role;
+      if (body.userId != null) {
+        const [person] = await tx.$queryRaw<{ role: Role }[]>`
+          SELECT "role" FROM "users"
+          WHERE "id" = ${body.userId} AND "agencyId" = ${caller.agencyId}
+          FOR UPDATE`;
+        if (!person) throw new NotFoundException('This person was not found.');
+        if (isOwner(person.role)) {
+          throw new BadRequestException(
+            'The Owner always has every permission.',
+          );
+        }
+        targetRole = person.role;
+      } else if (subjectRole !== null) {
+        targetRole = subjectRole;
+      } else {
+        throw new BadRequestException('Choose either a role or one person.');
+      }
+      if (
+        next === 'GRANT' &&
+        !isGrantablePermission(targetRole, module, action)
+      ) {
+        throw new BadRequestException(
+          'This role cannot be given this action: it cannot run what the action changes.',
+        );
+      }
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`permission:${caller.agencyId}:${subjectKey}:${module}:${action}`}))`;
       const current = await tx.permissionOverride.findFirst({
         where,
