@@ -7804,6 +7804,7 @@ model PlatformInvoice {
 
   @@unique([financialYear, seq])
   @@index([agencyId, createdAt])
+  @@index([agencyId, status, dueDate])
   @@index([subscriptionId])
   @@index([issuedById])
   @@index([voidedById])

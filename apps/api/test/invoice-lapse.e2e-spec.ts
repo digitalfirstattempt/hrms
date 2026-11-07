@@ -161,4 +161,81 @@ describe('Unpaid platform invoice moves access (e2e)', () => {
     expect(await state(late.cookie)).toBe('GRACE');
     expect(await state(fine.cookie)).toBe('FULL');
   });
+
+  it('a reversed payment no longer counts as paid', async () => {
+    const a = await billedAgency('Reversed');
+    await dueOn(a.invoice.id, addDays(today, -3));
+    const paid = await send(
+      'post',
+      operatorCookie,
+      `/platform/billing/invoices/${a.invoice.id}/payments`,
+      { amountPaise: a.invoice.totalPaise, receivedOn: today, method: 'UPI' },
+    ).expect(201);
+    expect(await state(a.cookie)).toBe('FULL');
+    await send(
+      'post',
+      operatorCookie,
+      `/platform/billing/payments/${(paid.body as { id: string }).id}/reverse`,
+      { reason: 'Cheque bounced' },
+    ).expect(200);
+    expect(await state(a.cookie)).toBe('GRACE');
+  });
+
+  it('the oldest unpaid invoice sets the lapse start, even when a newer one is paid', async () => {
+    const a = await billedAgency('Two invoices');
+    const older = a.invoice;
+    const second = await prisma.platformInvoice.findUniqueOrThrow({
+      where: { id: older.id },
+    });
+    const { id: _id, code: _code, ...copy } = second;
+    const extra = 9000 + Math.floor(Math.random() * 900);
+    const newer = await prisma.platformInvoice.create({
+      data: {
+        ...copy,
+        seq: extra,
+        number: `SUB/26-27/${extra}`,
+        periodStart: second.periodEnd,
+        periodEnd: new Date(second.periodEnd.getTime() + 30 * 86_400_000),
+        dueDate: toDbDate(addDays(today, -2)),
+      },
+    });
+    await dueOn(older.id, addDays(today, -10));
+    await prisma.platformPayment.create({
+      data: {
+        agencyId: a.id,
+        invoiceId: newer.id,
+        amountPaise: newer.totalPaise,
+        receivedOn: toDbDate(today),
+        method: 'UPI',
+        recordedById: operator.id,
+      },
+    });
+    // The newer invoice is paid; the older one, due 10 days ago, still lapses the agency past grace.
+    expect(await state(a.cookie)).toBe('RESTRICTED');
+  });
+
+  it('platform reactivation of an overdue-invoice agency: restricted gets a fresh grace, grace is refused', async () => {
+    const a = await billedAgency('Reactivate');
+    await dueOn(a.invoice.id, addDays(today, -2));
+    expect(await state(a.cookie)).toBe('GRACE');
+    await send(
+      'post',
+      operatorCookie,
+      `/platform/subscriptions/${a.id}/reactivate`,
+    ).expect(409);
+
+    await dueOn(a.invoice.id, addDays(today, -10));
+    expect(await state(a.cookie)).toBe('RESTRICTED');
+    await send(
+      'post',
+      operatorCookie,
+      `/platform/subscriptions/${a.id}/reactivate`,
+    ).expect(204);
+    const sub = await prisma.agencySubscription.findUniqueOrThrow({
+      where: { agencyId: a.id },
+    });
+    expect(sub.graceUntil).not.toBeNull();
+    expect(sub.graceUntil!.getTime()).toBeGreaterThan(Date.now());
+    expect(await state(a.cookie)).toBe('GRACE');
+  });
 });
