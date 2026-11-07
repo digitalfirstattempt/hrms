@@ -1,4 +1,7 @@
 import { randomUUID } from 'node:crypto';
+import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { PrismaService } from './../src/prisma/prisma.service.js';
@@ -42,6 +45,7 @@ describe('Support desk (e2e)', () => {
   let prisma: PrismaService;
   const run = randomUUID().slice(0, 8);
   const agencyIds: string[] = [];
+  let uploadDir: string;
 
   const http = () => request(app.getHttpServer());
   const get = (cookie: string, path: string) =>
@@ -76,6 +80,8 @@ describe('Support desk (e2e)', () => {
     });
 
   beforeAll(async () => {
+    uploadDir = await mkdtemp(join(tmpdir(), 'fa-t1542-uploads-'));
+    process.env.UPLOAD_DIR = uploadDir;
     ({ app, prisma } = await bootApp());
     alphaAgencyId = (
       await prisma.agency.create({ data: { name: `Alpha ${run}` } })
@@ -123,6 +129,9 @@ describe('Support desk (e2e)', () => {
   });
 
   afterAll(async () => {
+    await prisma.supportRequestEvidence.deleteMany({
+      where: { request: { agencyId: { in: agencyIds } } },
+    });
     await prisma.supportRequestChange.deleteMany({
       where: { request: { agencyId: { in: agencyIds } } },
     });
@@ -139,6 +148,7 @@ describe('Support desk (e2e)', () => {
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
     await prisma.agency.deleteMany({ where: { id: { in: agencyIds } } });
     await app.close();
+    await rm(uploadDir, { recursive: true, force: true });
   });
 
   it('exposes the access the caller has', async () => {
@@ -251,7 +261,12 @@ describe('Support desk (e2e)', () => {
     );
     await get(c.operator, `/platform/support-requests/${b.id}`).expect(200);
 
-    for (const who of ['alphaOwner', 'betaOwner', 'alphaManager', 'plainOwner']) {
+    for (const who of [
+      'alphaOwner',
+      'betaOwner',
+      'alphaManager',
+      'plainOwner',
+    ]) {
       await get(c[who], '/platform/support-requests').expect(403);
       await get(c[who], `/platform/support-requests/${a.id}`).expect(403);
       await get(c[who], '/platform/support-requests/operators').expect(403);
@@ -471,5 +486,156 @@ describe('Support desk (e2e)', () => {
     expect(ids).not.toContain(plainOwner.id);
     expect(ids).not.toContain(alphaOwner.id);
     expect(ids).not.toContain(betaOwner.id);
+  });
+
+  describe('attachments (T-1542, D-846)', () => {
+    const PDF = Buffer.from('%PDF-1.7\nDeepa attachment\n%%EOF\n');
+    const EXE = Buffer.from('MZ not a document');
+    const attach = (cookie: string, path: string, data: Buffer, name: string) =>
+      http()
+        .post(`/api/v1${path}`)
+        .set('Cookie', cookie)
+        .set('X-Requested-With', 'fetch')
+        .attach('file', data, name);
+    type Files = {
+      evidence: { id: string; byAgency: boolean; fileName: string }[];
+    };
+
+    it('the agency and the platform add files and both download them', async () => {
+      const made = (await raise(c.alphaManager, `Files ${run}`).expect(201))
+        .body as Req;
+      const mine = await attach(
+        c.alphaManager,
+        `/support-requests/${made.id}/evidence`,
+        PDF,
+        'Deepa shot.pdf',
+      );
+      expect(mine.status, JSON.stringify(mine.body)).toBe(201);
+      const theirs = await attach(
+        c.operator,
+        `/platform/support-requests/${made.id}/evidence`,
+        PDF,
+        'answer.pdf',
+      );
+      expect(theirs.status, JSON.stringify(theirs.body)).toBe(201);
+      const list = (theirs.body as Files).evidence;
+      expect(list.map((e) => e.byAgency)).toEqual([true, false]);
+      expect(JSON.stringify(theirs.body)).not.toContain('"key"');
+
+      const agencyView = (
+        await get(c.alphaManager, `/support-requests/${made.id}`).expect(200)
+      ).body as Files;
+      expect(agencyView.evidence).toHaveLength(2);
+      for (const [cookie, base] of [
+        [c.alphaManager, '/support-requests'],
+        [c.alphaOwner, '/support-requests'],
+        [c.operator, '/platform/support-requests'],
+      ] as const) {
+        const res = await get(
+          cookie,
+          `${base}/${made.id}/evidence/${list[0].id}`,
+        );
+        expect(res.status).toBe(200);
+        expect(res.headers['content-type']).toContain('application/pdf');
+      }
+    });
+
+    it('keeps scope: other agency, other Manager, other roles and a plain Owner are refused', async () => {
+      const made = (await raise(c.alphaManager, `Scope ${run}`).expect(201))
+        .body as Req;
+      const path = `/support-requests/${made.id}/evidence`;
+      expect((await attach(c.betaOwner, path, PDF, 'a.pdf')).status).toBe(404);
+      expect((await attach(c.alphaManager2, path, PDF, 'a.pdf')).status).toBe(
+        404,
+      );
+      expect((await attach(c.alphaTl, path, PDF, 'a.pdf')).status).toBe(403);
+      expect(
+        (
+          await attach(
+            c.plainOwner,
+            `/platform/support-requests/${made.id}/evidence`,
+            PDF,
+            'a.pdf',
+          )
+        ).status,
+      ).toBe(403);
+      const ok = (await attach(c.alphaOwner, path, PDF, 'a.pdf')).body as Files;
+      const id = ok.evidence[0].id;
+      expect((await get(c.betaOwner, `${path}/${id}`)).status).toBe(404);
+      expect((await get(c.alphaManager2, `${path}/${id}`)).status).toBe(404);
+      expect(
+        (
+          await get(
+            c.plainOwner,
+            `/platform/support-requests/${made.id}/evidence/${id}`,
+          )
+        ).status,
+      ).toBe(403);
+      expect(
+        (await get(c.alphaManager, `${path}/${randomUUID()}`)).status,
+      ).toBe(404);
+    });
+
+    it('refuses a wrong type, an empty file, no file and a big one (400), leaving nothing on disk', async () => {
+      const made = (await raise(c.alphaManager, `Bad ${run}`).expect(201))
+        .body as Req;
+      const path = `/support-requests/${made.id}/evidence`;
+      const before = (await readdir(uploadDir)).length;
+      expect((await attach(c.alphaManager, path, EXE, 'run.pdf')).status).toBe(
+        400,
+      );
+      expect(
+        (await attach(c.alphaManager, path, Buffer.alloc(0), 'e.pdf')).status,
+      ).toBe(400);
+      expect((await post(c.alphaManager, path)).status).toBe(400);
+      const big = Buffer.concat([PDF, Buffer.alloc(2 * 1024 * 1024 + 1)]);
+      expect((await attach(c.alphaManager, path, big, 'big.pdf')).status).toBe(
+        400,
+      );
+      expect((await readdir(uploadDir)).length).toBe(before);
+    });
+
+    it('stops at five files (409) and takes none once the request is ended', async () => {
+      const made = (await raise(c.alphaManager, `Five ${run}`).expect(201))
+        .body as Req;
+      const path = `/support-requests/${made.id}/evidence`;
+      for (let i = 0; i < 5; i += 1) {
+        expect(
+          (await attach(c.alphaManager, path, PDF, `f${i}.pdf`)).status,
+        ).toBe(201);
+      }
+      const before = (await readdir(uploadDir)).length;
+      expect((await attach(c.alphaManager, path, PDF, 'six.pdf')).status).toBe(
+        409,
+      );
+      expect((await readdir(uploadDir)).length).toBe(before);
+
+      const other = (await raise(c.alphaManager, `Ended ${run}`).expect(201))
+        .body as Req;
+      await post(
+        c.alphaManager,
+        `/support-requests/${other.id}/withdraw`,
+      ).expect(200);
+      expect(
+        (
+          await attach(
+            c.alphaManager,
+            `/support-requests/${other.id}/evidence`,
+            PDF,
+            'late.pdf',
+          )
+        ).status,
+      ).toBe(409);
+      expect(
+        (
+          await attach(
+            c.operator,
+            `/platform/support-requests/${other.id}/evidence`,
+            PDF,
+            'late.pdf',
+          )
+        ).status,
+      ).toBe(409);
+    });
   });
 });

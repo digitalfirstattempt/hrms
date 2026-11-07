@@ -47,6 +47,37 @@ export function useSupportOperators(enabled: boolean) {
   });
 }
 
+/** Adds a file to a request (`POST .../evidence`, multipart), from the agency or the platform desk (T-1542). */
+export function useUploadSupportEvidence(platform: boolean) {
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: ({ id, file }: { id: string; file: File }) => {
+      // The generated type says `string` (binary); the real body is the file, sent as multipart.
+      const options = {
+        params: { path: { id } },
+        body: { file: "" },
+        bodySerializer: () => {
+          const form = new FormData();
+          form.append("file", file);
+          return form;
+        },
+      };
+      return unwrap(platform ? api.POST("/platform/support-requests/{id}/evidence", options) : api.POST("/support-requests/{id}/evidence", options));
+    },
+    onSettled: refresh,
+  });
+}
+
+/** A file as a blob (`GET .../evidence/:evidenceId`), for a download link. */
+export function useDownloadSupportEvidence(platform: boolean) {
+  return useMutation({
+    mutationFn: ({ id, evidenceId }: { id: string; evidenceId: string }) => {
+      const options = { params: { path: { id, evidenceId } }, parseAs: "blob" as const };
+      return unwrap(platform ? api.GET("/platform/support-requests/{id}/evidence/{evidenceId}", options) : api.GET("/support-requests/{id}/evidence/{evidenceId}", options));
+    },
+  });
+}
+
 function useRefresh() {
   const queryClient = useQueryClient();
   return () => queryClient.invalidateQueries({ queryKey: [SUPPORT] });

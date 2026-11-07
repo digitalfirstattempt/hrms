@@ -2,13 +2,16 @@
 
 import { useState } from "react";
 import {
+  isSupportRequestLive,
   SUPPORT_REQUEST_CATEGORY_LABEL,
+  SUPPORT_REQUEST_EVIDENCE_MAX,
   SUPPORT_REQUEST_NOTE_MAX,
   SUPPORT_REQUEST_OUTCOMES,
   SUPPORT_REQUEST_STATUS_LABEL,
   type SupportRequestOutcome,
 } from "@fa/shared";
 import { toast } from "sonner";
+import { TicketEvidence } from "@/components/patterns/ticket-evidence";
 import { Field } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
 import { SupportRequestStatusBadge } from "@/components/patterns/support-request-status-badge";
@@ -16,10 +19,14 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
+import { errorMessage } from "@/lib/api/errors";
 import { supportRequestCode } from "@/lib/codes";
+import { saveBlob } from "@/lib/save-blob";
 import { formatDateTimeWithYear } from "@/lib/datetime";
 import {
   useAssignSupportRequest,
+  useDownloadSupportEvidence,
+  useUploadSupportEvidence,
   useResolveSupportRequest,
   useStartSupportRequest,
   useSupportOperators,
@@ -39,6 +46,8 @@ export function RequestSheet({ request, platform, onOpenChange }: { request: Sup
 }
 
 function Request({ request, platform }: { request: SupportRequest; platform: boolean }) {
+  const download = useDownloadSupportEvidence(platform);
+  const uploadFile = useUploadSupportEvidence(platform);
   return (
     <>
       <SheetHeader>
@@ -67,6 +76,39 @@ function Request({ request, platform }: { request: SupportRequest; platform: boo
             <p className="text-sm whitespace-pre-wrap">{request.resolutionNote}</p>
           </section>
         )}
+        <section aria-labelledby="support-files" className="grid gap-2">
+          <h3 id="support-files" className="text-overline text-muted-foreground uppercase">
+            Attachments
+          </h3>
+          <TicketEvidence
+            evidence={request.evidence.map((item) => ({ ...item, byVendor: item.byAgency === !platform }))}
+            canAdd={isSupportRequestLive(request.status)}
+            max={SUPPORT_REQUEST_EVIDENCE_MAX}
+            noun="request"
+            emptyText="Nothing attached yet."
+            addLabel="Attach a file"
+            labels={{ own: "you", other: platform ? "agency" : "platform team" }}
+            downloading={download.isPending}
+            onDownload={(item) =>
+              download.mutate({ id: request.id, evidenceId: item.id }, { onSuccess: (blob) => saveBlob(blob, item.fileName), onError: (e) => toast.error(errorMessage(e)) })
+            }
+            upload={{
+              mutate: (file, options) =>
+                uploadFile.mutate(
+                  { id: request.id, file },
+                  {
+                    onSuccess: () => {
+                      toast.success("File added.");
+                      options.onSuccess();
+                    },
+                  },
+                ),
+              isPending: uploadFile.isPending,
+              error: uploadFile.error,
+              reset: uploadFile.reset,
+            }}
+          />
+        </section>
         <section aria-labelledby="support-history" className="grid gap-2">
           <h3 id="support-history" className="text-overline text-muted-foreground uppercase">
             History
