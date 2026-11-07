@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { Role, Stage } from '@fa/shared';
+import { assertMoveAllowed } from '../pipeline-config/pipeline-rules.js';
 import { submissionSearch } from '../common/live-submission.js';
 import { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
@@ -21,8 +22,12 @@ import {
   SubmissionsService,
 } from './submissions.service.js';
 
-// The agency's pipeline rules are covered by pipeline-config/pipeline-rules.spec.ts and the e2e spec (T-836).
-vi.mock('../pipeline-config/pipeline-rules.js', () => ({
+// Only the database read is stubbed; the real rules run in pipeline-config/pipeline-rules.spec.ts and the e2e specs (T-836).
+// These specs check that the service calls it with the right move and stops when it refuses.
+vi.mock('../pipeline-config/pipeline-rules.js', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('../pipeline-config/pipeline-rules.js')
+  >()),
   assertMoveAllowed: vi.fn().mockResolvedValue(undefined),
 }));
 
@@ -420,6 +425,26 @@ describe('SubmissionsService', () => {
         },
       });
       expect(res.stage).toBe('SCREENING');
+    });
+
+    it('asks the pipeline rules and stops without changing anything when they refuse', async () => {
+      prisma.submission.findFirst.mockResolvedValueOnce(row('INTERESTED'));
+      vi.mocked(assertMoveAllowed).mockRejectedValueOnce(
+        new BadRequestException('Screening is switched off for this agency.'),
+      );
+      await expect(
+        service.move(as('MANAGER'), SUBMISSION, {
+          stage: 'SCREENING',
+          note: 'Hi',
+        }),
+      ).rejects.toThrow(BadRequestException);
+      expect(assertMoveAllowed).toHaveBeenLastCalledWith(prisma, {
+        submissionId: SUBMISSION,
+        from: 'INTERESTED',
+        to: 'SCREENING',
+        note: 'Hi',
+      });
+      expect(tx.submission.updateMany).not.toHaveBeenCalled();
     });
 
     it('allows a move back to an earlier stage', async () => {

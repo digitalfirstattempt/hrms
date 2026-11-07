@@ -13,7 +13,7 @@ export const PIPELINE_CHECK_LABEL: Record<PipelineCheck, string> = {
   RESUME: "Resume uploaded",
   EXPECTED_CTC: "Expected CTC filled in",
   NOTICE_PERIOD: "Notice period filled in",
-  INTERVIEW: "At least one interview scheduled",
+  INTERVIEW: "At least one scheduled or completed interview",
 };
 
 /** Who changes the pipeline rules: the Owner only, they are the agency's rules (as the rejection reasons). */
@@ -64,16 +64,46 @@ export function stageName(rules: readonly Pick<PipelineStageRule, "stage" | "lab
 }
 
 /**
- * Why this rule set strands a stage, or null. A stage with a list of allowed sources needs at least one of them
- * switched on, or nobody could ever be moved into it.
+ * Stages the system moves candidates into (interview scheduled or completed, the selection and the joining).
+ * An agency's allowed sources and required checks cannot apply there, so they cannot be set (D-600).
+ */
+export const PIPELINE_SYSTEM_STAGES = [
+  "INTERVIEW_SCHEDULED",
+  "INTERVIEW_COMPLETED",
+  "SELECTED",
+  "JOINED",
+] as const satisfies readonly Stage[];
+
+export function isSystemEnteredStage(stage: Stage): boolean {
+  return PIPELINE_SYSTEM_STAGES.some((s) => s === stage);
+}
+
+/**
+ * Why this rule set strands a stage, or null. Candidates enter at the start, at the system-entered stages and
+ * at every stage with no list of allowed sources; any other stage is reached only through a switched-on stage
+ * that is itself reached. A stage left unreached (its sources are off, or they lead back to each other) could
+ * never be moved into.
  */
 export function pipelineRulesProblem(rules: readonly PipelineStageRule[]): string | null {
-  const on = new Set(rules.filter((r) => r.enabled).map((r) => r.stage));
-  for (const rule of rules) {
-    if (!rule.enabled || rule.allowedFrom.length === 0) continue;
-    if (!rule.allowedFrom.some((s) => on.has(s))) {
-      return `${stageName(rules, rule.stage)} can only be reached from stages that are switched off. Allow another stage first.`;
+  const on = rules.filter((r) => r.enabled);
+  const reached = new Set<Stage>(
+    on
+      .filter((r) => r.stage === "INTERESTED" || isSystemEnteredStage(r.stage) || r.allowedFrom.length === 0)
+      .map((r) => r.stage),
+  );
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const rule of on) {
+      if (reached.has(rule.stage)) continue;
+      if (rule.allowedFrom.some((s) => reached.has(s))) {
+        reached.add(rule.stage);
+        grew = true;
+      }
     }
   }
-  return null;
+  const stranded = on.find((r) => !reached.has(r.stage));
+  return stranded
+    ? `${stageName(rules, stranded.stage)} can only be reached from stages that are switched off or that need it first. Allow another stage first.`
+    : null;
 }

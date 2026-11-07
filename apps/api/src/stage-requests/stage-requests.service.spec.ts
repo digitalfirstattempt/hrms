@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { Role, Stage, StageRequestStatus } from '@fa/shared';
+import { assertMoveAllowed } from '../pipeline-config/pipeline-rules.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import {
   ALREADY_PENDING,
@@ -15,8 +16,12 @@ import {
   StageRequestsService,
 } from './stage-requests.service.js';
 
-// The agency's pipeline rules are covered by pipeline-config/pipeline-rules.spec.ts and the e2e spec (T-836).
-vi.mock('../pipeline-config/pipeline-rules.js', () => ({
+// Only the database read is stubbed; the real rules run in pipeline-config/pipeline-rules.spec.ts and the e2e specs (T-836).
+// These specs check that the service calls it with the right move and stops when it refuses.
+vi.mock('../pipeline-config/pipeline-rules.js', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('../pipeline-config/pipeline-rules.js')
+  >()),
   assertMoveAllowed: vi.fn().mockResolvedValue(undefined),
 }));
 
@@ -316,6 +321,33 @@ describe('StageRequestsService', () => {
           'This candidate is no longer at Screening. Reject this request and ask again.',
         ),
       );
+    });
+  });
+
+  describe('decide and the pipeline rules (T-836)', () => {
+    it('checks the rules again on approval, with the request note, and stops when they refuse', async () => {
+      vi.mocked(assertMoveAllowed).mockRejectedValueOnce(
+        new BadRequestException('Before moving to Selected: resume uploaded.'),
+      );
+      await expect(
+        service.decide(as('TL'), REQUEST, 'APPROVED', null),
+      ).rejects.toThrow(BadRequestException);
+      expect(assertMoveAllowed).toHaveBeenLastCalledWith(tx, {
+        submissionId: SUBMISSION,
+        from: 'SCREENING',
+        to: 'SELECTED',
+        note: 'Offer accepted.',
+      });
+    });
+
+    it('does not check the rules to reject', async () => {
+      vi.mocked(assertMoveAllowed).mockClear();
+      Object.assign(tx, {
+        user: { findMany: fn().mockResolvedValue([]) },
+        notification: { createMany: fn().mockResolvedValue({ count: 1 }) },
+      });
+      await service.decide(as('TL'), REQUEST, 'REJECTED', 'No.');
+      expect(assertMoveAllowed).not.toHaveBeenCalled();
     });
   });
 

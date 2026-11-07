@@ -3,7 +3,9 @@ import {
   PIPELINE_CHECK_LABEL,
   STAGES,
   defaultStageRule,
+  isSystemEnteredStage,
   stageName,
+  type InterviewStatus,
   type PipelineCheck,
   type PipelineStageRule,
   type Stage,
@@ -29,6 +31,9 @@ export async function loadPipelineRules(
       : defaultStageRule(stage);
   });
 }
+
+/** An interview that took place or is still to come; a cancelled or no-show one does not count (D-600). */
+const COUNTED_INTERVIEW_STATUSES: InterviewStatus[] = ['SCHEDULED', 'COMPLETED'];
 
 type MoveFacts = {
   note: string | null | undefined;
@@ -66,6 +71,8 @@ export function moveProblem(
   const rule = rules.find((r) => r.stage === to) ?? defaultStageRule(to);
   const name = stageName(rules, to);
   if (!rule.enabled) return `${name} is switched off for this agency.`;
+  // The system moves candidates into these, so an agency's sources and checks do not apply (D-600).
+  if (isSystemEnteredStage(to)) return null;
   if (rule.allowedFrom.length > 0 && !rule.allowedFrom.includes(from)) {
     const sources = rule.allowedFrom.map((s) => stageName(rules, s)).join(', ');
     return `A candidate can move to ${name} only from ${sources}.`;
@@ -100,7 +107,13 @@ export async function assertMoveAllowed(
             noticePeriodDays: true,
           },
         },
-        _count: { select: { interviews: true } },
+        _count: {
+          select: {
+            interviews: {
+              where: { status: { in: COUNTED_INTERVIEW_STATUSES } },
+            },
+          },
+        },
       },
     }),
   ]);

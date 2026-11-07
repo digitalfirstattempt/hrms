@@ -1,11 +1,15 @@
 import {
   STAGES,
   defaultStageRule,
-  pipelineRulesProblem,
   type PipelineStageRule,
 } from '@fa/shared';
 import { describe, expect, it } from 'vitest';
-import { missingChecks, moveProblem } from './pipeline-rules.js';
+import type { Prisma } from '../generated/prisma/client.js';
+import {
+  assertMoveAllowed,
+  missingChecks,
+  moveProblem,
+} from './pipeline-rules.js';
 
 const FACTS = {
   note: null,
@@ -34,11 +38,18 @@ describe('moveProblem', () => {
   });
 
   it('refuses a source stage that is not allowed', () => {
-    const r = rules({ SELECTED: { allowedFrom: ['INTERVIEW_COMPLETED'] } });
-    expect(moveProblem(r, 'INTERESTED', 'SELECTED', FACTS)).toContain(
-      'only from Interview completed',
+    const r = rules({ DROPPED: { allowedFrom: ['SCREENING'] } });
+    expect(moveProblem(r, 'INTERESTED', 'DROPPED', FACTS)).toContain(
+      'only from Screening',
     );
-    expect(moveProblem(r, 'INTERVIEW_COMPLETED', 'SELECTED', FACTS)).toBeNull();
+    expect(moveProblem(r, 'SCREENING', 'DROPPED', FACTS)).toBeNull();
+  });
+
+  it('ignores sources and checks on a stage the system moves into', () => {
+    const r = rules({
+      SELECTED: { allowedFrom: ['SCREENING'], requiredChecks: ['NOTE'] },
+    });
+    expect(moveProblem(r, 'INTERESTED', 'SELECTED', FACTS)).toBeNull();
   });
 
   it('lists every missing check in one sentence', () => {
@@ -46,7 +57,7 @@ describe('moveProblem', () => {
       CV_SUBMITTED: { requiredChecks: ['NOTE', 'RESUME', 'INTERVIEW'] },
     });
     expect(moveProblem(r, 'INTERESTED', 'CV_SUBMITTED', FACTS)).toBe(
-      'Before moving to CV submitted: a note with the move, resume uploaded, at least one interview scheduled.',
+      'Before moving to CV submitted: a note with the move, resume uploaded, at least one scheduled or completed interview.',
     );
     expect(
       moveProblem(r, 'INTERESTED', 'CV_SUBMITTED', {
@@ -69,13 +80,60 @@ describe('missingChecks', () => {
   });
 });
 
-describe('pipelineRulesProblem', () => {
-  it('flags a stage reachable only from switched-off stages', () => {
-    const r = rules({
-      SCREENING: { enabled: false },
-      INTERVIEW_SCHEDULED: { allowedFrom: ['SCREENING'] },
+describe('assertMoveAllowed', () => {
+  const findMany = vi.fn();
+  const findUniqueOrThrow = vi.fn();
+  const db = {
+    pipelineStageRule: { findMany },
+    submission: { findUniqueOrThrow },
+  } as unknown as Prisma.TransactionClient;
+  const move = {
+    submissionId: 'sub',
+    from: 'INTERESTED' as const,
+    to: 'CV_SUBMITTED' as const,
+    note: null,
+  };
+
+  beforeEach(() => {
+    findMany.mockResolvedValue([
+      {
+        stage: 'CV_SUBMITTED',
+        label: null,
+        enabled: true,
+        allowedFrom: [],
+        requiredChecks: ['INTERVIEW'],
+      },
+    ]);
+    findUniqueOrThrow.mockResolvedValue({
+      candidate: { resumeKey: null, expectedCtcPaise: null, noticePeriodDays: null },
+      _count: { interviews: 0 },
     });
-    expect(pipelineRulesProblem(r)).toContain('switched off');
-    expect(pipelineRulesProblem(rules({}))).toBeNull();
+  });
+
+  it('counts only scheduled and completed interviews', async () => {
+    await expect(assertMoveAllowed(db, move)).rejects.toThrow(
+      'at least one scheduled or completed interview',
+    );
+    expect(findUniqueOrThrow).toHaveBeenCalledWith(
+      expect.objectContaining({
+        select: expect.objectContaining({
+          _count: {
+            select: {
+              interviews: {
+                where: { status: { in: ['SCHEDULED', 'COMPLETED'] } },
+              },
+            },
+          },
+        }),
+      }),
+    );
+  });
+
+  it('passes when such an interview exists', async () => {
+    findUniqueOrThrow.mockResolvedValue({
+      candidate: { resumeKey: null, expectedCtcPaise: null, noticePeriodDays: null },
+      _count: { interviews: 1 },
+    });
+    await expect(assertMoveAllowed(db, move)).resolves.toBeUndefined();
   });
 });

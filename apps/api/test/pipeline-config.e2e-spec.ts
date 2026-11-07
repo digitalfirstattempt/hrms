@@ -2,6 +2,8 @@ import { randomInt, randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES, STAGES, type Stage } from '@fa/shared';
 import request from 'supertest';
+import type { Prisma } from './../src/generated/prisma/client.js';
+import { assertMoveAllowed } from './../src/pipeline-config/pipeline-rules.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import {
   bootApp,
@@ -24,9 +26,19 @@ type Rule = {
 };
 
 // T-836 (F-103, D-600): agency-defined stage names, allowed transitions and required checks.
-// The rules are one agency-wide set shared by every spec file, so this file only ever changes
-// INTERVIEW_COMPLETED (no other file moves a candidate there by hand) and removes its row at the end.
-const STAGE = 'INTERVIEW_COMPLETED' as const;
+// The rules are one agency-wide set shared by every spec file, and the files run in parallel, so a rule that is
+// saved here must not stop another file's moves. Every saved rule keeps all sources but INTERVIEW_COMPLETED (no
+// other file moves a candidate out of it by hand) and is removed at the end. Required checks bite on every move,
+// so they are tried inside a rolled-back transaction, where no other file sees them.
+const STAGE = 'CV_SUBMITTED' as const;
+const DROP = 'DROPPED' as const;
+const NOT_FROM = 'INTERVIEW_COMPLETED' as const;
+const except = (stage: Stage) =>
+  STAGES.filter((s) => s !== stage && s !== NOT_FROM);
+
+class Rollback extends Error {}
+
+const mine = () => ({ candidate: { ownerId: { in: userIds } } });
 
 describe('Pipeline config (e2e)', () => {
   let app: INestApplication;
@@ -82,22 +94,13 @@ describe('Pipeline config (e2e)', () => {
   async function submit(
     owner: TestUser,
     requirementId: string,
-    withResume = false,
+    stage: Stage = 'INTERESTED',
   ) {
     const c = await prisma.candidate.create({
       data: {
         name: `Deepa ${randomUUID().slice(0, 8)}`,
         phone: randomPhone(),
         ownerId: owner.id,
-        ...(withResume
-          ? {
-              resumeKey: `${randomUUID()}.pdf`,
-              resumeFileName: 'resume.pdf',
-              resumeMimeType: 'application/pdf',
-              resumeSizeBytes: 1000,
-              resumeUploadedAt: new Date(),
-            }
-          : {}),
       },
       select: { id: true },
     });
@@ -106,9 +109,9 @@ describe('Pipeline config (e2e)', () => {
         candidateId: c.id,
         requirementId,
         ownerId: owner.id,
-        stage: 'INTERVIEW_SCHEDULED',
+        stage,
         stageChanges: {
-          create: { toStage: 'INTERVIEW_SCHEDULED', changedById: owner.id },
+          create: { toStage: stage, changedById: owner.id },
         },
       },
       select: { id: true },
@@ -121,16 +124,23 @@ describe('Pipeline config (e2e)', () => {
   });
 
   afterAll(async () => {
-    await prisma.pipelineStageRule.deleteMany({ where: { stage: STAGE } });
-    const mine = { candidate: { ownerId: { in: userIds } } };
+    await prisma.pipelineStageRule.deleteMany({
+      where: { stage: { in: [STAGE, DROP, 'SCREENING'] } },
+    });
+    await prisma.interviewChange.deleteMany({
+      where: { interview: { submission: mine() } },
+    });
+    await prisma.interview.deleteMany({ where: { submission: mine() } });
     await prisma.stageRequestStatusChange.deleteMany({
-      where: { request: { submission: mine } },
+      where: { request: { submission: mine() } },
     });
-    await prisma.stageChangeRequest.deleteMany({ where: { submission: mine } });
+    await prisma.stageChangeRequest.deleteMany({
+      where: { submission: mine() },
+    });
     await prisma.submissionStageChange.deleteMany({
-      where: { submission: mine },
+      where: { submission: mine() },
     });
-    await prisma.submission.deleteMany({ where: mine });
+    await prisma.submission.deleteMany({ where: mine() });
     await prisma.candidate.deleteMany({ where: { ownerId: { in: userIds } } });
     await prisma.requirement.deleteMany({
       where: { createdById: { in: userIds } },
@@ -168,7 +178,7 @@ describe('Pipeline config (e2e)', () => {
     }
   });
 
-  it('refuses a locked stage switched off, itself as a source, and a duplicate name', async () => {
+  it('refuses a locked stage switched off, itself as a source, rules on system stages and a duplicate name', async () => {
     const { boss } = await world();
     const cookie = await sessionFor(boss);
     await send(
@@ -183,6 +193,26 @@ describe('Pipeline config (e2e)', () => {
       `/pipeline-config/${STAGE}`,
       rule({ allowedFrom: [STAGE] }),
     ).expect(422);
+    // The system moves candidates into these, so sources and checks could never apply.
+    for (const system of [
+      'INTERVIEW_SCHEDULED',
+      'INTERVIEW_COMPLETED',
+      'SELECTED',
+      'JOINED',
+    ] as const) {
+      await send(
+        'put',
+        cookie,
+        `/pipeline-config/${system}`,
+        rule({ allowedFrom: ['INTERESTED'] }),
+      ).expect(422);
+      await send(
+        'put',
+        cookie,
+        `/pipeline-config/${system}`,
+        rule({ requiredChecks: ['NOTE'] }),
+      ).expect(422);
+    }
     await send(
       'put',
       cookie,
@@ -197,36 +227,67 @@ describe('Pipeline config (e2e)', () => {
     ).expect(400);
   });
 
-  it('refuses a rule that strands the stage behind switched-off ones', async () => {
+  it('checks the name when the label is left out, and clears a stale one', async () => {
     const { boss } = await world();
     const cookie = await sessionFor(boss);
+    const noLabel = {
+      enabled: true,
+      allowedFrom: except(STAGE),
+      requiredChecks: [] as string[],
+    };
     await send(
       'put',
       cookie,
       `/pipeline-config/${STAGE}`,
-      rule({ allowedFrom: ['SCREENING'] }),
+      rule({ label: 'Round done', allowedFrom: except(STAGE) }),
     ).expect(200);
-    // Switching Screening off would leave Interview completed reachable from nothing.
+    // Screening takes the default name of CV submitted while that stage is renamed: allowed.
     await send(
       'put',
       cookie,
       '/pipeline-config/SCREENING',
-      rule({ enabled: false }),
-    ).expect(422);
+      rule({ label: 'CV submitted' }),
+    ).expect(200);
+    // Leaving the label out means "default name", which Screening now has: clash, nothing saved.
+    await send('put', cookie, `/pipeline-config/${STAGE}`, noLabel).expect(409);
+    await send('put', cookie, '/pipeline-config/SCREENING', rule()).expect(200);
+    const saved = await send(
+      'put',
+      cookie,
+      `/pipeline-config/${STAGE}`,
+      noLabel,
+    ).expect(200);
+    expect(
+      (saved.body.items as Rule[]).find((r) => r.stage === STAGE)?.label,
+    ).toBeNull();
+    await send('put', cookie, `/pipeline-config/${STAGE}`, rule()).expect(200);
   });
 
-  it('enforces the transition and the required checks on a move and on a request', async () => {
+  it('serialises concurrent saves', async () => {
+    const { boss } = await world();
+    const cookie = await sessionFor(boss);
+    const results = await Promise.all(
+      [1, 2, 3, 4].map(() =>
+        send(
+          'put',
+          cookie,
+          `/pipeline-config/${STAGE}`,
+          rule({ allowedFrom: except(STAGE) }),
+        ),
+      ),
+    );
+    expect(results.map((r) => r.status)).toEqual([200, 200, 200, 200]);
+    await send('put', cookie, `/pipeline-config/${STAGE}`, rule()).expect(200);
+  });
+
+  it('enforces the allowed sources on a move', async () => {
     const { boss, recruiter, requirement } = await world();
     const bossCookie = await sessionFor(boss);
     await send(
       'put',
       bossCookie,
       `/pipeline-config/${STAGE}`,
-      rule({
-        label: 'Round done',
-        allowedFrom: ['INTERVIEW_SCHEDULED'],
-        requiredChecks: ['NOTE', 'RESUME'],
-      }),
+      rule({ label: 'Round done', allowedFrom: except(STAGE) }),
     ).expect(200);
     const named = await get(bossCookie, '/pipeline-config').expect(200);
     expect(
@@ -234,46 +295,125 @@ describe('Pipeline config (e2e)', () => {
     ).toBe('Round done');
 
     const cookie = await sessionFor(recruiter);
-    const bare = await submit(recruiter, requirement.id);
-    const move = (id: string, body: object) =>
-      send('post', cookie, `/submissions/${id}/move`, {
-        stage: STAGE,
-        ...body,
-      });
-
-    const refused = await move(bare, {}).expect(400);
-    expect(refused.body.message).toBe(
-      'Before moving to Round done: a note with the move, resume uploaded.',
+    const move = (id: string) =>
+      send('post', cookie, `/submissions/${id}/move`, { stage: STAGE });
+    const blocked = await submit(recruiter, requirement.id, NOT_FROM);
+    const wrong = await move(blocked).expect(400);
+    expect(wrong.body.message).toMatch(
+      /^A candidate can move to Round done only from /,
     );
-    await move(bare, { note: 'Went well' }).expect(400);
+    const open = await submit(recruiter, requirement.id);
+    await move(open).expect(200);
+    await send('put', bossCookie, `/pipeline-config/${STAGE}`, rule()).expect(
+      200,
+    );
+  });
 
-    const full = await submit(recruiter, requirement.id, true);
-    await move(full, {}).expect(400);
-    await move(full, { note: 'Went well' }).expect(200);
-
-    // A wrong source stage is refused whatever is filled in.
-    const early = await submit(recruiter, requirement.id, true);
-    await prisma.submission.update({
-      where: { id: early },
-      data: { stage: 'INTERESTED' },
+  it('counts only scheduled and completed interviews (real database, rolled back)', async () => {
+    const { recruiter, requirement } = await world();
+    const id = await submit(recruiter, requirement.id);
+    const interview = (status: 'CANCELLED' | 'NO_SHOW' | 'SCHEDULED') =>
+      prisma.interview.create({
+        data: {
+          submissionId: id,
+          scheduledAt: new Date(),
+          status,
+          createdById: recruiter.id,
+        },
+      });
+    await interview('CANCELLED');
+    await interview('NO_SHOW');
+    const attempt = async (
+      assert: (tx: Prisma.TransactionClient) => Promise<void>,
+    ) => {
+      try {
+        await prisma.$transaction(async (tx) => {
+          await tx.pipelineStageRule.upsert({
+            where: { stage: STAGE },
+            create: {
+              stage: STAGE,
+              enabled: true,
+              allowedFrom: [],
+              requiredChecks: ['INTERVIEW', 'RESUME'],
+            },
+            update: { requiredChecks: ['INTERVIEW', 'RESUME'] },
+          });
+          await assert(tx);
+          throw new Rollback();
+        });
+      } catch (error) {
+        if (!(error instanceof Rollback)) throw error;
+      }
+    };
+    const move = {
+      submissionId: id,
+      from: 'INTERESTED' as Stage,
+      to: STAGE,
+      note: null,
+    };
+    await attempt(async (tx) => {
+      await expect(assertMoveAllowed(tx, move)).rejects.toThrow(
+        'Before moving to CV submitted: at least one scheduled or completed interview, resume uploaded.',
+      );
     });
-    const wrong = await move(early, { note: 'x' }).expect(400);
-    expect(wrong.body.message).toMatch(/only from Interview scheduled/);
+    await interview('SCHEDULED');
+    await attempt(async (tx) => {
+      await expect(assertMoveAllowed(tx, move)).rejects.toThrow(
+        'Before moving to CV submitted: resume uploaded.',
+      );
+    });
+  });
 
+  it('checks the rules again when a request is approved', async () => {
+    const { boss, tl, recruiter, requirement } = await world();
+    const bossCookie = await sessionFor(boss);
+    const id = await submit(recruiter, requirement.id, NOT_FROM);
+    const asked = await send(
+      'post',
+      await sessionFor(recruiter),
+      '/stage-change-requests',
+      { submissionId: id, stage: DROP, note: 'Not interested.' },
+    );
+    expect(asked.status, JSON.stringify(asked.body)).toBe(201);
+    // The Owner tightens Dropped after the request was made: nobody may drop from Interview completed.
     await send(
       'put',
       bossCookie,
-      `/pipeline-config/${STAGE}`,
-      rule({ requiredChecks: ['NOTE'] }),
+      `/pipeline-config/${DROP}`,
+      rule({ allowedFrom: except(DROP) }),
     ).expect(200);
-    await move(early, {}).expect(400);
+    const refused = await send(
+      'post',
+      await sessionFor(tl),
+      `/stage-change-requests/${asked.body.id}/approve`,
+    ).expect(400);
+    expect(refused.body.message).toMatch(/only from /);
+    const after = await prisma.submission.findUniqueOrThrow({
+      where: { id },
+      select: { stage: true },
+    });
+    expect(after.stage).toBe(NOT_FROM);
+    const pending = await prisma.stageChangeRequest.findUniqueOrThrow({
+      where: { id: asked.body.id },
+      select: { status: true },
+    });
+    expect(pending.status).toBe('PENDING');
+    // Loosened again, the same request goes through.
+    await send('put', bossCookie, `/pipeline-config/${DROP}`, rule()).expect(
+      200,
+    );
+    await send(
+      'post',
+      await sessionFor(tl),
+      `/stage-change-requests/${asked.body.id}/approve`,
+    ).expect(200);
   });
 
   it('resetting the rule returns the move to the defaults', async () => {
     const { boss, recruiter, requirement } = await world();
     const cookie = await sessionFor(boss);
     await send('put', cookie, `/pipeline-config/${STAGE}`, rule()).expect(200);
-    const id = await submit(recruiter, requirement.id);
+    const id = await submit(recruiter, requirement.id, NOT_FROM);
     await send('post', await sessionFor(recruiter), `/submissions/${id}/move`, {
       stage: STAGE,
     }).expect(200);

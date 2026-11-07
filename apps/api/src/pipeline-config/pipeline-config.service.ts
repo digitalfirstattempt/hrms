@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import {
   canSwitchOffStage,
+  isSystemEnteredStage,
   pipelineRulesProblem,
   STAGES,
   stageName,
@@ -52,25 +53,36 @@ export class PipelineConfigService {
         'A stage cannot be reached from itself.',
       );
     }
+    if (
+      isSystemEnteredStage(stage) &&
+      (dto.allowedFrom.length > 0 || dto.requiredChecks.length > 0)
+    ) {
+      throw new UnprocessableEntityException(
+        `${stageName(undefined, stage)} is entered by the system, so allowed source stages and required checks cannot be set for it.`,
+      );
+    }
+    // An omitted label means the default name; check and store the normalised value.
+    const label = dto.label ?? null;
     await this.prisma.$transaction(async (tx) => {
+      // One writer at a time: the set is validated as a whole, so two saves must not interleave.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('pipeline_stage_rules'))`;
       const current = await loadPipelineRules(tx);
       const next: PipelineStageRule = {
         stage,
-        label: dto.label,
+        label,
         enabled: dto.enabled,
         allowedFrom: STAGES.filter((s) => dto.allowedFrom.includes(s)),
         requiredChecks: dto.requiredChecks,
       };
       const rules = current.map((r) => (r.stage === stage ? next : r));
-      if (dto.label) {
-        const wanted = dto.label.toLowerCase();
-        const clash = rules.some(
-          (r) =>
-            r.stage !== stage &&
-            stageName(rules, r.stage).toLowerCase() === wanted,
-        );
-        if (clash) throw new ConflictException(LABEL_TAKEN);
-      }
+      // The name the stage will show (its label, else the default) must be unique.
+      const wanted = stageName(rules, stage).toLowerCase();
+      const clash = rules.some(
+        (r) =>
+          r.stage !== stage &&
+          stageName(rules, r.stage).toLowerCase() === wanted,
+      );
+      if (clash) throw new ConflictException(LABEL_TAKEN);
       const problem = pipelineRulesProblem(rules);
       if (problem) throw new UnprocessableEntityException(problem);
       const data = {

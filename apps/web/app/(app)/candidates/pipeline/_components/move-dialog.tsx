@@ -46,18 +46,20 @@ function MoveForm({ request, onDone }: { request: MoveRequest; onDone: () => voi
   const me = useCurrentUser();
   const move = useMoveSubmission();
   const ask = useAskStageChange();
-  const [to, setTo] = useState<Stage>(request.to);
+  const [picked, setPicked] = useState<Stage>(request.to);
   const [reasonId, setReasonId] = useState(NO_REASON);
   const config = usePipelineConfig().data?.items;
-  const rule = config?.find((r) => r.stage === to);
-  const noteRequired = rule?.requiredChecks.includes("NOTE") ?? false;
-  const otherChecks = (rule?.requiredChecks ?? []).filter((c) => c !== "NOTE");
   /** Stages this candidate can move to under the agency's rules; the API checks again. */
   const reachable = STAGES.filter((s) => {
     if (s === submission.stage) return false;
     const r = config?.find((x) => x.stage === s);
     return !r || (r.enabled && (r.allowedFrom.length === 0 || r.allowedFrom.includes(submission.stage)));
   });
+  // A drop onto an off stage, or rules that load after the dialog opens, can leave the pick outside the list.
+  const to = reachable.includes(picked) ? picked : (reachable[0] ?? picked);
+  const rule = config?.find((r) => r.stage === to);
+  const noteRequired = rule?.requiredChecks.includes("NOTE") ?? false;
+  const otherChecks = (rule?.requiredChecks ?? []).filter((c) => c !== "NOTE");
   const dropping = to === "DROPPED";
   const reasons = useRejectionReasons(1, MAX_PAGE_SIZE, dropping);
   const rejectionReasonId = dropping && reasonId !== NO_REASON ? reasonId : null;
@@ -105,7 +107,7 @@ function MoveForm({ request, onDone }: { request: MoveRequest; onDone: () => voi
         </DialogDescription>
       </DialogHeader>
       <Field id="move-stage" label="New stage" required>
-        <Select value={to} onValueChange={(v) => setTo(STAGES.find((s) => s === v) ?? to)}>
+        <Select value={to} onValueChange={(v) => setPicked(STAGES.find((s) => s === v) ?? to)}>
           <SelectTrigger id="move-stage" className="w-full">
             <SelectValue />
           </SelectTrigger>
@@ -144,6 +146,7 @@ function MoveForm({ request, onDone }: { request: MoveRequest; onDone: () => voi
         <Textarea
           id="move-note"
           name="note"
+          aria-required={noteRequired}
           maxLength={MAX_NOTE}
           rows={3}
           placeholder={asking ? "Why it should move, for the approver" : "Why it moved, for the stage history"}

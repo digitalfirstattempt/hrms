@@ -45,7 +45,7 @@ export function StageColumn({
     <section
       aria-labelledby={headingId}
       onDragOver={(event) => {
-        if (!event.dataTransfer.types.includes(DRAG_TYPE)) return;
+        if (off || !event.dataTransfer.types.includes(DRAG_TYPE)) return;
         event.preventDefault();
         event.dataTransfer.dropEffect = "move";
         setDropping(true);
@@ -53,7 +53,7 @@ export function StageColumn({
       onDragLeave={() => setDropping(false)}
       onDrop={(event) => {
         setDropping(false);
-        if (!event.dataTransfer.types.includes(DRAG_TYPE)) return;
+        if (off || !event.dataTransfer.types.includes(DRAG_TYPE)) return;
         event.preventDefault();
         onDropHere();
       }}
