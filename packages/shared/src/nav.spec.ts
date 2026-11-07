@@ -27,7 +27,7 @@ describe("navForRole", () => {
     BOSS: [
       "dashboard", "clients", "requirements", "candidates", "interviews", "sla", "joinings", "leads", "vendors",
       "employees", "attendance", "timesheets", "tasks", "performance", "incentives", "invoices", "payments", "expenses", "payroll", "cost-sheet", "subscription", "plan-billing",
-      "announcements", "policies", "feedback", "support", "chat", "reports", "audit", "ai", "platform-dashboard", "agency-registrations", "platform-billing",
+      "announcements", "policies", "feedback", "support", "chat", "reports", "audit", "usage-analytics", "ai", "platform-dashboard", "agency-registrations", "platform-billing", "platform-usage",
     ],
     MANAGER: [
       "dashboard", "clients", "requirements", "candidates", "interviews", "sla", "joinings", "leads", "vendors",
