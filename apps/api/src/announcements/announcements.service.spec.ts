@@ -22,14 +22,16 @@ const uniqueViolation = () =>
   });
 
 describe('archivableBy', () => {
-  it('the Owner may archive any announcement', () => {
+  it('the Owner may archive any announcement of their own agency', () => {
     expect(
       archivableBy({
         agencyId: '00000000-0000-4000-8000-000000000001',
         id: id(1),
         role: 'BOSS',
       }),
-    ).toEqual({});
+    ).toEqual({
+      createdBy: { agencyId: '00000000-0000-4000-8000-000000000001' },
+    });
   });
 
   it.each<Role>(['MANAGER', 'TL'])('a %s only their own', (role) => {
