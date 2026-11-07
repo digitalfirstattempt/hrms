@@ -4,6 +4,8 @@ import { IntakeThrottle } from '../client-onboarding/intake-throttle.js';
 import { IntakeThrottleGuard } from '../client-onboarding/intake-throttle.guard.js';
 import { MailModule } from '../mail/mail.module.js';
 import { SubscriptionsModule } from '../subscriptions/subscriptions.module.js';
+import { AgencyRegistrationCleanupRunner } from './agency-registration-cleanup-runner.js';
+import { AgencyRegistrationNoticesService } from './agency-registration-notices.service.js';
 import { AgencyRegistrationPublicController } from './agency-registration-public.controller.js';
 import { AgencyRegistrationPublicService } from './agency-registration-public.service.js';
 import { AgencyRegistrationsController } from './agency-registrations.controller.js';
@@ -23,9 +25,12 @@ import { AgencyRegistrationsService } from './agency-registrations.service.js';
   providers: [
     AgencyRegistrationPublicService,
     AgencyRegistrationsService,
+    AgencyRegistrationNoticesService,
+    AgencyRegistrationCleanupRunner,
     IntakeThrottle,
     IntakeThrottleGuard,
     Clock,
   ],
+  exports: [AgencyRegistrationCleanupRunner],
 })
 export class AgencyRegistrationsModule {}

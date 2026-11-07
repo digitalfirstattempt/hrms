@@ -40,6 +40,8 @@ export function canManageAgencyRegistrations(user: { role: Role; agencyId: strin
 /** Hours a verification link stays valid, and the wait before another one is sent to the same address. */
 export const AGENCY_VERIFICATION_HOURS = 48;
 export const AGENCY_VERIFICATION_RESEND_SECONDS = 60;
+/** Days after its link expired that a registration still waiting for its email check is deleted (T-1511, D-860). */
+export const AGENCY_UNCONFIRMED_KEEP_DAYS = 30;
 
 export const AGENCY_NAME_MAX = 120;
 export const AGENCY_OWNER_NAME_MAX = 120;

@@ -13,6 +13,7 @@ import {
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import { MailService } from '../mail/mail.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { AgencyRegistrationNoticesService } from './agency-registration-notices.service.js';
 import { verificationMail } from './agency-registration-mail.js';
 import type {
   RegisterAgencyDto,
@@ -48,6 +49,7 @@ export class AgencyRegistrationPublicService {
     private readonly prisma: PrismaService,
     private readonly mail: MailService,
     private readonly config: ConfigService,
+    private readonly notices: AgencyRegistrationNoticesService,
   ) {}
 
   async register(
@@ -121,6 +123,7 @@ export class AgencyRegistrationPublicService {
       where: { verifyTokenHash: hashOnboardingToken(dto.token) },
       select: {
         id: true,
+        code: true,
         agencyName: true,
         status: true,
         verifyExpiresAt: true,
@@ -138,10 +141,12 @@ export class AgencyRegistrationPublicService {
     ) {
       throw new NotFoundException(LINK_NOT_VALID);
     }
-    await this.prisma.agencyRegistration.updateMany({
+    const moved = await this.prisma.agencyRegistration.updateMany({
       where: { id: row.id, status: 'PENDING_VERIFICATION' },
       data: { status: 'PENDING_APPROVAL', verifiedAt: now },
     });
+    // Only the click that moved the row tells the platform; a racing second click moved nothing.
+    if (moved.count === 1) await this.notices.confirmed(row);
     return { agencyName: row.agencyName, status: 'PENDING_APPROVAL' };
   }
 
