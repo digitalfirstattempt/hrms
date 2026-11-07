@@ -14,6 +14,11 @@ export interface AccessInput {
   currentPeriodEnd: Date;
   cancelAtPeriodEnd: boolean;
   graceUntil: Date | null;
+  /**
+   * When the agency's oldest unpaid platform invoice became overdue (the day after its due date, T-1594); null when it
+   * has none. Counts as a lapse from that moment, whatever the subscription says.
+   */
+  overdueSince: Date | null;
   /** `agencies.status`: SUSPENDED is the platform's explicit suspension. */
   agencySuspended: boolean;
 }
@@ -36,17 +41,37 @@ const FULL_QUIET: AgencyAccess = {
   nextState: null,
 };
 
-/** True when the subscription has run out: ended, or past its end and not going to renew by itself. */
-export function hasLapsed(input: AccessInput, now: Date): boolean {
+function isOverdue(input: AccessInput, now: Date): boolean {
+  return (
+    input.overdueSince !== null && input.overdueSince.getTime() <= now.getTime()
+  );
+}
+
+function subscriptionLapsed(input: AccessInput, now: Date): boolean {
   if (input.status === 'EXPIRED' || input.status === 'CANCELLED') return true;
   if (input.currentPeriodEnd.getTime() > now.getTime()) return false;
   return input.status === 'TRIALING' || input.cancelAtPeriodEnd;
 }
 
+/** True when the subscription has run out (ended, or past its end and not going to renew by itself) or an invoice is overdue. */
+export function hasLapsed(input: AccessInput, now: Date): boolean {
+  return isOverdue(input, now) || subscriptionLapsed(input, now);
+}
+
+/** When the lapse began: the earlier of the subscription's end (if it lapsed) and the invoice becoming overdue. */
+function lapseStart(input: AccessInput, now: Date): Date {
+  const overdue = isOverdue(input, now) ? input.overdueSince : null;
+  if (!overdue) return input.currentPeriodEnd;
+  if (!subscriptionLapsed(input, now)) return overdue;
+  return overdue.getTime() < input.currentPeriodEnd.getTime()
+    ? overdue
+    : input.currentPeriodEnd;
+}
+
 /**
  * The agency's access state at `now` (T-826, F-093, D-750). Pure. The platform's suspension wins. A running period is
  * `FULL` (with a notice in its last `SUBSCRIPTION_NOTICE_DAYS[0]` days when it will not renew). A lapsed one is `GRACE`
- * for `AGENCY_GRACE_DAYS`, `RESTRICTED` for the next `AGENCY_RESTRICTED_DAYS`, then `SUSPENDED`. `graceUntil` (set when
+ * for `AGENCY_GRACE_DAYS`, `RESTRICTED` for the next `AGENCY_RESTRICTED_DAYS`, then `SUSPENDED`. An unpaid platform invoice past its due date counts as a lapse too (T-1594). `graceUntil` (set when
  * the platform reactivates) keeps the agency in grace until that moment at least.
  */
 export function accessOf(input: AccessInput, now: Date): AgencyAccess {
@@ -57,7 +82,7 @@ export function accessOf(input: AccessInput, now: Date): AgencyAccess {
       notice: 'SUSPENDED_BY_PLATFORM',
     };
   }
-  const end = input.currentPeriodEnd;
+  const end = lapseStart(input, now);
   if (!hasLapsed(input, now)) {
     const ending = input.status === 'TRIALING' || input.cancelAtPeriodEnd;
     const soon =
