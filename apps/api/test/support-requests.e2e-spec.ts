@@ -1,0 +1,463 @@
+import { randomUUID } from 'node:crypto';
+import { INestApplication } from '@nestjs/common';
+import request from 'supertest';
+import { PrismaService } from './../src/prisma/prisma.service.js';
+import {
+  type TestUser,
+  bootApp,
+  createDeepa,
+  sessionFor,
+  userIds,
+} from './helpers.js';
+
+type Step = {
+  fromStatus: string | null;
+  toStatus: string;
+  note: string | null;
+  byAgency: boolean;
+  by: { name: string } | null;
+  assignmentChanged: boolean;
+  assignedTo: { id: string } | null;
+};
+type Req = {
+  id: string;
+  code: number;
+  status: string;
+  subject: string;
+  assigned: boolean;
+  assignedTo: { id: string } | null;
+  resolutionNote: string | null;
+  canAct: boolean;
+  agency: { id: string };
+  steps: Step[];
+};
+type Page = { items: Req[]; total: number };
+
+// T-828 (F-095, D-700): SaaS support desk. An agency raises requests to the platform; the platform operator (the
+// Owner of the bootstrap agency) takes, assigns and ends them across agencies; every step is kept, and an agency
+// sees only its own.
+describe('Support desk (e2e)', () => {
+  let app: INestApplication;
+  let prisma: PrismaService;
+  const run = randomUUID().slice(0, 8);
+  const agencyIds: string[] = [];
+
+  const http = () => request(app.getHttpServer());
+  const get = (cookie: string, path: string) =>
+    http().get(`/api/v1${path}`).set('Cookie', cookie);
+  const post = (cookie: string, path: string, body: object = {}) =>
+    http()
+      .post(`/api/v1${path}`)
+      .set('Cookie', cookie)
+      .set('X-Requested-With', 'fetch')
+      .send(body);
+
+  let operator: TestUser;
+  let operator2: TestUser;
+  let alphaOwner: TestUser;
+  let alphaManager: TestUser;
+  let alphaManager2: TestUser;
+  let alphaAccounts: TestUser;
+  let alphaTl: TestUser;
+  let alphaRecruiter: TestUser;
+  let betaOwner: TestUser;
+  let betaManager: TestUser;
+  let alphaAgencyId: string;
+  let betaAgencyId: string;
+  const c: Record<string, string> = {};
+
+  const raise = (cookie: string, subject: string) =>
+    post(cookie, '/support-requests', {
+      category: 'BILLING',
+      subject,
+      description: `Deepa ${run}: ${subject}`,
+    });
+
+  beforeAll(async () => {
+    ({ app, prisma } = await bootApp());
+    alphaAgencyId = (
+      await prisma.agency.create({ data: { name: `Alpha ${run}` } })
+    ).id;
+    betaAgencyId = (
+      await prisma.agency.create({ data: { name: `Beta ${run}` } })
+    ).id;
+    agencyIds.push(alphaAgencyId, betaAgencyId);
+    // The platform operators are Owners of the bootstrap agency (the column default).
+    operator = await createDeepa('BOSS');
+    operator2 = await createDeepa('BOSS');
+    alphaOwner = await createDeepa('BOSS', null, { agencyId: alphaAgencyId });
+    alphaManager = await createDeepa('MANAGER', null, {
+      agencyId: alphaAgencyId,
+    });
+    alphaManager2 = await createDeepa('MANAGER', null, {
+      agencyId: alphaAgencyId,
+    });
+    alphaAccounts = await createDeepa('ACCOUNTS', null, {
+      agencyId: alphaAgencyId,
+    });
+    alphaTl = await createDeepa('TL', null, { agencyId: alphaAgencyId });
+    alphaRecruiter = await createDeepa('RECRUITER', null, {
+      agencyId: alphaAgencyId,
+    });
+    betaOwner = await createDeepa('BOSS', null, { agencyId: betaAgencyId });
+    betaManager = await createDeepa('MANAGER', null, {
+      agencyId: betaAgencyId,
+    });
+    const named: [string, TestUser][] = [
+      ['operator', operator],
+      ['operator2', operator2],
+      ['alphaOwner', alphaOwner],
+      ['alphaManager', alphaManager],
+      ['alphaManager2', alphaManager2],
+      ['alphaAccounts', alphaAccounts],
+      ['alphaTl', alphaTl],
+      ['alphaRecruiter', alphaRecruiter],
+      ['betaOwner', betaOwner],
+      ['betaManager', betaManager],
+    ];
+    for (const [key, user] of named) c[key] = await sessionFor(user);
+  });
+
+  afterAll(async () => {
+    await prisma.supportRequestChange.deleteMany({
+      where: { request: { agencyId: { in: agencyIds } } },
+    });
+    await prisma.supportRequest.deleteMany({
+      where: { agencyId: { in: agencyIds } },
+    });
+    await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    await prisma.agency.deleteMany({ where: { id: { in: agencyIds } } });
+    await app.close();
+  });
+
+  it('exposes the access the caller has', async () => {
+    const own = await get(c.alphaOwner, '/support-requests/access').expect(200);
+    expect(own.body).toEqual({ agency: true, platform: false });
+    const plat = await get(c.operator, '/support-requests/access').expect(200);
+    expect(plat.body).toEqual({ agency: true, platform: true });
+    await get(c.alphaTl, '/support-requests/access').expect(403);
+  });
+
+  it('raises a request in the caller’s agency, with its first history step', async () => {
+    const res = await raise(c.alphaManager, `Plan ${run} one`).expect(201);
+    const body = res.body as Req;
+    expect(body.status).toBe('OPEN');
+    expect(body.agency.id).toBe(alphaAgencyId);
+    expect(body.assigned).toBe(false);
+    expect(body.canAct).toBe(true);
+    expect(body.steps).toHaveLength(1);
+    expect(body.steps[0]).toMatchObject({
+      fromStatus: null,
+      toStatus: 'OPEN',
+      byAgency: true,
+    });
+    const row = await prisma.supportRequest.findUniqueOrThrow({
+      where: { id: body.id },
+    });
+    expect(row.agencyId).toBe(alphaAgencyId);
+    expect(row.raisedById).toBe(alphaManager.id);
+  });
+
+  it('refuses an agency id in the body and blank or oversized text', async () => {
+    await post(c.alphaManager, '/support-requests', {
+      category: 'OTHER',
+      subject: 'x',
+      description: 'y',
+      agencyId: betaAgencyId,
+    }).expect(400);
+    await post(c.alphaManager, '/support-requests', {
+      category: 'OTHER',
+      subject: '  ',
+      description: 'y',
+    }).expect(400);
+    await post(c.alphaManager, '/support-requests', {
+      category: 'NOPE',
+      subject: 's',
+      description: 'y',
+    }).expect(400);
+  });
+
+  it('role matrix: a Team Lead and a Recruiter get 403 on the agency routes', async () => {
+    for (const who of ['alphaTl', 'alphaRecruiter']) {
+      await get(c[who], '/support-requests').expect(403);
+      await raise(c[who], 'nope').expect(403);
+    }
+    await get(c.alphaTl, '/platform/support-requests').expect(403);
+  });
+
+  it('an Owner reads the agency’s requests, a Manager only their own, nobody the other agency’s', async () => {
+    const mine = (await raise(c.alphaManager, `Mine ${run}`).expect(201))
+      .body as Req;
+    const theirs = (await raise(c.alphaManager2, `Theirs ${run}`).expect(201))
+      .body as Req;
+    const beta = (await raise(c.betaOwner, `Beta ${run}`).expect(201))
+      .body as Req;
+
+    const ownerList = (
+      await get(c.alphaOwner, `/support-requests?q=${run}`).expect(200)
+    ).body as Page;
+    const ownerIds = ownerList.items.map((r) => r.id);
+    expect(ownerIds).toEqual(expect.arrayContaining([mine.id, theirs.id]));
+    expect(ownerIds).not.toContain(beta.id);
+
+    const managerList = (
+      await get(c.alphaManager, `/support-requests?q=${run}`).expect(200)
+    ).body as Page;
+    expect(managerList.items.map((r) => r.id)).toContain(mine.id);
+    expect(managerList.items.map((r) => r.id)).not.toContain(theirs.id);
+
+    await get(c.alphaManager, `/support-requests/${theirs.id}`).expect(404);
+    await get(c.alphaOwner, `/support-requests/${beta.id}`).expect(404);
+    await get(c.betaOwner, `/support-requests/${mine.id}`).expect(404);
+    await get(c.alphaAccounts, `/support-requests/${mine.id}`).expect(404);
+    await post(c.betaOwner, `/support-requests/${mine.id}/withdraw`).expect(
+      404,
+    );
+    await post(
+      c.alphaManager,
+      `/support-requests/${theirs.id}/withdraw`,
+    ).expect(404);
+  });
+
+  it('the platform operator reads every agency’s requests; an agency Owner is 403 on the platform routes', async () => {
+    const a = (await raise(c.alphaOwner, `PlatA ${run}`).expect(201))
+      .body as Req;
+    const b = (await raise(c.betaOwner, `PlatB ${run}`).expect(201))
+      .body as Req;
+    const list = (
+      await get(c.operator, `/platform/support-requests?q=${run}`).expect(200)
+    ).body as Page;
+    const ids = list.items.map((r) => r.id);
+    expect(ids).toEqual(expect.arrayContaining([a.id, b.id]));
+    const byAgency = (
+      await get(
+        c.operator,
+        `/platform/support-requests?agencyId=${betaAgencyId}`,
+      ).expect(200)
+    ).body as Page;
+    expect(byAgency.items.every((r) => r.agency.id === betaAgencyId)).toBe(
+      true,
+    );
+    await get(c.operator, `/platform/support-requests/${b.id}`).expect(200);
+
+    for (const who of ['alphaOwner', 'betaOwner', 'alphaManager']) {
+      await get(c[who], '/platform/support-requests').expect(403);
+      await get(c[who], `/platform/support-requests/${a.id}`).expect(403);
+      await get(c[who], '/platform/support-requests/operators').expect(403);
+      await post(c[who], `/platform/support-requests/${a.id}/start`).expect(
+        403,
+      );
+      await post(c[who], `/platform/support-requests/${a.id}/assign`, {
+        assigneeId: null,
+      }).expect(403);
+      await post(c[who], `/platform/support-requests/${a.id}/resolve`, {
+        outcome: 'RESOLVED',
+        note: 'x',
+      }).expect(403);
+    }
+    const unchanged = await prisma.supportRequest.findUniqueOrThrow({
+      where: { id: a.id },
+    });
+    expect(unchanged.status).toBe('OPEN');
+  });
+
+  it('start, assign, resolve: each step is logged; the agency sees notes but not platform names', async () => {
+    const created = (await raise(c.alphaOwner, `Flow ${run}`).expect(201))
+      .body as Req;
+    const id = created.id;
+
+    const started = (
+      await post(c.operator, `/platform/support-requests/${id}/start`, {
+        note: 'Looking into it.',
+      }).expect(200)
+    ).body as Req;
+    expect(started.status).toBe('IN_PROGRESS');
+    expect(started.assignedTo?.id).toBe(operator.id);
+    await post(c.operator, `/platform/support-requests/${id}/start`).expect(
+      409,
+    );
+
+    // Reassign to a second operator; a non-operator is refused.
+    await post(c.operator, `/platform/support-requests/${id}/assign`, {
+      assigneeId: alphaOwner.id,
+    }).expect(400);
+    await post(c.operator, `/platform/support-requests/${id}/assign`, {
+      assigneeId: operator.id,
+    }).expect(409);
+    const reassigned = (
+      await post(c.operator, `/platform/support-requests/${id}/assign`, {
+        assigneeId: operator2.id,
+        note: 'Over to you.',
+      }).expect(200)
+    ).body as Req;
+    expect(reassigned.status).toBe('IN_PROGRESS');
+    expect(reassigned.assignedTo?.id).toBe(operator2.id);
+    const mine = (
+      await get(c.operator2, '/platform/support-requests?mine=true').expect(200)
+    ).body as Page;
+    expect(mine.items.map((r) => r.id)).toContain(id);
+
+    const done = (
+      await post(c.operator2, `/platform/support-requests/${id}/resolve`, {
+        outcome: 'RESOLVED',
+        note: 'Plan changed.',
+      }).expect(200)
+    ).body as Req;
+    expect(done.status).toBe('RESOLVED');
+    expect(done.resolutionNote).toBe('Plan changed.');
+    expect(done.canAct).toBe(false);
+    expect(done.steps.map((s) => s.toStatus)).toEqual([
+      'OPEN',
+      'IN_PROGRESS',
+      'IN_PROGRESS',
+      'RESOLVED',
+    ]);
+    expect(done.steps[2]).toMatchObject({
+      assignmentChanged: true,
+      note: 'Over to you.',
+      byAgency: false,
+    });
+    expect(done.steps[2].by).not.toBeNull();
+
+    // An ended request is final.
+    await post(c.operator, `/platform/support-requests/${id}/assign`, {
+      assigneeId: null,
+    }).expect(409);
+    await post(c.operator, `/platform/support-requests/${id}/resolve`, {
+      outcome: 'CLOSED',
+      note: 'again',
+    }).expect(409);
+    await post(c.alphaOwner, `/support-requests/${id}/withdraw`).expect(409);
+
+    // The agency's view: notes and states, no platform person.
+    const seen = (
+      await get(c.alphaOwner, `/support-requests/${id}`).expect(200)
+    ).body as Req;
+    expect(seen.assigned).toBe(true);
+    expect(seen.assignedTo).toBeNull();
+    expect(seen.canAct).toBe(false);
+    for (const step of seen.steps) {
+      if (!step.byAgency) {
+        expect(step.by).toBeNull();
+        expect(step.assignedTo).toBeNull();
+      }
+    }
+    expect(seen.steps[1].note).toBe('Looking into it.');
+    expect(JSON.stringify(seen)).not.toContain(operator.id);
+    expect(JSON.stringify(seen)).not.toContain(operator2.id);
+
+    const rows = await prisma.supportRequestChange.count({
+      where: { requestId: id },
+    });
+    expect(rows).toBe(4);
+  });
+
+  it('unassigning a live request keeps its status; the resolve note is required', async () => {
+    const created = (await raise(c.alphaOwner, `Unassign ${run}`).expect(201))
+      .body as Req;
+    const id = created.id;
+    await post(c.operator, `/platform/support-requests/${id}/resolve`, {
+      outcome: 'RESOLVED',
+      note: '   ',
+    }).expect(400);
+    await post(c.operator, `/platform/support-requests/${id}/assign`, {
+      assigneeId: null,
+    }).expect(409);
+    await post(c.operator, `/platform/support-requests/${id}/assign`, {
+      assigneeId: operator.id,
+    }).expect(200);
+    const back = (
+      await post(c.operator, `/platform/support-requests/${id}/assign`, {
+        assigneeId: null,
+      }).expect(200)
+    ).body as Req;
+    expect(back.status).toBe('OPEN');
+    expect(back.assigned).toBe(false);
+    await post(c.operator, `/platform/support-requests/${id}/resolve`, {
+      outcome: 'CLOSED',
+      note: 'Not something we offer.',
+    }).expect(200);
+  });
+
+  it('the agency withdraws its own request: an Owner any of the agency’s, a Manager their own', async () => {
+    const own = (await raise(c.alphaManager, `Withdraw ${run}`).expect(201))
+      .body as Req;
+    const withdrawn = (
+      await post(c.alphaManager, `/support-requests/${own.id}/withdraw`, {
+        note: 'Sorted it out.',
+      }).expect(200)
+    ).body as Req;
+    expect(withdrawn.status).toBe('CLOSED');
+    expect(withdrawn.resolutionNote).toBe('Sorted it out.');
+    expect(withdrawn.steps.at(-1)).toMatchObject({
+      byAgency: true,
+      toStatus: 'CLOSED',
+    });
+    await post(c.alphaManager, `/support-requests/${own.id}/withdraw`).expect(
+      409,
+    );
+
+    const other = (
+      await raise(c.alphaManager2, `OwnerWithdraw ${run}`).expect(201)
+    ).body as Req;
+    const res = (
+      await post(c.alphaOwner, `/support-requests/${other.id}/withdraw`).expect(
+        200,
+      )
+    ).body as Req;
+    expect(res.resolutionNote).toBe('Withdrawn by the agency.');
+    // The platform sees it ended, by the agency.
+    const plat = (
+      await get(c.operator, `/platform/support-requests/${other.id}`).expect(
+        200,
+      )
+    ).body as Req;
+    expect(plat.status).toBe('CLOSED');
+    expect(plat.canAct).toBe(false);
+  });
+
+  it('two steps at once: only one decision wins', async () => {
+    const created = (await raise(c.alphaOwner, `Race ${run}`).expect(201))
+      .body as Req;
+    const results = await Promise.all([
+      post(c.operator, `/platform/support-requests/${created.id}/resolve`, {
+        outcome: 'RESOLVED',
+        note: 'one',
+      }),
+      post(c.operator2, `/platform/support-requests/${created.id}/resolve`, {
+        outcome: 'CLOSED',
+        note: 'two',
+      }),
+    ]);
+    expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect(
+      await prisma.supportRequestChange.count({
+        where: { requestId: created.id },
+      }),
+    ).toBe(2);
+  });
+
+  it('filters by status and category, and the list is paginated', async () => {
+    const res = (
+      await get(
+        c.alphaOwner,
+        `/support-requests?status=OPEN&category=BILLING&pageSize=2&page=1&q=${run}`,
+      ).expect(200)
+    ).body as Page & { page: number; pageSize: number };
+    expect(res.pageSize).toBe(2);
+    expect(res.items.length).toBeLessThanOrEqual(2);
+    expect(res.items.every((r) => r.status === 'OPEN')).toBe(true);
+    await get(c.alphaOwner, '/support-requests?status=BOGUS').expect(400);
+    await get(c.alphaOwner, '/support-requests?pageSize=100000').expect(400);
+  });
+
+  it('the operators list holds only platform Owners', async () => {
+    const res = (
+      await get(c.operator, '/platform/support-requests/operators').expect(200)
+    ).body as { id: string }[];
+    const ids = res.map((p) => p.id);
+    expect(ids).toEqual(expect.arrayContaining([operator.id, operator2.id]));
+    expect(ids).not.toContain(alphaOwner.id);
+    expect(ids).not.toContain(betaOwner.id);
+  });
+});

@@ -49,6 +49,11 @@ export function incentiveCode(code: number) {
   return padded("INC", code);
 }
 
+/** Support desk request code, "SUP-0001" (T-828). */
+export function supportRequestCode(code: number) {
+  return padded("SUP", code);
+}
+
 /** Vendor support ticket code, "VTK-0001" (T-884). */
 export function vendorTicketCode(code: number) {
   return padded("VTK", code);
