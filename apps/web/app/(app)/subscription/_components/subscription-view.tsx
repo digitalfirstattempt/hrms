@@ -40,6 +40,7 @@ import {
   type Subscription,
   type SubscriptionPlan,
 } from "./queries";
+import { UsageCard } from "./usage-card";
 
 const STATUS_TONE: Record<SubscriptionStatus, Tone> = { TRIALING: "info", ACTIVE: "success", CANCELLED: "neutral", EXPIRED: "danger" };
 
@@ -75,6 +76,7 @@ function Subscriptions({ description }: { description: string }) {
       ) : (
         <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
           {data ? <CurrentPlan subscription={data} plans={plans.data?.items ?? []} /> : <Skeleton className="h-40" />}
+          <UsageCard />
           <History />
         </div>
       )}

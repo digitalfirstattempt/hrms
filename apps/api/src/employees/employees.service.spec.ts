@@ -9,6 +9,7 @@ import {
 import { ROLES, type Role } from '@fa/shared';
 import type { AppSettingsService } from '../app-settings/app-settings.service.js';
 import { Prisma } from '../generated/prisma/client.js';
+import type { LimitsService } from '../limits/limits.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import {
   buildOrgTree,
@@ -22,6 +23,11 @@ import {
 import type { PresenceService } from '../presence/presence.service.js';
 
 /** The directory's presence is covered in `presence.service.spec.ts`; these specs need none. */
+const noLimits = {
+  assertWithin: vi.fn().mockResolvedValue(undefined),
+  branchInUse: vi.fn().mockResolvedValue(true),
+} as unknown as LimitsService;
+
 const noPresence = {
   statuses: vi.fn().mockResolvedValue(new Map()),
 } as unknown as PresenceService;
@@ -242,7 +248,7 @@ describe('EmployeesService rules', () => {
     logMany = vi.fn();
     logOne = vi.fn();
     const tx = {
-      user: { update, count },
+      user: { update, count, create },
       client: { count: clientCount },
       vendor: { count: vendorCount },
       userChange: { createMany: logMany, create: logOne },
@@ -259,6 +265,7 @@ describe('EmployeesService rules', () => {
         get: vi.fn(),
       } as unknown as AppSettingsService,
       noPresence,
+      noLimits,
     );
   });
 
@@ -699,6 +706,7 @@ describe('EmployeesService.list archived filter (T-451)', () => {
         get: vi.fn(),
       } as unknown as AppSettingsService,
       noPresence,
+      noLimits,
     );
     await service.list(caller, { page: 1, pageSize: 10, archived });
     const [args] = findMany.mock.calls[0] as [{ where: { AND: unknown[] } }];
@@ -833,6 +841,7 @@ describe('EmployeesService.setSalary (T-406)', () => {
         get: rule,
       } as unknown as AppSettingsService,
       noPresence,
+      noLimits,
     );
   });
 
@@ -941,6 +950,7 @@ describe('EmployeesService.orgTree limit', () => {
         get: vi.fn(),
       } as unknown as AppSettingsService,
       noPresence,
+      noLimits,
     );
 
     await expect(

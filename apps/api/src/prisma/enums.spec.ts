@@ -123,6 +123,7 @@ import {
   VENDOR_STATUSES,
   BILLING_INTERVALS,
   SUBSCRIPTION_STATUSES,
+  METERED_KINDS,
   SUBSCRIPTION_CHANGE_ACTIONS,
 } from '@fa/shared';
 import {
@@ -251,6 +252,7 @@ import {
   BillingInterval,
   SubscriptionStatus,
   SubscriptionChangeAction,
+  UsageKind,
 } from '../generated/prisma/client.js';
 
 // Prisma enums must match the @fa/shared lists exactly, in the same order.
@@ -493,6 +495,7 @@ describe('Prisma enums match @fa/shared', () => {
     ['PipelineCheck', PipelineCheck, PIPELINE_CHECKS],
     ['BillingInterval', BillingInterval, BILLING_INTERVALS],
     ['SubscriptionStatus', SubscriptionStatus, SUBSCRIPTION_STATUSES],
+    ['UsageKind', UsageKind, METERED_KINDS],
     [
       'SubscriptionChangeAction',
       SubscriptionChangeAction,

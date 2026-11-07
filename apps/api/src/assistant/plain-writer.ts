@@ -8,6 +8,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { AppSettingsService } from '../app-settings/app-settings.service.js';
+import { LimitsService } from '../limits/limits.service.js';
 import { ASSISTANT_MODEL, type AssistantModel } from './assistant-model.js';
 import { AssistantThrottle } from './assistant-throttle.js';
 import { NOT_SET_UP } from './assistant.service.js';
@@ -46,6 +47,7 @@ export class PlainWriter {
     @Inject(ASSISTANT_MODEL) private readonly model: AssistantModel,
     private readonly throttle: AssistantThrottle,
     private readonly settings: AppSettingsService,
+    private readonly limits: LimitsService,
   ) {}
 
   get enabled(): boolean {
@@ -60,6 +62,8 @@ export class PlainWriter {
       await this.settings.get('assistant.questionsPer10Min'),
     );
     try {
+      // A completion is one AI request of the agency's monthly quota (T-824, D-733).
+      await this.limits.consumeForUser(request.userId, 'AI_CALLS');
       return await this.complete(
         request,
         AbortSignal.any([

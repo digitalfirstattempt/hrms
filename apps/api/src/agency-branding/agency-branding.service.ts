@@ -24,6 +24,7 @@ import { FileStorageService } from '../common/file-storage.service.js';
 import { inspectLogo, pdfImageOf } from '../common/logo-image.js';
 import type { StoredFile } from '../common/stored-file-download.js';
 import { validationException } from '../common/validation-errors.js';
+import { LimitsService } from '../limits/limits.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { MailWording } from '../mail/invoice-mail.js';
 import type {
@@ -68,6 +69,7 @@ export class AgencyBrandingService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: FileStorageService,
+    private readonly limits: LimitsService,
   ) {}
 
   async get(caller: Caller): Promise<AgencyBrandingResponse> {
@@ -133,10 +135,19 @@ export class AgencyBrandingService {
           update: {},
           select: { id: true },
         });
-        const [locked] = await tx.$queryRaw<{ logoKey: string | null }[]>`
-          SELECT "logoKey" FROM "agency_brandings"
+        const [locked] = await tx.$queryRaw<
+          { logoKey: string | null; logoSize: number | null }[]
+        >`
+          SELECT "logoKey", "logoSize" FROM "agency_brandings"
           WHERE "agencyId" = ${caller.agencyId}
           FOR UPDATE`;
+        // Only the growth counts: the logo it replaces leaves (T-824, D-732).
+        await this.limits.assertWithin(
+          tx,
+          caller.agencyId,
+          'STORAGE_BYTES',
+          file.size - (locked?.logoSize ?? 0),
+        );
         await tx.agencyBranding.update({
           where: { agencyId: caller.agencyId },
           data: {

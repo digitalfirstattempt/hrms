@@ -100,4 +100,5 @@ export * from "./site-billing.js";
 export * from "./permissions.js";
 export * from "./record-scope.js";
 export * from "./subscription.js";
+export * from "./plan-limits.js";
 export * from "./support-requests.js";
