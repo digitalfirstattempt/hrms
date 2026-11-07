@@ -143,7 +143,7 @@ export function requirementScope(user: Caller): Prisma.RequirementWhereInput {
 }
 
 /**
- * Which clients a caller may change (T-864, D-600): the Owner all, anyone else only the clients they manage
+ * Which clients a caller may change (T-864, D-661): the Owner all, anyone else only the clients they manage
  * (`managerId` = themselves). Narrower than `clientScope`, which also lets Accounts, a TL and a Recruiter read. A
  * permission grant lets a person call a write route; it never widens this scope.
  */

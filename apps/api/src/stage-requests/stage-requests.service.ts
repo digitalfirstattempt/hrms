@@ -308,7 +308,7 @@ export class StageRequestsService {
           );
         }
         await assertJoiningSet(tx, request.submission.id, request.toStage);
-        // A rule tightened since the request was made applies to the approval too (T-836, D-600).
+        // A rule tightened since the request was made applies to the approval too (T-836, D-662).
         await assertMoveAllowed(tx, {
           submissionId: request.submission.id,
           from: request.fromStage,

@@ -27,7 +27,7 @@ function toResponse(rule: PipelineStageRule): PipelineStageRuleResponse {
 }
 
 /**
- * The agency's pipeline rules (T-836, F-103, D-600). One agency-wide row per stage, so it is not row-scoped:
+ * The agency's pipeline rules (T-836, F-103, D-662). One agency-wide row per stage, so it is not row-scoped:
  * every role that moves candidates reads it, the Owner changes it (the controller's roles).
  */
 @Injectable()

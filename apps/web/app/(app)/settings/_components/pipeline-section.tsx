@@ -12,7 +12,7 @@ import { usePipelineConfig, type PipelineStageRule } from "@/lib/pipeline-config
 
 /**
  * Owner-only "Pipeline stages" (T-836, F-103): each stage's own name, whether candidates can be moved into it, where
- * they may come from and what must be filled in first. The stage list itself is fixed (D-600).
+ * they may come from and what must be filled in first. The stage list itself is fixed (D-662).
  */
 export function PipelineSection() {
   const { data, error, isPending, refetch } = usePipelineConfig();

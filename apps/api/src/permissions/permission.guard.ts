@@ -15,7 +15,7 @@ import {
 } from './require-permission.decorator.js';
 
 /**
- * Global guard (T-864, D-600), registered after `SessionGuard` and `RolesGuard`. A route with `@RequirePermission`
+ * Global guard (T-864, D-661), registered after `SessionGuard` and `RolesGuard`. A route with `@RequirePermission`
  * is allowed when the caller's effective permission holds (default roles, then the Owner's role and personal
  * overrides, read fresh from the database so a change applies on the next request); otherwise 403. A route
  * without it is untouched. Data scope is separate and never widened by a grant.

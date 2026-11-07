@@ -622,7 +622,7 @@ model User {
   vendorBroadcastsSent           VendorBroadcast[]            @relation("VendorBroadcastsSent")
   retentionPolicyChanges         RetentionPolicyChange[]      @relation("RetentionPolicyChangeBy")
   retentionRuns                  RetentionRun[]               @relation("RetentionRunBy")
-  /// Permission overrides this person has, and the changes the Owner made to them or about them (T-864, D-600).
+  /// Permission overrides this person has, and the changes the Owner made to them or about them (T-864, D-661).
   permissionOverrides            PermissionOverride[]         @relation("PermissionOverrideUser")
   permissionOverridesSet         PermissionOverride[]         @relation("PermissionOverrideSetBy")
   permissionChangesBy            PermissionChange[]           @relation("PermissionChangeBy")
@@ -7172,7 +7172,7 @@ enum PermissionEffect {
   DENY
 }
 
-/// One Owner-set override of a module action (T-864, F-131, D-600): for a whole role (`role`) or for one person
+/// One Owner-set override of a module action (T-864, F-131, D-661): for a whole role (`role`) or for one person
 /// (`userId`), exactly one (CHECK `permission_overrides_one_subject`). No row = the default in `@fa/shared`
 /// `PERMISSION_MODULES`. `module` and `action` are `@fa/shared` keys, checked by the API. At most one row per subject,
 /// module and action (the two partial unique indexes below). Written only by `PermissionsService.set`, always with a
@@ -7243,7 +7243,7 @@ model RecordScopeChange {
   @@map("record_scope_changes")
 }
 
-/// What an agency may require before a candidate moves into a stage (T-836, F-103, D-600). Matches `PIPELINE_CHECKS` in @fa/shared.
+/// What an agency may require before a candidate moves into a stage (T-836, F-103, D-662). Matches `PIPELINE_CHECKS` in @fa/shared.
 enum PipelineCheck {
   NOTE
   RESUME
@@ -7252,7 +7252,7 @@ enum PipelineCheck {
   INTERVIEW
 }
 
-/// The agency's rule for one pipeline stage (T-836, F-103, D-600): its own name, whether people may move candidates
+/// The agency's rule for one pipeline stage (T-836, F-103, D-662): its own name, whether people may move candidates
 /// into it, which stages they may come from (empty = any) and what must be filled in first. `stage` stays the fixed
 /// `Stage` enum; a missing row means the defaults (`defaultStageRule` in @fa/shared).
 model PipelineStageRule {

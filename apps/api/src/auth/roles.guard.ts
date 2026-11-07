@@ -30,7 +30,7 @@ export class RolesGuard implements CanActivate {
     if (this.reflector.getAllAndOverride<string>(AUDIENCE_KEY, targets)) {
       return true;
     }
-    // A route with @RequirePermission is decided by PermissionGuard alone (T-864, D-600), even under a controller-level @Roles.
+    // A route with @RequirePermission is decided by PermissionGuard alone (T-864, D-661), even under a controller-level @Roles.
     if (this.reflector.getAllAndOverride<unknown>(PERMISSION_KEY, targets)) {
       return true;
     }

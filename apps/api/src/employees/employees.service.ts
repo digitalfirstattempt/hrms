@@ -608,7 +608,7 @@ export class EmployeesService {
   }
 
   /**
-   * A person's own permission overrides were chosen for their old role (D-600), so a role change drops them, each with
+   * A person's own permission overrides were chosen for their old role (D-661), so a role change drops them, each with
    * a `permission_changes` row (before: the effect, after: the default) in the same transaction. The Owner can set new
    * ones. Role-level overrides belong to the role and stay.
    */

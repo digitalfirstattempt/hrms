@@ -5,7 +5,7 @@ import { PrismaService } from './../src/prisma/prisma.service.js';
 import { bootApp, createDeepa, sessionFor, userIds } from './helpers.js';
 
 /**
- * T-864 (F-131, D-600): the Owner's permission builder. Overrides are written for one person almost everywhere:
+ * T-864 (F-131, D-661): the Owner's permission builder. Overrides are written for one person almost everywhere:
  * a role-level override is visible to every spec file running in parallel, so the only role-level case here sets
  * and removes an override nobody else exercises (Team Lead on the accounting export) with no request in between.
  */

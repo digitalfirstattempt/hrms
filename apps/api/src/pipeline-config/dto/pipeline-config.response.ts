@@ -6,7 +6,7 @@ import {
 } from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
 
-/** One stage's rule (T-836, F-103, D-600). */
+/** One stage's rule (T-836, F-103, D-662). */
 export class PipelineStageRuleResponse {
   @ApiProperty({ enum: STAGES })
   stage: Stage;

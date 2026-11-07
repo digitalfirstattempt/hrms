@@ -38,7 +38,7 @@ type Choice = PermissionEffect | "DEFAULT";
 const effectWord = (effect: PermissionEffect | null) => (effect ? PERMISSION_EFFECT_LABEL[effect] : "Default");
 
 /**
- * Owner-only "Permissions" (T-864, F-131, D-600): per role or per person, which of view, create, edit, delete, approve
+ * Owner-only "Permissions" (T-864, F-131, D-661): per role or per person, which of view, create, edit, delete, approve
  * and export each module allows. Only actions a route enforces are listed. The API checks every request against these;
  * this only edits them. Data scope is separate: an allowed action never shows more rows than the person's scope.
  */

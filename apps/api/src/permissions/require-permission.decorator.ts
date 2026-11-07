@@ -9,7 +9,7 @@ export type RequiredPermission = {
 };
 
 /**
- * Names the module action a route performs (T-864, D-600). `PermissionGuard` lets the caller through when their
+ * Names the module action a route performs (T-864, D-661). `PermissionGuard` lets the caller through when their
  * effective permission holds: the roles in `PERMISSION_MODULES` plus the Owner's overrides. Use it instead of
  * `@Roles` on the route (never both); the action must be listed for the module in `@fa/shared`.
  */

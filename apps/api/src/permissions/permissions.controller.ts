@@ -20,7 +20,7 @@ import {
 import { PermissionsService } from './permissions.service.js';
 
 /**
- * The permission builder (T-864, F-131, D-600). Reading and writing overrides is the Owner only; `GET /permissions/me`
+ * The permission builder (T-864, F-131, D-661). Reading and writing overrides is the Owner only; `GET /permissions/me`
  * is every signed-in person's own effective permissions (the web only hides things with it, the API enforces).
  */
 @Controller('permissions')

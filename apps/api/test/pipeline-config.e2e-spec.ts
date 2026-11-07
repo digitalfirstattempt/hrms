@@ -25,7 +25,7 @@ type Rule = {
   requiredChecks: string[];
 };
 
-// T-836 (F-103, D-600): agency-defined stage names, allowed transitions and required checks.
+// T-836 (F-103, D-662): agency-defined stage names, allowed transitions and required checks.
 // The rules are one agency-wide set shared by every spec file, and the files run in parallel, so a rule that is
 // saved here must not stop another file's moves. Every saved rule keeps all sources but INTERVIEW_COMPLETED (no
 // other file moves a candidate out of it by hand) and is removed at the end. Required checks bite on every move,

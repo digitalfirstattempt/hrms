@@ -37,7 +37,7 @@ type Subject = Pick<SessionUser, 'id' | 'role'>;
 const effectOf = (value: PermissionEffect | null | undefined) => value ?? null;
 
 /**
- * Granular permissions (T-864, F-131, D-600). `can` is the one runtime check (`PermissionGuard` calls it); the rule is
+ * Granular permissions (T-864, F-131, D-661). `can` is the one runtime check (`PermissionGuard` calls it); the rule is
  * `resolvePermission` in `@fa/shared`. Only the Owner writes overrides (`PermissionsController` is `@Roles('BOSS')`
  * except `mine`), and every write that changes something leaves a `permission_changes` row in the same transaction.
  * Nothing is cached, so a change applies on the person's next request.

@@ -32,7 +32,7 @@ export async function loadPipelineRules(
   });
 }
 
-/** An interview that took place or is still to come; a cancelled or no-show one does not count (D-600). */
+/** An interview that took place or is still to come; a cancelled or no-show one does not count (D-662). */
 const COUNTED_INTERVIEW_STATUSES: InterviewStatus[] = ['SCHEDULED', 'COMPLETED'];
 
 type MoveFacts = {
@@ -59,7 +59,7 @@ export function missingChecks(
 }
 
 /**
- * Why a person-made move from `from` to `to` is refused by the agency's rules (T-836, D-600), or null.
+ * Why a person-made move from `from` to `to` is refused by the agency's rules (T-836, D-662), or null.
  * Moves the system makes (an interview scheduled or completed) do not come through here.
  */
 export function moveProblem(
@@ -71,7 +71,7 @@ export function moveProblem(
   const rule = rules.find((r) => r.stage === to) ?? defaultStageRule(to);
   const name = stageName(rules, to);
   if (!rule.enabled) return `${name} is switched off for this agency.`;
-  // The system moves candidates into these, so an agency's sources and checks do not apply (D-600).
+  // The system moves candidates into these, so an agency's sources and checks do not apply (D-662).
   if (isSystemEnteredStage(to)) return null;
   if (rule.allowedFrom.length > 0 && !rule.allowedFrom.includes(from)) {
     const sources = rule.allowedFrom.map((s) => stageName(rules, s)).join(', ');

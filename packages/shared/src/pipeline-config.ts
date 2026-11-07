@@ -2,7 +2,7 @@ import type { Role } from "./roles.js";
 import { STAGE_LABEL, type Stage } from "./stages.js";
 
 /**
- * What an agency may require before a candidate is moved into a stage (T-836, F-103, D-600). `NOTE` is the move
+ * What an agency may require before a candidate is moved into a stage (T-836, F-103, D-662). `NOTE` is the move
  * note; the others read the candidate or the submission, so the API can check them from its own data.
  */
 export const PIPELINE_CHECKS = ["NOTE", "RESUME", "EXPECTED_CTC", "NOTICE_PERIOD", "INTERVIEW"] as const;
@@ -25,7 +25,7 @@ export function canManagePipelineConfig(role: Role): boolean {
 
 /**
  * Stages an agency cannot switch off: the start, the stages the interview and joining flows move a candidate
- * to by themselves, and the outcomes that incentives, invoices and vendor payouts read (D-600).
+ * to by themselves, and the outcomes that incentives, invoices and vendor payouts read (D-662).
  */
 export const PIPELINE_LOCKED_STAGES = [
   "INTERESTED",
@@ -65,7 +65,7 @@ export function stageName(rules: readonly Pick<PipelineStageRule, "stage" | "lab
 
 /**
  * Stages the system moves candidates into (interview scheduled or completed, the selection and the joining).
- * An agency's allowed sources and required checks cannot apply there, so they cannot be set (D-600).
+ * An agency's allowed sources and required checks cannot apply there, so they cannot be set (D-662).
  */
 export const PIPELINE_SYSTEM_STAGES = [
   "INTERVIEW_SCHEDULED",

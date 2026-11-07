@@ -2,7 +2,7 @@ import type { Role } from "./roles.js";
 import { ACCOUNTING_EXPORT_ROLES } from "./accounting-export.js";
 
 /**
- * Granular permission builder (T-864, F-131, D-600). A route says which module and action it is
+ * Granular permission builder (T-864, F-131, D-661). A route says which module and action it is
  * (`@RequirePermission('clients', 'edit')`); this file is the one place that says which roles hold that
  * action by default. The Owner (and only the Owner) then adds overrides, per role or per person: GRANT
  * gives an action the default withholds, DENY takes one the default gives. Data scope never widens: a
@@ -64,7 +64,7 @@ export const PERMISSION_MODULES = {
       delete: ["BOSS", "MANAGER"],
       approve: ["BOSS", "MANAGER"],
     },
-    // Writes act on the caller's own clients only (D-600), and only an Owner or Manager runs clients, so a grant of a
+    // Writes act on the caller's own clients only (D-661), and only an Owner or Manager runs clients, so a grant of a
     // write to anyone else could never succeed.
     grantable: {
       create: ["BOSS", "MANAGER"],
