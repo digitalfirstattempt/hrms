@@ -12,11 +12,13 @@ import { hashPassword } from '../auth/password.js';
 import type { VendorSession } from '../auth/vendor-session.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
+import { openOfSeat } from '../vendors/vendor-caps.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { ListVendorSeatsQuery } from './dto/list-vendor-seats.query.js';
 import type {
   CreateVendorSeatDto,
   ResetVendorSeatPasswordDto,
+  SetVendorSeatCapDto,
 } from './dto/vendor-seat.dto.js';
 import type {
   VendorSeatPage,
@@ -34,19 +36,37 @@ export const SEAT_SELECT = {
   name: true,
   email: true,
   disabledAt: true,
+  maxOpenSubmissions: true,
   createdAt: true,
   _count: { select: { candidatesSubmitted: { where: { archivedAt: null } } } },
 } satisfies Prisma.VendorUserSelect;
 
 type SeatRow = Prisma.VendorUserGetPayload<{ select: typeof SEAT_SELECT }>;
 
-export function toSeatResponse(row: SeatRow): VendorSeatResponse {
+/** Open submissions per seat (the vendor's open rule, T-880, on the seat's own candidates); at most 25 seats a vendor. */
+export async function openCounts(
+  db: Prisma.TransactionClient | PrismaService,
+  vendorId: string,
+  seatIds: string[],
+): Promise<Map<string, number>> {
+  const counts = await Promise.all(
+    seatIds.map((id) => db.submission.count({ where: openOfSeat(vendorId, id) })),
+  );
+  return new Map(seatIds.map((id, i) => [id, counts[i]]));
+}
+
+export function toSeatResponse(
+  row: SeatRow,
+  open: number,
+): VendorSeatResponse {
   return {
     id: row.id,
     name: row.name ?? '',
     email: row.email,
     disabled: row.disabledAt !== null,
     submissionsCount: row._count.candidatesSubmitted,
+    openSubmissions: open,
+    maxOpenSubmissions: row.maxOpenSubmissions,
     createdAt: row.createdAt.toISOString(),
   };
 }
@@ -89,6 +109,7 @@ export class VendorPortalSeatsService {
         if (count >= MAX_VENDOR_SEATS) throw new ConflictException(SEAT_LIMIT);
         const seat = await tx.vendorUser.create({
           data: {
+            maxOpenSubmissions: dto.maxOpenSubmissions ?? null,
             vendorId: vendor.id,
             email: dto.email,
             name: dto.name,
@@ -101,7 +122,7 @@ export class VendorPortalSeatsService {
         await tx.vendorSeatEvent.create({
           data: { seatId: seat.id, actorId: vendor.userId, kind: 'CREATED' },
         });
-        return toSeatResponse(seat);
+        return toSeatResponse(seat, 0);
       });
     } catch (error) {
       if (isUniqueViolation(error))
@@ -126,6 +147,17 @@ export class VendorPortalSeatsService {
 
   enable(vendor: VendorSession, id: string): Promise<VendorSeatResponse> {
     return this.change(vendor, id, 'ENABLED', { disabledAt: null });
+  }
+
+  /** Sets or clears the seat's open-submission cap (T-1141, D-903). Does not end the seat's sessions. */
+  setCap(
+    vendor: VendorSession,
+    id: string,
+    dto: SetVendorSeatCapDto,
+  ): Promise<VendorSeatResponse> {
+    return this.change(vendor, id, 'CAP_CHANGED', {
+      maxOpenSubmissions: dto.maxOpenSubmissions,
+    });
   }
 
   /** A seat of another vendor is a 404 and writes nothing. */
@@ -172,8 +204,13 @@ export async function listSeats(
     }),
     prisma.vendorUser.count({ where }),
   ]);
+  const open = await openCounts(
+    prisma,
+    vendorId,
+    rows.map((r) => r.id),
+  );
   return {
-    items: rows.map(toSeatResponse),
+    items: rows.map((r) => toSeatResponse(r, open.get(r.id) ?? 0)),
     total,
     page: query.page,
     pageSize: query.pageSize,
@@ -201,7 +238,10 @@ export async function changeSeat(
   await tx.vendorSeatEvent.create({
     data: { seatId: seat.id, kind, ...actor },
   });
-  return toSeatResponse(
-    await tx.vendorUser.findFirstOrThrow({ where, select: SEAT_SELECT }),
-  );
+  const row = await tx.vendorUser.findFirstOrThrow({
+    where,
+    select: SEAT_SELECT,
+  });
+  const open = await openCounts(tx, seat.vendorId, [row.id]);
+  return toSeatResponse(row, open.get(row.id) ?? 0);
 }

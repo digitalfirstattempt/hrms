@@ -373,6 +373,16 @@ export function useResetSeatPassword() {
   });
 }
 
+/** Sets or clears a seat's cap on open submissions (`POST /vendor-portal/seats/:id/cap`, T-1141); null removes it. */
+export function useSetSeatCap() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, maxOpenSubmissions }: { id: string; maxOpenSubmissions: number | null }) =>
+      unwrap(api.POST("/vendor-portal/seats/{id}/cap", { params: { path: { id } }, body: { maxOpenSubmissions } })),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: SEATS }),
+  });
+}
+
 /** Switches a seat off or on (`POST /vendor-portal/seats/:id/disable|enable`). */
 export function useSetSeatDisabled() {
   const queryClient = useQueryClient();

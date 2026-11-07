@@ -24,6 +24,40 @@ function openOf(
   };
 }
 
+/** The open submissions of one recruiter seat (its candidates, any job), counted the same way as the vendor's. */
+export function openOfSeat(
+  vendorId: string,
+  seatId: string,
+): Prisma.SubmissionWhereInput {
+  const base = openOf(vendorId);
+  return { ...base, candidate: { vendorId, submittedByVendorUserId: seatId } };
+}
+
+export const SEAT_CAP_REACHED = (open: number, cap: number) =>
+  `This recruiter seat already has ${open} open ${open === 1 ? 'submission' : 'submissions'} (limit ${cap}). One must close, or the limit be raised, first.`;
+
+/**
+ * 409 when one more open submission of this seat would pass its cap (T-1141, D-903). Call after
+ * `assertWithinVendorCaps` in the same transaction: that call holds the vendor row lock, so two submits for one
+ * seat run one after the other. A candidate with no seat, or a seat with no cap, costs one read.
+ */
+export async function assertWithinSeatCap(
+  tx: Prisma.TransactionClient,
+  vendorId: string,
+  seatId: string | null,
+): Promise<void> {
+  if (!seatId) return;
+  const seat = await tx.vendorUser.findFirst({
+    where: { id: seatId, vendorId, isMain: false },
+    select: { maxOpenSubmissions: true },
+  });
+  if (!seat || seat.maxOpenSubmissions === null) return;
+  const open = await tx.submission.count({ where: openOfSeat(vendorId, seatId) });
+  if (open >= seat.maxOpenSubmissions) {
+    throw new ConflictException(SEAT_CAP_REACHED(open, seat.maxOpenSubmissions));
+  }
+}
+
 /** The vendor's caps and what it holds against them now. */
 export async function vendorCaps(
   db: Prisma.TransactionClient,

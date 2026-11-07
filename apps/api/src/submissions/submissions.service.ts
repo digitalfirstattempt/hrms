@@ -35,7 +35,10 @@ import {
   changeStage,
 } from './change-stage.js';
 import { MOVED_MEANWHILE } from './stage-move.js';
-import { assertWithinVendorCaps } from '../vendors/vendor-caps.js';
+import {
+  assertWithinSeatCap,
+  assertWithinVendorCaps,
+} from '../vendors/vendor-caps.js';
 import { NO_JOINING_DATE, NO_SUBMISSION } from './submission-messages.js';
 import type { CreateSubmissionDto } from './dto/create-submission.dto.js';
 import type { ListSubmissionsQuery } from './dto/list-submissions.query.js';
@@ -219,7 +222,7 @@ export class SubmissionsService {
           { archivedAt: null },
         ],
       },
-      select: { id: true, vendorId: true },
+      select: { id: true, vendorId: true, submittedByVendorUserId: true },
     });
     if (!candidate) throw new BadRequestException(NO_CANDIDATE);
     // A vendor's caps are checked under a row lock that must last until the insert commits (D-247).
@@ -266,6 +269,11 @@ export class SubmissionsService {
     if (existing) throw new ConflictException(ALREADY_SUBMITTED);
     if (candidate.vendorId) {
       await assertWithinVendorCaps(db, candidate.vendorId, requirement.id);
+      await assertWithinSeatCap(
+        db,
+        candidate.vendorId,
+        candidate.submittedByVendorUserId,
+      );
     }
 
     try {

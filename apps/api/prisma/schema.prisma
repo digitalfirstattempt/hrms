@@ -454,6 +454,7 @@ enum VendorSeatEventKind {
   PASSWORD_RESET
   DISABLED
   ENABLED
+  CAP_CHANGED
 }
 
 /// Matches `VENDOR_STATUSES` in @fa/shared (T-307, D-040).
@@ -4819,6 +4820,8 @@ model VendorUser {
   name                  String?
   /// Set when the main login switches a seat off; the seat cannot sign in and its sessions end.
   disabledAt            DateTime?
+  /// Most open submissions this seat may hold at once (T-1141, D-903); null = no seat limit. Only set on a seat.
+  maxOpenSubmissions    Int?
   /// Staff who made a main login; null on a seat.
   createdById           String?
   /// The main login that made a seat (CHECK: exactly one of the two creators is set).

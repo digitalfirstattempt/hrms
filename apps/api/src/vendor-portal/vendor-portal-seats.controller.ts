@@ -24,6 +24,7 @@ import { ListVendorSeatsQuery } from './dto/list-vendor-seats.query.js';
 import {
   CreateVendorSeatDto,
   ResetVendorSeatPasswordDto,
+  SetVendorSeatCapDto,
 } from './dto/vendor-seat.dto.js';
 import {
   VendorSeatPage,
@@ -75,6 +76,20 @@ export class VendorPortalSeatsController {
     @Body() body: ResetVendorSeatPasswordDto,
   ): Promise<VendorSeatResponse> {
     return this.seats.resetPassword(vendor, id, body);
+  }
+
+  /** Sets or clears the seat's cap on open submissions; a seat over it is refused (409) on its next submission. */
+  @Post(':id/cap')
+  @HttpCode(200)
+  @ApiOkResponse({ type: VendorSeatResponse })
+  @ApiBadRequestResponse({ description: 'Invalid limit.' })
+  @ApiNotFoundResponse({ description: 'Not one of your seats.' })
+  setCap(
+    @CurrentVendor() vendor: VendorSession,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: SetVendorSeatCapDto,
+  ): Promise<VendorSeatResponse> {
+    return this.seats.setCap(vendor, id, body);
   }
 
   /** Switches the seat off: it cannot sign in and its sessions end. Its candidates stay. */
