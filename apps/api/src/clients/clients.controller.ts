@@ -19,7 +19,7 @@ import {
 } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
-import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { PaginationQuery } from '../common/pagination.query.js';
 import { ClientsService } from './clients.service.js';
 import { ClientApprovalChangePage } from './dto/client-approval-change.response.js';
@@ -40,7 +40,7 @@ export class ClientsController {
   constructor(private readonly clients: ClientsService) {}
 
   @Get()
-  @Roles('BOSS', 'MANAGER', 'TL', 'ACCOUNTS')
+  @RequirePermission('clients', 'view')
   @ApiOkResponse({ type: ClientPage })
   list(
     @CurrentUser() user: SessionUser,
@@ -50,7 +50,7 @@ export class ClientsController {
   }
 
   @Get(':id')
-  @Roles('BOSS', 'MANAGER', 'TL', 'ACCOUNTS')
+  @RequirePermission('clients', 'view')
   @ApiOkResponse({ type: ClientResponse })
   @ApiNotFoundResponse({ description: 'Not found or outside your clients.' })
   findOne(
@@ -62,7 +62,7 @@ export class ClientsController {
 
   /** Who changed the client's manager or status, and when (T-208, D-062). Same roles as the client. */
   @Get(':id/changes')
-  @Roles('BOSS', 'MANAGER', 'TL', 'ACCOUNTS')
+  @RequirePermission('clients', 'view')
   @ApiOkResponse({ type: ClientChangePage })
   @ApiNotFoundResponse({ description: 'Not found or outside your clients.' })
   changes(
@@ -75,7 +75,7 @@ export class ClientsController {
 
   /** Who approved or rejected the client, and why (T-831, D-224). Same roles as the client. */
   @Get(':id/approval-changes')
-  @Roles('BOSS', 'MANAGER', 'TL', 'ACCOUNTS')
+  @RequirePermission('clients', 'view')
   @ApiOkResponse({ type: ClientApprovalChangePage })
   @ApiNotFoundResponse({ description: 'Not found or outside your clients.' })
   approvalChanges(
@@ -88,7 +88,7 @@ export class ClientsController {
 
   /** Approve or reject the client's onboarding: Owner, or the Manager who runs it (T-831, D-223). */
   @Post(':id/approval')
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('clients', 'approve')
   @HttpCode(200)
   @ApiOkResponse({ type: ClientResponse })
   @ApiBadRequestResponse({ description: 'A rejection without a reason.' })
@@ -104,7 +104,7 @@ export class ClientsController {
   }
 
   @Post()
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('clients', 'create')
   @ApiCreatedResponse({ type: ClientResponse })
   @ApiBadRequestResponse({ description: 'Invalid input or manager.' })
   @ApiForbiddenResponse({ description: 'A Manager named another manager.' })
@@ -116,7 +116,7 @@ export class ClientsController {
   }
 
   @Patch(':id')
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('clients', 'edit')
   @ApiOkResponse({ type: ClientResponse })
   @ApiBadRequestResponse({ description: 'Invalid input or manager.' })
   @ApiForbiddenResponse({ description: 'A Manager named another manager.' })
@@ -130,7 +130,7 @@ export class ClientsController {
   }
 
   @Post(':id/archive')
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('clients', 'delete')
   @HttpCode(200)
   @ApiOkResponse({ type: ClientResponse })
   @ApiNotFoundResponse({ description: 'Not found or outside your clients.' })

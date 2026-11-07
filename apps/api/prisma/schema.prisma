@@ -582,6 +582,11 @@ model User {
   vendorBroadcastsSent           VendorBroadcast[]            @relation("VendorBroadcastsSent")
   retentionPolicyChanges         RetentionPolicyChange[]      @relation("RetentionPolicyChangeBy")
   retentionRuns                  RetentionRun[]               @relation("RetentionRunBy")
+  /// Permission overrides this person has, and the changes the Owner made to them or about them (T-864, D-600).
+  permissionOverrides            PermissionOverride[]         @relation("PermissionOverrideUser")
+  permissionOverridesSet         PermissionOverride[]         @relation("PermissionOverrideSetBy")
+  permissionChangesBy            PermissionChange[]           @relation("PermissionChangeBy")
+  permissionChangesAbout         PermissionChange[]           @relation("PermissionChangeAbout")
   integrationsCreated            Integration[]                @relation("IntegrationCreatedBy")
   integrationChanges             IntegrationChange[]          @relation("IntegrationChangedBy")
   automationRulesCreated         AutomationRule[]             @relation("AutomationRuleCreatedBy")
@@ -7090,4 +7095,58 @@ model ClientSiteBillingChange {
   @@index([clientId, createdAt])
   @@index([changedById])
   @@map("client_site_billing_changes")
+}
+
+enum PermissionEffect {
+  GRANT
+  DENY
+}
+
+/// One Owner-set override of a module action (T-864, F-131, D-600): for a whole role (`role`) or for one person
+/// (`userId`), exactly one (CHECK `permission_overrides_one_subject`). No row = the default in `@fa/shared`
+/// `PERMISSION_MODULES`. `module` and `action` are `@fa/shared` keys, checked by the API. At most one row per subject,
+/// module and action (partial unique indexes in the migration). Written only by `PermissionsService.set`, always with a
+/// `permission_changes` row; "back to default" deletes the row (the history keeps it).
+model PermissionOverride {
+  id          String           @id @default(uuid())
+  role        Role?
+  userId      String?
+  module      String
+  action      String
+  effect      PermissionEffect
+  updatedById String
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  user      User? @relation("PermissionOverrideUser", fields: [userId], references: [id], onDelete: Cascade)
+  updatedBy User  @relation("PermissionOverrideSetBy", fields: [updatedById], references: [id])
+
+  @@index([role, module, action])
+  @@index([userId])
+  @@index([updatedById])
+  @@map("permission_overrides")
+}
+
+/// Audit of `permission_overrides` (T-864): one row per write that really changed something, with the effect before
+/// (`fromEffect`, null = the default) and after (`toEffect`, null = back to the default). Append only.
+model PermissionChange {
+  id          String            @id @default(uuid())
+  role        Role?
+  /// The person the override was about; null for a role-level one or once that person's row is gone.
+  userId      String?
+  module      String
+  action      String
+  fromEffect  PermissionEffect?
+  toEffect    PermissionEffect?
+  changedById String
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  user      User? @relation("PermissionChangeAbout", fields: [userId], references: [id], onDelete: SetNull)
+  changedBy User  @relation("PermissionChangeBy", fields: [changedById], references: [id])
+
+  @@index([createdAt])
+  @@index([changedById])
+  @@index([userId])
+  @@map("permission_changes")
 }

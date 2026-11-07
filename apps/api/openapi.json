@@ -862,6 +862,225 @@
         ]
       }
     },
+    "/permissions/me": {
+      "get": {
+        "operationId": "PermissionsController_mine",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyPermissionsResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Permissions"
+        ]
+      }
+    },
+    "/permissions": {
+      "get": {
+        "operationId": "PermissionsController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "role",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "BOSS",
+                "MANAGER",
+                "TL",
+                "RECRUITER",
+                "ACCOUNTS"
+              ]
+            }
+          },
+          {
+            "name": "userId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionOverridePage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner reads the overrides."
+          }
+        },
+        "tags": [
+          "Permissions"
+        ]
+      },
+      "put": {
+        "operationId": "PermissionsController_set",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetPermissionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetPermissionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a controlled action, no or both subjects, or the Owner."
+          },
+          "403": {
+            "description": "Only the Owner changes permissions."
+          },
+          "404": {
+            "description": "This person was not found."
+          }
+        },
+        "tags": [
+          "Permissions"
+        ]
+      }
+    },
+    "/permissions/changes": {
+      "get": {
+        "operationId": "PermissionsController_changes",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "role",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "BOSS",
+                "MANAGER",
+                "TL",
+                "RECRUITER",
+                "ACCOUNTS"
+              ]
+            }
+          },
+          {
+            "name": "userId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionChangePage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner reads the history."
+          }
+        },
+        "tags": [
+          "Permissions"
+        ]
+      }
+    },
     "/attendance/today": {
       "get": {
         "operationId": "AttendanceController_today",
@@ -32584,6 +32803,329 @@
         },
         "required": [
           "value"
+        ]
+      },
+      "MyPermission": {
+        "type": "object",
+        "properties": {
+          "module": {
+            "type": "string",
+            "enum": [
+              "clients",
+              "accounting"
+            ]
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "view",
+              "create",
+              "edit",
+              "delete",
+              "approve",
+              "assign",
+              "export"
+            ]
+          },
+          "allowed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "module",
+          "action",
+          "allowed"
+        ]
+      },
+      "MyPermissionsResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MyPermission"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "PermissionOverrideResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "BOSS",
+              "MANAGER",
+              "TL",
+              "RECRUITER",
+              "ACCOUNTS"
+            ],
+            "nullable": true
+          },
+          "userId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "userName": {
+            "type": "string",
+            "nullable": true
+          },
+          "module": {
+            "type": "string",
+            "enum": [
+              "clients",
+              "accounting"
+            ]
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "view",
+              "create",
+              "edit",
+              "delete",
+              "approve",
+              "assign",
+              "export"
+            ]
+          },
+          "effect": {
+            "type": "string",
+            "enum": [
+              "GRANT",
+              "DENY"
+            ]
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedByName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "role",
+          "userId",
+          "userName",
+          "module",
+          "action",
+          "effect",
+          "updatedAt",
+          "updatedByName"
+        ]
+      },
+      "PermissionOverridePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PermissionOverrideResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "PermissionChangeResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "BOSS",
+              "MANAGER",
+              "TL",
+              "RECRUITER",
+              "ACCOUNTS"
+            ],
+            "nullable": true
+          },
+          "userId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "userName": {
+            "type": "string",
+            "nullable": true
+          },
+          "module": {
+            "type": "string",
+            "enum": [
+              "clients",
+              "accounting"
+            ]
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "view",
+              "create",
+              "edit",
+              "delete",
+              "approve",
+              "assign",
+              "export"
+            ]
+          },
+          "fromEffect": {
+            "type": "string",
+            "enum": [
+              "GRANT",
+              "DENY"
+            ],
+            "nullable": true,
+            "description": "Before; null = the default."
+          },
+          "toEffect": {
+            "type": "string",
+            "enum": [
+              "GRANT",
+              "DENY"
+            ],
+            "nullable": true,
+            "description": "After; null = back to the default."
+          },
+          "changedByName": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "role",
+          "userId",
+          "userName",
+          "module",
+          "action",
+          "fromEffect",
+          "toEffect",
+          "changedByName",
+          "createdAt"
+        ]
+      },
+      "PermissionChangePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PermissionChangeResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "SetPermissionDto": {
+        "type": "object",
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "MANAGER",
+              "TL",
+              "RECRUITER",
+              "ACCOUNTS"
+            ]
+          },
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "module": {
+            "type": "string",
+            "enum": [
+              "clients",
+              "accounting"
+            ]
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "view",
+              "create",
+              "edit",
+              "delete",
+              "approve",
+              "assign",
+              "export"
+            ]
+          },
+          "effect": {
+            "type": "string",
+            "enum": [
+              "GRANT",
+              "DENY",
+              "DEFAULT"
+            ],
+            "description": "GRANT, DENY, or DEFAULT to remove the override."
+          }
+        },
+        "required": [
+          "module",
+          "action",
+          "effect"
+        ]
+      },
+      "SetPermissionResponse": {
+        "type": "object",
+        "properties": {
+          "effect": {
+            "type": "string",
+            "enum": [
+              "GRANT",
+              "DENY",
+              "DEFAULT"
+            ]
+          }
+        },
+        "required": [
+          "effect"
         ]
       },
       "AttendanceRecord": {

@@ -18,10 +18,11 @@ import {
   ApiForbiddenResponse,
   ApiProduces,
 } from '@nestjs/swagger';
-import { ACCOUNTING_EXPORT_ROLES, INVOICE_WRITE_ROLES } from '@fa/shared';
+import { INVOICE_WRITE_ROLES } from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { attachmentDisposition } from '../common/content-disposition.js';
 import { WebhookDeliveryService } from '../integrations/webhook-delivery.service.js';
 import { AccountingExportQuery } from './dto/accounting-export.query.js';
@@ -94,7 +95,7 @@ export class InvoicesController {
 
   /** The books' CSV, Tally or Zoho Books layout (T-863, D-165). Owner and Accounts. Declared before `:id`. */
   @Get('accounting-export')
-  @Roles(...ACCOUNTING_EXPORT_ROLES)
+  @RequirePermission('accounting', 'export')
   @ApiProduces('text/csv')
   @ApiOkResponse({
     description:

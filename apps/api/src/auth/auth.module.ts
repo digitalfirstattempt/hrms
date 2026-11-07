@@ -4,6 +4,8 @@ import { APP_GUARD } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
 import { AttendanceModule } from '../attendance/attendance.module.js';
 import { PresenceModule } from '../presence/presence.module.js';
+import { PermissionGuard } from '../permissions/permission.guard.js';
+import { PermissionsModule } from '../permissions/permissions.module.js';
 import { AuthController } from './auth.controller.js';
 import { SessionSecurityController } from './session-security.controller.js';
 import { SessionSecurityService } from './session-security.service.js';
@@ -20,6 +22,7 @@ import { VendorAuthService } from './vendor-auth.service.js';
 @Module({
   imports: [
     PresenceModule,
+    PermissionsModule,
     AttendanceModule,
     JwtModule.registerAsync({
       inject: [ConfigService],
@@ -39,7 +42,7 @@ import { VendorAuthService } from './vendor-auth.service.js';
     SessionSecurityController,
     VendorAuthController,
   ],
-  // Order matters: SessionGuard sets request.user, then RolesGuard checks its role.
+  // Order matters: SessionGuard sets request.user, then RolesGuard checks its role, then PermissionGuard checks the route's module action (T-864).
   providers: [
     AuthService,
     MfaService,
@@ -49,6 +52,7 @@ import { VendorAuthService } from './vendor-auth.service.js';
     LoginThrottle,
     { provide: APP_GUARD, useClass: SessionGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
+    { provide: APP_GUARD, useClass: PermissionGuard },
   ],
 })
 export class AuthModule {}

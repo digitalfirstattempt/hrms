@@ -1,0 +1,132 @@
+import type { Role } from "./roles.js";
+import { ACCOUNTING_EXPORT_ROLES } from "./accounting-export.js";
+
+/**
+ * Granular permission builder (T-864, F-131, D-600). A route says which module and action it is
+ * (`@RequirePermission('clients', 'edit')`); this file is the one place that says which roles hold that
+ * action by default. The Owner (and only the Owner) then adds overrides, per role or per person: GRANT
+ * gives an action the default withholds, DENY takes one the default gives. Data scope never widens: a
+ * grant lets a person call the route, the rows they see are still their scope.
+ */
+
+/** Who builds permissions: the Owner only (F-131: "users cannot grant permissions"). */
+export const PERMISSION_ADMIN_ROLES = ["BOSS"] as const satisfies readonly Role[];
+
+export function canManagePermissions(role: Role): boolean {
+  return PERMISSION_ADMIN_ROLES.some((r) => r === role);
+}
+
+export const PERMISSION_ACTIONS = ["view", "create", "edit", "delete", "approve", "assign", "export"] as const;
+export type PermissionAction = (typeof PERMISSION_ACTIONS)[number];
+
+export const PERMISSION_ACTION_LABEL: Record<PermissionAction, string> = {
+  view: "View",
+  create: "Create",
+  edit: "Edit",
+  delete: "Delete",
+  approve: "Approve",
+  assign: "Assign",
+  export: "Export",
+};
+
+/** An override either gives the action (GRANT) or takes it away (DENY). No row = the module's default. Prisma enum `PermissionEffect`. */
+export const PERMISSION_EFFECTS = ["GRANT", "DENY"] as const;
+export type PermissionEffect = (typeof PERMISSION_EFFECTS)[number];
+
+export const PERMISSION_EFFECT_LABEL: Record<PermissionEffect, string> = {
+  GRANT: "Allowed",
+  DENY: "Blocked",
+};
+
+type ModuleDefinition = {
+  label: string;
+  /** Only the actions a route of the module enforces are listed; each lists the roles that hold it with no override. */
+  defaults: Partial<Record<PermissionAction, readonly Role[]>>;
+};
+
+/**
+ * The modules whose routes enforce permissions. Adding a module is an entry here plus `@RequirePermission` on its
+ * routes (`apps/api/CLAUDE.md` → Permissions); an action no route enforces is not listed, so the builder never
+ * offers a switch that does nothing. A route marked `@RequirePermission` carries no `@Roles`: the roles below are its roles.
+ */
+export const PERMISSION_MODULES = {
+  clients: {
+    label: "Clients",
+    defaults: {
+      view: ["BOSS", "MANAGER", "TL", "ACCOUNTS"],
+      create: ["BOSS", "MANAGER"],
+      edit: ["BOSS", "MANAGER"],
+      delete: ["BOSS", "MANAGER"],
+      approve: ["BOSS", "MANAGER"],
+    },
+  },
+  accounting: {
+    label: "Accounting export",
+    defaults: {
+      export: ACCOUNTING_EXPORT_ROLES,
+    },
+  },
+} as const satisfies Record<string, ModuleDefinition>;
+
+export type PermissionModule = keyof typeof PERMISSION_MODULES;
+
+export const PERMISSION_MODULE_KEYS = Object.keys(PERMISSION_MODULES) as PermissionModule[];
+
+export function isPermissionModule(value: unknown): value is PermissionModule {
+  return typeof value === "string" && Object.hasOwn(PERMISSION_MODULES, value);
+}
+
+export function isPermissionAction(value: unknown): value is PermissionAction {
+  return typeof value === "string" && (PERMISSION_ACTIONS as readonly string[]).includes(value);
+}
+
+export function isPermissionEffect(value: unknown): value is PermissionEffect {
+  return typeof value === "string" && (PERMISSION_EFFECTS as readonly string[]).includes(value);
+}
+
+export function permissionModuleLabel(module: PermissionModule): string {
+  return PERMISSION_MODULES[module].label;
+}
+
+/** The actions of a module that routes enforce, in `PERMISSION_ACTIONS` order. */
+export function permissionActionsOf(module: PermissionModule): PermissionAction[] {
+  const defaults: Partial<Record<PermissionAction, readonly Role[]>> = PERMISSION_MODULES[module].defaults;
+  return PERMISSION_ACTIONS.filter((action) => defaults[action] !== undefined);
+}
+
+/** Whether `module` has a route that enforces `action`. */
+export function isEnforcedPermission(module: PermissionModule, action: PermissionAction): boolean {
+  return permissionActionsOf(module).includes(action);
+}
+
+/** The roles that hold the action with no override. */
+export function defaultPermissionRoles(module: PermissionModule, action: PermissionAction): readonly Role[] {
+  const defaults: Partial<Record<PermissionAction, readonly Role[]>> = PERMISSION_MODULES[module].defaults;
+  return defaults[action] ?? [];
+}
+
+/** What a role holds with no override. */
+export function defaultPermission(role: Role, module: PermissionModule, action: PermissionAction): boolean {
+  return defaultPermissionRoles(module, action).some((r) => r === role);
+}
+
+/**
+ * The one rule. The Owner always holds everything (an override on the Owner is refused). Otherwise a person's own
+ * override beats their role's override, which beats the default.
+ */
+export function resolvePermission(input: {
+  role: Role;
+  module: PermissionModule;
+  action: PermissionAction;
+  roleEffect?: PermissionEffect | null;
+  userEffect?: PermissionEffect | null;
+}): boolean {
+  if (input.role === "BOSS") return true;
+  const effect = input.userEffect ?? input.roleEffect ?? null;
+  if (effect === "GRANT") return true;
+  if (effect === "DENY") return false;
+  return defaultPermission(input.role, input.module, input.action);
+}
+
+/** Roles an override may target: everyone but the Owner, who always holds everything. */
+export const PERMISSION_TARGET_ROLES = ["MANAGER", "TL", "RECRUITER", "ACCOUNTS"] as const satisfies readonly Role[];
