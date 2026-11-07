@@ -18,7 +18,7 @@ import type {
 } from './dto/payout-forecast.response.js';
 import { payoutAmountPaise, payoutDueOn } from './payout-amount.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
 /** Placements read per query while the whole forecast is worked out. */
 const BATCH = 500;

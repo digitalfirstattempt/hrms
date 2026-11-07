@@ -18,18 +18,25 @@ import {
 const KEY = randomBytes(32).toString('base64');
 const EMP = '00000000-0000-4000-8000-0000000000e1';
 const owner = {
+  agencyId: '00000000-0000-4000-8000-000000000001',
   id: '00000000-0000-4000-8000-000000000001',
   role: 'BOSS' as const,
 };
 const accounts = {
+  agencyId: '00000000-0000-4000-8000-000000000001',
   id: '00000000-0000-4000-8000-000000000002',
   role: 'ACCOUNTS' as const,
 };
 const manager = {
+  agencyId: '00000000-0000-4000-8000-000000000001',
   id: '00000000-0000-4000-8000-000000000003',
   role: 'MANAGER' as const,
 };
-const self = { id: EMP, role: 'RECRUITER' as const };
+const self = {
+  agencyId: '00000000-0000-4000-8000-000000000001',
+  id: EMP,
+  role: 'RECRUITER' as const,
+};
 
 const ring = parseKeyRing(`1:${KEY}`, '1');
 const cipher = (column: string, plain: string) =>

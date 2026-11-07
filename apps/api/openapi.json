@@ -32142,6 +32142,10 @@
             "type": "string",
             "format": "uuid",
             "nullable": true
+          },
+          "agencyId": {
+            "type": "string",
+            "format": "uuid"
           }
         },
         "required": [
@@ -32149,7 +32153,8 @@
           "name",
           "email",
           "role",
-          "reportsToId"
+          "reportsToId",
+          "agencyId"
         ]
       },
       "MfaChallengeResponse": {

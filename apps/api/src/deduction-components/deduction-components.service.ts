@@ -32,7 +32,7 @@ import type {
 } from './dto/deduction-component-change.response.js';
 import type { UpdateDeductionComponentDto } from './dto/update-deduction-component.dto.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
 const SELECT = {
   id: true,

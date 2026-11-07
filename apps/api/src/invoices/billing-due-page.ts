@@ -4,7 +4,7 @@ import { invoiceClientSql } from '../common/data-scope.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { billableFilter, type BillablePageQuery } from './billable-page.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
 export type BillingDuePageQuery = Pick<
   BillablePageQuery,

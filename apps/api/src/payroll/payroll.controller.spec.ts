@@ -9,6 +9,7 @@ import type { PayrollService } from './payroll.service.js';
 import type { PayslipResponse } from './dto/payslip.response.js';
 
 const USER: SessionUser = {
+  agencyId: '00000000-0000-4000-8000-000000000001',
   id: '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e',
   name: 'Deepa',
   email: 'deepa@example.test',
@@ -35,6 +36,7 @@ const WEEKLY = {
   netPaise: 900_000,
   createdAt: '2026-10-31T20:00:00.000Z',
   employee: {
+    agencyId: '00000000-0000-4000-8000-000000000001',
     id: ID,
     name: 'Deepa Weekly',
     email: 'deepa@example.test',
@@ -45,7 +47,12 @@ const WEEKLY = {
     paymentFrequency: 'WEEKLY',
     joiningDate: null,
   },
-  generatedBy: { id: USER.id, name: 'Deepa', role: 'ACCOUNTS' },
+  generatedBy: {
+    agencyId: '00000000-0000-4000-8000-000000000001',
+    id: USER.id,
+    name: 'Deepa',
+    role: 'ACCOUNTS',
+  },
   replaces: null,
 } as unknown as PayslipResponse;
 

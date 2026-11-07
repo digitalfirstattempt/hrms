@@ -17,7 +17,11 @@ import type { MonthAttendanceQuery } from './dto/month-attendance.query.js';
 
 const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
 const OTHER = '0a9b8c7d-6e5f-4a3b-8c2d-1e0f9a8b7c6d';
-const caller = (role: Role = 'RECRUITER') => ({ id: ME, role });
+const caller = (role: Role = 'RECRUITER') => ({
+  agencyId: '00000000-0000-4000-8000-000000000001',
+  id: ME,
+  role,
+});
 
 /** India is UTC+05:30, so 04:15 UTC is 09:45 in India. */
 const NOW = new Date('2026-10-13T04:15:00Z');
@@ -607,7 +611,15 @@ describe('AttendanceService.list: scope wiring', () => {
   it('answers a Page with each day and its person', async () => {
     const prisma = mock();
     prisma.attendanceDay.findMany.mockResolvedValue([
-      { ...row(), user: { id: ME, name: 'Deepa', role: 'RECRUITER' } },
+      {
+        ...row(),
+        user: {
+          agencyId: '00000000-0000-4000-8000-000000000001',
+          id: ME,
+          name: 'Deepa',
+          role: 'RECRUITER',
+        },
+      },
     ]);
     prisma.attendanceDay.count.mockResolvedValue(41);
     const page = await service(prisma).list(
@@ -624,7 +636,12 @@ describe('AttendanceService.list: scope wiring', () => {
         lateMinutes: 15,
         workedMinutes: null,
         breakMinutes: 0,
-        person: { id: ME, name: 'Deepa', role: 'RECRUITER' },
+        person: {
+          agencyId: '00000000-0000-4000-8000-000000000001',
+          id: ME,
+          name: 'Deepa',
+          role: 'RECRUITER',
+        },
       },
     ]);
   });
@@ -739,6 +756,7 @@ describe('AttendanceService.month: scope wiring', () => {
   it('looks the person up under the scope, unarchived, defaulting to the caller', async () => {
     const prisma = mock();
     prisma.user.findFirst.mockResolvedValue({
+      agencyId: '00000000-0000-4000-8000-000000000001',
       id: ME,
       name: 'Deepa',
       role: 'TL',
@@ -754,6 +772,7 @@ describe('AttendanceService.month: scope wiring', () => {
   it("asks for the named person's whole month and returns one entry per calendar day", async () => {
     const prisma = mock();
     prisma.user.findFirst.mockResolvedValue({
+      agencyId: '00000000-0000-4000-8000-000000000001',
       id: OTHER,
       name: 'Deepa',
       role: 'RECRUITER',

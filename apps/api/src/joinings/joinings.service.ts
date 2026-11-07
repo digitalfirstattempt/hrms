@@ -40,7 +40,7 @@ import type { ListJoiningsQuery } from './dto/list-joinings.query.js';
 import type { SetBillingDaysDto } from './dto/set-billing-days.dto.js';
 import type { UpdateJoiningDto } from './dto/update-joining.dto.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
 const NOT_FOUND = 'This joining was not found.';
 export const NOT_SELECTED =

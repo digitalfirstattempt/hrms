@@ -37,7 +37,7 @@ import type {
 import { buildLedger, type LedgerLine } from './statement-ledger.js';
 import { statementCsv } from './statement-csv.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
 /** Rows read per query while a vendor's whole history is gathered. */
 const BATCH = 500;

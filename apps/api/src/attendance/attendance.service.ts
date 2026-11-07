@@ -49,7 +49,7 @@ import type {
   TeamAttendanceQuery,
 } from './dto/list-attendance.query.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
 const ALREADY_IN = 'You have already checked in today.';
 const ALREADY_ON_BREAK = 'You are already on a break.';

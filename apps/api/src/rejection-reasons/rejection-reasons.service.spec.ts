@@ -52,7 +52,14 @@ describe('RejectionReasonsService', () => {
       { rejectionReasonId: null, _count: { _all: 5 } },
       { rejectionReasonId: 'r1', _count: { _all: 2 } },
     ]);
-    const out = await service.analytics({ id: 'u', role: 'BOSS' }, {});
+    const out = await service.analytics(
+      {
+        agencyId: '00000000-0000-4000-8000-000000000001',
+        id: 'u',
+        role: 'BOSS',
+      },
+      {},
+    );
     expect(out).toEqual({
       items: [
         { reasonId: null, label: null, count: 5 },

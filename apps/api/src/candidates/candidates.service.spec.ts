@@ -18,6 +18,7 @@ import { RESUME_TOO_LARGE } from './resume-upload.interceptor.js';
 
 const id = '00000000-0000-4000-8000-000000000020';
 const caller = {
+  agencyId: '00000000-0000-4000-8000-000000000001',
   id: '00000000-0000-4000-8000-000000000001',
   role: 'RECRUITER' as const,
   reportsToId: null,
@@ -255,7 +256,12 @@ describe('CandidatesService duplicates', () => {
     ).rejects.toThrow('stop');
     expect(prisma.candidate.create).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: { name: 'Deepa', phone, ownerId: caller.id },
+        data: {
+          name: 'Deepa',
+          phone,
+          ownerId: caller.id,
+          agencyId: caller.agencyId,
+        },
       }),
     );
   });

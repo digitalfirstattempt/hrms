@@ -35,6 +35,7 @@ describe('rewardClaimedMessage', () => {
 describe('RewardsService.grant', () => {
   const NOW = new Date('2026-10-09T04:30:00Z');
   const manager = {
+    agencyId: '00000000-0000-4000-8000-000000000001',
     id: ME,
     name: 'Deepa',
     role: 'MANAGER' as const,
@@ -65,7 +66,12 @@ describe('RewardsService.grant', () => {
           status: 'GIVEN',
           claimedAt: null,
           handedOverAt: null,
-          recipient: { id: ANN, name: 'Deepa', role: 'RECRUITER' },
+          recipient: {
+            agencyId: '00000000-0000-4000-8000-000000000001',
+            id: ANN,
+            name: 'Deepa',
+            role: 'RECRUITER',
+          },
           grantedBy: { id: ME, name: 'Deepa' },
           createdAt: NOW,
         }),
@@ -129,7 +135,12 @@ const rewardRow = {
   status: 'GIVEN' as 'GIVEN' | 'CLAIMED' | 'HANDED_OVER',
   claimedAt: null as Date | null,
   handedOverAt: null as Date | null,
-  recipient: { id: ANN, name: 'Deepa', role: 'RECRUITER' },
+  recipient: {
+    agencyId: '00000000-0000-4000-8000-000000000001',
+    id: ANN,
+    name: 'Deepa',
+    role: 'RECRUITER',
+  },
   grantedBy: { id: ME, name: 'Deepa' },
   createdAt: new Date('2026-10-02T04:30:00Z'),
 };
@@ -141,6 +152,7 @@ function page(over: Partial<ListRewardsQuery> = {}): ListRewardsQuery {
 describe('RewardsService.grant (refusals)', () => {
   const NOW = new Date('2026-10-09T04:30:00Z');
   const manager = {
+    agencyId: '00000000-0000-4000-8000-000000000001',
     id: ME,
     name: 'Deepa',
     role: 'MANAGER' as const,
@@ -197,6 +209,7 @@ describe('RewardsService.grant (refusals)', () => {
 
 describe('RewardsService.list', () => {
   const boss = {
+    agencyId: '00000000-0000-4000-8000-000000000001',
     id: ME,
     name: 'Deepa',
     role: 'BOSS' as const,
@@ -241,7 +254,12 @@ describe('RewardsService.list', () => {
     expect(prisma.performanceReward.count).toHaveBeenCalledWith({
       where: find.where,
     });
-    expect(find.where).toEqual({ AND: [{}, { archivedAt: null }] });
+    expect(find.where).toEqual({
+      AND: [
+        { recipient: { agencyId: '00000000-0000-4000-8000-000000000001' } },
+        { archivedAt: null },
+      ],
+    });
   });
 
   it('adds the month, recipient and search filters', async () => {
@@ -254,7 +272,7 @@ describe('RewardsService.list', () => {
       where: { AND: unknown[] };
     };
     expect(find.where.AND).toEqual([
-      {},
+      { recipient: { agencyId: '00000000-0000-4000-8000-000000000001' } },
       { archivedAt: null },
       { month: new Date('2026-09-01T00:00:00Z') },
       { recipientId: ANN },
@@ -284,17 +302,38 @@ describe('RewardsService.recipients', () => {
         findMany: vi.fn().mockReturnValue('rows-query'),
         count: vi.fn().mockReturnValue('count-query'),
       },
-      $transaction: vi
-        .fn()
-        .mockResolvedValue([[{ id: ANN, name: 'Deepa', role: 'TL' }], 1]),
+      $transaction: vi.fn().mockResolvedValue([
+        [
+          {
+            agencyId: '00000000-0000-4000-8000-000000000001',
+            id: ANN,
+            name: 'Deepa',
+            role: 'TL',
+          },
+        ],
+        1,
+      ]),
     };
     const service = new RewardsService(prisma as unknown as PrismaService);
     const res = await service.recipients(
-      { id: ME, name: 'Deepa', role: 'BOSS', reportsToId: null },
+      {
+        agencyId: '00000000-0000-4000-8000-000000000001',
+        id: ME,
+        name: 'Deepa',
+        role: 'BOSS',
+        reportsToId: null,
+      },
       page({ page: 1, q: 'dee' }),
     );
     expect(res).toEqual({
-      items: [{ id: ANN, name: 'Deepa', role: 'TL' }],
+      items: [
+        {
+          agencyId: '00000000-0000-4000-8000-000000000001',
+          id: ANN,
+          name: 'Deepa',
+          role: 'TL',
+        },
+      ],
       total: 1,
       page: 1,
       pageSize: 10,
@@ -321,7 +360,13 @@ describe('RewardsService.recipients', () => {
     };
     const service = new RewardsService(prisma as unknown as PrismaService);
     await service.recipients(
-      { id: ME, name: 'Deepa', role: 'BOSS', reportsToId: null },
+      {
+        agencyId: '00000000-0000-4000-8000-000000000001',
+        id: ME,
+        name: 'Deepa',
+        role: 'BOSS',
+        reportsToId: null,
+      },
       page({ page: 1 }),
     );
     const args = prisma.user.findMany.mock.calls[0]?.[0] as {
@@ -346,6 +391,7 @@ describe('RewardsService.withdraw', () => {
     };
   }
   const manager = {
+    agencyId: '00000000-0000-4000-8000-000000000001',
     id: ME,
     name: 'Deepa',
     role: 'MANAGER' as const,
@@ -361,7 +407,7 @@ describe('RewardsService.withdraw', () => {
     };
     expect(where.where.AND).toEqual([
       { id: REWARD },
-      {},
+      { recipient: { agencyId: '00000000-0000-4000-8000-000000000001' } },
       { archivedAt: null },
       {},
     ]);
@@ -400,12 +446,14 @@ describe('RewardsService.withdraw', () => {
 describe('RewardsService.claim and handOver (T-815)', () => {
   const NOW = new Date('2026-10-09T04:30:00Z');
   const recipient = {
+    agencyId: '00000000-0000-4000-8000-000000000001',
     id: ANN,
     name: 'Deepa Ann',
     role: 'RECRUITER' as const,
     reportsToId: null,
   };
   const giver = {
+    agencyId: '00000000-0000-4000-8000-000000000001',
     id: ME,
     name: 'Deepa',
     role: 'MANAGER' as const,

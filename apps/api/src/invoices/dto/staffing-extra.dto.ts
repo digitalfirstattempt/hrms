@@ -78,7 +78,8 @@ export class RecordStaffingExtraDto {
     nullable: true,
     minimum: 1,
     maximum: STAFFING_EXTRA_MARKUP_MAX_BASIS_POINTS,
-    description: 'Basis points on the cost. Required for MARKUP, not allowed for PASS_THROUGH.',
+    description:
+      'Basis points on the cost. Required for MARKUP, not allowed for PASS_THROUGH.',
   })
   @IsOptional()
   @IsInt({ message: 'Enter the markup in whole basis points.' })
@@ -107,7 +108,9 @@ export class ApproveStaffingExtraDto {
   @ApiProperty({ maxLength: STAFFING_EXTRA_NOTE_MAX })
   @Transform(trim)
   @IsString({ message: 'Say how the client approved (email, signed sheet).' })
-  @Matches(/\S/, { message: 'Say how the client approved (email, signed sheet).' })
+  @Matches(/\S/, {
+    message: 'Say how the client approved (email, signed sheet).',
+  })
   @MaxLength(STAFFING_EXTRA_NOTE_MAX, {
     message: `Keep the note to ${STAFFING_EXTRA_NOTE_MAX} characters.`,
   })

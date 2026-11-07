@@ -33,7 +33,7 @@ import type {
 } from './dto/vendor-verification.response.js';
 import { findVendorInScope, VENDOR_NOT_FOUND } from './vendor-access.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
 const NOTHING_STORED = 'Nothing is stored for this field.';
 const FROZEN =

@@ -18,7 +18,12 @@ describe('IncentivesService', () => {
     { incentive: { findFirst: () => Promise.resolve(found) } } as never,
     {} as never,
   );
-  const caller = { id: 'person', name: 'Deepa', role: 'MANAGER' } as const;
+  const caller = {
+    agencyId: '00000000-0000-4000-8000-000000000001',
+    id: 'person',
+    name: 'Deepa',
+    role: 'MANAGER',
+  } as const;
 
   it.each(['approve', 'reject', 'cancel'] as const)(
     "refuses %s on the caller's own incentive",

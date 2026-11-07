@@ -153,7 +153,12 @@ describe('Data scope role matrix (e2e)', () => {
     'acc',
   ];
 
-  type SessionLike = { id: string; role: Role; reportsToId: string | null };
+  type SessionLike = {
+    id: string;
+    role: Role;
+    reportsToId: string | null;
+    agencyId: string;
+  };
   let users: Record<UserKey, SessionLike>;
   /** The caller for each role in the HTTP matrix: the Owner, Manager A, TL A, recruiter A, Accounts. */
   let actor: Record<Role, UserKey>;
@@ -209,7 +214,12 @@ describe('Data scope role matrix (e2e)', () => {
     users = Object.fromEntries(
       USER_KEYS.map((k) => [
         k,
-        { id: byKey[k].id, role: byKey[k].role, reportsToId: lines[k] },
+        {
+          id: byKey[k].id,
+          role: byKey[k].role,
+          reportsToId: lines[k],
+          agencyId: byKey[k].agencyId,
+        },
       ]),
     ) as Record<UserKey, SessionLike>;
     actor = {
@@ -2329,7 +2339,11 @@ describe('Data scope role matrix (e2e)', () => {
     });
 
     it('a role with no case is refused, never matched', () => {
-      const stranger = { id: randomUUID(), role: 'NOPE' as never };
+      const stranger = {
+        id: randomUUID(),
+        role: 'NOPE' as never,
+        agencyId: randomUUID(),
+      };
       const asClient = { ...stranger, reportsToId: null };
       for (const build of [
         () => requirementScope(stranger),

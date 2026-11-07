@@ -35,7 +35,7 @@ import type {
 import type { VendorResponse } from './dto/vendor.response.js';
 import { VendorsService } from './vendors.service.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
 const NOT_FOUND = 'This draft was not found.';
 const NOT_OPEN: Record<Exclude<VendorDraftState, 'OPEN'>, string> = {

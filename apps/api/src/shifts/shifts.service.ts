@@ -26,7 +26,7 @@ const SELECT = {
 
 type Row = Prisma.ShiftGetPayload<{ select: typeof SELECT }>;
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
 /** What an audit row keeps of a template. */
 function fieldsOf(row: Row) {

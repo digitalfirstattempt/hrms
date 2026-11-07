@@ -44,7 +44,7 @@ export class RevenueService {
   ) {}
 
   async get(
-    user: Pick<SessionUser, 'id' | 'role'>,
+    user: Pick<SessionUser, 'id' | 'role' | 'agencyId'>,
     now = new Date(),
   ): Promise<RevenueChartResponse> {
     if (!canManage(user.role)) {

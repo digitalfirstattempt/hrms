@@ -11,7 +11,12 @@ import {
   ToolInputError,
 } from './assistant-tools.js';
 
-const caller = (role: Role) => ({ id: `${role}-1`, role, reportsToId: null });
+const caller = (role: Role) => ({
+  id: `${role}-1`,
+  role,
+  reportsToId: null,
+  agencyId: '00000000-0000-4000-8000-000000000001',
+});
 
 /**
  * The lookups with the database and the report service mocked: what each one asks them, never

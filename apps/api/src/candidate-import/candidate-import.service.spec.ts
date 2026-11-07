@@ -11,7 +11,10 @@ import {
 } from './candidate-import.service.js';
 import { ImportCandidatesDto } from './dto/import-candidates.dto.js';
 
-const caller = { id: '00000000-0000-4000-8000-000000000001' };
+const caller = {
+  id: '00000000-0000-4000-8000-000000000001',
+  agencyId: '00000000-0000-4000-8000-000000000001',
+};
 const MAPPING = JSON.stringify({
   name: 'Name',
   phone: 'Phone',

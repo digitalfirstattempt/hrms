@@ -29,7 +29,7 @@ import type {
   SaveDailyCountDto,
 } from './dto/save-daily-count.dto.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
 
 /**
  * Calls and activity (T-796, F-081, D-130). A Manager, Team Lead or Recruiter types in their own four counts for each

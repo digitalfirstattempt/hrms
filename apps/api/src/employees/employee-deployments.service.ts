@@ -25,7 +25,7 @@ import type {
 import type { ListDeploymentsQuery } from './dto/list-deployments.query.js';
 import type { UpdateDeploymentDto } from './dto/update-deployment.dto.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
 export const DEPLOYMENT_SELECT = {
   id: true,

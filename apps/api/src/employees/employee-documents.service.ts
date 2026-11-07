@@ -29,7 +29,7 @@ import type {
   EmployeeDocumentResponse,
 } from './dto/employee-document.response.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
 const NOT_FOUND_PERSON = 'This person was not found.';
 const NOT_FOUND_DOCUMENT = 'This document was not found.';

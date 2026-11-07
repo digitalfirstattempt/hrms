@@ -20,7 +20,7 @@ import type { MeetingPage, MeetingResponse } from './dto/meeting.response.js';
 import type { UpdateMeetingDto } from './dto/update-meeting.dto.js';
 import { createNotifications } from '../common/create-notifications.js';
 
-type Caller = Pick<SessionUser, 'id' | 'name' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'name' | 'role' | 'agencyId'>;
 
 const MEETING_SELECT = {
   id: true,

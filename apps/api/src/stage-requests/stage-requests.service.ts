@@ -38,7 +38,7 @@ import type {
   StageRequestResponse,
 } from './dto/stage-request.response.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 /** The person acting, whose name goes in a notification sentence. */
 type Actor = Caller & Pick<SessionUser, 'name' | 'reportsToId'>;
 

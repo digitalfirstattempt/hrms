@@ -8,7 +8,11 @@ import { hashOnboardingToken } from './onboarding-token.js';
 
 const id = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
-const MANAGER = { id: id(2), role: 'MANAGER' as const };
+const MANAGER = {
+  agencyId: '00000000-0000-4000-8000-000000000001',
+  id: id(2),
+  role: 'MANAGER' as const,
+};
 const NOW = new Date('2026-11-05T10:00:00Z');
 const DAY = 86_400_000;
 

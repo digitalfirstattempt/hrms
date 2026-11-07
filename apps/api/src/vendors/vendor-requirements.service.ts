@@ -15,7 +15,7 @@ import type {
   VendorRequirementResponse,
 } from './dto/vendor-requirement.response.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
 
 const VENDOR_NOT_FOUND = 'This vendor was not found.';
 const REQUIREMENT_NOT_FOUND = 'This requirement was not found.';

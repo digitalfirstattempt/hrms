@@ -12,7 +12,7 @@ export const VENDOR_NOT_FOUND = 'This vendor was not found.';
  */
 export async function findVendorInScope<S extends Prisma.VendorSelect>(
   prisma: Pick<PrismaService, 'vendor'>,
-  caller: Pick<SessionUser, 'id' | 'role'>,
+  caller: Pick<SessionUser, 'id' | 'role' | 'agencyId'>,
   id: string,
   select: S,
   live: boolean,

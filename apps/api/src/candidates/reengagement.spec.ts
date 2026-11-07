@@ -5,7 +5,12 @@ import { contactBlock, daysAgo, reengagementWhere } from './reengagement.js';
 import { ListReengagementQuery } from './dto/list-reengagement.query.js';
 
 const NOW = new Date('2026-11-03T06:00:00Z');
-const recruiter = { id: 'r1', role: 'RECRUITER', reportsToId: 't1' } as const;
+const recruiter = {
+  agencyId: '00000000-0000-4000-8000-000000000001',
+  id: 'r1',
+  role: 'RECRUITER',
+  reportsToId: 't1',
+} as const;
 
 function query(extra: Partial<ListReengagementQuery> = {}) {
   return Object.assign(new ListReengagementQuery(), extra);

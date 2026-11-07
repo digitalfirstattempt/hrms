@@ -12,7 +12,11 @@ const PAYMENT = '0b2e7d1a-3c4f-4a5b-8c6d-7e8f9a0b1c2d';
 const RECEIPT = '9d8c7b6a-5e4f-4d3c-8b2a-1f0e9d8c7b6a';
 const CLIENT = '5a4b3c2d-1e0f-4a9b-8c7d-6e5f4a3b2c1d';
 const NOW = new Date('2026-10-13T06:00:00Z');
-const ACCOUNTS = { id: ME, role: 'ACCOUNTS' as const };
+const ACCOUNTS = {
+  agencyId: '00000000-0000-4000-8000-000000000001',
+  id: ME,
+  role: 'ACCOUNTS' as const,
+};
 
 const dto = {
   invoiceId: INVOICE,
@@ -146,7 +150,15 @@ describe('PaymentsService.record', () => {
     const { prisma } = prismaWith(undefined);
     prisma.invoice.findFirst.mockResolvedValue(null);
     await expect(
-      service(prisma).record({ id: ME, role: 'MANAGER' }, dto, NOW),
+      service(prisma).record(
+        {
+          agencyId: '00000000-0000-4000-8000-000000000001',
+          id: ME,
+          role: 'MANAGER',
+        },
+        dto,
+        NOW,
+      ),
     ).rejects.toThrow(NotFoundException);
     expect(prisma.invoice.findFirst.mock.calls[0]?.[0].where.AND[1]).toEqual({
       client: { managerId: ME },
@@ -419,7 +431,12 @@ describe('PaymentsService.findOne', () => {
     reference: 'NEFT12345',
     notes: 'Advance installment',
     createdAt: new Date('2026-10-10T12:00:00.000Z'),
-    recordedBy: { id: ME, name: 'Deepa', role: 'ACCOUNTS' as const },
+    recordedBy: {
+      agencyId: '00000000-0000-4000-8000-000000000001',
+      id: ME,
+      name: 'Deepa',
+      role: 'ACCOUNTS' as const,
+    },
     invoice: {
       id: INVOICE,
       code: 12,
@@ -470,7 +487,12 @@ describe('PaymentsService.findOne', () => {
       reversal: {
         reason: 'Cheque bounced at bank',
         createdAt: new Date('2026-10-12T14:00:00.000Z'),
-        reversedBy: { id: 'boss-1', name: 'Boss', role: 'BOSS' as const },
+        reversedBy: {
+          agencyId: '00000000-0000-4000-8000-000000000001',
+          id: 'boss-1',
+          name: 'Boss',
+          role: 'BOSS' as const,
+        },
       },
     };
     const prisma = {
@@ -483,7 +505,12 @@ describe('PaymentsService.findOne', () => {
 
     expect(res.reversed).toEqual({
       reason: 'Cheque bounced at bank',
-      reversedBy: { id: 'boss-1', name: 'Boss', role: 'BOSS' },
+      reversedBy: {
+        agencyId: '00000000-0000-4000-8000-000000000001',
+        id: 'boss-1',
+        name: 'Boss',
+        role: 'BOSS',
+      },
       reversedAt: '2026-10-12T14:00:00.000Z',
     });
   });
@@ -512,7 +539,12 @@ describe('PaymentsService.list', () => {
     reference: 'UPI/REF/999',
     notes: null,
     createdAt: new Date('2026-10-11T10:00:00.000Z'),
-    recordedBy: { id: ME, name: 'Deepa', role: 'ACCOUNTS' as const },
+    recordedBy: {
+      agencyId: '00000000-0000-4000-8000-000000000001',
+      id: ME,
+      name: 'Deepa',
+      role: 'ACCOUNTS' as const,
+    },
     invoice: {
       id: INVOICE,
       code: 10,
@@ -701,7 +733,11 @@ describe('PaymentsService.overview', () => {
 
   it("reads both parts under the caller's scope: a Manager gets their clients and their own vendors", async () => {
     const prisma = overviewPrisma({ totalPaise: 0, settledPaise: 0 }, []);
-    await service(prisma).overview({ id: ME, role: 'MANAGER' });
+    await service(prisma).overview({
+      agencyId: '00000000-0000-4000-8000-000000000001',
+      id: ME,
+      role: 'MANAGER',
+    });
     const invoiceWhere = JSON.stringify(
       prisma.invoice.aggregate.mock.calls[0]?.[0],
     );

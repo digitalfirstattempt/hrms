@@ -31,7 +31,7 @@ import type {
 import { cutoffFor, tierOf } from './vendor-tier.js';
 import { type VendorAccess, sharedAndOpen, visibleTo } from './visible-to.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
 
 const NOT_FOUND = 'This requirement was not found.';
 const VENDOR_NOT_FOUND = 'This vendor was not found.';

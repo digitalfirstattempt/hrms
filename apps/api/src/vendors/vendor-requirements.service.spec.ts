@@ -9,8 +9,18 @@ import {
 const ME = '00000000-0000-4000-8000-000000000001';
 const VENDOR = '00000000-0000-4000-8000-0000000000a1';
 const REQ = '00000000-0000-4000-8000-0000000000b1';
-const owner = { id: ME, role: 'BOSS' as const, reportsToId: null };
-const manager = { id: ME, role: 'MANAGER' as const, reportsToId: null };
+const owner = {
+  agencyId: '00000000-0000-4000-8000-000000000001',
+  id: ME,
+  role: 'BOSS' as const,
+  reportsToId: null,
+};
+const manager = {
+  agencyId: '00000000-0000-4000-8000-000000000001',
+  id: ME,
+  role: 'MANAGER' as const,
+  reportsToId: null,
+};
 const page = { page: 2, pageSize: 10 };
 
 const assignment = {
@@ -76,7 +86,12 @@ describe('VendorRequirementsService.list', () => {
     };
     expect(args.where).toEqual({
       vendorId: VENDOR,
-      requirement: { AND: [{}, { archivedAt: null }] },
+      requirement: {
+        AND: [
+          { client: { agencyId: '00000000-0000-4000-8000-000000000001' } },
+          { archivedAt: null },
+        ],
+      },
     });
     expect(args.skip).toBe(10);
     expect(prisma.vendorRequirement.count).toHaveBeenCalledWith({

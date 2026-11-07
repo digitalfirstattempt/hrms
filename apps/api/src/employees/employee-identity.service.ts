@@ -31,7 +31,7 @@ import {
 } from './identity/identity-crypto.js';
 import { fieldKeyRing } from './identity/identity-keys.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
 const NOT_FOUND_PERSON = 'This person was not found.';
 const NO_ACCESS =

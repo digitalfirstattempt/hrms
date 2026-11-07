@@ -21,7 +21,7 @@ import type {
 } from './dto/staff.dto.js';
 import { hashOnboardingToken, newOnboardingToken } from './onboarding-token.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
 const NOT_FOUND = 'This link was not found.';
 const NOT_REVOCABLE = 'Only a link that is still open can be revoked.';

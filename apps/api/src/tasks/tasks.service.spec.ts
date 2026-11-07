@@ -43,17 +43,29 @@ describe('taskEditError', () => {
 
   it('the creator may change anything', () => {
     expect(
-      taskEditError({ id: ME, role: 'TL' }, mine, {
-        title: 'Call Deepa',
-        assigneeId: ME,
-      }),
+      taskEditError(
+        {
+          agencyId: '00000000-0000-4000-8000-000000000001',
+          id: ME,
+          role: 'TL',
+        },
+        mine,
+        {
+          title: 'Call Deepa',
+          assigneeId: ME,
+        },
+      ),
     ).toBeNull();
   });
 
   it('the Owner may change anything', () => {
     expect(
       taskEditError(
-        { id: ME, role: 'BOSS' },
+        {
+          agencyId: '00000000-0000-4000-8000-000000000001',
+          id: ME,
+          role: 'BOSS',
+        },
         { ...mine, createdById: OTHER },
         {
           title: 'Call Deepa',
@@ -63,7 +75,11 @@ describe('taskEditError', () => {
   });
 
   it('the assignee may change only the status', () => {
-    const me = { id: ME, role: 'RECRUITER' } as const;
+    const me = {
+      agencyId: '00000000-0000-4000-8000-000000000001',
+      id: ME,
+      role: 'RECRUITER',
+    } as const;
     expect(taskEditError(me, givenToMe, { status: 'DONE' })).toBeNull();
     expect(
       taskEditError(me, givenToMe, { status: 'DONE', title: undefined }),
@@ -76,7 +92,11 @@ describe('taskEditError', () => {
   it('someone who only sees the task may not change it', () => {
     expect(
       taskEditError(
-        { id: ME, role: 'MANAGER' },
+        {
+          agencyId: '00000000-0000-4000-8000-000000000001',
+          id: ME,
+          role: 'MANAGER',
+        },
         { assigneeId: OTHER, createdById: OTHER },
         { status: 'DONE' },
       ),
@@ -101,7 +121,12 @@ describe('TasksService', () => {
   const TODAY = new Date('2026-10-10T00:00:00.000Z');
   const TASK = '3e5b8c4d-6f70-4b92-9cde-4f5a6b7c8d9e';
   const NEW = '2d4a7b3c-5e6f-4a81-8bcd-3e4f5a6b7c8d';
-  const as = (role: Role) => ({ id: ME, name: 'Deepa', role });
+  const as = (role: Role) => ({
+    agencyId: '00000000-0000-4000-8000-000000000001',
+    id: ME,
+    name: 'Deepa',
+    role,
+  });
   const person = (id: string) => ({ id, name: 'Deepa', role: 'RECRUITER' });
   const candidate = { id: CAND, code: 7, name: 'Deepa' };
   const row = (
@@ -301,7 +326,7 @@ describe('TasksService', () => {
       expect(prisma.task.count).toHaveBeenCalledWith({
         where: {
           AND: [
-            {},
+            { assignee: { agencyId: '00000000-0000-4000-8000-000000000001' } },
             { archivedAt: null },
             { kind: 'FOLLOW_UP' },
             { status: 'TODO' },
@@ -356,7 +381,12 @@ describe('TasksService', () => {
     };
     expect(prisma.user.findMany).toHaveBeenCalledWith({
       where,
-      select: { id: true, name: true, role: true, designation: true },
+      select: {
+        id: true,
+        name: true,
+        role: true,
+        designation: true,
+      },
       orderBy: [{ name: 'asc' }, { id: 'asc' }],
       skip: 0,
       take: 10,
@@ -374,7 +404,11 @@ describe('TasksService', () => {
     });
 
     it('a personal to-do goes to the caller and notifies nobody', async () => {
-      prisma.user.findFirst.mockResolvedValueOnce({ id: ME, role: 'TL' });
+      prisma.user.findFirst.mockResolvedValueOnce({
+        agencyId: '00000000-0000-4000-8000-000000000001',
+        id: ME,
+        role: 'TL',
+      });
       tx.task.create.mockResolvedValueOnce(row({ assigneeId: ME }));
       await service.create(as('TL'), { title: 'Send the CVs' });
       expect(prisma.user.findFirst).toHaveBeenCalledWith(
@@ -400,6 +434,7 @@ describe('TasksService', () => {
 
     it('a task for someone else notifies them in the same transaction', async () => {
       prisma.user.findFirst.mockResolvedValueOnce({
+        agencyId: '00000000-0000-4000-8000-000000000001',
         id: OTHER,
         role: 'RECRUITER',
       });
@@ -432,6 +467,7 @@ describe('TasksService', () => {
 
     it('a follow-up notifies as a follow-up', async () => {
       prisma.user.findFirst.mockResolvedValueOnce({
+        agencyId: '00000000-0000-4000-8000-000000000001',
         id: OTHER,
         role: 'RECRUITER',
       });
@@ -454,6 +490,7 @@ describe('TasksService', () => {
 
     it('a follow-up may be linked to a candidate the caller can see (T-410)', async () => {
       prisma.user.findFirst.mockResolvedValueOnce({
+        agencyId: '00000000-0000-4000-8000-000000000001',
         id: ME,
         role: 'RECRUITER',
       });
@@ -486,6 +523,7 @@ describe('TasksService', () => {
 
     it('a candidate outside the caller scope is a 400 and nothing is written (T-410)', async () => {
       prisma.user.findFirst.mockResolvedValueOnce({
+        agencyId: '00000000-0000-4000-8000-000000000001',
         id: ME,
         role: 'RECRUITER',
       });
@@ -504,7 +542,11 @@ describe('TasksService', () => {
     });
 
     it('a plain task cannot be linked to a candidate (T-410)', async () => {
-      prisma.user.findFirst.mockResolvedValueOnce({ id: ME, role: 'TL' });
+      prisma.user.findFirst.mockResolvedValueOnce({
+        agencyId: '00000000-0000-4000-8000-000000000001',
+        id: ME,
+        role: 'TL',
+      });
       await expect(
         service.create(as('TL'), { title: 'Send the CVs', candidateId: CAND }),
       ).rejects.toThrow(
@@ -529,7 +571,11 @@ describe('TasksService', () => {
     });
 
     it('a follow-up goes only to a recruiter', async () => {
-      prisma.user.findFirst.mockResolvedValueOnce({ id: ME, role: 'TL' });
+      prisma.user.findFirst.mockResolvedValueOnce({
+        agencyId: '00000000-0000-4000-8000-000000000001',
+        id: ME,
+        role: 'TL',
+      });
       await expect(
         service.create(as('TL'), {
           kind: 'FOLLOW_UP',
@@ -669,6 +715,7 @@ describe('TasksService', () => {
     it('reassigning checks the new person and notifies them', async () => {
       existing();
       prisma.user.findFirst.mockResolvedValueOnce({
+        agencyId: '00000000-0000-4000-8000-000000000001',
         id: NEW,
         role: 'RECRUITER',
       });
@@ -713,7 +760,11 @@ describe('TasksService', () => {
 
     it('taking a task back for yourself notifies nobody', async () => {
       existing();
-      prisma.user.findFirst.mockResolvedValueOnce({ id: ME, role: 'TL' });
+      prisma.user.findFirst.mockResolvedValueOnce({
+        agencyId: '00000000-0000-4000-8000-000000000001',
+        id: ME,
+        role: 'TL',
+      });
       await service.update(as('TL'), TASK, { assigneeId: ME });
       expect(tx.notification.createMany).not.toHaveBeenCalled();
     });

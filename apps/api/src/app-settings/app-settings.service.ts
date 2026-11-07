@@ -17,7 +17,7 @@ import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { AppSettingResponse } from './dto/app-setting.response.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 type Json = boolean | number | string;
 export type AppSettingDefinitions = Readonly<Record<string, SettingDefinition>>;
 

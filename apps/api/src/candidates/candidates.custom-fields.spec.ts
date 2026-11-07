@@ -5,6 +5,7 @@ import { CandidatesService } from './candidates.service.js';
 
 const id = '00000000-0000-4000-8000-000000000020';
 const caller = {
+  agencyId: '00000000-0000-4000-8000-000000000001',
   id: '00000000-0000-4000-8000-000000000001',
   role: 'RECRUITER' as const,
   reportsToId: null,
@@ -72,6 +73,7 @@ describe('CandidatesService custom fields', () => {
           phone,
           customFields: { 'f-text': 'Hindi' },
           ownerId: caller.id,
+          agencyId: caller.agencyId,
         },
       }),
     );

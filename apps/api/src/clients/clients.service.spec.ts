@@ -24,8 +24,18 @@ const settings = {
 
 const id = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
-const BOSS = { id: id(1), role: 'BOSS' as const, reportsToId: null };
-const MANAGER = { id: id(2), role: 'MANAGER' as const, reportsToId: id(1) };
+const BOSS = {
+  agencyId: '00000000-0000-4000-8000-000000000001',
+  id: id(1),
+  role: 'BOSS' as const,
+  reportsToId: null,
+};
+const MANAGER = {
+  agencyId: '00000000-0000-4000-8000-000000000001',
+  id: id(2),
+  role: 'MANAGER' as const,
+  reportsToId: id(1),
+};
 
 /** The locked read inside `update`: manager, status and contract dates before the edit. */
 const LOCKED = {
@@ -165,6 +175,7 @@ describe('ClientsService rules', () => {
       expect.objectContaining({
         where: {
           id: id(5),
+          agencyId: BOSS.agencyId,
           role: { in: [...MANAGEMENT_ROLES] },
           archivedAt: null,
         },

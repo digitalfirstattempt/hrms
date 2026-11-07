@@ -24,6 +24,7 @@ const id = '00000000-0000-4000-8000-000000000030';
 const candidateId = '00000000-0000-4000-8000-000000000031';
 const requirementId = '00000000-0000-4000-8000-000000000032';
 const caller = {
+  agencyId: '00000000-0000-4000-8000-000000000001',
   id: '00000000-0000-4000-8000-000000000001',
   role: 'TL' as const,
   reportsToId: null,
@@ -107,10 +108,20 @@ describe('LeadsService', () => {
     id,
     ...lead,
     source: 'NAUKRI',
-    owner: { id: caller.id, name: 'Deepa', role: 'TL' },
+    owner: {
+      agencyId: '00000000-0000-4000-8000-000000000001',
+      id: caller.id,
+      name: 'Deepa',
+      role: 'TL',
+    },
     candidate: { id: candidateId, code: 12 },
     convertedAt: new Date('2026-10-10T10:00:00Z'),
-    convertedBy: { id: caller.id, name: 'Deepa', role: 'TL' },
+    convertedBy: {
+      agencyId: '00000000-0000-4000-8000-000000000001',
+      id: caller.id,
+      name: 'Deepa',
+      role: 'TL',
+    },
     createdAt: new Date('2026-10-09T10:00:00Z'),
     archivedAt: null,
   };
@@ -370,7 +381,12 @@ describe('LeadsService reads and edits', () => {
     id,
     ...lead,
     source: 'NAUKRI',
-    owner: { id: caller.id, name: 'Deepa', role: 'TL' },
+    owner: {
+      agencyId: '00000000-0000-4000-8000-000000000001',
+      id: caller.id,
+      name: 'Deepa',
+      role: 'TL',
+    },
     candidate: null,
     convertedAt: null,
     convertedBy: null,

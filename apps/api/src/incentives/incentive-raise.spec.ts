@@ -8,6 +8,7 @@ import {
 } from './incentive-raise.service.js';
 
 const tl = {
+  agencyId: '00000000-0000-4000-8000-000000000001',
   id: 'tl',
   role: 'TL' as const,
   archivedAt: null,
@@ -16,6 +17,7 @@ const tl = {
 const recruiter = (
   over: Partial<{ role: 'RECRUITER' | 'TL'; archivedAt: Date | null }> = {},
 ) => ({
+  agencyId: '00000000-0000-4000-8000-000000000001',
   id: 'rec',
   role: 'RECRUITER' as const,
   archivedAt: null,
@@ -54,8 +56,18 @@ describe('recipientOf', () => {
 });
 
 describe('creatorCovers', () => {
-  const owner = { id: 'boss', role: 'BOSS' as const, archivedAt: null };
-  const manager = { id: 'manager', role: 'MANAGER' as const, archivedAt: null };
+  const owner = {
+    agencyId: '00000000-0000-4000-8000-000000000001',
+    id: 'boss',
+    role: 'BOSS' as const,
+    archivedAt: null,
+  };
+  const manager = {
+    agencyId: '00000000-0000-4000-8000-000000000001',
+    id: 'manager',
+    role: 'MANAGER' as const,
+    archivedAt: null,
+  };
 
   it("covers everyone for the Owner's rule", () => {
     const person = recipientOf('RECRUITER', recruiter());
@@ -79,7 +91,14 @@ describe('creatorCovers', () => {
       false,
     );
     expect(
-      creatorCovers({ id: 'x', role: 'TL', archivedAt: null }, person),
+      creatorCovers(
+        {
+          id: 'x',
+          role: 'TL',
+          archivedAt: null,
+        },
+        person,
+      ),
     ).toBe(false);
   });
 });
@@ -100,7 +119,12 @@ describe('IncentiveRaiseService fee', () => {
             basisPoints: 1000,
             clientId: null,
             activeFrom: new Date('2026-01-01T00:00:00.000Z'),
-            createdBy: { id: 'boss', role: 'BOSS', archivedAt: null },
+            createdBy: {
+              agencyId: '00000000-0000-4000-8000-000000000001',
+              id: 'boss',
+              role: 'BOSS',
+              archivedAt: null,
+            },
             slabs: [],
           },
         ]),

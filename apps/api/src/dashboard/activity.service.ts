@@ -14,7 +14,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { newestEvents, toEvent } from './activity.js';
 import type { ActivityFeedResponse } from './dto/activity.response.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
 const NEWEST = [{ createdAt: 'desc' }, { id: 'desc' }] as const;
 const TAKE = ACTIVITY_FEED_SIZE;

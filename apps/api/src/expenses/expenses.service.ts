@@ -22,7 +22,10 @@ import type { CreateExpenseDto } from './dto/create-expense.dto.js';
 import type { ExpensePage, ExpenseResponse } from './dto/expense.response.js';
 import type { ListExpensesQuery } from './dto/list-expenses.query.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role' | 'name' | 'reportsToId'>;
+type Caller = Pick<
+  SessionUser,
+  'id' | 'role' | 'name' | 'reportsToId' | 'agencyId'
+>;
 
 const PERSON = { select: { id: true, name: true, role: true } } as const;
 
@@ -64,7 +67,7 @@ const NOT_FOUND = 'This expense was not found.';
  * The Owner has no one above them, so they decide their own expenses.
  */
 export function canDecideExpense(
-  caller: Pick<SessionUser, 'id' | 'role'>,
+  caller: Pick<SessionUser, 'id' | 'role' | 'agencyId'>,
   submitter: { id: string; reportsToId: string | null },
 ): boolean {
   if (isOwner(caller.role)) return true;
@@ -170,7 +173,7 @@ export class ExpensesService {
       const approver = caller.reportsToId
         ? await tx.user.findFirst({
             where: { id: caller.reportsToId, archivedAt: null },
-            select: { id: true, role: true },
+            select: { id: true, role: true, agencyId: true },
           })
         : null;
       if (approver && canDecideExpense(approver, caller)) {

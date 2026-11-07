@@ -7,9 +7,24 @@ import {
   profitabilityFigures,
 } from './payroll-profitability.service.js';
 
-const BOSS = { id: 'b', role: 'BOSS' as const, reportsToId: null };
-const MANAGER = { id: 'm', role: 'MANAGER' as const, reportsToId: 'b' };
-const TL = { id: 't', role: 'TL' as const, reportsToId: 'm' };
+const BOSS = {
+  agencyId: '00000000-0000-4000-8000-000000000001',
+  id: 'b',
+  role: 'BOSS' as const,
+  reportsToId: null,
+};
+const MANAGER = {
+  agencyId: '00000000-0000-4000-8000-000000000001',
+  id: 'm',
+  role: 'MANAGER' as const,
+  reportsToId: 'b',
+};
+const TL = {
+  agencyId: '00000000-0000-4000-8000-000000000001',
+  id: 't',
+  role: 'TL' as const,
+  reportsToId: 'm',
+};
 
 const query = (over: Partial<ListPayrollProfitabilityQuery> = {}) =>
   ({

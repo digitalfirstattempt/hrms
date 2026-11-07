@@ -10,14 +10,29 @@ const id = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 
 describe('PoliciesService rules', () => {
-  const OWNER = { id: id(1), name: 'Deepa', role: 'BOSS' as const };
-  const RECRUITER = { id: id(2), name: 'Deepa', role: 'RECRUITER' as const };
+  const OWNER = {
+    agencyId: '00000000-0000-4000-8000-000000000001',
+    id: id(1),
+    name: 'Deepa',
+    role: 'BOSS' as const,
+  };
+  const RECRUITER = {
+    agencyId: '00000000-0000-4000-8000-000000000001',
+    id: id(2),
+    name: 'Deepa',
+    role: 'RECRUITER' as const,
+  };
   const row = {
     id: id(10),
     title: 'Leave policy',
     body: 'Apply a week ahead.',
     version: 2,
-    createdBy: { id: id(1), name: 'Deepa', role: 'BOSS' as const },
+    createdBy: {
+      agencyId: '00000000-0000-4000-8000-000000000001',
+      id: id(1),
+      name: 'Deepa',
+      role: 'BOSS' as const,
+    },
     createdAt: new Date('2026-10-09T12:00:00Z'),
     updatedAt: new Date('2026-10-12T12:00:00Z'),
     archivedAt: null,

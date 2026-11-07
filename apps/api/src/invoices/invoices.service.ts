@@ -96,7 +96,7 @@ import {
 } from './statutory.js';
 import { toStaffingBasis } from './staffing-basis.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
 const NOT_FOUND = 'This invoice was not found.';
 

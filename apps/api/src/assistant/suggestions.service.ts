@@ -11,7 +11,7 @@ import { NOT_SET_UP } from './assistant.service.js';
 import type { SuggestionsResponse } from './dto/assistant.response.js';
 import { PlainWriter } from './plain-writer.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
 
 /** How long one set of suggestions may take in all, whatever the provider does. */
 export const SUGGESTIONS_DEADLINE_MS = 60_000;

@@ -36,7 +36,9 @@ const SCHEDULE_SELECT = {
   dayOfMonth: true,
   sendMinute: true,
   activeFrom: true,
-  owner: { select: { id: true, role: true, reportsToId: true } },
+  owner: {
+    select: { id: true, role: true, reportsToId: true, agencyId: true },
+  },
   recipients: {
     select: { user: { select: { email: true, archivedAt: true } } },
   },

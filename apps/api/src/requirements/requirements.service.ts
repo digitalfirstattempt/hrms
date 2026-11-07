@@ -39,7 +39,7 @@ import type { RejectRequirementDto } from './dto/reject-requirement.dto.js';
 import type { SetVendorPublicationDto } from './dto/set-vendor-publication.dto.js';
 import type { UpdateRequirementDto } from './dto/update-requirement.dto.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
 
 /**
  * Most people on one requirement (D-015). Assigning past it is refused, so the nested

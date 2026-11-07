@@ -41,10 +41,10 @@ import {
 import { normalizePhone } from './phone.js';
 import { RESUME_TOO_LARGE } from './resume-upload.interceptor.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
 
 /** Who a new candidate belongs to: only its `id` (the owner) is read. */
-type Owner = Pick<SessionUser, 'id'>;
+type Owner = Pick<SessionUser, 'id' | 'agencyId'>;
 
 /** Set when a vendor submits the candidate through the portal (T-701, D-040). */
 export type VendorOrigin = {
@@ -315,6 +315,7 @@ export class CandidatesService {
           ...columns,
           ...(changes && { customFields: applyCustomChanges({}, changes) }),
           ownerId: owner.id,
+          agencyId: owner.agencyId,
           ...vendor,
         },
         select: candidateSelect(),

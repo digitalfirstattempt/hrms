@@ -5,6 +5,7 @@ import { LeavePolicyController } from './leave-policy.controller.js';
 import type { LeavePolicyService } from './leave-policy.service.js';
 
 const OWNER: SessionUser = {
+  agencyId: '00000000-0000-4000-8000-000000000001',
   id: '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e',
   name: 'Deepa',
   email: 'deepa@example.com',

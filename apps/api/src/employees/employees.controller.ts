@@ -56,8 +56,8 @@ export class EmployeesController {
 
   @Get('org-tree')
   @ApiOkResponse({ type: [OrgNode] })
-  orgTree(): Promise<OrgNode[]> {
-    return this.employees.orgTree();
+  orgTree(@CurrentUser() user: SessionUser): Promise<OrgNode[]> {
+    return this.employees.orgTree(user);
   }
 
   /** What the web app needs to hide "Set salary" the rule forbids (T-111, D-073); the API still enforces it. */

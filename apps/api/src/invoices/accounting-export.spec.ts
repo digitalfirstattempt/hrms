@@ -98,11 +98,17 @@ describe('accountingCsv', () => {
   });
 
   it('puts a debit note under Debited, an upheld dispute under Upheld, and leaves a note-less row blank', () => {
-    const note = { ...dispute.note!, kind: 'DEBIT' as const, number: 'DN/26-27/0001' };
+    const note = {
+      ...dispute.note!,
+      kind: 'DEBIT' as const,
+      number: 'DN/26-27/0001',
+    };
     const [, debit] = accountingCsv('DISPUTES', 'ZOHO', [
       { ...dispute, note },
     ]).split('\r\n');
-    expect(debit).toContain(',200.05,0.00,100.00,0.00,Debit note,DN/26-27/0001,');
+    expect(debit).toContain(
+      ',200.05,0.00,100.00,0.00,Debit note,DN/26-27/0001,',
+    );
     const [, upheld] = accountingCsv('DISPUTES', 'TALLY', [
       { ...dispute, status: 'UPHELD', note: null },
     ]).split('\r\n');

@@ -1,3 +1,4 @@
+import { inAgency } from '../common/agency.js';
 import {
   CANDIDATE_IMPORT_SAMPLE_ROWS,
   MANAGEMENT_ROLES,
@@ -481,6 +482,7 @@ export class DataMigrationService {
    * lower case (`users.email`). Only the `roles` allowed for this entity count; anyone else is "not found" to the row.
    */
   private async people(
+    caller: Caller,
     rows: { cells: Record<string, string> }[],
     roles: readonly Role[],
   ): Promise<Map<string, { id: string; name: string }>> {
@@ -494,6 +496,7 @@ export class DataMigrationService {
     if (emails.length === 0) return new Map();
     const users = await this.prisma.user.findMany({
       where: {
+        ...inAgency(caller),
         email: { in: emails },
         role: { in: [...roles] },
         archivedAt: null,
@@ -511,7 +514,7 @@ export class DataMigrationService {
     dto: MigrationImportDto,
   ): Promise<Prepare> {
     if (entity === 'CLIENT') {
-      const managers = await this.people(rows, MANAGEMENT_ROLES);
+      const managers = await this.people(caller, rows, MANAGEMENT_ROLES);
       return async (cells) => {
         const converted = await convertClientRow(cells as ClientCells);
         if ('reason' in converted) return converted;
@@ -559,7 +562,7 @@ export class DataMigrationService {
         };
       };
     }
-    const owners = await this.people(rows, RECRUITING_ROLES);
+    const owners = await this.people(caller, rows, RECRUITING_ROLES);
     return async (cells) => {
       const converted = await convertRow({
         ...cells,
@@ -573,7 +576,7 @@ export class DataMigrationService {
           this.candidates.assertUnique(candidate.phone, candidate.email),
         create: async (tx) => {
           const saved = await this.candidates.create(
-            { id: owner.id ?? caller.id },
+            { id: owner.id ?? caller.id, agencyId: caller.agencyId },
             candidate,
             tx,
           );

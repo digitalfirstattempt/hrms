@@ -28,7 +28,7 @@ import type {
 import type { ListInvoiceNotesQuery } from './dto/list-invoice-notes.query.js';
 import { invoiceNoteNumber } from './note-number.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role' | 'name'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'name' | 'agencyId'>;
 
 const INVOICE_NOT_FOUND = 'This invoice was not found.';
 

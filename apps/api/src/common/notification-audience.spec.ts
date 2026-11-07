@@ -35,7 +35,13 @@ describe('audienceIds', () => {
 
 describe('reportingAudience', () => {
   it('is three levels below the Owner, which is everyone but another Owner', () => {
-    expect(reportingAudience({ id: 'o', role: 'BOSS' })).toEqual({
+    expect(
+      reportingAudience({
+        agencyId: '00000000-0000-4000-8000-000000000001',
+        id: 'o',
+        role: 'BOSS',
+      }),
+    ).toEqual({
       OR: [
         { reportsToId: 'o' },
         { reportsTo: { reportsToId: 'o' } },
@@ -45,7 +51,13 @@ describe('reportingAudience', () => {
   });
 
   it('is two levels below anyone else', () => {
-    expect(reportingAudience({ id: 'm', role: 'MANAGER' })).toEqual({
+    expect(
+      reportingAudience({
+        agencyId: '00000000-0000-4000-8000-000000000001',
+        id: 'm',
+        role: 'MANAGER',
+      }),
+    ).toEqual({
       OR: [{ reportsToId: 'm' }, { reportsTo: { reportsToId: 'm' } }],
     });
   });

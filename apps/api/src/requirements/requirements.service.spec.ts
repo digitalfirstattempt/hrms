@@ -16,7 +16,12 @@ import {
 
 const id = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
-const caller = (role: Role) => ({ id: id(1), role, reportsToId: null });
+const caller = (role: Role) => ({
+  agencyId: '00000000-0000-4000-8000-000000000001',
+  id: id(1),
+  role,
+  reportsToId: null,
+});
 const staff = { role: { in: ['TL', 'RECRUITER'] } };
 
 describe('assignableScope', () => {
@@ -250,7 +255,7 @@ describe('RequirementsService rules', () => {
     const contains = { contains: 'Deepa', mode: 'insensitive' };
     expect(where).toEqual({
       AND: [
-        {},
+        { client: { agencyId: '00000000-0000-4000-8000-000000000001' } },
         { archivedAt: null },
         { priority: 'HIGH' },
         { location: { contains: 'pune', mode: 'insensitive' } },

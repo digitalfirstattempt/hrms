@@ -7,7 +7,7 @@ import type { TeamReportDto } from './dto/team-report.dto.js';
 import type { TeamReportResponse } from './dto/assistant.response.js';
 import { PlainWriter } from './plain-writer.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
 
 /** How long one report may take in all, whatever the provider does. */
 export const TEAM_REPORT_DEADLINE_MS = 60_000;

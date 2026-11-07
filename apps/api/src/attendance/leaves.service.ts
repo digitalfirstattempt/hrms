@@ -43,7 +43,7 @@ import type { ListLeavesQuery } from './dto/list-leaves.query.js';
 import type { PaginationQuery } from '../common/pagination.query.js';
 import { createNotifications } from '../common/create-notifications.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 /** The person acting, whose name goes in a notification sentence. */
 type Actor = Caller & Pick<SessionUser, 'name'>;
 

@@ -26,7 +26,7 @@ import type {
   VendorBroadcastSummary,
 } from './dto/vendor-broadcast.response.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
 
 const NOT_FOUND = 'This broadcast was not found.';
 const JOB_NOT_FOUND = 'This requirement was not found.';

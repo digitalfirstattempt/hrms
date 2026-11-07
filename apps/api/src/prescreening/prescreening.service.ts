@@ -28,7 +28,7 @@ import {
   questionProblem,
 } from './evaluate.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
 export const NO_REQUIREMENT = 'This requirement was not found.';
 export const REQUIRES_SCREENING =

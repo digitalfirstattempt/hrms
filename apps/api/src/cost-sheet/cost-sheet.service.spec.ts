@@ -6,8 +6,18 @@ import { likePattern } from './cost-sheet-sql.js';
 import type { ExportCostSheetQuery } from './dto/export-cost-sheet.query.js';
 import type { ListCostSheetQuery } from './dto/list-cost-sheet.query.js';
 
-const BOSS = { id: 'b', role: 'BOSS' as const, reportsToId: null };
-const MANAGER = { id: 'm', role: 'MANAGER' as const, reportsToId: 'b' };
+const BOSS = {
+  agencyId: '00000000-0000-4000-8000-000000000001',
+  id: 'b',
+  role: 'BOSS' as const,
+  reportsToId: null,
+};
+const MANAGER = {
+  agencyId: '00000000-0000-4000-8000-000000000001',
+  id: 'm',
+  role: 'MANAGER' as const,
+  reportsToId: 'b',
+};
 
 const query = (over: Partial<ListCostSheetQuery> = {}) =>
   ({ month: '2026-10', page: 1, pageSize: 20, ...over }) as ListCostSheetQuery;
@@ -44,7 +54,12 @@ describe('likePattern', () => {
 describe('CostSheetService.list', () => {
   it('refuses a role that may not read the sheet instead of leaving it unscoped', async () => {
     const { service, queryRaw } = setup({ ...raw, groups: 0n }, []);
-    const tl = { id: 't', role: 'TL' as const, reportsToId: 'm' };
+    const tl = {
+      agencyId: '00000000-0000-4000-8000-000000000001',
+      id: 't',
+      role: 'TL' as const,
+      reportsToId: 'm',
+    };
     await expect(service.list(tl, query())).rejects.toThrow(ForbiddenException);
     expect(queryRaw).not.toHaveBeenCalled();
   });

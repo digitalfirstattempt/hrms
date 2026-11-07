@@ -31,7 +31,7 @@ import type { RecordDepositEntryDto } from './dto/record-deposit-entry.dto.js';
 import type { ReverseDepositEntryDto } from './dto/reverse-deposit-entry.dto.js';
 import { entryDelta, reversalDelta } from './deposit-rules.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
 const DEPOSIT_NOT_FOUND = 'This deposit was not found.';
 const CLIENT_NOT_FOUND = 'This client was not found.';

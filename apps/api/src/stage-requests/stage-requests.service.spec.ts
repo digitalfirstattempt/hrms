@@ -20,7 +20,13 @@ const RECRUITER = '0b2e7d1a-3c4f-4a5b-8c6d-7e8f9a0b1c2d';
 const SUBMISSION = '3e5b8c4d-6f70-4b92-9cde-4f5a6b7c8d9e';
 const REQUEST = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
 const WHEN = new Date('2026-11-01T08:30:00Z');
-const as = (role: Role) => ({ id: ME, name: 'Deepa', role, reportsToId: null });
+const as = (role: Role) => ({
+  agencyId: '00000000-0000-4000-8000-000000000001',
+  id: ME,
+  name: 'Deepa',
+  role,
+  reportsToId: null,
+});
 
 describe('canDecideStageRequest', () => {
   it('lets the Owner decide for anyone', () => {
@@ -84,6 +90,7 @@ describe('StageRequestsService', () => {
     status,
     createdAt: WHEN,
     requestedBy: {
+      agencyId: '00000000-0000-4000-8000-000000000001',
       id: RECRUITER,
       name: 'Deepa',
       role: 'RECRUITER' as Role,
@@ -104,7 +111,12 @@ describe('StageRequestsService', () => {
       {
         note: 'Offer accepted.',
         createdAt: WHEN,
-        changedBy: { id: RECRUITER, name: 'Deepa', role: 'RECRUITER' as Role },
+        changedBy: {
+          agencyId: '00000000-0000-4000-8000-000000000001',
+          id: RECRUITER,
+          name: 'Deepa',
+          role: 'RECRUITER' as Role,
+        },
       },
     ],
   });
@@ -191,7 +203,12 @@ describe('StageRequestsService', () => {
       decided.statusChanges.push({
         note: 'Not yet.',
         createdAt: WHEN,
-        changedBy: { id: ME, name: 'Deepa', role: 'TL' as Role },
+        changedBy: {
+          agencyId: '00000000-0000-4000-8000-000000000001',
+          id: ME,
+          name: 'Deepa',
+          role: 'TL' as Role,
+        },
       });
       prisma.stageChangeRequest.findMany.mockResolvedValueOnce([decided]);
       const [item] = (await service.list(as('TL'), { page: 1, pageSize: 20 }))

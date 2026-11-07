@@ -3,7 +3,7 @@ import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { candidateScope } from '../common/data-scope.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
 
 export const NO_CANDIDATE = 'This candidate was not found.';
 

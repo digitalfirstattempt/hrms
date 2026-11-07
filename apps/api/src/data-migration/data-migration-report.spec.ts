@@ -1,4 +1,7 @@
-import { purgedReconciliationCsv, reconciliationCsv } from './data-migration-report.js';
+import {
+  purgedReconciliationCsv,
+  reconciliationCsv,
+} from './data-migration-report.js';
 
 describe('reconciliationCsv', () => {
   it('lists every row with its result and repeats the cells of a failed row', () => {
@@ -90,7 +93,9 @@ describe('purgedReconciliationCsv', () => {
     expect(lines[0]).toBe('Id,Company');
     expect(lines[1]).toContain('Details purged');
     expect(lines[1]).toContain('2026-11-08');
-    expect(lines[1]).toContain('10 source rows, 6 created, 3 skipped, 1 failed');
+    expect(lines[1]).toContain(
+      '10 source rows, 6 created, 3 skipped, 1 failed',
+    );
     expect(lines[1]).not.toContain('Incomplete');
   });
 });

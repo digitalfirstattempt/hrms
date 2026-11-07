@@ -1,3 +1,4 @@
+import { inAgency } from '../common/agency.js';
 import {
   BadRequestException,
   ConflictException,
@@ -45,7 +46,7 @@ import type {
   VendorResponse,
 } from './dto/vendor.response.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
 const NOT_FOUND = 'This vendor was not found.';
 /** A new vendor starts with no payout terms; a create body is merged over this. */
@@ -429,12 +430,13 @@ export class VendorsService {
     ) => Promise<void>,
   ): Promise<VendorResponse> {
     const ownerId = ownerIdFor(caller, dto.ownerId);
-    await this.assertActiveManager(ownerId);
+    await this.assertActiveManager(caller, ownerId);
     assertPayoutTerms(mergePayoutTerms(NO_PAYOUT_TERMS, dto));
     const row = await this.prisma.$transaction(async (tx) => {
       const created = await tx.vendor.create({
         data: {
           ...dto,
+          agencyId: caller.agencyId,
           ownerId,
           createdById: caller.id,
           registrationSource: 'STAFF',
@@ -464,7 +466,9 @@ export class VendorsService {
   ): Promise<VendorResponse> {
     const current = await this.editable(caller, id);
     const ownerId = ownerIdFor(caller, dto.ownerId, current.ownerId);
-    if (ownerId !== current.ownerId) await this.assertActiveManager(ownerId);
+    if (ownerId !== current.ownerId) {
+      await this.assertActiveManager(caller, ownerId);
+    }
     const row = await this.prisma.$transaction(async (tx) => {
       // Row lock: Prisma can't express FOR UPDATE. The scope check in `editable` ran before it,
       // so an Owner reassignment that landed in between is caught here (the pattern of
@@ -757,9 +761,14 @@ export class VendorsService {
   }
 
   /** A vendor is managed by an active Manager or the Owner. */
-  private async assertActiveManager(id: string) {
+  private async assertActiveManager(caller: Caller, id: string) {
     const manager = await this.prisma.user.findFirst({
-      where: { id, role: { in: [...MANAGEMENT_ROLES] }, archivedAt: null },
+      where: {
+        id,
+        ...inAgency(caller),
+        role: { in: [...MANAGEMENT_ROLES] },
+        archivedAt: null,
+      },
       select: { id: true },
     });
     if (!manager) {

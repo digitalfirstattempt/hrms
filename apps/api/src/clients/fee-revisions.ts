@@ -25,7 +25,7 @@ export function endsOnBefore(nextFrom: string | null): string | null {
  * scope and archive state are added by whoever uses it; both already apply them to the client.
  */
 export function decidablePendingRevision(
-  user: Pick<SessionUser, 'id' | 'role'>,
+  user: Pick<SessionUser, 'id' | 'role' | 'agencyId'>,
 ): Prisma.ClientFeeRevisionWhereInput {
   return {
     AND: [

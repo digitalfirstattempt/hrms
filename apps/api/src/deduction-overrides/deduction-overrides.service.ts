@@ -20,7 +20,7 @@ import type {
 } from './dto/deduction-override.response.js';
 import type { UpdateDeductionOverrideDto } from './dto/update-deduction-override.dto.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
 const SELECT = {
   id: true,

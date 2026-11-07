@@ -10,7 +10,11 @@ import {
   sameNameWarnings,
 } from './data-migration.service.js';
 
-const owner = { id: 'u1', role: 'BOSS' } as SessionUser;
+const owner = {
+  agencyId: '00000000-0000-4000-8000-000000000001',
+  id: 'u1',
+  role: 'BOSS',
+} as SessionUser;
 
 function build() {
   const update = vi.fn().mockResolvedValue({});

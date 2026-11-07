@@ -36,7 +36,7 @@ import { LIABILITY_SELECT, liabilityResponse } from './payout-liability.js';
 import { PAYOUT_CHANGED } from './payout-sync.js';
 import { lockPayout } from './vendor-payouts.service.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
 const NOT_FOUND = 'This vendor payout was not found.';
 const LIABILITY_NOT_FOUND = 'This replacement liability was not found.';

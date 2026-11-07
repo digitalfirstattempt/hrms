@@ -37,7 +37,7 @@ import type {
 import { FeeRevisionsService } from './fee-revisions.service.js';
 import { CLIENT_NOT_FOUND, lockClient } from './lock-client.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
 type Db = Pick<
   Prisma.TransactionClient,
   'clientBillingMinimum' | 'clientBillingMinimumException'

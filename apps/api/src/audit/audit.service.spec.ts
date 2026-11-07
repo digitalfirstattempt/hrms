@@ -84,7 +84,12 @@ describe('AuditService.list', () => {
   const query = { page: 2, pageSize: 10 };
 
   it('returns the page, the window and the actor of each row', async () => {
-    const actor = { id: 'u1', name: 'Deepa', role: 'BOSS' };
+    const actor = {
+      agencyId: '00000000-0000-4000-8000-000000000001',
+      id: 'u1',
+      name: 'Deepa',
+      role: 'BOSS',
+    };
     const { service, findMany } = setup(
       [
         {

@@ -13,7 +13,7 @@ import type { ListClientContactsQuery } from './dto/list-client-contacts.query.j
 import type { CreateClientContactDto } from './dto/create-client-contact.dto.js';
 import type { UpdateClientContactDto } from './dto/update-client-contact.dto.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
 
 const CONTACT_SELECT = {
   id: true,

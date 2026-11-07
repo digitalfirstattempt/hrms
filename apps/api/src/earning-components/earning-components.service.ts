@@ -28,7 +28,7 @@ import type {
 } from './dto/earning-component-change.response.js';
 import type { UpdateEarningComponentDto } from './dto/update-earning-component.dto.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
 const SELECT = {
   id: true,

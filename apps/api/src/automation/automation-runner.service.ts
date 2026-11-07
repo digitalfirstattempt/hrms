@@ -61,6 +61,7 @@ type Creator = {
   id: string;
   name: string;
   role: 'BOSS' | 'MANAGER' | 'TL' | 'RECRUITER' | 'ACCOUNTS';
+  agencyId: string;
 };
 
 /**
@@ -104,7 +105,13 @@ export class AutomationRunnerService implements OnModuleInit {
         conditions: true,
         actions: true,
         createdBy: {
-          select: { id: true, name: true, role: true, archivedAt: true },
+          select: {
+            id: true,
+            name: true,
+            role: true,
+            agencyId: true,
+            archivedAt: true,
+          },
         },
       },
     });

@@ -61,7 +61,7 @@ export function sourceFromCell(cell: string): LeadSource | null {
 
 type ParsedRow = { row: LeadCsvRow; dto: CreateLeadDto };
 
-type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
 
 const NOT_FOUND = 'This lead was not found.';
 export const LEAD_PHONE_TAKEN = 'A lead with this phone number already exists.';

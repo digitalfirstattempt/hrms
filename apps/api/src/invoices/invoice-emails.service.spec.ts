@@ -28,7 +28,11 @@ vi.mock('../mail/invoice-mail.js', () => ({
 const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
 const INVOICE = '3e5b8c4d-6f70-4b92-9cde-4f5a6b7c8d9e';
 const CLIENT = '0b2e7d1a-3c4f-4a5b-8c6d-7e8f9a0b1c2d';
-const ACCOUNTS = { id: ME, role: 'ACCOUNTS' as const };
+const ACCOUNTS = {
+  agencyId: '00000000-0000-4000-8000-000000000001',
+  id: ME,
+  role: 'ACCOUNTS' as const,
+};
 
 type Standing = 'OPEN' | 'PART_PAID' | 'PAID' | 'OVERDUE' | 'VOID';
 
@@ -52,7 +56,12 @@ const sentRow = {
   status: 'SENT',
   error: null,
   createdAt: new Date('2026-10-29T07:00:00Z'),
-  sentBy: { id: ME, name: 'Deepa', role: 'ACCOUNTS' },
+  sentBy: {
+    agencyId: '00000000-0000-4000-8000-000000000001',
+    id: ME,
+    name: 'Deepa',
+    role: 'ACCOUNTS',
+  },
 };
 
 function setup(

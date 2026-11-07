@@ -7,7 +7,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { disputeBase, disputeTotals, invoiceBridge } from './dispute-totals.js';
 import type { InvoiceReconciliationResponse } from './dto/invoice-reconciliation.response.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
 /** Most disputes and notes listed; the figures cover all of them. An invoice rarely has more than a handful. */
 const ROWS_SHOWN = 50;

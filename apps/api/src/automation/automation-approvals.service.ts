@@ -16,7 +16,7 @@ import type {
 } from './dto/automation.response.js';
 import type { ListAutomationApprovalsQuery } from './dto/list-automation-approvals.query.js';
 
-type Caller = Pick<SessionUser, 'id' | 'name' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'name' | 'role' | 'agencyId'>;
 
 const NOT_FOUND = 'Approval not found.';
 

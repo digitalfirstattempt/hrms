@@ -10,7 +10,7 @@ import type {
 } from './dto/requirement-vendor-response.dto.js';
 import { NOT_FOUND } from './requirements.service.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
 
 /**
  * What vendors answered on a job (T-879, F-146, D-259). Staff read it through `requirementScope`

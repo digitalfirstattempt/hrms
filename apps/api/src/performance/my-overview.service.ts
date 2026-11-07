@@ -20,7 +20,7 @@ import { monthInstants, monthScores } from './performance-counts.js';
 import { LEADERBOARD_MAX_PEOPLE, currentMonth } from './performance.service.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
 
 /**
  * "My performance" (T-782, F-068, D-118): the signed-in person's own month. Everything is the caller's:

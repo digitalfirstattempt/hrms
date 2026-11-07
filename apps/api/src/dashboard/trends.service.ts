@@ -16,7 +16,7 @@ import type {
 } from './dto/trends.response.js';
 import { monthStarts } from './revenue.service.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
 
 /** How many India months the trend covers, this one included. */
 export const TREND_MONTHS = 6;

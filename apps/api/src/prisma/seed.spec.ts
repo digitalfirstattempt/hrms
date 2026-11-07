@@ -18,6 +18,7 @@ describe('seedOwner', () => {
 
   beforeEach(() => {
     upsert = vi.fn().mockResolvedValue({
+      agencyId: '00000000-0000-4000-8000-000000000001',
       id: '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e',
       email: SEED_OWNER.email,
       role: 'BOSS',
@@ -64,8 +65,13 @@ describe('seedOwner', () => {
   it('returns only id, email and role, never the hash', async () => {
     const owner = await seedOwner(prisma);
 
-    expect(lastArgs().select).toEqual({ id: true, email: true, role: true });
+    expect(lastArgs().select).toEqual({
+      id: true,
+      email: true,
+      role: true,
+    });
     expect(owner).toEqual({
+      agencyId: '00000000-0000-4000-8000-000000000001',
       id: '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e',
       email: SEED_OWNER.email,
       role: 'BOSS',
@@ -167,6 +173,7 @@ describe('seed script entry', () => {
   beforeEach(() => {
     vi.resetModules();
     upsert.mockReset().mockResolvedValue({
+      agencyId: '00000000-0000-4000-8000-000000000001',
       id: '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e',
       email: SEED_OWNER.email,
       role: 'BOSS',

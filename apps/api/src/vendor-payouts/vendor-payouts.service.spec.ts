@@ -10,7 +10,11 @@ import { VendorPayoutsService } from './vendor-payouts.service.js';
 const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
 const PAYOUT = '0b2e7d1a-3c4f-4a5b-8c6d-7e8f9a0b1c2d';
 const NOW = new Date('2026-10-13T06:00:00Z');
-const ACCOUNTS = { id: ME, role: 'ACCOUNTS' as const };
+const ACCOUNTS = {
+  agencyId: '00000000-0000-4000-8000-000000000001',
+  id: ME,
+  role: 'ACCOUNTS' as const,
+};
 const dto = { paidOn: '2026-10-13', method: 'UPI' as const };
 
 /** The row `lockPayout` reads: ₹49,980 owed, nothing paid. */

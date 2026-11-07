@@ -16,7 +16,7 @@ import {
   type VacancyCounts,
 } from './vacancy-counts.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
 
 /** Requirements read per query while summing, so memory stays flat however many the caller can see. */
 const CHUNK = 500;

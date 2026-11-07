@@ -24,6 +24,7 @@ const BEA = '00000000-0000-4000-8000-000000000004';
 const NOW = new Date('2026-10-09T04:30:00Z');
 
 const manager = {
+  agencyId: '00000000-0000-4000-8000-000000000001',
   id: ME,
   role: 'MANAGER' as const,
   reportsToId: null as string | null,
@@ -273,7 +274,12 @@ describe('PerformanceService.leaderboard', () => {
     const { service } = setup(true);
     await expect(
       service.leaderboard(
-        { id: TL, role: 'TL', reportsToId: ME },
+        {
+          agencyId: '00000000-0000-4000-8000-000000000001',
+          id: TL,
+          role: 'TL',
+          reportsToId: ME,
+        },
         leaderboardQuery({ role: 'TL' }),
         NOW,
       ),
@@ -298,6 +304,7 @@ describe('PerformanceService.leaderboard', () => {
 
 describe('PerformanceService.mine', () => {
   const recruiter = {
+    agencyId: '00000000-0000-4000-8000-000000000001',
     id: ANN,
     role: 'RECRUITER' as const,
     reportsToId: TL as string | null,
@@ -401,7 +408,16 @@ describe('PerformanceService.mine', () => {
   it('refuses a TL while the setting is off (403)', async () => {
     const { prisma, service } = setup(false);
     await expect(
-      service.mine({ id: TL, role: 'TL', reportsToId: ME }, query(), NOW),
+      service.mine(
+        {
+          agencyId: '00000000-0000-4000-8000-000000000001',
+          id: TL,
+          role: 'TL',
+          reportsToId: ME,
+        },
+        query(),
+        NOW,
+      ),
     ).rejects.toBeInstanceOf(ForbiddenException);
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
@@ -410,7 +426,12 @@ describe('PerformanceService.mine', () => {
     const { db, service } = setup(true);
     db.user.findMany.mockResolvedValue([{ id: TL, name: 'Deepa Lead' }]);
     const res = await service.mine(
-      { id: TL, role: 'TL', reportsToId: ME },
+      {
+        agencyId: '00000000-0000-4000-8000-000000000001',
+        id: TL,
+        role: 'TL',
+        reportsToId: ME,
+      },
       query(),
       NOW,
     );
@@ -492,7 +513,16 @@ describe('PerformanceService.setTarget', () => {
 
   it('never lets a TL target team leads, whatever the setting', async () => {
     const { db, settings, service } = ready(true);
-    await service.setTarget({ id: TL, role: 'TL', reportsToId: ME }, dto, NOW);
+    await service.setTarget(
+      {
+        agencyId: '00000000-0000-4000-8000-000000000001',
+        id: TL,
+        role: 'TL',
+        reportsToId: ME,
+      },
+      dto,
+      NOW,
+    );
     expect(settings.get).not.toHaveBeenCalled();
     expect(roleFilter(db.user.findFirst)).toContainEqual({
       role: { in: ['RECRUITER'] },

@@ -58,7 +58,7 @@ import type {
 import type { RecordDisbursementDto } from './dto/record-disbursement.dto.js';
 import type { ReverseDisbursementDto } from './dto/reverse-disbursement.dto.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
 
 /** Most payslips one approval touches; a larger month is approved by approving again. */
 const MAX_APPROVE_BATCH = 5000;

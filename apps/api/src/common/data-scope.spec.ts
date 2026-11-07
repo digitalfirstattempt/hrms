@@ -49,17 +49,20 @@ import {
 const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
 const MY_MANAGER = '0a9b8c7d-6e5f-4a3b-8c2d-1e0f9a8b7c6d';
 const as = (role: Role, reportsToId: string | null = MY_MANAGER) => ({
+  agencyId: '00000000-0000-4000-8000-000000000001',
   id: ME,
   role,
   reportsToId,
 });
+const AGENCY = '00000000-0000-4000-8000-000000000001';
+const IN_AGENCY = { agencyId: AGENCY };
 const NOTHING = { id: { in: [] } };
 const TEAM = { OR: [{ id: ME }, { reportsToId: ME }] };
 
 describe('data scope', () => {
   describe('requirementScope', () => {
     it.each<[Role, object]>([
-      ['BOSS', {}],
+      ['BOSS', { client: IN_AGENCY }],
       ['MANAGER', { client: { managerId: ME } }],
       ['TL', { assignments: { some: { user: TEAM } } }],
       ['RECRUITER', { assignments: { some: { userId: ME } } }],
@@ -71,8 +74,8 @@ describe('data scope', () => {
 
   describe('clientScope', () => {
     it.each<[Role, object]>([
-      ['BOSS', {}],
-      ['ACCOUNTS', {}],
+      ['BOSS', IN_AGENCY],
+      ['ACCOUNTS', IN_AGENCY],
       ['MANAGER', { managerId: ME }],
       [
         'TL',
@@ -104,7 +107,7 @@ describe('data scope', () => {
 
   describe('submissionScope', () => {
     it.each<[Role, object]>([
-      ['BOSS', {}],
+      ['BOSS', { requirement: { client: IN_AGENCY } }],
       ['MANAGER', { requirement: { client: { managerId: ME } } }],
       ['TL', { owner: TEAM }],
       ['RECRUITER', { ownerId: ME }],
@@ -116,7 +119,7 @@ describe('data scope', () => {
 
   describe('candidateScope', () => {
     it.each<[Role, object]>([
-      ['BOSS', {}],
+      ['BOSS', IN_AGENCY],
       [
         'MANAGER',
         {
@@ -148,7 +151,7 @@ describe('data scope', () => {
 
   describe('userEditScope', () => {
     it.each<[Role, object]>([
-      ['BOSS', {}],
+      ['BOSS', IN_AGENCY],
       [
         'MANAGER',
         {
@@ -172,8 +175,8 @@ describe('data scope', () => {
 
   describe('expenseScope', () => {
     it.each<[Role, object]>([
-      ['BOSS', {}],
-      ['ACCOUNTS', {}],
+      ['BOSS', { submittedBy: IN_AGENCY }],
+      ['ACCOUNTS', { submittedBy: IN_AGENCY }],
       ['MANAGER', { submittedBy: TEAM }],
       ['TL', NOTHING],
       ['RECRUITER', NOTHING],
@@ -184,8 +187,8 @@ describe('data scope', () => {
 
   describe('payslipScope', () => {
     it.each<[Role, object]>([
-      ['BOSS', {}],
-      ['ACCOUNTS', {}],
+      ['BOSS', { user: IN_AGENCY }],
+      ['ACCOUNTS', { user: IN_AGENCY }],
       ['MANAGER', NOTHING],
       ['TL', NOTHING],
       ['RECRUITER', NOTHING],
@@ -196,8 +199,8 @@ describe('data scope', () => {
 
   describe('invoiceClientScope (T-501, D-038)', () => {
     it.each<[Role, object]>([
-      ['BOSS', {}],
-      ['ACCOUNTS', {}],
+      ['BOSS', IN_AGENCY],
+      ['ACCOUNTS', IN_AGENCY],
       ['MANAGER', { managerId: ME }],
       ['TL', NOTHING],
       ['RECRUITER', NOTHING],
@@ -208,8 +211,8 @@ describe('data scope', () => {
 
   describe('invoiceClientSql (T-519, D-070) is invoiceClientScope in SQL', () => {
     it.each<[Role, string, unknown[]]>([
-      ['BOSS', 'TRUE', []],
-      ['ACCOUNTS', 'TRUE', []],
+      ['BOSS', 'c."agencyId" = $1', [AGENCY]],
+      ['ACCOUNTS', 'c."agencyId" = $1', [AGENCY]],
       ['MANAGER', 'c."managerId" = $1', [ME]],
       ['TL', 'FALSE', []],
       ['RECRUITER', 'FALSE', []],
@@ -222,8 +225,8 @@ describe('data scope', () => {
 
   describe('invoiceScope, paymentScope and the billable scopes follow the client', () => {
     it.each<[Role, object]>([
-      ['BOSS', {}],
-      ['ACCOUNTS', {}],
+      ['BOSS', IN_AGENCY],
+      ['ACCOUNTS', IN_AGENCY],
       ['MANAGER', { managerId: ME }],
       ['TL', NOTHING],
       ['RECRUITER', NOTHING],
@@ -241,7 +244,9 @@ describe('data scope', () => {
 
   describe('announcementScope', () => {
     it('the Owner reads every announcement', () => {
-      expect(announcementScope(as('BOSS'))).toEqual({});
+      expect(announcementScope(as('BOSS'))).toEqual({
+        createdBy: IN_AGENCY,
+      });
     });
 
     it.each<Role>(['MANAGER', 'TL', 'RECRUITER', 'ACCOUNTS'])(
@@ -265,7 +270,7 @@ describe('data scope', () => {
 
   describe('policyAudienceScope', () => {
     it('the Owner tracks everyone', () => {
-      expect(policyAudienceScope(as('BOSS'))).toEqual({});
+      expect(policyAudienceScope(as('BOSS'))).toEqual(IN_AGENCY);
     });
 
     it('a Manager tracks their direct reports and those people’s reports', () => {
@@ -284,7 +289,7 @@ describe('data scope', () => {
 
   describe('dailyFeedbackScope', () => {
     it.each<[Role, object]>([
-      ['BOSS', {}],
+      ['BOSS', { author: IN_AGENCY }],
       [
         'MANAGER',
         {
@@ -303,7 +308,7 @@ describe('data scope', () => {
 
   describe('leadScope', () => {
     it.each<[Role, object]>([
-      ['BOSS', {}],
+      ['BOSS', { owner: IN_AGENCY }],
       [
         'MANAGER',
         {
@@ -326,7 +331,7 @@ describe('data scope', () => {
 
   describe('dataLogScope', () => {
     it.each<[Role, object]>([
-      ['BOSS', {}],
+      ['BOSS', { owner: IN_AGENCY }],
       [
         'MANAGER',
         {
@@ -365,7 +370,13 @@ describe('data scope', () => {
 
   describe('peopleScope', () => {
     it.each<[Role, object]>([
-      ['BOSS', { role: { in: ['BOSS', 'MANAGER', 'TL', 'RECRUITER'] } }],
+      [
+        'BOSS',
+        {
+          agencyId: AGENCY,
+          role: { in: ['BOSS', 'MANAGER', 'TL', 'RECRUITER'] },
+        },
+      ],
       [
         'MANAGER',
         {
@@ -388,7 +399,7 @@ describe('data scope', () => {
 
   describe('taskScope', () => {
     it('the Owner sees every task; Accounts none', () => {
-      expect(taskScope(as('BOSS'))).toEqual({});
+      expect(taskScope(as('BOSS'))).toEqual({ assignee: IN_AGENCY });
       expect(taskScope(as('ACCOUNTS'))).toEqual(NOTHING);
     });
 
@@ -404,7 +415,7 @@ describe('data scope', () => {
 
   describe('meetingScope', () => {
     it('the Owner sees every meeting; Accounts none', () => {
-      expect(meetingScope(as('BOSS'))).toEqual({});
+      expect(meetingScope(as('BOSS'))).toEqual({ organizer: IN_AGENCY });
       expect(meetingScope(as('ACCOUNTS'))).toEqual(NOTHING);
     });
 
@@ -434,7 +445,7 @@ describe('data scope', () => {
 
   describe('clientEscalationScope (T-784, D-115)', () => {
     it.each<[Role, object]>([
-      ['BOSS', {}],
+      ['BOSS', IN_AGENCY],
       ['MANAGER', { managerId: ME }],
       ['TL', NOTHING],
       ['RECRUITER', NOTHING],
@@ -448,8 +459,8 @@ describe('data scope', () => {
   describe('deploymentClientScope', () => {
     const nothing = { id: { in: [] } };
     it.each<[Role, object]>([
-      ['BOSS', {}],
-      ['ACCOUNTS', {}],
+      ['BOSS', IN_AGENCY],
+      ['ACCOUNTS', IN_AGENCY],
       ['MANAGER', { managerId: ME }],
       ['TL', nothing],
       ['RECRUITER', nothing],
@@ -473,8 +484,8 @@ describe('data scope', () => {
   describe('agreementClientScope', () => {
     const nothing = { id: { in: [] } };
     it.each<[Role, object]>([
-      ['BOSS', {}],
-      ['ACCOUNTS', {}],
+      ['BOSS', IN_AGENCY],
+      ['ACCOUNTS', IN_AGENCY],
       ['MANAGER', { managerId: ME }],
       ['TL', { managerId: MY_MANAGER }],
       ['RECRUITER', nothing],
@@ -490,7 +501,7 @@ describe('data scope', () => {
 
   describe('attendancePeopleScope', () => {
     it.each<[Role, object]>([
-      ['BOSS', {}],
+      ['BOSS', IN_AGENCY],
       [
         'MANAGER',
         {
@@ -522,7 +533,7 @@ describe('data scope', () => {
 
   describe('rewardScope (T-405, D-055)', () => {
     it.each<[Role, object]>([
-      ['BOSS', {}],
+      ['BOSS', { recipient: IN_AGENCY }],
       ['MANAGER', { recipient: peopleScope(as('MANAGER')) }],
       ['TL', { recipient: TEAM }],
       ['RECRUITER', { recipientId: ME }],
@@ -548,8 +559,8 @@ describe('data scope', () => {
 
   describe('vendorScope (T-307, D-040)', () => {
     it.each<[Role, object]>([
-      ['BOSS', {}],
-      ['ACCOUNTS', {}],
+      ['BOSS', IN_AGENCY],
+      ['ACCOUNTS', IN_AGENCY],
       ['MANAGER', { ownerId: ME }],
       ['TL', NOTHING],
       ['RECRUITER', NOTHING],
@@ -560,8 +571,8 @@ describe('data scope', () => {
 
   describe('vendorPayoutScope (T-702, D-100)', () => {
     it.each<[Role, object]>([
-      ['BOSS', {}],
-      ['ACCOUNTS', {}],
+      ['BOSS', { vendor: IN_AGENCY }],
+      ['ACCOUNTS', { vendor: IN_AGENCY }],
       ['MANAGER', { vendor: { ownerId: ME } }],
       ['TL', NOTHING],
       ['RECRUITER', NOTHING],
@@ -576,7 +587,7 @@ describe('data scope', () => {
 
   describe('vendorBroadcastScope (T-890, D-301)', () => {
     it.each<[Role, object]>([
-      ['BOSS', { requirement: {} }],
+      ['BOSS', { requirement: { client: IN_AGENCY } }],
       ['MANAGER', { requirement: { client: { managerId: ME } } }],
       ['TL', NOTHING],
       ['RECRUITER', NOTHING],
@@ -588,8 +599,8 @@ describe('data scope', () => {
 
   describe('vendorScopeSql (T-707, D-071) is vendorScope in SQL', () => {
     it.each<[Role, string, unknown[]]>([
-      ['BOSS', 'TRUE', []],
-      ['ACCOUNTS', 'TRUE', []],
+      ['BOSS', '"agencyId" = $1', [AGENCY]],
+      ['ACCOUNTS', '"agencyId" = $1', [AGENCY]],
       ['MANAGER', '"ownerId" = $1', [ME]],
       ['TL', 'FALSE', []],
       ['RECRUITER', 'FALSE', []],
@@ -602,17 +613,24 @@ describe('data scope', () => {
     // Both forms are run over the same vendor rows: the same rows must be visible to every role.
     // The evaluators understand only the shapes the builders use today and throw on any other, so
     // a new case in one form forces this test to be revisited.
-    type VendorRow = { id: string; ownerId: string };
+    type VendorRow = { id: string; ownerId: string; agencyId: string };
     const OTHER = '3b2a1c0d-9e8f-4a7b-8c6d-5e4f3a2b1c0d';
     const rows: VendorRow[] = [
-      { id: 'v-mine', ownerId: ME },
-      { id: 'v-other', ownerId: OTHER },
-      { id: 'v-boss', ownerId: MY_MANAGER },
+      { id: 'v-mine', ownerId: ME, agencyId: AGENCY },
+      { id: 'v-other', ownerId: OTHER, agencyId: AGENCY },
+      { id: 'v-boss', ownerId: MY_MANAGER, agencyId: AGENCY },
+      // Another agency's vendor: nobody in AGENCY sees it, whatever the role.
+      {
+        id: 'v-foreign',
+        ownerId: 'foreign-owner',
+        agencyId: 'foreign-agency',
+      },
     ];
     const visibleByPrisma = (where: object): string[] =>
       rows
         .filter((row) => {
           if (Object.keys(where).length === 0) return true;
+          if ('agencyId' in where) return row.agencyId === where.agencyId;
           if ('ownerId' in where) return row.ownerId === where.ownerId;
           if ('id' in where) {
             const ids = (where as typeof NOTHING).id.in;
@@ -624,8 +642,9 @@ describe('data scope', () => {
     const visibleBySql = (sql: { text: string; values: unknown[] }): string[] =>
       rows
         .filter((row) => {
-          if (sql.text === 'TRUE') return true;
           if (sql.text === 'FALSE') return false;
+          if (sql.text === '"agencyId" = $1')
+            return row.agencyId === sql.values[0];
           if (sql.text === '"ownerId" = $1')
             return row.ownerId === sql.values[0];
           throw new Error(`Unhandled vendor SQL ${sql.text}`);

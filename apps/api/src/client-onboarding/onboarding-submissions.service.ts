@@ -24,7 +24,7 @@ import type {
   RejectOnboardingDto,
 } from './dto/staff.dto.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
 
 const NOT_FOUND = 'This submission was not found.';
 const NOT_FOUND_DOCUMENT = 'This document was not found.';

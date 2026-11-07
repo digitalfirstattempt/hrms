@@ -8,7 +8,11 @@ import { NotificationsService } from './notifications.service.js';
 
 const id = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
-const ME = { id: id(1), role: 'RECRUITER' as const };
+const ME = {
+  agencyId: '00000000-0000-4000-8000-000000000001',
+  id: id(1),
+  role: 'RECRUITER' as const,
+};
 const NOW = new Date('2026-10-09T04:30:00Z');
 
 const row = (readAt: Date | null = null) => ({

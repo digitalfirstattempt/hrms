@@ -35,7 +35,7 @@ import type {
 } from './dto/decide-billing-dispute.dto.js';
 import type { ListBillingDisputesQuery } from './dto/list-billing-disputes.query.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role' | 'name'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'name' | 'agencyId'>;
 
 const INVOICE_NOT_FOUND = 'This invoice was not found.';
 const DISPUTE_NOT_FOUND = 'This dispute was not found.';

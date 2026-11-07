@@ -73,13 +73,24 @@ describe('reportingLineError', () => {
     const loop =
       "Someone can't report to themselves or to one of their own reports.";
     expect(
-      reportingLineError({ id: id(9), role: 'TL' }, manager('MANAGER'), []),
+      reportingLineError(
+        {
+          id: id(9),
+          role: 'TL',
+        },
+        manager('MANAGER'),
+        [],
+      ),
     ).toBe(loop);
     expect(
-      reportingLineError({ id: id(1), role: 'TL' }, manager('MANAGER'), [
-        id(5),
-        id(1),
-      ]),
+      reportingLineError(
+        {
+          id: id(1),
+          role: 'TL',
+        },
+        manager('MANAGER'),
+        [id(5), id(1)],
+      ),
     ).toBe(loop);
   });
 });
@@ -130,6 +141,7 @@ describe('buildOrgTree', () => {
     role: Role,
     reportsTo: number | null,
   ) => ({
+    agencyId: '00000000-0000-4000-8000-000000000001',
     id: id(n),
     name,
     role,
@@ -178,8 +190,16 @@ const uniqueViolation = () =>
   });
 
 describe('EmployeesService rules', () => {
-  const BOSS = { id: id(1), role: 'BOSS' as const };
-  const MANAGER = { id: id(2), role: 'MANAGER' as const };
+  const BOSS = {
+    agencyId: '00000000-0000-4000-8000-000000000001',
+    id: id(1),
+    role: 'BOSS' as const,
+  };
+  const MANAGER = {
+    agencyId: '00000000-0000-4000-8000-000000000001',
+    id: id(2),
+    role: 'MANAGER' as const,
+  };
   let findFirst: ReturnType<typeof vi.fn>;
   let vendorLoginFind: ReturnType<typeof vi.fn>;
   let create: ReturnType<typeof vi.fn>;
@@ -431,6 +451,7 @@ describe('EmployeesService rules', () => {
       findFirst
         .mockResolvedValueOnce(person('RECRUITER', id(3)))
         .mockResolvedValueOnce({
+          agencyId: '00000000-0000-4000-8000-000000000001',
           id: id(4),
           role: 'TL',
           archivedAt: null,
@@ -467,6 +488,7 @@ describe('EmployeesService rules', () => {
       findFirst
         .mockResolvedValueOnce(person('RECRUITER', id(3)))
         .mockResolvedValueOnce({
+          agencyId: '00000000-0000-4000-8000-000000000001',
           id: id(4),
           role: 'TL',
           archivedAt: null,
@@ -607,6 +629,7 @@ describe('EmployeesService rules', () => {
       findFirst
         .mockResolvedValueOnce(person('MANAGER'))
         .mockResolvedValueOnce({
+          agencyId: '00000000-0000-4000-8000-000000000001',
           id: id(1),
           role: 'MANAGER',
           archivedAt: null,
@@ -658,7 +681,11 @@ describe('EmployeesService rules', () => {
 
 describe('EmployeesService.list archived filter (T-451)', () => {
   const run = async (
-    caller: { id: string; role: Role },
+    caller: {
+      agencyId: '00000000-0000-4000-8000-000000000001';
+      id: string;
+      role: Role;
+    },
     archived?: boolean,
   ) => {
     const findMany = vi.fn().mockResolvedValue([]);
@@ -679,20 +706,53 @@ describe('EmployeesService.list archived filter (T-451)', () => {
   };
 
   it('lists only active people by default', async () => {
-    expect(await run({ id: id(1), role: 'BOSS' })).toEqual([
+    expect(
+      await run({
+        agencyId: '00000000-0000-4000-8000-000000000001',
+        id: id(1),
+        role: 'BOSS',
+      }),
+    ).toEqual([
       { archivedAt: null },
+      { agencyId: '00000000-0000-4000-8000-000000000001' },
     ]);
-    expect(await run({ id: id(1), role: 'BOSS' }, false)).toEqual([
+    expect(
+      await run(
+        {
+          agencyId: '00000000-0000-4000-8000-000000000001',
+          id: id(1),
+          role: 'BOSS',
+        },
+        false,
+      ),
+    ).toEqual([
       { archivedAt: null },
+      { agencyId: '00000000-0000-4000-8000-000000000001' },
     ]);
   });
 
   it("lists archived people inside the caller's edit scope with archived=true", async () => {
-    expect(await run({ id: id(1), role: 'BOSS' }, true)).toEqual([
+    expect(
+      await run(
+        {
+          agencyId: '00000000-0000-4000-8000-000000000001',
+          id: id(1),
+          role: 'BOSS',
+        },
+        true,
+      ),
+    ).toEqual([
       { archivedAt: { not: null } },
-      {},
+      { agencyId: '00000000-0000-4000-8000-000000000001' },
     ]);
-    const manager = await run({ id: id(2), role: 'MANAGER' }, true);
+    const manager = await run(
+      {
+        agencyId: '00000000-0000-4000-8000-000000000001',
+        id: id(2),
+        role: 'MANAGER',
+      },
+      true,
+    );
     expect(manager[0]).toEqual({ archivedAt: { not: null } });
     expect(manager[1]).toEqual(
       expect.objectContaining({
@@ -702,7 +762,14 @@ describe('EmployeesService.list archived filter (T-451)', () => {
   });
 
   it('gives a role with no edit scope a filter that matches nobody', async () => {
-    const tl = await run({ id: id(3), role: 'TL' }, true);
+    const tl = await run(
+      {
+        agencyId: '00000000-0000-4000-8000-000000000001',
+        id: id(3),
+        role: 'TL',
+      },
+      true,
+    );
     expect(tl[0]).toEqual({ archivedAt: { not: null } });
     expect(tl[1]).toEqual({ id: { in: [] } });
   });
@@ -726,8 +793,16 @@ describe('employeeSelect (T-406)', () => {
 });
 
 describe('EmployeesService.setSalary (T-406)', () => {
-  const BOSS = { id: id(1), role: 'BOSS' as const };
-  const ACCOUNTS = { id: id(2), role: 'ACCOUNTS' as const };
+  const BOSS = {
+    agencyId: '00000000-0000-4000-8000-000000000001',
+    id: id(1),
+    role: 'BOSS' as const,
+  };
+  const ACCOUNTS = {
+    agencyId: '00000000-0000-4000-8000-000000000001',
+    id: id(2),
+    role: 'ACCOUNTS' as const,
+  };
   let lockRow: ReturnType<typeof vi.fn>;
   let update: ReturnType<typeof vi.fn>;
   let logChange: ReturnType<typeof vi.fn>;
@@ -868,7 +943,13 @@ describe('EmployeesService.orgTree limit', () => {
       noPresence,
     );
 
-    await expect(service.orgTree()).rejects.toThrow(
+    await expect(
+      service.orgTree({
+        id: id(1),
+        role: 'BOSS',
+        agencyId: '00000000-0000-4000-8000-000000000001',
+      }),
+    ).rejects.toThrow(
       new UnprocessableEntityException(
         'The org tree is too large to show at once.',
       ),

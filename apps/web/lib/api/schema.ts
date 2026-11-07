@@ -8727,6 +8727,8 @@ export interface components {
             role: "BOSS" | "MANAGER" | "TL" | "RECRUITER" | "ACCOUNTS";
             /** Format: uuid */
             reportsToId: string | null;
+            /** Format: uuid */
+            agencyId: string;
         };
         MfaChallengeResponse: {
             /** @enum {boolean} */

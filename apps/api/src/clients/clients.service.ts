@@ -1,3 +1,4 @@
+import { inAgency } from '../common/agency.js';
 import {
   BadRequestException,
   ConflictException,
@@ -25,7 +26,7 @@ import type { ClientSort, ListClientsQuery } from './dto/list-clients.query.js';
 import type { DecideClientApprovalDto } from './dto/decide-client-approval.dto.js';
 import type { UpdateClientDto } from './dto/update-client.dto.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
 
 /** The fields of `ClientResponse` (`primaryContact` is the one active primary contact). */
 const CLIENT_SELECT = {
@@ -230,7 +231,7 @@ export class ClientsService {
     db?: Prisma.TransactionClient,
   ): Promise<ClientResponse> {
     const managerId = managerIdFor(caller, dto.managerId);
-    await this.assertActiveManager(managerId);
+    await this.assertActiveManager(caller, managerId);
     const { closingDate, contractStartsOn, contractEndsOn, ...fields } = dto;
     assertContractOrder(contractStartsOn, contractEndsOn);
     // The first change row (null -> manager and status) is written with the client (D-062).
@@ -238,6 +239,7 @@ export class ClientsService {
       const created = await tx.client.create({
         data: {
           ...fields,
+          agencyId: caller.agencyId,
           managerId,
           createdById: caller.id,
           closingDate: toDbDate(closingDate),
@@ -272,7 +274,7 @@ export class ClientsService {
     const current = await this.editable(caller, id);
     const managerId = managerIdFor(caller, dto.managerId, current.managerId);
     if (managerId !== current.managerId) {
-      await this.assertActiveManager(managerId);
+      await this.assertActiveManager(caller, managerId);
     }
     const { closingDate, contractStartsOn, contractEndsOn, ...fields } = dto;
     const row = await this.prisma.$transaction(async (tx) => {
@@ -560,9 +562,14 @@ export class ClientsService {
   }
 
   /** A client is run by an active Manager or the Owner (D-016). */
-  private async assertActiveManager(id: string) {
+  private async assertActiveManager(caller: Caller, id: string) {
     const manager = await this.prisma.user.findFirst({
-      where: { id, role: { in: [...MANAGEMENT_ROLES] }, archivedAt: null },
+      where: {
+        id,
+        ...inAgency(caller),
+        role: { in: [...MANAGEMENT_ROLES] },
+        archivedAt: null,
+      },
       select: { id: true },
     });
     if (!manager) {

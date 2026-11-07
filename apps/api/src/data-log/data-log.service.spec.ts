@@ -10,6 +10,7 @@ import {
 
 const id = '00000000-0000-4000-8000-000000000050';
 const caller = {
+  agencyId: '00000000-0000-4000-8000-000000000001',
   id: '00000000-0000-4000-8000-000000000001',
   role: 'TL' as const,
   reportsToId: null,
@@ -30,7 +31,12 @@ function row(overrides: object = {}) {
     status: 'NEW',
     nextFollowUpOn: new Date('2026-11-10T00:00:00.000Z'),
     remark: null,
-    owner: { id: caller.id, name: 'Deepa', role: 'TL' },
+    owner: {
+      agencyId: '00000000-0000-4000-8000-000000000001',
+      id: caller.id,
+      name: 'Deepa',
+      role: 'TL',
+    },
     createdAt: new Date('2026-11-01T05:00:00.000Z'),
     archivedAt: null,
     ...overrides,

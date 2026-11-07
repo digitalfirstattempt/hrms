@@ -78,7 +78,11 @@ describe('dateFilter: month with from and to', () => {
 const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
 const SUBMISSION = '3e5b8c4d-6f70-4b92-9cde-4f5a6b7c8d9e';
 const JOINING = '0b2e7d1a-3c4f-4a5b-8c6d-7e8f9a0b1c2d';
-const caller = (role: Role = 'MANAGER') => ({ id: ME, role });
+const caller = (role: Role = 'MANAGER') => ({
+  agencyId: '00000000-0000-4000-8000-000000000001',
+  id: ME,
+  role,
+});
 const D0 = new Date('2026-11-02T00:00:00.000Z');
 
 const joiningRow = (
@@ -289,7 +293,11 @@ describe('JoiningsService.create', () => {
   it('takes the creator from the session, never from the body', async () => {
     const { prisma } = mock();
     await service(prisma).create(
-      { id: '11111111-2222-4333-8444-555555555555', role: 'BOSS' },
+      {
+        agencyId: '00000000-0000-4000-8000-000000000001',
+        id: '11111111-2222-4333-8444-555555555555',
+        role: 'BOSS',
+      },
       { ...createDto(), createdById: 'someone-else' } as CreateDto,
     );
     const data = prisma.joining.create.mock.calls[0]?.[0].data;
@@ -422,7 +430,11 @@ describe('JoiningsService.update', () => {
   it('takes the person who changed it from the session', async () => {
     const { prisma, tx } = mock();
     await service(prisma).update(
-      { id: '11111111-2222-4333-8444-555555555555', role: 'TL' },
+      {
+        agencyId: '00000000-0000-4000-8000-000000000001',
+        id: '11111111-2222-4333-8444-555555555555',
+        role: 'TL',
+      },
       JOINING,
       updateDto(),
     );

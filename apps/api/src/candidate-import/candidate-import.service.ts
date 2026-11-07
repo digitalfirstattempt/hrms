@@ -43,7 +43,7 @@ export type UploadedImport = {
   buffer: Buffer;
 };
 
-type Caller = Pick<SessionUser, 'id'>;
+type Caller = Pick<SessionUser, 'id' | 'agencyId'>;
 
 export const IMPORT_NO_FILE = 'Choose a CSV or Excel file.';
 export { IMPORT_BAD_MAPPING };

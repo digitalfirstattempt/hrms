@@ -22,7 +22,7 @@ import type { ListConversationsQuery } from './dto/list-conversations.query.js';
 import type { MarkChatReadDto } from './dto/mark-chat-read.dto.js';
 import type { SendChatMessageDto } from './dto/send-chat-message.dto.js';
 
-type Caller = Pick<SessionUser, 'id' | 'name' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'name' | 'role' | 'agencyId'>;
 
 const NO_PERSON = 'This person was not found.';
 const NO_MESSAGE = 'This message was not found.';

@@ -23,7 +23,10 @@ import { monthDate } from './performance-counts.js';
 import { currentMonth } from './performance.service.js';
 import { createNotifications } from '../common/create-notifications.js';
 
-type Caller = Pick<SessionUser, 'id' | 'name' | 'role' | 'reportsToId'>;
+type Caller = Pick<
+  SessionUser,
+  'id' | 'name' | 'role' | 'reportsToId' | 'agencyId'
+>;
 
 /** The notification sentence for the person who is given a reward (T-430, D-019). */
 export function rewardGivenMessage(by: string, title: string, month: string) {

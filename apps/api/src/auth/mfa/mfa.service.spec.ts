@@ -18,7 +18,12 @@ import { MfaService, WrongMfaCodeError } from './mfa.service.js';
 import { codeForStep, stepOf } from './totp.js';
 
 const KEY = Buffer.alloc(32, 7).toString('base64');
-const USER = { id: 'u1', email: 'deepa@example.com', role: 'MANAGER' as const };
+const USER = {
+  agencyId: '00000000-0000-4000-8000-000000000001',
+  id: 'u1',
+  email: 'deepa@example.com',
+  role: 'MANAGER' as const,
+};
 const IP = '203.0.113.9';
 const NOW = new Date('2026-11-05T10:00:00.000Z');
 
@@ -750,7 +755,10 @@ describe('MfaService', () => {
       ctx.user.findFirst.mockResolvedValue({ mfaEnabledAt: new Date() });
       ctx.mfaRecoveryCode.count.mockResolvedValue(7);
       await expect(
-        ctx.service.status({ id: 'u1', role: 'BOSS' }),
+        ctx.service.status({
+          id: 'u1',
+          role: 'BOSS',
+        }),
       ).resolves.toEqual({
         enabled: true,
         required: true,
@@ -765,7 +773,10 @@ describe('MfaService', () => {
       const ctx = build('false');
       ctx.user.findFirst.mockResolvedValue({ mfaEnabledAt: null });
       await expect(
-        ctx.service.status({ id: 'u1', role: 'RECRUITER' }),
+        ctx.service.status({
+          id: 'u1',
+          role: 'RECRUITER',
+        }),
       ).resolves.toEqual({
         enabled: false,
         required: false,
@@ -774,7 +785,10 @@ describe('MfaService', () => {
       expect(ctx.mfaRecoveryCode.count).not.toHaveBeenCalled();
       ctx.user.findFirst.mockResolvedValue(null);
       await expect(
-        ctx.service.status({ id: 'gone', role: 'TL' }),
+        ctx.service.status({
+          id: 'gone',
+          role: 'TL',
+        }),
       ).resolves.toMatchObject({ enabled: false });
     });
   });

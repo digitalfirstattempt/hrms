@@ -15,7 +15,7 @@ import type {
 import type { RequirementPipelineQuery } from './dto/requirement-pipeline.query.js';
 import { NOT_FOUND } from './requirements.service.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
 
 /**
  * Interview rounds returned per candidate. More than this is not a real pipeline; the

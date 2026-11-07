@@ -63,7 +63,15 @@ function setup() {
 
 const keysFor = async (role: Role) => {
   const { service } = setup();
-  const body = await service.get({ id: ME, reportsToId: null, role }, NOW);
+  const body = await service.get(
+    {
+      agencyId: '00000000-0000-4000-8000-000000000001',
+      id: ME,
+      reportsToId: null,
+      role,
+    },
+    NOW,
+  );
   return { body, keys: body.tiles.map((t) => t.key) };
 };
 
@@ -75,7 +83,15 @@ describe('DashboardService', () => {
         prisma: { $transaction: ReturnType<typeof vi.fn> };
       }
     ).prisma;
-    await service.get({ id: ME, reportsToId: null, role: 'BOSS' }, NOW);
+    await service.get(
+      {
+        agencyId: '00000000-0000-4000-8000-000000000001',
+        id: ME,
+        reportsToId: null,
+        role: 'BOSS',
+      },
+      NOW,
+    );
     expect(prisma.$transaction).toHaveBeenCalledTimes(1);
     expect(prisma.$transaction.mock.calls[0][1]).toEqual({
       isolationLevel: 'RepeatableRead',
@@ -87,7 +103,15 @@ describe('DashboardService', () => {
   it('counts joinings this month by joining date for live submissions at Joined now (T-432, D-095)', async () => {
     for (const role of ['BOSS', 'RECRUITER'] as const) {
       const { service, db } = setup();
-      await service.get({ id: ME, reportsToId: null, role }, NOW);
+      await service.get(
+        {
+          agencyId: '00000000-0000-4000-8000-000000000001',
+          id: ME,
+          reportsToId: null,
+          role,
+        },
+        NOW,
+      );
       const and = db.joining.count.mock.calls[0][0].where.AND;
       expect(and).toContainEqual(JOINED_JOINING);
       expect(and).toContainEqual({
@@ -173,7 +197,12 @@ describe('DashboardService', () => {
   it('gives Accounts finance tiles and no pipeline, without reading submissions', async () => {
     const { service, db } = setup();
     const body = await service.get(
-      { id: ME, reportsToId: null, role: 'ACCOUNTS' },
+      {
+        agencyId: '00000000-0000-4000-8000-000000000001',
+        id: ME,
+        reportsToId: null,
+        role: 'ACCOUNTS',
+      },
       NOW,
     );
     expect(body.pipeline).toBeUndefined();
@@ -203,7 +232,15 @@ describe('DashboardService', () => {
         .mockResolvedValueOnce({
           _sum: { totalPaise: 1_180_000, settledPaise: 180_000 },
         });
-      const body = await service.get({ id: ME, reportsToId: null, role }, NOW);
+      const body = await service.get(
+        {
+          agencyId: '00000000-0000-4000-8000-000000000001',
+          id: ME,
+          reportsToId: null,
+          role,
+        },
+        NOW,
+      );
       expect(body.tiles.find((t) => t.key === 'invoicesOutstanding')).toEqual({
         key: 'invoicesOutstanding',
         label: 'Outstanding invoices',
@@ -221,7 +258,15 @@ describe('DashboardService', () => {
     }
     for (const role of ['MANAGER', 'TL', 'RECRUITER'] as const) {
       const { service, db } = setup();
-      const body = await service.get({ id: ME, reportsToId: null, role }, NOW);
+      const body = await service.get(
+        {
+          agencyId: '00000000-0000-4000-8000-000000000001',
+          id: ME,
+          reportsToId: null,
+          role,
+        },
+        NOW,
+      );
       expect(body.tiles.map((t) => t.key)).not.toContain('invoicesOutstanding');
       expect(body.tiles.map((t) => t.key)).not.toContain('invoicesOverdue');
       // A Manager's one invoice sum is the revenue tile (T-808); the other two read none.
@@ -238,7 +283,12 @@ describe('DashboardService', () => {
       _sum: { amountPaise: 30_000 },
     });
     const body = await service.get(
-      { id: ME, reportsToId: null, role: 'ACCOUNTS' },
+      {
+        agencyId: '00000000-0000-4000-8000-000000000001',
+        id: ME,
+        reportsToId: null,
+        role: 'ACCOUNTS',
+      },
       NOW,
     );
     const pending = body.tiles.find((t) => t.key === 'pendingExpensesAmount');
@@ -254,7 +304,12 @@ describe('DashboardService', () => {
       { stage: 'SELECTED', _count: { _all: 3 } },
     ]);
     const body = await service.get(
-      { id: ME, reportsToId: null, role: 'TL' },
+      {
+        agencyId: '00000000-0000-4000-8000-000000000001',
+        id: ME,
+        reportsToId: null,
+        role: 'TL',
+      },
       NOW,
     );
     expect(body.pipeline!.find((p) => p.stage === 'SELECTED')?.count).toBe(3);
@@ -263,7 +318,15 @@ describe('DashboardService', () => {
 
   it('applies the caller scope with AND on submissions', async () => {
     const { service, db } = setup();
-    await service.get({ id: ME, reportsToId: null, role: 'RECRUITER' }, NOW);
+    await service.get(
+      {
+        agencyId: '00000000-0000-4000-8000-000000000001',
+        id: ME,
+        reportsToId: null,
+        role: 'RECRUITER',
+      },
+      NOW,
+    );
     const where = db.submission.count.mock.calls[0][0].where;
     expect(where.AND).toContainEqual({ ownerId: ME });
   });
@@ -286,7 +349,15 @@ describe('DashboardService', () => {
           contractEndsOn: new Date('2026-10-18T00:00:00.000Z'),
         },
       ]);
-      const body = await service.get({ id: ME, reportsToId: null, role }, NOW);
+      const body = await service.get(
+        {
+          agencyId: '00000000-0000-4000-8000-000000000001',
+          id: ME,
+          reportsToId: null,
+          role,
+        },
+        NOW,
+      );
       if (role === 'BOSS' || role === 'MANAGER') {
         expect(body.contractsEnding).toEqual({
           withinDays: 7,
@@ -331,7 +402,12 @@ describe('DashboardService', () => {
         _sum: { amountPaise: 1_100_000 },
       });
       const { tiles } = await service.get(
-        { id: ME, reportsToId: null, role },
+        {
+          agencyId: '00000000-0000-4000-8000-000000000001',
+          id: ME,
+          reportsToId: null,
+          role,
+        },
         NOW,
       );
       const raised = tiles.find((t) => t.key === 'revenueRaisedThisMonth');
@@ -382,7 +458,12 @@ describe('DashboardService', () => {
         _sum: { submissionsTarget: 20, joiningsTarget: 3 },
       });
       const { targets } = await service.get(
-        { id: ME, reportsToId: null, role },
+        {
+          agencyId: '00000000-0000-4000-8000-000000000001',
+          id: ME,
+          reportsToId: null,
+          role,
+        },
         NOW,
       );
       expect(targets).toEqual({
@@ -396,7 +477,15 @@ describe('DashboardService', () => {
     }
     for (const role of ['TL', 'ACCOUNTS'] as const) {
       const { service } = setup();
-      const body = await service.get({ id: ME, reportsToId: null, role }, NOW);
+      const body = await service.get(
+        {
+          agencyId: '00000000-0000-4000-8000-000000000001',
+          id: ME,
+          reportsToId: null,
+          role,
+        },
+        NOW,
+      );
       expect(body.targets).toBeUndefined();
     }
   });
@@ -412,7 +501,12 @@ describe('DashboardService', () => {
     );
     try {
       const body = await service.get(
-        { id: ME, reportsToId: null, role: 'TL' },
+        {
+          agencyId: '00000000-0000-4000-8000-000000000001',
+          id: ME,
+          reportsToId: null,
+          role: 'TL',
+        },
         NOW,
       );
       expect(body.targets).toMatchObject({ scope: 'OWN', month: '2026-10' });

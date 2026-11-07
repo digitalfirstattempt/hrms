@@ -18,7 +18,7 @@ import type {
 } from './dto/vendor-performance.response.js';
 import { vendorListSql } from './vendors.service.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
 /** Stages that count as shortlisted: the client picked the CV for an interview, or went beyond. */
 export const SHORTLISTED_STAGES: readonly Stage[] = [

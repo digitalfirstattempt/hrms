@@ -28,7 +28,7 @@ import type {
   PrivacyReviewPage,
 } from './dto/privacy-request.response.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
 
 export const NO_REQUEST = 'This request was not found.';
 export const REQUEST_ERASED =

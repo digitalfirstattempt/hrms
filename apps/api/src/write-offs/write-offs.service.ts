@@ -27,7 +27,7 @@ import type {
   WriteOffResponse,
 } from './dto/write-offs.response.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role' | 'name'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'name' | 'agencyId'>;
 
 const INVOICE_NOT_FOUND = 'This invoice was not found.';
 const WRITE_OFF_NOT_FOUND = 'This write-off was not found.';

@@ -47,7 +47,7 @@ import type {
 import type { EmployerContributionComponentChangePage } from './dto/employer-contribution-component-change.response.js';
 import type { UpdateEmployerContributionComponentDto } from './dto/update-employer-contribution-component.dto.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
 const SELECT = {
   id: true,

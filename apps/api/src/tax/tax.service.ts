@@ -25,7 +25,7 @@ import {
   type TaxRules,
 } from './tax-rules.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
 const CONFIG_SELECT = {
   regime: true,

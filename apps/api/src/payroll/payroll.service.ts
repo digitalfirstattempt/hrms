@@ -79,7 +79,7 @@ import type {
   PayslipVoidResponse,
 } from './dto/payslip.response.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
 /** The pay period one run writes payslips for: a month (D-027) or a week (D-093). */
 interface RunPeriod {

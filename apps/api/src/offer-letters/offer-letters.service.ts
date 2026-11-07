@@ -20,7 +20,7 @@ import type {
 } from './dto/offer-letter.response.js';
 import { renderOfferBody } from './offer-letter-text.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
 const NOT_FOUND = 'This offer letter was not found.';
 export const NOT_SELECTED =

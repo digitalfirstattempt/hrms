@@ -37,6 +37,7 @@ const SESSION_USER_SELECT = {
   email: true,
   role: true,
   reportsToId: true,
+  agencyId: true,
 } as const;
 
 /** Read with the session user to apply the shift window (D-028); not part of `SessionUser`. */

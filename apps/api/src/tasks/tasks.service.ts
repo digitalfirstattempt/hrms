@@ -27,7 +27,7 @@ import type {
 import type { UpdateTaskDto } from './dto/update-task.dto.js';
 import { createNotifications } from '../common/create-notifications.js';
 
-type Caller = Pick<SessionUser, 'id' | 'name' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'name' | 'role' | 'agencyId'>;
 
 const TASK_SELECT = {
   id: true,
@@ -77,7 +77,7 @@ export function dueWindowWhere(
  * change anything; the assignee only the status; anyone else who can see the task, nothing.
  */
 export function taskEditError(
-  caller: Pick<SessionUser, 'id' | 'role'>,
+  caller: Pick<SessionUser, 'id' | 'role' | 'agencyId'>,
   task: { assigneeId: string; createdById: string },
   dto: UpdateTaskDto,
 ): string | null {

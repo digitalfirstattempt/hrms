@@ -14,11 +14,17 @@ describe('DailyCountsService', () => {
   // 5 Nov 2026, 10:00 India.
   const NOW = new Date('2026-11-05T04:30:00Z');
   const recruiter = {
+    agencyId: '00000000-0000-4000-8000-000000000001',
     id: ME,
     role: 'RECRUITER' as const,
     reportsToId: null,
   };
-  const owner = { id: ANN, role: 'BOSS' as const, reportsToId: null };
+  const owner = {
+    agencyId: '00000000-0000-4000-8000-000000000001',
+    id: ANN,
+    role: 'BOSS' as const,
+    reportsToId: null,
+  };
   const counts = { calls: 40, lineups: 5, interviews: 2, selections: 1 };
 
   let tx: {

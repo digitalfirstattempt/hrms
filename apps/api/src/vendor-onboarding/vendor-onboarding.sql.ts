@@ -3,7 +3,7 @@ import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { vendorScopeSql } from '../common/data-scope.js';
 import { Prisma } from '../generated/prisma/client.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
 /**
  * The onboarding state of a vendor row aliased `v` (T-878, D-402). The one place the rule is written: the tracker list,

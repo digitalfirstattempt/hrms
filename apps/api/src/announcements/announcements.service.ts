@@ -22,7 +22,7 @@ import type { CreateAnnouncementDto } from './dto/create-announcement.dto.js';
 import type { ListAnnouncementsQuery } from './dto/list-announcements.query.js';
 import type { VoteAnnouncementDto } from './dto/vote-announcement.dto.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 type Author = Caller & Pick<SessionUser, 'name'>;
 
 const NOT_FOUND = 'This announcement was not found.';

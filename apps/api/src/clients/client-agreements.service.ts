@@ -38,7 +38,7 @@ import type { ListClientAgreementsQuery } from './dto/list-client-agreements.que
 import type { UpdateClientAgreementDto } from './dto/update-client-agreement.dto.js';
 import { CLIENT_NOT_FOUND, lockClient } from './lock-client.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
 
 const AGREEMENT_NOT_FOUND = 'This agreement was not found.';
 /** Largest value of the `version` Int column. */

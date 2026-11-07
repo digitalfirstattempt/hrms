@@ -57,7 +57,7 @@ import {
 import { periodsAt, type DashboardPeriods } from './periods.js';
 import { dashboardTargets } from './targets.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
 type Body = Pick<
   DashboardResponse,
   'tiles' | 'pipeline' | 'interviewOutcomes' | 'contractsEnding'

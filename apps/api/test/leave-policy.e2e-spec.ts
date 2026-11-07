@@ -628,6 +628,7 @@ describe('Leave policy (e2e, T-419)', () => {
       name: tl.name,
       email: tl.email,
       role: tl.role,
+      agencyId: tl.agencyId,
       reportsToId: tl.reportsToId,
     };
   }

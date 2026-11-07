@@ -45,7 +45,7 @@ import type {
 } from './dto/collections.response.js';
 import type { PaginationQuery } from '../common/pagination.query.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role' | 'name'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'name' | 'agencyId'>;
 
 const INVOICE_NOT_FOUND = 'This invoice was not found.';
 const COMMITMENT_NOT_FOUND = 'This commitment was not found.';

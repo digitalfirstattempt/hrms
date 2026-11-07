@@ -45,7 +45,7 @@ import {
   toResponse,
 } from './employee-deployments.service.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 type Tx = Prisma.TransactionClient;
 
 const SETTLEMENT_SELECT = {

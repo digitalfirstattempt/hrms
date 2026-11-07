@@ -41,8 +41,16 @@ describe('stage definitions', () => {
 });
 
 describe('VendorPerformanceService.list', () => {
-  const boss = { id: 'boss-1', role: 'BOSS' as const };
-  const manager = { id: 'mgr-1', role: 'MANAGER' as const };
+  const boss = {
+    agencyId: '00000000-0000-4000-8000-000000000001',
+    id: 'boss-1',
+    role: 'BOSS' as const,
+  };
+  const manager = {
+    agencyId: '00000000-0000-4000-8000-000000000001',
+    id: 'mgr-1',
+    role: 'MANAGER' as const,
+  };
 
   const db = {
     $queryRaw: vi.fn(),
@@ -99,7 +107,12 @@ describe('VendorPerformanceService.list', () => {
         code: 101,
         name: 'Zero Submissions Vendor',
         status: 'ACTIVE',
-        owner: { id: manager.id, name: 'Deepa', role: 'MANAGER' },
+        owner: {
+          agencyId: '00000000-0000-4000-8000-000000000001',
+          id: manager.id,
+          name: 'Deepa',
+          role: 'MANAGER',
+        },
       },
     ]);
 
@@ -157,7 +170,12 @@ describe('VendorPerformanceService.list', () => {
         code: 1,
         name: 'QTD Performer',
         status: 'ACTIVE',
-        owner: { id: manager.id, name: 'Deepa', role: 'MANAGER' },
+        owner: {
+          agencyId: '00000000-0000-4000-8000-000000000001',
+          id: manager.id,
+          name: 'Deepa',
+          role: 'MANAGER',
+        },
       },
     ]);
 
@@ -219,7 +237,12 @@ describe('VendorPerformanceService.list', () => {
         code: 2,
         name: 'YTD Annual Performer',
         status: 'ACTIVE',
-        owner: { id: manager.id, name: 'Deepa', role: 'MANAGER' },
+        owner: {
+          agencyId: '00000000-0000-4000-8000-000000000001',
+          id: manager.id,
+          name: 'Deepa',
+          role: 'MANAGER',
+        },
       },
     ]);
 
@@ -320,14 +343,24 @@ describe('VendorPerformanceService.list', () => {
         code: 3,
         name: 'Inactive Vendor Services',
         status: 'INACTIVE',
-        owner: { id: manager.id, name: 'Deepa', role: 'MANAGER' },
+        owner: {
+          agencyId: '00000000-0000-4000-8000-000000000001',
+          id: manager.id,
+          name: 'Deepa',
+          role: 'MANAGER',
+        },
       },
       {
         id: 'v-on-hold',
         code: 4,
         name: 'Suspended On-Hold Agency',
         status: 'ON_HOLD',
-        owner: { id: manager.id, name: 'Deepa', role: 'MANAGER' },
+        owner: {
+          agencyId: '00000000-0000-4000-8000-000000000001',
+          id: manager.id,
+          name: 'Deepa',
+          role: 'MANAGER',
+        },
       },
     ]);
 
@@ -393,7 +426,12 @@ describe('VendorPerformanceService.list', () => {
         code: 10,
         name: 'Still Present',
         status: 'ACTIVE',
-        owner: { id: manager.id, name: 'Deepa', role: 'MANAGER' },
+        owner: {
+          agencyId: '00000000-0000-4000-8000-000000000001',
+          id: manager.id,
+          name: 'Deepa',
+          role: 'MANAGER',
+        },
       },
     ]);
 

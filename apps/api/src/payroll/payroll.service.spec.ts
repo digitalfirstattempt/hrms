@@ -21,7 +21,11 @@ import {
 const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
 const OTHER = '0b2e7d1a-3c4f-4a5b-8c6d-7e8f9a0b1c2d';
 const SLIP = '3e5b8c4d-6f70-4b92-9cde-4f5a6b7c8d9e';
-const as = (role: Role) => ({ id: ME, role });
+const as = (role: Role) => ({
+  agencyId: '00000000-0000-4000-8000-000000000001',
+  id: ME,
+  role,
+});
 const NOTHING = { id: { in: [] } };
 /** 10 Oct 2026, 12:00 in India. */
 const NOW = new Date('2026-10-10T06:30:00Z');
@@ -57,6 +61,7 @@ describe('PayrollService', () => {
     employerContributions: [],
     createdAt: CREATED,
     user: {
+      agencyId: '00000000-0000-4000-8000-000000000001',
       id: OTHER,
       name: 'Deepa',
       email: 'deepa@example.test',
@@ -67,7 +72,12 @@ describe('PayrollService', () => {
       paymentFrequency: 'MONTHLY',
       joiningDate: new Date('2026-01-05T00:00:00.000Z'),
     },
-    generatedBy: { id: ME, name: 'Deepa', role: 'ACCOUNTS' },
+    generatedBy: {
+      agencyId: '00000000-0000-4000-8000-000000000001',
+      id: ME,
+      name: 'Deepa',
+      role: 'ACCOUNTS',
+    },
   };
   const response = {
     id: SLIP,
@@ -94,7 +104,12 @@ describe('PayrollService', () => {
   const voidRow = {
     reason: 'Salary was raised before the run.',
     createdAt: CREATED,
-    voidedBy: { id: ME, name: 'Deepa', role: 'ACCOUNTS' },
+    voidedBy: {
+      agencyId: '00000000-0000-4000-8000-000000000001',
+      id: ME,
+      name: 'Deepa',
+      role: 'ACCOUNTS',
+    },
     payslip: {
       code: 2,
       month: new Date('2026-10-01T00:00:00.000Z'),
@@ -224,7 +239,7 @@ describe('PayrollService', () => {
       const contains = { contains: 'deepa', mode: 'insensitive' };
       const where = {
         AND: [
-          {},
+          { user: { agencyId: '00000000-0000-4000-8000-000000000001' } },
           { archivedAt: null },
           { month: new Date('2026-10-01T00:00:00.000Z') },
           { user: { OR: [{ name: contains }, { email: contains }] } },
@@ -295,7 +310,13 @@ describe('PayrollService', () => {
       );
       expect(prisma.payslip.findFirst).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { AND: [{ id: SLIP }, {}, { archivedAt: null }] },
+          where: {
+            AND: [
+              { id: SLIP },
+              { user: { agencyId: '00000000-0000-4000-8000-000000000001' } },
+              { archivedAt: null },
+            ],
+          },
         }),
       );
     });
@@ -2576,7 +2597,12 @@ describe('PayrollService', () => {
       prisma.payslip.findFirst.mockResolvedValue({ archivedAt: null });
       const result = await service.void(as('ACCOUNTS'), SLIP, REASON);
       expect(prisma.payslip.findFirst).toHaveBeenCalledWith({
-        where: { AND: [{ id: SLIP }, {}] },
+        where: {
+          AND: [
+            { id: SLIP },
+            { user: { agencyId: '00000000-0000-4000-8000-000000000001' } },
+          ],
+        },
         select: { archivedAt: true },
       });
       const [{ data }] = prisma.payslip.updateMany.mock.calls[0] as [

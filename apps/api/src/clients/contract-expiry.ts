@@ -52,7 +52,7 @@ function contractAlertWhere(
 /** The dashboard alert for `caller`'s clients: how many, and the ones ending soonest. */
 export async function contractsEnding(
   db: Prisma.TransactionClient,
-  caller: Pick<SessionUser, 'id' | 'role' | 'reportsToId'>,
+  caller: Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>,
   today: string,
   alertDays: number,
 ): Promise<ContractsEnding> {

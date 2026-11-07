@@ -7,9 +7,21 @@ import {
 
 const id = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
-const BOSS = { id: id(1), role: 'BOSS' as const };
-const MANAGER = { id: id(2), role: 'MANAGER' as const };
-const RECRUITER = { id: id(3), role: 'RECRUITER' as const };
+const BOSS = {
+  agencyId: '00000000-0000-4000-8000-000000000001',
+  id: id(1),
+  role: 'BOSS' as const,
+};
+const MANAGER = {
+  agencyId: '00000000-0000-4000-8000-000000000001',
+  id: id(2),
+  role: 'MANAGER' as const,
+};
+const RECRUITER = {
+  agencyId: '00000000-0000-4000-8000-000000000001',
+  id: id(3),
+  role: 'RECRUITER' as const,
+};
 
 describe('containsPattern', () => {
   it('wraps a simple string in wildcards', () => {

@@ -113,7 +113,11 @@ describe('timeFilter', () => {
 const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
 const SUBMISSION = '3e5b8c4d-6f70-4b92-9cde-4f5a6b7c8d9e';
 const INTERVIEW = '0b2e7d1a-3c4f-4a5b-8c6d-7e8f9a0b1c2d';
-const caller = (role: Role = 'MANAGER') => ({ id: ME, role });
+const caller = (role: Role = 'MANAGER') => ({
+  agencyId: '00000000-0000-4000-8000-000000000001',
+  id: ME,
+  role,
+});
 const T0 = new Date('2026-10-20T05:00:00.000Z');
 const T1 = new Date('2026-10-22T09:30:00.000Z');
 
@@ -465,7 +469,11 @@ describe('InterviewsService.update: a new time', () => {
   it('takes the person who changed it from the session', async () => {
     const { prisma, tx } = mock();
     await service(prisma).update(
-      { id: '11111111-2222-4333-8444-555555555555', role: 'TL' },
+      {
+        agencyId: '00000000-0000-4000-8000-000000000001',
+        id: '11111111-2222-4333-8444-555555555555',
+        role: 'TL',
+      },
       INTERVIEW,
       updateDto({ scheduledAt: T1.toISOString() }),
     );

@@ -18,7 +18,7 @@ import type { SetTeamTargetDto } from './dto/set-target.dto.js';
 import { monthDate, teamMonthScore } from './performance-counts.js';
 import { currentMonth } from './performance.service.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
 
 /** The people a Team Lead's team counts: the Team Lead and their active direct reports (D-155). */
 function teamOf(teamLeadId: string): Prisma.UserWhereInput {

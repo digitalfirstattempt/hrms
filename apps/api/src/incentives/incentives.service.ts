@@ -37,7 +37,7 @@ import { IncentiveRaiseService } from './incentive-raise.service.js';
 import { INCENTIVE_CHANGED } from './incentive-sync.js';
 import { createNotifications } from '../common/create-notifications.js';
 
-type Caller = Pick<SessionUser, 'id' | 'name' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'name' | 'role' | 'agencyId'>;
 
 const NOT_FOUND = 'This incentive was not found.';
 

@@ -16,7 +16,7 @@ import type {
 } from './dto/consent.response.js';
 import type { CreateConsentDto } from './dto/create-consent.dto.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
 
 export const CONSENT_ERASED =
   'This candidate’s data was erased. Consent cannot be recorded.';

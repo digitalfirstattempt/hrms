@@ -34,6 +34,7 @@ import {
 import type { AskAssistantDto } from './dto/ask-assistant.dto.js';
 
 const user = {
+  agencyId: '00000000-0000-4000-8000-000000000001',
   id: 'u1',
   name: 'Deepa',
   role: 'MANAGER' as const,

@@ -3,7 +3,10 @@ import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { monthEndOf, toDbDate } from '../common/date-only.js';
 import { Prisma } from '../generated/prisma/client.js';
 
-export type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
+export type Caller = Pick<
+  SessionUser,
+  'id' | 'role' | 'reportsToId' | 'agencyId'
+>;
 
 /** `LIKE` text for a search: `%`, `_` and `\` in what the user typed match themselves. */
 export function likePattern(q: string): string {

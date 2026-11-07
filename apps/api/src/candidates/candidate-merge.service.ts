@@ -32,7 +32,7 @@ import type {
 import type { MergeCandidatesDto } from './dto/merge-candidates.dto.js';
 import type { UndoMergeDto } from './dto/undo-merge.dto.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
 
 const MERGE_SELECT = {
   id: true,
