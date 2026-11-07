@@ -19,7 +19,7 @@ function withoutMyPayslips<T extends { sections: NavSection[]; footer: NavItem[]
   return { ...nav, sections };
 }
 
-const PLATFORM_ITEMS = ["agency-registrations"];
+const PLATFORM_ITEMS = ["agency-registrations", "platform-billing"];
 
 /** The nav without the platform items (T-821, D-670) for anyone outside the platform agency: it only hides the link, the API answers 403. */
 function withoutPlatform<T extends { sections: NavSection[]; footer: NavItem[] }>(nav: T): T {

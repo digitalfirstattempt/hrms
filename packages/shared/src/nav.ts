@@ -1,5 +1,6 @@
 import { ASSISTANT_ROLES } from "./assistant.js";
 import { AGENCY_REGISTRATION_ROLES } from "./agency-registration.js";
+import { AGENCY_BILLING_ROLES, PLATFORM_BILLING_ROLES } from "./platform-billing.js";
 import { AUDIT_ROLES } from "./audit.js";
 import { SALARY_ROLES } from "./employees.js";
 import { SLA_READ_ROLES } from "./sla.js";
@@ -89,6 +90,7 @@ export const NAV: NavSection[] = [
       { slug: "payroll", title: "Payroll", icon: "Banknote", purpose: "Run monthly payroll from each employee's salary and download payslips.", roles: [...SALARY_ROLES] },
       { slug: "cost-sheet", title: "Payroll cost sheet", icon: "Banknote", purpose: "What payroll cost each month for the people deployed at each client site: pay, benefits, adjustments and employer contributions.", roles: [...COST_SHEET_READ_ROLES] },
       { slug: "subscription", title: "Subscription", icon: "CreditCard", purpose: "Your agency's plan: trial, upgrade or downgrade, renewal and cancellation.", roles: [...SUBSCRIPTION_ROLES] },
+      { slug: "plan-billing", title: "Plan billing", icon: "Receipt", purpose: "What the platform has billed your agency for its plan: invoices with GST, payments and the history.", roles: [...AGENCY_BILLING_ROLES] },
     ],
   },
   {
@@ -113,6 +115,7 @@ export const NAV: NavSection[] = [
     title: "Platform",
     items: [
       { slug: "agency-registrations", title: "Agency requests", icon: "Landmark", purpose: "Staffing agencies that signed up: review each request, then approve it into a new workspace or reject it.", roles: [...AGENCY_REGISTRATION_ROLES] },
+      { slug: "platform-billing", title: "Platform billing", icon: "CreditCard", purpose: "Bill agencies for their subscription period, record the payments they make and read each agency's transaction history.", roles: [...PLATFORM_BILLING_ROLES] },
     ],
   },
 ];
