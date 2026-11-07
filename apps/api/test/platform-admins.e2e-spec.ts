@@ -65,6 +65,11 @@ describe('Platform admin principal (e2e)', () => {
     await prisma.platformAdminChange.deleteMany({
       where: { userId: { in: userIds } },
     });
+    await prisma.userChange.deleteMany({
+      where: {
+        OR: [{ userId: { in: userIds } }, { changedById: { in: userIds } }],
+      },
+    });
     await prisma.user.deleteMany({
       where: { id: { in: userIds }, reportsToId: { not: null } },
     });
@@ -203,5 +208,16 @@ describe('Platform admin principal (e2e)', () => {
     const res = await put(second, second.id, { platformAdmin: false });
     expect(res.status).toBe(200);
     expect((await get(second, '/api/v1/platform-dashboard')).status).toBe(403);
+  });
+  it('archiving an admin while another remains works (T-1610)', async () => {
+    // The single-admin 409 is covered in employees.service.spec.ts: making one admin the only one here would
+    // change shared rows other parallel specs rely on.
+    const first = await createDeepa('BOSS', null, { platformAdmin: true });
+    await createDeepa('BOSS', null, { platformAdmin: true });
+    const res = await request(app.getHttpServer())
+      .post(`/api/v1/employees/${first.id}/archive`)
+      .set('Cookie', await sessionFor(plainPlatformOwner))
+      .set('X-Requested-With', 'e2e');
+    expect(res.status).toBe(200);
   });
 });
