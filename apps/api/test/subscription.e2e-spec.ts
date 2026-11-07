@@ -78,6 +78,9 @@ describe('Subscription lifecycle (e2e)', () => {
     await prisma.platformTransaction.deleteMany({
       where: { agencyId: { in: agencyIds } },
     });
+    await prisma.platformCreditNote.deleteMany({
+      where: { agencyId: { in: agencyIds } },
+    });
     await prisma.platformInvoice.deleteMany({
       where: { agencyId: { in: agencyIds } },
     });

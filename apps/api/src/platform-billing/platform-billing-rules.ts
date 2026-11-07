@@ -49,3 +49,34 @@ export function supplyOf(
     interState: sellerGstin.slice(0, 2) !== buyerGstin.slice(0, 2),
   };
 }
+
+const DAY_MS = 86_400_000;
+
+/** The statutory number of a credit note, `SCN/26-27/0001`. */
+export function platformCreditNoteNumber(
+  financialYear: string,
+  seq: number,
+): string {
+  return `SCN/${financialYear.slice(2)}/${String(seq).padStart(4, '0')}`;
+}
+
+/**
+ * The part of a billed period still unused when the plan changes (T-1580, D-862). The period is counted in whole days
+ * (rounded), the unused days are whole days left (a part day stays with the old plan). The credit is the price before
+ * tax times unused over total days, rounded down in paise; nothing for a period already over or one with no days.
+ */
+export function prorate(
+  subtotalPaise: number,
+  periodStart: Date,
+  periodEnd: Date,
+  now: Date,
+): { totalDays: number; unusedDays: number; creditPaise: number } {
+  const totalDays = Math.round(
+    (periodEnd.getTime() - periodStart.getTime()) / DAY_MS,
+  );
+  if (totalDays <= 0) return { totalDays: 0, unusedDays: 0, creditPaise: 0 };
+  const left = Math.floor((periodEnd.getTime() - now.getTime()) / DAY_MS);
+  const unusedDays = Math.min(totalDays, Math.max(0, left));
+  const creditPaise = Math.floor((subtotalPaise * unusedDays) / totalDays);
+  return { totalDays, unusedDays, creditPaise };
+}

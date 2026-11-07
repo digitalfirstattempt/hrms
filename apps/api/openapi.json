@@ -1863,6 +1863,59 @@
         ]
       }
     },
+    "/subscription-billing/credit-notes": {
+      "get": {
+        "operationId": "SubscriptionBillingController_creditNotes",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformCreditNotePage"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "SubscriptionBilling"
+        ]
+      }
+    },
     "/platform/billing/seller": {
       "get": {
         "operationId": "PlatformBillingController_seller",
@@ -2421,6 +2474,71 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PlatformTransactionPage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a platform operator."
+          }
+        },
+        "tags": [
+          "PlatformBilling"
+        ]
+      }
+    },
+    "/platform/billing/credit-notes": {
+      "get": {
+        "operationId": "PlatformBillingController_creditNotes",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "agencyId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformCreditNotePage"
                 }
               }
             }
@@ -37640,6 +37758,116 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/PlatformTransactionResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "PlatformCreditNoteResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "agencyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "agencyName": {
+            "type": "string"
+          },
+          "invoiceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "invoiceNumber": {
+            "type": "string"
+          },
+          "noteDate": {
+            "type": "string",
+            "example": "2026-11-18"
+          },
+          "unusedDays": {
+            "type": "number"
+          },
+          "totalDays": {
+            "type": "number"
+          },
+          "subtotalPaise": {
+            "type": "number"
+          },
+          "cgstPaise": {
+            "type": "number"
+          },
+          "sgstPaise": {
+            "type": "number"
+          },
+          "igstPaise": {
+            "type": "number"
+          },
+          "totalPaise": {
+            "type": "number"
+          },
+          "totalInWords": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "number",
+          "agencyId",
+          "agencyName",
+          "invoiceId",
+          "invoiceNumber",
+          "noteDate",
+          "unusedDays",
+          "totalDays",
+          "subtotalPaise",
+          "cgstPaise",
+          "sgstPaise",
+          "igstPaise",
+          "totalPaise",
+          "totalInWords",
+          "reason",
+          "createdAt"
+        ]
+      },
+      "PlatformCreditNotePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlatformCreditNoteResponse"
             }
           },
           "total": {

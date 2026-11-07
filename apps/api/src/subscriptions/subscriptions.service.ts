@@ -243,8 +243,8 @@ export class SubscriptionsService {
   }
 
   /**
-   * Moves an active subscription to another plan or interval. A higher plan applies now and starts a new period (credit
-   * for the unused part is the billing task's, T-825); a lower plan, or the same plan on another interval, is kept as the
+   * Moves an active subscription to another plan or interval. A higher plan applies now and starts a new period and the
+   * unused days of the old one are credited by a platform credit note (T-1580, D-862); a lower plan, or the same plan on another interval, is kept as the
    * pending change and applied at the renewal. Asking for the plan you are on removes a pending change.
    */
   async change(
@@ -279,6 +279,18 @@ export class SubscriptionsService {
         return;
       }
       if (kind === 'UPGRADE') {
+        // T-1580, D-862: credit the unused days of the period being replaced, in this transaction.
+        await this.billing.creditUnusedIn(
+          tx,
+          {
+            id: row.id,
+            agencyId: caller.agencyId,
+            periodStart: row.currentPeriodStart,
+            periodEnd: row.currentPeriodEnd,
+          },
+          caller.id,
+          now,
+        );
         await this.apply(
           tx,
           row,
