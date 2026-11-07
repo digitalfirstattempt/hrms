@@ -330,6 +330,39 @@ describe('Offer letter emails (e2e)', () => {
     );
   });
 
+  it("sends the agency's own template over the Owner settings, and the settings again after a reset (T-1530)", async () => {
+    const tpl = '/agency-branding/templates/OFFER_LETTER_EMAIL';
+    const saved = await put(cookies.boss, tpl, {
+      subject: 'Welcome {{candidateName}} to {{clientName}}',
+      body: 'From {{agencyName}}: {{designation}} offer attached.',
+    });
+    expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+    try {
+      const { letterId, name } = await makeLetter(
+        `deepa.${randomUUID().slice(0, 8)}@example.test`,
+      );
+      await post(cookies.rec, `/offer-letters/${letterId}/email`).expect(200);
+      const message = transports.at(-1)!.sent[0]!;
+      expect(message.subject).toMatch(
+        new RegExp(`^Welcome ${name} to Deepa Textiles`),
+      );
+      expect(String(message.text)).toMatch(
+        /^From .+: Senior telecaller offer attached\.$/,
+      );
+      expect(String(message.text)).not.toContain('{{');
+      await post(cookies.boss, `${tpl}/reset`).expect(200);
+      await post(cookies.rec, `/offer-letters/${letterId}/email`).expect(200);
+      // No template row: the retired Owner setting reads as the default.
+      expect(String(transports.at(-1)!.sent[0]!.subject)).not.toContain(
+        'Welcome',
+      );
+    } finally {
+      await prisma.agencyNotificationTemplate.deleteMany({
+        where: { key: 'OFFER_LETTER_EMAIL' },
+      });
+    }
+  });
+
   it('writes one audit row per change and reset returns to the shipped wording', async () => {
     await put(cookies.boss, `/settings/app/${SUBJECT}`, {
       value: 'Your offer',

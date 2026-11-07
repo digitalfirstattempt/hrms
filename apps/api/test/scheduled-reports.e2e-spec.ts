@@ -16,6 +16,7 @@ import {
 } from './../src/mail/mail.service.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import { ReportsService } from './../src/reports/reports.service.js';
+import { AgencyBrandingService } from './../src/agency-branding/agency-branding.service.js';
 import { ScheduledReportRunner } from './../src/scheduled-reports/scheduled-report-runner.js';
 import {
   type TestUser,
@@ -351,6 +352,7 @@ describe('Scheduled reports (e2e)', () => {
         prisma,
         app.get(ReportsService),
         app.get(MailService),
+        app.get(AgencyBrandingService),
       );
       await restarted.runDue(monday.after);
       await runner.runDue(new Date(monday.after.getTime() + 3_600_000));

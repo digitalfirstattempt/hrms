@@ -1,3 +1,4 @@
+import { AgencyBrandingModule } from '../agency-branding/agency-branding.module.js';
 import { Module } from '@nestjs/common';
 import { MailModule } from '../mail/mail.module.js';
 import { ReportsModule } from '../reports/reports.module.js';
@@ -10,7 +11,7 @@ import { ScheduledReportsService } from './scheduled-reports.service.js';
  * tick starts from `main.ts` (`ScheduledReportRunner.start`), so a test app never sends by itself.
  */
 @Module({
-  imports: [MailModule, ReportsModule],
+  imports: [AgencyBrandingModule, MailModule, ReportsModule],
   controllers: [ScheduledReportsController],
   providers: [ScheduledReportsService, ScheduledReportRunner],
   exports: [ScheduledReportRunner],

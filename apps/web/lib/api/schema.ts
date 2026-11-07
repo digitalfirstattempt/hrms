@@ -14460,7 +14460,7 @@ export interface components {
         };
         NotificationTemplateResponse: {
             /** @enum {string} */
-            key: "INVOICE_EMAIL" | "INVOICE_REMINDER_EMAIL";
+            key: "INVOICE_EMAIL" | "INVOICE_REMINDER_EMAIL" | "OFFER_LETTER_EMAIL" | "SCHEDULED_REPORT_EMAIL";
             label: string;
             purpose: string;
             subject: string;

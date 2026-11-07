@@ -1,7 +1,7 @@
+import { renderTemplate } from '@fa/shared';
 import { sentenceDay } from '../common/date-only.js';
+import type { MailWording } from './invoice-mail.js';
 import type { MailMessage } from './mail.service.js';
-
-const COMPANY = 'First Attempt';
 
 /** What the mail says about one scheduled report. */
 export type ScheduledReportMailInput = {
@@ -15,29 +15,26 @@ export type ScheduledReportMailInput = {
 };
 
 /**
- * The fixed mail of a scheduled report (T-811, F-075): a short note and the CSV. The recipients are
- * staff addresses and the file holds only what the schedule's owner may read; the note names nothing
- * but the report, its dates and the row count.
+ * The mail of a scheduled report (T-811, F-075; wording T-1530): the agency's note (`MailWording`, its
+ * own template or the shipped one) and the CSV. The recipients are staff addresses and the file holds
+ * only what the schedule's owner may read; the note names nothing but the report, its dates and the row count.
  */
 export function scheduledReportMail(
   report: ScheduledReportMailInput,
   to: string[],
+  wording: MailWording,
 ): MailMessage {
-  const rows = `${report.rowCount} ${report.rowCount === 1 ? 'row' : 'rows'}`;
-  const text = [
-    'Hello,',
-    '',
-    `Attached is the ${report.title} report for ${sentenceDay(report.from)} to ${sentenceDay(report.to)} (${rows}).`,
-    '',
-    'You get this email because someone at First Attempt set up a schedule for it in the HRMS. Reply to this email if it should stop.',
-    '',
-    'Thank you,',
-    COMPANY,
-  ].join('\n');
+  const values = {
+    agencyName: oneLine(wording.agencyName),
+    reportTitle: oneLine(report.title),
+    fromDate: sentenceDay(report.from),
+    toDate: sentenceDay(report.to),
+    rowCount: `${report.rowCount} ${report.rowCount === 1 ? 'row' : 'rows'}`,
+  };
   return {
     to: to.join(', '),
-    subject: `${report.title} report, ${sentenceDay(report.from)} to ${sentenceDay(report.to)}`,
-    text,
+    subject: oneLine(renderTemplate(wording.subject, values)),
+    text: renderTemplate(wording.body, values),
     attachments: [
       {
         filename: report.fileName,
@@ -46,4 +43,8 @@ export function scheduledReportMail(
       },
     ],
   };
+}
+
+function oneLine(text: string): string {
+  return text.replace(/\s+/g, ' ').trim();
 }

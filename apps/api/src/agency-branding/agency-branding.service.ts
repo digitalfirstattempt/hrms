@@ -380,10 +380,14 @@ export class AgencyBrandingService {
     return templateResponse(key, null);
   }
 
-  /** The wording a mail of this kind goes out with: the agency's name and its own or the default text. */
+  /**
+   * The wording a mail of this kind goes out with: the agency's name and its own text, else `fallback` (the
+   * retired Owner settings of the offer letter mail), else the shipped default.
+   */
   async wording(
     caller: Pick<SessionUser, 'agencyId'>,
     key: NotificationTemplateKey,
+    fallback?: { subject: string; body: string },
   ): Promise<MailWording> {
     const [agencyName, row] = await Promise.all([
       this.agencyName(caller),
@@ -392,7 +396,10 @@ export class AgencyBrandingService {
         select: { subject: true, body: true },
       }),
     ]);
-    return { agencyName, ...(row ?? NOTIFICATION_TEMPLATE_DEFAULTS[key]) };
+    return {
+      agencyName,
+      ...(row ?? fallback ?? NOTIFICATION_TEMPLATE_DEFAULTS[key]),
+    };
   }
 
   private async agencyName(

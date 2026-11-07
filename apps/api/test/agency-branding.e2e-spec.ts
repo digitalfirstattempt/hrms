@@ -516,6 +516,8 @@ describe('Agency branding (e2e)', () => {
       expect(items.map((t) => t.key)).toEqual([
         'INVOICE_EMAIL',
         'INVOICE_REMINDER_EMAIL',
+        'OFFER_LETTER_EMAIL',
+        'SCHEDULED_REPORT_EMAIL',
       ]);
       expect(items.every((t) => t.isDefault)).toBe(true);
       expect(items[0]!.previewSubject).toBe(
