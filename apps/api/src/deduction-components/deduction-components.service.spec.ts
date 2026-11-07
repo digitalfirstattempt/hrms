@@ -125,6 +125,7 @@ describe('DeductionComponentsService', () => {
           componentId: ID,
           action: 'CREATED',
           toValue: FIELDS,
+          agencyId: caller.agencyId,
           changedById: ME,
         },
       });
@@ -174,6 +175,7 @@ describe('DeductionComponentsService', () => {
           action: 'UPDATED',
           fromValue: FIELDS,
           toValue: { ...FIELDS, value: 1250 },
+          agencyId: caller.agencyId,
           changedById: ME,
         },
       });
@@ -222,6 +224,7 @@ describe('DeductionComponentsService', () => {
           action: 'ARCHIVED',
           fromValue: FIELDS,
           toValue: FIELDS,
+          agencyId: caller.agencyId,
           changedById: ME,
         },
       });

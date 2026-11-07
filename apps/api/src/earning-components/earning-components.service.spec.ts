@@ -117,6 +117,7 @@ describe('EarningComponentsService', () => {
           componentId: ID,
           action: 'CREATED',
           toValue: FIELDS,
+          agencyId: caller.agencyId,
           changedById: ME,
         },
       });
@@ -164,6 +165,7 @@ describe('EarningComponentsService', () => {
           action: 'UPDATED',
           fromValue: FIELDS,
           toValue: { ...FIELDS, value: 1250 },
+          agencyId: caller.agencyId,
           changedById: ME,
         },
       });
@@ -215,6 +217,7 @@ describe('EarningComponentsService', () => {
           action: 'ARCHIVED',
           fromValue: FIELDS,
           toValue: FIELDS,
+          agencyId: caller.agencyId,
           changedById: ME,
         },
       });

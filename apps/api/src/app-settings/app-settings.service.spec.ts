@@ -218,6 +218,7 @@ describe('AppSettingsService.set', () => {
         settingKey: 'test.days',
         fromValue: 7,
         toValue: 14,
+        agencyId: OWNER.agencyId,
         changedById: OWNER.id,
       },
     });
@@ -237,6 +238,7 @@ describe('AppSettingsService.set', () => {
         settingKey: 'test.mode',
         fromValue: 'team',
         toValue: 'own',
+        agencyId: OWNER.agencyId,
         changedById: OWNER.id,
       },
     });

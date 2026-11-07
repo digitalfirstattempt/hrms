@@ -68,6 +68,7 @@ describe('RetentionService', () => {
           dataClass: 'LOGIN_RECORDS',
           fromDays: RETENTION_DEFAULT_DAYS.LOGIN_RECORDS,
           toDays: 120,
+          agencyId: OWNER.agencyId,
           changedById: OWNER.id,
         },
       });

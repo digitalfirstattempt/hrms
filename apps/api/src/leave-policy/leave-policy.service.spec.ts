@@ -118,6 +118,7 @@ describe('LeavePolicyService leave types', () => {
     expect(data).toMatchObject({
       subject: 'LEAVE_TYPE',
       label: 'Casual',
+      agencyId: OWNER.agencyId,
       changedById: OWNER.id,
       toValue: { name: 'Casual', paid: true, yearlyAllowanceDays: 10 },
     });
@@ -361,6 +362,7 @@ describe('LeavePolicyService holidays', () => {
         subject: 'HOLIDAY',
         subjectId: 'h1',
         toValue: { date: '2026-12-25', name: 'Christmas' },
+        agencyId: OWNER.agencyId,
         changedById: OWNER.id,
       }),
     });
@@ -598,7 +600,7 @@ describe('LeavePolicyService change log (T-762)', () => {
     ]);
     expect(prisma.leavePolicyChange.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { changedBy: { agencyId: OWNER.agencyId } },
+        where: { agencyId: OWNER.agencyId },
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       }),
     );
@@ -620,7 +622,7 @@ describe('LeavePolicyService change log (T-762)', () => {
     });
     expect(page.items[0].action).toBe('DELETED');
     expect(prisma.leavePolicyChange.count).toHaveBeenCalledWith({
-      where: { changedBy: { agencyId: OWNER.agencyId }, subject: 'HOLIDAY' },
+      where: { agencyId: OWNER.agencyId, subject: 'HOLIDAY' },
     });
   });
 });
@@ -791,13 +793,13 @@ describe('LeavePolicyService null clears and the log search (T-762)', () => {
       subject: 'LEAVE_TYPE',
     });
     expect(prisma.leavePolicyChange.findMany.mock.calls[0][0].where).toEqual({
-      changedBy: { agencyId: OWNER.agencyId },
+      agencyId: OWNER.agencyId,
       subject: 'LEAVE_TYPE',
       label: { contains: 'casual', mode: 'insensitive' },
     });
     expect(prisma.leavePolicyChange.count).toHaveBeenCalledWith({
       where: {
-        changedBy: { agencyId: OWNER.agencyId },
+        agencyId: OWNER.agencyId,
         subject: 'LEAVE_TYPE',
         label: { contains: 'casual', mode: 'insensitive' },
       },

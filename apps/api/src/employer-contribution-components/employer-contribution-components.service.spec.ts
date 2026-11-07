@@ -171,6 +171,7 @@ describe('EmployerContributionComponentsService', () => {
           componentId: ID,
           action: 'CREATED',
           toValue: FIELDS,
+          agencyId: caller.agencyId,
           changedById: ME,
         },
       });
@@ -231,6 +232,7 @@ describe('EmployerContributionComponentsService', () => {
           action: 'UPDATED',
           fromValue: FIELDS,
           toValue: { ...FIELDS, value: 1250 },
+          agencyId: caller.agencyId,
           changedById: ME,
         },
       });
@@ -288,6 +290,7 @@ describe('EmployerContributionComponentsService', () => {
           action: 'ARCHIVED',
           fromValue: FIELDS,
           toValue: FIELDS,
+          agencyId: caller.agencyId,
           changedById: ME,
         },
       });

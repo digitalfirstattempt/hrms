@@ -3189,6 +3189,7 @@ enum DeductionComponentAction {
 /// `fromValue` is null on CREATED. Written in the same transaction as the change. Never updated or deleted.
 model DeductionComponentChange {
   id          String                   @id @default(uuid())
+  agencyId String @default("00000000-0000-4000-8000-000000000001")
   componentId String
   action      DeductionComponentAction
   fromValue   Json?
@@ -3201,6 +3202,7 @@ model DeductionComponentChange {
   changedBy User               @relation("DeductionComponentChangeBy", fields: [changedById], references: [id])
 
   @@index([componentId, createdAt])
+  @@index([agencyId, createdAt])
   @@index([changedById])
   @@index([createdAt])
   @@map("deduction_component_changes")
@@ -3330,6 +3332,7 @@ enum EarningComponentAction {
 /// Same fields-as-JSON shape as `DeductionComponentChange`. Never updated or deleted.
 model EarningComponentChange {
   id          String                 @id @default(uuid())
+  agencyId String @default("00000000-0000-4000-8000-000000000001")
   componentId String
   action      EarningComponentAction
   fromValue   Json?
@@ -3342,6 +3345,7 @@ model EarningComponentChange {
   changedBy User             @relation("EarningComponentChangeBy", fields: [changedById], references: [id])
 
   @@index([componentId, createdAt])
+  @@index([agencyId, createdAt])
   @@index([changedById])
   @@index([createdAt])
   @@map("earning_component_changes")
@@ -3455,6 +3459,7 @@ enum EmployerContributionComponentAction {
 /// archive. Same fields-as-JSON shape as `EarningComponentChange`. Never updated or deleted.
 model EmployerContributionComponentChange {
   id          String                              @id @default(uuid())
+  agencyId String @default("00000000-0000-4000-8000-000000000001")
   componentId String
   action      EmployerContributionComponentAction
   fromValue   Json?
@@ -3467,6 +3472,7 @@ model EmployerContributionComponentChange {
   changedBy User                          @relation("EmployerContributionComponentChangeBy", fields: [changedById], references: [id])
 
   @@index([componentId, createdAt])
+  @@index([agencyId, createdAt])
   @@index([changedById])
   @@index([createdAt])
   @@map("employer_contribution_component_changes")
@@ -3887,6 +3893,7 @@ enum LeavePolicySubject {
 /// updated or deleted.
 model LeavePolicyChange {
   id          String             @id @default(uuid())
+  agencyId String @default("00000000-0000-4000-8000-000000000001")
   subject     LeavePolicySubject
   /// The leave type or holiday id; null for the weekly offs.
   subjectId   String?
@@ -3901,6 +3908,7 @@ model LeavePolicyChange {
   changedBy User @relation("LeavePolicyChangeBy", fields: [changedById], references: [id])
 
   @@index([subject, createdAt])
+  @@index([agencyId, createdAt])
   @@index([changedById])
   @@index([createdAt])
   @@map("leave_policy_changes")
@@ -4013,6 +4021,7 @@ model AppSetting {
 /// force before (the registry default when the key had never been set), `toValue` the new one. Never updated or deleted.
 model AppSettingChange {
   id          String   @id @default(uuid())
+  agencyId String @default("00000000-0000-4000-8000-000000000001")
   settingKey  String
   fromValue   Json
   toValue     Json
@@ -4023,6 +4032,7 @@ model AppSettingChange {
   changedBy User @relation("AppSettingChangeBy", fields: [changedById], references: [id])
 
   @@index([settingKey, createdAt])
+  @@index([agencyId, createdAt])
   @@index([changedById])
   @@index([createdAt])
   @@map("app_setting_changes")
@@ -5361,6 +5371,7 @@ model IncentiveRuleSlab {
 /// Audit of a rule (T-783, D-119): one row per create, edit that changed something and archive. Append only.
 model IncentiveRuleChange {
   id          String              @id @default(uuid())
+  agencyId String @default("00000000-0000-4000-8000-000000000001")
   ruleId      String
   action      IncentiveRuleAction
   /// The rule's values before and after (name, amounts, slabs, client, active); null before a create.
@@ -5374,6 +5385,7 @@ model IncentiveRuleChange {
   changedBy User          @relation("IncentiveRuleChangeBy", fields: [changedById], references: [id])
 
   @@index([ruleId])
+  @@index([agencyId, createdAt])
   @@index([changedById])
   @@index([createdAt])
   @@map("incentive_rule_changes")
@@ -5996,6 +6008,7 @@ model RetentionPolicy {
 /// effective value before (the default when no row existed). Append only.
 model RetentionPolicyChange {
   id          String         @id @default(uuid())
+  agencyId String @default("00000000-0000-4000-8000-000000000001")
   dataClass   RetentionClass
   fromDays    Int
   toDays      Int
@@ -6006,6 +6019,7 @@ model RetentionPolicyChange {
   changedBy User @relation("RetentionPolicyChangeBy", fields: [changedById], references: [id])
 
   @@index([dataClass, createdAt])
+  @@index([agencyId, createdAt])
   @@index([changedById])
   @@index([createdAt])
   @@map("retention_policy_changes")

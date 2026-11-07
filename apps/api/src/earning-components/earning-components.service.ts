@@ -6,7 +6,6 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { EARNING_COMPONENTS_MAX } from '@fa/shared';
-import { inAgency } from '../common/agency.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import {
@@ -108,7 +107,7 @@ export class EarningComponentsService {
   ): Promise<EarningComponentChangePage> {
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.earningComponentChange.findMany({
-        where: { changedBy: inAgency(caller) },
+        where: { agencyId: caller.agencyId },
         select: {
           id: true,
           action: true,
@@ -121,7 +120,7 @@ export class EarningComponentsService {
         ...pageArgs(query),
       }),
       this.prisma.earningComponentChange.count({
-        where: { changedBy: inAgency(caller) },
+        where: { agencyId: caller.agencyId },
       }),
     ]);
     return {
@@ -177,6 +176,7 @@ export class EarningComponentsService {
             componentId: created.id,
             action: 'CREATED',
             toValue: fieldsOf(created),
+            agencyId: caller.agencyId,
             changedById: caller.id,
           },
         });
@@ -226,6 +226,7 @@ export class EarningComponentsService {
             action: 'UPDATED',
             fromValue: from,
             toValue: next,
+            agencyId: caller.agencyId,
             changedById: caller.id,
           },
         });
@@ -257,6 +258,7 @@ export class EarningComponentsService {
           action: 'ARCHIVED',
           fromValue: fieldsOf(current),
           toValue: fieldsOf(current),
+          agencyId: caller.agencyId,
           changedById: caller.id,
         },
       });

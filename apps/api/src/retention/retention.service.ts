@@ -170,6 +170,7 @@ export class RetentionService {
           dataClass,
           fromDays: from,
           toDays: days,
+          agencyId: caller.agencyId,
           changedById: caller.id,
         },
       });

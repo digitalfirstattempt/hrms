@@ -10,7 +10,6 @@ import {
   type EmployeeType,
   type Role,
 } from '@fa/shared';
-import { inAgency } from '../common/agency.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import {
@@ -131,7 +130,7 @@ export class DeductionComponentsService {
   ): Promise<DeductionComponentChangePage> {
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.deductionComponentChange.findMany({
-        where: { changedBy: inAgency(caller) },
+        where: { agencyId: caller.agencyId },
         select: {
           id: true,
           action: true,
@@ -144,7 +143,7 @@ export class DeductionComponentsService {
         ...pageArgs(query),
       }),
       this.prisma.deductionComponentChange.count({
-        where: { changedBy: inAgency(caller) },
+        where: { agencyId: caller.agencyId },
       }),
     ]);
     return {
@@ -203,6 +202,7 @@ export class DeductionComponentsService {
             componentId: created.id,
             action: 'CREATED',
             toValue: fieldsOf(created),
+            agencyId: caller.agencyId,
             changedById: caller.id,
           },
         });
@@ -259,6 +259,7 @@ export class DeductionComponentsService {
             action: 'UPDATED',
             fromValue: from,
             toValue: next,
+            agencyId: caller.agencyId,
             changedById: caller.id,
           },
         });
@@ -293,6 +294,7 @@ export class DeductionComponentsService {
           action: 'ARCHIVED',
           fromValue: fieldsOf(current),
           toValue: fieldsOf(current),
+          agencyId: caller.agencyId,
           changedById: caller.id,
         },
       });

@@ -448,6 +448,30 @@ describe('Per-agency settings (e2e)', () => {
       ).body as { total: number };
       expect(contributionsY.total).toBe(0);
     });
+
+    // T-1622 (D-804): a change log row stays in the agency that made it, even when its author later moves.
+    it("keeps a moved person's old changes in the agency that made them", async () => {
+      const mover = await createDeepa('BOSS', null, { agencyId: xAgencyId });
+      const cookie = await sessionFor(mover);
+      await send('post', cookie, '/earning-components', {
+        name: 'Moved Allowance',
+        kind: 'FLAT_PAISE',
+        value: 50_000,
+      }).expect(201);
+      const names = async (c: string) =>
+        (
+          (await get(c, '/earning-components/changes')).body as {
+            items: { changedBy: { id: string } }[];
+          }
+        ).items.map((i) => i.changedBy.id);
+      expect(await names(cx.BOSS)).toContain(mover.id);
+      await prisma.user.update({
+        where: { id: mover.id },
+        data: { agencyId: yAgencyId },
+      });
+      expect(await names(cx.BOSS)).toContain(mover.id);
+      expect(await names(cy.BOSS)).not.toContain(mover.id);
+    });
   });
 
   describe('rejection reasons and candidate fields', () => {
