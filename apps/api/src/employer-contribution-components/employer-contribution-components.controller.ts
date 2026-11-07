@@ -56,9 +56,10 @@ export class EmployerContributionComponentsController {
     description: 'Only the Owner and Accounts read them.',
   })
   list(
+    @CurrentUser() user: SessionUser,
     @Query() query: PaginationQuery,
   ): Promise<EmployerContributionComponentPage> {
-    return this.components.list(query);
+    return this.components.list(user, query);
   }
 
   @Get('preview')
@@ -79,9 +80,10 @@ export class EmployerContributionComponentsController {
     description: 'Only the Owner and Accounts read the log.',
   })
   changes(
+    @CurrentUser() user: SessionUser,
     @Query() query: PaginationQuery,
   ): Promise<EmployerContributionComponentChangePage> {
-    return this.components.changes(query);
+    return this.components.changes(user, query);
   }
 
   @Post()

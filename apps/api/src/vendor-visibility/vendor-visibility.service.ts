@@ -78,23 +78,23 @@ export class VendorVisibilityService {
     private readonly performance: VendorPerformanceService,
   ) {}
 
-  async rule(): Promise<VendorVisibilityRule> {
+  async rule(agencyId: string): Promise<VendorVisibilityRule> {
     const [enabled, headStartHours, minSuccessPercent, minSupplied] =
       await Promise.all([
-        this.settings.get('vendorVisibility.enabled'),
-        this.settings.get('vendorVisibility.headStartHours'),
-        this.settings.get('vendorVisibility.minSuccessPercent'),
-        this.settings.get('vendorVisibility.minSupplied'),
+        this.settings.get('vendorVisibility.enabled', agencyId),
+        this.settings.get('vendorVisibility.headStartHours', agencyId),
+        this.settings.get('vendorVisibility.minSuccessPercent', agencyId),
+        this.settings.get('vendorVisibility.minSupplied', agencyId),
       ]);
     return { enabled, headStartHours, minSuccessPercent, minSupplied };
   }
 
   /** The rule applied to one vendor now. With the rule off no score is read. */
   async accessFor(
-    vendor: Pick<VendorSession, 'id'>,
+    vendor: Pick<VendorSession, 'id' | 'agencyId'>,
     now = new Date(),
   ): Promise<VendorAccess> {
-    const rule = await this.rule();
+    const rule = await this.rule(vendor.agencyId);
     if (!rule.enabled) return { cutoff: null };
     const scores = await vendorScores(this.prisma, [vendor.id]);
     return {
@@ -121,7 +121,10 @@ export class VendorVisibilityService {
       verificationStatus: VendorSession['verificationStatus'];
     }[],
   ): Promise<Set<string>> {
-    const rule = await this.rule();
+    // The vendors of one job all belong to the agency that owns it, and the visibility rule is that agency's own setting.
+    const agencyId = vendors[0]?.agencyId;
+    if (agencyId === undefined) return new Set();
+    const rule = await this.rule(agencyId);
     const scores = rule.enabled
       ? await vendorScores(
           this.prisma,
@@ -180,7 +183,7 @@ export class VendorVisibilityService {
     caller: Caller,
     query: VendorRankingQuery,
   ): Promise<VendorRankingPage> {
-    const rule = await this.rule();
+    const rule = await this.rule(caller.agencyId);
     const perf = Object.assign(new VendorPerformanceQuery(), {
       page: query.page,
       pageSize: query.pageSize,
@@ -212,7 +215,7 @@ export class VendorVisibilityService {
     id: string,
     query: VisibilityOverridesQuery,
   ): Promise<JobVisibilityResponse> {
-    const rule = await this.rule();
+    const rule = await this.rule(caller.agencyId);
     return this.prisma.$transaction(async (db) => {
       const job = await db.requirement.findFirst({
         where: { AND: [{ id }, requirementScope(caller)] },

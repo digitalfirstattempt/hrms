@@ -324,7 +324,12 @@ export class SubmissionsService {
       to: dto.stage,
       note: dto.note,
     });
-    await assertRejectionReason(this.prisma, dto.stage, dto.rejectionReasonId);
+    await assertRejectionReason(
+      this.prisma,
+      caller.agencyId,
+      dto.stage,
+      dto.rejectionReasonId,
+    );
     await this.prisma.$transaction((tx) =>
       changeStage(tx, {
         submissionId: id,

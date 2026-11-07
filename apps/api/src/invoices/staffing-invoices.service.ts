@@ -186,7 +186,7 @@ export class StaffingInvoicesService {
     dto: StaffingInvoiceDto,
     now: Date = new Date(),
   ): Promise<InvoiceResponse> {
-    if (await this.settings.get('invoices.requireApproval')) {
+    if (await this.settings.get('invoices.requireApproval', caller.agencyId)) {
       throw new ConflictException(
         'Invoices need approval before they are issued, and a staffing invoice can not go through a draft yet.',
       );
@@ -408,7 +408,7 @@ export class StaffingInvoicesService {
         "A month that has not started can't be invoiced.",
       );
     }
-    const company = await this.invoices.companyForRaise();
+    const company = await this.invoices.companyForRaise(caller);
     const client = await this.invoices.clientForBilling(caller, dto.clientId);
     if (!client.gstin) {
       throw new BadRequestException(
@@ -416,6 +416,7 @@ export class StaffingInvoicesService {
       );
     }
     const { invoiceDate, dueDate } = await this.invoices.datesFor(
+      caller,
       client,
       dto,
       today,
@@ -507,7 +508,7 @@ export class StaffingInvoicesService {
     }
 
     const gstRatePercent = Number(
-      await this.settings.get('invoices.gstRatePercent'),
+      await this.settings.get('invoices.gstRatePercent', caller.agencyId),
     );
     // The tax place is the site's own GSTIN when it has one, else the client's (D-407).
     const taxGstin = split.context.client.gstin ?? client.gstin;

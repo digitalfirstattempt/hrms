@@ -89,9 +89,11 @@ export class DashboardService {
     const periods = periodsAt(now);
     const teamLeadTargets = await this.settings.get(
       'performance.teamLeadTargets',
+      user.agencyId,
     );
     const contractAlertDays = await this.settings.get(
       'clients.contractAlertDays',
+      user.agencyId,
     );
     const body = await this.prisma.$transaction(
       async (db) => ({
@@ -205,7 +207,10 @@ export class DashboardService {
               db,
               user,
               periods.today,
-              await this.settings.get('clients.contractAlertDays'),
+              await this.settings.get(
+                'clients.contractAlertDays',
+                user.agencyId,
+              ),
             ),
           }
         : {}),

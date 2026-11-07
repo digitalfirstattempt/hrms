@@ -59,8 +59,8 @@ describe('LeavePolicyController', () => {
   it('passes the query, the caller and the body through to the service', async () => {
     const { controller, policy } = build();
     const page = { page: 1, pageSize: 20 };
-    await expect(controller.listTypes(page)).resolves.toBe('types');
-    expect(policy.listTypes).toHaveBeenCalledWith(page);
+    await expect(controller.listTypes(OWNER, page)).resolves.toBe('types');
+    expect(policy.listTypes).toHaveBeenCalledWith(OWNER, page);
 
     const body = { name: 'Casual', paid: true, carryForwardDays: 2 };
     await expect(controller.createType(OWNER, body as never)).resolves.toBe(
@@ -79,15 +79,17 @@ describe('LeavePolicyController', () => {
   it('reads the change log with its filter', async () => {
     const { controller, policy } = build();
     const query = { page: 2, pageSize: 10, subject: 'HOLIDAY' as const };
-    await expect(controller.changes(query)).resolves.toBe('changes');
-    expect(policy.changes).toHaveBeenCalledWith(query);
+    await expect(controller.changes(OWNER, query)).resolves.toBe('changes');
+    expect(policy.changes).toHaveBeenCalledWith(OWNER, query);
   });
 
   it('passes holidays and weekly offs through, the caller first', async () => {
     const { controller, policy } = build();
     const query = { page: 1, pageSize: 20, year: 2026 };
-    await expect(controller.listHolidays(query)).resolves.toBe('holidays');
-    expect(policy.listHolidays).toHaveBeenCalledWith(query);
+    await expect(controller.listHolidays(OWNER, query)).resolves.toBe(
+      'holidays',
+    );
+    expect(policy.listHolidays).toHaveBeenCalledWith(OWNER, query);
 
     const holiday = { date: '2026-12-25', name: 'Deepa day' };
     await expect(controller.createHoliday(OWNER, holiday)).resolves.toBe(
@@ -98,7 +100,7 @@ describe('LeavePolicyController', () => {
     await expect(controller.deleteHoliday(OWNER, ID)).resolves.toBeUndefined();
     expect(policy.deleteHoliday).toHaveBeenCalledWith(OWNER, ID);
 
-    await expect(controller.weeklyOffs()).resolves.toBe('offs');
+    await expect(controller.weeklyOffs(OWNER)).resolves.toBe('offs');
     await expect(
       controller.setWeeklyOffs(OWNER, { days: [6, 0] }),
     ).resolves.toBe('set');

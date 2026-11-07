@@ -6,6 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  PLATFORM_AGENCY_ID,
   PLATFORM_GST_RATE_PERCENT,
   PLATFORM_INVOICE_DUE_DAYS,
   panOfGstin,
@@ -281,7 +282,14 @@ export class PlatformBillingService {
           'This period costs nothing, so there is nothing to bill.',
         );
       }
-      const company = await tx.companySettings.findFirst({
+      // The platform's own statutory details are the platform agency's company settings (T-1500, D-780).
+      const company = await tx.companySettings.findUnique({
+        where: {
+          agencyId_singleton: {
+            agencyId: PLATFORM_AGENCY_ID,
+            singleton: true,
+          },
+        },
         select: {
           gstin: true,
           legalName: true,

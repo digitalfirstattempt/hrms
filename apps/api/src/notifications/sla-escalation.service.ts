@@ -88,7 +88,7 @@ export class SlaEscalationService {
     if (last !== undefined && now.getTime() - last < CHECK_EVERY_MS) return;
     this.checkedAt.set(caller.id, now.getTime());
     const level = isOwner(caller.role) || isManager(caller.role) ? 2 : 1;
-    const targets = await slaTargets(this.settings);
+    const targets = await slaTargets(this.settings, caller.agencyId);
     for (const clock of SLA_CLOCKS) {
       const overdueAfter =
         targets[clock] * (level === 2 ? SLA_ESCALATION_MULTIPLE : 1);

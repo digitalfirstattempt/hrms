@@ -536,6 +536,7 @@ describe('LeavesService flows', () => {
       expect(prisma.leaveType.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
           where: {
+            agencyId: as('RECRUITER').agencyId,
             active: true,
             OR: [
               { appliesToEmployeeTypes: { isEmpty: true } },

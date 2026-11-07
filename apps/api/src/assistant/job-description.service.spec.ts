@@ -20,7 +20,7 @@ import {
   jobDescriptionRequest,
 } from './job-description.service.js';
 
-const user = { id: 'u1' };
+const user = { id: 'u1', agencyId: '00000000-0000-4000-8000-000000000001' };
 const details = (extra: Partial<DraftJobDescriptionDto> = {}) =>
   ({ title: 'Support executive', ...extra }) as DraftJobDescriptionDto;
 

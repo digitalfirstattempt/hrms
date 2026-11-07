@@ -59,7 +59,7 @@ function setup(
       deleteMany: vi.fn().mockResolvedValue({ count: 1 }),
     },
     leavePolicy: {
-      findFirst: vi.fn().mockResolvedValue(
+      findUnique: vi.fn().mockResolvedValue(
         over.policy
           ? {
               ...over.policy,
@@ -324,7 +324,7 @@ describe('LeavePolicyService leave types', () => {
 
   it('lists leave types with pagination and optional active/q filters', async () => {
     const { service, prisma } = setup();
-    const res = await service.listTypes({
+    const res = await service.listTypes(OWNER, {
       page: 1,
       pageSize: 20,
       active: true,
@@ -335,6 +335,7 @@ describe('LeavePolicyService leave types', () => {
     expect(prisma.leaveType.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: {
+          agencyId: OWNER.agencyId,
           active: true,
           name: { contains: 'Cas', mode: 'insensitive' },
         },
@@ -376,7 +377,7 @@ describe('LeavePolicyService holidays', () => {
     ]);
     prisma.holiday.count = vi.fn().mockResolvedValue(1);
 
-    const res = await service.listHolidays({
+    const res = await service.listHolidays(OWNER, {
       page: 1,
       pageSize: 20,
       year: 2026,
@@ -452,13 +453,14 @@ describe('LeavePolicyService holidays', () => {
 describe('LeavePolicyService weekly offs', () => {
   it('is Sunday until the Owner sets it', async () => {
     const { service } = setup({ policy: null });
-    expect(await service.getWeeklyOffs()).toEqual({
+    expect(await service.getWeeklyOffs(OWNER)).toEqual({
       days: [0],
       updatedAt: null,
       updatedBy: null,
     });
     expect(
-      (await service.rules('2026-10-01', '2026-10-31')).weeklyOffs,
+      (await service.rules(OWNER.agencyId, '2026-10-01', '2026-10-31'))
+        .weeklyOffs,
     ).toEqual([0]);
   });
 
@@ -473,7 +475,7 @@ describe('LeavePolicyService weekly offs', () => {
     });
 
     tx.leavePolicyChange.create.mockClear();
-    tx.leavePolicy.findFirst.mockResolvedValue({
+    tx.leavePolicy.findUnique.mockResolvedValue({
       weeklyOffDays: [0, 6],
       updatedAt: new Date('2026-10-17T00:00:00Z'),
       updatedBy: {
@@ -496,7 +498,11 @@ describe('LeavePolicyService rules and holiday calendar exceptions', () => {
       { date: new Date('2026-10-31T00:00:00Z'), name: 'Diwali' },
     ]);
 
-    const rules = await service.rules('2026-10-01', '2026-10-31');
+    const rules = await service.rules(
+      OWNER.agencyId,
+      '2026-10-01',
+      '2026-10-31',
+    );
     expect(rules.weeklyOffs).toEqual([0, 6]);
     expect(rules.holidays.get('2026-10-02')).toBe('Gandhi Jayanti');
     expect(rules.holidays.get('2026-10-31')).toBe('Diwali');
@@ -507,16 +513,17 @@ describe('LeavePolicyService rules and holiday calendar exceptions', () => {
     const { service } = setup();
     const customTx = {
       leavePolicy: {
-        findFirst: vi.fn().mockResolvedValue({ weeklyOffDays: [0] }),
+        findUnique: vi.fn().mockResolvedValue({ weeklyOffDays: [0] }),
       },
       holiday: { findMany: vi.fn().mockResolvedValue([]) },
     };
     const rules = await service.rules(
+      OWNER.agencyId,
       '2026-12-01',
       '2026-12-31',
       customTx as never,
     );
-    expect(customTx.leavePolicy.findFirst).toHaveBeenCalled();
+    expect(customTx.leavePolicy.findUnique).toHaveBeenCalled();
     expect(customTx.holiday.findMany).toHaveBeenCalled();
     expect(rules.weeklyOffs).toEqual([0]);
   });
@@ -565,7 +572,7 @@ describe('LeavePolicyService change log (T-762)', () => {
         }),
       ],
     });
-    const page = await service.changes({ page: 1, pageSize: 20 });
+    const page = await service.changes(OWNER, { page: 1, pageSize: 20 });
     expect(page).toMatchObject({ total: 2, page: 1, pageSize: 20 });
     expect(page.items).toEqual([
       {
@@ -591,7 +598,7 @@ describe('LeavePolicyService change log (T-762)', () => {
     ]);
     expect(prisma.leavePolicyChange.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: {},
+        where: { changedBy: { agencyId: OWNER.agencyId } },
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       }),
     );
@@ -606,14 +613,14 @@ describe('LeavePolicyService change log (T-762)', () => {
         }),
       ],
     });
-    const page = await service.changes({
+    const page = await service.changes(OWNER, {
       page: 1,
       pageSize: 20,
       subject: 'HOLIDAY',
     });
     expect(page.items[0].action).toBe('DELETED');
     expect(prisma.leavePolicyChange.count).toHaveBeenCalledWith({
-      where: { subject: 'HOLIDAY' },
+      where: { changedBy: { agencyId: OWNER.agencyId }, subject: 'HOLIDAY' },
     });
   });
 });
@@ -621,16 +628,27 @@ describe('LeavePolicyService change log (T-762)', () => {
 describe('LeavePolicyService lists and edge edits (T-762)', () => {
   it('lists every type when no filter is given', async () => {
     const { service, prisma } = setup();
-    await service.listTypes({ page: 2, pageSize: 5 });
+    await service.listTypes(OWNER, { page: 2, pageSize: 5 });
     expect(prisma.leaveType.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: {}, skip: 5, take: 5 }),
+      expect.objectContaining({
+        where: { agencyId: OWNER.agencyId },
+        skip: 5,
+        take: 5,
+      }),
     );
-    expect(prisma.leaveType.count).toHaveBeenCalledWith({ where: {} });
+    expect(prisma.leaveType.count).toHaveBeenCalledWith({
+      where: { agencyId: OWNER.agencyId },
+    });
   });
 
   it('lists holidays of one year, narrowed by name', async () => {
     const { service, prisma } = setup();
-    await service.listHolidays({ page: 1, pageSize: 20, year: 2040, q: 'new' });
+    await service.listHolidays(OWNER, {
+      page: 1,
+      pageSize: 20,
+      year: 2040,
+      q: 'new',
+    });
     const where = prisma.holiday.findMany.mock.calls[0][0].where;
     expect(where.name).toEqual({ contains: 'new', mode: 'insensitive' });
     expect(where.date.gte.toISOString()).toBe('2040-01-01T00:00:00.000Z');
@@ -639,8 +657,10 @@ describe('LeavePolicyService lists and edge edits (T-762)', () => {
 
   it('lists every holiday when no year is given', async () => {
     const { service, prisma } = setup();
-    await service.listHolidays({ page: 1, pageSize: 20 });
-    expect(prisma.holiday.findMany.mock.calls[0][0].where).toEqual({});
+    await service.listHolidays(OWNER, { page: 1, pageSize: 20 });
+    expect(prisma.holiday.findMany.mock.calls[0][0].where).toEqual({
+      agencyId: OWNER.agencyId,
+    });
   });
 
   it('stores the first weekly-off set even when it equals the Sunday default, with no log row', async () => {
@@ -764,18 +784,20 @@ describe('LeavePolicyService null clears and the log search (T-762)', () => {
 
   it('searches the change log by label, ignoring case, with its subject', async () => {
     const { service, prisma } = setup();
-    await service.changes({
+    await service.changes(OWNER, {
       page: 1,
       pageSize: 20,
       q: 'casual',
       subject: 'LEAVE_TYPE',
     });
     expect(prisma.leavePolicyChange.findMany.mock.calls[0][0].where).toEqual({
+      changedBy: { agencyId: OWNER.agencyId },
       subject: 'LEAVE_TYPE',
       label: { contains: 'casual', mode: 'insensitive' },
     });
     expect(prisma.leavePolicyChange.count).toHaveBeenCalledWith({
       where: {
+        changedBy: { agencyId: OWNER.agencyId },
         subject: 'LEAVE_TYPE',
         label: { contains: 'casual', mode: 'insensitive' },
       },

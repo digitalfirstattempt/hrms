@@ -277,7 +277,7 @@ export class PayrollService {
   async selfServiceOpen(caller: Caller): Promise<boolean> {
     return (
       canSeeSalary(caller.role) ||
-      (await this.settings.get('payslip.selfService'))
+      (await this.settings.get('payslip.selfService', caller.agencyId))
     );
   }
 
@@ -654,7 +654,7 @@ export class PayrollService {
     const { month, weekStart, share } = period;
     const monthDate = toDbDate(`${month}-01`);
     const components = await this.prisma.deductionComponent.findMany({
-      where: { archivedAt: null, active: true },
+      where: { agencyId: caller.agencyId, archivedAt: null, active: true },
       select: {
         id: true,
         name: true,
@@ -670,7 +670,7 @@ export class PayrollService {
       take: DEDUCTION_COMPONENTS_MAX,
     });
     const earningComponents = await this.prisma.earningComponent.findMany({
-      where: { archivedAt: null, active: true },
+      where: { agencyId: caller.agencyId, archivedAt: null, active: true },
       select: {
         id: true,
         name: true,
@@ -686,7 +686,7 @@ export class PayrollService {
       await this.prisma.employerContributionComponent.findMany({
         // The version in force on the last day of the payslip's month (T-900, D-357), the day the preview uses too: a week that
         // ends in the next month is still priced on its own month. A payslip copies it, so a later version never rewrites it.
-        where: employerCostInForce(monthEndOf(`${month}-01`)),
+        where: employerCostInForce(caller.agencyId, monthEndOf(`${month}-01`)),
         select: {
           id: true,
           name: true,
@@ -749,7 +749,11 @@ export class PayrollService {
       toDbDate(period.first),
       toDbDate(period.last),
     );
-    const rules = await this.leavePolicy.rules(period.first, period.last);
+    const rules = await this.leavePolicy.rules(
+      caller.agencyId,
+      period.first,
+      period.last,
+    );
     const workingDays = workingDaysIn(period.first, period.last, rules);
 
     // Approved incentives each monthly-paid person is owed go on the payslip as one earning line (T-783, D-119).
@@ -939,7 +943,10 @@ export class PayrollService {
     }
     // A "payslip ready" notice goes only to a person who can open My payslips now (T-804): the page's
     // roles and the Owner's `payslip.selfService` setting, the same rule as `selfServiceOpen`.
-    const selfServiceOn = await this.settings.get('payslip.selfService');
+    const selfServiceOn = await this.settings.get(
+      'payslip.selfService',
+      caller.agencyId,
+    );
     const myPayslips = findNavItem('my-payslips');
     const notifyOf = new Set(
       people

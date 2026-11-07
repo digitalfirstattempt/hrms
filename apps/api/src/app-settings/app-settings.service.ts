@@ -52,21 +52,30 @@ export class AppSettingsService {
     private readonly definitions: AppSettingDefinitions,
   ) {}
 
-  /** The stored value, or the registry default when never set (or when the stored value no longer fits its definition). */
-  async get<K extends AppSettingKey>(key: K): Promise<AppSettingValue<K>> {
+  /**
+   * The agency's stored value, or the registry default when it never set one (or when the stored value no longer
+   * fits its definition). Settings are per agency (T-1500, D-780): a new agency has no rows and so starts on the
+   * registry defaults; nothing is copied from another agency.
+   */
+  async get<K extends AppSettingKey>(
+    key: K,
+    agencyId: string,
+  ): Promise<AppSettingValue<K>> {
     const def = this.definition(key);
     const row = await this.prisma.appSetting.findUnique({
-      where: { key },
+      where: { agencyId_key: { agencyId, key } },
       select: { value: true },
     });
     return this.effective(key, def, row?.value) as AppSettingValue<K>;
   }
 
   /** Every registered setting, in registry order. Bounded by the registry, so not paged. */
-  async getAll(): Promise<AppSettingResponse[]> {
+  async getAll(
+    caller: Pick<Caller, 'agencyId'>,
+  ): Promise<AppSettingResponse[]> {
     const keys = Object.keys(this.definitions);
     const rows = await this.prisma.appSetting.findMany({
-      where: { key: { in: keys } },
+      where: { agencyId: caller.agencyId, key: { in: keys } },
       select: SELECT,
     });
     const byKey = new Map(rows.map((row) => [row.key, row]));
@@ -94,16 +103,21 @@ export class AppSettingsService {
     const next = value as Json;
 
     const row = await this.prisma.$transaction(async (tx) => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`app_settings:${key}`}))`;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`app_settings:${caller.agencyId}:${key}`}))`;
       const current = await tx.appSetting.findUnique({
-        where: { key },
+        where: { agencyId_key: { agencyId: caller.agencyId, key } },
         select: SELECT,
       });
       const from = this.effective(key, def, current?.value);
       if (from === next) return current;
       const saved = await tx.appSetting.upsert({
-        where: { key },
-        create: { key, value: next, updatedById: caller.id },
+        where: { agencyId_key: { agencyId: caller.agencyId, key } },
+        create: {
+          agencyId: caller.agencyId,
+          key,
+          value: next,
+          updatedById: caller.id,
+        },
         update: { value: next, updatedById: caller.id },
         select: SELECT,
       });

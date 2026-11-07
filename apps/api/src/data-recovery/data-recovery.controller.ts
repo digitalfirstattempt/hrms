@@ -84,14 +84,20 @@ export class DataRecoveryController {
 
   @Get('exports')
   @ApiOkResponse({ type: DataExportPage })
-  exportHistory(@Query() query: PaginationQuery): Promise<DataExportPage> {
-    return this.exports.history(query);
+  exportHistory(
+    @CurrentUser() user: SessionUser,
+    @Query() query: PaginationQuery,
+  ): Promise<DataExportPage> {
+    return this.exports.history(user, query);
   }
 
   @Get('backups')
   @ApiOkResponse({ type: DataBackupPage })
-  backupList(@Query() query: PaginationQuery): Promise<DataBackupPage> {
-    return this.backups.list(query);
+  backupList(
+    @CurrentUser() user: SessionUser,
+    @Query() query: PaginationQuery,
+  ): Promise<DataBackupPage> {
+    return this.backups.list(user, query);
   }
 
   /** Takes a backup now; the answer is the finished (or FAILED) backup. */
@@ -104,8 +110,11 @@ export class DataRecoveryController {
 
   @Get('restore-tests')
   @ApiOkResponse({ type: RestoreTestPage })
-  testList(@Query() query: PaginationQuery): Promise<RestoreTestPage> {
-    return this.backups.tests(query);
+  testList(
+    @CurrentUser() user: SessionUser,
+    @Query() query: PaginationQuery,
+  ): Promise<RestoreTestPage> {
+    return this.backups.tests(user, query);
   }
 
   /** Restores a backup into scratch tables that are rolled back and compares it with the backup's manifest. */

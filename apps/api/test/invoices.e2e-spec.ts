@@ -1960,7 +1960,7 @@ describe('Invoices (e2e)', () => {
         select: { seq: true },
       });
       expect(seqs.map((r) => r.seq)).toEqual([1, 2, 3, 4]);
-      const series = await prisma.invoiceSeries.findUniqueOrThrow({
+      const series = await prisma.invoiceSeries.findFirstOrThrow({
         where: { financialYear: '2015-16' },
       });
       expect(series.lastSeq).toBe(4);

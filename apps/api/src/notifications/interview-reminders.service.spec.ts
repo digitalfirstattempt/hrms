@@ -179,7 +179,10 @@ describe('InterviewRemindersService.raiseFor', () => {
       id: id(1),
       role: 'RECRUITER',
     });
-    expect(getSetting).toHaveBeenCalledWith('interviews.reminderLeadMinutes');
+    expect(getSetting).toHaveBeenCalledWith(
+      'interviews.reminderLeadMinutes',
+      '00000000-0000-4000-8000-000000000001',
+    );
     expect(findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({

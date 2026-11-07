@@ -109,7 +109,10 @@ describe('readPoints', () => {
       ),
     );
     expect(
-      await readPoints({ get } as unknown as Parameters<typeof readPoints>[0]),
+      await readPoints(
+        { get } as unknown as Parameters<typeof readPoints>[0],
+        '00000000-0000-4000-8000-000000000001',
+      ),
     ).toEqual({ submission: 1, interview: 2, selection: 3, joining: 4 });
   });
 });

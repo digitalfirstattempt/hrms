@@ -56,8 +56,11 @@ export class LeavePolicyController {
 
   @Get('types')
   @ApiOkResponse({ type: LeaveTypePage })
-  listTypes(@Query() query: ListLeaveTypesQuery): Promise<LeaveTypePage> {
-    return this.policy.listTypes(query);
+  listTypes(
+    @CurrentUser() user: SessionUser,
+    @Query() query: ListLeaveTypesQuery,
+  ): Promise<LeaveTypePage> {
+    return this.policy.listTypes(user, query);
   }
 
   @Post('types')
@@ -88,15 +91,19 @@ export class LeavePolicyController {
   @Get('changes')
   @ApiOkResponse({ type: LeavePolicyChangePage })
   changes(
+    @CurrentUser() user: SessionUser,
     @Query() query: ListLeavePolicyChangesQuery,
   ): Promise<LeavePolicyChangePage> {
-    return this.policy.changes(query);
+    return this.policy.changes(user, query);
   }
 
   @Get('holidays')
   @ApiOkResponse({ type: HolidayPage })
-  listHolidays(@Query() query: ListHolidaysQuery): Promise<HolidayPage> {
-    return this.policy.listHolidays(query);
+  listHolidays(
+    @CurrentUser() user: SessionUser,
+    @Query() query: ListHolidaysQuery,
+  ): Promise<HolidayPage> {
+    return this.policy.listHolidays(user, query);
   }
 
   @Post('holidays')
@@ -123,8 +130,8 @@ export class LeavePolicyController {
 
   @Get('weekly-offs')
   @ApiOkResponse({ type: WeeklyOffsResponse })
-  weeklyOffs(): Promise<WeeklyOffsResponse> {
-    return this.policy.getWeeklyOffs();
+  weeklyOffs(@CurrentUser() user: SessionUser): Promise<WeeklyOffsResponse> {
+    return this.policy.getWeeklyOffs(user);
   }
 
   @Put('weekly-offs')

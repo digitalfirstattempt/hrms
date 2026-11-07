@@ -171,6 +171,9 @@ describe('Agency registration (e2e)', () => {
       where: { id: { in: ids }, reportsToId: { not: null } },
     });
     await prisma.user.deleteMany({ where: { id: { in: ids } } });
+    await prisma.leaveType.deleteMany({
+      where: { agencyId: { in: agencyIds } },
+    });
     await prisma.agency.deleteMany({ where: { id: { in: agencyIds } } });
     await app.close();
     for (const [key, value] of savedEnv) {

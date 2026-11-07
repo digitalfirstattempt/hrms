@@ -25,10 +25,10 @@ import type {
 } from './dto/retention.response.js';
 import { RETENTION_BATCH, expiredWhere, purgeBatch } from './retention.sql.js';
 
-type Caller = Pick<SessionUser, 'id'>;
+type Caller = Pick<SessionUser, 'id' | 'agencyId'>;
 
 /**
- * Data retention (T-869, F-136, D-207, D-208). The Owner sets how many days each class of operational data is kept
+ * Data retention (T-869, F-136, D-207, D-208). Per agency (T-1500, D-780): each agency's Owner sets how many days each class of operational data is kept
  * (`retention_policies`; no row = the shipped default) and the hourly `RetentionRunner` deletes what is older. Only the
  * classes in `RETENTION_CLASSES` are ever deleted, and only by age; business records are archived and never reach here.
  *
@@ -44,8 +44,12 @@ export class RetentionService {
   constructor(private readonly prisma: PrismaService) {}
 
   /** The keep time of every class, in `RETENTION_CLASSES` order, with what a purge would delete now. Bounded by the list, so not paged. */
-  async list(): Promise<RetentionPolicyResponse[]> {
+  async list(
+    caller: Pick<Caller, 'agencyId'>,
+  ): Promise<RetentionPolicyResponse[]> {
+    const agencyId = caller.agencyId;
     const policies = await this.prisma.retentionPolicy.findMany({
+      where: { agencyId },
       select: {
         dataClass: true,
         days: true,
@@ -59,9 +63,9 @@ export class RetentionService {
         const policy = byClass.get(dataClass);
         const days = policy?.days ?? RETENTION_DEFAULT_DAYS[dataClass];
         const [expired, lastRun] = await Promise.all([
-          this.countExpired(dataClass, days),
+          this.countExpired(dataClass, days, agencyId),
           this.prisma.retentionRun.findFirst({
-            where: { dataClass },
+            where: { agencyId, dataClass },
             orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
             select: { createdAt: true, trigger: true, deleted: true },
           }),
@@ -88,9 +92,14 @@ export class RetentionService {
   }
 
   /** Purges that deleted rows, newest first. */
-  async runs(query: PaginationQuery): Promise<RetentionRunPage> {
+  async runs(
+    caller: Pick<Caller, 'agencyId'>,
+    query: PaginationQuery,
+  ): Promise<RetentionRunPage> {
+    const where = { agencyId: caller.agencyId };
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.retentionRun.findMany({
+        where,
         orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
         select: {
           id: true,
@@ -103,7 +112,7 @@ export class RetentionService {
         },
         ...pageArgs(query),
       }),
-      this.prisma.retentionRun.count(),
+      this.prisma.retentionRun.count({ where }),
     ]);
     return {
       items: rows.map((r) => ({
@@ -139,16 +148,21 @@ export class RetentionService {
       throw new BadRequestException(message ?? 'Choose how many days to keep.');
     }
     await this.prisma.$transaction(async (tx) => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`retention:${dataClass}`}))`;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`retention:${caller.agencyId}:${dataClass}`}))`;
       const current = await tx.retentionPolicy.findUnique({
-        where: { dataClass },
+        where: { agencyId_dataClass: { agencyId: caller.agencyId, dataClass } },
         select: { days: true },
       });
       const from = current?.days ?? RETENTION_DEFAULT_DAYS[dataClass];
       if (from === days) return;
       await tx.retentionPolicy.upsert({
-        where: { dataClass },
-        create: { dataClass, days, updatedById: caller.id },
+        where: { agencyId_dataClass: { agencyId: caller.agencyId, dataClass } },
+        create: {
+          agencyId: caller.agencyId,
+          dataClass,
+          days,
+          updatedById: caller.id,
+        },
         update: { days, updatedById: caller.id },
       });
       await tx.retentionPolicyChange.create({
@@ -160,7 +174,7 @@ export class RetentionService {
         },
       });
     });
-    const all = await this.list();
+    const all = await this.list(caller);
     const saved = all.find((p) => p.dataClass === dataClass);
     if (!saved) throw new NotFoundException('There is no such kind of data.');
     return saved;
@@ -176,21 +190,40 @@ export class RetentionService {
     caller?: Caller,
   ): Promise<RetentionPurgedResponse[]> {
     const out: RetentionPurgedResponse[] = [];
-    for (const dataClass of RETENTION_CLASSES) {
-      try {
-        const deleted = await this.purgeClass(dataClass, trigger, caller);
-        out.push({ dataClass, deleted });
-      } catch (error) {
-        this.logger.error(
-          `Purge of ${dataClass} failed: ${error instanceof Error ? error.name : 'unknown error'}`,
-        );
-        if (trigger === 'MANUAL') throw error;
+    // The Owner's press purges their own agency; the hourly job (no caller) goes through every agency under its own keep times.
+    const agencyIds = caller
+      ? [caller.agencyId]
+      : (
+          await this.prisma.agency.findMany({
+            select: { id: true },
+            orderBy: { id: 'asc' },
+          })
+        ).map((agency) => agency.id);
+    for (const agencyId of agencyIds) {
+      for (const dataClass of RETENTION_CLASSES) {
+        try {
+          const deleted = await this.purgeClass(
+            agencyId,
+            dataClass,
+            trigger,
+            caller,
+          );
+          const total = out.find((entry) => entry.dataClass === dataClass);
+          if (total) total.deleted += deleted;
+          else out.push({ dataClass, deleted });
+        } catch (error) {
+          this.logger.error(
+            `Purge of ${dataClass} failed: ${error instanceof Error ? error.name : 'unknown error'}`,
+          );
+          if (trigger === 'MANUAL') throw error;
+        }
       }
     }
     return out;
   }
 
   private async purgeClass(
+    agencyId: string,
     dataClass: RetentionClass,
     trigger: RetentionTrigger,
     caller: Caller | undefined,
@@ -202,13 +235,13 @@ export class RetentionService {
     let days = RETENTION_DEFAULT_DAYS[dataClass];
     for (;;) {
       const n = await this.prisma.$transaction(async (tx) => {
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`retention:${dataClass}`}))`;
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`retention:${agencyId}:${dataClass}`}))`;
         const policy = await tx.retentionPolicy.findUnique({
-          where: { dataClass },
+          where: { agencyId_dataClass: { agencyId, dataClass } },
           select: { days: true },
         });
         days = policy?.days ?? RETENTION_DEFAULT_DAYS[dataClass];
-        return tx.$executeRaw(purgeBatch(dataClass, days));
+        return tx.$executeRaw(purgeBatch(dataClass, days, agencyId));
       });
       deleted += n;
       if (n < RETENTION_BATCH) break;
@@ -216,6 +249,7 @@ export class RetentionService {
     if (deleted > 0 || trigger === 'MANUAL') {
       await this.prisma.retentionRun.create({
         data: {
+          agencyId,
           dataClass,
           trigger,
           ranById: caller?.id ?? null,
@@ -230,8 +264,9 @@ export class RetentionService {
   private async countExpired(
     dataClass: RetentionClass,
     days: number,
+    agencyId: string,
   ): Promise<number> {
-    const { table, where } = expiredWhere(dataClass, days);
+    const { table, where } = expiredWhere(dataClass, days, agencyId);
     const rows = await this.prisma.$queryRaw<{ n: bigint }[]>(
       Prisma.sql`SELECT count(*) AS n FROM ${table} WHERE ${where}`,
     );

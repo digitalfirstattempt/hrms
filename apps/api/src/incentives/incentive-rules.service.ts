@@ -166,7 +166,7 @@ export class IncentiveRulesService {
     const row = await this.prisma.$transaction(async (tx) => {
       await this.lock(tx);
       const count = await tx.incentiveRule.count({
-        where: { archivedAt: null },
+        where: { agencyId: caller.agencyId, archivedAt: null },
       });
       if (count >= INCENTIVE_RULES_MAX) {
         throw new UnprocessableEntityException(
@@ -175,6 +175,7 @@ export class IncentiveRulesService {
       }
       const created = await tx.incentiveRule.create({
         data: {
+          agencyId: caller.agencyId,
           name: dto.name,
           roleScope: dto.roleScope,
           kind: dto.kind,

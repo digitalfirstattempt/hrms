@@ -79,6 +79,7 @@ export class SuggestionsService {
     }
     const text = await this.writer.write({
       userId: user.id,
+      agencyId: user.agencyId,
       system: suggestionsPrompt(user.role),
       prompt: JSON.stringify(facts),
       deadlineMs: SUGGESTIONS_DEADLINE_MS,

@@ -37,16 +37,22 @@ export class PermissionsController {
   @Roles(...PERMISSION_ADMIN_ROLES)
   @ApiOkResponse({ type: PermissionOverridePage })
   @ApiForbiddenResponse({ description: 'Only the Owner reads the overrides.' })
-  list(@Query() query: ListPermissionsQuery): Promise<PermissionOverridePage> {
-    return this.permissions.list(query);
+  list(
+    @CurrentUser() user: SessionUser,
+    @Query() query: ListPermissionsQuery,
+  ): Promise<PermissionOverridePage> {
+    return this.permissions.list(user, query);
   }
 
   @Get('changes')
   @Roles(...PERMISSION_ADMIN_ROLES)
   @ApiOkResponse({ type: PermissionChangePage })
   @ApiForbiddenResponse({ description: 'Only the Owner reads the history.' })
-  changes(@Query() query: ListPermissionsQuery): Promise<PermissionChangePage> {
-    return this.permissions.changes(query);
+  changes(
+    @CurrentUser() user: SessionUser,
+    @Query() query: ListPermissionsQuery,
+  ): Promise<PermissionChangePage> {
+    return this.permissions.changes(user, query);
   }
 
   @Put()

@@ -16,7 +16,10 @@ import {
   type MailTransportFactory,
 } from './../src/mail/mail.service.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
-import { ensureCompanySettings } from './company-settings-fixture.js';
+import {
+  COMPANY_STATUTORY,
+  ensureCompanySettings,
+} from './company-settings-fixture.js';
 import {
   type TestUser,
   bootApp,
@@ -182,6 +185,16 @@ describe('Agency branding (e2e)', () => {
     yAgencyId = b.id;
     agencyIds.push(a.id, b.id);
     x = await staffOf(xAgencyId);
+    // Company details are per agency (T-1500): X raises invoices, so it has its own.
+    await prisma.companySettings.create({
+      data: {
+        agencyId: xAgencyId,
+        gstin: '27AAPFU0939F1ZV',
+        state: 'Maharashtra',
+        ...COMPANY_STATUTORY,
+        updatedById: x.BOSS.id,
+      },
+    });
     y = await staffOf(yAgencyId);
     cookies = { x: await cookiesOf(x), y: await cookiesOf(y) };
   });
@@ -206,6 +219,12 @@ describe('Agency branding (e2e)', () => {
     });
     await prisma.client.deleteMany({ where: { id: { in: clientIds } } });
     await prisma.agencyNotificationTemplate.deleteMany({
+      where: { agencyId: { in: agencyIds } },
+    });
+    await prisma.invoiceSeries.deleteMany({
+      where: { agencyId: { in: agencyIds } },
+    });
+    await prisma.companySettings.deleteMany({
       where: { agencyId: { in: agencyIds } },
     });
     await prisma.agencyBranding.deleteMany({

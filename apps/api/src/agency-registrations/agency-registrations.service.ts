@@ -26,6 +26,8 @@ import type {
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId' | 'platformAdmin'>;
 
+/** The leave type a new agency starts with; the migration created the same row for the first agency (T-419). */
+const DEFAULT_LEAVE_TYPE_NAME = 'General';
 const NOT_PLATFORM = 'Only the platform owner reviews agency requests.';
 const NOT_FOUND = 'This agency request was not found.';
 const ALREADY_DECIDED = 'This request was already decided.';
@@ -184,6 +186,13 @@ export class AgencyRegistrationsService {
               ),
             ),
           },
+          select: { id: true },
+        });
+        // Platform defaults, written from the code and never copied from another agency (T-1500, D-780): the one leave type
+        // every agency starts with (the migration made the same row for the first agency). Every other setting has no row until
+        // its Owner saves one, and is read as the shipped default meanwhile.
+        await tx.leaveType.create({
+          data: { agencyId: agency.id, name: DEFAULT_LEAVE_TYPE_NAME },
           select: { id: true },
         });
         await tx.agencyRegistration.update({

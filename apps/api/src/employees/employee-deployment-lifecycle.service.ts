@@ -596,7 +596,12 @@ export class EmployeeDeploymentLifecycleService {
     const monthEnd = monthEndOf(lastDay);
     const joined = fromDbDate(person.joiningDate);
     const first = joined && joined > monthStart ? joined : monthStart;
-    const rules = await this.leavePolicy.rules(monthStart, monthEnd, tx);
+    const rules = await this.leavePolicy.rules(
+      caller.agencyId,
+      monthStart,
+      monthEnd,
+      tx,
+    );
     const workingDays = workingDaysIn(monthStart, monthEnd, rules);
     const workedDays =
       first > lastDay ? 0 : workingDaysIn(first, lastDay, rules);
@@ -637,7 +642,7 @@ export class EmployeeDeploymentLifecycleService {
     });
     const [components, overrides] = await Promise.all([
       tx.deductionComponent.findMany({
-        where: { archivedAt: null, active: true },
+        where: { agencyId: caller.agencyId, archivedAt: null, active: true },
         select: {
           id: true,
           name: true,

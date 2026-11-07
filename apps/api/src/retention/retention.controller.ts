@@ -27,7 +27,7 @@ import {
 } from './dto/retention.response.js';
 import { RetentionService } from './retention.service.js';
 
-/** Data retention (T-869, D-207, D-208). Owner only, read and write: one set of policies for the whole agency. */
+/** Data retention (T-869, D-207, D-208). Owner only, read and write: one set of policies per agency (T-1500, D-780). */
 @Controller('retention')
 @Roles(...RETENTION_ROLES)
 export class RetentionController {
@@ -38,8 +38,10 @@ export class RetentionController {
   @ApiForbiddenResponse({
     description: 'Only the Owner reads the retention policies.',
   })
-  policies(): Promise<RetentionPolicyResponse[]> {
-    return this.retention.list();
+  policies(
+    @CurrentUser() user: SessionUser,
+  ): Promise<RetentionPolicyResponse[]> {
+    return this.retention.list(user);
   }
 
   @Put('policies/:dataClass')
@@ -65,8 +67,11 @@ export class RetentionController {
   @ApiForbiddenResponse({
     description: 'Only the Owner reads the purge history.',
   })
-  runs(@Query() query: PaginationQuery): Promise<RetentionRunPage> {
-    return this.retention.runs(query);
+  runs(
+    @CurrentUser() user: SessionUser,
+    @Query() query: PaginationQuery,
+  ): Promise<RetentionRunPage> {
+    return this.retention.runs(user, query);
   }
 
   /** Deletes everything past its keep time now, instead of waiting for the hourly job. Each class writes a run row. */

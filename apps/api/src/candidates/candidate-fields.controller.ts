@@ -19,6 +19,8 @@ import {
   ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
 import { CANDIDATE_FIELD_ROLES } from '@fa/shared';
+import { CurrentUser } from '../auth/current-user.decorator.js';
+import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
 import { PaginationQuery } from '../common/pagination.query.js';
 import { CandidateFieldsService } from './candidate-fields.service.js';
@@ -40,8 +42,11 @@ export class CandidateFieldsController {
 
   @Get()
   @ApiOkResponse({ type: CandidateFieldPage })
-  list(@Query() query: PaginationQuery): Promise<CandidateFieldPage> {
-    return this.fields.list(query);
+  list(
+    @CurrentUser() user: SessionUser,
+    @Query() query: PaginationQuery,
+  ): Promise<CandidateFieldPage> {
+    return this.fields.list(user, query);
   }
 
   @Post()
@@ -52,9 +57,10 @@ export class CandidateFieldsController {
   @ApiConflictResponse({ description: 'The name is already used.' })
   @ApiUnprocessableEntityResponse({ description: 'Too many fields.' })
   create(
+    @CurrentUser() user: SessionUser,
     @Body() body: CreateCandidateFieldDto,
   ): Promise<CandidateFieldResponse> {
-    return this.fields.create(body);
+    return this.fields.create(user, body);
   }
 
   @Patch(':id')
@@ -65,10 +71,11 @@ export class CandidateFieldsController {
   @ApiNotFoundResponse({ description: 'This field was not found.' })
   @ApiConflictResponse({ description: 'The name is already used.' })
   update(
+    @CurrentUser() user: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: UpdateCandidateFieldDto,
   ): Promise<CandidateFieldResponse> {
-    return this.fields.update(id, body);
+    return this.fields.update(user, id, body);
   }
 
   @Post(':id/archive')
@@ -78,8 +85,9 @@ export class CandidateFieldsController {
   @ApiForbiddenResponse({ description: 'Only the Owner archives them.' })
   @ApiNotFoundResponse({ description: 'This field was not found.' })
   archive(
+    @CurrentUser() user: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<CandidateFieldResponse> {
-    return this.fields.archive(id);
+    return this.fields.archive(user, id);
   }
 }

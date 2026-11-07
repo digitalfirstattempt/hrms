@@ -132,7 +132,10 @@ export class PresenceService {
   ): Promise<Map<string, PresenceInfo>> {
     const result = new Map<string, PresenceInfo>();
     if (ids.length === 0 || !isAttendanceLead(caller.role)) return result;
-    const idleMinutes = await this.settings.get('presence.idleMinutes');
+    const idleMinutes = await this.settings.get(
+      'presence.idleMinutes',
+      caller.agencyId,
+    );
     const rows = await this.prisma.user.findMany({
       where: {
         AND: [
@@ -163,7 +166,10 @@ export class PresenceService {
       filters.push({ name: { contains: query.q, mode: 'insensitive' } });
     }
     const where: Prisma.UserWhereInput = { AND: filters };
-    const idleMinutes = await this.settings.get('presence.idleMinutes');
+    const idleMinutes = await this.settings.get(
+      'presence.idleMinutes',
+      caller.agencyId,
+    );
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.user.findMany({
         where,

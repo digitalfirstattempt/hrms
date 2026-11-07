@@ -208,7 +208,7 @@ describe('App settings (e2e)', () => {
       expect(row.fromValue).toBe(at);
       at = row.toValue;
     }
-    const stored = await prisma.appSetting.findUniqueOrThrow({
+    const stored = await prisma.appSetting.findFirstOrThrow({
       where: { key: 'test.mode' },
     });
     expect(stored.value).toBe(at);

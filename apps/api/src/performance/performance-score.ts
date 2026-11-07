@@ -30,12 +30,13 @@ export type MonthExtras = {
 /** The Owner's four point settings, read at once (T-813, D-141). Never cached: a change applies to the next score. */
 export async function readPoints(
   settings: Pick<AppSettingsService, 'get'>,
+  agencyId: string,
 ): Promise<PointValues> {
   const [submission, interview, selection, joining] = await Promise.all([
-    settings.get(POINT_SETTING_KEY.submission),
-    settings.get(POINT_SETTING_KEY.interview),
-    settings.get(POINT_SETTING_KEY.selection),
-    settings.get(POINT_SETTING_KEY.joining),
+    settings.get(POINT_SETTING_KEY.submission, agencyId),
+    settings.get(POINT_SETTING_KEY.interview, agencyId),
+    settings.get(POINT_SETTING_KEY.selection, agencyId),
+    settings.get(POINT_SETTING_KEY.joining, agencyId),
   ]);
   return { submission, interview, selection, joining };
 }

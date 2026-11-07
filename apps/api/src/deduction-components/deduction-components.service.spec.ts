@@ -96,9 +96,9 @@ describe('DeductionComponentsService', () => {
 
   describe('list', () => {
     it('pages the components not archived, in payslip order', async () => {
-      const page = await service.list({ page: 2, pageSize: 5 });
+      const page = await service.list(caller, { page: 2, pageSize: 5 });
       expect(prisma.deductionComponent.findMany).toHaveBeenCalledWith({
-        where: { archivedAt: null },
+        where: { agencyId: caller.agencyId, archivedAt: null },
         select: expect.any(Object),
         orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
         skip: 5,
@@ -117,7 +117,7 @@ describe('DeductionComponentsService', () => {
     it('writes the component and its audit row in one transaction', async () => {
       await create();
       expect(prisma.deductionComponent.create).toHaveBeenCalledWith({
-        data: { ...FIELDS, createdById: ME },
+        data: { ...FIELDS, agencyId: caller.agencyId, createdById: ME },
         select: expect.any(Object),
       });
       expect(prisma.deductionComponentChange.create).toHaveBeenCalledWith({
@@ -257,7 +257,7 @@ describe('DeductionComponentsService', () => {
         },
       ]);
       prisma.deductionComponentChange.count.mockResolvedValue(2);
-      const page = await service.changes({ page: 1, pageSize: 10 });
+      const page = await service.changes(caller, { page: 1, pageSize: 10 });
       expect(prisma.deductionComponentChange.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
           orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],

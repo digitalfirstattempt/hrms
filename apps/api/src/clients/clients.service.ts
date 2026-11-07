@@ -157,8 +157,14 @@ export class ClientsService {
   ) {}
 
   /** One client as the API sends it: the contract alert follows the Owner's setting. */
-  private async respond(row: ClientRow): Promise<ClientResponse> {
-    const alertDays = await this.settings.get('clients.contractAlertDays');
+  private async respond(
+    caller: Pick<Caller, 'agencyId'>,
+    row: ClientRow,
+  ): Promise<ClientResponse> {
+    const alertDays = await this.settings.get(
+      'clients.contractAlertDays',
+      caller.agencyId,
+    );
     return toResponse(row, indiaDay(new Date()), alertDays);
   }
 
@@ -193,7 +199,10 @@ export class ClientsService {
     }
     const where: Prisma.ClientWhereInput = { AND: filters };
     const today = indiaDay(new Date());
-    const alertDays = await this.settings.get('clients.contractAlertDays');
+    const alertDays = await this.settings.get(
+      'clients.contractAlertDays',
+      caller.agencyId,
+    );
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.client.findMany({
         where,
@@ -218,7 +227,7 @@ export class ClientsService {
       select: CLIENT_SELECT,
     });
     if (!row) throw new NotFoundException(NOT_FOUND);
-    return this.respond(row);
+    return this.respond(caller, row);
   }
 
   /**
@@ -263,7 +272,7 @@ export class ClientsService {
       return created;
     };
     const row = db ? await write(db) : await this.prisma.$transaction(write);
-    return this.respond(row);
+    return this.respond(caller, row);
   }
 
   async update(
@@ -378,7 +387,7 @@ export class ClientsService {
       }
       return updated;
     });
-    return this.respond(row);
+    return this.respond(caller, row);
   }
 
   /**
@@ -433,7 +442,7 @@ export class ClientsService {
         select: CLIENT_SELECT,
       });
     });
-    return this.respond(row);
+    return this.respond(caller, row);
   }
 
   /** The approval trail of one client in scope, newest first, paginated (D-224). */
@@ -548,7 +557,7 @@ export class ClientsService {
       where: { id },
       select: CLIENT_SELECT,
     });
-    return this.respond(row);
+    return this.respond(caller, row);
   }
 
   /** An active client the caller may change (`clientWriteScope`, not the read scope), or 404. Writes start here. */

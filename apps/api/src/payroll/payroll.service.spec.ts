@@ -21,8 +21,9 @@ import {
 const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
 const OTHER = '0b2e7d1a-3c4f-4a5b-8c6d-7e8f9a0b1c2d';
 const SLIP = '3e5b8c4d-6f70-4b92-9cde-4f5a6b7c8d9e';
+const AGENCY = '00000000-0000-4000-8000-000000000001';
 const as = (role: Role) => ({
-  agencyId: '00000000-0000-4000-8000-000000000001',
+  agencyId: AGENCY,
   id: ME,
   role,
 });
@@ -404,7 +405,7 @@ describe('PayrollService', () => {
   describe('self-service (T-508)', () => {
     it("lists only the caller's own payslips in force when the setting is on", async () => {
       await service.listOwn(as('RECRUITER'), { page: 1, pageSize: 20 });
-      expect(selfService).toHaveBeenCalledWith('payslip.selfService');
+      expect(selfService).toHaveBeenCalledWith('payslip.selfService', AGENCY);
       const where = prisma.payslip.findMany.mock.calls[0][0].where;
       expect(where).toEqual({
         AND: [{ userId: ME }, { archivedAt: null }],
@@ -653,7 +654,7 @@ describe('PayrollService', () => {
         await service.run(as('BOSS'), '2026-10', NOW);
         expect(prisma.deductionComponent.findMany).toHaveBeenCalledWith(
           expect.objectContaining({
-            where: { archivedAt: null, active: true },
+            where: { agencyId: AGENCY, archivedAt: null, active: true },
             orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
           }),
         );
@@ -1079,7 +1080,7 @@ describe('PayrollService', () => {
         await service.run(as('BOSS'), '2026-10', NOW);
         expect(prisma.earningComponent.findMany).toHaveBeenCalledWith(
           expect.objectContaining({
-            where: { archivedAt: null, active: true },
+            where: { agencyId: AGENCY, archivedAt: null, active: true },
             orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
           }),
         );
@@ -1250,6 +1251,7 @@ describe('PayrollService', () => {
           expect.objectContaining({
             // The version in force on the period's last day (T-900, D-357): 31 October 2026.
             where: {
+              agencyId: AGENCY,
               archivedAt: null,
               active: true,
               effectiveFrom: { lte: new Date('2026-10-31T00:00:00.000Z') },
@@ -2283,7 +2285,7 @@ describe('PayrollService', () => {
         ]);
         prisma.payslip.createManyAndReturn.mockResolvedValue(written('a'));
         await service.runWeekly(as('BOSS'), WEEK, NOW);
-        expect(rules).toHaveBeenCalledWith('2026-10-05', '2026-10-11');
+        expect(rules).toHaveBeenCalledWith(AGENCY, '2026-10-05', '2026-10-11');
         expect(prisma.leaveRequest.findMany).toHaveBeenCalledWith(
           expect.objectContaining({
             where: expect.objectContaining({

@@ -559,7 +559,10 @@ describe('AssistantService', () => {
       await expect(service.ask(user, ask('three'))).rejects.toMatchObject({
         message: expect.stringMatching(/You have asked 2 questions/) as string,
       });
-      expect(getSetting).toHaveBeenCalledWith('assistant.questionsPer10Min');
+      expect(getSetting).toHaveBeenCalledWith(
+        'assistant.questionsPer10Min',
+        user.agencyId,
+      );
       getSetting.mockResolvedValue(3);
       await expect(service.ask(user, ask('three'))).resolves.toMatchObject({
         answer: 'Hello.',

@@ -117,7 +117,7 @@ describe('Leave policy (e2e, T-419)', () => {
       where: { changedById: { in: userIds } },
     });
     if (originalOffs) {
-      await prisma.leavePolicy.update({
+      await prisma.leavePolicy.updateMany({
         where: { singleton: true },
         data: originalOffs,
       });

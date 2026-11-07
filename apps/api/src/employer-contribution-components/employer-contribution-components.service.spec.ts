@@ -113,11 +113,11 @@ describe('EmployerContributionComponentsService', () => {
 
   describe('list', () => {
     it('pages the components not archived, in payslip order', async () => {
-      const page = await service.list({ page: 2, pageSize: 5 });
+      const page = await service.list(caller, { page: 2, pageSize: 5 });
       expect(
         prisma.employerContributionComponent.findMany,
       ).toHaveBeenCalledWith({
-        where: { archivedAt: null },
+        where: { agencyId: caller.agencyId, archivedAt: null },
         select: expect.any(Object),
         orderBy: [
           { sortOrder: 'asc' },
@@ -159,6 +159,7 @@ describe('EmployerContributionComponentsService', () => {
           ...FIELDS,
           effectiveFrom: new Date('2000-01-01T00:00:00.000Z'),
           effectiveTo: null,
+          agencyId: caller.agencyId,
           createdById: ME,
         },
         select: expect.any(Object),
@@ -321,7 +322,7 @@ describe('EmployerContributionComponentsService', () => {
         },
       ]);
       prisma.employerContributionComponentChange.count.mockResolvedValue(2);
-      const page = await service.changes({ page: 1, pageSize: 10 });
+      const page = await service.changes(caller, { page: 1, pageSize: 10 });
       expect(
         prisma.employerContributionComponentChange.findMany,
       ).toHaveBeenCalledWith(

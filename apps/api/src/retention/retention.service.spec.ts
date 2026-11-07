@@ -4,7 +4,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { RetentionService } from './retention.service.js';
 
-const OWNER = { id: 'owner-1' };
+const AGENCY = '00000000-0000-4000-8000-000000000001';
+const OWNER = { id: 'owner-1', agencyId: AGENCY };
 
 describe('RetentionService', () => {
   let policyFindMany: ReturnType<typeof vi.fn>;
@@ -30,6 +31,7 @@ describe('RetentionService', () => {
     };
     transaction = vi.fn((fn: (t: typeof tx) => unknown) => fn(tx));
     const prisma = {
+      agency: { findMany: vi.fn().mockResolvedValue([{ id: AGENCY }]) },
       retentionPolicy: { findMany: policyFindMany },
       retentionRun: {
         findFirst: vi.fn().mockResolvedValue(null),
@@ -134,9 +136,11 @@ describe('RetentionService', () => {
 
     it('uses the Owner’s keep time over the default', async () => {
       policyFindUnique.mockImplementation(
-        ({ where }: { where: { dataClass: string } }) =>
+        ({ where }: { where: { agencyId_dataClass: { dataClass: string } } }) =>
           Promise.resolve(
-            where.dataClass === 'LOGIN_RECORDS' ? { days: 365 } : null,
+            where.agencyId_dataClass.dataClass === 'LOGIN_RECORDS'
+              ? { days: 365 }
+              : null,
           ),
       );
       await service.purge('MANUAL', OWNER);

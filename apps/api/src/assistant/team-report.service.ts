@@ -54,6 +54,7 @@ export class TeamReportService {
     ]);
     const text = await this.writer.write({
       userId: user.id,
+      agencyId: user.agencyId,
       system: teamReportPrompt(user.role),
       prompt: JSON.stringify({
         periodName: TEAM_REPORT_PERIOD_LABEL[dto.period],

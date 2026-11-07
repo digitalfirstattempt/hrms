@@ -52,7 +52,7 @@ export class RevenueService {
     }
     const starts = monthStarts(
       indiaDay(now),
-      await this.settings.get('dashboard.revenueChartMonths'),
+      await this.settings.get('dashboard.revenueChartMonths', user.agencyId),
     );
     const sums = await this.prisma.$transaction(
       starts.map((start) =>
@@ -72,7 +72,7 @@ export class RevenueService {
     const lastMonth = months[months.length - 2].revenuePaise;
 
     const targetRupees = isOwner(user.role)
-      ? await this.settings.get('revenue.monthlyTargetRupees')
+      ? await this.settings.get('revenue.monthlyTargetRupees', user.agencyId)
       : 0;
     const targetPaise = targetRupees > 0 ? targetRupees * 100 : null;
     return {

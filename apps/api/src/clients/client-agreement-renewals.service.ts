@@ -60,7 +60,10 @@ export class ClientAgreementRenewalsService {
     query: ListAgreementRenewalsQuery,
   ): Promise<AgreementRenewalPage> {
     const today = indiaDay(new Date());
-    const windowDays = await this.settings.get('clients.contractAlertDays');
+    const windowDays = await this.settings.get(
+      'clients.contractAlertDays',
+      caller.agencyId,
+    );
     const view = query.view ?? 'OPEN';
     const filters: Prisma.ClientAgreementWhereInput[] = [
       clientAgreementScope(caller),

@@ -280,6 +280,7 @@ export class LeavesService {
     });
     // A type limited to other employee types is not the caller's to ask for.
     const where: Prisma.LeaveTypeWhereInput = {
+      agencyId: caller.agencyId,
       active: true,
       OR: [
         { appliesToEmployeeTypes: { isEmpty: true } },
@@ -429,7 +430,11 @@ export class LeavesService {
       // Shared lock: an Owner edit of the types that is committing finishes first, so the rules read next are current.
       await lockLeaveTypes(tx, 'shared');
       const type = await tx.leaveType.findFirst({
-        where: { id: dto.leaveTypeId, active: true },
+        where: {
+          id: dto.leaveTypeId,
+          agencyId: caller.agencyId,
+          active: true,
+        },
         select: LEAVE_TYPE_RULES,
       });
       if (!type) {
@@ -441,7 +446,12 @@ export class LeavesService {
       const halfDays = countLeaveHalfDays(
         dto.startDate,
         dto.endDate,
-        await this.policy.rules(dto.startDate, dto.endDate, tx),
+        await this.policy.rules(
+          caller.agencyId,
+          dto.startDate,
+          dto.endDate,
+          tx,
+        ),
         { startHalf, endHalf },
       );
       const days = halvesToDays(halfDays);

@@ -65,6 +65,7 @@ const RULE_SELECT = {
   amountPaise: true,
   basisPoints: true,
   clientId: true,
+  agencyId: true,
   activeFrom: true,
   createdBy: { select: { id: true, role: true, archivedAt: true } },
   slabs: { select: { fromJoinings: true, amountPaise: true } },
@@ -161,6 +162,12 @@ export class IncentiveRaiseService {
         AND: [
           JOINED_JOINING,
           { joiningDate: { gte: rule.activeFrom, lte: toDbDate(today) } },
+          // A rule counts only the joinings of its own agency's clients (T-1500, D-780), also when it names no client.
+          {
+            submission: {
+              requirement: { client: { agencyId: rule.agencyId } },
+            },
+          },
           ...(rule.clientId
             ? [{ submission: { requirement: { clientId: rule.clientId } } }]
             : []),
@@ -232,6 +239,11 @@ export class IncentiveRaiseService {
         AND: [
           JOINED_JOINING,
           { joiningDate: { gte: toDbDate(from), lt: toDbDate(thisMonth) } },
+          {
+            submission: {
+              requirement: { client: { agencyId: rule.agencyId } },
+            },
+          },
           ...(rule.clientId
             ? [{ submission: { requirement: { clientId: rule.clientId } } }]
             : []),

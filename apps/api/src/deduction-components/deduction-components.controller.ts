@@ -44,17 +44,21 @@ export class DeductionComponentsController {
   @Get()
   @ApiOkResponse({ type: DeductionComponentPage })
   @ApiForbiddenResponse({ description: 'Only the Owner reads them.' })
-  list(@Query() query: PaginationQuery): Promise<DeductionComponentPage> {
-    return this.components.list(query);
+  list(
+    @CurrentUser() user: SessionUser,
+    @Query() query: PaginationQuery,
+  ): Promise<DeductionComponentPage> {
+    return this.components.list(user, query);
   }
 
   @Get('changes')
   @ApiOkResponse({ type: DeductionComponentChangePage })
   @ApiForbiddenResponse({ description: 'Only the Owner reads the log.' })
   changes(
+    @CurrentUser() user: SessionUser,
     @Query() query: PaginationQuery,
   ): Promise<DeductionComponentChangePage> {
-    return this.components.changes(query);
+    return this.components.changes(user, query);
   }
 
   @Post()

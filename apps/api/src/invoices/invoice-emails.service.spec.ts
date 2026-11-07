@@ -285,7 +285,10 @@ describe('InvoiceEmailsService.remind', () => {
     });
     const row = await service.remind(ACCOUNTS, INVOICE);
     expect(row).toMatchObject({ kind: 'REMINDER', status: 'SENT' });
-    expect(settings.get).toHaveBeenCalledWith('invoices.reminderMinDays');
+    expect(settings.get).toHaveBeenCalledWith(
+      'invoices.reminderMinDays',
+      '00000000-0000-4000-8000-000000000001',
+    );
     expect(prisma.$executeRaw).toHaveBeenCalledTimes(1);
     expect(prisma.invoiceEmail.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({

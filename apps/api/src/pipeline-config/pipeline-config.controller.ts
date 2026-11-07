@@ -15,6 +15,8 @@ import {
   ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
 import { PIPELINE_CONFIG_ROLES, STAGES, type Stage } from '@fa/shared';
+import { CurrentUser } from '../auth/current-user.decorator.js';
+import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
 import { UpdatePipelineStageDto } from './dto/pipeline-config.dto.js';
 import { PipelineConfigResponse } from './dto/pipeline-config.response.js';
@@ -33,8 +35,8 @@ export class PipelineConfigController {
 
   @Get()
   @ApiOkResponse({ type: PipelineConfigResponse })
-  get(): Promise<PipelineConfigResponse> {
-    return this.config.get();
+  get(@CurrentUser() user: SessionUser): Promise<PipelineConfigResponse> {
+    return this.config.get(user);
   }
 
   @Put(':stage')
@@ -48,9 +50,10 @@ export class PipelineConfigController {
     description: 'The rule would strand a stage or switches off a locked one.',
   })
   update(
+    @CurrentUser() user: SessionUser,
     @Param('stage', new ParseEnumPipe(STAGE_ENUM)) stage: Stage,
     @Body() body: UpdatePipelineStageDto,
   ): Promise<PipelineConfigResponse> {
-    return this.config.update(stage, body);
+    return this.config.update(user, stage, body);
   }
 }

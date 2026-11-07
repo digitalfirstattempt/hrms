@@ -12,6 +12,7 @@ import {
   type PipelineStageRule,
   type Stage,
 } from '@fa/shared';
+import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { UpdatePipelineStageDto } from './dto/pipeline-config.dto.js';
 import type {
@@ -27,19 +28,22 @@ function toResponse(rule: PipelineStageRule): PipelineStageRuleResponse {
 }
 
 /**
- * The agency's pipeline rules (T-836, F-103, D-662). One agency-wide row per stage, so it is not row-scoped:
- * every role that moves candidates reads it, the Owner changes it (the controller's roles).
+ * The agency's pipeline rules (T-836, F-103, D-662). One row per stage per agency (T-1500, D-780): the caller's own agency,
+ * never a request value. Every role that moves candidates reads it, the Owner changes it (the controller's roles).
  */
 @Injectable()
 export class PipelineConfigService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async get(): Promise<PipelineConfigResponse> {
-    const rules = await loadPipelineRules(this.prisma);
+  async get(
+    caller: Pick<SessionUser, 'agencyId'>,
+  ): Promise<PipelineConfigResponse> {
+    const rules = await loadPipelineRules(this.prisma, caller.agencyId);
     return { items: rules.map(toResponse) };
   }
 
   async update(
+    caller: Pick<SessionUser, 'agencyId'>,
     stage: Stage,
     dto: UpdatePipelineStageDto,
   ): Promise<PipelineConfigResponse> {
@@ -65,8 +69,8 @@ export class PipelineConfigService {
     const label = dto.label ?? null;
     await this.prisma.$transaction(async (tx) => {
       // One writer at a time: the set is validated as a whole, so two saves must not interleave.
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('pipeline_stage_rules'))`;
-      const current = await loadPipelineRules(tx);
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`pipeline_stage_rules:${caller.agencyId}`}))`;
+      const current = await loadPipelineRules(tx, caller.agencyId);
       const next: PipelineStageRule = {
         stage,
         label,
@@ -92,11 +96,11 @@ export class PipelineConfigService {
         requiredChecks: next.requiredChecks,
       };
       await tx.pipelineStageRule.upsert({
-        where: { stage },
-        create: { stage, ...data },
+        where: { agencyId_stage: { agencyId: caller.agencyId, stage } },
+        create: { agencyId: caller.agencyId, stage, ...data },
         update: data,
       });
     });
-    return this.get();
+    return this.get(caller);
   }
 }

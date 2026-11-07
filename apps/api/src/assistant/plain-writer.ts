@@ -20,6 +20,8 @@ const TOOK_TOO_LONG = 'The AI service took too long. Try again in a moment.';
 export type PlainRequest = {
   /** Whose throttle slot the completion takes. */
   userId: string;
+  /** The agency whose `assistant.questionsPer10Min` setting applies (T-1500, D-780). */
+  agencyId: string;
   system: string;
   /** The one user message. */
   prompt: string;
@@ -59,7 +61,7 @@ export class PlainWriter {
     if (!this.model.enabled) throw new ServiceUnavailableException(NOT_SET_UP);
     const free = this.throttle.reserve(
       request.userId,
-      await this.settings.get('assistant.questionsPer10Min'),
+      await this.settings.get('assistant.questionsPer10Min', request.agencyId),
     );
     try {
       // A completion is one AI request of the agency's monthly quota (T-824, D-733).

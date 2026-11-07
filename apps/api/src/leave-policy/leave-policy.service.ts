@@ -11,6 +11,7 @@ import {
   type EmployeeType,
 } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
+import { inAgency } from '../common/agency.js';
 import { fromDbDate, sentenceDay, toDbDate } from '../common/date-only.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
@@ -115,8 +116,11 @@ export class LeavePolicyService {
 
   // ---- leave types ----
 
-  async listTypes(query: ListLeaveTypesQuery): Promise<LeaveTypePage> {
-    const where: Prisma.LeaveTypeWhereInput = {};
+  async listTypes(
+    caller: Caller,
+    query: ListLeaveTypesQuery,
+  ): Promise<LeaveTypePage> {
+    const where: Prisma.LeaveTypeWhereInput = { agencyId: caller.agencyId };
     if (query.active !== undefined) where.active = query.active;
     if (query.q) where.name = { contains: query.q, mode: 'insensitive' };
     const [items, total] = await this.prisma.$transaction([
@@ -152,9 +156,10 @@ export class LeavePolicyService {
     });
     return this.prisma.$transaction(async (tx) => {
       await this.lockTypes(tx);
-      await this.assertNameFree(tx, dto.name, null);
+      await this.assertNameFree(tx, caller, dto.name, null);
       const created = await tx.leaveType.create({
         data: {
+          agencyId: caller.agencyId,
           name: dto.name,
           paid: dto.paid,
           yearlyAllowanceDays: allowance,
@@ -185,7 +190,7 @@ export class LeavePolicyService {
     return this.prisma.$transaction(async (tx) => {
       await this.lockTypes(tx);
       const current = await tx.leaveType.findUnique({
-        where: { id },
+        where: { id, agencyId: caller.agencyId },
         select: TYPE_SELECT,
       });
       if (!current) throw new NotFoundException(NO_TYPE);
@@ -231,10 +236,10 @@ export class LeavePolicyService {
         return current;
       }
       if (next.name !== current.name) {
-        await this.assertNameFree(tx, next.name, id);
+        await this.assertNameFree(tx, caller, next.name, id);
       }
       const saved = await tx.leaveType.update({
-        where: { id },
+        where: { id, agencyId: caller.agencyId },
         data: {
           name: next.name,
           paid: next.paid,
@@ -275,11 +280,13 @@ export class LeavePolicyService {
 
   private async assertNameFree(
     tx: Tx,
+    caller: Caller,
     name: string,
     exceptId: string | null,
   ): Promise<void> {
     const taken = await tx.leaveType.findFirst({
       where: {
+        agencyId: caller.agencyId,
         name: { equals: name, mode: 'insensitive' },
         ...(exceptId ? { id: { not: exceptId } } : {}),
       },
@@ -294,8 +301,11 @@ export class LeavePolicyService {
 
   // ---- holidays ----
 
-  async listHolidays(query: ListHolidaysQuery): Promise<HolidayPage> {
-    const where: Prisma.HolidayWhereInput = {};
+  async listHolidays(
+    caller: Caller,
+    query: ListHolidaysQuery,
+  ): Promise<HolidayPage> {
+    const where: Prisma.HolidayWhereInput = { agencyId: caller.agencyId };
     if (query.year !== undefined) {
       where.date = {
         gte: toDbDate(`${query.year}-01-01`),
@@ -327,9 +337,9 @@ export class LeavePolicyService {
   ): Promise<HolidayResponse> {
     const date = toDbDate(dto.date);
     return this.prisma.$transaction(async (tx) => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('holidays'))`;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`holidays:${caller.agencyId}`}))`;
       const existing = await tx.holiday.findUnique({
-        where: { date },
+        where: { agencyId_date: { agencyId: caller.agencyId, date } },
         select: { name: true },
       });
       if (existing) {
@@ -338,7 +348,7 @@ export class LeavePolicyService {
         );
       }
       const created = await tx.holiday.create({
-        data: { date, name: dto.name },
+        data: { agencyId: caller.agencyId, date, name: dto.name },
         select: HOLIDAY_SELECT,
       });
       const response = holidayResponse(created);
@@ -359,11 +369,13 @@ export class LeavePolicyService {
   async deleteHoliday(caller: Caller, id: string): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
       const row = await tx.holiday.findUnique({
-        where: { id },
+        where: { id, agencyId: caller.agencyId },
         select: HOLIDAY_SELECT,
       });
       if (!row) throw new NotFoundException('This holiday was not found.');
-      const { count } = await tx.holiday.deleteMany({ where: { id } });
+      const { count } = await tx.holiday.deleteMany({
+        where: { id, agencyId: caller.agencyId },
+      });
       if (count === 0) {
         throw new NotFoundException('This holiday was not found.');
       }
@@ -382,8 +394,11 @@ export class LeavePolicyService {
 
   // ---- weekly offs ----
 
-  async getWeeklyOffs(): Promise<WeeklyOffsResponse> {
-    const row = await this.prisma.leavePolicy.findFirst({
+  async getWeeklyOffs(caller: Caller): Promise<WeeklyOffsResponse> {
+    const row = await this.prisma.leavePolicy.findUnique({
+      where: {
+        agencyId_singleton: { agencyId: caller.agencyId, singleton: true },
+      },
       select: {
         weeklyOffDays: true,
         updatedAt: true,
@@ -410,8 +425,11 @@ export class LeavePolicyService {
   ): Promise<WeeklyOffsResponse> {
     const next = [...days].sort((a, b) => a - b);
     await this.prisma.$transaction(async (tx) => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('leave_policy'))`;
-      const row = await tx.leavePolicy.findFirst({
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`leave_policy:${caller.agencyId}`}))`;
+      const row = await tx.leavePolicy.findUnique({
+        where: {
+          agencyId_singleton: { agencyId: caller.agencyId, singleton: true },
+        },
         select: { weeklyOffDays: true },
       });
       const from = row
@@ -419,8 +437,11 @@ export class LeavePolicyService {
         : [...DEFAULT_WEEKLY_OFF_DAYS];
       if (from.join() === next.join() && row) return;
       await tx.leavePolicy.upsert({
-        where: { singleton: true },
+        where: {
+          agencyId_singleton: { agencyId: caller.agencyId, singleton: true },
+        },
         create: {
+          agencyId: caller.agencyId,
           singleton: true,
           weeklyOffDays: next,
           updatedById: caller.id,
@@ -439,16 +460,19 @@ export class LeavePolicyService {
         });
       }
     });
-    return this.getWeeklyOffs();
+    return this.getWeeklyOffs(caller);
   }
 
   // ---- the change log ----
 
   /** Every edit of a type, a holiday or the weekly offs, newest first (T-762, D-087); `subject` keeps one kind. */
   async changes(
+    caller: Caller,
     query: ListLeavePolicyChangesQuery,
   ): Promise<LeavePolicyChangePage> {
-    const where: Prisma.LeavePolicyChangeWhereInput = {};
+    const where: Prisma.LeavePolicyChangeWhereInput = {
+      changedBy: inAgency(caller),
+    };
     if (query.subject) where.subject = query.subject;
     if (query.q) where.label = { contains: query.q, mode: 'insensitive' };
     const [rows, total] = await this.prisma.$transaction([
@@ -487,12 +511,20 @@ export class LeavePolicyService {
   // ---- what leave requests read ----
 
   /** The weekly offs and the holidays from `from` to `to` (`YYYY-MM-DD`, both included). Read per request, never cached. */
-  async rules(from: string, to: string, tx?: Tx): Promise<DayRules> {
+  async rules(
+    agencyId: string,
+    from: string,
+    to: string,
+    tx?: Tx,
+  ): Promise<DayRules> {
     const db = tx ?? this.prisma;
     const [policy, holidays] = await Promise.all([
-      db.leavePolicy.findFirst({ select: { weeklyOffDays: true } }),
+      db.leavePolicy.findUnique({
+        where: { agencyId_singleton: { agencyId, singleton: true } },
+        select: { weeklyOffDays: true },
+      }),
       db.holiday.findMany({
-        where: { date: { gte: toDbDate(from), lte: toDbDate(to) } },
+        where: { agencyId, date: { gte: toDbDate(from), lte: toDbDate(to) } },
         select: { date: true, name: true },
       }),
     ]);

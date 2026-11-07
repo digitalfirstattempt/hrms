@@ -11,6 +11,11 @@ import {
   FIELD_NOT_FOUND,
 } from './candidate-fields.service.js';
 
+const CALLER = {
+  id: 'owner-1',
+  agencyId: '00000000-0000-4000-8000-000000000001',
+};
+
 function setup() {
   const field = {
     findMany: vi.fn().mockResolvedValue([]),
@@ -44,20 +49,28 @@ describe('CandidateFieldsService', () => {
     const { field, service } = setup();
     field.findMany.mockResolvedValue([{ id: 'f1' }]);
     field.count.mockResolvedValue(1);
-    const page = await service.list({ page: 1, pageSize: 20 } as never);
+    const page = await service.list(CALLER, { page: 1, pageSize: 20 } as never);
     expect(page).toMatchObject({ items: [{ id: 'f1' }], total: 1, page: 1 });
     expect(field.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { archivedAt: null } }),
+      expect.objectContaining({
+        where: { agencyId: CALLER.agencyId, archivedAt: null },
+      }),
     );
   });
 
   describe('create', () => {
     it('stores a text field with no options', async () => {
       const { field, service } = setup();
-      await service.create({ label: 'Languages', type: 'TEXT' });
+      await service.create(CALLER, { label: 'Languages', type: 'TEXT' });
       expect(field.create).toHaveBeenCalledWith(
         expect.objectContaining({
-          data: { label: 'Languages', type: 'TEXT', options: [], hint: null },
+          data: {
+            agencyId: CALLER.agencyId,
+            label: 'Languages',
+            type: 'TEXT',
+            options: [],
+            hint: null,
+          },
         }),
       );
     });
@@ -65,13 +78,17 @@ describe('CandidateFieldsService', () => {
     it('needs options for a choice field, once each', async () => {
       const { field, service } = setup();
       await expect(
-        service.create({ label: 'Shift', type: 'SELECT' }),
+        service.create(CALLER, { label: 'Shift', type: 'SELECT' }),
       ).rejects.toThrow(BadRequestException);
       await expect(
-        service.create({ label: 'Shift', type: 'SELECT', options: ['A', 'a'] }),
+        service.create(CALLER, {
+          label: 'Shift',
+          type: 'SELECT',
+          options: ['A', 'a'],
+        }),
       ).rejects.toThrow('Each option can be listed once.');
       await expect(
-        service.create({ label: 'Text', type: 'TEXT', options: ['A'] }),
+        service.create(CALLER, { label: 'Text', type: 'TEXT', options: ['A'] }),
       ).rejects.toThrow('Only a choice field has options.');
       expect(field.create).not.toHaveBeenCalled();
     });
@@ -80,7 +97,7 @@ describe('CandidateFieldsService', () => {
       const { field, service } = setup();
       field.count.mockResolvedValue(30);
       await expect(
-        service.create({ label: 'One more', type: 'TEXT' }),
+        service.create(CALLER, { label: 'One more', type: 'TEXT' }),
       ).rejects.toThrow(UnprocessableEntityException);
     });
 
@@ -88,16 +105,16 @@ describe('CandidateFieldsService', () => {
       const { field, service } = setup();
       field.findFirst.mockResolvedValue({ id: 'other' });
       await expect(
-        service.create({ label: 'languages', type: 'TEXT' }),
+        service.create(CALLER, { label: 'languages', type: 'TEXT' }),
       ).rejects.toThrow(new ConflictException(FIELD_DUPLICATE));
       field.findFirst.mockResolvedValue(null);
       field.create.mockRejectedValue(unique());
       await expect(
-        service.create({ label: 'Languages', type: 'TEXT' }),
+        service.create(CALLER, { label: 'Languages', type: 'TEXT' }),
       ).rejects.toThrow(FIELD_DUPLICATE);
       field.create.mockRejectedValue(new Error('boom'));
       await expect(
-        service.create({ label: 'Languages', type: 'TEXT' }),
+        service.create(CALLER, { label: 'Languages', type: 'TEXT' }),
       ).rejects.toThrow('boom');
     });
   });
@@ -105,19 +122,19 @@ describe('CandidateFieldsService', () => {
   describe('update', () => {
     it('is a 404 when the field is gone or archived', async () => {
       const { service } = setup();
-      await expect(service.update('f1', { label: 'x' })).rejects.toThrow(
-        new NotFoundException(FIELD_NOT_FOUND),
-      );
+      await expect(
+        service.update(CALLER, 'f1', { label: 'x' }),
+      ).rejects.toThrow(new NotFoundException(FIELD_NOT_FOUND));
     });
 
     it('rejects an explicit null label or option list with a 400, not a 500', async () => {
       const { field, service } = setup();
       field.findFirst.mockResolvedValue({ type: 'SELECT' });
       await expect(
-        service.update('f1', { label: null as unknown as string }),
+        service.update(CALLER, 'f1', { label: null as unknown as string }),
       ).rejects.toThrow(BadRequestException);
       await expect(
-        service.update('f1', { options: null as unknown as string[] }),
+        service.update(CALLER, 'f1', { options: null as unknown as string[] }),
       ).rejects.toThrow(BadRequestException);
       expect(field.update).not.toHaveBeenCalled();
     });
@@ -125,19 +142,22 @@ describe('CandidateFieldsService', () => {
     it('checks options against the stored type and the name against the others', async () => {
       const { field, service } = setup();
       field.findFirst.mockResolvedValueOnce({ type: 'TEXT' });
-      await expect(service.update('f1', { options: ['A'] })).rejects.toThrow(
-        BadRequestException,
-      );
+      await expect(
+        service.update(CALLER, 'f1', { options: ['A'] }),
+      ).rejects.toThrow(BadRequestException);
       field.findFirst
         .mockResolvedValueOnce({ type: 'SELECT' })
         .mockResolvedValueOnce({ id: 'other' });
       await expect(
-        service.update('f1', { label: 'Taken', options: ['A'] }),
+        service.update(CALLER, 'f1', { label: 'Taken', options: ['A'] }),
       ).rejects.toThrow(FIELD_DUPLICATE);
       field.findFirst
         .mockResolvedValueOnce({ type: 'SELECT' })
         .mockResolvedValueOnce(null);
-      await service.update('f1', { label: 'Free', options: ['A', 'B'] });
+      await service.update(CALLER, 'f1', {
+        label: 'Free',
+        options: ['A', 'B'],
+      });
       expect(field.update).toHaveBeenCalledWith(
         expect.objectContaining({
           data: { label: 'Free', options: ['A', 'B'], hint: undefined },
@@ -148,10 +168,10 @@ describe('CandidateFieldsService', () => {
     it('leaves the name check out when only the hint changes, and maps a unique violation', async () => {
       const { field, service } = setup();
       field.findFirst.mockResolvedValue({ type: 'TEXT' });
-      await service.update('f1', { hint: null });
+      await service.update(CALLER, 'f1', { hint: null });
       expect(field.findFirst).toHaveBeenCalledTimes(1);
       field.update.mockRejectedValue(unique());
-      await expect(service.update('f1', { hint: 'x' })).rejects.toThrow(
+      await expect(service.update(CALLER, 'f1', { hint: 'x' })).rejects.toThrow(
         FIELD_DUPLICATE,
       );
     });
@@ -159,8 +179,10 @@ describe('CandidateFieldsService', () => {
 
   it('archive is a 404 when nothing was archived', async () => {
     const { field, service } = setup();
-    await expect(service.archive('f1')).resolves.toEqual({ id: 'f1' });
+    await expect(service.archive(CALLER, 'f1')).resolves.toEqual({ id: 'f1' });
     field.updateMany.mockResolvedValue({ count: 0 });
-    await expect(service.archive('f1')).rejects.toThrow(FIELD_NOT_FOUND);
+    await expect(service.archive(CALLER, 'f1')).rejects.toThrow(
+      FIELD_NOT_FOUND,
+    );
   });
 });
