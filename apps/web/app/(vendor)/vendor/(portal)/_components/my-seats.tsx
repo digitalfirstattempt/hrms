@@ -20,7 +20,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { formatDateTimeWithYear } from "@/lib/datetime";
 import { pageParam, useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
-import { useCreateSeat, useResetSeatPassword, useSeats, useSetSeatDisabled, type VendorSeat } from "./queries";
+import { useCreateSeat, useResetSeatPassword, useSeats, useSetSeatCap, useSetSeatDisabled, type VendorSeat } from "./queries";
 
 /**
  * "Recruiter seats" (T-886, F-153, D-369): the main login makes restricted logins for its own recruiters. A seat sees only the
@@ -33,6 +33,7 @@ export function MySeats() {
   const { data, isPending, error, isFetching } = useSeats({ q: q || undefined, page, pageSize: DEFAULT_PAGE_SIZE });
   const [adding, setAdding] = useState(false);
   const [resetting, setResetting] = useState<VendorSeat | null>(null);
+  const [capping, setCapping] = useState<VendorSeat | null>(null);
   const setDisabled = useSetSeatDisabled();
   useClampPage(data, (p) => setParams({ spage: p > 1 ? String(p) : null }));
 
@@ -66,11 +67,14 @@ export function MySeats() {
                       <Badge variant={seat.disabled ? "secondary" : "outline"}>{seat.disabled ? "Off" : "Active"}</Badge>
                     </div>
                     <p className="text-xs break-all text-muted-foreground">
-                      {seat.email} · {seat.submissionsCount} {seat.submissionsCount === 1 ? "candidate" : "candidates"} · added {formatDateTimeWithYear(seat.createdAt)}
+                      {seat.email} · {seat.submissionsCount} {seat.submissionsCount === 1 ? "candidate" : "candidates"} · {seat.openSubmissions} open{seat.maxOpenSubmissions !== null ? ` of ${seat.maxOpenSubmissions}` : " (no limit)"} · added {formatDateTimeWithYear(seat.createdAt)}
                     </p>
                     <div className="flex flex-wrap gap-2 pt-1">
                       <Button type="button" variant="outline" size="sm" onClick={() => setResetting(seat)} aria-label={`Reset password for ${seat.name}`}>
                         Reset password
+                      </Button>
+                      <Button type="button" variant="outline" size="sm" onClick={() => setCapping(seat)} aria-label={`Set submission limit for ${seat.name}`}>
+                        Submission limit
                       </Button>
                       <Button
                         type="button"
@@ -114,7 +118,49 @@ export function MySeats() {
           {resetting && <ResetForm seat={resetting} onDone={() => setResetting(null)} />}
         </DialogContent>
       </Dialog>
+      <Dialog open={capping !== null} onOpenChange={(next) => !next && setCapping(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Submission limit</DialogTitle>
+            <DialogDescription>The most open submissions {capping?.name} may hold at once. Leave it empty for no limit. Saving signs {capping?.name} out of every open session.</DialogDescription>
+          </DialogHeader>
+          {capping && <CapForm seat={capping} onDone={() => setCapping(null)} />}
+        </DialogContent>
+      </Dialog>
     </Card>
+  );
+}
+
+function CapForm({ seat, onDone }: { seat: VendorSeat; onDone: () => void }) {
+  const setCap = useSetSeatCap();
+  const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const raw = String(new FormData(event.currentTarget).get("cap") ?? "").trim();
+    setCap.mutate(
+      { id: seat.id, maxOpenSubmissions: raw === "" ? null : Number(raw) },
+      {
+        onSuccess: () => {
+          toast.success(raw === "" ? "Limit removed." : "Limit saved.");
+          onDone();
+        },
+      },
+    );
+  };
+  return (
+    <Form error={setCap.error} onSubmit={onSubmit} aria-label="Submission limit" className="grid gap-4">
+      <Field id="seat-cap" name="maxOpenSubmissions" label="Open submissions" hint={`Open now: ${seat.openSubmissions}. A whole number from 1 to 100000.`}>
+        <Input id="seat-cap" name="cap" type="number" inputMode="numeric" min={1} max={100000} step={1} defaultValue={seat.maxOpenSubmissions ?? ""} />
+      </Field>
+      <FormErrorNote />
+      <div className="flex justify-end gap-2">
+        <Button type="button" variant="outline" onClick={onDone}>
+          Cancel
+        </Button>
+        <Button type="submit" disabled={setCap.isPending}>
+          {setCap.isPending ? "Saving…" : "Save limit"}
+        </Button>
+      </div>
+    </Form>
   );
 }
 
@@ -123,8 +169,14 @@ function AddSeatForm({ onDone }: { onDone: () => void }) {
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
+    const cap = String(data.get("cap") ?? "").trim();
     create.mutate(
-      { name: String(data.get("name") ?? ""), email: String(data.get("email") ?? ""), password: String(data.get("password") ?? "") },
+      {
+        name: String(data.get("name") ?? ""),
+        email: String(data.get("email") ?? ""),
+        password: String(data.get("password") ?? ""),
+        ...(cap !== "" && { maxOpenSubmissions: Number(cap) }),
+      },
       {
         onSuccess: () => {
           toast.success("Recruiter added.");
@@ -143,6 +195,9 @@ function AddSeatForm({ onDone }: { onDone: () => void }) {
       </Field>
       <Field id="seat-password" name="password" label="Password" required hint="At least 8 characters. Share it with the recruiter yourself.">
         <Input id="seat-password" name="password" type="password" required minLength={8} maxLength={256} autoComplete="new-password" />
+      </Field>
+      <Field id="seat-add-cap" name="maxOpenSubmissions" label="Open submission limit" hint="Optional. Leave empty for no limit.">
+        <Input id="seat-add-cap" name="cap" type="number" inputMode="numeric" min={1} max={100000} step={1} />
       </Field>
       <FormErrorNote />
       <div className="flex justify-end gap-2">

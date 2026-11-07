@@ -7508,6 +7508,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/vendor-portal/seats/{id}/cap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["VendorPortalSeatsController_setCap"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/vendor-portal/seats/{id}/disable": {
         parameters: {
             query?: never;
@@ -17908,6 +17924,8 @@ export interface components {
             email: string;
             disabled: boolean;
             submissionsCount: number;
+            openSubmissions: number;
+            maxOpenSubmissions: number | null;
             /** Format: date-time */
             createdAt: string;
         };
@@ -17924,7 +17942,7 @@ export interface components {
             seatId: string;
             seatName: string;
             /** @enum {string} */
-            kind: "CREATED" | "PASSWORD_RESET" | "DISABLED" | "ENABLED";
+            kind: "CREATED" | "PASSWORD_RESET" | "DISABLED" | "ENABLED" | "CAP_CHANGED";
             /** @enum {string} */
             actorKind: "VENDOR" | "STAFF";
             actorName: string;
@@ -18051,6 +18069,10 @@ export interface components {
             email: string;
             /** Format: password */
             password: string;
+            maxOpenSubmissions?: number | null;
+        };
+        SetVendorSeatCapDto: {
+            maxOpenSubmissions: number | null;
         };
         PortalProfileResponse: {
             specialties: ("BFSI" | "BPO" | "IT" | "SALES")[];
@@ -40561,6 +40583,59 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["VendorSeatResponse"];
                 };
+            };
+            /** @description No valid vendor session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the main vendor login. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not one of your seats. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorPortalSeatsController_setCap: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetVendorSeatCapDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorSeatResponse"];
+                };
+            };
+            /** @description Invalid limit. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description No valid vendor session. */
             401: {

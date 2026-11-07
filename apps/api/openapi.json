@@ -27392,6 +27392,58 @@
         ]
       }
     },
+    "/vendor-portal/seats/{id}/cap": {
+      "post": {
+        "operationId": "VendorPortalSeatsController_setCap",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetVendorSeatCapDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorSeatResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid limit."
+          },
+          "401": {
+            "description": "No valid vendor session."
+          },
+          "403": {
+            "description": "Only the main vendor login."
+          },
+          "404": {
+            "description": "Not one of your seats."
+          }
+        },
+        "tags": [
+          "VendorPortalSeats"
+        ]
+      }
+    },
     "/vendor-portal/seats/{id}/disable": {
       "post": {
         "operationId": "VendorPortalSeatsController_disable",
@@ -65032,6 +65084,13 @@
           "submissionsCount": {
             "type": "number"
           },
+          "openSubmissions": {
+            "type": "integer"
+          },
+          "maxOpenSubmissions": {
+            "type": "integer",
+            "nullable": true
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -65043,6 +65102,8 @@
           "email",
           "disabled",
           "submissionsCount",
+          "openSubmissions",
+          "maxOpenSubmissions",
           "createdAt"
         ]
       },
@@ -65092,7 +65153,8 @@
               "CREATED",
               "PASSWORD_RESET",
               "DISABLED",
-              "ENABLED"
+              "ENABLED",
+              "CAP_CHANGED"
             ]
           },
           "actorKind": {
@@ -65595,12 +65657,30 @@
             "type": "string",
             "format": "password",
             "minLength": 8
+          },
+          "maxOpenSubmissions": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 1
           }
         },
         "required": [
           "name",
           "email",
           "password"
+        ]
+      },
+      "SetVendorSeatCapDto": {
+        "type": "object",
+        "properties": {
+          "maxOpenSubmissions": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 1
+          }
+        },
+        "required": [
+          "maxOpenSubmissions"
         ]
       },
       "PortalProfileResponse": {

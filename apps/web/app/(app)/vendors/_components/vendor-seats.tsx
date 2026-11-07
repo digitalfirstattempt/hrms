@@ -24,6 +24,7 @@ const EVENT_LABEL: Record<VendorSeatEvent["kind"], string> = {
   PASSWORD_RESET: "reset the password of",
   DISABLED: "switched off",
   ENABLED: "switched on",
+  CAP_CHANGED: "changed the submission limit of",
 };
 
 /**
@@ -79,7 +80,7 @@ export function VendorSeats({ vendor, canWrite }: { vendor: Vendor; canWrite: bo
                 </div>
                 <p className="text-xs break-all text-muted-foreground">{seat.email}</p>
                 <p className="text-xs text-muted-foreground">
-                  <span className="tabular">{seat.submissionsCount}</span> {seat.submissionsCount === 1 ? "candidate" : "candidates"} · Added {formatDateTime(seat.createdAt)}
+                  <span className="tabular">{seat.submissionsCount}</span> {seat.submissionsCount === 1 ? "candidate" : "candidates"} · <span className="tabular">{seat.openSubmissions}</span> open{seat.maxOpenSubmissions !== null ? ` of ${seat.maxOpenSubmissions}` : ""} · Added {formatDateTime(seat.createdAt)}
                 </p>
                 {canWrite && (
                   <div className="mt-1 flex flex-wrap gap-2">

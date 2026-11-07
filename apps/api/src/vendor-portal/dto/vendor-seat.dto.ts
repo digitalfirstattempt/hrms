@@ -1,6 +1,16 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsEmail, IsString, MaxLength, MinLength } from 'class-validator';
+import {
+  IsEmail,
+  IsInt,
+  IsOptional,
+  IsString,
+  Max,
+  MaxLength,
+  Min,
+  MinLength,
+  ValidateIf,
+} from 'class-validator';
 import { normalizeEmail } from '../../auth/email.js';
 import { trim } from '../../common/text.js';
 
@@ -28,6 +38,25 @@ export class CreateVendorSeatDto {
   @MinLength(8, { message: 'Use at least 8 characters for the password.' })
   @MaxLength(256)
   password: string;
+
+  /** Most open submissions this seat may hold at once; leave out for no limit (T-1141). */
+  @ApiPropertyOptional({ type: 'integer', nullable: true, minimum: 1 })
+  @IsOptional()
+  @IsInt({ message: 'Enter the limit as a whole number.' })
+  @Min(1, { message: 'The limit must be at least 1.' })
+  @Max(100000, { message: 'The limit must be at most 100000.' })
+  maxOpenSubmissions?: number | null;
+}
+
+/** Sets or clears one seat's cap (T-1141, D-903). */
+export class SetVendorSeatCapDto {
+  /** A whole number of open submissions; `null` removes the seat's limit. */
+  @ApiProperty({ type: 'integer', nullable: true, minimum: 1 })
+  @ValidateIf((_, v) => v !== null)
+  @IsInt({ message: 'Enter the limit as a whole number, or clear it.' })
+  @Min(1, { message: 'The limit must be at least 1.' })
+  @Max(100000, { message: 'The limit must be at most 100000.' })
+  maxOpenSubmissions: number | null;
 }
 
 export class ResetVendorSeatPasswordDto {

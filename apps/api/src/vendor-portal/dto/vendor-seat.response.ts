@@ -20,6 +20,14 @@ export class VendorSeatResponse {
   @ApiProperty()
   submissionsCount: number;
 
+  /** Open submissions of this seat's candidates now (compare with `maxOpenSubmissions`). */
+  @ApiProperty({ type: 'integer' })
+  openSubmissions: number;
+
+  /** Most open submissions this seat may hold at once; null = no seat limit (T-1141). */
+  @ApiProperty({ type: 'integer', nullable: true })
+  maxOpenSubmissions: number | null;
+
   @ApiProperty({ type: String, format: 'date-time' })
   createdAt: string;
 }

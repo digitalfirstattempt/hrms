@@ -7,6 +7,7 @@ export const VENDOR_SEAT_EVENT_KINDS = [
   'PASSWORD_RESET',
   'DISABLED',
   'ENABLED',
+  'CAP_CHANGED',
 ] as const;
 
 /** One row of a vendor's seat audit trail (T-1140, D-431): who did what to which seat. */
