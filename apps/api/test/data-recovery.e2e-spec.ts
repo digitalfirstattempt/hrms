@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
 import request from 'supertest';
+import { indiaDay } from './../src/common/date-only.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import { bootApp, createDeepa, sessionFor, userIds } from './helpers.js';
 
@@ -100,7 +101,7 @@ describe('Data export and recovery (e2e)', () => {
     });
     candidateIds.push(row.id);
 
-    const day = new Date().toISOString().slice(0, 10);
+    const day = indiaDay(new Date());
     const res = await get(
       `/data-recovery/exports/CANDIDATES?from=${day}&to=${day}`,
       cookie,
