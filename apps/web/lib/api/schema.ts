@@ -740,6 +740,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/platform/billing/seller": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PlatformBillingController_seller"];
+        put: operations["PlatformBillingController_updateSeller"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/platform/billing/agencies": {
         parameters: {
             query?: never;
@@ -10321,6 +10337,20 @@ export interface components {
             total: number;
             page: number;
             pageSize: number;
+        };
+        SellerProfileResponse: {
+            legalName: string | null;
+            gstin: string | null;
+            address: string | null;
+            sacCode: string | null;
+            placeOfSupply: string | null;
+        };
+        UpdateSellerProfileDto: {
+            legalName: string;
+            /** @example 27AAPFU0939F1ZV */
+            gstin: string;
+            address: string;
+            sacCode?: string | null;
         };
         PlatformBillingAgencyResponse: {
             /** Format: uuid */
@@ -21764,6 +21794,69 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["PlatformTransactionPage"];
                 };
+            };
+        };
+    };
+    PlatformBillingController_seller: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SellerProfileResponse"];
+                };
+            };
+            /** @description Not a platform operator. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PlatformBillingController_updateSeller: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateSellerProfileDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SellerProfileResponse"];
+                };
+            };
+            /** @description Invalid GSTIN or text. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a platform operator. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

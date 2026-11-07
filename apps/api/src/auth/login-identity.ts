@@ -22,7 +22,6 @@ export async function emailHoldersFull(
   return held >= MAX_SAME_EMAIL_HOLDERS;
 }
 
-
 export const STAFF_EMAIL_IS_VENDOR_LOGIN =
   'This email is already a vendor portal login. Use a different email for the staff member.';
 export const VENDOR_LOGIN_IS_STAFF_EMAIL =

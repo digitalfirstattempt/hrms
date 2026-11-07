@@ -29,6 +29,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/api/errors";
 import { formatBusinessDate, kolkataDay, todayInIndia } from "@/lib/datetime";
+import { SellerProfile } from "./seller-profile";
 import { useListParams } from "@/lib/list-params";
 import { formatPaise, paiseToRupeeInput, rupeeInputToPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
@@ -45,7 +46,7 @@ import {
   useVoidPlatformInvoice,
 } from "./queries";
 
-const TABS = ["agencies", "invoices", "payments", "history"] as const;
+const TABS = ["agencies", "invoices", "payments", "history", "seller"] as const;
 
 /**
  * Platform billing (T-825, F-092, D-740) for the Owner of the platform agency: bill an agency's subscription period, void an
@@ -87,6 +88,7 @@ function Body({ title, description }: { title: string; description: string }) {
             <TabsTrigger value="invoices">Invoices</TabsTrigger>
             <TabsTrigger value="payments">Payments</TabsTrigger>
             <TabsTrigger value="history">History</TabsTrigger>
+            <TabsTrigger value="seller">Seller</TabsTrigger>
           </TabsList>
           {tab !== "agencies" && agencyId && (
             <div className="flex items-center gap-2 pt-2 text-sm">
@@ -117,6 +119,9 @@ function Body({ title, description }: { title: string; description: string }) {
           </TabsContent>
           <TabsContent value="payments">
             <Payments page={page} agencyId={agencyId} setParams={setParams} onReverse={(payment) => setDialog({ kind: "reverse", payment })} />
+          </TabsContent>
+          <TabsContent value="seller">
+            <SellerProfile />
           </TabsContent>
           <TabsContent value="history">
             <History page={page} agencyId={agencyId} setParams={setParams} />

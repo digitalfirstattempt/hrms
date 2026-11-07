@@ -178,3 +178,39 @@ export class UpdateBillingDetailsDto {
   @MaxLength(AGENCY_BILLING_ADDRESS_MAX)
   address?: string | null;
 }
+
+/** `PUT /platform/billing/seller`: the platform's own seller details on subscription invoices (T-1584, D-816). Replaces the profile. */
+export class UpdateSellerProfileDto {
+  @ApiProperty({ maxLength: AGENCY_BILLING_NAME_MAX })
+  @Transform(trim)
+  @IsString()
+  @IsNotEmpty({ message: 'Enter the seller legal name.' })
+  @MaxLength(AGENCY_BILLING_NAME_MAX)
+  legalName: string;
+
+  @ApiProperty({ example: '27AAPFU0939F1ZV' })
+  @Transform(({ value }: { value: unknown }) => {
+    const text = trim({ value });
+    return typeof text === 'string' ? text.toUpperCase() : text;
+  })
+  @IsString()
+  @Matches(GSTIN_PATTERN, {
+    message: 'Enter a valid 15-character GSTIN, such as 27AAPFU0939F1ZV.',
+  })
+  @Validate(GstinChecksum)
+  gstin: string;
+
+  @ApiProperty({ maxLength: AGENCY_BILLING_ADDRESS_MAX })
+  @Transform(trim)
+  @IsString()
+  @IsNotEmpty({ message: 'Enter the seller address.' })
+  @MaxLength(AGENCY_BILLING_ADDRESS_MAX)
+  address: string;
+
+  @ApiPropertyOptional({ type: String, nullable: true, maxLength: 20 })
+  @Transform(trimOrNull)
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  sacCode?: string | null;
+}

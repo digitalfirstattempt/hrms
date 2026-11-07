@@ -31,10 +31,7 @@ import type {
   VendorOnboardingItem,
   VendorOnboardingPage,
 } from './dto/vendor-onboarding.response.js';
-import {
-  trackerCte,
-  vendorOnboardingState,
-} from './vendor-onboarding.sql.js';
+import { trackerCte, vendorOnboardingState } from './vendor-onboarding.sql.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 

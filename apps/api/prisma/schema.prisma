@@ -57,6 +57,7 @@ model Agency {
   usage                          AgencyUsage[]
   appSettings                    AppSetting[]
   companySettings                CompanySettings[]
+  platformSellerProfile          PlatformSellerProfile?
   leaveTypes                     LeaveType[]
   holidays                       Holiday[]
   leavePolicies                  LeavePolicy[]
@@ -923,6 +924,7 @@ model User {
   scheduledReportRecipients             ScheduledReportRecipient[]
   offerLetterEmailsSent                 OfferLetterEmail[]                    @relation("OfferLetterEmailSentBy")
   companySettingsEdits                  CompanySettings[]                     @relation("CompanySettingsUpdatedBy")
+  platformSellerEdits                   PlatformSellerProfile[]               @relation("PlatformSellerUpdatedBy")
   agencyBrandingEdits                   AgencyBranding[]                      @relation("AgencyBrandingUpdatedBy")
   agencyTemplateEdits                   AgencyNotificationTemplate[]          @relation("AgencyTemplateUpdatedBy")
   appSettingEdits                       AppSetting[]                          @relation("AppSettingUpdatedBy")
@@ -7948,4 +7950,26 @@ model PlatformAdminChange {
 
   @@index([userId, createdAt])
   @@map("platform_admin_changes")
+}
+
+/// The platform's own seller details on its subscription invoices (T-1584, D-816): who the platform bills as, its GSTIN and
+/// address. Separate from `company_settings`, which is the platform agency's details for its own client invoices.
+model PlatformSellerProfile {
+  id          String   @id @default(uuid())
+  agencyId    String   @unique
+  agency      Agency   @relation(fields: [agencyId], references: [id])
+  /// The 15-character GSTIN; its first two digits give the place of supply.
+  gstin       String
+  legalName   String
+  address     String
+  /// HSN/SAC code printed on the invoice, optional.
+  sacCode     String?
+  updatedById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  updatedBy User? @relation("PlatformSellerUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@index([updatedById])
+  @@map("platform_seller_profiles")
 }

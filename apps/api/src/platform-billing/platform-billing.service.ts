@@ -34,6 +34,7 @@ import type {
   ListPlatformInvoicesQuery,
   RecordPlatformPaymentDto,
   UpdateBillingDetailsDto,
+  UpdateSellerProfileDto,
 } from './dto/platform-billing.dto.js';
 import type {
   BillingDetailsResponse,
@@ -45,6 +46,7 @@ import type {
   PlatformPaymentPage,
   PlatformPaymentResponse,
   PlatformTransactionPage,
+  SellerProfileResponse,
 } from './dto/platform-billing.response.js';
 import {
   placeOfSupplyName,
@@ -282,14 +284,10 @@ export class PlatformBillingService {
           'This period costs nothing, so there is nothing to bill.',
         );
       }
-      // The platform's own statutory details are the platform agency's company settings (T-1500, D-780).
-      const company = await tx.companySettings.findUnique({
-        where: {
-          agencyId_singleton: {
-            agencyId: PLATFORM_AGENCY_ID,
-            singleton: true,
-          },
-        },
+      // The platform's own seller details are their own profile, apart from the platform agency's client-billing company
+      // settings (T-1584, D-816).
+      const company = await tx.platformSellerProfile.findUnique({
+        where: { agencyId: PLATFORM_AGENCY_ID },
         select: {
           gstin: true,
           legalName: true,
@@ -299,13 +297,13 @@ export class PlatformBillingService {
       });
       if (!company) {
         throw new ConflictException(
-          'Set the company GSTIN and state in Settings before issuing platform invoices.',
+          'Set the seller details in Platform billing before issuing platform invoices.',
         );
       }
       const supply = supplyOf(company.gstin, sub.agency.billingGstin);
       if (!supply) {
         throw new ConflictException(
-          'The GSTIN in company settings or the agency billing details does not start with a GST state code.',
+          'The seller GSTIN or the agency billing GSTIN does not start with a GST state code.',
         );
       }
       const tax = platformTax(sub.pricePaise, supply.interState);
@@ -325,7 +323,7 @@ export class PlatformBillingService {
           periodEnd: sub.currentPeriodEnd,
           invoiceDate: toDbDate(today),
           dueDate: toDbDate(addDays(today, PLATFORM_INVOICE_DUE_DAYS)),
-          sellerName: company.legalName ?? 'First Attempt',
+          sellerName: company.legalName,
           sellerGstin: company.gstin,
           sellerAddress: company.address,
           sellerPan: panOfGstin(company.gstin),
@@ -839,6 +837,48 @@ export class PlatformBillingService {
       },
     });
     return this.details(agencyId);
+  }
+
+  // ---- platform seller profile (T-1584, D-816) -------------------------------------------------------------------
+
+  async sellerProfile(caller: Caller): Promise<SellerProfileResponse> {
+    assertPlatform(caller);
+    const row = await this.prisma.platformSellerProfile.findUnique({
+      where: { agencyId: PLATFORM_AGENCY_ID },
+      select: { legalName: true, gstin: true, address: true, sacCode: true },
+    });
+    return {
+      legalName: row?.legalName ?? null,
+      gstin: row?.gstin ?? null,
+      address: row?.address ?? null,
+      sacCode: row?.sacCode ?? null,
+      placeOfSupply: row ? placeOfSupplyName(row.gstin) : null,
+    };
+  }
+
+  async updateSellerProfile(
+    caller: Caller,
+    dto: UpdateSellerProfileDto,
+  ): Promise<SellerProfileResponse> {
+    assertPlatform(caller);
+    if (!placeOfSupplyName(dto.gstin)) {
+      throw new BadRequestException(
+        `The GSTIN starts with ${dto.gstin.slice(0, 2)}, which is not a GST state code. Compare it with the GST certificate.`,
+      );
+    }
+    const data = {
+      legalName: dto.legalName,
+      gstin: dto.gstin,
+      address: dto.address,
+      sacCode: dto.sacCode ?? null,
+      updatedById: caller.id,
+    };
+    await this.prisma.platformSellerProfile.upsert({
+      where: { agencyId: PLATFORM_AGENCY_ID },
+      create: { agencyId: PLATFORM_AGENCY_ID, ...data },
+      update: data,
+    });
+    return this.sellerProfile(caller);
   }
 
   // ---- helpers --------------------------------------------------------------------------------------------------

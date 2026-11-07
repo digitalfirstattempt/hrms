@@ -345,3 +345,22 @@ export class PlatformBillingAgencyPage implements Page<PlatformBillingAgencyResp
   @ApiProperty()
   pageSize: number;
 }
+
+/** The platform's seller profile on subscription invoices (T-1584, D-816). Every field is null until it is set. */
+export class SellerProfileResponse {
+  @ApiProperty({ type: String, nullable: true })
+  legalName: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  gstin: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  address: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  sacCode: string | null;
+
+  /** The state the GSTIN names. */
+  @ApiProperty({ type: String, nullable: true })
+  placeOfSupply: string | null;
+}

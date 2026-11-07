@@ -3,7 +3,10 @@ import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { addDays, indiaDay, toDbDate } from './../src/common/date-only.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
-import { ensureCompanySettings } from './company-settings-fixture.js';
+import {
+  ensureCompanySettings,
+  ensurePlatformSellerProfile,
+} from './company-settings-fixture.js';
 import {
   type TestUser,
   bootApp,
@@ -74,6 +77,7 @@ describe('Unpaid platform invoice moves access (e2e)', () => {
   beforeAll(async () => {
     ({ app, prisma } = await bootApp());
     await ensureCompanySettings(prisma);
+    await ensurePlatformSellerProfile(prisma);
     operator = await createDeepa('BOSS', null, { platformAdmin: true });
     operatorCookie = await sessionFor(operator);
   });

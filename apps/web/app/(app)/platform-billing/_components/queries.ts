@@ -85,6 +85,21 @@ export function useReversePlatformPayment() {
   });
 }
 
+export type SellerProfileBody = components["schemas"]["UpdateSellerProfileDto"];
+
+/** The platform's own seller details on subscription invoices (T-1584, D-816). */
+export function useSellerProfile() {
+  return useQuery({ queryKey: [KEY, "seller"], queryFn: () => unwrap(api.GET("/platform/billing/seller")) });
+}
+
+export function useUpdateSellerProfile() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: SellerProfileBody) => unwrap(api.PUT("/platform/billing/seller", { body })),
+    onSuccess: (data) => queryClient.setQueryData([KEY, "seller"], data),
+  });
+}
+
 export function useDownloadPlatformInvoice() {
   return useMutation({
     mutationFn: async (invoice: PlatformInvoice) => {

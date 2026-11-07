@@ -1804,6 +1804,65 @@
         ]
       }
     },
+    "/platform/billing/seller": {
+      "get": {
+        "operationId": "PlatformBillingController_seller",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellerProfileResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a platform operator."
+          }
+        },
+        "tags": [
+          "PlatformBilling"
+        ]
+      },
+      "put": {
+        "operationId": "PlatformBillingController_updateSeller",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSellerProfileDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SellerProfileResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid GSTIN or text."
+          },
+          "403": {
+            "description": "Not a platform operator."
+          }
+        },
+        "tags": [
+          "PlatformBilling"
+        ]
+      }
+    },
     "/platform/billing/agencies": {
       "get": {
         "operationId": "PlatformBillingController_agencies",
@@ -37039,6 +37098,65 @@
           "total",
           "page",
           "pageSize"
+        ]
+      },
+      "SellerProfileResponse": {
+        "type": "object",
+        "properties": {
+          "legalName": {
+            "type": "string",
+            "nullable": true
+          },
+          "gstin": {
+            "type": "string",
+            "nullable": true
+          },
+          "address": {
+            "type": "string",
+            "nullable": true
+          },
+          "sacCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "placeOfSupply": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "legalName",
+          "gstin",
+          "address",
+          "sacCode",
+          "placeOfSupply"
+        ]
+      },
+      "UpdateSellerProfileDto": {
+        "type": "object",
+        "properties": {
+          "legalName": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "gstin": {
+            "type": "string",
+            "example": "27AAPFU0939F1ZV"
+          },
+          "address": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "sacCode": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 20
+          }
+        },
+        "required": [
+          "legalName",
+          "gstin",
+          "address"
         ]
       },
       "PlatformBillingAgencyResponse": {
