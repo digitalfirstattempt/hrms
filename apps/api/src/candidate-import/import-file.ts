@@ -8,8 +8,8 @@ export const IMPORT_EMPTY =
   'This file has no candidates. Add a header row and at least one candidate below it.';
 
 /** The two sentences above for another kind of row (the data migration reads clients and jobs with the same reader, T-870). */
-const tooMany = (noun: string) =>
-  `Import at most ${CANDIDATE_IMPORT_MAX_ROWS} ${noun} at a time.`;
+const tooMany = (noun: string, max: number) =>
+  `Import at most ${max} ${noun} at a time.`;
 const empty = (noun: string) =>
   `This file has no ${noun}. Add a header row and at least one row below it.`;
 export const IMPORT_NO_HEADERS =
@@ -29,16 +29,20 @@ export type ImportFile = {
  * browser's type. Throws `ImportFileError` (a sentence for a 400) when the file can't be read, has no header or no
  * rows, has two columns with the same header, or has too many rows. Fully blank rows are skipped.
  */
-export function readImportFile(buffer: Buffer, noun?: string): ImportFile {
+export function readImportFile(
+  buffer: Buffer,
+  noun?: string,
+  maxRows: number = CANDIDATE_IMPORT_MAX_ROWS,
+): ImportFile {
   const emptyText = noun ? empty(noun) : IMPORT_EMPTY;
-  const tooManyText = noun ? tooMany(noun) : IMPORT_TOO_MANY;
+  const tooManyText = noun ? tooMany(noun, maxRows) : IMPORT_TOO_MANY;
   if (isOldExcel(buffer)) throw new ImportFileError(XLSX_OLD_FORMAT);
   let format: ImportFormat;
   let records: { line: number; fields: string[] }[];
   try {
     if (isZip(buffer)) {
       format = 'XLSX';
-      records = readXlsx(buffer, CANDIDATE_IMPORT_MAX_ROWS + 1);
+      records = readXlsx(buffer, maxRows + 1);
     } else {
       format = 'CSV';
       records = parseCsv(decodeCsv(buffer));
@@ -64,7 +68,7 @@ export function readImportFile(buffer: Buffer, noun?: string): ImportFile {
     seen.add(name);
   }
   if (rows.length === 0) throw new ImportFileError(emptyText);
-  if (rows.length > CANDIDATE_IMPORT_MAX_ROWS) {
+  if (rows.length > maxRows) {
     throw new ImportFileError(tooManyText);
   }
   return { format, headers, rows };

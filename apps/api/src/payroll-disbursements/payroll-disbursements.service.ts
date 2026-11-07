@@ -14,6 +14,7 @@ import {
   disbursementStateOf,
   netPayPaise,
   type DisbursementState,
+  STATEMENT_IMPORT_MAX_ROWS,
 } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { payslipScope } from '../common/data-scope.js';
@@ -676,7 +677,13 @@ export class PayrollDisbursementsService {
     if (!file) throw new BadRequestException('Choose a CSV or Excel file.');
     let lines: StatementLine[];
     try {
-      lines = parseStatement(readImportFile(file.buffer, 'statement lines'));
+      lines = parseStatement(
+        readImportFile(
+          file.buffer,
+          'statement lines',
+          STATEMENT_IMPORT_MAX_ROWS,
+        ),
+      );
     } catch (error) {
       if (error instanceof ImportFileError) {
         throw new BadRequestException(error.message);

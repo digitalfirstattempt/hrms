@@ -20,7 +20,7 @@ import {
   ApiOkResponse,
   ApiProduces,
 } from '@nestjs/swagger';
-import { CANDIDATE_IMPORT_MAX_MB, CANDIDATE_IMPORT_MAX_ROWS } from '@fa/shared';
+import { CANDIDATE_IMPORT_MAX_MB, STATEMENT_IMPORT_MAX_ROWS } from '@fa/shared';
 import type { UploadedImport } from '../candidate-import/candidate-import.service.js';
 import { StatementImportInterceptor } from '../candidate-import/import-upload.interceptor.js';
 import { attachmentDisposition } from '../common/content-disposition.js';
@@ -47,7 +47,7 @@ import { RecordDisbursementDto } from './dto/record-disbursement.dto.js';
 import { ReverseDisbursementDto } from './dto/reverse-disbursement.dto.js';
 import { PayrollDisbursementsService } from './payroll-disbursements.service.js';
 
-const STATEMENT_NOTE = `A UTF-8 CSV (preferred) or .xlsx bank statement, at most ${CANDIDATE_IMPORT_MAX_MB} MB and ${CANDIDATE_IMPORT_MAX_ROWS} lines, with Reference, Date, Amount and Narration columns; the narration names the payslip (PAY-0001).`;
+const STATEMENT_NOTE = `A UTF-8 CSV (preferred) or .xlsx bank statement, at most ${CANDIDATE_IMPORT_MAX_MB} MB and ${STATEMENT_IMPORT_MAX_ROWS} lines, with Reference, Date, Amount and Narration columns; the narration names the payslip (PAY-0001).`;
 const STATEMENT_BODY = {
   type: 'object' as const,
   required: ['file'],

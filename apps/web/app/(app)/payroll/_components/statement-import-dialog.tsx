@@ -1,4 +1,5 @@
 "use client";
+import { CANDIDATE_IMPORT_MAX_MB, STATEMENT_IMPORT_MAX_ROWS } from "@fa/shared";
 
 import { Upload } from "lucide-react";
 import { useRef, useState } from "react";
@@ -47,7 +48,7 @@ function ImportForm({ onClose }: { onClose: () => void }) {
       <DialogHeader>
         <DialogTitle>Import bank statement</DialogTitle>
         <DialogDescription>
-          A CSV (preferred; .xlsx also works) with Reference, Date, Amount and Narration columns. The narration must hold the payslip code (PAY-0001), as the bank file&apos;s narration does. A line is recorded as paid only when its amount equals what is still owed. Credits and lines that look like returns are not recorded.
+          A CSV (preferred; .xlsx also works) with Reference, Date, Amount and Narration columns. The narration must hold the payslip code (PAY-0001), as the bank file&apos;s narration does. A line is recorded as paid only when its amount equals what is still owed. Credits and lines that look like returns are not recorded. Up to {STATEMENT_IMPORT_MAX_ROWS} lines and {CANDIDATE_IMPORT_MAX_MB} MB.
         </DialogDescription>
       </DialogHeader>
       <div className="flex flex-wrap items-center gap-2">
