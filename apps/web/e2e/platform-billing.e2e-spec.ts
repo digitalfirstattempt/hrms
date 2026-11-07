@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
-import { gstinCheckChar } from "@fa/shared";
+import { gstinCheckChar, PLATFORM_AGENCY_ID } from "@fa/shared";
 import { expect, test, type Page } from "@playwright/test";
 import { consoleErrors, handled } from "./console";
 import { login, signInAs } from "./users";
@@ -55,6 +55,13 @@ test.beforeAll(async () => {
       passwordHash,
       agencyId,
     ]);
+    // The seller profile is a precondition of issuing, so it is set here, not by the form test above it.
+    await db.query(
+      `insert into platform_seller_profiles (id, "agencyId", gstin, "legalName", address, "updatedAt")
+       values ($1, $2, $3, $4, $5, now())
+       on conflict ("agencyId") do update set gstin = excluded.gstin, "legalName" = excluded."legalName", address = excluded.address, "updatedAt" = now()`,
+      [randomUUID(), PLATFORM_AGENCY_ID, SELLER.gstin, SELLER.legalName, SELLER.address],
+    );
     const plan = await db.query(`select id, "monthlyPaise" from subscription_plans where code = 'STARTER'`);
     await db.query(
       `insert into agency_subscriptions (id, "agencyId", "planId", interval, status, "pricePaise", "currentPeriodStart", "currentPeriodEnd", "updatedAt")

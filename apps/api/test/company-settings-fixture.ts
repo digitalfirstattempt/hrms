@@ -104,3 +104,23 @@ export async function restoreCompanySettings(
     },
   });
 }
+
+/**
+ * The platform's own seller details (T-1584, D-816): issuing a platform invoice refuses without them.
+ * One row for the platform agency, shared by every file that issues one, so it is never deleted and an
+ * existing row is left alone.
+ */
+export async function ensurePlatformSellerProfile(
+  prisma: PrismaService,
+): Promise<void> {
+  await prisma.platformSellerProfile.upsert({
+    where: { agencyId: BOOTSTRAP_AGENCY_ID },
+    create: {
+      agencyId: BOOTSTRAP_AGENCY_ID,
+      gstin: COMPANY_GSTIN,
+      legalName: COMPANY_STATUTORY.legalName,
+      address: COMPANY_STATUTORY.address,
+    },
+    update: {},
+  });
+}
