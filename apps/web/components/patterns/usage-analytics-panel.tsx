@@ -45,6 +45,24 @@ function MonthBars({ label, rows, pick }: { label: string; rows: UsageAnalytics[
   );
 }
 
+/** Seats at each month's end as plain-div bars, the figure printed over each bar. */
+function SeatTrend({ rows }: { rows: UsageAnalytics["trends"] }) {
+  const max = Math.max(1, ...rows.map((r) => r.seats));
+  return (
+    <ul className="grid grid-cols-6 items-end gap-2 sm:grid-cols-12" aria-label="Seats by month">
+      {rows.map((row) => (
+        <li key={row.month} className="grid justify-items-center gap-1 text-xs">
+          <span className="tabular text-muted-foreground">{count(row.seats)}</span>
+          <div className="flex h-24 w-full items-end rounded bg-muted">
+            <div className="w-full rounded bg-primary" style={{ height: `${Math.round((row.seats / max) * 100)}%` }} />
+          </div>
+          <span className="text-muted-foreground" title={monthLabel(row.month)}>{monthLabel(row.month).slice(0, 3)}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /**
  * One agency's usage analytics (T-829, F-096, D-760): seats and storage against the plan, AI and API calls by month,
  * and which modules were used in the window. Shown to the agency's Owner and, per agency, to the platform operator.
@@ -73,6 +91,36 @@ export function UsageAnalyticsPanel({ data }: { data: UsageAnalytics }) {
         <div className="grid gap-6 sm:grid-cols-2">
           <MonthBars label={`AI requests (${ofLimit(count(usage.aiCalls), limits.aiCalls, count)} this month)`} rows={data.history} pick={(r) => r.aiCalls} />
           <MonthBars label={`API calls (${ofLimit(count(usage.apiCalls), limits.apiCalls, count)} this month)`} rows={data.history} pick={(r) => r.apiCalls} />
+        </div>
+      </section>
+
+      <section aria-labelledby="ua-trends" className="grid gap-3">
+        <h2 id="ua-trends" className="text-overline uppercase text-muted-foreground">
+          Seats and adoption, last 12 months
+        </h2>
+        <p className="text-sm text-muted-foreground">
+          Seats are the live people at the end of each month. A module counts as used in a month when it created a record.
+        </p>
+        <SeatTrend rows={data.trends} />
+        <div className="rounded-xl border bg-card">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="text-overline uppercase">Month</TableHead>
+                <TableHead className="text-right text-overline uppercase">Seats</TableHead>
+                <TableHead className="text-right text-overline uppercase">Modules used</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {[...data.trends].reverse().map((row) => (
+                <TableRow key={row.month}>
+                  <TableCell className="font-medium">{monthLabel(row.month)}</TableCell>
+                  <TableCell className="tabular text-right">{count(row.seats)}</TableCell>
+                  <TableCell className="tabular text-right">{row.modulesInUse} of {row.modules.length}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
         </div>
       </section>
 

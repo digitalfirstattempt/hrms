@@ -113,6 +113,48 @@ describe('Usage analytics (e2e)', () => {
     );
   });
 
+  it('gives seats and adoption by month for the last year (T-1600)', async () => {
+    const now = new Date();
+    const monthsAgo = (n: number, day = 10) =>
+      new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - n, day));
+    await prisma.user.update({
+      where: { id: boss.id },
+      data: { createdAt: monthsAgo(11) },
+    });
+    await prisma.user.update({
+      where: { id: manager.id },
+      data: { createdAt: monthsAgo(5) },
+    });
+    const older = await prisma.candidate.create({
+      data: {
+        name: 'Deepa Older',
+        phone: `9${String(Math.floor(Math.random() * 1e9)).padStart(9, '0')}`,
+        ownerId: boss.id,
+        agencyId,
+        createdAt: monthsAgo(3),
+      },
+    });
+    candidateIds.push(older.id);
+    const res = await get(boss, '/usage-analytics');
+    expect(res.status).toBe(200);
+    const trends = res.body.trends;
+    expect(trends).toHaveLength(12);
+    expect(trends[11].month).toBe(monthKey(now));
+    expect(trends[0].month).toBe(monthKey(monthsAgo(11, 1)));
+    expect(trends[0].seats).toBe(1);
+    expect(trends[5].seats).toBe(1);
+    expect(trends[6].seats).toBe(2);
+    expect(trends[11].seats).toBe(res.body.usage.seats);
+    const candidates = (i: number) =>
+      trends[i].modules.find(
+        (m: { module: string }) => m.module === 'CANDIDATES',
+      ).count;
+    expect(candidates(8)).toBe(1);
+    expect(candidates(7)).toBe(0);
+    expect(candidates(11)).toBe(1);
+    expect(trends[8].modulesInUse).toBe(1);
+  });
+
   it('counts people seen in the window as active', async () => {
     await get(boss, '/usage-analytics');
     const res = await get(boss, '/usage-analytics');

@@ -38,6 +38,32 @@ export class AdoptionResponse {
   modulesTotal: number;
 }
 
+export class UsageTrendModuleResponse {
+  @ApiProperty({ enum: ADOPTION_MODULES })
+  module: AdoptionModule;
+
+  @ApiProperty({ description: 'Records created in the month.' })
+  count: number;
+}
+
+/** One month of the yearly trend (T-1600, D-847). */
+export class UsageTrendMonthResponse {
+  @ApiProperty({ example: '2026-11' })
+  month: string;
+
+  @ApiProperty({
+    description:
+      'Live people at the end of the month (today for the current month).',
+  })
+  seats: number;
+
+  @ApiProperty({ description: 'Modules that created a record in the month.' })
+  modulesInUse: number;
+
+  @ApiProperty({ type: [UsageTrendModuleResponse] })
+  modules: UsageTrendModuleResponse[];
+}
+
 export class PeopleUsageResponse {
   @ApiProperty({ description: 'Live people of the agency (seats used).' })
   seats: number;
@@ -68,6 +94,12 @@ export class UsageAnalyticsResponse {
 
   @ApiProperty({ type: [UsageMonthResponse], description: 'Oldest first.' })
   history: UsageMonthResponse[];
+
+  @ApiProperty({
+    type: [UsageTrendMonthResponse],
+    description: 'Last twelve months, oldest first.',
+  })
+  trends: UsageTrendMonthResponse[];
 
   @ApiProperty({ type: PeopleUsageResponse })
   people: PeopleUsageResponse;

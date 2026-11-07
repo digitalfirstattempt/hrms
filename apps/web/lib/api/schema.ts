@@ -20082,6 +20082,21 @@ export interface components {
             aiCalls: number;
             apiCalls: number;
         };
+        UsageTrendModuleResponse: {
+            /** @enum {string} */
+            module: "CLIENTS" | "REQUIREMENTS" | "CANDIDATES" | "SUBMISSIONS" | "INTERVIEWS" | "JOININGS" | "INVOICES" | "ATTENDANCE" | "PAYROLL" | "TASKS" | "LEADS" | "EXPENSES" | "VENDORS" | "SUPPORT";
+            /** @description Records created in the month. */
+            count: number;
+        };
+        UsageTrendMonthResponse: {
+            /** @example 2026-11 */
+            month: string;
+            /** @description Live people at the end of the month (today for the current month). */
+            seats: number;
+            /** @description Modules that created a record in the month. */
+            modulesInUse: number;
+            modules: components["schemas"]["UsageTrendModuleResponse"][];
+        };
         PeopleUsageResponse: {
             /** @description Live people of the agency (seats used). */
             seats: number;
@@ -20114,6 +20129,8 @@ export interface components {
             usage: components["schemas"]["PlanUsageFigures"];
             /** @description Oldest first. */
             history: components["schemas"]["UsageMonthResponse"][];
+            /** @description Last twelve months, oldest first. */
+            trends: components["schemas"]["UsageTrendMonthResponse"][];
             people: components["schemas"]["PeopleUsageResponse"];
             adoption: components["schemas"]["AdoptionResponse"];
         };

@@ -73247,6 +73247,67 @@
           "apiCalls"
         ]
       },
+      "UsageTrendModuleResponse": {
+        "type": "object",
+        "properties": {
+          "module": {
+            "type": "string",
+            "enum": [
+              "CLIENTS",
+              "REQUIREMENTS",
+              "CANDIDATES",
+              "SUBMISSIONS",
+              "INTERVIEWS",
+              "JOININGS",
+              "INVOICES",
+              "ATTENDANCE",
+              "PAYROLL",
+              "TASKS",
+              "LEADS",
+              "EXPENSES",
+              "VENDORS",
+              "SUPPORT"
+            ]
+          },
+          "count": {
+            "type": "number",
+            "description": "Records created in the month."
+          }
+        },
+        "required": [
+          "module",
+          "count"
+        ]
+      },
+      "UsageTrendMonthResponse": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string",
+            "example": "2026-11"
+          },
+          "seats": {
+            "type": "number",
+            "description": "Live people at the end of the month (today for the current month)."
+          },
+          "modulesInUse": {
+            "type": "number",
+            "description": "Modules that created a record in the month."
+          },
+          "modules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UsageTrendModuleResponse"
+            }
+          }
+        },
+        "required": [
+          "month",
+          "seats",
+          "modulesInUse",
+          "modules"
+        ]
+      },
       "PeopleUsageResponse": {
         "type": "object",
         "properties": {
@@ -73355,6 +73416,13 @@
               "$ref": "#/components/schemas/UsageMonthResponse"
             }
           },
+          "trends": {
+            "description": "Last twelve months, oldest first.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UsageTrendMonthResponse"
+            }
+          },
           "people": {
             "$ref": "#/components/schemas/PeopleUsageResponse"
           },
@@ -73370,6 +73438,7 @@
           "limits",
           "usage",
           "history",
+          "trends",
           "people",
           "adoption"
         ]
