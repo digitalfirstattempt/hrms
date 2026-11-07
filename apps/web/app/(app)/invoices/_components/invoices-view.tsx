@@ -175,17 +175,17 @@ function InvoiceList({ title, purpose }: { title: string; purpose: string }) {
               <TableHeader>
                 <TableRow>
                   <TableHead className="text-overline uppercase">Invoice</TableHead>
-                  <TableHead className="text-overline uppercase">Invoiced</TableHead>
-                  <TableHead className="text-overline uppercase">Due</TableHead>
-                  <TableHead className="text-overline text-right uppercase">Amount (incl. GST)</TableHead>
-                  <TableHead className="text-overline text-right uppercase">Outstanding</TableHead>
+                  <TableHead className="text-overline hidden uppercase md:table-cell">Invoiced</TableHead>
+                  <TableHead className="text-overline hidden uppercase md:table-cell">Due</TableHead>
+                  <TableHead className="text-overline hidden text-right uppercase md:table-cell">Amount (incl. GST)</TableHead>
+                  <TableHead className="text-overline hidden text-right uppercase md:table-cell">Outstanding</TableHead>
                   <TableHead className="text-overline uppercase">Status</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {data.items.map((invoice) => (
                   <TableRow key={invoice.id}>
-                    <TableCell className="min-w-56 max-w-80">
+                    <TableCell className="max-w-80 md:min-w-56">
                       <button
                         type="button"
                         onClick={() => setOpenId(invoice.id)}
@@ -205,12 +205,21 @@ function InvoiceList({ title, purpose }: { title: string; purpose: string }) {
                             </>
                           )}
                         </span>
+                        <span className="mt-1 grid gap-0.5 text-xs whitespace-normal text-muted-foreground tabular md:hidden">
+                          <span>
+                            Invoiced {formatBusinessDate(invoice.invoiceDate)} · Due{" "}
+                            <span className={cn(invoice.standing === "OVERDUE" && "font-medium text-danger")}>{formatBusinessDate(invoice.dueDate)}</span>
+                          </span>
+                          <span>
+                            <span className="font-medium text-foreground">{formatPaise(invoice.totalPaise)}</span> · owes {formatPaise(invoice.outstandingPaise)}
+                          </span>
+                        </span>
                       </button>
                     </TableCell>
-                    <TableCell className="whitespace-nowrap">{formatBusinessDate(invoice.invoiceDate)}</TableCell>
-                    <TableCell className={cn("whitespace-nowrap", invoice.standing === "OVERDUE" && "font-medium text-danger")}>{formatBusinessDate(invoice.dueDate)}</TableCell>
-                    <TableCell className="text-right font-medium whitespace-nowrap">{formatPaise(invoice.totalPaise)}</TableCell>
-                    <TableCell className="text-right whitespace-nowrap">{formatPaise(invoice.outstandingPaise)}</TableCell>
+                    <TableCell className="hidden whitespace-nowrap md:table-cell">{formatBusinessDate(invoice.invoiceDate)}</TableCell>
+                    <TableCell className={cn("hidden whitespace-nowrap md:table-cell", invoice.standing === "OVERDUE" && "font-medium text-danger")}>{formatBusinessDate(invoice.dueDate)}</TableCell>
+                    <TableCell className="hidden text-right font-medium whitespace-nowrap md:table-cell">{formatPaise(invoice.totalPaise)}</TableCell>
+                    <TableCell className="hidden text-right whitespace-nowrap md:table-cell">{formatPaise(invoice.outstandingPaise)}</TableCell>
                     <TableCell>
                       <InvoiceStandingBadge standing={invoice.standing} />
                     </TableCell>
