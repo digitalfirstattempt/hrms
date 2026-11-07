@@ -1,6 +1,6 @@
 import { BILLING_DISPUTE_LIVE_STATUSES, type InvoiceStatus } from '@fa/shared';
 import { invoiceScope } from '../common/data-scope.js';
-import { indiaDayRange } from '../common/date-only.js';
+import { indiaDayRange, toDbDate } from '../common/date-only.js';
 import type { Prisma } from '../generated/prisma/client.js';
 
 /**
@@ -107,6 +107,36 @@ export function disputesRecordedBetween(
 ): Prisma.BillingDisputeWhereInput {
   return {
     createdAt: { gte: indiaDayRange(from).gte, lt: indiaDayRange(to).lt },
+  };
+}
+
+/**
+ * Taxable value of the credit and debit notes dated (`noteDate`) from `from` to `to`, both included, that disputes in `base` raised
+ * (T-1430, D-867). A withdrawn dispute has no note, so it counts nowhere, as in `disputeTotals`.
+ */
+export async function noteTotalsDatedBetween(
+  db: Prisma.TransactionClient,
+  base: Prisma.BillingDisputeWhereInput,
+  from: string,
+  to: string,
+): Promise<{ creditedPaise: number; debitedPaise: number }> {
+  const dispute: Prisma.BillingDisputeWhereInput = {
+    AND: [base, { status: { not: 'WITHDRAWN' } }],
+  };
+  const noteDate = { gte: toDbDate(from), lte: toDbDate(to) };
+  const [credited, debited] = await Promise.all([
+    db.invoiceNote.aggregate({
+      where: { kind: 'CREDIT', noteDate, dispute: { is: dispute } },
+      _sum: { subtotalPaise: true },
+    }),
+    db.invoiceNote.aggregate({
+      where: { kind: 'DEBIT', noteDate, dispute: { is: dispute } },
+      _sum: { subtotalPaise: true },
+    }),
+  ]);
+  return {
+    creditedPaise: credited._sum.subtotalPaise ?? 0,
+    debitedPaise: debited._sum.subtotalPaise ?? 0,
   };
 }
 
