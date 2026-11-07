@@ -418,21 +418,31 @@ describe('Two-agency list, detail, export and write cases (e2e)', () => {
 
   it('announcements: another agency Owner archive is a 404, the own Owner may', async () => {
     const post = await prisma.announcement.create({
-      data: { title: `Notice ${run}`, body: 'Deepa', createdById: a.manager.id },
+      data: {
+        title: `Notice ${run}`,
+        body: 'Deepa',
+        createdById: a.manager.id,
+      },
       select: { id: true },
     });
     try {
-      await send('post', b.boss, `/announcements/${post.id}/archive`, {}).expect(
-        404,
-      );
+      await send(
+        'post',
+        b.boss,
+        `/announcements/${post.id}/archive`,
+        {},
+      ).expect(404);
       const kept = await prisma.announcement.findUniqueOrThrow({
         where: { id: post.id },
         select: { archivedAt: true },
       });
       expect(kept.archivedAt).toBeNull();
-      await send('post', a.boss, `/announcements/${post.id}/archive`, {}).expect(
-        200,
-      );
+      await send(
+        'post',
+        a.boss,
+        `/announcements/${post.id}/archive`,
+        {},
+      ).expect(200);
     } finally {
       await prisma.announcement.deleteMany({ where: { id: post.id } });
     }

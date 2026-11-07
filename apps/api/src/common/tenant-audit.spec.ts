@@ -80,6 +80,7 @@ const AUDITED: Record<string, number> = {
   'performance/team-targets.service.ts': 4,
   'permissions/permissions.service.ts': 1,
   'platform-admins/platform-admins.service.ts': 3,
+  'platform-billing/platform-invoice-notices.service.ts': 1,
   'policies/policies.service.ts': 3,
   'presence/presence.service.ts': 3,
   'prisma/seed.ts': 1,

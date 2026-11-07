@@ -251,7 +251,12 @@ describe('Support desk (e2e)', () => {
     );
     await get(c.operator, `/platform/support-requests/${b.id}`).expect(200);
 
-    for (const who of ['alphaOwner', 'betaOwner', 'alphaManager', 'plainOwner']) {
+    for (const who of [
+      'alphaOwner',
+      'betaOwner',
+      'alphaManager',
+      'plainOwner',
+    ]) {
       await get(c[who], '/platform/support-requests').expect(403);
       await get(c[who], `/platform/support-requests/${a.id}`).expect(403);
       await get(c[who], '/platform/support-requests/operators').expect(403);
