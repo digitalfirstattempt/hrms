@@ -14,6 +14,7 @@ import {
 } from '@fa/shared';
 import type { Request } from 'express';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
+import type { VendorSession } from '../auth/vendor-session.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { accessOf, type AgencyAccess } from './access-rules.js';
 import { overdueSinceByAgency } from './overdue-invoices.js';
@@ -124,11 +125,15 @@ export class AgencyAccessService {
   }
 }
 
-type GuardedRequest = Request & { user?: SessionUser };
+type GuardedRequest = Request & {
+  user?: SessionUser;
+  vendor?: VendorSession;
+};
 
 /**
- * Global guard, after `SessionGuard` (T-826, F-093, D-750). A public or vendor route has no `request.user` and passes.
- * For a staff session it looks the agency's access state up once per request: `FULL` and `GRACE` pass; `RESTRICTED`
+ * Global guard, after `SessionGuard` (T-826, F-093, D-750). A public route has neither `request.user` nor
+ * `request.vendor` and passes. A vendor portal session (T-1590, D-835) is held to its own agency's state like staff.
+ * For a staff or vendor session it looks the agency's access state up once per request: `FULL` and `GRACE` pass; `RESTRICTED`
  * passes reads (GET, HEAD) and routes marked `@AllowWhenLapsed()`; `SUSPENDED` passes only the marked routes.
  */
 @Injectable()
@@ -141,12 +146,11 @@ export class AgencyAccessGuard implements CanActivate {
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<GuardedRequest>();
     const user = request.user;
-    if (!user) return true;
-    const { state, notice } = await this.access.of(
-      user.agencyId,
-      new Date(),
-      user.id,
-    );
+    const vendor = request.vendor;
+    if (!user && !vendor) return true;
+    const { state, notice } = user
+      ? await this.access.of(user.agencyId, new Date(), user.id)
+      : await this.access.of(vendor?.agencyId ?? '');
     if (state === 'FULL' || state === 'GRACE') return true;
     const allowed = this.reflector.getAllAndOverride<boolean | undefined>(
       ALLOW_WHEN_LAPSED,

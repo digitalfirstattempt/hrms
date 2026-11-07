@@ -17,6 +17,7 @@ import {
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
+import { AllowWhenLapsed } from '../subscriptions/agency-access.js';
 import { VendorPortal, VendorSeatAllowed } from './audience.decorator.js';
 import { CurrentVendor } from './current-vendor.decorator.js';
 import { ChangePasswordDto } from './dto/change-password.dto.js';
@@ -44,6 +45,7 @@ function toResponse(vendor: VendorSession): VendorSessionResponse {
 @Controller('vendor-portal/auth')
 @VendorPortal()
 @VendorSeatAllowed()
+@AllowWhenLapsed()
 export class VendorAuthController {
   constructor(
     private readonly auth: VendorAuthService,
