@@ -128,6 +128,46 @@ describe('Permission builder (e2e)', () => {
     await send('post', '/clients', blocked.cookie, {}).expect(400);
   });
 
+  it('a role change that lands while an override is being set never leaves an override for the old role (T-864d)', async () => {
+    const owner = await person('BOSS');
+    const manager = await person('MANAGER');
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let locked: () => void = () => undefined;
+    const lockTaken = new Promise<void>((resolve) => {
+      locked = resolve;
+    });
+    // A role change holds the person's row; the override request starts meanwhile and must wait for it.
+    const change = prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: manager.user.id },
+        data: { role: 'TL' },
+      });
+      locked();
+      await held;
+    });
+    await lockTaken;
+    const pending = setPermission(owner.cookie, {
+      userId: manager.user.id,
+      module: 'clients',
+      action: 'create',
+      effect: 'GRANT',
+    }).then((res) => res);
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    release();
+    await change;
+    const res = await pending;
+    // The role is read after the change: a TL cannot be given this action, so nothing is stored.
+    expect(res.status).toBe(400);
+    expect(
+      await prisma.permissionOverride.count({
+        where: { userId: manager.user.id },
+      }),
+    ).toBe(0);
+  });
+
   it('the accounting export follows the permission: Accounts by default, a Manager once granted', async () => {
     const owner = await person('BOSS');
     const manager = await person('MANAGER');
