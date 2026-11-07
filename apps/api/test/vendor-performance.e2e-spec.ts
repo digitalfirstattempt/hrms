@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomInt, randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES, type Stage } from '@fa/shared';
@@ -93,6 +94,7 @@ describe('Vendor performance (e2e)', () => {
     const vendor = async (label: string, ownerId: string, extra = {}) => {
       const row = await prisma.vendor.create({
         data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
           name: `Deepa ${run} ${label}`,
           city: 'Pune',
           contactName: 'Deepa',
@@ -113,6 +115,7 @@ describe('Vendor performance (e2e)', () => {
 
     const client = await prisma.client.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa ${run} Textiles`,
         managerId: manager.id,
         createdById: boss.id,
@@ -144,6 +147,7 @@ describe('Vendor performance (e2e)', () => {
     ) => {
       const row = await prisma.candidate.create({
         data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
           name: 'Deepa',
           phone: randomPhone(),
           ownerId: manager.id,
@@ -204,7 +208,12 @@ describe('Vendor performance (e2e)', () => {
     await submit(onArchivedJob, archivedJob, 'JOINED', 1); // its requirement is archived: not live
     // A candidate a Manager added by hand (no vendor) and one of another vendor never count for A.
     const stranger = await prisma.candidate.create({
-      data: { name: 'Deepa', phone: randomPhone(), ownerId: manager.id },
+      data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
+        name: 'Deepa',
+        phone: randomPhone(),
+        ownerId: manager.id,
+      },
       select: { id: true },
     });
     candidateIds.push(stranger.id);
@@ -416,6 +425,7 @@ describe('Vendor performance (e2e)', () => {
     beforeAll(async () => {
       const client = await prisma.client.create({
         data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
           name: `Deepa ${tag} Textiles`,
           managerId: manager.id,
           createdById: boss.id,
@@ -436,6 +446,7 @@ describe('Vendor performance (e2e)', () => {
       const vendor = async (name: string, ownerId: string) => {
         const row = await prisma.vendor.create({
           data: {
+            agencyId: BOOTSTRAP_AGENCY_ID,
             name: `Deepa ${tag} ${name}`,
             city: 'Pune',
             contactName: 'Deepa',
@@ -458,6 +469,7 @@ describe('Vendor performance (e2e)', () => {
       ) => {
         const row = await prisma.candidate.create({
           data: {
+            agencyId: BOOTSTRAP_AGENCY_ID,
             name: 'Deepa',
             phone: randomPhone(),
             ownerId: manager.id,

@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomUUID } from 'node:crypto';
 import type { INestApplication, Type } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -108,6 +109,7 @@ export async function createDeepa(
   if (!prisma) throw new Error('Call bootApp() before createDeepa().');
   const user = await prisma.user.create({
     data: {
+      agencyId: BOOTSTRAP_AGENCY_ID,
       name: 'Deepa',
       email: `deepa+${randomUUID()}@example.test`,
       passwordHash: await testPasswordHash(),
@@ -224,7 +226,7 @@ export async function leaveFields(
       select: { id: true },
     })) ??
     (await prisma.leaveType.create({
-      data: { name: 'General' },
+      data: { agencyId: BOOTSTRAP_AGENCY_ID, name: 'General' },
       select: { id: true },
     }));
   const days =

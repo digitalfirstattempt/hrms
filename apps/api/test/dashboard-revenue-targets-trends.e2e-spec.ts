@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES, type Role } from '@fa/shared';
@@ -89,7 +90,12 @@ describe('Dashboard revenue, targets and trends (e2e, T-808)', () => {
 
   async function client(label: string, managerId: string) {
     const row = await prisma.client.create({
-      data: { name: `Deepa ${run} ${label}`, managerId, createdById: boss.id },
+      data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
+        name: `Deepa ${run} ${label}`,
+        managerId,
+        createdById: boss.id,
+      },
       select: { id: true, name: true },
     });
     clientIds.push(row.id);
@@ -114,6 +120,7 @@ describe('Dashboard revenue, targets and trends (e2e, T-808)', () => {
     const half = Math.round((total * 18) / 118 / 2);
     return prisma.invoice.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         ...invoiceNumbering(date),
         clientId: owner.id,
         clientName: owner.name,
@@ -161,6 +168,7 @@ describe('Dashboard revenue, targets and trends (e2e, T-808)', () => {
   ) {
     const candidate = await prisma.candidate.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa ${run} candidate`,
         phone: `9${Math.floor(Math.random() * 1e9)
           .toString()

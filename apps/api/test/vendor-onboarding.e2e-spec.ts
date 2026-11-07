@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomInt, randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES, VENDOR_ONBOARDING_STATES } from '@fa/shared';
@@ -62,6 +63,7 @@ describe('Vendor onboarding tracker (e2e)', () => {
   ) {
     const vendor = await prisma.vendor.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa ${run} ${label}`,
         city: 'Pune',
         contactName: 'Deepa',

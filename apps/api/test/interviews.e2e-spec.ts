@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomInt, randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES, type InterviewStatus, type Stage } from '@fa/shared';
@@ -70,6 +71,7 @@ describe('Interviews (e2e)', () => {
     const accounts = await createDeepa('ACCOUNTS', manager.id);
     const client = await prisma.client.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `${uniqueName()} Textiles`,
         managerId: manager.id,
         createdById: boss.id,

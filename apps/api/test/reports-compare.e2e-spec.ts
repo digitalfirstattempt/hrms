@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES, type Role } from '@fa/shared';
@@ -68,6 +69,7 @@ describe('Recruiter comparison (e2e, T-772)', () => {
     const job = async (label: string, managerId: string) => {
       const client = await prisma.client.create({
         data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
           name: `Deepa ${run} ${label}`,
           managerId,
           createdById: boss.id,
@@ -112,6 +114,7 @@ describe('Recruiter comparison (e2e, T-772)', () => {
   ) {
     const candidate = await prisma.candidate.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa ${run} candidate`,
         phone: `9${Math.floor(Math.random() * 1e9)
           .toString()

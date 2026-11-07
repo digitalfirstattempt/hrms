@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomInt } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { CANDIDATE_NOTE_MAX, ROLES } from '@fa/shared';
@@ -37,7 +38,12 @@ describe('Candidate notes (e2e)', () => {
     const otherRec = await createDeepa('RECRUITER', otherTl.id);
     const accounts = await createDeepa('ACCOUNTS', manager.id);
     const candidate = await prisma.candidate.create({
-      data: { name: 'Deepa', phone: randomPhone(), ownerId: rec.id },
+      data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
+        name: 'Deepa',
+        phone: randomPhone(),
+        ownerId: rec.id,
+      },
     });
     return {
       boss,
@@ -164,6 +170,7 @@ describe('Candidate notes (e2e)', () => {
     // The Manager sees a candidate through a submission on one of their clients, the Owner sees all.
     const client = await prisma.client.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: 'Deepa Textiles',
         managerId: manager.id,
         createdById: manager.id,
@@ -255,7 +262,12 @@ describe('Candidate notes (e2e)', () => {
         (await post(cookie.rec, `${path}/${missing}/archive`)).status,
       ).toBe(404);
       const other = await prisma.candidate.create({
-        data: { name: 'Deepa', phone: randomPhone(), ownerId: rec.id },
+        data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
+          name: 'Deepa',
+          phone: randomPhone(),
+          ownerId: rec.id,
+        },
       });
       const foreign = await post(cookie.rec, `/candidates/${other.id}/notes`, {
         body: 'Elsewhere.',

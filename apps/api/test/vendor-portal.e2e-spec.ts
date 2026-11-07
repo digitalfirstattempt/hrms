@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomInt, randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -66,6 +67,7 @@ describe('Vendor portal (e2e)', () => {
     const email = `vendor+${randomUUID()}@agency.test`;
     const vendor = await prisma.vendor.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa Staffing ${randomUUID().slice(0, 8)}`,
         city: 'Pune',
         contactName: 'Deepa',
@@ -569,6 +571,7 @@ describe('Vendor portal (e2e)', () => {
       const { a, manager } = await world();
       const staffCandidate = await prisma.candidate.create({
         data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
           name: 'Deepa Secret',
           phone: randomPhone(),
           email: `deepa+${randomUUID()}@candidate.test`,
@@ -678,7 +681,12 @@ describe('Vendor portal (e2e)', () => {
       const { a, b, manager } = await world();
       const mine = await addSubmission(a);
       const staffCandidate = await prisma.candidate.create({
-        data: { name: 'Deepa', phone: randomPhone(), ownerId: manager.id },
+        data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
+          name: 'Deepa',
+          phone: randomPhone(),
+          ownerId: manager.id,
+        },
         select: { id: true },
       });
       expect((await uploadResume(b, mine.id, PDF, 'r.pdf')).status).toBe(404);
@@ -728,7 +736,12 @@ describe('Vendor portal (e2e)', () => {
       const { a, vendorA, manager } = await world();
       const mine = await addSubmission(a);
       await prisma.candidate.create({
-        data: { name: 'Deepa', phone: randomPhone(), ownerId: manager.id },
+        data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
+          name: 'Deepa',
+          phone: randomPhone(),
+          ownerId: manager.id,
+        },
       });
       const archived = await addSubmission(a);
       await prisma.candidate.update({
@@ -750,6 +763,7 @@ describe('Vendor portal (e2e)', () => {
 
       const client = await prisma.client.create({
         data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
           name: 'Deepa Secret Client',
           managerId: manager.id,
           createdById: manager.id,

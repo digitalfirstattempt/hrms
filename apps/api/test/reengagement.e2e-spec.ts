@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import {
@@ -69,6 +70,7 @@ describe('Candidate re-engagement (e2e, T-843)', () => {
   async function job(label: string, managerId: string) {
     const client = await prisma.client.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa ${run} ${label}`,
         managerId,
         createdById: fx.boss.id,
@@ -104,6 +106,7 @@ describe('Candidate re-engagement (e2e, T-843)', () => {
     const { ageDays = 90, archived, vendorId, ...profile } = extra;
     const row = await prisma.candidate.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa ${run} ${label}`,
         phone: `9${Math.floor(Math.random() * 1e9)
           .toString()
@@ -209,12 +212,17 @@ describe('Candidate re-engagement (e2e, T-843)', () => {
     const requirementId = await job('listing', fx.manager.id);
     const secondRequirementId = await job('listing second', fx.manager.id);
     const reason = await prisma.rejectionReason.create({
-      data: { label: `Deepa ${run} salary`, vendorFeedback: 'Salary gap.' },
+      data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
+        label: `Deepa ${run} salary`,
+        vendorFeedback: 'Salary gap.',
+      },
       select: { id: true },
     });
     reasonIds.push(reason.id);
     const vendor = await prisma.vendor.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa ${run} vendor`,
         city: 'Pune',
         contactName: 'Deepa',
@@ -649,6 +657,7 @@ describe('Candidate re-engagement (e2e, T-843)', () => {
     const requirementId = await job('refuse', fx.manager.id);
     const vendor = await prisma.vendor.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa ${run} vendor two`,
         city: 'Pune',
         contactName: 'Deepa',

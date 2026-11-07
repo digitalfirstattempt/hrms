@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomInt, randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES, VENDOR_PAYOUT_FORECAST_NOTE, type Stage } from '@fa/shared';
@@ -66,6 +67,7 @@ describe('Vendor payout forecast (e2e)', () => {
   async function vendor(label: string, terms: object, ownerId: string) {
     const row = await prisma.vendor.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa ${run} ${label}`,
         city: 'Pune',
         contactName: 'Deepa',
@@ -93,6 +95,7 @@ describe('Vendor payout forecast (e2e)', () => {
   ) {
     const candidate = await prisma.candidate.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa ${run} ${name}`,
         phone: randomPhone(),
         ownerId: manager.id,
@@ -158,6 +161,7 @@ describe('Vendor payout forecast (e2e)', () => {
     clientId = (
       await prisma.client.create({
         data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
           name: `Deepa ${run} Textiles`,
           managerId: manager.id,
           createdById: boss.id,

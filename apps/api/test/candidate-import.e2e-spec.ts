@@ -153,10 +153,16 @@ describe('Candidate import (e2e)', () => {
     const [a, b, taken, emailTaken] = [phone(), phone(), phone(), phone()];
     const takenEmail = `taken-${randomInt(1e9)}@example.test`;
     await prisma.candidate.create({
-      data: { name: 'Deepa', phone: taken, ownerId: rec.id },
+      data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
+        name: 'Deepa',
+        phone: taken,
+        ownerId: rec.id,
+      },
     });
     await prisma.candidate.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: 'Deepa',
         phone: phone(),
         email: takenEmail,
@@ -250,7 +256,12 @@ describe('Candidate import (e2e)', () => {
     const { rec, recCookie } = await org();
     const [fresh, taken] = [phone(), phone()];
     await prisma.candidate.create({
-      data: { name: 'Deepa', phone: taken, ownerId: rec.id },
+      data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
+        name: 'Deepa',
+        phone: taken,
+        ownerId: rec.id,
+      },
     });
     const res = await run(
       recCookie,

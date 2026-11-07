@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomUUID } from 'node:crypto';
 import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -51,6 +52,7 @@ describe('Client agreements (e2e)', () => {
     const rec = await createDeepa('RECRUITER', tl.id);
     const client = await prisma.client.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa Textiles ${randomUUID().slice(0, 8)}`,
         managerId: manager.id,
         createdById: manager.id,

@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomInt, randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
@@ -45,6 +46,7 @@ describe('Pre-screening questions (e2e)', () => {
     const otherRec = await createDeepa('RECRUITER', manager.id);
     const client = await prisma.client.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa ${randomUUID().slice(0, 8)} Textiles`,
         managerId: manager.id,
         createdById: boss.id,

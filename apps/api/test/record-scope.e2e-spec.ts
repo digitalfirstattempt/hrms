@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomInt } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
@@ -42,7 +43,12 @@ describe('Record-level access scope (e2e)', () => {
     const accounts = await createDeepa('ACCOUNTS', manager.id);
     const candidate = (ownerId: string) =>
       prisma.candidate.create({
-        data: { name: 'Deepa', phone: randomPhone(), ownerId },
+        data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
+          name: 'Deepa',
+          phone: randomPhone(),
+          ownerId,
+        },
       });
     const mine = await candidate(rec.id);
     const mates = await candidate(mate.id);
@@ -387,7 +393,12 @@ describe('Record-level access scope (e2e)', () => {
   it("TEAM for a Recruiter is the people who share their Team Lead: the Team Lead's own records are not in it", async () => {
     const t = await setup();
     const tls = await prisma.candidate.create({
-      data: { name: 'Deepa', phone: randomPhone(), ownerId: t.tl.id },
+      data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
+        name: 'Deepa',
+        phone: randomPhone(),
+        ownerId: t.tl.id,
+      },
     });
     await patch(t.cookie.boss, `/employees/${t.rec.id}/record-access`, {
       recordScope: 'TEAM',

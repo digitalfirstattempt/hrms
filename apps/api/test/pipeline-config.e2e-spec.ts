@@ -75,6 +75,7 @@ describe('Pipeline config (e2e)', () => {
     const accounts = await createDeepa('ACCOUNTS', manager.id);
     const client = await prisma.client.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa Textiles ${randomUUID().slice(0, 8)}`,
         managerId: manager.id,
         createdById: boss.id,
@@ -99,6 +100,7 @@ describe('Pipeline config (e2e)', () => {
   ) {
     const c = await prisma.candidate.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa ${randomUUID().slice(0, 8)}`,
         phone: randomPhone(),
         ownerId: owner.id,
@@ -334,6 +336,7 @@ describe('Pipeline config (e2e)', () => {
               agencyId_stage: { agencyId: BOOTSTRAP_AGENCY_ID, stage: STAGE },
             },
             create: {
+              agencyId: BOOTSTRAP_AGENCY_ID,
               stage: STAGE,
               enabled: true,
               allowedFrom: [],

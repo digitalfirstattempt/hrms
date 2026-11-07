@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { INestApplication } from '@nestjs/common';
@@ -65,6 +66,7 @@ describe('Fee revisions (e2e)', () => {
   async function seedClient(manager: TestUser) {
     return prisma.client.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa Textiles ${randomUUID().slice(0, 8)}`,
         managerId: manager.id,
         createdById: manager.id,
@@ -778,6 +780,7 @@ describe('Fee revisions (e2e)', () => {
       const { boss, manager, otherManager } = await org();
       const client = await prisma.client.create({
         data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
           name: `Deepa Textiles ${randomUUID().slice(0, 8)}`,
           managerId: manager.id,
           createdById: manager.id,

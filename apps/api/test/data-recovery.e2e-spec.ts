@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomUUID } from 'node:crypto';
 import { appendFileSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -89,6 +90,7 @@ describe('Data export and recovery (e2e)', () => {
     const cookie = await sessionFor(owner);
     const row = await prisma.candidate.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `=SUM(1) Deepa ${run}`,
         phone: `9${run.replace(/\D/g, '1').padEnd(9, '2').slice(0, 9)}`,
         ownerId: owner.id,
@@ -244,7 +246,11 @@ describe('Data export and recovery (e2e)', () => {
     const owner = await createDeepa('BOSS', null, { platformAdmin: true });
     const cookie = await sessionFor(owner);
     const stuck = await prisma.dataBackup.create({
-      data: { status: 'RUNNING', createdById: owner.id },
+      data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
+        status: 'RUNNING',
+        createdById: owner.id,
+      },
       select: { id: true },
     });
     await post('/data-recovery/backups', cookie).expect(409);

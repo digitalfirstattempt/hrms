@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomInt, randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { OFFER_LETTER_DEFAULT_BODY, ROLES, type Stage } from '@fa/shared';
@@ -58,6 +59,7 @@ describe('Offer letters (e2e)', () => {
     const accounts = await createDeepa('ACCOUNTS', manager.id);
     const client = await prisma.client.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `${uniqueName()} Textiles`,
         managerId: manager.id,
         createdById: boss.id,

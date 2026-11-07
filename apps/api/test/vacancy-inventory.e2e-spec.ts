@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomInt, randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
@@ -57,6 +58,7 @@ describe('Vacancy inventory (e2e)', () => {
     const recruiter = await createDeepa('RECRUITER', tl.id);
     const client = await prisma.client.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa Textiles ${randomUUID().slice(0, 8)}`,
         managerId: manager.id,
         createdById: boss.id,
@@ -91,6 +93,7 @@ describe('Vacancy inventory (e2e)', () => {
   async function selected(o: Awaited<ReturnType<typeof org>>, id: string) {
     const candidate = await prisma.candidate.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa ${randomUUID().slice(0, 8)}`,
         phone: `9${String(randomInt(0, 1_000_000_000)).padStart(9, '0')}`,
         ownerId: o.recruiter.id,
@@ -126,6 +129,7 @@ describe('Vacancy inventory (e2e)', () => {
   ) {
     const candidate = await prisma.candidate.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa ${randomUUID().slice(0, 8)}`,
         phone: `9${String(randomInt(0, 1_000_000_000)).padStart(9, '0')}`,
         ownerId: o.recruiter.id,
@@ -262,6 +266,7 @@ describe('Vacancy inventory (e2e)', () => {
     const o = await org();
     const second = await prisma.client.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa Mills ${randomUUID().slice(0, 8)}`,
         managerId: o.manager.id,
         createdById: o.boss.id,

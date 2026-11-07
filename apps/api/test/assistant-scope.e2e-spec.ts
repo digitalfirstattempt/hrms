@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomUUID } from 'node:crypto';
 import type Anthropic from '@anthropic-ai/sdk';
 import { INestApplication } from '@nestjs/common';
@@ -93,6 +94,7 @@ describe('AI assistant lookups by role (e2e, T-603)', () => {
   ) {
     const row = await prisma.candidate.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa ${run} ${label}`,
         phone: phone(),
         email: `${label}.${run}.${candidateIds.length}@example.test`,
@@ -133,6 +135,7 @@ describe('AI assistant lookups by role (e2e, T-603)', () => {
     const client = async (label: string, managerId: string) => {
       const row = await prisma.client.create({
         data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
           name: `Deepa ${run} ${label}`,
           managerId,
           createdById: boss.id,
@@ -392,6 +395,7 @@ describe('AI assistant lookups by role (e2e, T-603)', () => {
     it('does not show a job of an archived client', async () => {
       const client = await prisma.client.create({
         data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
           name: `Deepa ${run} Closed shop`,
           managerId: fx.manager.id,
           createdById: fx.boss.id,
@@ -488,6 +492,7 @@ describe('AI assistant lookups by role (e2e, T-603)', () => {
         email: `bulk${i}.${run}@example.test`,
         ownerId: fx.manager.id,
         education: `Bulk ${run}`,
+        agencyId: BOOTSTRAP_AGENCY_ID,
       }));
       await prisma.candidate.createMany({ data });
       const created = await prisma.candidate.findMany({

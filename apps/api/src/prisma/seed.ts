@@ -28,7 +28,7 @@ export async function seedOwner(prisma: PrismaClient) {
   };
   return prisma.user.upsert({
     where: { agencyId_email: { agencyId: PLATFORM_AGENCY_ID, email } },
-    create: { email, ...data },
+    create: { agencyId: PLATFORM_AGENCY_ID, email, ...data },
     update: data,
     select: { id: true, email: true, role: true },
   });

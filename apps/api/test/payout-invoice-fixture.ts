@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { addDays, indiaDay, toDbDate } from './../src/common/date-only.js';
 import type { PrismaService } from './../src/prisma/prisma.service.js';
 import { invoiceNumbering } from './invoice-fixture.js';
@@ -21,6 +22,7 @@ export async function invoiceJoining(
   const today = indiaDay(new Date());
   const invoice = await prisma.invoice.create({
     data: {
+      agencyId: BOOTSTRAP_AGENCY_ID,
       ...invoiceNumbering(today),
       clientId: args.clientId,
       clientName: 'Deepa Textiles',

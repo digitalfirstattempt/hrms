@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES, type ReportKind, type Role } from '@fa/shared';
@@ -91,6 +92,7 @@ describe('Finance reports (e2e, T-604)', () => {
   async function client(label: string, managerId: string, boss: TestUser) {
     const row = await prisma.client.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa ${run} ${label}`,
         managerId,
         createdById: boss.id,
@@ -121,6 +123,7 @@ describe('Finance reports (e2e, T-604)', () => {
     const invoiceDate = options.date ?? today;
     const row = await prisma.invoice.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         ...invoiceNumbering(invoiceDate),
         clientId: owner.id,
         clientName: owner.name,

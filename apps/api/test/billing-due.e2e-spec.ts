@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomInt, randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
@@ -70,6 +71,7 @@ describe('Billing due (e2e)', () => {
   ) {
     const client = await prisma.client.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa Textiles ${randomUUID().slice(0, 8)}`,
         gstin: '27BBBBB1111B1Z5',
         address: '7 Sample Lane, Pune, Maharashtra 411002',
@@ -90,7 +92,12 @@ describe('Billing due (e2e)', () => {
   async function selected(client: { id: string }) {
     const name = `Deepa ${randomUUID().slice(0, 8)}`;
     const candidate = await prisma.candidate.create({
-      data: { name, phone: randomPhone(), ownerId: recruiter.id },
+      data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
+        name,
+        phone: randomPhone(),
+        ownerId: recruiter.id,
+      },
       select: { id: true },
     });
     const requirement = await prisma.requirement.create({

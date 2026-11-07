@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomInt, randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
@@ -58,6 +59,7 @@ describe('Lead channels (e2e)', () => {
     const accounts = await createDeepa('ACCOUNTS', manager.id);
     const client = await prisma.client.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa ${run} Textiles`,
         managerId: manager.id,
         createdById: boss.id,
@@ -66,6 +68,7 @@ describe('Lead channels (e2e)', () => {
     });
     const otherClient = await prisma.client.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa ${run} Traders`,
         managerId: otherManager.id,
         createdById: boss.id,
@@ -145,6 +148,7 @@ describe('Lead channels (e2e)', () => {
     // Not from a lead: in the Reports counts, in no channel.
     const direct = await prisma.candidate.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa ${run} direct`,
         phone: randomPhone(),
         ownerId: tl.id,

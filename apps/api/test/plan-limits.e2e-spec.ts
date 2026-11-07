@@ -342,12 +342,14 @@ describe('Plan limits (e2e)', () => {
     const t0 = new Date('2031-05-10T10:00:00Z');
     await check(t0);
     expect(await notices()).toEqual([]);
-    for (let i = 0; i < 8; i += 1) await limits.consume(boss.agencyId, 'AI_CALLS', t0);
+    for (let i = 0; i < 8; i += 1)
+      await limits.consume(boss.agencyId, 'AI_CALLS', t0);
     await check(new Date(t0.getTime() + 120_000));
     expect(await notices()).toEqual(['limit:AI_CALLS:80:2031-05']);
     await check(new Date(t0.getTime() + 240_000));
     expect(await notices()).toHaveLength(1);
-    for (let i = 0; i < 2; i += 1) await limits.consume(boss.agencyId, 'AI_CALLS', t0);
+    for (let i = 0; i < 2; i += 1)
+      await limits.consume(boss.agencyId, 'AI_CALLS', t0);
     await check(new Date(t0.getTime() + 360_000));
     expect(await notices()).toEqual([
       'limit:AI_CALLS:100:2031-05',

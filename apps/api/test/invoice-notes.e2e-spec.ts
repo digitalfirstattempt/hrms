@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
@@ -77,6 +78,7 @@ describe('Credit and debit notes (e2e)', () => {
   async function client(managerId: string) {
     const row = await prisma.client.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa Traders ${randomUUID().slice(0, 8)}`,
         managerId,
         createdById: boss.id,
@@ -97,6 +99,7 @@ describe('Credit and debit notes (e2e)', () => {
     const gst = gstSplit(subtotal, 18, false);
     const row = await prisma.invoice.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         ...invoiceNumbering(addDays(today, -40)),
         clientId: owner.id,
         clientName: owner.name,

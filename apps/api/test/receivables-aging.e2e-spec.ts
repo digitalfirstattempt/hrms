@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { AGING_BUCKETS, ROLES } from '@fa/shared';
@@ -54,6 +55,7 @@ describe('Receivables aging (e2e)', () => {
   async function client(managerId: string) {
     const row = await prisma.client.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa Textiles ${randomUUID().slice(0, 8)}`,
         managerId,
         createdById: boss.id,
@@ -76,6 +78,7 @@ describe('Receivables aging (e2e)', () => {
     const half = Math.floor(total / 4);
     await prisma.invoice.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         ...invoiceNumbering(date),
         clientId: owner.id,
         clientName: owner.name,

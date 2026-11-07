@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomInt, randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
@@ -54,6 +55,7 @@ describe('Vendor submission caps (e2e)', () => {
   ) {
     const row = await prisma.vendor.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa ${run} ${label}`,
         city: 'Pune',
         contactName: 'Deepa',
@@ -84,6 +86,7 @@ describe('Vendor submission caps (e2e)', () => {
   async function candidate(vendorId: string) {
     const row = await prisma.candidate.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: 'Deepa',
         phone: randomPhone(),
         ownerId: manager.id,
@@ -110,6 +113,7 @@ describe('Vendor submission caps (e2e)', () => {
     c.tl = await sessionFor(tl);
     const client = await prisma.client.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa ${run} Textiles`,
         managerId: manager.id,
         createdById: boss.id,
@@ -231,7 +235,12 @@ describe('Vendor submission caps (e2e)', () => {
   it('a candidate staff added themselves is not limited', async () => {
     const r = await job('Staff job');
     const own = await prisma.candidate.create({
-      data: { name: 'Deepa', phone: randomPhone(), ownerId: manager.id },
+      data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
+        name: 'Deepa',
+        phone: randomPhone(),
+        ownerId: manager.id,
+      },
       select: { id: true },
     });
     candidateIds.push(own.id);

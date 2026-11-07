@@ -455,6 +455,7 @@ describe('Agency registration (e2e)', () => {
       const { email, id } = await verified();
       const taken = await prisma.user.create({
         data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
           name: 'Deepa',
           email,
           passwordHash: 'x',

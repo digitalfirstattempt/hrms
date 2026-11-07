@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomInt, randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { APP_SETTINGS, ROLES } from '@fa/shared';
@@ -77,6 +78,7 @@ describe('Vendor performance-based visibility (e2e)', () => {
   async function vendor(label: string, ownerId = manager.id) {
     const row = await prisma.vendor.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa ${run} ${label}`,
         city: 'Pune',
         contactName: 'Deepa',
@@ -152,7 +154,12 @@ describe('Vendor performance-based visibility (e2e)', () => {
     c.rec = await sessionFor(rec);
     const client = async (name: string, managerId: string) => {
       const row = await prisma.client.create({
-        data: { name: `Deepa ${run} ${name}`, managerId, createdById: boss.id },
+        data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
+          name: `Deepa ${run} ${name}`,
+          managerId,
+          createdById: boss.id,
+        },
         select: { id: true },
       });
       clientIds.push(row.id);
@@ -164,6 +171,7 @@ describe('Vendor performance-based visibility (e2e)', () => {
     standard = await vendor('Standard');
     const cand = await prisma.candidate.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: 'Deepa',
         phone: randomPhone(),
         ownerId: manager.id,

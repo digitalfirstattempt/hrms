@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { FUNNEL_STAGES, ROLES, type Role, type Stage } from '@fa/shared';
@@ -80,6 +81,7 @@ describe('My performance (e2e, T-782)', () => {
     const path = options.path ?? [];
     const candidate = await prisma.candidate.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa ${run} candidate`,
         phone: `9${Math.floor(Math.random() * 1e9)
           .toString()
@@ -192,6 +194,7 @@ describe('My performance (e2e, T-782)', () => {
     fx = await fixture();
     const client = await prisma.client.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa ${run} Textiles`,
         managerId: fx.manager.id,
         createdById: fx.boss.id,

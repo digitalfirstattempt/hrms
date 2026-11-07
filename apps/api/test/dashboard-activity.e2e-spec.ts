@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ACTIVITY_FEED_SIZE, ROLES, type Role } from '@fa/shared';
@@ -49,6 +50,7 @@ describe('Dashboard activity feed (e2e, T-792)', () => {
   async function lane(managerId: string, label: string) {
     const client = await prisma.client.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa ${run} ${label}`,
         managerId,
         createdById: boss.id,
@@ -73,6 +75,7 @@ describe('Dashboard activity feed (e2e, T-792)', () => {
   async function submission(requirementId: string, label: string) {
     const candidate = await prisma.candidate.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa ${run} ${label}`,
         phone: `9${Math.floor(Math.random() * 1e9)
           .toString()

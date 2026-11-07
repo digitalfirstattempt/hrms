@@ -174,7 +174,7 @@ describe('TDS on salary (e2e)', () => {
     if (beforeOld) {
       const { slabs, ...fields } = beforeOld;
       const config = await prisma.taxRegimeConfig.create({
-        data: { regime: 'OLD', ...fields },
+        data: { agencyId: BOOTSTRAP_AGENCY_ID, regime: 'OLD', ...fields },
         select: { id: true },
       });
       await prisma.taxSlab.createMany({

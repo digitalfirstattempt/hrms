@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES, type Role } from '@fa/shared';
@@ -73,6 +74,7 @@ describe('Dashboard revenue chart (e2e, T-780)', () => {
   async function client(label: string, managerId: string) {
     const row = await prisma.client.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa ${run} ${label}`,
         managerId,
         createdById: boss.id,
@@ -90,6 +92,7 @@ describe('Dashboard revenue chart (e2e, T-780)', () => {
     const half = Math.round((options.total * 18) / 118 / 2);
     await prisma.invoice.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         ...invoiceNumbering(options.date),
         clientId: owner.id,
         clientName: owner.name,

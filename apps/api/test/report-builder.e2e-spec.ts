@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomUUID } from 'node:crypto';
 import { inflateRawSync } from 'node:zlib';
 import { INestApplication } from '@nestjs/common';
@@ -123,6 +124,7 @@ describe('Report builder (e2e, T-797)', () => {
   async function candidate(owner: TestUser, label: string) {
     const row = await prisma.candidate.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa ${run} ${label}`,
         phone: phone(),
         ownerId: owner.id,
@@ -175,6 +177,7 @@ describe('Report builder (e2e, T-797)', () => {
     const half = Math.round((options.total * 18) / 118 / 2);
     await prisma.invoice.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         ...invoiceNumbering(date),
         clientId: client.id,
         clientName: client.name,
@@ -212,6 +215,7 @@ describe('Report builder (e2e, T-797)', () => {
     const clientOf = async (label: string, managerId: string) => {
       const row = await prisma.client.create({
         data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
           name: `Deepa ${run} ${label}`,
           managerId,
           createdById: boss.id,

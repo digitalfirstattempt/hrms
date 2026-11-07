@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { DROPOUT_MAX_DAYS, ROLES, type Role, type Stage } from '@fa/shared';
@@ -66,6 +67,7 @@ describe('No-show and dropout analytics (e2e, T-842)', () => {
   async function job(label: string, managerId: string) {
     const client = await prisma.client.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa ${run} ${label}`,
         managerId,
         createdById: fx.boss.id,
@@ -87,7 +89,11 @@ describe('No-show and dropout analytics (e2e, T-842)', () => {
 
   async function reason(label: string) {
     const created = await prisma.rejectionReason.create({
-      data: { label: `Deepa ${run} ${label}`, vendorFeedback: 'Not a fit.' },
+      data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
+        label: `Deepa ${run} ${label}`,
+        vendorFeedback: 'Not a fit.',
+      },
       select: { id: true },
     });
     reasonIds.push(created.id);
@@ -104,6 +110,7 @@ describe('No-show and dropout analytics (e2e, T-842)', () => {
   ) {
     const candidate = await prisma.candidate.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa ${run} candidate`,
         phone: `9${Math.floor(Math.random() * 1e9)
           .toString()

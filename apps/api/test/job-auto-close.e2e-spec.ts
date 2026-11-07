@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomInt, randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
@@ -51,6 +52,7 @@ describe('Job auto-close and reopen (e2e)', () => {
     const recruiter = await createDeepa('RECRUITER', tl.id);
     const client = await prisma.client.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa Textiles ${randomUUID().slice(0, 8)}`,
         managerId: manager.id,
         createdById: boss.id,
@@ -85,6 +87,7 @@ describe('Job auto-close and reopen (e2e)', () => {
   async function selected(o: Awaited<ReturnType<typeof org>>, id: string) {
     const candidate = await prisma.candidate.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa ${randomUUID().slice(0, 8)}`,
         phone: `9${String(randomInt(0, 1_000_000_000)).padStart(9, '0')}`,
         ownerId: o.recruiter.id,

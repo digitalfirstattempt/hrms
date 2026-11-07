@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomInt, randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { APP_SETTINGS, ROLES } from '@fa/shared';
@@ -67,6 +68,7 @@ describe('Invoice approval workflow (e2e)', () => {
   async function makeClient(managerId: string) {
     const row = await prisma.client.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa Textiles ${randomUUID().slice(0, 8)}`,
         gstin: '27BBBBB1111B1Z5',
         address: '7 Sample Lane, Pune, Maharashtra 411002',
@@ -85,6 +87,7 @@ describe('Invoice approval workflow (e2e)', () => {
   async function placement(owner: { id: string }) {
     const candidate = await prisma.candidate.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa ${randomUUID().slice(0, 8)}`,
         phone: randomPhone(),
         ownerId: recruiter.id,

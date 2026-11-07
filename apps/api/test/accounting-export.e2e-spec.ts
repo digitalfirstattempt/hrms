@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
@@ -38,6 +39,7 @@ describe('Accounting export (e2e)', () => {
     const half = Math.floor(total / 4);
     return prisma.invoice.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         ...invoiceNumbering(day),
         clientId: clientIds[0],
         clientName: name,
@@ -72,7 +74,12 @@ describe('Accounting export (e2e)', () => {
     };
     name = `Deepa Exports ${randomUUID().slice(0, 8)}`;
     const client = await prisma.client.create({
-      data: { name, managerId: manager.id, createdById: boss.id },
+      data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
+        name,
+        managerId: manager.id,
+        createdById: boss.id,
+      },
     });
     clientIds.push(client.id);
     const first = await invoice('2005-04-10', 118_000);

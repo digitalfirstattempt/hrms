@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomInt, randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { normalizeEmail } from './../src/auth/email.js';
@@ -19,7 +20,13 @@ describe('Candidate email (e2e)', () => {
 
   async function createCandidate(email: string | null) {
     const candidate = await prisma.candidate.create({
-      data: { name: 'Deepa', phone: randomPhone(), email, ownerId },
+      data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
+        name: 'Deepa',
+        phone: randomPhone(),
+        email,
+        ownerId,
+      },
       select: { id: true, email: true },
     });
     candidateIds.push(candidate.id);
@@ -31,6 +38,7 @@ describe('Candidate email (e2e)', () => {
 
     const owner = await prisma.user.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: 'Deepa',
         email: `deepa+${randomUUID()}@example.test`,
         passwordHash: await testPasswordHash(),

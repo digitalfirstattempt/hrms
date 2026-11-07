@@ -643,8 +643,8 @@ enum ExpenseCategory {
 
 model User {
   id                     String                @id @default(uuid())
-  /// The agency (tenant) this user belongs to (T-822, D-600). Set by the API from the caller's session, never from a request. The DB default is the bootstrap agency, for rows written outside the API.
-  agencyId               String                @default("00000000-0000-4000-8000-000000000001")
+  /// The agency (tenant) this user belongs to (T-822, D-600). Set by the API from the caller's session, never from a request.
+  agencyId               String
   agency                 Agency                @relation(fields: [agencyId], references: [id])
   name                   String
   /// Unique per agency, not across the platform (T-1502, D-800): `@@unique([agencyId, email])`.
@@ -1224,8 +1224,8 @@ model EmployeeIdentityEvent {
 /// A company First Attempt hires for, under an agreement.
 model Client {
   id                  String                @id @default(uuid())
-  /// The agency (tenant) this client belongs to (T-822, D-600). Set by the API from the caller's session, never from a request. The DB default is the bootstrap agency, for rows written outside the API.
-  agencyId            String                @default("00000000-0000-4000-8000-000000000001")
+  /// The agency (tenant) this client belongs to (T-822, D-600). Set by the API from the caller's session, never from a request.
+  agencyId            String
   agency              Agency                @relation(fields: [agencyId], references: [id])
   /// Human code, shown as CLI-0001.
   code                Int                   @unique @default(autoincrement())
@@ -2120,8 +2120,8 @@ model RequirementApprovalChange {
 /// One record per person. Phone and email are unique so duplicates are rejected.
 model Candidate {
   id       String  @id @default(uuid())
-  /// The agency (tenant) this candidate belongs to (T-822, D-600). Set by the API from the caller's session, never from a request. The DB default is the bootstrap agency, for rows written outside the API.
-  agencyId String  @default("00000000-0000-4000-8000-000000000001")
+  /// The agency (tenant) this candidate belongs to (T-822, D-600). Set by the API from the caller's session, never from a request.
+  agencyId String
   agency   Agency  @relation(fields: [agencyId], references: [id])
   /// Human code, shown as CAND-0001.
   code     Int     @unique @default(autoincrement())
@@ -3152,7 +3152,7 @@ enum DeductionKind {
 model DeductionComponent {
   id                     String         @id @default(uuid())
   /// The agency (tenant) whose row this is (T-1500, D-780): read and written through the caller's agency only.
-  agencyId               String         @default("00000000-0000-4000-8000-000000000001")
+  agencyId               String
   agency                 Agency         @relation(fields: [agencyId], references: [id])
   name                   String
   kind                   DeductionKind
@@ -3303,7 +3303,7 @@ enum EarningKind {
 model EarningComponent {
   id          String      @id @default(uuid())
   /// The agency (tenant) whose row this is (T-1500, D-780): read and written through the caller's agency only.
-  agencyId    String      @default("00000000-0000-4000-8000-000000000001")
+  agencyId    String
   agency      Agency      @relation(fields: [agencyId], references: [id])
   name        String
   kind        EarningKind
@@ -3394,7 +3394,7 @@ enum EmployerContributionKind {
 model EmployerContributionComponent {
   id                     String                   @id @default(uuid())
   /// The agency (tenant) whose row this is (T-1500, D-780): read and written through the caller's agency only.
-  agencyId               String                   @default("00000000-0000-4000-8000-000000000001")
+  agencyId               String
   agency                 Agency                   @relation(fields: [agencyId], references: [id])
   name                   String
   kind                   EmployerContributionKind
@@ -3553,7 +3553,7 @@ model Lead {
   /// Indian mobile number stored as its 10 digits (normalizePhone, D-025). Unique per agency (T-1503, D-791).
   phone            String
   /// The agency that holds the lead: its adder's agency, stamped from the session (T-1503, D-791).
-  agencyId         String     @default("00000000-0000-4000-8000-000000000001")
+  agencyId         String
   /// Stored lower-case via normalizeEmail (D-009). Not unique: a lead is not an identity.
   email            String?
   source           LeadSource
@@ -3825,7 +3825,7 @@ model LeaveRequest {
 model LeaveType {
   id                     String         @id @default(uuid())
   /// The agency (tenant) whose row this is (T-1500, D-780): read and written through the caller's agency only.
-  agencyId               String         @default("00000000-0000-4000-8000-000000000001")
+  agencyId               String
   agency                 Agency         @relation(fields: [agencyId], references: [id])
   name                   String
   paid                   Boolean        @default(true)
@@ -3854,7 +3854,7 @@ model LeaveType {
 model Holiday {
   id        String   @id @default(uuid())
   /// The agency (tenant) whose row this is (T-1500, D-780): read and written through the caller's agency only.
-  agencyId  String   @default("00000000-0000-4000-8000-000000000001")
+  agencyId  String
   agency    Agency   @relation(fields: [agencyId], references: [id])
   date      DateTime @db.Date
   name      String
@@ -3871,7 +3871,7 @@ model Holiday {
 model LeavePolicy {
   id            String   @id @default(uuid())
   /// The agency (tenant) whose row this is (T-1500, D-780): read and written through the caller's agency only.
-  agencyId      String   @default("00000000-0000-4000-8000-000000000001")
+  agencyId      String
   agency        Agency   @relation(fields: [agencyId], references: [id])
   /// Always true.
   singleton     Boolean  @default(true)
@@ -3967,7 +3967,7 @@ enum InvoiceLineKind {
 model CompanySettings {
   id                String   @id @default(uuid())
   /// The agency (tenant) whose row this is (T-1500, D-780): read and written through the caller's agency only.
-  agencyId          String   @default("00000000-0000-4000-8000-000000000001")
+  agencyId          String
   agency            Agency   @relation(fields: [agencyId], references: [id])
   /// Always true.
   singleton         Boolean  @default(true)
@@ -4007,7 +4007,7 @@ model CompanySettings {
 model AppSetting {
   id          String   @id @default(uuid())
   /// The agency (tenant) whose row this is (T-1500, D-780): read and written through the caller's agency only.
-  agencyId    String   @default("00000000-0000-4000-8000-000000000001")
+  agencyId    String
   agency      Agency   @relation(fields: [agencyId], references: [id])
   key         String
   value       Json
@@ -4050,7 +4050,7 @@ model AppSettingChange {
 model Invoice {
   id                String        @id @default(uuid())
   /// The agency (tenant) whose row this is (T-1500, D-780): read and written through the caller's agency only.
-  agencyId          String        @default("00000000-0000-4000-8000-000000000001")
+  agencyId          String
   agency            Agency        @relation(fields: [agencyId], references: [id])
   /// Internal reference, shown as INV-0001. Not the statutory number (`number`), and it may skip: a Postgres sequence
   /// keeps a value a rolled-back raise took.
@@ -4165,7 +4165,7 @@ model Invoice {
 model InvoiceSeries {
   /// `2026-27`.
   /// The agency (tenant) whose row this is (T-1500, D-780): read and written through the caller's agency only.
-  agencyId      String   @default("00000000-0000-4000-8000-000000000001")
+  agencyId      String
   agency        Agency   @relation(fields: [agencyId], references: [id])
   financialYear String
   /// The last `seq` handed out (CHECK > 0).
@@ -4399,8 +4399,8 @@ model PaymentReversal {
 /// signs in to the vendor portal through its own `VendorUser`, never as a `User` (T-701).
 model Vendor {
   id                  String                   @id @default(uuid())
-  /// The agency (tenant) this vendor belongs to (T-822, D-600). Set by the API from the caller's session, never from a request. The DB default is the bootstrap agency, for rows written outside the API.
-  agencyId            String                   @default("00000000-0000-4000-8000-000000000001")
+  /// The agency (tenant) this vendor belongs to (T-822, D-600). Set by the API from the caller's session, never from a request.
+  agencyId            String
   agency              Agency                   @relation(fields: [agencyId], references: [id])
   /// Human code, shown as VEN-0001.
   code                Int                      @unique @default(autoincrement())
@@ -5021,7 +5021,7 @@ model VendorBroadcastRecipient {
 model Shift {
   id          String    @id @default(uuid())
   /// The agency (tenant) whose shift this is (T-822, D-600): listed, assigned and archived by that agency's Owner only.
-  agencyId    String    @default("00000000-0000-4000-8000-000000000001")
+  agencyId    String
   agency      Agency    @relation(fields: [agencyId], references: [id])
   name        String
   startMinute Int
@@ -5327,7 +5327,7 @@ enum IncentiveRuleAction {
 model IncentiveRule {
   id          String             @id @default(uuid())
   /// The agency (tenant) whose row this is (T-1500, D-780): read and written through the caller's agency only.
-  agencyId    String             @default("00000000-0000-4000-8000-000000000001")
+  agencyId    String
   agency      Agency             @relation(fields: [agencyId], references: [id])
   name        String
   roleScope   IncentiveRoleScope
@@ -5550,7 +5550,7 @@ enum TaxChangeKind {
 model TaxRegimeConfig {
   id                     String    @id @default(uuid())
   /// The agency (tenant) whose rules these are (T-822, D-600): one row per regime per agency.
-  agencyId               String    @default("00000000-0000-4000-8000-000000000001")
+  agencyId               String
   agency                 Agency    @relation(fields: [agencyId], references: [id])
   regime                 TaxRegime
   /// Taken off the projected yearly income before the slabs, integer paise.
@@ -5643,7 +5643,7 @@ enum ScheduledReportRunStatus {
 model ScheduledReport {
   id           String            @id @default(uuid())
   /// The agency (tenant) whose row this is (T-1500, D-780): read and written through the caller's agency only.
-  agencyId     String            @default("00000000-0000-4000-8000-000000000001")
+  agencyId     String
   agency       Agency            @relation(fields: [agencyId], references: [id])
   ownerId      String
   kind         ReportKind
@@ -5713,7 +5713,7 @@ model ScheduledReportRun {
 model RejectionReason {
   id             String    @id @default(uuid())
   /// The agency (tenant) whose row this is (T-1500, D-780): read and written through the caller's agency only.
-  agencyId       String    @default("00000000-0000-4000-8000-000000000001")
+  agencyId       String
   agency         Agency    @relation(fields: [agencyId], references: [id])
   label          String
   vendorFeedback String
@@ -5994,7 +5994,7 @@ enum RetentionTrigger {
 model RetentionPolicy {
   id          String         @id @default(uuid())
   /// The agency (tenant) whose row this is (T-1500, D-780): read and written through the caller's agency only.
-  agencyId    String         @default("00000000-0000-4000-8000-000000000001")
+  agencyId    String
   agency      Agency         @relation(fields: [agencyId], references: [id])
   dataClass   RetentionClass
   days        Int
@@ -6037,7 +6037,7 @@ model RetentionPolicyChange {
 model RetentionRun {
   id        String           @id @default(uuid())
   /// The agency (tenant) whose row this is (T-1500, D-780): read and written through the caller's agency only.
-  agencyId  String           @default("00000000-0000-4000-8000-000000000001")
+  agencyId  String
   agency    Agency           @relation(fields: [agencyId], references: [id])
   dataClass RetentionClass
   trigger   RetentionTrigger
@@ -6133,7 +6133,7 @@ enum InvoiceNoteReason {
 model InvoiceNote {
   id             String            @id @default(uuid())
   /// The agency (tenant) whose row this is (T-1500, D-780): read and written through the caller's agency only.
-  agencyId       String            @default("00000000-0000-4000-8000-000000000001")
+  agencyId       String
   agency         Agency            @relation(fields: [agencyId], references: [id])
   invoiceId      String
   kind           InvoiceNoteKind
@@ -6173,7 +6173,7 @@ model InvoiceNote {
 model InvoiceNoteSeries {
   financialYear String
   /// The agency (tenant) whose row this is (T-1500, D-780): read and written through the caller's agency only.
-  agencyId      String          @default("00000000-0000-4000-8000-000000000001")
+  agencyId      String
   agency        Agency          @relation(fields: [agencyId], references: [id])
   kind          InvoiceNoteKind
   /// The last `seq` handed out (CHECK > 0).
@@ -6430,7 +6430,7 @@ enum RestoreTestResult {
 model DataBackup {
   id          String           @id @default(uuid())
   /// The agency (tenant) whose row this is (T-1500, D-780): read and written through the caller's agency only.
-  agencyId    String           @default("00000000-0000-4000-8000-000000000001")
+  agencyId    String
   agency      Agency           @relation(fields: [agencyId], references: [id])
   status      DataBackupStatus
   /// The file name inside `BACKUP_DIR`; null until the file is written.
@@ -6798,7 +6798,7 @@ enum CandidateFieldType {
 model CandidateField {
   id         String             @id @default(uuid())
   /// The agency (tenant) whose row this is (T-1500, D-780): read and written through the caller's agency only.
-  agencyId   String             @default("00000000-0000-4000-8000-000000000001")
+  agencyId   String
   agency     Agency             @relation(fields: [agencyId], references: [id])
   label      String
   type       CandidateFieldType
@@ -6974,7 +6974,7 @@ model MigrationRecord {
   recordId   String
   runId      String
   /// The agency that ran the import (T-1501, D-790): an old-system id is unique per agency, not across them.
-  agencyId   String          @default("00000000-0000-4000-8000-000000000001")
+  agencyId   String
   createdAt  DateTime        @default(now())
   updatedAt  DateTime        @updatedAt
   /// Taken after the record's last write of the import, so a later change to the record shows as `updatedAt` after it (T-1031, D-501).
@@ -7404,7 +7404,7 @@ enum PermissionEffect {
 model PermissionOverride {
   id          String           @id @default(uuid())
   /// The agency (tenant) whose row this is (T-1500, D-780): read and written through the caller's agency only.
-  agencyId    String           @default("00000000-0000-4000-8000-000000000001")
+  agencyId    String
   agency      Agency           @relation(fields: [agencyId], references: [id])
   role        Role?
   userId      String?
@@ -7486,7 +7486,7 @@ enum PipelineCheck {
 model PipelineStageRule {
   stage          Stage
   /// The agency (tenant) whose row this is (T-1500, D-780): read and written through the caller's agency only.
-  agencyId       String          @default("00000000-0000-4000-8000-000000000001")
+  agencyId       String
   agency         Agency          @relation(fields: [agencyId], references: [id])
   label          String?
   enabled        Boolean         @default(true)

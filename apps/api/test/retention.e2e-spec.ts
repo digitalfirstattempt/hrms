@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { INestApplication } from '@nestjs/common';
 import { RETENTION_CLASSES, RETENTION_DEFAULT_DAYS, ROLES } from '@fa/shared';
 import request from 'supertest';
@@ -545,6 +546,7 @@ describe('Data retention (e2e)', () => {
     const newVendor = () =>
       prisma.vendor.create({
         data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
           name: 'Deepa retention vendor',
           city: 'Pune',
           contactName: 'Deepa',

@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomInt, randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
@@ -326,6 +327,7 @@ describe('Vendor document re-verification (e2e)', () => {
       contactPhone: randomPhone(),
       ownerId: manager.id,
       createdById: manager.id,
+      agencyId: BOOTSTRAP_AGENCY_ID,
     }));
     await prisma.vendor.createMany({ data: rows });
     const docs = rows.map((v) => ({

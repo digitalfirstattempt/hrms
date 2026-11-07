@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomInt } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ERASED_CANDIDATE_NAME, ROLES } from '@fa/shared';
@@ -34,6 +35,7 @@ describe('Candidate consent and privacy (e2e)', () => {
     const accounts = await createDeepa('ACCOUNTS', manager.id);
     const candidate = await prisma.candidate.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: 'Deepa',
         phone: randomPhone(),
         email: `deepa${randomInt(1e9)}@example.com`,
@@ -133,6 +135,7 @@ describe('Candidate consent and privacy (e2e)', () => {
       const t = await team();
       const vendor = await prisma.vendor.create({
         data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
           name: `Deepa vendor ${randomInt(1e9)}`,
           city: 'Pune',
           contactName: 'Deepa',
@@ -406,7 +409,12 @@ describe('Candidate consent and privacy (e2e)', () => {
     it('lists only active candidates untouched for the review period', async () => {
       const t = await team();
       const stale = await prisma.candidate.create({
-        data: { name: 'Deepa', phone: randomPhone(), ownerId: t.rec.id },
+        data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
+          name: 'Deepa',
+          phone: randomPhone(),
+          ownerId: t.rec.id,
+        },
       });
       await prisma.$executeRaw`UPDATE "candidates" SET "updatedAt" = now() - interval '800 days' WHERE "id" = ${stale.id}`;
       const res = await get(t.cookie.boss, '/privacy/review?pageSize=100');

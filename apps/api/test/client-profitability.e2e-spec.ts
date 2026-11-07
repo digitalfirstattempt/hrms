@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomInt, randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES, type Role } from '@fa/shared';
@@ -75,6 +76,7 @@ describe('Client profitability report (e2e, T-835)', () => {
   async function client(label: string, managerId: string) {
     const row = await prisma.client.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa ${run} ${label}`,
         managerId,
         createdById: c.boss.id,
@@ -95,6 +97,7 @@ describe('Client profitability report (e2e, T-835)', () => {
     const date = options.date ?? today;
     const row = await prisma.invoice.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         ...invoiceNumbering(date),
         clientId,
         clientName: `Deepa ${run}`,
@@ -160,6 +163,7 @@ describe('Client profitability report (e2e, T-835)', () => {
       }));
     const candidate = await prisma.candidate.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa ${run} ${label}`,
         phone: randomPhone(),
         ownerId: c.manager.id,
@@ -220,6 +224,7 @@ describe('Client profitability report (e2e, T-835)', () => {
     vendorId = (
       await prisma.vendor.create({
         data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
           name: `Deepa ${run} vendor`,
           city: 'Pune',
           contactName: 'Deepa',

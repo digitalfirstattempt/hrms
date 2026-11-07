@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES, type EmployeeType, type Role } from '@fa/shared';
@@ -266,12 +267,18 @@ describe('Leave policy extras (e2e, T-762)', () => {
     it('is refused by the database too: carry-forward or pro-rating on a type with no allowance', async () => {
       await expect(
         prisma.leaveType.create({
-          data: { name: `Raw carry ${TAG}`, paid: true, carryForwardDays: 2 },
+          data: {
+            agencyId: BOOTSTRAP_AGENCY_ID,
+            name: `Raw carry ${TAG}`,
+            paid: true,
+            carryForwardDays: 2,
+          },
         }),
       ).rejects.toThrow();
       await expect(
         prisma.leaveType.create({
           data: {
+            agencyId: BOOTSTRAP_AGENCY_ID,
             name: `Raw unpaid ${TAG}`,
             paid: false,
             carryForwardDays: 1,
@@ -281,6 +288,7 @@ describe('Leave policy extras (e2e, T-762)', () => {
       await expect(
         prisma.leaveType.create({
           data: {
+            agencyId: BOOTSTRAP_AGENCY_ID,
             name: `Raw prorate ${TAG}`,
             paid: true,
             prorateFirstYear: true,
@@ -290,6 +298,7 @@ describe('Leave policy extras (e2e, T-762)', () => {
       await expect(
         prisma.leaveType.create({
           data: {
+            agencyId: BOOTSTRAP_AGENCY_ID,
             name: `Raw over ${TAG}`,
             paid: true,
             yearlyAllowanceDays: 3,
@@ -300,6 +309,7 @@ describe('Leave policy extras (e2e, T-762)', () => {
       // the same rules with an allowance are fine
       await prisma.leaveType.create({
         data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
           name: `Raw ok ${TAG}`,
           paid: true,
           yearlyAllowanceDays: 3,

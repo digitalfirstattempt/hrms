@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -510,9 +511,10 @@ describe('Client self-onboarding (e2e)', () => {
         const { managerId, ...rest } = data;
         const row = await prisma.client.create({
           data: {
+            agencyId: BOOTSTRAP_AGENCY_ID,
             ...rest,
-            manager: { connect: { id: managerId } },
-            createdBy: { connect: { id: boss.id } },
+            managerId,
+            createdById: boss.id,
           },
           select: { id: true },
         });

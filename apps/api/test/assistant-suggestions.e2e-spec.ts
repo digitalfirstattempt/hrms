@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomUUID } from 'node:crypto';
 import type Anthropic from '@anthropic-ai/sdk';
 import { INestApplication } from '@nestjs/common';
@@ -106,6 +107,7 @@ describe('AI suggestions and team report (e2e, T-810)', () => {
     const client = async (managerId: string) => {
       const row = await prisma.client.create({
         data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
           name: `Deepa ${run} ${clientIds.length}`,
           managerId,
           createdById: boss.id,
@@ -140,6 +142,7 @@ describe('AI suggestions and team report (e2e, T-810)', () => {
 
     staleCandidate = await prisma.candidate.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa ${run} stale`,
         phone: `9${Math.floor(Math.random() * 1e9)
           .toString()

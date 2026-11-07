@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES, type Role } from '@fa/shared';
@@ -19,7 +20,12 @@ describe('Requirements (e2e)', () => {
 
   async function createClient(managerId: string, name = 'Deepa Traders') {
     const client = await prisma.client.create({
-      data: { name, managerId, createdById: managerId },
+      data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
+        name,
+        managerId,
+        createdById: managerId,
+      },
       select: { id: true },
     });
     clientIds.push(client.id);

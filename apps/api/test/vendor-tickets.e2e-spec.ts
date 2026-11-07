@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomInt, randomUUID } from 'node:crypto';
 import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -77,6 +78,7 @@ describe('Vendor tickets (e2e)', () => {
   async function vendorWithLogin(ownerId: string, label: string) {
     const vendor = await prisma.vendor.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa ${run} ${label}`,
         city: 'Pune',
         contactName: 'Deepa',
@@ -111,6 +113,7 @@ describe('Vendor tickets (e2e)', () => {
   async function placement(vendorId: string, ownerId: string) {
     const candidate = await prisma.candidate.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa ${run} ${randomUUID().slice(0, 6)}`,
         phone: randomPhone(),
         ownerId,
@@ -184,6 +187,7 @@ describe('Vendor tickets (e2e)', () => {
     clientId = (
       await prisma.client.create({
         data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
           name: `Deepa ${run} Textiles`,
           managerId: manager.id,
           createdById: boss.id,

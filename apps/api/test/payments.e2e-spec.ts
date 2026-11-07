@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomInt, randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
@@ -96,6 +97,7 @@ describe('Payments (e2e)', () => {
   ): Promise<Invoice> {
     const client = await prisma.client.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa Textiles ${randomUUID().slice(0, 8)}`,
         gstin: GSTIN_SAME_STATE,
         address: '7 Sample Lane, Pune, Maharashtra 411002',
@@ -109,6 +111,7 @@ describe('Payments (e2e)', () => {
     clientIds.push(client.id);
     const candidate = await prisma.candidate.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa ${randomUUID().slice(0, 8)}`,
         phone: randomPhone(),
         ownerId: recruiter.id,
@@ -796,6 +799,7 @@ describe('Payments (e2e)', () => {
       await prisma.invoice.createMany({
         data: [big, big].map((row) => ({
           ...row,
+          agencyId: BOOTSTRAP_AGENCY_ID,
           ...invoiceNumbering(row.invoiceDate),
         })),
       });
@@ -826,6 +830,7 @@ describe('Payments (e2e)', () => {
     ) {
       const client = await prisma.client.create({
         data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
           name: `Deepa Textiles ${randomUUID().slice(0, 8)}`,
           managerId: manager.id,
           createdById: boss.id,
@@ -835,6 +840,7 @@ describe('Payments (e2e)', () => {
       clientIds.push(client.id);
       const candidate = await prisma.candidate.create({
         data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
           name: `Deepa ${randomUUID().slice(0, 8)}`,
           phone: randomPhone(),
           ownerId: recruiter.id,
@@ -883,6 +889,7 @@ describe('Payments (e2e)', () => {
     async function vendorOf(ownerId: string) {
       const vendor = await prisma.vendor.create({
         data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
           name: `Deepa Staffing ${randomUUID().slice(0, 8)}`,
           city: 'Pune',
           contactName: 'Deepa',

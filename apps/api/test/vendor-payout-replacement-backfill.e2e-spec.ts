@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomInt, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { INestApplication } from '@nestjs/common';
@@ -50,6 +51,7 @@ describe('vendor payout replacement end backfill (e2e)', () => {
       .$transaction(async (tx) => {
         const client = await tx.client.create({
           data: {
+            agencyId: BOOTSTRAP_AGENCY_ID,
             name: `Deepa ${run} Textiles`,
             managerId: boss.id,
             createdById: boss.id,
@@ -67,6 +69,7 @@ describe('vendor payout replacement end backfill (e2e)', () => {
         const vendor = (replacementDays: number | null) =>
           tx.vendor.create({
             data: {
+              agencyId: BOOTSTRAP_AGENCY_ID,
               name: `Deepa ${run} ${randomUUID().slice(0, 4)}`,
               city: 'Pune',
               contactName: 'Deepa',
@@ -83,6 +86,7 @@ describe('vendor payout replacement end backfill (e2e)', () => {
         const payout = async (vendorId: string, agreementId: string | null) => {
           const candidate = await tx.candidate.create({
             data: {
+              agencyId: BOOTSTRAP_AGENCY_ID,
               name: `Deepa ${run}`,
               phone: phone(),
               ownerId: boss.id,
