@@ -9428,6 +9428,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/platform/admins/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PlatformAdminsController_changes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/platform/admins/{userId}": {
         parameters: {
             query?: never;
@@ -19646,6 +19662,25 @@ export interface components {
         };
         PlatformAdminListResponse: {
             items: components["schemas"]["PlatformAdminResponse"][];
+        };
+        PlatformAdminChangeResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            userId: string;
+            userName: string;
+            actorName: string | null;
+            /** @description true = granted, false = taken away. */
+            granted: boolean;
+            note: string | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        PlatformAdminChangePage: {
+            items: components["schemas"]["PlatformAdminChangeResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
         };
         SetPlatformAdminDto: {
             /** @description true grants platform admin, false takes it away. */
@@ -44766,6 +44801,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PlatformAdminListResponse"];
+                };
+            };
+            /** @description Only a platform admin. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PlatformAdminsController_changes: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformAdminChangePage"];
                 };
             };
             /** @description Only a platform admin. */

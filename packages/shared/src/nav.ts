@@ -120,6 +120,7 @@ export const NAV: NavSection[] = [
       { slug: "agency-registrations", title: "Agency requests", icon: "Landmark", purpose: "Staffing agencies that signed up: review each request, then approve it into a new workspace or reject it.", roles: [...AGENCY_REGISTRATION_ROLES] },
       { slug: "platform-billing", title: "Platform billing", icon: "CreditCard", purpose: "Bill agencies for their subscription period, record the payments they make and read each agency's transaction history.", roles: [...PLATFORM_BILLING_ROLES] },
       { slug: "platform-usage", title: "Agency usage", icon: "Activity", purpose: "Seats, storage, AI and API calls and feature adoption of each agency, with a drill-down per agency.", roles: [...USAGE_ANALYTICS_ROLES] },
+      { slug: "platform-admins", title: "Platform admins", icon: "ShieldCheck", purpose: "Who runs the platform: grant or take away platform admin from an Owner of the platform agency, and read every change.", roles: [...AGENCY_REGISTRATION_ROLES] },
     ],
   },
 ];
