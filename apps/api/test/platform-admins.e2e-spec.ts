@@ -28,6 +28,7 @@ describe('Platform admin principal (e2e)', () => {
     '/api/v1/platform/subscriptions',
     '/api/v1/platform/support-requests',
     '/api/v1/platform/admins',
+    '/api/v1/platform/admins/changes',
   ];
 
   const get = async (user: TestUser, url: string) =>
@@ -180,6 +181,21 @@ describe('Platform admin principal (e2e)', () => {
     expect(rows.map((r) => r.granted)).toEqual([true, false]);
     expect(rows.every((r) => r.actorId === admin.id)).toBe(true);
     expect(rows[0]?.note).toBe('Covers support');
+
+    const list = await get(
+      admin,
+      '/api/v1/platform/admins/changes?pageSize=100',
+    );
+    expect(list.status).toBe(200);
+    const mine = (list.body.items as { userId: string; granted: boolean }[])
+      .filter((c) => c.userId === plainPlatformOwner.id)
+      .map((c) => c.granted);
+    expect(mine).toEqual([false, true]);
+    expect(list.body.total).toBeGreaterThanOrEqual(2);
+    expect(list.body.items[0].userName).toBeTruthy();
+    expect(
+      (await get(plainPlatformOwner, '/api/v1/platform/admins/changes')).status,
+    ).toBe(403);
   });
 
   it('an admin can step down while another admin remains', async () => {

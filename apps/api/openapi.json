@@ -34270,6 +34270,62 @@
         ]
       }
     },
+    "/platform/admins/changes": {
+      "get": {
+        "operationId": "PlatformAdminsController_changes",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformAdminChangePage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only a platform admin."
+          }
+        },
+        "tags": [
+          "PlatformAdmins"
+        ]
+      }
+    },
     "/platform/admins/{userId}": {
       "put": {
         "operationId": "PlatformAdminsController_set",
@@ -72370,6 +72426,73 @@
         },
         "required": [
           "items"
+        ]
+      },
+      "PlatformAdminChangeResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "userName": {
+            "type": "string"
+          },
+          "actorName": {
+            "type": "string",
+            "nullable": true
+          },
+          "granted": {
+            "type": "boolean",
+            "description": "true = granted, false = taken away."
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "userId",
+          "userName",
+          "actorName",
+          "granted",
+          "note",
+          "createdAt"
+        ]
+      },
+      "PlatformAdminChangePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlatformAdminChangeResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
         ]
       },
       "SetPlatformAdminDto": {

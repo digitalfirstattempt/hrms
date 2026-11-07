@@ -648,7 +648,6 @@ model User {
   name                   String
   /// Unique per agency, not across the platform (T-1502, D-800): `@@unique([agencyId, email])`.
   email                  String
-  email                  String                @unique
   /// argon2id hash (T-102). Never selected outside the auth service, never returned.
   passwordHash           String
   /// When the user last changed their own password (T-787, D-122). Null = never. A session token

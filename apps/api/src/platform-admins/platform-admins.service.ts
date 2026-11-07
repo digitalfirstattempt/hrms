@@ -8,7 +8,9 @@ import { PLATFORM_AGENCY_ID } from '@fa/shared';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { isPlatformOperator } from '../common/agency.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import {
+  PlatformAdminChangePage,
   PlatformAdminListResponse,
   PlatformAdminResponse,
   SetPlatformAdminDto,
@@ -48,6 +50,44 @@ export class PlatformAdminsService {
       take: 100,
     });
     return { items };
+  }
+
+  /** Every grant and revoke, newest first (the platform audit view). */
+  async changes(
+    caller: Caller,
+    query: PaginationQuery,
+  ): Promise<PlatformAdminChangePage> {
+    assertPlatform(caller);
+    const [rows, total] = await Promise.all([
+      this.prisma.platformAdminChange.findMany({
+        ...pageArgs(query),
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        select: {
+          id: true,
+          userId: true,
+          granted: true,
+          note: true,
+          createdAt: true,
+          user: { select: { name: true } },
+          actor: { select: { name: true } },
+        },
+      }),
+      this.prisma.platformAdminChange.count(),
+    ]);
+    return {
+      items: rows.map((r) => ({
+        id: r.id,
+        userId: r.userId,
+        userName: r.user.name,
+        actorName: r.actor?.name ?? null,
+        granted: r.granted,
+        note: r.note,
+        createdAt: r.createdAt.toISOString(),
+      })),
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+    };
   }
 
   async set(

@@ -5,6 +5,7 @@ import {
   Param,
   ParseUUIDPipe,
   Put,
+  Query,
 } from '@nestjs/common';
 import {
   ApiConflictResponse,
@@ -15,7 +16,9 @@ import {
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
+import { PaginationQuery } from '../common/pagination.query.js';
 import {
+  PlatformAdminChangePage,
   PlatformAdminListResponse,
   PlatformAdminResponse,
   SetPlatformAdminDto,
@@ -33,6 +36,16 @@ export class PlatformAdminsController {
   @ApiForbiddenResponse({ description: 'Only a platform admin.' })
   list(@CurrentUser() user: SessionUser): Promise<PlatformAdminListResponse> {
     return this.admins.list(user);
+  }
+
+  @Get('changes')
+  @ApiOkResponse({ type: PlatformAdminChangePage })
+  @ApiForbiddenResponse({ description: 'Only a platform admin.' })
+  changes(
+    @CurrentUser() user: SessionUser,
+    @Query() query: PaginationQuery,
+  ): Promise<PlatformAdminChangePage> {
+    return this.admins.changes(user, query);
   }
 
   @Put(':userId')
