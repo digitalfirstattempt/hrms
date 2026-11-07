@@ -3,6 +3,7 @@ import { Clock } from '../auth/login-throttle.js';
 import { IntakeThrottle } from '../client-onboarding/intake-throttle.js';
 import { IntakeThrottleGuard } from '../client-onboarding/intake-throttle.guard.js';
 import { MailModule } from '../mail/mail.module.js';
+import { SubscriptionsModule } from '../subscriptions/subscriptions.module.js';
 import { AgencyRegistrationPublicController } from './agency-registration-public.controller.js';
 import { AgencyRegistrationPublicService } from './agency-registration-public.service.js';
 import { AgencyRegistrationsController } from './agency-registrations.controller.js';
@@ -14,7 +15,7 @@ import { AgencyRegistrationsService } from './agency-registrations.service.js';
  * `IntakeThrottle` instance (its counters are separate from client onboarding's).
  */
 @Module({
-  imports: [MailModule],
+  imports: [MailModule, SubscriptionsModule],
   controllers: [
     AgencyRegistrationPublicController,
     AgencyRegistrationsController,

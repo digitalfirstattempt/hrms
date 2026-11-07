@@ -159,6 +159,12 @@ describe('Agency registration (e2e)', () => {
     const ids = [...userIds, ...created.map((u) => u.id)];
     await prisma.userSession.deleteMany({ where: { userId: { in: ids } } });
     await prisma.loginRecord.deleteMany({ where: { userId: { in: ids } } });
+    await prisma.subscriptionChange.deleteMany({
+      where: { subscription: { agencyId: { in: agencyIds } } },
+    });
+    await prisma.agencySubscription.deleteMany({
+      where: { agencyId: { in: agencyIds } },
+    });
     await prisma.user.deleteMany({
       where: { id: { in: ids }, reportsToId: { not: null } },
     });
@@ -368,6 +374,21 @@ describe('Agency registration (e2e)', () => {
         1,
       );
       expect(mailsTo(email).some((m) => /approved/.test(m.subject))).toBe(true);
+
+      // Approval starts the agency's trial (T-823, D-680), once.
+      const subscription = await prisma.agencySubscription.findUniqueOrThrow({
+        where: { agencyId: agency.id },
+        select: { status: true, currentPeriodEnd: true },
+      });
+      expect(subscription.status).toBe('TRIALING');
+      expect(subscription.currentPeriodEnd.getTime()).toBeGreaterThan(
+        Date.now(),
+      );
+      expect(
+        await prisma.agencySubscription.count({
+          where: { agencyId: agency.id },
+        }),
+      ).toBe(1);
 
       // The chosen password works, and the Owner sees their own agency only.
       const login = await http()

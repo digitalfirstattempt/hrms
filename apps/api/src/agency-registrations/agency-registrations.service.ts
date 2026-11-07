@@ -13,6 +13,7 @@ import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { MailService } from '../mail/mail.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { SubscriptionsService } from '../subscriptions/subscriptions.service.js';
 import { approvedMail, rejectedMail } from './agency-registration-mail.js';
 import type {
   ListAgencyRegistrationsQuery,
@@ -84,6 +85,7 @@ export class AgencyRegistrationsService {
     private readonly prisma: PrismaService,
     private readonly mail: MailService,
     private readonly config: ConfigService,
+    private readonly subscriptions: SubscriptionsService,
   ) {}
 
   async list(
@@ -203,6 +205,7 @@ export class AgencyRegistrationsService {
       throw error;
     }
     const r = response;
+    await this.startTrial(r.code, r.agency?.id ?? null, now);
     const origin = this.config
       .getOrThrow<string>('WEB_ORIGIN')
       .replace(/\/$/, '');
@@ -211,6 +214,25 @@ export class AgencyRegistrationsService {
       approvedMail(r.email, r.ownerName, r.agencyName, `${origin}/login`),
     );
     return r;
+  }
+
+  /**
+   * Gives the new agency its trial right after approval (T-823, D-680). `startTrial` is safe to repeat, and the
+   * Subscription page starts one for an agency that has none, so a failure here is logged and does not undo the approval.
+   */
+  private async startTrial(
+    code: number,
+    agencyId: string | null,
+    now: Date,
+  ): Promise<void> {
+    if (!agencyId) return;
+    try {
+      await this.subscriptions.startTrial(agencyId, now);
+    } catch (error) {
+      this.logger.error(
+        `Trial for registration ${code} was not started: ${error instanceof Error ? error.constructor.name : 'unknown error'}.`,
+      );
+    }
   }
 
   async reject(
