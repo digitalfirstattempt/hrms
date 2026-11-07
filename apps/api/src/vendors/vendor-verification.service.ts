@@ -31,7 +31,7 @@ import type {
 import { findVendorInScope, VENDOR_NOT_FOUND } from './vendor-access.js';
 import { VendorIdentityService } from './vendor-identity.service.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 type Tx = Prisma.TransactionClient;
 
 const DECIDED =

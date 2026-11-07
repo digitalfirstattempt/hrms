@@ -32,7 +32,7 @@ import {
 } from './incentive-rule.js';
 import type { SlabTier } from './incentive-amount.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
 
 const NOT_FOUND = 'This incentive rule was not found.';
 const NOT_YOURS = "You can't change a rule the Owner made.";

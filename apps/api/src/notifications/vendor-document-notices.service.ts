@@ -14,7 +14,7 @@ import { fromDbDate, indiaDay } from '../common/date-only.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { documentNoticeKey } from '../vendors/vendor-document-schedule.js';
 
-type Caller = Pick<SessionUser, 'id'> & { role: Role };
+type Caller = Pick<SessionUser, 'id' | 'agencyId'> & { role: Role };
 
 /** Most notices one check writes; the longest-overdue come first and the rest follow at the next check. */
 const MAX_PER_CHECK = 50;

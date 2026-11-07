@@ -26,7 +26,11 @@ const OTHER = '0b2e7d1a-3c4f-4a5b-8c6d-7e8f9a0b1c2d';
 const SUBMISSION = '3e5b8c4d-6f70-4b92-9cde-4f5a6b7c8d9e';
 const CANDIDATE = '9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d';
 const REQUIREMENT = '1d2c3b4a-5f6e-4d7c-9b8a-6f5e4d3c2b1a';
-const as = (role: Role) => ({ id: ME, role });
+const as = (role: Role) => ({
+  agencyId: '00000000-0000-4000-8000-000000000001',
+  id: ME,
+  role,
+});
 
 const ACTIVE = {
   archivedAt: null,
@@ -96,7 +100,12 @@ describe('SubmissionsService', () => {
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
         // The Joined notice (T-911) reads who to tell; nobody here.
         findUniqueOrThrow: vi.fn().mockResolvedValue({
-          owner: { id: 'o', role: 'RECRUITER', reportsTo: null },
+          owner: {
+            agencyId: '00000000-0000-4000-8000-000000000001',
+            id: 'o',
+            role: 'RECRUITER',
+            reportsTo: null,
+          },
           candidate: { name: 'Deepa' },
           requirement: {
             client: {

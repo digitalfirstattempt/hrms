@@ -23,7 +23,7 @@ import { VendorDocumentsService } from './vendor-documents.service.js';
 import { AGREEMENT_TOO_LARGE } from './agreement-upload.interceptor.js';
 import type { VendorAgreementResponse } from './dto/vendor.response.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
 const NOT_FOUND = 'This vendor was not found.';
 const NO_AGREEMENT = 'This vendor has no agreement yet.';

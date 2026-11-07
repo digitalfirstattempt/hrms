@@ -52,7 +52,7 @@ import {
   type DayCount,
 } from './timesheet-days.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
 const PERSON = { select: { id: true, name: true } } as const;
 

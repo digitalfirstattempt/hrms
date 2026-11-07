@@ -36,7 +36,7 @@ import {
   VENDOR_ONBOARDING_STATE_SQL,
 } from './vendor-onboarding.sql.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
 type TrackerRow = {
   kind: 'VENDOR' | 'DRAFT';

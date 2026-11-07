@@ -25,7 +25,12 @@ describe('TrendsService', () => {
   it('gives six India months, oldest first, ending with this one', async () => {
     const { service } = setup();
     const { months } = await service.get(
-      { id: ME, reportsToId: null, role: 'RECRUITER' },
+      {
+        agencyId: '00000000-0000-4000-8000-000000000001',
+        id: ME,
+        reportsToId: null,
+        role: 'RECRUITER',
+      },
       NOW,
     );
     expect(months.map((m) => m.month)).toEqual([
@@ -42,7 +47,12 @@ describe('TrendsService', () => {
     const { service, db, prisma } = setup();
     db.submission.count.mockImplementation(() => Promise.resolve(4));
     const { months } = await service.get(
-      { id: ME, reportsToId: null, role: 'MANAGER' },
+      {
+        agencyId: '00000000-0000-4000-8000-000000000001',
+        id: ME,
+        reportsToId: null,
+        role: 'MANAGER',
+      },
       NOW,
     );
     expect(months[5]).toEqual({
@@ -63,7 +73,12 @@ describe('TrendsService', () => {
       _sum: { totalPaise: 590_000, settledPaise: 0 },
     });
     const { months } = await service.get(
-      { id: ME, reportsToId: null, role: 'ACCOUNTS' },
+      {
+        agencyId: '00000000-0000-4000-8000-000000000001',
+        id: ME,
+        reportsToId: null,
+        role: 'ACCOUNTS',
+      },
       NOW,
     );
     expect(months).toHaveLength(6);

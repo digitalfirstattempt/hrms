@@ -43,7 +43,12 @@ function setup(total = 3) {
     run: (role: (typeof ROLES)[number]) =>
       dashboardAlerts(
         db as unknown as Prisma.TransactionClient,
-        { id: ME, reportsToId: null, role },
+        {
+          agencyId: '00000000-0000-4000-8000-000000000001',
+          id: ME,
+          reportsToId: null,
+          role,
+        },
         CTX,
       ),
   };
@@ -166,7 +171,11 @@ describe('fee revision alert (T-1370)', () => {
     const and = db.clientFeeRevision.count.mock.calls[0][0].where.AND;
     // The revision filter is the one `GET /clients?feeRevision=PENDING` uses (T-1380).
     expect(and).toContainEqual(
-      decidablePendingRevision({ id: ME, role: 'MANAGER' }),
+      decidablePendingRevision({
+        agencyId: '00000000-0000-4000-8000-000000000001',
+        id: ME,
+        role: 'MANAGER',
+      }),
     );
     expect(and).toContainEqual({ client: { managerId: ME } });
     expect(and).toContainEqual({ client: { archivedAt: null } });
@@ -190,14 +199,19 @@ describe('fee revision alert (T-1370)', () => {
     await run('BOSS');
     const and = db.clientFeeRevision.count.mock.calls[0][0].where.AND;
     expect(and).toContainEqual(
-      decidablePendingRevision({ id: ME, role: 'BOSS' }),
+      decidablePendingRevision({
+        agencyId: '00000000-0000-4000-8000-000000000001',
+        id: ME,
+        role: 'BOSS',
+      }),
     );
     expect(JSON.stringify(and)).not.toContain('requestedById');
   });
 
   it('reads nothing for roles without the alert', async () => {
     const { db, run } = setup();
-    for (const role of ['TL', 'RECRUITER', 'ACCOUNTS'] as const) await run(role);
+    for (const role of ['TL', 'RECRUITER', 'ACCOUNTS'] as const)
+      await run(role);
     expect(db.clientFeeRevision.count).not.toHaveBeenCalled();
   });
 });

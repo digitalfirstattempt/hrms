@@ -345,7 +345,7 @@ export class VendorPortalService {
         archivedAt: null,
         role: { in: [...MANAGEMENT_ROLES] },
       },
-      select: { id: true, role: true },
+      select: { id: true, role: true, agencyId: true },
     });
     if (!owner) throw new ConflictException(SUBMISSIONS_UNAVAILABLE);
     return owner;

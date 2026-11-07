@@ -1,3 +1,4 @@
+import { inAgency } from '../common/agency.js';
 import {
   BadRequestException,
   ConflictException,
@@ -79,7 +80,7 @@ import type {
   PayslipVoidResponse,
 } from './dto/payslip.response.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
 /** The pay period one run writes payslips for: a month (D-027) or a week (D-093). */
 interface RunPeriod {
@@ -703,6 +704,7 @@ export class PayrollService {
       });
     const people = await this.prisma.user.findMany({
       where: {
+        ...inAgency(caller),
         archivedAt: null,
         paymentFrequency: weekStart ? 'WEEKLY' : 'MONTHLY',
         OR: [
@@ -787,7 +789,7 @@ export class PayrollService {
     // TDS on salary (T-751, D-134): monthly payslips only, for people whose regime has rules entered.
     const taxRules = weekStart
       ? new Map<TaxRegime, TaxRule>()
-      : await this.taxRules();
+      : await this.taxRules(caller);
     const taxToDate = await this.taxToDate(
       this.prisma,
       taxRules,
@@ -1109,8 +1111,9 @@ export class PayrollService {
   }
 
   /** The Owner's tax rules by regime; a regime with none entered is absent, so its people have no TDS (T-751, D-134). */
-  private async taxRules(): Promise<Map<TaxRegime, TaxRule>> {
+  private async taxRules(caller: Caller): Promise<Map<TaxRegime, TaxRule>> {
     const rows = await this.prisma.taxRegimeConfig.findMany({
+      where: inAgency(caller),
       select: {
         regime: true,
         standardDeductionPaise: true,

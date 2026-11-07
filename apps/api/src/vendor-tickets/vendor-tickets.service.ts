@@ -31,7 +31,7 @@ import {
   TICKET_SELECT,
 } from './ticket-data.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
 /**
  * Staff side of the vendor ticket desk (T-884, F-151, D-219 to D-221). Every read and write goes

@@ -14,7 +14,7 @@ import type {
 } from './dto/candidate-note.response.js';
 import type { CreateCandidateNoteDto } from './dto/create-candidate-note.dto.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
 
 const NOTE_SELECT = {
   id: true,

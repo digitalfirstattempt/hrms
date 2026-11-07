@@ -24,7 +24,7 @@ import { weekStartOf } from '../dashboard/periods.js';
 import { ReportsService } from '../reports/reports.service.js';
 import { padded } from './assistant-tools.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
 
 /** A live submission that has not moved for this many days, and is not yet Joined or Dropped, is stale. */
 export const STALE_AFTER_DAYS = 7;

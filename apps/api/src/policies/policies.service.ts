@@ -27,7 +27,7 @@ import type {
 import type { AcknowledgePolicyDto } from './dto/acknowledge-policy.dto.js';
 import type { RevisePolicyDto } from './dto/revise-policy.dto.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 type Author = Caller & Pick<SessionUser, 'name'>;
 
 const NOT_FOUND = 'This policy was not found.';
@@ -131,11 +131,7 @@ export class PoliciesService {
     author: Author,
     message: string,
   ): Promise<void> {
-    const recipients = await audienceIds(
-      tx,
-      author.id,
-      reportingAudience(author),
-    );
+    const recipients = await audienceIds(tx, author, reportingAudience(author));
     await createNotifications(
       tx,
       recipients.map((userId) => ({

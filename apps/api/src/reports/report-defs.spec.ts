@@ -2,7 +2,12 @@ import { REPORTS } from './report-defs.js';
 import type { ReportFilters } from './report-defs.js';
 import type { Caller, Db } from './report-metrics.js';
 
-const owner: Caller = { id: 'u1', role: 'BOSS', reportsToId: null };
+const owner: Caller = {
+  agencyId: '00000000-0000-4000-8000-000000000001',
+  id: 'u1',
+  role: 'BOSS',
+  reportsToId: null,
+};
 const FILTERS: ReportFilters = { from: '2026-10-01', to: '2026-10-31' };
 const PAGE = { skip: 0, take: 20 };
 const TODAY = '2026-10-15';

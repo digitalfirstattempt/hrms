@@ -25,7 +25,7 @@ import type { PaymentPage, PaymentResponse } from './dto/payment.response.js';
 import type { RecordPaymentDto } from './dto/record-payment.dto.js';
 import { allocateReceipt, lockReceipt } from './receipt-allocation.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
 const NOT_FOUND = 'This payment was not found.';
 

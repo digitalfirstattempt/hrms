@@ -52,7 +52,7 @@ import {
 } from './payout-totals.js';
 import type { PayoutApprovalReasonDto } from './dto/payout-approval-reason.dto.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
 const NOT_FOUND = 'This vendor payout was not found.';
 

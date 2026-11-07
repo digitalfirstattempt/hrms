@@ -24,6 +24,7 @@ const id = '00000000-0000-4000-8000-000000000030';
 const candidateId = '00000000-0000-4000-8000-000000000031';
 const requirementId = '00000000-0000-4000-8000-000000000032';
 const caller = {
+  agencyId: '00000000-0000-4000-8000-000000000001',
   id: '00000000-0000-4000-8000-000000000001',
   role: 'TL' as const,
   reportsToId: null,
@@ -107,10 +108,20 @@ describe('LeadsService', () => {
     id,
     ...lead,
     source: 'NAUKRI',
-    owner: { id: caller.id, name: 'Deepa', role: 'TL' },
+    owner: {
+      agencyId: '00000000-0000-4000-8000-000000000001',
+      id: caller.id,
+      name: 'Deepa',
+      role: 'TL',
+    },
     candidate: { id: candidateId, code: 12 },
     convertedAt: new Date('2026-10-10T10:00:00Z'),
-    convertedBy: { id: caller.id, name: 'Deepa', role: 'TL' },
+    convertedBy: {
+      agencyId: '00000000-0000-4000-8000-000000000001',
+      id: caller.id,
+      name: 'Deepa',
+      role: 'TL',
+    },
     createdAt: new Date('2026-10-09T10:00:00Z'),
     archivedAt: null,
   };
@@ -165,9 +176,11 @@ describe('LeadsService', () => {
       );
       expect(res.candidate).toEqual({ id: candidateId, code: 12 });
       expect(res.convertedAt).toBe('2026-10-10T10:00:00.000Z');
-      expect(webhooks.emit).toHaveBeenCalledWith('candidate.created', {
-        candidateId,
-      });
+      expect(webhooks.emit).toHaveBeenCalledWith(
+        'candidate.created',
+        { candidateId },
+        '00000000-0000-4000-8000-000000000001',
+      );
     });
 
     it('announces the candidate only after the transaction committed', async () => {
@@ -233,9 +246,11 @@ describe('LeadsService', () => {
       );
       expect(res.submission).toEqual({ id: 'submission-1' });
       expect(res.lead.candidate).toEqual({ id: candidateId, code: 12 });
-      expect(webhooks.emit).toHaveBeenCalledWith('candidate.created', {
-        candidateId,
-      });
+      expect(webhooks.emit).toHaveBeenCalledWith(
+        'candidate.created',
+        { candidateId },
+        '00000000-0000-4000-8000-000000000001',
+      );
     });
 
     it('uses the existing candidate of a lead converted earlier, without creating another', async () => {
@@ -370,7 +385,12 @@ describe('LeadsService reads and edits', () => {
     id,
     ...lead,
     source: 'NAUKRI',
-    owner: { id: caller.id, name: 'Deepa', role: 'TL' },
+    owner: {
+      agencyId: '00000000-0000-4000-8000-000000000001',
+      id: caller.id,
+      name: 'Deepa',
+      role: 'TL',
+    },
     candidate: null,
     convertedAt: null,
     convertedBy: null,

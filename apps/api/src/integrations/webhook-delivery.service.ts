@@ -33,6 +33,7 @@ type Due = Prisma.WebhookDeliveryGetPayload<{ select: typeof DELIVERY_SELECT }>;
 export type EventListener = (
   event: WebhookEvent,
   data: Prisma.InputJsonObject,
+  agencyId: string,
 ) => Promise<void>;
 
 /**
@@ -59,11 +60,15 @@ export class WebhookDeliveryService {
   }
 
   /** Queues `event` for every live integration subscribed to it, then tells the listeners. A failure is logged and swallowed: the business action already happened. */
-  async emit(event: WebhookEvent, data: Prisma.InputJsonObject): Promise<void> {
-    await this.queue(event, data);
+  async emit(
+    event: WebhookEvent,
+    data: Prisma.InputJsonObject,
+    agencyId: string,
+  ): Promise<void> {
+    await this.queue(event, data, agencyId);
     for (const listener of this.listeners) {
       try {
-        await listener(event, data);
+        await listener(event, data, agencyId);
       } catch (error) {
         this.logger.error(
           `A listener failed on ${event}: ${error instanceof Error ? error.name : 'unknown error'}`,
@@ -75,10 +80,17 @@ export class WebhookDeliveryService {
   private async queue(
     event: WebhookEvent,
     data: Prisma.InputJsonObject,
+    agencyId: string,
   ): Promise<void> {
     try {
+      // Only the integrations of the agency the event happened in (T-822, D-600): an integration belongs to its creator's agency.
       const integrations = await this.prisma.integration.findMany({
-        where: { active: true, archivedAt: null, events: { has: event } },
+        where: {
+          active: true,
+          archivedAt: null,
+          events: { has: event },
+          createdBy: { agencyId },
+        },
         select: { id: true },
       });
       if (integrations.length === 0) return;

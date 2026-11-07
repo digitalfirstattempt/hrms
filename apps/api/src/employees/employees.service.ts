@@ -1,3 +1,4 @@
+import { inAgency } from '../common/agency.js';
 import {
   BadRequestException,
   ConflictException,
@@ -57,7 +58,7 @@ import type { SalaryRuleResponse } from './dto/salary-rule.response.js';
 import type { SetSalaryDto } from './dto/set-salary.dto.js';
 import type { UpdateEmployeeDto } from './dto/update-employee.dto.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
 /**
  * The fields of `EmployeeResponse` every role may read. Never add `passwordHash` here.
@@ -254,7 +255,7 @@ export class EmployeesService {
   async list(caller: Caller, query: ListEmployeesQuery): Promise<EmployeePage> {
     const filters: Prisma.UserWhereInput[] = query.archived
       ? [{ archivedAt: { not: null } }, userEditScope(caller)]
-      : [{ archivedAt: null }];
+      : [{ archivedAt: null }, inAgency(caller)];
     if (query.role) filters.push({ role: query.role });
     if (query.q) {
       const contains = { contains: query.q, mode: 'insensitive' } as const;
@@ -380,11 +381,16 @@ export class EmployeesService {
 
   /** The archived-people rule of `findOne` as a filter. Branches on the role: a builder never goes inside `OR`. */
   private readableArchive(caller: Caller): Prisma.UserWhereInput {
-    if (isOwner(caller.role)) return {};
+    if (isOwner(caller.role)) return inAgency(caller);
     if (isManager(caller.role)) {
-      return { OR: [{ archivedAt: null }, userEditScope(caller)] };
+      return {
+        AND: [
+          inAgency(caller),
+          { OR: [{ archivedAt: null }, userEditScope(caller)] },
+        ],
+      };
     }
-    return { archivedAt: null };
+    return { archivedAt: null, ...inAgency(caller) };
   }
 
   /**
@@ -435,9 +441,9 @@ export class EmployeesService {
   }
 
   /** Every active person, as a tree. The one full list in the API (D-013, `ORG_TREE_MAX`). */
-  async orgTree(): Promise<OrgNode[]> {
+  async orgTree(caller: Caller): Promise<OrgNode[]> {
     const rows = await this.prisma.user.findMany({
-      where: { archivedAt: null },
+      where: { archivedAt: null, ...inAgency(caller) },
       select: {
         id: true,
         name: true,
@@ -475,6 +481,7 @@ export class EmployeesService {
         data: {
           ...fields,
           ...shift,
+          agencyId: caller.agencyId,
           reportsToId: dto.reportsToId ?? null,
           joiningDate: toDbDate(joiningDate),
           passwordHash,
@@ -742,9 +749,9 @@ export class EmployeesService {
   ) {
     let manager: (LineManager & { reportsToId: string | null }) | null = null;
     if (reportsToId) {
-      // The Owner's scope is `{}`; Prisma treats `{}` inside `OR` as no match, so it skips the OR.
+      // The Owner's scope matches everyone in the agency; a Manager's is inside the `OR`.
       const assignable: Prisma.UserWhereInput = isOwner(caller.role)
-        ? {}
+        ? inAgency(caller)
         : { OR: [{ id: caller.id }, userEditScope(caller)] };
       manager = await this.prisma.user.findFirst({
         where: { AND: [{ id: reportsToId }, assignable] },

@@ -28,7 +28,7 @@ import type {
 } from './dto/staffing-extra.response.js';
 import { PaginationQuery } from '../common/pagination.query.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
 
 const WHO = { select: { id: true, name: true } } as const;
 const NOT_FOUND = 'This amount was not found.';

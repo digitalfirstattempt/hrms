@@ -80,7 +80,12 @@ describe('contractsEnding (T-773)', () => {
     >[0];
     return { db, findMany, count };
   };
-  const MANAGER = { id: 'm1', role: 'MANAGER' as const, reportsToId: null };
+  const MANAGER = {
+    agencyId: '00000000-0000-4000-8000-000000000001',
+    id: 'm1',
+    role: 'MANAGER' as const,
+    reportsToId: null,
+  };
 
   it('reports and filters by the alert days it is given (T-791)', async () => {
     const { db, findMany } = setup([], 0);

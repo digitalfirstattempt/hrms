@@ -30,6 +30,7 @@ const row = {
   updatedAt: UPDATED,
   vendor: {
     id: '0c9f7c1e-2b44-4d0a-8f0a-6a1d2b3c4d5e',
+    agencyId: '00000000-0000-4000-8000-000000000001',
     code: 7,
     name: 'Deepa Staffing',
     contactName: 'Deepa',

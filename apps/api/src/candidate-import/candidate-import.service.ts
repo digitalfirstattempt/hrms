@@ -43,7 +43,7 @@ export type UploadedImport = {
   buffer: Buffer;
 };
 
-type Caller = Pick<SessionUser, 'id'>;
+type Caller = Pick<SessionUser, 'id' | 'agencyId'>;
 
 export const IMPORT_NO_FILE = 'Choose a CSV or Excel file.';
 export { IMPORT_BAD_MAPPING };
@@ -150,7 +150,11 @@ export class CandidateImportService {
       }
       try {
         if (validateOnly) {
-          await this.candidates.assertUnique(candidate.phone, candidate.email);
+          await this.candidates.assertUnique(
+            caller.agencyId,
+            candidate.phone,
+            candidate.email,
+          );
         } else {
           // One transaction per row: the candidate and its consent record land together or not at all.
           await this.prisma.$transaction(async (tx) => {

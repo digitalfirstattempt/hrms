@@ -48,7 +48,7 @@ export class ListClientsQuery extends PaginationQuery {
   @ApiPropertyOptional({
     enum: CLIENT_FEE_REVISION_FILTERS,
     description:
-      'PENDING: clients with a pending fee revision waiting for a decision (excluding the caller\'s own request unless Owner).',
+      "PENDING: clients with a pending fee revision waiting for a decision (excluding the caller's own request unless Owner).",
   })
   @IsOptional()
   @IsIn(CLIENT_FEE_REVISION_FILTERS, {

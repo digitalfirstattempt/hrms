@@ -35,7 +35,7 @@ import { lockLeaveTypes } from './type-lock.js';
 import type { ListLeavePolicyChangesQuery } from './dto/leave-policy-change.query.js';
 import type { DayRules } from './working-days.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 type Tx = Prisma.TransactionClient;
 
 const TYPE_SELECT = {

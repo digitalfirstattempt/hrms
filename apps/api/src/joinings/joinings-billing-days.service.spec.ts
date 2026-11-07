@@ -19,7 +19,11 @@ import {
 // T-806 (D-140): the per-placement billing days override.
 const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
 const JOINING = '0b2e7d1a-3c4f-4a5b-8c6d-7e8f9a0b1c2d';
-const caller = (role: Role = 'ACCOUNTS') => ({ id: ME, role });
+const caller = (role: Role = 'ACCOUNTS') => ({
+  agencyId: '00000000-0000-4000-8000-000000000001',
+  id: ME,
+  role,
+});
 const dto = (over: Partial<SetBillingDaysDto> = {}) =>
   ({ billingDays: 45, ...over }) as SetBillingDaysDto;
 

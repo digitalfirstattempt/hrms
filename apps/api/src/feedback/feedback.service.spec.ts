@@ -7,9 +7,21 @@ const id = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 
 describe('FeedbackService rules', () => {
-  const RECRUITER = { id: id(1), role: 'RECRUITER' as const };
-  const TL = { id: id(2), role: 'TL' as const };
-  const MANAGER = { id: id(3), role: 'MANAGER' as const };
+  const RECRUITER = {
+    agencyId: '00000000-0000-4000-8000-000000000001',
+    id: id(1),
+    role: 'RECRUITER' as const,
+  };
+  const TL = {
+    agencyId: '00000000-0000-4000-8000-000000000001',
+    id: id(2),
+    role: 'TL' as const,
+  };
+  const MANAGER = {
+    agencyId: '00000000-0000-4000-8000-000000000001',
+    id: id(3),
+    role: 'MANAGER' as const,
+  };
   const row = {
     id: id(10),
     date: new Date('2026-10-09T00:00:00Z'),
@@ -193,8 +205,16 @@ describe('FeedbackService rules', () => {
   });
 
   describe('FeedbackService.list and recipient visibility scope', () => {
-    const BOSS = { id: id(99), role: 'BOSS' as const };
-    const ACCOUNTS = { id: id(98), role: 'ACCOUNTS' as const };
+    const BOSS = {
+      agencyId: '00000000-0000-4000-8000-000000000001',
+      id: id(99),
+      role: 'BOSS' as const,
+    };
+    const ACCOUNTS = {
+      agencyId: '00000000-0000-4000-8000-000000000001',
+      id: id(98),
+      role: 'ACCOUNTS' as const,
+    };
 
     it('limits a recruiter to seeing only their own feedback', async () => {
       const res = await service.list(RECRUITER, { page: 1, pageSize: 20 });
@@ -254,7 +274,9 @@ describe('FeedbackService rules', () => {
       expect(findMany).toHaveBeenCalledWith(
         expect.objectContaining({
           where: {
-            AND: [{}],
+            AND: [
+              { author: { agencyId: '00000000-0000-4000-8000-000000000001' } },
+            ],
           },
         }),
       );
@@ -276,7 +298,10 @@ describe('FeedbackService rules', () => {
       expect(findMany).toHaveBeenCalledWith(
         expect.objectContaining({
           where: {
-            AND: [{}, { reviewedAt: null }],
+            AND: [
+              { author: { agencyId: '00000000-0000-4000-8000-000000000001' } },
+              { reviewedAt: null },
+            ],
           },
         }),
       );
@@ -287,7 +312,10 @@ describe('FeedbackService rules', () => {
       expect(findMany).toHaveBeenCalledWith(
         expect.objectContaining({
           where: {
-            AND: [{}, { reviewedAt: { not: null } }],
+            AND: [
+              { author: { agencyId: '00000000-0000-4000-8000-000000000001' } },
+              { reviewedAt: { not: null } },
+            ],
           },
         }),
       );
@@ -299,7 +327,7 @@ describe('FeedbackService rules', () => {
         expect.objectContaining({
           where: {
             AND: [
-              {},
+              { author: { agencyId: '00000000-0000-4000-8000-000000000001' } },
               {
                 OR: [
                   { body: { contains: 'called', mode: 'insensitive' } },

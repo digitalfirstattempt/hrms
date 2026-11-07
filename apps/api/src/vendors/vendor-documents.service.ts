@@ -27,7 +27,7 @@ import type {
 } from './dto/vendor-document.response.js';
 import { reviewDay } from './vendor-document-schedule.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 type Db = Pick<
   Prisma.TransactionClient,
   'vendor' | 'vendorDocument' | 'vendorDocumentEvent' | '$queryRaw'

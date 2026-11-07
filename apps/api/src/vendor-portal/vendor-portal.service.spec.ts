@@ -20,6 +20,7 @@ import {
 
 const vendor: VendorSession = {
   id: 'vendor-1',
+  agencyId: '00000000-0000-4000-8000-000000000001',
   code: 7,
   name: 'Deepa Staffing',
   contactName: 'Deepa',
@@ -104,7 +105,11 @@ describe('VendorPortalService', () => {
       createScreened,
     ])
       fn.mockReset();
-    user.findFirst.mockResolvedValue({ id: vendor.ownerId, role: 'MANAGER' });
+    user.findFirst.mockResolvedValue({
+      agencyId: '00000000-0000-4000-8000-000000000001',
+      id: vendor.ownerId,
+      role: 'MANAGER',
+    });
     vendorRow.findUnique.mockReset();
     vendorRow.findUnique.mockResolvedValue({ verificationStatus: 'APPROVED' });
     service = new VendorPortalService(
@@ -192,7 +197,11 @@ describe('VendorPortalService', () => {
     const before = Date.now();
     await service.submit(vendor, dto);
     const [owner, body, db, origin] = create.mock.calls[0];
-    expect(owner).toEqual({ id: vendor.ownerId, role: 'MANAGER' });
+    expect(owner).toEqual({
+      agencyId: '00000000-0000-4000-8000-000000000001',
+      id: vendor.ownerId,
+      role: 'MANAGER',
+    });
     expect(body).not.toHaveProperty('consent');
     expect(body).not.toHaveProperty('requirementId');
     expect(body).toMatchObject({ name: 'Deepa', phone: '9876543210' });
@@ -215,7 +224,7 @@ describe('VendorPortalService', () => {
         archivedAt: null,
         role: { in: ['BOSS', 'MANAGER'] },
       },
-      select: { id: true, role: true },
+      select: { id: true, role: true, agencyId: true },
     });
     expect(create).not.toHaveBeenCalled();
   });
@@ -472,7 +481,11 @@ describe('VendorPortalService', () => {
   });
 
   describe('submitToRequirement (T-881, D-180)', () => {
-    const OWNER = { id: vendor.ownerId, role: 'MANAGER' };
+    const OWNER = {
+      agencyId: '00000000-0000-4000-8000-000000000001',
+      id: vendor.ownerId,
+      role: 'MANAGER',
+    };
     const body = { requirementId: 'req-1' } as SubmitToRequirementDto;
     const complete = {
       resumeKey: 'r.pdf',

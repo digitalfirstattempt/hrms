@@ -4,7 +4,11 @@ import type { PrismaService } from '../prisma/prisma.service.js';
 import { JoiningDocumentsService } from './joining-documents.service.js';
 import type { JoiningsService } from './joinings.service.js';
 
-const caller = { id: 'tl-1', role: 'TL' } as const;
+const caller = {
+  agencyId: '00000000-0000-4000-8000-000000000001',
+  id: 'tl-1',
+  role: 'TL',
+} as const;
 const tickedAt = new Date('2026-11-02T10:00:00Z');
 
 function build(rows: object[] = [], visible = true) {

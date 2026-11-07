@@ -12,7 +12,11 @@ import type { CreateDeductionComponentDto } from './dto/create-deduction-compone
 
 const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
 const ID = '3e5b8c4d-6f70-4b92-9cde-4f5a6b7c8d9e';
-const caller = { id: ME, role: 'BOSS' as const };
+const caller = {
+  agencyId: '00000000-0000-4000-8000-000000000001',
+  id: ME,
+  role: 'BOSS' as const,
+};
 const UPDATED = new Date('2026-10-17T10:00:00Z');
 
 const row = {

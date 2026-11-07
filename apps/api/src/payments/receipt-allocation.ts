@@ -10,7 +10,7 @@ import { fromDbDate, sentenceDay, toDbDate } from '../common/date-only.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { formatRupees } from './rupees.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 type Tx = Prisma.TransactionClient;
 
 export type AllocationInput = {

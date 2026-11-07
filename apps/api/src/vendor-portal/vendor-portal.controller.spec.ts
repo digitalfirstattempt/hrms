@@ -46,9 +46,11 @@ describe('VendorPortalController', () => {
       id: 'candidate-1',
     });
     expect(portal.submit).toHaveBeenCalledWith(vendor, body);
-    expect(webhooks.emit).toHaveBeenCalledWith('candidate.created', {
-      candidateId: 'candidate-1',
-    });
+    expect(webhooks.emit).toHaveBeenCalledWith(
+      'candidate.created',
+      { candidateId: 'candidate-1' },
+      vendor.agencyId,
+    );
   });
 
   it('announces nothing when the add is refused', async () => {

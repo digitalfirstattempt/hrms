@@ -5,7 +5,12 @@ import { PAYROLL_RUN_MAX } from '../payroll/payroll.service.js';
 import { PayrollDisbursementsService } from './payroll-disbursements.service.js';
 
 const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
-const CALLER = { id: ME, role: 'ACCOUNTS' as const, reportsToId: null };
+const CALLER = {
+  agencyId: '00000000-0000-4000-8000-000000000001',
+  id: ME,
+  role: 'ACCOUNTS' as const,
+  reportsToId: null,
+};
 
 /** A prisma whose repeatable-read batch answers: no rows on the page, `total` matches, no sums. */
 function serviceWith(total: number) {

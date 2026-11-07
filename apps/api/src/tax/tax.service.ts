@@ -1,3 +1,4 @@
+import { inAgency } from '../common/agency.js';
 import {
   BadRequestException,
   Injectable,
@@ -25,7 +26,7 @@ import {
   type TaxRules,
 } from './tax-rules.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
 const CONFIG_SELECT = {
   regime: true,
@@ -88,8 +89,9 @@ export class TaxService {
   constructor(private readonly prisma: PrismaService) {}
 
   /** Both regimes, the new one first, whether the Owner has entered them or not. */
-  async config(): Promise<TaxConfigResponse> {
+  async config(caller: Caller): Promise<TaxConfigResponse> {
     const rows = await this.prisma.taxRegimeConfig.findMany({
+      where: inAgency(caller),
       select: CONFIG_SELECT,
     });
     return {
@@ -112,7 +114,7 @@ export class TaxService {
     const row = await this.prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('tax_config'))`;
       const current = await tx.taxRegimeConfig.findUnique({
-        where: { regime },
+        where: { agencyId_regime: { agencyId: caller.agencyId, regime } },
         select: CONFIG_SELECT,
       });
       if (
@@ -123,8 +125,8 @@ export class TaxService {
       }
       const { slabs, ...fields } = next;
       const saved = await tx.taxRegimeConfig.upsert({
-        where: { regime },
-        create: { regime, ...fields },
+        where: { agencyId_regime: { agencyId: caller.agencyId, regime } },
+        create: { regime, agencyId: caller.agencyId, ...fields },
         update: fields,
         select: { id: true },
       });
@@ -142,7 +144,7 @@ export class TaxService {
         },
       });
       return tx.taxRegimeConfig.findUniqueOrThrow({
-        where: { regime },
+        where: { agencyId_regime: { agencyId: caller.agencyId, regime } },
         select: CONFIG_SELECT,
       });
     });
@@ -150,8 +152,9 @@ export class TaxService {
   }
 
   /** Active people with their regime, by name; `q` searches name and email. */
-  async people(query: TaxPeopleQuery): Promise<TaxPersonPage> {
+  async people(caller: Caller, query: TaxPeopleQuery): Promise<TaxPersonPage> {
     const where: Prisma.UserWhereInput = {
+      ...inAgency(caller),
       archivedAt: null,
       ...(query.regime ? { taxRegime: query.regime } : {}),
       ...(query.q
@@ -185,7 +188,7 @@ export class TaxService {
       // The row lock keeps the from/to chain of two edits at once clean.
       await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
       const current = await tx.user.findFirst({
-        where: { id: userId, archivedAt: null },
+        where: { id: userId, ...inAgency(caller), archivedAt: null },
         select: PERSON_SELECT,
       });
       if (!current) throw new NotFoundException('This person was not found.');
@@ -209,9 +212,15 @@ export class TaxService {
   }
 
   /** Every rules edit and regime change, newest first. */
-  async changes(query: PaginationQuery): Promise<TaxChangePage> {
+  async changes(
+    caller: Caller,
+    query: PaginationQuery,
+  ): Promise<TaxChangePage> {
+    // A change belongs to the agency of the Owner who made it.
+    const where = { changedBy: inAgency(caller) };
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.taxChange.findMany({
+        where,
         select: {
           id: true,
           kind: true,
@@ -225,7 +234,7 @@ export class TaxService {
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         ...pageArgs(query),
       }),
-      this.prisma.taxChange.count(),
+      this.prisma.taxChange.count({ where }),
     ]);
     const personRegime = (json: Prisma.JsonValue | null): TaxRegime | null =>
       json === null ? null : ((json as { regime?: TaxRegime }).regime ?? null);

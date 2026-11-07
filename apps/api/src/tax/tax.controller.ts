@@ -45,8 +45,8 @@ export class TaxController {
   @Get('config')
   @ApiOkResponse({ type: TaxConfigResponse })
   @ApiForbiddenResponse({ description: 'Only the Owner reads the tax rules.' })
-  config(): Promise<TaxConfigResponse> {
-    return this.tax.config();
+  config(@CurrentUser() user: SessionUser): Promise<TaxConfigResponse> {
+    return this.tax.config(user);
   }
 
   @Put('config/:regime')
@@ -67,8 +67,11 @@ export class TaxController {
   @Get('people')
   @ApiOkResponse({ type: TaxPersonPage })
   @ApiForbiddenResponse({ description: 'Only the Owner reads the regimes.' })
-  people(@Query() query: TaxPeopleQuery): Promise<TaxPersonPage> {
-    return this.tax.people(query);
+  people(
+    @CurrentUser() user: SessionUser,
+    @Query() query: TaxPeopleQuery,
+  ): Promise<TaxPersonPage> {
+    return this.tax.people(user, query);
   }
 
   @Patch('people/:userId')
@@ -87,7 +90,10 @@ export class TaxController {
   @Get('changes')
   @ApiOkResponse({ type: TaxChangePage })
   @ApiForbiddenResponse({ description: 'Only the Owner reads the log.' })
-  changes(@Query() query: PaginationQuery): Promise<TaxChangePage> {
-    return this.tax.changes(query);
+  changes(
+    @CurrentUser() user: SessionUser,
+    @Query() query: PaginationQuery,
+  ): Promise<TaxChangePage> {
+    return this.tax.changes(user, query);
   }
 }

@@ -7,6 +7,7 @@ import { VendorAgreementService } from './vendor-agreement.service.js';
 
 const VENDOR = '00000000-0000-4000-8000-0000000000a1';
 const owner = {
+  agencyId: '00000000-0000-4000-8000-000000000001',
   id: '00000000-0000-4000-8000-000000000001',
   role: 'BOSS' as const,
 };

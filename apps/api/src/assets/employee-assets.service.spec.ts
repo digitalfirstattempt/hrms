@@ -14,15 +14,25 @@ const EMP = '00000000-0000-4000-8000-0000000000e1';
 const ASSET = '00000000-0000-4000-8000-0000000000a1';
 const ROW = '00000000-0000-4000-8000-0000000000b1';
 const owner = {
+  agencyId: '00000000-0000-4000-8000-000000000001',
   id: '00000000-0000-4000-8000-000000000001',
   role: 'BOSS' as const,
 };
 const manager = {
+  agencyId: '00000000-0000-4000-8000-000000000001',
   id: '00000000-0000-4000-8000-000000000003',
   role: 'MANAGER' as const,
 };
-const recruiter = { id: EMP, role: 'RECRUITER' as const };
-const tl = { id: '00000000-0000-4000-8000-000000000004', role: 'TL' as const };
+const recruiter = {
+  agencyId: '00000000-0000-4000-8000-000000000001',
+  id: EMP,
+  role: 'RECRUITER' as const,
+};
+const tl = {
+  agencyId: '00000000-0000-4000-8000-000000000001',
+  id: '00000000-0000-4000-8000-000000000004',
+  role: 'TL' as const,
+};
 
 const query = () => ({ page: 1, pageSize: 10 }) as PaginationQuery;
 

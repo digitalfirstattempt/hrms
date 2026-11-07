@@ -28,7 +28,7 @@ import type {
 } from './dto/interview.response.js';
 import type { UpdateInterviewDto } from './dto/update-interview.dto.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
 const NOT_FOUND = 'This interview was not found.';
 export const DROPPED =

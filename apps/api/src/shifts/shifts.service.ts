@@ -1,3 +1,4 @@
+import { inAgency } from '../common/agency.js';
 import {
   BadRequestException,
   ConflictException,
@@ -26,7 +27,7 @@ const SELECT = {
 
 type Row = Prisma.ShiftGetPayload<{ select: typeof SELECT }>;
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
 /** What an audit row keeps of a template. */
 function fieldsOf(row: Row) {
@@ -69,8 +70,8 @@ function assertDistinct(start: number, end: number): void {
 export class ShiftsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async list(query: PaginationQuery): Promise<ShiftPage> {
-    const where = { archivedAt: null };
+  async list(caller: Caller, query: PaginationQuery): Promise<ShiftPage> {
+    const where = { ...inAgency(caller), archivedAt: null };
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.shift.findMany({
         where,
@@ -95,14 +96,21 @@ export class ShiftsService {
     try {
       const row = await this.prisma.$transaction(async (tx) => {
         await this.lock(tx);
-        const count = await tx.shift.count({ where: { archivedAt: null } });
+        const count = await tx.shift.count({
+          where: { ...inAgency(caller), archivedAt: null },
+        });
         if (count >= SHIFT_TEMPLATES_MAX) {
           throw new UnprocessableEntityException(
             `You can have at most ${SHIFT_TEMPLATES_MAX} shifts. Archive one you no longer use first.`,
           );
         }
         const created = await tx.shift.create({
-          data: { name: dto.name, startMinute, endMinute },
+          data: {
+            name: dto.name,
+            startMinute,
+            endMinute,
+            agencyId: caller.agencyId,
+          },
           select: SELECT,
         });
         await tx.shiftChange.create({
@@ -132,7 +140,7 @@ export class ShiftsService {
       const row = await this.prisma.$transaction(async (tx) => {
         await this.lock(tx);
         const current = await tx.shift.findFirst({
-          where: { id, archivedAt: null },
+          where: { id, ...inAgency(caller), archivedAt: null },
           select: SELECT,
         });
         if (!current) throw new NotFoundException(NOT_FOUND);
@@ -178,7 +186,7 @@ export class ShiftsService {
     const row = await this.prisma.$transaction(async (tx) => {
       await this.lock(tx);
       const current = await tx.shift.findFirst({
-        where: { id, archivedAt: null },
+        where: { id, ...inAgency(caller), archivedAt: null },
         select: SELECT,
       });
       if (!current) throw new NotFoundException(NOT_FOUND);
@@ -215,13 +223,17 @@ export class ShiftsService {
   ): Promise<{ assigned: number }> {
     return this.prisma.$transaction(async (tx) => {
       const shift = await tx.shift.findFirst({
-        where: { id, archivedAt: null },
+        where: { id, ...inAgency(caller), archivedAt: null },
         select: SELECT,
       });
       if (!shift) throw new NotFoundException(NOT_FOUND);
       await tx.$queryRaw`SELECT "id" FROM "users" WHERE "id" IN (${Prisma.join(dto.userIds)}) AND "archivedAt" IS NULL ORDER BY "id" FOR UPDATE`;
       const people = await tx.user.findMany({
-        where: { id: { in: dto.userIds }, archivedAt: null },
+        where: {
+          id: { in: dto.userIds },
+          ...inAgency(caller),
+          archivedAt: null,
+        },
         select: { id: true, shiftStartMinute: true, shiftEndMinute: true },
       });
       if (people.length !== dto.userIds.length) {

@@ -44,7 +44,7 @@ import type {
   SubmissionResponse,
 } from './dto/submission.response.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
 export const NO_CANDIDATE = 'Choose one of your candidates.';
 export const NO_REQUIREMENT = 'Choose a requirement you work on.';

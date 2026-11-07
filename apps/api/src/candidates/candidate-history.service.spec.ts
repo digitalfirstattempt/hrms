@@ -9,7 +9,12 @@ const approved = (overrides: { changedById?: string; at?: Date } = {}) => ({
   fromStage: 'SCREENING' as const,
   toStage: 'SELECTED' as const,
   createdAt: at(-3_600_000),
-  requestedBy: { id: 'rec', name: 'Deepa', role: 'RECRUITER' as const },
+  requestedBy: {
+    agencyId: '00000000-0000-4000-8000-000000000001',
+    id: 'rec',
+    name: 'Deepa',
+    role: 'RECRUITER' as const,
+  },
   statusChanges: [
     {
       changedById: overrides.changedById ?? 'tl',

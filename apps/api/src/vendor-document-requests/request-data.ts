@@ -1,3 +1,4 @@
+import { inAgency } from '../common/agency.js';
 import {
   BadRequestException,
   ConflictException,
@@ -160,22 +161,33 @@ export function portalRequestResponse(
 export async function lockVendorOpen(
   tx: Prisma.TransactionClient,
   vendorId: string,
-): Promise<{ name: string; code: number; ownerId: string }> {
+): Promise<{
+  name: string;
+  code: number;
+  ownerId: string;
+  agencyId: string;
+}> {
   const [row] = await tx.$queryRaw<
     {
       verificationStatus: string;
       name: string;
       code: number;
       ownerId: string;
+      agencyId: string;
     }[]
   >`
-    SELECT "verificationStatus", "name", "code", "ownerId" FROM "vendors"
+    SELECT "verificationStatus", "name", "code", "ownerId", "agencyId" FROM "vendors"
     WHERE "id" = ${vendorId} AND "archivedAt" IS NULL FOR UPDATE`;
   if (!row) throw new NotFoundException(VENDOR_NOT_FOUND);
   if (row.verificationStatus === 'REJECTED') {
     throw new ConflictException(VENDOR_DOC_REQUEST_REJECTED_MESSAGE);
   }
-  return { name: row.name, code: row.code, ownerId: row.ownerId };
+  return {
+    name: row.name,
+    code: row.code,
+    ownerId: row.ownerId,
+    agencyId: row.agencyId,
+  };
 }
 
 /**
@@ -215,12 +227,13 @@ export async function lockRequest(
  */
 async function notifyFileSent(
   tx: Prisma.TransactionClient,
-  vendor: { name: string; code: number; ownerId: string },
+  vendor: { name: string; code: number; ownerId: string; agencyId: string },
   request: { label: string },
   resent: boolean,
 ): Promise<void> {
   const people = await tx.user.findMany({
     where: {
+      ...inAgency(vendor),
       archivedAt: null,
       OR: [{ role: 'BOSS' }, { id: vendor.ownerId }],
     },

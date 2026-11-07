@@ -39,7 +39,7 @@ import {
   type MonthExtras,
 } from './performance-score.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
 
 /**
  * The most recruiters one leaderboard ranks. The ranking runs over the whole group so a filtered

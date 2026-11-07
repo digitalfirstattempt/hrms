@@ -6,7 +6,11 @@ import { VendorPayoutsService } from './vendor-payouts.service.js';
 const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
 const PAYOUT = '0b2e7d1a-3c4f-4a5b-8c6d-7e8f9a0b1c2d';
 const NOW = new Date('2026-10-13T06:00:00Z');
-const MANAGER = { id: ME, role: 'MANAGER' as const };
+const MANAGER = {
+  agencyId: '00000000-0000-4000-8000-000000000001',
+  id: ME,
+  role: 'MANAGER' as const,
+};
 const REASON = { reason: 'Client has not confirmed the joining.' };
 
 /** The row `lockPayout` reads for a due payout whose due day (1 Oct) has come. */
@@ -257,12 +261,30 @@ describe('VendorPayoutsService.markPaid approval gate', () => {
       prisma as unknown as PrismaService,
     );
     await expect(
-      service.markPaid({ id: ME, role: 'ACCOUNTS' }, PAYOUT, dto, NOW),
+      service.markPaid(
+        {
+          agencyId: '00000000-0000-4000-8000-000000000001',
+          id: ME,
+          role: 'ACCOUNTS',
+        },
+        PAYOUT,
+        dto,
+        NOW,
+      ),
     ).rejects.toThrow('not approved yet');
     expect(tx.vendorPayoutPayment.create).not.toHaveBeenCalled();
     tx.$queryRaw.mockResolvedValue([{ ...LOCKED, heldAt: NOW }]);
     await expect(
-      service.markPaid({ id: ME, role: 'ACCOUNTS' }, PAYOUT, dto, NOW),
+      service.markPaid(
+        {
+          agencyId: '00000000-0000-4000-8000-000000000001',
+          id: ME,
+          role: 'ACCOUNTS',
+        },
+        PAYOUT,
+        dto,
+        NOW,
+      ),
     ).rejects.toThrow('on hold');
   });
 });

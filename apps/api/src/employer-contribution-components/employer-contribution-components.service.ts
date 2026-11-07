@@ -1,3 +1,4 @@
+import { inAgency } from '../common/agency.js';
 import {
   BadRequestException,
   ConflictException,
@@ -47,7 +48,7 @@ import type {
 import type { EmployerContributionComponentChangePage } from './dto/employer-contribution-component-change.response.js';
 import type { UpdateEmployerContributionComponentDto } from './dto/update-employer-contribution-component.dto.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
 const SELECT = {
   id: true,
@@ -252,6 +253,7 @@ export class EmployerContributionComponentsService {
    * last day, worked out by the same function the payroll run uses. Nothing is written.
    */
   async preview(
+    caller: Caller,
     query: PreviewEmployerCostQuery,
   ): Promise<EmployerCostPreviewResponse> {
     const first = `${query.month}-01`;
@@ -259,7 +261,7 @@ export class EmployerContributionComponentsService {
       throw new BadRequestException('Enter a real month as YYYY-MM.');
     }
     const person = await this.prisma.user.findFirst({
-      where: { id: query.userId, archivedAt: null },
+      where: { id: query.userId, ...inAgency(caller), archivedAt: null },
       select: {
         id: true,
         name: true,

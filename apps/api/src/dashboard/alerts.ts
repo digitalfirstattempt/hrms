@@ -33,7 +33,7 @@ import type {
   DashboardAlertItem,
 } from './dto/dashboard.response.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
 type Db = Prisma.TransactionClient;
 
 /** What an alert counts against: the moment of the request and today's India day (`YYYY-MM-DD`). */
@@ -157,9 +157,7 @@ function openEscalations(user: Caller): Prisma.ClientEscalationWhereInput {
  * not archived (the Owner all, a Manager the clients they run) and decidable by them (`decidablePendingRevision`,
  * shared with `GET /clients?feeRevision=PENDING`, T-1380). The Clients page lists them.
  */
-function pendingFeeRevisions(
-  user: Caller,
-): Prisma.ClientFeeRevisionWhereInput {
+function pendingFeeRevisions(user: Caller): Prisma.ClientFeeRevisionWhereInput {
   return {
     AND: [
       { client: clientScope(user) },

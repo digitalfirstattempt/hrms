@@ -8,6 +8,7 @@ import type { PrismaService } from '../prisma/prisma.service.js';
 import { LeavePolicyService } from './leave-policy.service.js';
 
 const OWNER = {
+  agencyId: '00000000-0000-4000-8000-000000000001',
   id: '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e',
   role: 'BOSS',
 } as const;
@@ -63,7 +64,12 @@ function setup(
           ? {
               ...over.policy,
               updatedAt: new Date('2026-10-17T00:00:00Z'),
-              updatedBy: { id: OWNER.id, name: 'Deepa', role: 'BOSS' },
+              updatedBy: {
+                agencyId: '00000000-0000-4000-8000-000000000001',
+                id: OWNER.id,
+                name: 'Deepa',
+                role: 'BOSS',
+              },
             }
           : null,
       ),
@@ -470,7 +476,12 @@ describe('LeavePolicyService weekly offs', () => {
     tx.leavePolicy.findFirst.mockResolvedValue({
       weeklyOffDays: [0, 6],
       updatedAt: new Date('2026-10-17T00:00:00Z'),
-      updatedBy: { id: OWNER.id, name: 'Deepa', role: 'BOSS' },
+      updatedBy: {
+        agencyId: '00000000-0000-4000-8000-000000000001',
+        id: OWNER.id,
+        name: 'Deepa',
+        role: 'BOSS',
+      },
     });
     await service.setWeeklyOffs(OWNER, [0, 6]);
     expect(tx.leavePolicyChange.create).not.toHaveBeenCalled();
@@ -518,7 +529,12 @@ describe('LeavePolicyService change log (T-762)', () => {
     label: 'Casual',
     fromValue: null,
     toValue: null,
-    changedBy: { id: OWNER.id, name: 'Deepa', role: 'BOSS' },
+    changedBy: {
+      agencyId: '00000000-0000-4000-8000-000000000001',
+      id: OWNER.id,
+      name: 'Deepa',
+      role: 'BOSS',
+    },
     createdAt: new Date('2026-10-17T05:00:00Z'),
     ...over,
   });
@@ -558,7 +574,12 @@ describe('LeavePolicyService change log (T-762)', () => {
         action: 'UPDATED',
         label: 'Casual',
         details: ['Yearly allowance changed from 10 days to 12 days'],
-        changedBy: { id: OWNER.id, name: 'Deepa', role: 'BOSS' },
+        changedBy: {
+          agencyId: '00000000-0000-4000-8000-000000000001',
+          id: OWNER.id,
+          name: 'Deepa',
+          role: 'BOSS',
+        },
         createdAt: '2026-10-17T05:00:00.000Z',
       },
       expect.objectContaining({

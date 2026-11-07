@@ -30,6 +30,7 @@ const VENDOR_LOGIN_SELECT = {
   vendor: {
     select: {
       id: true,
+      agencyId: true,
       code: true,
       name: true,
       contactName: true,

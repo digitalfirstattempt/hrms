@@ -4,9 +4,24 @@ import { ClientEscalationsService } from './client-escalations.service.js';
 
 const id = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
-const BOSS = { id: id(1), role: 'BOSS' as const, reportsToId: null };
-const MANAGER = { id: id(2), role: 'MANAGER' as const, reportsToId: id(1) };
-const TL = { id: id(3), role: 'TL' as const, reportsToId: id(2) };
+const BOSS = {
+  agencyId: '00000000-0000-4000-8000-000000000001',
+  id: id(1),
+  role: 'BOSS' as const,
+  reportsToId: null,
+};
+const MANAGER = {
+  agencyId: '00000000-0000-4000-8000-000000000001',
+  id: id(2),
+  role: 'MANAGER' as const,
+  reportsToId: id(1),
+};
+const TL = {
+  agencyId: '00000000-0000-4000-8000-000000000001',
+  id: id(3),
+  role: 'TL' as const,
+  reportsToId: id(2),
+};
 
 const row = {
   id: id(30),

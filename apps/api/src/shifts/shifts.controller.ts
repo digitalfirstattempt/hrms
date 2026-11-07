@@ -45,8 +45,11 @@ export class ShiftsController {
   @Get()
   @ApiOkResponse({ type: ShiftPage })
   @ApiForbiddenResponse({ description: 'Only the Owner reads them.' })
-  list(@Query() query: PaginationQuery): Promise<ShiftPage> {
-    return this.shifts.list(query);
+  list(
+    @CurrentUser() user: SessionUser,
+    @Query() query: PaginationQuery,
+  ): Promise<ShiftPage> {
+    return this.shifts.list(user, query);
   }
 
   @Post()

@@ -12,7 +12,7 @@ import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import { candidateSearch } from './candidates.service.js';
 import type { ListReengagementQuery } from './dto/list-reengagement.query.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
 
 const DAY_MS = 86_400_000;
 

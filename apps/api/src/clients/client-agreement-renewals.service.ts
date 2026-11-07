@@ -30,7 +30,7 @@ import type {
 import type { ClientAgreementResponse } from './dto/client-agreement.response.js';
 import { lockClient } from './lock-client.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
 
 const AGREEMENT_NOT_FOUND = 'This agreement was not found.';
 const NEXT_EXPIRY_NOT_LATER =

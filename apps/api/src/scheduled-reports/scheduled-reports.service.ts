@@ -21,7 +21,7 @@ import type {
 } from './dto/scheduled-report.response.js';
 import { followingDue, latestDue } from './schedule-due.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
 
 const NOT_FOUND = 'This schedule was not found.';
 

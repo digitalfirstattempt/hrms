@@ -35,13 +35,25 @@ describe('decidablePendingRevision', () => {
   const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
 
   it("leaves out a Manager's own requests", () => {
-    expect(decidablePendingRevision({ id: ME, role: 'MANAGER' })).toEqual({
+    expect(
+      decidablePendingRevision({
+        agencyId: '00000000-0000-4000-8000-000000000001',
+        id: ME,
+        role: 'MANAGER',
+      }),
+    ).toEqual({
       AND: [{ status: 'PENDING' }, { requestedById: { not: ME } }],
     });
   });
 
   it("keeps the Owner's own requests", () => {
-    expect(decidablePendingRevision({ id: ME, role: 'BOSS' })).toEqual({
+    expect(
+      decidablePendingRevision({
+        agencyId: '00000000-0000-4000-8000-000000000001',
+        id: ME,
+        role: 'BOSS',
+      }),
+    ).toEqual({
       AND: [{ status: 'PENDING' }, {}],
     });
   });

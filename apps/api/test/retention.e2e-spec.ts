@@ -742,9 +742,9 @@ describe('Data retention (e2e)', () => {
     const runBefore = await prisma.migrationRun.findUniqueOrThrow({
       where: { id: oldRun },
     });
-    expect(
-      (runBefore.outcomes as unknown as unknown[]).length,
-    ).toBeGreaterThan(0);
+    expect((runBefore.outcomes as unknown as unknown[]).length).toBeGreaterThan(
+      0,
+    );
 
     const before = (await get('/retention/policies', cookie).expect(200))
       .body as Policy[];

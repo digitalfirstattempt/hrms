@@ -21,7 +21,7 @@ import type {
 } from './dto/offer-letter-email.response.js';
 import { OfferLettersService } from './offer-letters.service.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
 export const NO_CANDIDATE_EMAIL =
   'The candidate has no email address. Add one on the candidate first.';

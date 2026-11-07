@@ -106,7 +106,9 @@ describe('Webhook events (e2e)', () => {
       where: { integrationId, event: 'candidate.created' },
       select: { payload: true },
     });
-    const ids = rows.map((r) => (r.payload as { candidateId: string }).candidateId);
+    const ids = rows.map(
+      (r) => (r.payload as { candidateId: string }).candidateId,
+    );
     expect(await prisma.candidate.count({ where: { id: { in: ids } } })).toBe(
       ids.length,
     );

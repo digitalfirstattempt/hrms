@@ -1,3 +1,4 @@
+import { inAgency } from '../common/agency.js';
 import type { ReadStream } from 'node:fs';
 import {
   BadRequestException,
@@ -29,7 +30,7 @@ import type {
   EmployeeDocumentResponse,
 } from './dto/employee-document.response.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
 const NOT_FOUND_PERSON = 'This person was not found.';
 const NOT_FOUND_DOCUMENT = 'This document was not found.';
@@ -225,8 +226,9 @@ export class EmployeeDocumentsService {
     if (!canReadEmployeeDocuments(caller, employeeId)) {
       throw new ForbiddenException(NO_ACCESS);
     }
-    const person = await this.prisma.user.findUnique({
-      where: { id: employeeId },
+    // Inside the caller's agency only (T-822, D-600): another agency's person is a 404 here too.
+    const person = await this.prisma.user.findFirst({
+      where: { id: employeeId, ...inAgency(caller) },
       select: { id: true },
     });
     if (!person) throw new NotFoundException(NOT_FOUND_PERSON);

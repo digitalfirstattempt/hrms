@@ -16,7 +16,7 @@ import type { ReportCell } from '../reports/dto/report.response.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
 
 /** Rows one lookup hands to the model. Every lookup says how many more there are. */
 export const TOOL_ROW_LIMIT = 20;

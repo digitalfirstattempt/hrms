@@ -99,7 +99,11 @@ describe('CompanySettingsService', () => {
   it('upserts the one row on the singleton key, stamped with the caller', async () => {
     const upsert = vi.fn().mockResolvedValue(STORED);
     await service({ companySettings: { upsert } }).update(
-      { id: ME, role: 'BOSS' },
+      {
+        agencyId: '00000000-0000-4000-8000-000000000001',
+        id: ME,
+        role: 'BOSS',
+      },
       { gstin: '27AAPFU0939F1ZV', state: 'Maharashtra' },
       NOW,
     );
@@ -115,7 +119,11 @@ describe('CompanySettingsService', () => {
   it('leaves a statutory field the body omits alone and clears one sent null (T-518, D-098)', async () => {
     const upsert = vi.fn().mockResolvedValue(STORED);
     await service({ companySettings: { upsert } }).update(
-      { id: ME, role: 'BOSS' },
+      {
+        agencyId: '00000000-0000-4000-8000-000000000001',
+        id: ME,
+        role: 'BOSS',
+      },
       {
         gstin: '27AAPFU0939F1ZV',
         state: 'Maharashtra',
@@ -137,7 +145,11 @@ describe('CompanySettingsService', () => {
   it('stores the state as the GSTIN names it, whatever the case typed (D-203)', async () => {
     const upsert = vi.fn().mockResolvedValue(STORED);
     await service({ companySettings: { upsert } }).update(
-      { id: ME, role: 'BOSS' },
+      {
+        agencyId: '00000000-0000-4000-8000-000000000001',
+        id: ME,
+        role: 'BOSS',
+      },
       { gstin: '27AAPFU0939F1ZV', state: 'maharashtra' },
       NOW,
     );
@@ -151,7 +163,11 @@ describe('CompanySettingsService', () => {
     const upsert = vi.fn();
     await expect(
       service({ companySettings: { upsert } }).update(
-        { id: ME, role: 'BOSS' },
+        {
+          agencyId: '00000000-0000-4000-8000-000000000001',
+          id: ME,
+          role: 'BOSS',
+        },
         { gstin: '27AAPFU0939F1ZV', state: 'Karnataka' },
         NOW,
       ),
@@ -167,7 +183,11 @@ describe('CompanySettingsService', () => {
     const upsert = vi.fn();
     await expect(
       service({ companySettings: { upsert } }).update(
-        { id: ME, role: 'BOSS' },
+        {
+          agencyId: '00000000-0000-4000-8000-000000000001',
+          id: ME,
+          role: 'BOSS',
+        },
         { gstin: '28AAPFU0939F1ZV', state: 'Maharashtra' },
         NOW,
       ),

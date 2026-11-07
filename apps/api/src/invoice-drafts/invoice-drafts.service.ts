@@ -1,3 +1,4 @@
+import { inAgency } from '../common/agency.js';
 import {
   ConflictException,
   Injectable,
@@ -28,7 +29,7 @@ import type { IssueInvoiceDraftDto } from './dto/issue-invoice-draft.dto.js';
 import type { ListInvoiceDraftsQuery } from './dto/list-invoice-drafts.query.js';
 import type { UpdateInvoiceDraftDto } from './dto/update-invoice-draft.dto.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role' | 'name'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'name' | 'agencyId'>;
 
 const NOT_FOUND = 'This invoice draft was not found.';
 
@@ -443,6 +444,7 @@ export class InvoiceDraftsService {
     });
     const people = await tx.user.findMany({
       where: {
+        ...inAgency(caller),
         archivedAt: null,
         OR: [{ role: 'BOSS' }, { id: client.managerId }],
       },

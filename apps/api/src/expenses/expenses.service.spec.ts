@@ -11,6 +11,7 @@ const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
 const OTHER = '0b2e7d1a-3c4f-4a5b-8c6d-7e8f9a0b1c2d';
 const EXPENSE = '3e5b8c4d-6f70-4b92-9cde-4f5a6b7c8d9e';
 const as = (role: Role) => ({
+  agencyId: '00000000-0000-4000-8000-000000000001',
   id: ME,
   role,
   name: 'Deepa',
@@ -83,7 +84,11 @@ describe('ExpensesService', () => {
         toStatus: 'PENDING',
         note: null,
         createdAt: CREATED,
-        changedBy: { id: OTHER, name: 'Deepa', role: 'ACCOUNTS' },
+        changedBy: {
+          id: OTHER,
+          name: 'Deepa',
+          role: 'ACCOUNTS',
+        },
       },
     ],
   });
@@ -115,7 +120,11 @@ describe('ExpensesService', () => {
       },
       expenseStatusChange: { create: vi.fn() },
       user: {
-        findFirst: vi.fn().mockResolvedValue({ id: OTHER, role: 'MANAGER' }),
+        findFirst: vi.fn().mockResolvedValue({
+          agencyId: '00000000-0000-4000-8000-000000000001',
+          id: OTHER,
+          role: 'MANAGER',
+        }),
         findMany: vi.fn().mockResolvedValue([]),
       },
       notification: { createMany: vi.fn().mockResolvedValue({ count: 1 }) },
@@ -169,7 +178,11 @@ describe('ExpensesService', () => {
             notes: null,
             status: 'PENDING',
             createdAt: CREATED.toISOString(),
-            submittedBy: { id: OTHER, name: 'Deepa', role: 'ACCOUNTS' },
+            submittedBy: {
+              id: OTHER,
+              name: 'Deepa',
+              role: 'ACCOUNTS',
+            },
             history: [
               {
                 id: OTHER,
@@ -177,7 +190,11 @@ describe('ExpensesService', () => {
                 toStatus: 'PENDING',
                 note: null,
                 createdAt: CREATED.toISOString(),
-                changedBy: { id: OTHER, name: 'Deepa', role: 'ACCOUNTS' },
+                changedBy: {
+                  id: OTHER,
+                  name: 'Deepa',
+                  role: 'ACCOUNTS',
+                },
               },
             ],
             canDecide: true,
@@ -209,7 +226,9 @@ describe('ExpensesService', () => {
       expect(prisma.expense.count).toHaveBeenCalledWith({
         where: {
           AND: [
-            {},
+            {
+              submittedBy: { agencyId: '00000000-0000-4000-8000-000000000001' },
+            },
             { archivedAt: null },
             { status: 'APPROVED' },
             { category: 'TRAVEL' },
@@ -324,7 +343,7 @@ describe('ExpensesService', () => {
       await service.create(accounts, dto);
       expect(tx.user.findFirst).toHaveBeenCalledWith({
         where: { id: OTHER, archivedAt: null },
-        select: { id: true, role: true },
+        select: { id: true, role: true, agencyId: true },
       });
       expect(tx.notification.createMany).toHaveBeenCalledWith({
         data: [
@@ -352,7 +371,11 @@ describe('ExpensesService', () => {
     });
 
     it('tells nobody when the person above cannot decide it (a Team Lead)', async () => {
-      tx.user.findFirst.mockResolvedValue({ id: OTHER, role: 'TL' });
+      tx.user.findFirst.mockResolvedValue({
+        agencyId: '00000000-0000-4000-8000-000000000001',
+        id: OTHER,
+        role: 'TL',
+      });
       await service.create(accounts, dto);
       expect(tx.notification.createMany).not.toHaveBeenCalled();
     });

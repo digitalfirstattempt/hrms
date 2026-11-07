@@ -22,7 +22,7 @@ import {
   receiptCode,
 } from './receipt-allocation.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
 const NOT_FOUND = 'This receipt was not found.';
 

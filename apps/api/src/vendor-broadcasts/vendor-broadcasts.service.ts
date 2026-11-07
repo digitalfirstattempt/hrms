@@ -26,7 +26,7 @@ import type {
   VendorBroadcastSummary,
 } from './dto/vendor-broadcast.response.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
 
 const NOT_FOUND = 'This broadcast was not found.';
 const JOB_NOT_FOUND = 'This requirement was not found.';
@@ -107,7 +107,13 @@ export class VendorBroadcastsService {
           { archivedAt: null },
         ],
       },
-      select: { id: true, name: true, status: true, verificationStatus: true },
+      select: {
+        id: true,
+        agencyId: true,
+        name: true,
+        status: true,
+        verificationStatus: true,
+      },
     });
     if (vendors.length !== dto.vendorIds.length) {
       throw new NotFoundException('A chosen vendor was not found.');

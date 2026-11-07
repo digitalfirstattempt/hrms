@@ -61,7 +61,7 @@ export function sourceFromCell(cell: string): LeadSource | null {
 
 type ParsedRow = { row: LeadCsvRow; dto: CreateLeadDto };
 
-type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
 
 const NOT_FOUND = 'This lead was not found.';
 export const LEAD_PHONE_TAKEN = 'A lead with this phone number already exists.';
@@ -286,7 +286,11 @@ export class LeadsService {
       return { lead: await this.readLead(tx, id), candidateId };
     });
     // After the commit (T-989): a failed queue never undoes the conversion.
-    await this.webhooks.emit('candidate.created', { candidateId });
+    await this.webhooks.emit(
+      'candidate.created',
+      { candidateId },
+      caller.agencyId,
+    );
     return lead;
   }
 
@@ -326,7 +330,11 @@ export class LeadsService {
     });
     // Only a lead this call converted announces a new candidate, and only after the commit (T-989).
     if (converted) {
-      await this.webhooks.emit('candidate.created', { candidateId: converted });
+      await this.webhooks.emit(
+        'candidate.created',
+        { candidateId: converted },
+        caller.agencyId,
+      );
     }
     return result;
   }

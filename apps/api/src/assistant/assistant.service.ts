@@ -24,7 +24,10 @@ import {
 import type { AskAssistantDto } from './dto/ask-assistant.dto.js';
 import type { AssistantReplyResponse } from './dto/assistant.response.js';
 
-type Caller = Pick<SessionUser, 'id' | 'name' | 'role' | 'reportsToId'>;
+type Caller = Pick<
+  SessionUser,
+  'id' | 'name' | 'role' | 'reportsToId' | 'agencyId'
+>;
 
 /** Model calls per question: each one may ask for lookups, the last one writes the answer. */
 export const MAX_ROUNDS = 6;

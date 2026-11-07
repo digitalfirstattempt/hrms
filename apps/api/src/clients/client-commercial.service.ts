@@ -30,7 +30,7 @@ import { ClientBillingMinimumService } from './client-billing-minimum.service.js
 import { FeeRevisionsService } from './fee-revisions.service.js';
 import { CLIENT_NOT_FOUND, lockClient } from './lock-client.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
 
 const TERMS_SELECT = {
   commercialModel: true,

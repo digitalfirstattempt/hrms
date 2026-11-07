@@ -67,7 +67,12 @@ describe('MeetingsService', () => {
   const NOW = new Date('2026-10-09T04:30:00Z');
   const START = '2026-10-10T04:30:00.000Z';
   const END = '2026-10-10T05:30:00.000Z';
-  const as = (role: Role) => ({ id: ME, name: 'Deepa', role });
+  const as = (role: Role) => ({
+    agencyId: '00000000-0000-4000-8000-000000000001',
+    id: ME,
+    name: 'Deepa',
+    role,
+  });
   const person = (id: string) => ({ id, name: 'Deepa', role: 'RECRUITER' });
   const row = (attendees: string[] = [A]) => ({
     id: MEETING,
@@ -192,7 +197,9 @@ describe('MeetingsService', () => {
         expect.objectContaining({
           where: {
             AND: [
-              {},
+              {
+                organizer: { agencyId: '00000000-0000-4000-8000-000000000001' },
+              },
               { archivedAt: null },
               { endsAt: { lt: NOW } },
               { title: { contains: 'review', mode: 'insensitive' } },

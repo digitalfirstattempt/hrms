@@ -12,7 +12,7 @@ import {
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
-type Caller = Pick<SessionUser, 'id'> & { role: Role };
+type Caller = Pick<SessionUser, 'id' | 'agencyId'> & { role: Role };
 
 /** Most notices one check writes; the oldest overdue come first and the rest follow at the next check. */
 const MAX_PER_CHECK = 50;

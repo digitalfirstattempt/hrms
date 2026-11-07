@@ -20,7 +20,7 @@ import type {
 import type { ListDataLogQuery } from './dto/list-data-log.query.js';
 import type { UpdateDataLogEntryDto } from './dto/update-data-log-entry.dto.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
 
 const NOT_FOUND = 'This data log row was not found.';
 export const DATA_LOG_PHONE_TAKEN =

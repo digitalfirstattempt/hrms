@@ -43,7 +43,7 @@ import {
   staffRequestResponse,
 } from './request-data.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 type Tx = Prisma.TransactionClient;
 
 const NAME_NEEDED = 'Name the document you need.';

@@ -1,3 +1,4 @@
+import { inAgency } from '../common/agency.js';
 import {
   BadRequestException,
   ConflictException,
@@ -46,9 +47,12 @@ import type {
 import { effectiveFromError, endsOnBefore } from './fee-revisions.js';
 import { CLIENT_NOT_FOUND, lockClient } from './lock-client.js';
 
-type Caller = Pick<SessionUser, 'id' | 'name' | 'role' | 'reportsToId'>;
+type Caller = Pick<
+  SessionUser,
+  'id' | 'name' | 'role' | 'reportsToId' | 'agencyId'
+>;
 /** Who made a direct write: the two that only record an approved row never announce, so they need no name. */
-type Actor = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
+type Actor = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
 type Db = Pick<
   Prisma.TransactionClient,
   'client' | 'clientFeeRevision' | '$queryRaw'
@@ -633,6 +637,7 @@ export class FeeRevisionsService {
     });
     const people = await tx.user.findMany({
       where: {
+        ...inAgency(caller),
         archivedAt: null,
         id: { not: caller.id },
         OR: [{ role: 'BOSS' }, { id: client.managerId }],

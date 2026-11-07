@@ -171,7 +171,15 @@ describe('InvoicesService.raise', () => {
       client: { findFirst: findClient },
     };
     await expect(
-      service(prisma).raise({ id: ME, role: 'ACCOUNTS' }, dto, NOW),
+      service(prisma).raise(
+        {
+          agencyId: '00000000-0000-4000-8000-000000000001',
+          id: ME,
+          role: 'ACCOUNTS',
+        },
+        dto,
+        NOW,
+      ),
     ).rejects.toThrow(
       new BadRequestException(
         "Set First Attempt's GSTIN and state before raising an invoice. The Owner can do this on the Invoices page.",
@@ -189,7 +197,15 @@ describe('InvoicesService.raise', () => {
       client: { findFirst: findClient },
     };
     await expect(
-      service(prisma).raise({ id: ME, role: 'MANAGER' }, dto, NOW),
+      service(prisma).raise(
+        {
+          agencyId: '00000000-0000-4000-8000-000000000001',
+          id: ME,
+          role: 'MANAGER',
+        },
+        dto,
+        NOW,
+      ),
     ).rejects.toThrow(NotFoundException);
     // The scope is in the query: a Manager only finds a client they manage.
     expect(findClient.mock.calls[0]?.[0].where.AND[1]).toEqual({
@@ -202,7 +218,11 @@ describe('InvoicesService.raise', () => {
 // raise(): the success path and its refusals (D-038, D-052), and void() (D-038, D-039).
 // ---------------------------------------------------------------------------------------------
 
-const ACCOUNTS = { id: ME, role: 'ACCOUNTS' as const };
+const ACCOUNTS = {
+  agencyId: '00000000-0000-4000-8000-000000000001',
+  id: ME,
+  role: 'ACCOUNTS' as const,
+};
 const COMPANY_GSTIN = '27AAPFU0939F1ZV'; // Maharashtra
 const SAME_STATE_GSTIN = '27BBBBB1111B1Z5';
 const OTHER_STATE_GSTIN = '29BBBBB1111B1Z5'; // Karnataka
@@ -589,7 +609,11 @@ describe('InvoicesService.raise: the invoice it writes', () => {
   it('reads the joinings under the billable scope and ignores any money in the body', async () => {
     const prisma = raiseMock({ joinings });
     await raiseService(prisma).raise(
-      { id: ME, role: 'MANAGER' },
+      {
+        agencyId: '00000000-0000-4000-8000-000000000001',
+        id: ME,
+        role: 'MANAGER',
+      },
       // A client trying to name its own money: the service never reads these.
       { ...dto, feePaise: 1, totalPaise: 1 } as typeof dto,
       NOW,
@@ -1279,7 +1303,16 @@ describe('InvoicesService.void', () => {
   it('is 404 outside the caller scope (the scope is in the query) and opens no transaction', async () => {
     const { prisma, findFirst } = voidMock({ status: null });
     await expect(
-      raiseService(prisma).void({ id: ME, role: 'MANAGER' }, INVOICE, 'x', NOW),
+      raiseService(prisma).void(
+        {
+          agencyId: '00000000-0000-4000-8000-000000000001',
+          id: ME,
+          role: 'MANAGER',
+        },
+        INVOICE,
+        'x',
+        NOW,
+      ),
     ).rejects.toThrow(new NotFoundException('This invoice was not found.'));
     const args = findFirst.mock.calls[0]?.[0] as { where: { AND: object[] } };
     expect(args.where.AND).toEqual([
@@ -1382,7 +1415,11 @@ describe('InvoicesService.void', () => {
   it('takes the reason and the voiding person from the arguments, not the invoice', async () => {
     const { prisma, tx } = voidMock();
     await raiseService(prisma).void(
-      { id: id(42), role: 'BOSS' },
+      {
+        agencyId: '00000000-0000-4000-8000-000000000001',
+        id: id(42),
+        role: 'BOSS',
+      },
       INVOICE,
       'Duplicate',
       NOW,
@@ -2031,11 +2068,19 @@ describe('InvoicesService.accountingExport', () => {
     totalPaise: 118_000,
     status: 'ISSUED',
   };
-  const accounts = { id: ME, role: 'ACCOUNTS' as const };
+  const accounts = {
+    agencyId: '00000000-0000-4000-8000-000000000001',
+    id: ME,
+    role: 'ACCOUNTS' as const,
+  };
   const run = (
     found: unknown[],
     q: Partial<typeof query> = {},
-    caller: { id: string; role: 'ACCOUNTS' | 'MANAGER' } = accounts,
+    caller: {
+      agencyId: string;
+      id: string;
+      role: 'ACCOUNTS' | 'MANAGER';
+    } = accounts,
   ) => {
     const findMany = vi.fn().mockResolvedValue(found);
     const svc = new InvoicesService(
@@ -2080,7 +2125,15 @@ describe('InvoicesService.accountingExport', () => {
   });
 
   it('reads under the invoice scope of the caller', async () => {
-    const { findMany, result } = run([], {}, { id: ME, role: 'MANAGER' });
+    const { findMany, result } = run(
+      [],
+      {},
+      {
+        agencyId: '00000000-0000-4000-8000-000000000001',
+        id: ME,
+        role: 'MANAGER',
+      },
+    );
     await result();
     const where = JSON.stringify(findMany.mock.calls[0][0].where);
     expect(where).toContain(ME);
@@ -2089,7 +2142,11 @@ describe('InvoicesService.accountingExport', () => {
 
 describe('InvoicesService eligibility (T-855, D-240, D-241)', () => {
   const dto = { clientId: CLIENT, joiningIds: [id(1)] };
-  const OWNER = { id: ME, role: 'BOSS' as const };
+  const OWNER = {
+    agencyId: '00000000-0000-4000-8000-000000000001',
+    id: ME,
+    role: 'BOSS' as const,
+  };
   // 13 Sep + 60 days = 12 Nov: still inside the billing period on NOW (13 Oct).
   const openPeriod = () =>
     billableJoining(1, { joiningDate: '2026-09-13', billingDays: 60 });

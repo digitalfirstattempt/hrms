@@ -42,7 +42,7 @@ const EMPTY = {
   signatoryTitle: null,
 };
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
 const SELECT = {
   gstin: true,

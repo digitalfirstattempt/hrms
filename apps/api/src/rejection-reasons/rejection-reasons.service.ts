@@ -21,7 +21,7 @@ import type {
 } from './dto/rejection-reason.response.js';
 import type { UpdateRejectionReasonDto } from './dto/update-rejection-reason.dto.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
 const SELECT = {
   id: true,

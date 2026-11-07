@@ -1,3 +1,4 @@
+import { inAgency } from '../common/agency.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import {
   HttpException,
@@ -61,6 +62,7 @@ type Creator = {
   id: string;
   name: string;
   role: 'BOSS' | 'MANAGER' | 'TL' | 'RECRUITER' | 'ACCOUNTS';
+  agencyId: string;
 };
 
 /**
@@ -82,20 +84,24 @@ export class AutomationRunnerService implements OnModuleInit {
   ) {}
 
   onModuleInit(): void {
-    this.webhooks.listen((event, data) => this.handle(event, data));
+    this.webhooks.listen((event, data, agencyId) =>
+      this.handle(event, data, agencyId),
+    );
   }
 
   /** Runs every live rule for the event whose conditions hold. Never throws. */
   async handle(
     event: string,
     data: Prisma.InputJsonObject,
+    agencyId: string,
     now: Date = new Date(),
   ): Promise<void> {
     if (!isAutomationEvent(event)) return;
     const subject = subjectOf(event, data);
     if (!subject) return;
     const rules = await this.prisma.automationRule.findMany({
-      where: { event, active: true, archivedAt: null },
+      // A rule runs on the events of the agency of the Owner who made it, never on another agency's (T-822, D-600).
+      where: { event, active: true, archivedAt: null, createdBy: { agencyId } },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       take: AUTOMATION_RULES_MAX,
       select: {
@@ -104,7 +110,13 @@ export class AutomationRunnerService implements OnModuleInit {
         conditions: true,
         actions: true,
         createdBy: {
-          select: { id: true, name: true, role: true, archivedAt: true },
+          select: {
+            id: true,
+            name: true,
+            role: true,
+            agencyId: true,
+            archivedAt: true,
+          },
         },
       },
     });
@@ -249,7 +261,7 @@ export class AutomationRunnerService implements OnModuleInit {
       return fail('The person who made the rule can no longer run rules.');
     }
     const person = await this.prisma.user.findFirst({
-      where: { id: action.userId, archivedAt: null },
+      where: { id: action.userId, ...inAgency(creator), archivedAt: null },
       select: { id: true },
     });
     if (!person) return fail('That person is no longer active.');

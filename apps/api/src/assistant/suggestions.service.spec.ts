@@ -29,7 +29,12 @@ const quiet: FocusFacts = {
   overdueFollowUps: 0,
   openRequirementsWithNoCandidate: { count: 0, codes: [] },
 };
-const user = { id: 'u1', role: 'MANAGER' as const, reportsToId: null };
+const user = {
+  agencyId: '00000000-0000-4000-8000-000000000001',
+  id: 'u1',
+  role: 'MANAGER' as const,
+  reportsToId: null,
+};
 const noon = new Date('2026-11-01T06:30:00Z');
 
 function build(

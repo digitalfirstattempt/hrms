@@ -42,7 +42,16 @@ function contextFor(
     getHandler: () => handler,
     getClass: () => cls,
     switchToHttp: () => ({
-      getRequest: () => (role ? { user: { id: 'u1', role } } : {}),
+      getRequest: () =>
+        role
+          ? {
+              user: {
+                agencyId: '00000000-0000-4000-8000-000000000001',
+                id: 'u1',
+                role,
+              },
+            }
+          : {},
     }),
   } as unknown as ExecutionContext;
 }

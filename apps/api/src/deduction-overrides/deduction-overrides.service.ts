@@ -1,3 +1,4 @@
+import { inAgency } from '../common/agency.js';
 import {
   BadRequestException,
   ConflictException,
@@ -20,7 +21,7 @@ import type {
 } from './dto/deduction-override.response.js';
 import type { UpdateDeductionOverrideDto } from './dto/update-deduction-override.dto.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
 const SELECT = {
   id: true,
@@ -182,7 +183,7 @@ export class DeductionOverridesService {
       const row = await this.prisma.$transaction(async (tx) => {
         const [person, component] = await Promise.all([
           tx.user.findFirst({
-            where: { id: dto.userId, archivedAt: null },
+            where: { id: dto.userId, ...inAgency(caller), archivedAt: null },
             select: { id: true },
           }),
           tx.deductionComponent.findFirst({

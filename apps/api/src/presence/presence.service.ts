@@ -13,7 +13,7 @@ import type { PresencePage } from './dto/presence.response.js';
 import type { PresenceQuery } from './dto/presence.query.js';
 import { presenceStatus } from './presence.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
 /** A person's activity is written at most this often, so a busy session is one write per half minute. */
 export const ACTIVITY_WRITE_EVERY_MS = 30_000;

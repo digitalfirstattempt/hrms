@@ -1,7 +1,12 @@
 import { visibleTo } from './visible-to.js';
 
 const VENDOR_ID = '00000000-0000-4000-8000-0000000000a1';
-const vendor = { id: VENDOR_ID, verificationStatus: 'APPROVED' } as const;
+const AGENCY = '00000000-0000-4000-8000-000000000001';
+const vendor = {
+  id: VENDOR_ID,
+  agencyId: AGENCY,
+  verificationStatus: 'APPROVED',
+} as const;
 const OPEN = { cutoff: null };
 
 /** The rules every portal read applies after the shared-with-vendor part, in the order `visibleTo` builds them. */
@@ -16,7 +21,12 @@ describe('visibleTo (the requirement-assignment guard)', () => {
   it.each(['PENDING_REVIEW', 'IN_VERIFICATION', 'REJECTED'] as const)(
     'matches no job for a %s vendor, published ones included (T-846, D-295)',
     (verificationStatus) => {
-      expect(visibleTo({ id: VENDOR_ID, verificationStatus }, OPEN)).toEqual({
+      expect(
+        visibleTo(
+          { id: VENDOR_ID, agencyId: AGENCY, verificationStatus },
+          OPEN,
+        ),
+      ).toEqual({
         id: { in: [] },
       });
     },
@@ -30,7 +40,11 @@ describe('visibleTo (the requirement-assignment guard)', () => {
 
   it('is keyed on the vendor it is given, so another vendor’s id gives a different guard', () => {
     const other = '00000000-0000-4000-8000-0000000000a2';
-    const another = { id: other, verificationStatus: 'APPROVED' } as const;
+    const another = {
+      id: other,
+      agencyId: AGENCY,
+      verificationStatus: 'APPROVED',
+    } as const;
     expect(JSON.stringify(visibleTo(another, OPEN))).toContain(other);
     expect(JSON.stringify(visibleTo(another, OPEN))).not.toContain(VENDOR_ID);
   });

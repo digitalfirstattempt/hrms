@@ -20,6 +20,8 @@ export const VENDOR_TOKEN_TYPE = 'vendor';
 export type VendorSession = {
   /** The vendor's id: the only value a portal query is scoped by. */
   id: string;
+  /** The vendor's agency (tenant, T-822, D-600): a portal read of staff-side data is bound to it. */
+  agencyId: string;
   code: number;
   name: string;
   contactName: string;

@@ -1,6 +1,8 @@
 import { AUDIT_ROLES } from '@fa/shared';
 import { Controller, Get, Query } from '@nestjs/common';
 import { ApiBadRequestResponse, ApiOkResponse } from '@nestjs/swagger';
+import { CurrentUser } from '../auth/current-user.decorator.js';
+import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
 import { AuditService } from './audit.service.js';
 import { AuditEventPage } from './dto/audit-event.response.js';
@@ -19,7 +21,10 @@ export class AuditController {
   @Get()
   @ApiOkResponse({ type: AuditEventPage })
   @ApiBadRequestResponse({ description: 'Invalid dates or window too wide.' })
-  list(@Query() query: ListAuditQuery): Promise<AuditEventPage> {
-    return this.audit.list(query);
+  list(
+    @CurrentUser() user: SessionUser,
+    @Query() query: ListAuditQuery,
+  ): Promise<AuditEventPage> {
+    return this.audit.list(user, query);
   }
 }

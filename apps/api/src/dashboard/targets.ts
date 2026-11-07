@@ -8,7 +8,7 @@ import {
 } from '../performance/performance-counts.js';
 import type { DashboardTargets } from './dto/dashboard.response.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
 type Db = Prisma.TransactionClient;
 
 /**

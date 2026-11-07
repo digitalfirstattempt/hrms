@@ -1,3 +1,4 @@
+import { inAgency } from '../common/agency.js';
 import {
   BadRequestException,
   ConflictException,
@@ -35,7 +36,7 @@ import type {
 } from './dto/decide-billing-dispute.dto.js';
 import type { ListBillingDisputesQuery } from './dto/list-billing-disputes.query.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role' | 'name'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'name' | 'agencyId'>;
 
 const INVOICE_NOT_FOUND = 'This invoice was not found.';
 const DISPUTE_NOT_FOUND = 'This dispute was not found.';
@@ -466,6 +467,7 @@ export class BillingDisputesService {
     });
     const people = await tx.user.findMany({
       where: {
+        ...inAgency(caller),
         archivedAt: null,
         OR: [{ role: 'BOSS' }, { id: invoice.client.managerId }],
       },

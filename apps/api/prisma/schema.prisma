@@ -22,6 +22,34 @@ enum Role {
   ACCOUNTS
 }
 
+enum AgencyStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+/// A tenant: one staffing agency that uses the platform (T-822, F-089, D-600). `users`, `clients`, `vendors`
+/// and `candidates` carry `agencyId`; every other business table reaches its agency through one of them.
+/// Created by the migration (the bootstrap agency, fixed id) and, later, by agency registration (T-821).
+model Agency {
+  id         String       @id @default(uuid())
+  /// Human code, shown as AGY-0001.
+  code       Int          @unique @default(autoincrement())
+  name       String
+  status     AgencyStatus @default(ACTIVE)
+  archivedAt DateTime?
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+
+  users      User[]
+  clients    Client[]
+  vendors    Vendor[]
+  candidates Candidate[]
+  shifts     Shift[]
+  taxConfigs TaxRegimeConfig[]
+
+  @@map("agencies")
+}
+
 enum Stage {
   INTERESTED
   CV_SUBMITTED
@@ -524,6 +552,9 @@ enum ExpenseCategory {
 
 model User {
   id                     String             @id @default(uuid())
+  /// The agency (tenant) this user belongs to (T-822, D-600). Set by the API from the caller's session, never from a request. The DB default is the bootstrap agency, for rows written outside the API.
+  agencyId String @default("00000000-0000-4000-8000-000000000001")
+  agency   Agency @relation(fields: [agencyId], references: [id])
   name                   String
   email                  String             @unique
   /// argon2id hash (T-102). Never selected outside the auth service, never returned.
@@ -837,6 +868,7 @@ model User {
   @@index([role])
   @@index([name])
   @@map("users")
+  @@index([agencyId])
 }
 
 /// Audit log: one row per salary change (T-406, D-014), written in the same transaction as the change.
@@ -1057,6 +1089,9 @@ model EmployeeIdentityEvent {
 /// A company First Attempt hires for, under an agreement.
 model Client {
   id                  String                @id @default(uuid())
+  /// The agency (tenant) this client belongs to (T-822, D-600). Set by the API from the caller's session, never from a request. The DB default is the bootstrap agency, for rows written outside the API.
+  agencyId String @default("00000000-0000-4000-8000-000000000001")
+  agency   Agency @relation(fields: [agencyId], references: [id])
   /// Human code, shown as CLI-0001.
   code                Int                   @unique @default(autoincrement())
   name                String
@@ -1151,6 +1186,7 @@ model Client {
   @@index([approvalStatus])
   @@index([approvalDecidedById])
   @@map("clients")
+  @@index([agencyId])
 }
 
 /// The client's commercial terms as they stood after each change (T-893, D-268). Append-only: the rate a past placement was priced on is a row here, never recomputed from the live client.
@@ -1949,13 +1985,17 @@ model RequirementApprovalChange {
 /// One record per person. Phone and email are unique so duplicates are rejected.
 model Candidate {
   id      String  @id @default(uuid())
+  /// The agency (tenant) this candidate belongs to (T-822, D-600). Set by the API from the caller's session, never from a request. The DB default is the bootstrap agency, for rows written outside the API.
+  agencyId String @default("00000000-0000-4000-8000-000000000001")
+  agency   Agency @relation(fields: [agencyId], references: [id])
   /// Human code, shown as CAND-0001.
   code    Int     @unique @default(autoincrement())
   name    String
-  phone   String  @unique
+  /// Unique inside the agency (`@@unique([agencyId, phone])`), not across agencies (T-822, D-600): one phone can be a candidate of two agencies.
+  phone   String
   /// Stored lower-case via normalizeEmail, so a case-only duplicate hits the unique index.
   /// CHECK candidates_email_lowercase enforces it (D-009, T-110).
-  email   String? @unique
+  email   String?
   /// Recruiter in charge. Recruiter data scope filters on it.
   ownerId String
 
@@ -2033,7 +2073,10 @@ model Candidate {
   @@index([noticePeriodDays])
   @@index([vendorId])
   @@index([submittedByVendorUserId])
+  @@unique([agencyId, phone])
+  @@unique([agencyId, email])
   @@map("candidates")
+  @@index([agencyId])
 }
 
 /// A note someone who can see the candidate adds (T-793, F-030, D-127; T-809, D-142): who wrote it and when.
@@ -4160,6 +4203,9 @@ model PaymentReversal {
 /// signs in to the vendor portal through its own `VendorUser`, never as a `User` (T-701).
 model Vendor {
   id                  String                   @id @default(uuid())
+  /// The agency (tenant) this vendor belongs to (T-822, D-600). Set by the API from the caller's session, never from a request. The DB default is the bootstrap agency, for rows written outside the API.
+  agencyId String @default("00000000-0000-4000-8000-000000000001")
+  agency   Agency @relation(fields: [agencyId], references: [id])
   /// Human code, shown as VEN-0001.
   code                Int                      @unique @default(autoincrement())
   /// Agency name.
@@ -4253,6 +4299,7 @@ model Vendor {
   @@index([verificationStatus])
   @@index([createdAt])
   @@map("vendors")
+  @@index([agencyId])
 }
 
 /// One of a vendor's documents (bank, GST, PAN, agreement) and when it is next reviewed (T-885, F-152, D-249). Four rows
@@ -4777,6 +4824,9 @@ model VendorBroadcastRecipient {
 /// Asia/Kolkata; end before start = overnight. Archived, never deleted.
 model Shift {
   id          String    @id @default(uuid())
+  /// The agency (tenant) whose shift this is (T-822, D-600): listed, assigned and archived by that agency's Owner only.
+  agencyId    String    @default("00000000-0000-4000-8000-000000000001")
+  agency      Agency    @relation(fields: [agencyId], references: [id])
   name        String
   startMinute Int
   endMinute   Int
@@ -4786,7 +4836,7 @@ model Shift {
 
   changes ShiftChange[]
 
-  @@unique([name], where: raw("\"archivedAt\" IS NULL"))
+  @@unique([agencyId, name], where: raw("\"archivedAt\" IS NULL"))
   @@map("shifts")
 }
 
@@ -5294,7 +5344,10 @@ enum TaxChangeKind {
 /// row per regime and none ships, so with no row nobody on that regime has TDS. The slabs hang off it.
 model TaxRegimeConfig {
   id                     String    @id @default(uuid())
-  regime                 TaxRegime @unique
+  /// The agency (tenant) whose rules these are (T-822, D-600): one row per regime per agency.
+  agencyId               String    @default("00000000-0000-4000-8000-000000000001")
+  agency                 Agency    @relation(fields: [agencyId], references: [id])
+  regime                 TaxRegime
   /// Taken off the projected yearly income before the slabs, integer paise.
   standardDeductionPaise Int
   /// Rebate (section 87A) applies when the taxable income is at most this, integer paise; 0 with `rebateMaxPaise` 0 = none.
@@ -5308,6 +5361,7 @@ model TaxRegimeConfig {
 
   slabs TaxSlab[]
 
+  @@unique([agencyId, regime])
   @@map("tax_regime_configs")
 }
 

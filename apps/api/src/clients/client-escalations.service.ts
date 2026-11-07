@@ -20,7 +20,7 @@ import type { RaiseClientEscalationDto } from './dto/raise-client-escalation.dto
 import type { ResolveClientEscalationDto } from './dto/resolve-client-escalation.dto.js';
 import { CLIENT_NOT_FOUND, lockClient } from './lock-client.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
 
 const WHO = { select: { id: true, name: true } } as const;
 

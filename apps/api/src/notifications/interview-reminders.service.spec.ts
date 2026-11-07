@@ -14,7 +14,15 @@ const MINUTE_MS = 60 * 1000;
 
 describe('dueInterviews', () => {
   it('is a scheduled interview in the next 30 minutes on a live, undropped submission', () => {
-    const where = dueInterviews({ id: id(1), role: 'RECRUITER' }, NOW, 30);
+    const where = dueInterviews(
+      {
+        agencyId: '00000000-0000-4000-8000-000000000001',
+        id: id(1),
+        role: 'RECRUITER',
+      },
+      NOW,
+      30,
+    );
     expect(where).toMatchObject({
       status: 'SCHEDULED',
       scheduledAt: {
@@ -29,7 +37,15 @@ describe('dueInterviews', () => {
   });
 
   it('ends the window at the lead time it is given', () => {
-    const where = dueInterviews({ id: id(1), role: 'RECRUITER' }, NOW, 90);
+    const where = dueInterviews(
+      {
+        agencyId: '00000000-0000-4000-8000-000000000001',
+        id: id(1),
+        role: 'RECRUITER',
+      },
+      NOW,
+      90,
+    );
     expect(where.scheduledAt).toEqual({
       gt: NOW,
       lte: new Date(NOW.getTime() + 90 * MINUTE_MS),
@@ -37,7 +53,15 @@ describe('dueInterviews', () => {
   });
 
   it('names the submission owner only for a recruiter', () => {
-    const where = dueInterviews({ id: id(1), role: 'RECRUITER' }, NOW, 30);
+    const where = dueInterviews(
+      {
+        agencyId: '00000000-0000-4000-8000-000000000001',
+        id: id(1),
+        role: 'RECRUITER',
+      },
+      NOW,
+      30,
+    );
     expect(where.submission).toEqual({
       AND: [
         expect.anything(),
@@ -48,11 +72,27 @@ describe('dueInterviews', () => {
   });
 
   it("adds the team's submissions for a Team Lead, and not for a Manager", () => {
-    const tl = dueInterviews({ id: id(2), role: 'TL' }, NOW, 30);
+    const tl = dueInterviews(
+      {
+        agencyId: '00000000-0000-4000-8000-000000000001',
+        id: id(2),
+        role: 'TL',
+      },
+      NOW,
+      30,
+    );
     expect(JSON.stringify(tl.submission)).toContain(
       JSON.stringify({ owner: { reportsToId: id(2), archivedAt: null } }),
     );
-    const manager = dueInterviews({ id: id(3), role: 'MANAGER' }, NOW, 30);
+    const manager = dueInterviews(
+      {
+        agencyId: '00000000-0000-4000-8000-000000000001',
+        id: id(3),
+        role: 'MANAGER',
+      },
+      NOW,
+      30,
+    );
     expect(JSON.stringify(manager.submission)).not.toContain('reportsToId');
   });
 });
@@ -103,7 +143,11 @@ describe('InterviewRemindersService.raiseFor', () => {
   });
 
   it('writes one reminder per due interview and skips ones already written', async () => {
-    await service.raiseFor({ id: id(1), role: 'RECRUITER' });
+    await service.raiseFor({
+      agencyId: '00000000-0000-4000-8000-000000000001',
+      id: id(1),
+      role: 'RECRUITER',
+    });
     expect(createMany).toHaveBeenCalledWith({
       data: [
         {
@@ -120,13 +164,21 @@ describe('InterviewRemindersService.raiseFor', () => {
 
   it('writes nothing when no interview is due', async () => {
     findMany.mockResolvedValueOnce([]);
-    await service.raiseFor({ id: id(1), role: 'RECRUITER' });
+    await service.raiseFor({
+      agencyId: '00000000-0000-4000-8000-000000000001',
+      id: id(1),
+      role: 'RECRUITER',
+    });
     expect(createMany).not.toHaveBeenCalled();
   });
 
   it("looks ahead by the Owner's lead time setting", async () => {
     getSetting.mockResolvedValueOnce(45);
-    await service.raiseFor({ id: id(1), role: 'RECRUITER' });
+    await service.raiseFor({
+      agencyId: '00000000-0000-4000-8000-000000000001',
+      id: id(1),
+      role: 'RECRUITER',
+    });
     expect(getSetting).toHaveBeenCalledWith('interviews.reminderLeadMinutes');
     expect(findMany).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -141,7 +193,11 @@ describe('InterviewRemindersService.raiseFor', () => {
   });
 
   it('reads a bounded page', async () => {
-    await service.raiseFor({ id: id(1), role: 'RECRUITER' });
+    await service.raiseFor({
+      agencyId: '00000000-0000-4000-8000-000000000001',
+      id: id(1),
+      role: 'RECRUITER',
+    });
     expect(findMany).toHaveBeenCalledWith(
       expect.objectContaining({ take: 50 }),
     );

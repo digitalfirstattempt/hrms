@@ -9,7 +9,11 @@ import {
 
 const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
 const OTHER = '0a9b8c7d-6e5f-4a3b-8c2d-1e0f9a8b7c6d';
-const caller = (role: Role) => ({ id: ME, role });
+const caller = (role: Role) => ({
+  agencyId: '00000000-0000-4000-8000-000000000001',
+  id: ME,
+  role,
+});
 
 /** India is UTC+05:30, so 04:15 UTC on the 13th is 09:45 there. */
 const NOW = new Date('2026-10-13T04:15:00Z');

@@ -28,7 +28,7 @@ import type {
   NotificationResponse,
 } from './dto/notification.response.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
 const NOTIFICATION_SELECT = {
   id: true,

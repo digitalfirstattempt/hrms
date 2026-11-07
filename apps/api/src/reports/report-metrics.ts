@@ -18,7 +18,10 @@ import type { Prisma } from '../generated/prisma/client.js';
 import type { ReportCell } from './dto/report.response.js';
 
 export type Db = Prisma.TransactionClient;
-export type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
+export type Caller = Pick<
+  SessionUser,
+  'id' | 'role' | 'reportsToId' | 'agencyId'
+>;
 
 /** A report's window: India business days, both ends included. */
 export type ReportRange = { from: string; to: string };

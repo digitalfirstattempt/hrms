@@ -26,7 +26,7 @@ import type {
 } from './dto/asset-assignment.response.js';
 import type { ReturnAssetDto } from './dto/return-asset.dto.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
 const NOT_FOUND_PERSON = 'This person was not found.';
 const NOT_FOUND_ASSIGNMENT = 'This assignment was not found.';

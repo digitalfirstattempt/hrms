@@ -28,7 +28,12 @@ const team: TeamNumbers = {
   previousCounts: { ...counts, submissions: 6 },
 };
 const attention = { today: '2026-11-01' } as FocusFacts;
-const user = { id: 'u1', role: 'TL' as const, reportsToId: 'm1' };
+const user = {
+  agencyId: '00000000-0000-4000-8000-000000000001',
+  id: 'u1',
+  role: 'TL' as const,
+  reportsToId: 'm1',
+};
 const dto = { period: 'WEEK' } as TeamReportDto;
 const now = new Date('2026-11-01T06:30:00Z');
 

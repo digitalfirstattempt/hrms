@@ -42,7 +42,10 @@ import {
   proposeFromOf,
 } from './rate-escalations.js';
 
-type Caller = Pick<SessionUser, 'id' | 'name' | 'role' | 'reportsToId'>;
+type Caller = Pick<
+  SessionUser,
+  'id' | 'name' | 'role' | 'reportsToId' | 'agencyId'
+>;
 
 const ESCALATION_NOT_FOUND = 'This rate escalation was not found.';
 const ONE_ACTIVE =

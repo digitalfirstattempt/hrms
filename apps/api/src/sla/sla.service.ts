@@ -22,7 +22,7 @@ import {
   type SlaWindow,
 } from './sla-clock.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
 
 const OWNER = { select: { id: true, name: true } } as const;
 

@@ -12,7 +12,7 @@ import type {
   CandidateHistoryResponse,
 } from './dto/candidate-history.response.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
 
 const HISTORY_SELECT = {
   id: true,

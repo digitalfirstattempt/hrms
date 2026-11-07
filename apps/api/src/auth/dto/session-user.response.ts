@@ -17,4 +17,8 @@ export class SessionUser {
 
   @ApiProperty({ type: String, format: 'uuid', nullable: true })
   reportsToId: string | null;
+
+  /** The agency (tenant) the user belongs to (T-822, D-600). Read from the database on every request. */
+  @ApiProperty({ format: 'uuid' })
+  agencyId: string;
 }

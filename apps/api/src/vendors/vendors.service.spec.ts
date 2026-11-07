@@ -21,9 +21,21 @@ import {
   VendorsService,
 } from './vendors.service.js';
 
-const boss = { id: 'boss-1', role: 'BOSS' as const };
-const manager = { id: 'mgr-1', role: 'MANAGER' as const };
-const accounts = { id: 'acc-1', role: 'ACCOUNTS' as const };
+const boss = {
+  agencyId: '00000000-0000-4000-8000-000000000001',
+  id: 'boss-1',
+  role: 'BOSS' as const,
+};
+const manager = {
+  agencyId: '00000000-0000-4000-8000-000000000001',
+  id: 'mgr-1',
+  role: 'MANAGER' as const,
+};
+const accounts = {
+  agencyId: '00000000-0000-4000-8000-000000000001',
+  id: 'acc-1',
+  role: 'ACCOUNTS' as const,
+};
 
 const row = {
   id: 'v-1',
@@ -48,7 +60,12 @@ const row = {
   agreementSizeBytes: null,
   agreementUploadedAt: null,
   status: 'ACTIVE' as const,
-  owner: { id: manager.id, name: 'Deepa', role: 'MANAGER' as const },
+  owner: {
+    agencyId: '00000000-0000-4000-8000-000000000001',
+    id: manager.id,
+    name: 'Deepa',
+    role: 'MANAGER' as const,
+  },
   _count: { candidates: 3 },
   statusChanges: [],
   logins: [],
@@ -244,7 +261,10 @@ describe('VendorsService', () => {
     for (const caller of [boss, accounts]) {
       await service.list(caller, query());
       expect(vendor.findMany.mock.calls.at(-1)?.[0].where).toEqual({
-        AND: [{}, { archivedAt: null }],
+        AND: [
+          { agencyId: '00000000-0000-4000-8000-000000000001' },
+          { archivedAt: null },
+        ],
       });
     }
   });
@@ -388,6 +408,7 @@ describe('VendorsService', () => {
       expect.objectContaining({
         where: {
           id: 'tl-1',
+          agencyId: boss.agencyId,
           role: { in: [...MANAGEMENT_ROLES] },
           archivedAt: null,
         },
@@ -611,6 +632,7 @@ describe('VendorsService', () => {
           fromStatus: 'ACTIVE' as const,
           createdAt: new Date('2026-11-03T05:00:00.000Z'),
           changedBy: {
+            agencyId: '00000000-0000-4000-8000-000000000001',
             id: manager.id,
             name: 'Deepa',
             role: 'MANAGER' as const,
@@ -653,7 +675,12 @@ describe('VendorsService', () => {
       expect(res.suspension).toEqual({
         reason: 'Duplicate submissions.',
         previousStatus: 'ACTIVE',
-        by: { id: manager.id, name: 'Deepa', role: 'MANAGER' },
+        by: {
+          agencyId: '00000000-0000-4000-8000-000000000001',
+          id: manager.id,
+          name: 'Deepa',
+          role: 'MANAGER',
+        },
         at: '2026-11-03T05:00:00.000Z',
       });
     });
@@ -767,7 +794,12 @@ describe('VendorsService', () => {
           toStatus: 'SUSPENDED',
           reason: 'r',
           createdAt: new Date('2026-11-03T05:00:00.000Z'),
-          changedBy: { id: manager.id, name: 'Deepa', role: 'MANAGER' },
+          changedBy: {
+            agencyId: '00000000-0000-4000-8000-000000000001',
+            id: manager.id,
+            name: 'Deepa',
+            role: 'MANAGER',
+          },
         },
       ]);
       vendorStatusChange.count.mockResolvedValue(1);

@@ -1,3 +1,4 @@
+import { inAgency } from '../common/agency.js';
 import {
   BadRequestException,
   Injectable,
@@ -32,7 +33,7 @@ import type { ListAutomationRunsQuery } from './dto/list-automation-runs.query.j
 import type { UpdateAutomationRuleDto } from './dto/update-automation-rule.dto.js';
 import { toRunResponse, RUN_SELECT } from './automation-run-response.js';
 
-type Caller = Pick<SessionUser, 'id'>;
+type Caller = Pick<SessionUser, 'id' | 'agencyId'>;
 
 const NOT_FOUND = 'Rule not found.';
 const INACTIVE_PERSON = 'Choose people who are still active.';
@@ -58,8 +59,13 @@ type Row = Prisma.AutomationRuleGetPayload<{ select: typeof SELECT }>;
 export class AutomationRulesService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async list(query: ListAutomationRulesQuery): Promise<AutomationRulePage> {
+  async list(
+    caller: Caller,
+    query: ListAutomationRulesQuery,
+  ): Promise<AutomationRulePage> {
+    // A rule belongs to the agency of the Owner who made it (T-822, D-600).
     const where: Prisma.AutomationRuleWhereInput = {
+      createdBy: inAgency(caller),
       archivedAt: query.archived ? { not: null } : null,
     };
     const [rows, total] = await this.prisma.$transaction([
@@ -86,12 +92,12 @@ export class AutomationRulesService {
     const conditions = dto.conditions.map(toCondition);
     const actions = dto.actions.map(toAction);
     this.assertRule(dto.event, conditions, actions);
-    await this.assertPeople(actions);
+    await this.assertPeople(caller, actions);
     const row = await this.prisma.$transaction(async (tx) => {
       // One lock for the table, so two parallel creates cannot both pass the cap check.
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('automation_rules'))`;
       const live = await tx.automationRule.count({
-        where: { archivedAt: null },
+        where: { archivedAt: null, createdBy: inAgency(caller) },
       });
       if (live >= AUTOMATION_RULES_MAX) {
         throw new UnprocessableEntityException(
@@ -120,7 +126,7 @@ export class AutomationRulesService {
     dto: UpdateAutomationRuleDto,
   ): Promise<AutomationRuleResponse> {
     const current = await this.prisma.automationRule.findFirst({
-      where: { id, archivedAt: null },
+      where: { id, archivedAt: null, createdBy: inAgency(caller) },
       select: { event: true, conditions: true, actions: true },
     });
     if (!current || !isAutomationEvent(current.event)) {
@@ -134,10 +140,10 @@ export class AutomationRulesService {
       ? dto.actions.map(toAction)
       : parseActions(current.actions);
     this.assertRule(event, conditions, actions);
-    if (dto.actions) await this.assertPeople(actions);
+    if (dto.actions) await this.assertPeople(caller, actions);
     const row = await this.prisma.$transaction(async (tx) => {
       const { count } = await tx.automationRule.updateMany({
-        where: { id, archivedAt: null },
+        where: { id, archivedAt: null, createdBy: inAgency(caller) },
         data: {
           ...(dto.name !== undefined ? { name: dto.name } : {}),
           event,
@@ -163,14 +169,19 @@ export class AutomationRulesService {
   ): Promise<AutomationRuleResponse> {
     const row = await this.prisma.$transaction(async (tx) => {
       const { count } = await tx.automationRule.updateMany({
-        where: { id, archivedAt: null, active: !active },
+        where: {
+          id,
+          archivedAt: null,
+          active: !active,
+          createdBy: inAgency(caller),
+        },
         data: { active },
       });
       if (count > 0) {
         await this.log(tx, id, active ? 'RESUMED' : 'PAUSED', caller);
       }
       const found = await tx.automationRule.findFirst({
-        where: { id, archivedAt: null },
+        where: { id, archivedAt: null, createdBy: inAgency(caller) },
         select: SELECT,
       });
       if (!found) throw new NotFoundException(NOT_FOUND);
@@ -182,7 +193,7 @@ export class AutomationRulesService {
   async archive(caller: Caller, id: string): Promise<AutomationRuleResponse> {
     const row = await this.prisma.$transaction(async (tx) => {
       const { count } = await tx.automationRule.updateMany({
-        where: { id, archivedAt: null },
+        where: { id, archivedAt: null, createdBy: inAgency(caller) },
         data: { active: false, archivedAt: new Date() },
       });
       if (count === 0) throw new NotFoundException(NOT_FOUND);
@@ -196,8 +207,12 @@ export class AutomationRulesService {
   }
 
   /** The run log, newest first. */
-  async runs(query: ListAutomationRunsQuery): Promise<AutomationRunPage> {
+  async runs(
+    caller: Caller,
+    query: ListAutomationRunsQuery,
+  ): Promise<AutomationRunPage> {
     const where: Prisma.AutomationRunWhereInput = {
+      rule: { createdBy: inAgency(caller) },
       ...(query.ruleId ? { ruleId: query.ruleId } : {}),
       ...(query.status ? { status: query.status } : {}),
     };
@@ -229,10 +244,13 @@ export class AutomationRulesService {
   }
 
   /** Everyone an action names must be active now. */
-  private async assertPeople(actions: AutomationAction[]): Promise<void> {
+  private async assertPeople(
+    caller: Caller,
+    actions: AutomationAction[],
+  ): Promise<void> {
     const ids = [...new Set(actions.map((a) => a.userId))];
     const active = await this.prisma.user.count({
-      where: { id: { in: ids }, archivedAt: null },
+      where: { id: { in: ids }, ...inAgency(caller), archivedAt: null },
     });
     if (active !== ids.length) throw new BadRequestException(INACTIVE_PERSON);
   }

@@ -8,10 +8,12 @@ import type { PrismaService } from '../prisma/prisma.service.js';
 import { AppSettingsService } from './app-settings.service.js';
 
 const OWNER = {
+  agencyId: '00000000-0000-4000-8000-000000000001',
   id: '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e',
   role: 'BOSS',
 } as const;
 const MANAGER = {
+  agencyId: '00000000-0000-4000-8000-000000000001',
   id: 'a1b2c3d4-0b7d-4c1e-9a55-2d3f4b5c6d7e',
   role: 'MANAGER',
 } as const;

@@ -5,6 +5,7 @@ import {
 } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { Prisma } from '../generated/prisma/client.js';
+import { inAgency } from './agency.js';
 
 /**
  * Data scope (T-103, D-010). Each builder returns the Prisma `where` that limits a model
@@ -14,11 +15,17 @@ import { Prisma } from '../generated/prisma/client.js';
  *   The builders never filter `archivedAt`.
  * - A role with no access gets `NOTHING` (`{ id: { in: [] } }`), which matches no row, so
  *   reads fail closed. A role added to `Role` without a case here breaks the typecheck.
+ * - Tenant (T-822, D-600): the roots (`users`, `clients`, `vendors`, `candidates`) are bound to the caller's
+ *   agency with `inAgency`, in every case that would otherwise match them all; other models reach it through
+ *   those roots. A new builder whose unrestricted case is `{}` must bind to a root the same way.
  * - A record outside the scope is a 404, not a 403 (`apps/api/CLAUDE.md` → Errors).
  */
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 /** Client scopes also need the reporting line: a TL sees their Manager's clients. */
-type ClientCaller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
+type ClientCaller = Pick<
+  SessionUser,
+  'id' | 'role' | 'reportsToId' | 'agencyId'
+>;
 
 /** Matches no row. Every model has a string `id`. */
 const NOTHING = { id: { in: [] } } satisfies { id: { in: string[] } };
@@ -36,7 +43,7 @@ function unknownRole(role: never): never {
 export function requirementScope(user: Caller): Prisma.RequirementWhereInput {
   switch (user.role) {
     case 'BOSS':
-      return {};
+      return { client: inAgency(user) };
     case 'MANAGER':
       return { client: { managerId: user.id } };
     case 'TL':
@@ -60,7 +67,7 @@ export function clientScope(user: ClientCaller): Prisma.ClientWhereInput {
   switch (user.role) {
     case 'BOSS':
     case 'ACCOUNTS':
-      return {};
+      return inAgency(user);
     case 'MANAGER':
       return { managerId: user.id };
     case 'TL': {
@@ -96,7 +103,7 @@ export function agreementClientScope(
   switch (user.role) {
     case 'BOSS':
     case 'ACCOUNTS':
-      return {};
+      return inAgency(user);
     case 'MANAGER':
       return { managerId: user.id };
     case 'TL':
@@ -124,7 +131,7 @@ export function deploymentClientScope(user: Caller): Prisma.ClientWhereInput {
   switch (user.role) {
     case 'BOSS':
     case 'ACCOUNTS':
-      return {};
+      return inAgency(user);
     case 'MANAGER':
       return { managerId: user.id };
     case 'TL':
@@ -157,7 +164,7 @@ export function deploymentTimesheetScope(
 export function escalationClientScope(user: Caller): Prisma.ClientWhereInput {
   switch (user.role) {
     case 'BOSS':
-      return {};
+      return inAgency(user);
     case 'MANAGER':
       return { managerId: user.id };
     case 'TL':
@@ -185,7 +192,7 @@ export function scheduledReportScope(
 ): Prisma.ScheduledReportWhereInput {
   switch (user.role) {
     case 'BOSS':
-      return {};
+      return { owner: inAgency(user) };
     case 'MANAGER':
       return { ownerId: user.id };
     case 'TL':
@@ -201,7 +208,7 @@ export function scheduledReportScope(
 export function submissionScope(user: Caller): Prisma.SubmissionWhereInput {
   switch (user.role) {
     case 'BOSS':
-      return {};
+      return { requirement: { client: inAgency(user) } };
     case 'MANAGER':
       return { requirement: { client: { managerId: user.id } } };
     case 'TL':
@@ -222,7 +229,7 @@ export function submissionScope(user: Caller): Prisma.SubmissionWhereInput {
 export function candidateScope(user: Caller): Prisma.CandidateWhereInput {
   switch (user.role) {
     case 'BOSS':
-      return {};
+      return inAgency(user);
     case 'MANAGER':
     case 'RECRUITER':
       return {
@@ -254,7 +261,7 @@ export function candidateScope(user: Caller): Prisma.CandidateWhereInput {
 export function userEditScope(user: Caller): Prisma.UserWhereInput {
   switch (user.role) {
     case 'BOSS':
-      return {};
+      return inAgency(user);
     case 'MANAGER':
       return {
         role: { in: [...MANAGER_ASSIGNABLE_ROLES] },
@@ -278,7 +285,7 @@ export function expenseScope(user: Caller): Prisma.ExpenseWhereInput {
   switch (user.role) {
     case 'BOSS':
     case 'ACCOUNTS':
-      return {};
+      return { submittedBy: inAgency(user) };
     case 'MANAGER':
       return { submittedBy: team(user) };
     case 'TL':
@@ -297,7 +304,7 @@ export function payslipScope(user: Caller): Prisma.PayslipWhereInput {
   switch (user.role) {
     case 'BOSS':
     case 'ACCOUNTS':
-      return {};
+      return { user: inAgency(user) };
     case 'MANAGER':
     case 'TL':
     case 'RECRUITER':
@@ -323,7 +330,7 @@ export function invoiceClientScope(user: Caller): Prisma.ClientWhereInput {
   switch (user.role) {
     case 'BOSS':
     case 'ACCOUNTS':
-      return {};
+      return inAgency(user);
     case 'MANAGER':
       return { managerId: user.id };
     case 'TL':
@@ -343,7 +350,7 @@ export function invoiceClientSql(user: Caller): Prisma.Sql {
   switch (user.role) {
     case 'BOSS':
     case 'ACCOUNTS':
-      return Prisma.sql`TRUE`;
+      return Prisma.sql`c."agencyId" = ${user.agencyId}`;
     case 'MANAGER':
       return Prisma.sql`c."managerId" = ${user.id}`;
     case 'TL':
@@ -409,7 +416,7 @@ export function billableJoiningScope(user: Caller): Prisma.JoiningWhereInput {
 export function policyAudienceScope(user: Caller): Prisma.UserWhereInput {
   switch (user.role) {
     case 'BOSS':
-      return {};
+      return inAgency(user);
     case 'MANAGER':
       return {
         OR: [{ reportsToId: user.id }, { reportsTo: { reportsToId: user.id } }],
@@ -432,7 +439,7 @@ export function policyAudienceScope(user: Caller): Prisma.UserWhereInput {
 export function announcementScope(user: Caller): Prisma.AnnouncementWhereInput {
   switch (user.role) {
     case 'BOSS':
-      return {};
+      return { createdBy: inAgency(user) };
     case 'MANAGER':
     case 'TL':
     case 'RECRUITER':
@@ -464,8 +471,12 @@ export function chatMessageScope(
   user: Caller,
   peerId: string | null,
 ): Prisma.ChatMessageWhereInput {
-  if (peerId === null) return { recipientId: null };
+  // The channel has no root of its own: a message belongs to the agency of its sender, so one agency's channel is
+  // never read, written or counted by another (T-822, D-600). `ChatService` repeats this in SQL.
+  if (peerId === null) return { recipientId: null, sender: inAgency(user) };
   return {
+    sender: inAgency(user),
+    recipient: inAgency(user),
     OR: [
       { senderId: user.id, recipientId: peerId },
       { senderId: peerId, recipientId: user.id },
@@ -500,7 +511,7 @@ export function dailyFeedbackScope(
 ): Prisma.DailyFeedbackWhereInput {
   switch (user.role) {
     case 'BOSS':
-      return {};
+      return { author: inAgency(user) };
     case 'MANAGER':
       return {
         author: {
@@ -531,7 +542,7 @@ export function dailyFeedbackScope(
 export function peopleScope(user: Caller): Prisma.UserWhereInput {
   switch (user.role) {
     case 'BOSS':
-      return { role: { in: [...RECRUITING_ROLES] } };
+      return { ...inAgency(user), role: { in: [...RECRUITING_ROLES] } };
     case 'MANAGER':
       return {
         OR: [
@@ -564,7 +575,7 @@ export function peopleScope(user: Caller): Prisma.UserWhereInput {
 export function rewardScope(user: Caller): Prisma.PerformanceRewardWhereInput {
   switch (user.role) {
     case 'BOSS':
-      return {};
+      return { recipient: inAgency(user) };
     case 'MANAGER':
     case 'TL':
       return { recipient: peopleScope(user) };
@@ -587,7 +598,7 @@ export function incentiveRuleScope(
 ): Prisma.IncentiveRuleWhereInput {
   switch (user.role) {
     case 'BOSS':
-      return {};
+      return { createdBy: inAgency(user) };
     case 'MANAGER':
       return {
         OR: [{ createdById: user.id }, { createdBy: { role: 'BOSS' } }],
@@ -609,14 +620,17 @@ export function incentiveRuleScope(
 export function incentiveScope(user: Caller): Prisma.IncentiveWhereInput {
   switch (user.role) {
     case 'BOSS':
-      return {};
+      return { recipient: inAgency(user) };
     case 'MANAGER':
     case 'TL':
       return { recipient: peopleScope(user) };
     case 'RECRUITER':
       return { recipientId: user.id };
     case 'ACCOUNTS':
-      return { status: { in: ['APPROVED', 'PAID'] } };
+      return {
+        recipient: inAgency(user),
+        status: { in: ['APPROVED', 'PAID'] },
+      };
     default:
       return unknownRole(user.role);
   }
@@ -626,7 +640,7 @@ export function incentiveScope(user: Caller): Prisma.IncentiveWhereInput {
 export function taskScope(user: Caller): Prisma.TaskWhereInput {
   switch (user.role) {
     case 'BOSS':
-      return {};
+      return { assignee: inAgency(user) };
     case 'MANAGER':
     case 'TL':
     case 'RECRUITER':
@@ -644,7 +658,7 @@ export function taskScope(user: Caller): Prisma.TaskWhereInput {
 export function meetingScope(user: Caller): Prisma.MeetingWhereInput {
   switch (user.role) {
     case 'BOSS':
-      return {};
+      return { organizer: inAgency(user) };
     case 'MANAGER':
     case 'TL':
     case 'RECRUITER':
@@ -669,7 +683,7 @@ export function meetingScope(user: Caller): Prisma.MeetingWhereInput {
 export function leadScope(user: Caller): Prisma.LeadWhereInput {
   switch (user.role) {
     case 'BOSS':
-      return {};
+      return { owner: inAgency(user) };
     case 'MANAGER':
       return {
         owner: {
@@ -699,7 +713,7 @@ export function leadScope(user: Caller): Prisma.LeadWhereInput {
 export function dataLogScope(user: Caller): Prisma.DataLogEntryWhereInput {
   switch (user.role) {
     case 'BOSS':
-      return {};
+      return { owner: inAgency(user) };
     case 'MANAGER':
       return {
         owner: {
@@ -729,7 +743,7 @@ export function vendorScope(user: Caller): Prisma.VendorWhereInput {
   switch (user.role) {
     case 'BOSS':
     case 'ACCOUNTS':
-      return {};
+      return inAgency(user);
     case 'MANAGER':
       return { ownerId: user.id };
     case 'TL':
@@ -749,7 +763,7 @@ export function vendorScopeSql(user: Caller): Prisma.Sql {
   switch (user.role) {
     case 'BOSS':
     case 'ACCOUNTS':
-      return Prisma.sql`TRUE`;
+      return Prisma.sql`"agencyId" = ${user.agencyId}`;
     case 'MANAGER':
       return Prisma.sql`"ownerId" = ${user.id}`;
     case 'TL':
@@ -769,7 +783,7 @@ export function vendorPayoutScope(user: Caller): Prisma.VendorPayoutWhereInput {
   switch (user.role) {
     case 'BOSS':
     case 'ACCOUNTS':
-      return {};
+      return { vendor: inAgency(user) };
     case 'MANAGER':
       return { vendor: { ownerId: user.id } };
     case 'TL':
@@ -799,11 +813,11 @@ export function vendorPayoutPortalScope(
 export function vendorTicketScope(user: Caller): Prisma.VendorTicketWhereInput {
   switch (user.role) {
     case 'BOSS':
-      return {};
+      return { vendor: inAgency(user) };
     case 'MANAGER':
       return { vendor: { ownerId: user.id } };
     case 'ACCOUNTS':
-      return { kind: 'PAYOUT' };
+      return { vendor: inAgency(user), kind: 'PAYOUT' };
     case 'TL':
     case 'RECRUITER':
       return NOTHING;
@@ -869,13 +883,20 @@ export function vendorWideCandidateScope(
  * never from the request. A vendor sees a requirement only through this builder; compose it with
  * `{ archivedAt: null, status: 'OPEN' }` as the portal service does.
  */
-export function vendorRequirementScope(
-  vendorId: string,
-): Prisma.RequirementWhereInput {
+export function vendorRequirementScope(vendor: {
+  id: string;
+  agencyId: string;
+}): Prisma.RequirementWhereInput {
+  // A job published to every vendor is published to the vendors of its own agency only (T-822, D-600).
   return {
-    OR: [
-      { vendorAssignments: { some: { vendorId } } },
-      { publishedToVendors: true },
+    AND: [
+      { client: inAgency(vendor) },
+      {
+        OR: [
+          { vendorAssignments: { some: { vendorId: vendor.id } } },
+          { publishedToVendors: true },
+        ],
+      },
     ],
   };
 }
@@ -910,7 +931,7 @@ export function clientOnboardingInviteScope(
 ): Prisma.ClientOnboardingInviteWhereInput {
   switch (user.role) {
     case 'BOSS':
-      return {};
+      return { createdBy: inAgency(user) };
     case 'MANAGER':
       return { createdById: user.id };
     case 'TL':
@@ -948,7 +969,7 @@ export function clientOnboardingScope(
 export function attendancePeopleScope(user: Caller): Prisma.UserWhereInput {
   switch (user.role) {
     case 'BOSS':
-      return {};
+      return inAgency(user);
     case 'MANAGER':
       return {
         OR: [

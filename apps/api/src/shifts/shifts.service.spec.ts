@@ -11,7 +11,11 @@ import { ShiftsService } from './shifts.service.js';
 
 const ID = '3e5b8c4d-6f70-4b92-9cde-4f5a6b7c8d9e';
 const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
-const caller = { id: ME, role: 'BOSS' as const };
+const caller = {
+  agencyId: '00000000-0000-4000-8000-000000000001',
+  id: ME,
+  role: 'BOSS' as const,
+};
 const row = { id: ID, name: 'Morning', startMinute: 570, endMinute: 1110 };
 
 describe('ShiftsService', () => {
@@ -61,7 +65,7 @@ describe('ShiftsService', () => {
   });
 
   it('lists shifts with HH:MM times', async () => {
-    const page = await service.list({ page: 1, pageSize: 20 });
+    const page = await service.list(caller, { page: 1, pageSize: 20 });
     expect(page.items).toEqual([
       { id: ID, name: 'Morning', shiftStart: '09:30', shiftEnd: '18:30' },
     ]);

@@ -165,6 +165,7 @@ describe('Roles and data scope (e2e)', () => {
         id: string;
         role: Role;
         reportsToId: string | null;
+        agencyId: string;
       }): Promise<Record<string, string[]>> => {
         const only = { in: [...clientIds] };
         const [clients, candidates, submissions] = await Promise.all([

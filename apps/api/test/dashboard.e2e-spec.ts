@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import {
@@ -639,14 +640,22 @@ describe('Dashboard (e2e, T-601)', () => {
     async () => {
       await settled(async () => {
         const body = await dashboard(fx.boss);
+        // The Owner reads their own agency; another agency's rows (the tenant isolation spec runs beside this one) are not theirs.
         const live = {
           archivedAt: null,
           candidate: { archivedAt: null },
-          requirement: { archivedAt: null },
+          requirement: {
+            archivedAt: null,
+            client: { agencyId: BOOTSTRAP_AGENCY_ID },
+          },
         };
         expect(value(body, 'openRequirements')).toBe(
           await prisma.requirement.count({
-            where: { status: 'OPEN', archivedAt: null },
+            where: {
+              status: 'OPEN',
+              archivedAt: null,
+              client: { agencyId: BOOTSTRAP_AGENCY_ID },
+            },
           }),
         );
         expect(value(body, 'submissionsThisWeek')).toBe(
@@ -683,9 +692,14 @@ describe('Dashboard (e2e, T-601)', () => {
         const tile = body.tiles.find((t) => t.key === 'teamAttendanceToday');
         expect(tile).toMatchObject({
           value: await prisma.attendanceDay.count({
-            where: { day: today, user: { archivedAt: null } },
+            where: {
+              day: today,
+              user: { archivedAt: null, agencyId: BOOTSTRAP_AGENCY_ID },
+            },
           }),
-          of: await prisma.user.count({ where: { archivedAt: null } }),
+          of: await prisma.user.count({
+            where: { archivedAt: null, agencyId: BOOTSTRAP_AGENCY_ID },
+          }),
         });
         expect(value(body, 'pendingLeave')).toBe(
           await prisma.leaveRequest.count({ where: { status: 'PENDING' } }),

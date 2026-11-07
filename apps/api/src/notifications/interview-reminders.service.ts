@@ -7,7 +7,7 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { createNotifications } from '../common/create-notifications.js';
 
-type Caller = Pick<SessionUser, 'id'> & { role: Role };
+type Caller = Pick<SessionUser, 'id' | 'agencyId'> & { role: Role };
 
 const MINUTE_MS = 60 * 1000;
 

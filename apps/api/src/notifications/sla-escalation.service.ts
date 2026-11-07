@@ -22,7 +22,7 @@ import {
   stageClockWhere,
 } from '../sla/sla-clock.js';
 
-type Caller = Pick<SessionUser, 'id'> & { role: Role };
+type Caller = Pick<SessionUser, 'id' | 'agencyId'> & { role: Role };
 
 /** Most notices one check writes per clock; the most overdue come first and the rest follow at the next check. */
 const MAX_PER_CLOCK = 50;

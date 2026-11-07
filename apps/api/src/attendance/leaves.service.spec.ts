@@ -22,7 +22,12 @@ const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
 const OTHER = '0b2e7d1a-3c4f-4a5b-8c6d-7e8f9a0b1c2d';
 const TYPE = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
 const LEAVE = '3e5b8c4d-6f70-4b92-9cde-4f5a6b7c8d9e';
-const as = (role: Role) => ({ id: ME, name: 'Deepa', role });
+const as = (role: Role) => ({
+  agencyId: '00000000-0000-4000-8000-000000000001',
+  id: ME,
+  name: 'Deepa',
+  role,
+});
 
 describe('canDecideLeave', () => {
   it('lets the Owner decide anyone’s leave, their own included', () => {
@@ -189,7 +194,13 @@ describe('LeavesService', () => {
     },
     status,
     createdAt: new Date('2026-10-10T04:00:00.000Z'),
-    user: { id: userId, name: 'Deepa', role: 'RECRUITER', reportsToId },
+    user: {
+      agencyId: '00000000-0000-4000-8000-000000000001',
+      id: userId,
+      name: 'Deepa',
+      role: 'RECRUITER',
+      reportsToId,
+    },
     statusChanges: [],
   });
 
@@ -290,6 +301,7 @@ describe('LeavesService flows', () => {
     status,
     createdAt: new Date('2026-10-10T04:00:00.000Z'),
     user: {
+      agencyId: '00000000-0000-4000-8000-000000000001',
       id: over.userId ?? OTHER,
       name: 'Deepa',
       role: 'RECRUITER',
@@ -302,7 +314,12 @@ describe('LeavesService flows', () => {
         toStatus: 'PENDING',
         note: null,
         createdAt: new Date('2026-10-10T04:00:00.000Z'),
-        changedBy: { id: OTHER, name: 'Deepa', role: 'RECRUITER' },
+        changedBy: {
+          agencyId: '00000000-0000-4000-8000-000000000001',
+          id: OTHER,
+          name: 'Deepa',
+          role: 'RECRUITER',
+        },
       },
     ],
   });
@@ -546,7 +563,11 @@ describe('LeavesService flows', () => {
         id: LEAVE,
         startDate: '2026-10-20',
         endDate: '2026-10-21',
-        person: { id: OTHER, name: 'Deepa', role: 'RECRUITER' },
+        person: {
+          id: OTHER,
+          name: 'Deepa',
+          role: 'RECRUITER',
+        },
         canDecide: true,
         canCancel: false,
         history: [{ id: 's1', createdAt: '2026-10-10T04:00:00.000Z' }],

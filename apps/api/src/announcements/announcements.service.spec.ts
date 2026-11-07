@@ -23,39 +23,89 @@ const uniqueViolation = () =>
 
 describe('archivableBy', () => {
   it('the Owner may archive any announcement', () => {
-    expect(archivableBy({ id: id(1), role: 'BOSS' })).toEqual({});
+    expect(
+      archivableBy({
+        agencyId: '00000000-0000-4000-8000-000000000001',
+        id: id(1),
+        role: 'BOSS',
+      }),
+    ).toEqual({});
   });
 
   it.each<Role>(['MANAGER', 'TL'])('a %s only their own', (role) => {
-    expect(archivableBy({ id: id(1), role })).toEqual({ createdById: id(1) });
+    expect(
+      archivableBy({
+        agencyId: '00000000-0000-4000-8000-000000000001',
+        id: id(1),
+        role,
+      }),
+    ).toEqual({ createdById: id(1) });
   });
 });
 
 describe('seesPollResults', () => {
   it('the Owner sees the results of every poll', () => {
-    expect(seesPollResults({ id: id(1), role: 'BOSS' }, id(2))).toBe(true);
+    expect(
+      seesPollResults(
+        {
+          agencyId: '00000000-0000-4000-8000-000000000001',
+          id: id(1),
+          role: 'BOSS',
+        },
+        id(2),
+      ),
+    ).toBe(true);
   });
 
   it('the author sees their own poll results', () => {
-    expect(seesPollResults({ id: id(2), role: 'TL' }, id(2))).toBe(true);
+    expect(
+      seesPollResults(
+        {
+          agencyId: '00000000-0000-4000-8000-000000000001',
+          id: id(2),
+          role: 'TL',
+        },
+        id(2),
+      ),
+    ).toBe(true);
   });
 
   it.each<Role>(['MANAGER', 'TL', 'RECRUITER', 'ACCOUNTS'])(
     "a %s does not see someone else's",
     (role) => {
-      expect(seesPollResults({ id: id(3), role }, id(2))).toBe(false);
+      expect(
+        seesPollResults(
+          { agencyId: '00000000-0000-4000-8000-000000000001', id: id(3), role },
+          id(2),
+        ),
+      ).toBe(false);
     },
   );
 });
 
 describe('AnnouncementsService rules', () => {
-  const TL = { id: id(2), name: 'Deepa', role: 'TL' as const };
-  const RECRUITER = { id: id(3), name: 'Deepa', role: 'RECRUITER' as const };
+  const TL = {
+    agencyId: '00000000-0000-4000-8000-000000000001',
+    id: id(2),
+    name: 'Deepa',
+    role: 'TL' as const,
+  };
+  const RECRUITER = {
+    agencyId: '00000000-0000-4000-8000-000000000001',
+    id: id(3),
+    name: 'Deepa',
+    role: 'RECRUITER' as const,
+  };
   const row = {
     id: id(10),
     title: 'Office closed on Friday',
     body: 'Enjoy the long weekend.',
-    createdBy: { id: id(2), name: 'Deepa', role: 'TL' as const },
+    createdBy: {
+      agencyId: '00000000-0000-4000-8000-000000000001',
+      id: id(2),
+      name: 'Deepa',
+      role: 'TL' as const,
+    },
     createdAt: new Date('2026-10-09T12:00:00Z'),
     archivedAt: null,
     pollOptions: [] as { id: string; label: string }[],
@@ -125,7 +175,11 @@ describe('AnnouncementsService rules', () => {
                 { reportsTo: { reportsToId: TL.id } },
               ],
             },
-            { archivedAt: null, id: { not: TL.id } },
+            {
+              agencyId: TL.agencyId,
+              archivedAt: null,
+              id: { not: TL.id },
+            },
           ],
         },
       }),
@@ -144,7 +198,12 @@ describe('AnnouncementsService rules', () => {
 
   it('reaches three levels down when the Owner posts', async () => {
     await service.create(
-      { id: id(1), role: 'BOSS', name: 'Deepa' },
+      {
+        agencyId: '00000000-0000-4000-8000-000000000001',
+        id: id(1),
+        role: 'BOSS',
+        name: 'Deepa',
+      },
       { title: row.title, body: row.body },
     );
     expect(userFindMany).toHaveBeenCalledWith(
@@ -158,7 +217,11 @@ describe('AnnouncementsService rules', () => {
                 { reportsTo: { reportsTo: { reportsToId: id(1) } } },
               ],
             },
-            { archivedAt: null, id: { not: id(1) } },
+            {
+              agencyId: '00000000-0000-4000-8000-000000000001',
+              archivedAt: null,
+              id: { not: id(1) },
+            },
           ],
         },
       }),

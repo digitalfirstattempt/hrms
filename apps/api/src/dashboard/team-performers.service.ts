@@ -11,7 +11,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import type { TeamPerformersResponse } from './dto/team-performers.response.js';
 import { pickPerformers } from './team-performers.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
 
 /**
  * The top and the lowest recruiter of a team lead's team for the dashboard card (T-781, D-117).

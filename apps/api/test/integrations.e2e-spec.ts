@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { createHmac } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import {
@@ -253,7 +254,11 @@ describe('Integrations and webhooks (e2e)', () => {
   it('retries with backoff and ends FAILED after the last try; the Owner can retry it', async () => {
     const made = await make();
     reply = () => Promise.resolve({ status: 500 });
-    await deliveries.emit('candidate.created', { candidateId: 'c-retry' });
+    await deliveries.emit(
+      'candidate.created',
+      { candidateId: 'c-retry' },
+      BOOTSTRAP_AGENCY_ID,
+    );
     let now = new Date();
     const find = async () =>
       (await deliveriesOf(made.id)).find(
@@ -316,9 +321,13 @@ describe('Integrations and webhooks (e2e)', () => {
         nextAttemptAt: new Date(Date.now() - 3 * MINUTE),
       },
     });
-    await deliveries.emit('candidate.created', {
-      candidateId: 'c-after-stuck',
-    });
+    await deliveries.emit(
+      'candidate.created',
+      {
+        candidateId: 'c-after-stuck',
+      },
+      BOOTSTRAP_AGENCY_ID,
+    );
     await deliveries.runDue(new Date());
     expect(
       await prisma.webhookDelivery.findUniqueOrThrow({
@@ -342,7 +351,11 @@ describe('Integrations and webhooks (e2e)', () => {
       Promise.reject(
         new TransportError('The receiver did not answer in time.'),
       );
-    await deliveries.emit('candidate.created', { candidateId: 'c-timeout' });
+    await deliveries.emit(
+      'candidate.created',
+      { candidateId: 'c-timeout' },
+      BOOTSTRAP_AGENCY_ID,
+    );
     await deliveries.runDue(new Date());
     const row = (await deliveriesOf(made.id)).find(
       (d) =>
@@ -387,12 +400,20 @@ describe('Integrations and webhooks (e2e)', () => {
     await send('post', `/integrations/${made.id}/pause`, ownerCookie).expect(
       200,
     );
-    await deliveries.emit('candidate.created', { candidateId: 'c-paused' });
+    await deliveries.emit(
+      'candidate.created',
+      { candidateId: 'c-paused' },
+      BOOTSTRAP_AGENCY_ID,
+    );
     expect(await deliveriesOf(made.id)).toHaveLength(0);
     await send('post', `/integrations/${made.id}/resume`, ownerCookie).expect(
       200,
     );
-    await deliveries.emit('candidate.created', { candidateId: 'c-resumed' });
+    await deliveries.emit(
+      'candidate.created',
+      { candidateId: 'c-resumed' },
+      BOOTSTRAP_AGENCY_ID,
+    );
     expect(await deliveriesOf(made.id)).toHaveLength(1);
     const kinds = (
       await send('get', `/integrations/${made.id}/changes`, ownerCookie).expect(
@@ -413,7 +434,11 @@ describe('Integrations and webhooks (e2e)', () => {
     ).body;
     expect(rotated.secret).toMatch(/^whsec_/);
     expect(rotated.secret).not.toBe(made.secret);
-    await deliveries.emit('candidate.created', { candidateId: 'c-rotate' });
+    await deliveries.emit(
+      'candidate.created',
+      { candidateId: 'c-rotate' },
+      BOOTSTRAP_AGENCY_ID,
+    );
     await deliveries.runDue(new Date());
     const call = sent.find((s) => s.body.includes('c-rotate'))!;
     const sign = (secret: string) =>
@@ -428,7 +453,11 @@ describe('Integrations and webhooks (e2e)', () => {
 
   it('archiving ends waiting deliveries and hides it from the live list', async () => {
     const made = await make();
-    await deliveries.emit('candidate.created', { candidateId: 'c-archive' });
+    await deliveries.emit(
+      'candidate.created',
+      { candidateId: 'c-archive' },
+      BOOTSTRAP_AGENCY_ID,
+    );
     await send('post', `/integrations/${made.id}/archive`, ownerCookie).expect(
       200,
     );
@@ -469,7 +498,11 @@ describe('Integrations and webhooks (e2e)', () => {
         nextAttemptAt: new Date(Date.now() + 60 * MINUTE),
       })),
     });
-    await deliveries.emit('candidate.created', { candidateId: 'c-over' });
+    await deliveries.emit(
+      'candidate.created',
+      { candidateId: 'c-over' },
+      BOOTSTRAP_AGENCY_ID,
+    );
     expect(
       await prisma.webhookDelivery.count({ where: { integrationId: made.id } }),
     ).toBe(WEBHOOK_MAX_PENDING);

@@ -30,7 +30,7 @@ import type {
 } from './dto/vendor-agreement-version.response.js';
 import { findVendorInScope, VENDOR_NOT_FOUND } from './vendor-access.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 type Tx = Prisma.TransactionClient;
 
 const AGREEMENT_NOT_FOUND = 'This agreement version was not found.';

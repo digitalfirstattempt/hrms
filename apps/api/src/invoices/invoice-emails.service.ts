@@ -31,7 +31,7 @@ import type { InvoiceResponse } from './dto/invoice.response.js';
 import type { ListInvoiceEmailsQuery } from './dto/list-invoice-emails.query.js';
 import { InvoicesService } from './invoices.service.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
 const NOT_FOUND = 'This invoice was not found.';
 const VOID = 'A void invoice cannot be emailed.';

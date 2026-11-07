@@ -13,6 +13,7 @@ import type { VendorAuthService } from './vendor-auth.service.js';
 import type { VendorSession } from './vendor-session.js';
 
 const deepa: SessionUser = {
+  agencyId: '00000000-0000-4000-8000-000000000001',
   id: '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e',
   name: 'Deepa',
   email: 'deepa@example.com',
@@ -57,6 +58,7 @@ class PortalProbe {
 
 const acme: VendorSession = {
   id: '0c9f7c1e-2b44-4d0a-8f0a-6a1d2b3c4d5e',
+  agencyId: '00000000-0000-4000-8000-000000000001',
   code: 1,
   name: 'Deepa Staffing',
   contactName: 'Deepa',

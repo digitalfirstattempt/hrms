@@ -3,7 +3,11 @@ import { billingDuePage } from './billing-due-page.js';
 
 const id = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
-const BOSS = { id: id(1), role: 'BOSS' as const };
+const BOSS = {
+  agencyId: '00000000-0000-4000-8000-000000000001',
+  id: id(1),
+  role: 'BOSS' as const,
+};
 
 describe('billingDuePage', () => {
   let queryRaw: ReturnType<typeof vi.fn>;

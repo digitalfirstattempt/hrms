@@ -23,6 +23,7 @@ export type TestUser = {
   email: string;
   role: Role;
   reportsToId: string | null;
+  agencyId: string;
 };
 
 /**
@@ -119,6 +120,7 @@ export async function createDeepa(
       email: true,
       role: true,
       reportsToId: true,
+      agencyId: true,
     },
   });
   userIds.push(user.id);

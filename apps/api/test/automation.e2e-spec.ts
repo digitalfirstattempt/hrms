@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import {
@@ -61,7 +62,11 @@ describe('Workflow automation (e2e)', () => {
   });
 
   const fire = (submissionId: string, stage = 'DROPPED') =>
-    runner.handle('submission.stage_changed', { submissionId, stage });
+    runner.handle(
+      'submission.stage_changed',
+      { submissionId, stage },
+      BOOTSTRAP_AGENCY_ID,
+    );
 
   const runsOf = (ruleId: string, subjectId?: string) =>
     prisma.automationRun.findMany({
@@ -338,9 +343,21 @@ describe('Workflow automation (e2e)', () => {
     const rule = await makeRule([notice()]);
     const subject = randomUUID();
     await fire(subject, 'JOINED');
-    await runner.handle('submission.stage_changed', { submissionId: subject });
-    await runner.handle('candidate.created', { nothing: 1 });
-    await runner.handle('something.else', { submissionId: subject });
+    await runner.handle(
+      'submission.stage_changed',
+      { submissionId: subject },
+      BOOTSTRAP_AGENCY_ID,
+    );
+    await runner.handle(
+      'candidate.created',
+      { nothing: 1 },
+      BOOTSTRAP_AGENCY_ID,
+    );
+    await runner.handle(
+      'something.else',
+      { submissionId: subject },
+      BOOTSTRAP_AGENCY_ID,
+    );
     expect(await runsOf(rule.id)).toHaveLength(0);
     await send(
       'post',

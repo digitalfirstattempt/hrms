@@ -2,7 +2,7 @@ import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { invoiceClientSql } from '../common/data-scope.js';
 import { Prisma } from '../generated/prisma/client.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
 /** One item of the billable list: a joining (client billed per joining) or a submission (per selection). */
 export type BillableRef = { kind: 'JOINING' | 'SELECTION'; id: string };

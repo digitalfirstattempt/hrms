@@ -12,7 +12,11 @@ import type { CreateEmployerContributionComponentDto } from './dto/create-employ
 
 const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
 const ID = '3e5b8c4d-6f70-4b92-9cde-4f5a6b7c8d9e';
-const caller = { id: ME, role: 'BOSS' as const };
+const caller = {
+  agencyId: '00000000-0000-4000-8000-000000000001',
+  id: ME,
+  role: 'BOSS' as const,
+};
 const UPDATED = new Date('2026-10-17T10:00:00Z');
 
 const TERMS = {
@@ -524,7 +528,10 @@ describe('EmployerContributionComponentsService', () => {
           ceilingRule: 'EXEMPT_ABOVE' as const,
         },
       ]);
-      const preview = await service.preview({ userId: ME, month: '2026-10' });
+      const preview = await service.preview(
+        { id: ME, role: 'BOSS', agencyId: 'a' },
+        { userId: ME, month: '2026-10' },
+      );
       expect(
         prisma.employerContributionComponent.findMany,
       ).toHaveBeenCalledWith(
@@ -553,11 +560,17 @@ describe('EmployerContributionComponentsService', () => {
       const findFirst = vi.fn().mockResolvedValue(null);
       Object.assign(prisma, { user: { findFirst } });
       await expect(
-        service.preview({ userId: ME, month: '2026-10' }),
+        service.preview(
+          { id: ME, role: 'BOSS', agencyId: 'a' },
+          { userId: ME, month: '2026-10' },
+        ),
       ).rejects.toBeInstanceOf(NotFoundException);
       findFirst.mockResolvedValue({ id: ME, salaryPaise: null });
       await expect(
-        service.preview({ userId: ME, month: '2026-10' }),
+        service.preview(
+          { id: ME, role: 'BOSS', agencyId: 'a' },
+          { userId: ME, month: '2026-10' },
+        ),
       ).rejects.toBeInstanceOf(UnprocessableEntityException);
     });
   });

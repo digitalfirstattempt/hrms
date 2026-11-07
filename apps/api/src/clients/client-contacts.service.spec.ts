@@ -4,8 +4,18 @@ import { ClientContactsService } from './client-contacts.service.js';
 
 const id = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
-const BOSS = { id: id(1), role: 'BOSS' as const, reportsToId: null };
-const MANAGER = { id: id(2), role: 'MANAGER' as const, reportsToId: id(1) };
+const BOSS = {
+  agencyId: '00000000-0000-4000-8000-000000000001',
+  id: id(1),
+  role: 'BOSS' as const,
+  reportsToId: null,
+};
+const MANAGER = {
+  agencyId: '00000000-0000-4000-8000-000000000001',
+  id: id(2),
+  role: 'MANAGER' as const,
+  reportsToId: id(1),
+};
 
 const contactRow = {
   id: id(20),

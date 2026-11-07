@@ -6,7 +6,12 @@ import { OnboardingSubmissionsService } from './onboarding-submissions.service.j
 
 const id = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
-const MANAGER = { id: id(2), role: 'MANAGER' as const, reportsToId: id(1) };
+const MANAGER = {
+  agencyId: '00000000-0000-4000-8000-000000000001',
+  id: id(2),
+  role: 'MANAGER' as const,
+  reportsToId: id(1),
+};
 const NOW = new Date('2026-11-05T10:00:00Z');
 
 const detail = {

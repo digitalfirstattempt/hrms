@@ -6,7 +6,12 @@ import type { ExportReportQuery, ReportQuery } from './dto/report.query.js';
 import { ReportsService } from './reports.service.js';
 
 const NOW = new Date('2026-10-14T19:00:00Z'); // 00:30 on 15 Oct in India
-const caller = (role: Role) => ({ id: 'u1', role, reportsToId: null });
+const caller = (role: Role) => ({
+  agencyId: '00000000-0000-4000-8000-000000000001',
+  id: 'u1',
+  role,
+  reportsToId: null,
+});
 
 /** A database whose reads all answer zero, except the recruiter count the export cap looks at. */
 function setup(recruiterRows = 0) {

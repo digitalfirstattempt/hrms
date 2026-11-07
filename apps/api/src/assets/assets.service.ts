@@ -14,7 +14,7 @@ import type { AssetPage, AssetResponse } from './dto/asset.response.js';
 import type { CreateAssetDto } from './dto/create-asset.dto.js';
 import type { ListAssetsQuery } from './dto/list-assets.query.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
 export const NOT_FOUND_ASSET = 'This asset was not found.';
 const NO_ACCESS = 'You do not have permission to manage assets.';

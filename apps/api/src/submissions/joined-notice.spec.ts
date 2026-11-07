@@ -15,13 +15,24 @@ function fakeTx(reportsTo: object | null) {
   const tx = {
     submission: {
       findUniqueOrThrow: vi.fn().mockResolvedValue({
-        owner: { id: 'rec', role: 'RECRUITER', reportsTo },
+        owner: {
+          agencyId: '00000000-0000-4000-8000-000000000001',
+          id: 'rec',
+          role: 'RECRUITER',
+          reportsTo,
+        },
         candidate: { name: 'Deepa' },
         requirement: {
           client: {
             name: 'Acme',
             managerId: 'mgr',
-            manager: { reportsTo: { id: 'boss2', role: 'BOSS' } },
+            manager: {
+              reportsTo: {
+                agencyId: '00000000-0000-4000-8000-000000000001',
+                id: 'boss2',
+                role: 'BOSS',
+              },
+            },
           },
         },
       }),
@@ -41,7 +52,11 @@ const line = {
   reportsTo: {
     id: 'mgr0',
     role: 'MANAGER',
-    reportsTo: { id: 'boss', role: 'BOSS' },
+    reportsTo: {
+      agencyId: '00000000-0000-4000-8000-000000000001',
+      id: 'boss',
+      role: 'BOSS',
+    },
   },
 };
 
@@ -75,6 +90,7 @@ describe('notifyJoined', () => {
 
   it('skips the Team Lead when the owner reports to a Manager, and copes with no line', async () => {
     const { tx, findMany } = fakeTx({
+      agencyId: '00000000-0000-4000-8000-000000000001',
       id: 'mgr0',
       role: 'MANAGER',
       reportsTo: null,

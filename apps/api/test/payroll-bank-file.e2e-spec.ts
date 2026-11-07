@@ -399,7 +399,13 @@ describe('Bank file and statement import (e2e)', () => {
       .post('/api/v1/payroll-disbursements')
       .set('Cookie', await sessionFor(accounts))
       .set('X-Requested-With', 'fetch')
-      .send({ payslipId: part.id, outcome: 'PAID', amountPaise: 400_000, reference: ref(), paidOn: '2005-07-01' });
+      .send({
+        payslipId: part.id,
+        outcome: 'PAID',
+        amountPaise: 400_000,
+        reference: ref(),
+        paidOn: '2005-07-01',
+      });
     expect(partPay.status).toBe(201);
     const res = await upload(
       accounts,

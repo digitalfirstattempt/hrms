@@ -7,7 +7,7 @@ import type {
   ReceivablesAgingRow,
 } from './dto/receivables-aging.response.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
 export type ReceivablesAgingQuery = {
   clientId?: string;

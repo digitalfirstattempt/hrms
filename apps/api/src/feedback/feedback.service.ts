@@ -18,7 +18,7 @@ import type {
 import type { ListFeedbackQuery } from './dto/list-feedback.query.js';
 import type { ReviewFeedbackDto } from './dto/review-feedback.dto.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
 const ONE_PER_DAY =
   "You have already sent today's feedback. Send the next one tomorrow.";

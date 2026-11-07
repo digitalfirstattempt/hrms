@@ -26,7 +26,7 @@ import {
   reengagementWhere,
 } from './reengagement.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
 
 const CONTACT_SELECT = {
   id: true,
