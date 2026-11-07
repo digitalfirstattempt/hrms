@@ -106,3 +106,55 @@ export function usePlatformAccessStep() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: [KEY, "platform"] }),
   });
 }
+
+export type PlatformPlan = components["schemas"]["PlatformPlanResponse"];
+export type CreatePlanBody = components["schemas"]["CreatePlanDto"];
+export type UpdatePlanBody = components["schemas"]["UpdatePlanDto"];
+
+/** Every plan of the catalogue, inactive ones too (`GET /platform/subscription-plans`, T-1520). */
+export function usePlatformPlans() {
+  return useQuery({
+    queryKey: [KEY, "platform-plans"],
+    queryFn: () => unwrap(api.GET("/platform/subscription-plans")),
+  });
+}
+
+/** The plan edit log, newest first. */
+export function usePlatformPlanChanges(page: number) {
+  return useQuery({
+    queryKey: [KEY, "platform-plan-changes", page],
+    queryFn: () => unwrap(api.GET("/platform/subscription-plans/changes", { params: { query: { page } } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Create or edit a plan; the log and the agencies' plan list refresh. */
+export function useSavePlatformPlan() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { id?: string; create?: CreatePlanBody; update?: UpdatePlanBody }) => {
+      if (input.id && input.update) {
+        return unwrap(api.PUT("/platform/subscription-plans/{id}", { params: { path: { id: input.id } }, body: input.update }));
+      }
+      if (input.create) return unwrap(api.POST("/platform/subscription-plans", { body: input.create }));
+      throw new Error("Nothing to save.");
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [KEY] }),
+  });
+}
+
+/** Extend a running trial, or grant free days on an active subscription (platform operator only). */
+export function usePlatformPeriodStep() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: { agencyId: string; step: "extend-trial" | "grant-comp"; days: number; text: string }) => {
+      const params = { path: { agencyId: input.agencyId } };
+      if (input.step === "extend-trial") {
+        await unwrap(api.POST("/platform/subscriptions/{agencyId}/extend-trial", { params, body: { days: input.days, note: input.text || null } }));
+      } else {
+        await unwrap(api.POST("/platform/subscriptions/{agencyId}/grant-comp", { params, body: { days: input.days, reason: input.text } }));
+      }
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [KEY, "platform"] }),
+  });
+}

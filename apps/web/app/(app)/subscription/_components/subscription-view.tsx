@@ -4,7 +4,7 @@ import { useState } from "react";
 import {
   BILLING_INTERVALS,
   BILLING_INTERVAL_LABEL,
-  PLATFORM_AGENCY_ID,
+  isPlatformAdmin,
   ROLE_LABEL,
   SUBSCRIPTION_CHANGE_LABEL,
   SUBSCRIPTION_STATUS_LABEL,
@@ -30,6 +30,7 @@ import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
 import { PlatformAgencies } from "./platform-agencies";
+import { PlatformPlans } from "./platform-plans";
 import {
   useCancelSubscription,
   useChangePlan,
@@ -70,7 +71,7 @@ export function SubscriptionView() {
 function Subscriptions({ description }: { description: string }) {
   const { data, error, refetch } = useSubscription();
   const plans = useSubscriptionPlans();
-  const platform = useCurrentUser().agencyId === PLATFORM_AGENCY_ID;
+  const platform = isPlatformAdmin(useCurrentUser());
   return (
     <>
       <PageHeader title="Subscription" description={description} />
@@ -82,6 +83,7 @@ function Subscriptions({ description }: { description: string }) {
           <UsageCard />
           <History />
           {platform && <PlatformAgencies />}
+          {platform && <PlatformPlans />}
         </div>
       )}
     </>

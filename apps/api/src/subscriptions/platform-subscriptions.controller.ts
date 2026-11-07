@@ -19,6 +19,7 @@ import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
 import { PaginationQuery } from '../common/pagination.query.js';
+import { ExtendTrialDto, GrantCompDto } from './dto/platform-plan.dto.js';
 import {
   PlatformSubscriptionPage,
   ReactivateAgencyDto,
@@ -71,5 +72,33 @@ export class PlatformSubscriptionsController {
     @Body() body: ReactivateAgencyDto,
   ): Promise<void> {
     await this.platform.reactivate(user, agencyId, body);
+  }
+
+  @Post(':agencyId/extend-trial')
+  @HttpCode(204)
+  @ApiNoContentResponse({ description: 'The trial is extended.' })
+  @ApiForbiddenResponse({ description: 'Only the platform owner.' })
+  @ApiNotFoundResponse({ description: 'Agency not found.' })
+  @ApiConflictResponse({ description: 'Not on a trial.' })
+  async extendTrial(
+    @CurrentUser() user: SessionUser,
+    @Param('agencyId', ParseUUIDPipe) agencyId: string,
+    @Body() body: ExtendTrialDto,
+  ): Promise<void> {
+    await this.platform.extendTrial(user, agencyId, body);
+  }
+
+  @Post(':agencyId/grant-comp')
+  @HttpCode(204)
+  @ApiNoContentResponse({ description: 'Free days are added.' })
+  @ApiForbiddenResponse({ description: 'Only the platform owner.' })
+  @ApiNotFoundResponse({ description: 'Agency not found.' })
+  @ApiConflictResponse({ description: 'Not an active subscription.' })
+  async grantComp(
+    @CurrentUser() user: SessionUser,
+    @Param('agencyId', ParseUUIDPipe) agencyId: string,
+    @Body() body: GrantCompDto,
+  ): Promise<void> {
+    await this.platform.grantComp(user, agencyId, body);
   }
 }

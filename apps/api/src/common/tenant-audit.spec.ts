@@ -142,5 +142,6 @@ describe('tenant audit ratchet', () => {
       if (n > 0) found[relative(src, file)] = n;
     }
     expect(found).toEqual(AUDITED);
-  });
+    // It reads every source file, which takes about 5 s on a busy machine: more than the default limit.
+  }, 60_000);
 });

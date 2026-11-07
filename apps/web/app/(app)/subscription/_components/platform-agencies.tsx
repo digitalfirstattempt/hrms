@@ -16,10 +16,12 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { formatBusinessDate, kolkataDay } from "@/lib/datetime";
 import { useClampPage } from "@/lib/pagination";
-import { usePlatformAccessStep, usePlatformSubscriptions, type PlatformSubscription } from "./queries";
+import { Input } from "@/components/ui/input";
+import { usePlatformAccessStep, usePlatformPeriodStep, usePlatformSubscriptions, type PlatformSubscription } from "./queries";
 
 const ACCESS_TONE: Record<AgencyAccessState, Tone> = { FULL: "success", GRACE: "warning", RESTRICTED: "danger", SUSPENDED: "danger" };
 
+type PeriodStep = { agency: PlatformSubscription; step: "extend-trial" | "grant-comp" };
 type Step = { agency: PlatformSubscription; step: "suspend" | "reactivate" };
 
 /**
@@ -30,6 +32,7 @@ export function PlatformAgencies() {
   const [page, setPage] = useState(1);
   const [q, setQ] = useState("");
   const [step, setStep] = useState<Step | null>(null);
+  const [period, setPeriod] = useState<PeriodStep | null>(null);
   const { data, error, refetch, isFetching } = usePlatformSubscriptions(page, q);
   useClampPage(data, setPage);
   return (
@@ -79,6 +82,16 @@ export function PlatformAgencies() {
                     {row.suspendedByPlatform && <span className="ml-2 text-xs text-muted-foreground">by the platform</span>}
                   </TableCell>
                   <TableCell className="text-right">
+                    {row.status === "TRIALING" && (
+                      <Button size="sm" variant="outline" onClick={() => setPeriod({ agency: row, step: "extend-trial" })}>
+                        Extend trial
+                      </Button>
+                    )}
+                    {row.status === "ACTIVE" && (
+                      <Button size="sm" variant="outline" onClick={() => setPeriod({ agency: row, step: "grant-comp" })}>
+                        Free days
+                      </Button>
+                    )}
                     {row.suspendedByPlatform || row.access === "RESTRICTED" || row.access === "SUSPENDED" ? (
                       <Button size="sm" variant="outline" onClick={() => setStep({ agency: row, step: "reactivate" })}>
                         Reactivate
@@ -98,6 +111,7 @@ export function PlatformAgencies() {
         </>
       )}
       <StepDialog step={step} onClose={() => setStep(null)} />
+      <PeriodDialog step={period} onClose={() => setPeriod(null)} />
     </section>
   );
 }
@@ -146,6 +160,62 @@ function StepDialog({ step, onClose }: { step: Step | null; onClose: () => void 
               </Button>
               <Button type="submit" variant={suspend ? "destructive" : "default"} disabled={action.isPending}>
                 {action.isPending ? "Saving…" : suspend ? "Suspend" : "Reactivate"}
+              </Button>
+            </DialogFooter>
+          </Form>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function PeriodDialog({ step, onClose }: { step: PeriodStep | null; onClose: () => void }) {
+  const action = usePlatformPeriodStep();
+  const trial = step?.step === "extend-trial";
+  const close = () => {
+    action.reset();
+    onClose();
+  };
+  return (
+    <Dialog open={step !== null} onOpenChange={(open) => !open && close()}>
+      <DialogContent>
+        {step && (
+          <Form
+            error={action.error}
+            onSubmit={(event) => {
+              event.preventDefault();
+              const data = new FormData(event.currentTarget);
+              action.mutate(
+                { agencyId: step.agency.agencyId, step: step.step, days: Number(data.get("days")), text: String(data.get("text") ?? "") },
+                {
+                  onSuccess: () => {
+                    toast.success(trial ? "Trial extended." : "Free days added.");
+                    close();
+                  },
+                },
+              );
+            }}
+          >
+            <DialogHeader>
+              <DialogTitle>{trial ? `Extend the trial of ${step.agency.agencyName}` : `Give ${step.agency.agencyName} free days`}</DialogTitle>
+              <DialogDescription>
+                {trial
+                  ? "The trial ends later by this many days. It is recorded in the subscription history."
+                  : "The paid period ends later by this many days and nothing is billed for them. It is recorded in the subscription history."}
+              </DialogDescription>
+            </DialogHeader>
+            <Field id="platform-period-days" name="days" label="Days" required>
+              <Input id="platform-period-days" name="days" type="number" min={1} step={1} required className="tabular" />
+            </Field>
+            <Field id="platform-period-text" name={trial ? "note" : "reason"} label={trial ? "Note" : "Reason"} required={!trial}>
+              <Textarea id="platform-period-text" name="text" rows={3} required={!trial} maxLength={500} />
+            </Field>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={close}>
+                Back
+              </Button>
+              <Button type="submit" disabled={action.isPending}>
+                {action.isPending ? "Saving…" : trial ? "Extend trial" : "Add free days"}
               </Button>
             </DialogFooter>
           </Form>
