@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Logo } from "@/components/shell/logo";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { safeNextPath } from "@/lib/safe-next-path";
@@ -20,6 +21,12 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
           <LoginForm next={safeNextPath(typeof next === "string" ? next : undefined)} />
         </CardContent>
       </Card>
+      <p className="text-xs text-muted-foreground">
+        New staffing agency?{" "}
+        <Link className="font-medium text-primary underline-offset-4 hover:underline" href="/register">
+          Register your agency
+        </Link>
+      </p>
       <p className="text-xs text-muted-foreground">First Attempt HRMS</p>
     </main>
   );

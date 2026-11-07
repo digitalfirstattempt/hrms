@@ -56,6 +56,7 @@ export * from "./vendor-drafts.js";
 export * from "./vendor-onboarding.js";
 export * from "./vendor-documents.js";
 export * from "./client-onboarding.js";
+export * from "./agency-registration.js";
 export * from "./vendor-broadcasts.js";
 export * from "./vendor-job-responses.js";
 export * from "./vendors.js";

@@ -8580,6 +8580,118 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/agency-registrations/public": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AgencyRegistrationPublicController_register"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agency-registrations/public/resend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AgencyRegistrationPublicController_resend"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agency-registrations/public/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AgencyRegistrationPublicController_verify"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agency-registrations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AgencyRegistrationsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agency-registrations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AgencyRegistrationsController_findOne"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agency-registrations/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AgencyRegistrationsController_approve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agency-registrations/{id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AgencyRegistrationsController_reject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/vendors/{vendorId}/document-requests": {
         parameters: {
             query?: never;
@@ -18105,6 +18217,75 @@ export interface components {
             kind: "GST_CERTIFICATE" | "PAN_CARD" | "INCORPORATION" | "ADDRESS_PROOF" | "AGREEMENT" | "OTHER";
             fileName: string;
             sizeBytes: number;
+        };
+        RegisterAgencyDto: {
+            /** @example Deepa Staffing */
+            agencyName: string;
+            /** @example Deepa */
+            ownerName: string;
+            /** @example deepa@example.test */
+            email: string;
+            /** @example 9876543210 */
+            phone?: string | null;
+            /** Format: password */
+            password: string;
+        };
+        PublicRegistrationReceiptResponse: {
+            message: string;
+        };
+        ResendVerificationDto: {
+            /** @example deepa@example.test */
+            email: string;
+        };
+        VerifyAgencyEmailDto: {
+            /** @description The secret from the link in the verification email. */
+            token: string;
+        };
+        PublicVerifiedResponse: {
+            agencyName: string;
+            /** @enum {string} */
+            status: "PENDING_VERIFICATION" | "PENDING_APPROVAL" | "APPROVED" | "REJECTED";
+        };
+        RegistrationPerson: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        RegistrationAgency: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+            name: string;
+        };
+        AgencyRegistrationResponse: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+            agencyName: string;
+            ownerName: string;
+            email: string;
+            phone: string | null;
+            /** @enum {string} */
+            status: "PENDING_VERIFICATION" | "PENDING_APPROVAL" | "APPROVED" | "REJECTED";
+            /** Format: date-time */
+            verifiedAt: string | null;
+            /** Format: date-time */
+            decidedAt: string | null;
+            decidedBy: components["schemas"]["RegistrationPerson"] | null;
+            rejectionReason: string | null;
+            agency: components["schemas"]["RegistrationAgency"] | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        AgencyRegistrationPage: {
+            items: components["schemas"]["AgencyRegistrationResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+            waitingCount: number;
+        };
+        RejectAgencyRegistrationDto: {
+            reason: string;
         };
         VendorDocRequestFileResponse: {
             /** Format: uuid */
@@ -41251,6 +41432,265 @@ export interface operations {
             };
             /** @description Too many requests from this address. `Retry-After` gives the wait in seconds. */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AgencyRegistrationPublicController_register: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterAgencyDto"];
+            };
+        };
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicRegistrationReceiptResponse"];
+                };
+            };
+            /** @description Invalid details. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Too many requests from this address. `Retry-After` gives the wait in seconds. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AgencyRegistrationPublicController_resend: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResendVerificationDto"];
+            };
+        };
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicRegistrationReceiptResponse"];
+                };
+            };
+            /** @description Too many requests from this address. `Retry-After` gives the wait in seconds. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AgencyRegistrationPublicController_verify: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VerifyAgencyEmailDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicVerifiedResponse"];
+                };
+            };
+            /** @description The link is not valid or has expired. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Too many requests from this address. `Retry-After` gives the wait in seconds. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AgencyRegistrationsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                status?: "PENDING_VERIFICATION" | "PENDING_APPROVAL" | "APPROVED" | "REJECTED";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgencyRegistrationPage"];
+                };
+            };
+            /** @description Only the Owner of the platform agency reviews requests. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AgencyRegistrationsController_findOne: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgencyRegistrationResponse"];
+                };
+            };
+            /** @description Only the Owner of the platform agency reviews requests. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AgencyRegistrationsController_approve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgencyRegistrationResponse"];
+                };
+            };
+            /** @description Only the Owner of the platform agency reviews requests. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already decided, email not confirmed, or the email is in use. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AgencyRegistrationsController_reject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RejectAgencyRegistrationDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgencyRegistrationResponse"];
+                };
+            };
+            /** @description Only the Owner of the platform agency reviews requests. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already decided. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

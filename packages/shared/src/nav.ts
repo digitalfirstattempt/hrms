@@ -1,4 +1,5 @@
 import { ASSISTANT_ROLES } from "./assistant.js";
+import { AGENCY_REGISTRATION_ROLES } from "./agency-registration.js";
 import { AUDIT_ROLES } from "./audit.js";
 import { SALARY_ROLES } from "./employees.js";
 import { SLA_READ_ROLES } from "./sla.js";
@@ -14,7 +15,7 @@ export type NavIcon =
   | "Magnet" | "Handshake" | "IdCard" | "CalendarClock" | "ListChecks" | "Trophy"
   | "FileText" | "Wallet" | "Receipt" | "Banknote"
   | "Megaphone" | "MessageSquareText" | "MessagesSquare" | "BarChart3" | "Sparkles" | "Settings"
-  | "ScrollText" | "Activity" | "ShieldCheck" | "Timer";
+  | "ScrollText" | "Activity" | "ShieldCheck" | "Timer" | "Landmark";
 
 export interface NavItem {
   slug: string;
@@ -102,6 +103,12 @@ export const NAV: NavSection[] = [
       { slug: "reports", title: "Reports", icon: "BarChart3", purpose: "Recruitment performance and finance reports you can filter and export.", roles: LEADERSHIP_TL_ACCOUNTS },
       { slug: "audit", title: "Audit Center", icon: "ShieldCheck", purpose: "A read-only record of who changed, approved or opened what, across the app.", roles: [...AUDIT_ROLES] },
       { slug: "ai", title: "AI assistant", icon: "Sparkles", purpose: "Ask questions about your data, match candidates and draft messages.", roles: [...ASSISTANT_ROLES] },
+    ],
+  },
+  {
+    title: "Platform",
+    items: [
+      { slug: "agency-registrations", title: "Agency requests", icon: "Landmark", purpose: "Staffing agencies that signed up: review each request, then approve it into a new workspace or reject it.", roles: [...AGENCY_REGISTRATION_ROLES] },
     ],
   },
 ];

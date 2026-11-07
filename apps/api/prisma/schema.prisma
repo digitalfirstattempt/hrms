@@ -46,8 +46,17 @@ model Agency {
   candidates Candidate[]
   shifts     Shift[]
   taxConfigs TaxRegimeConfig[]
+  registration AgencyRegistration?
 
   @@map("agencies")
+}
+
+/// Matches AGENCY_REGISTRATION_STATUSES in @fa/shared (T-821, D-670).
+enum AgencyRegistrationStatus {
+  PENDING_VERIFICATION
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
 }
 
 enum Stage {
@@ -642,6 +651,7 @@ model User {
   clientOnboardingInvitesRevoked ClientOnboardingInvite[]     @relation("ClientOnboardingInviteRevokedBy")
   clientOnboardingDecided        ClientOnboardingSubmission[] @relation("ClientOnboardingDecidedBy")
   clientOnboardingEvents         ClientOnboardingEvent[]      @relation("ClientOnboardingEventBy")
+  agencyRegistrationsDecided     AgencyRegistration[]         @relation("AgencyRegistrationDecidedBy")
 
   // Candidate consent and privacy (T-839, D-261).
   consentEvents           CandidateConsentEvent[]   @relation("ConsentEventBy")
@@ -7264,4 +7274,41 @@ model PipelineStageRule {
   updatedAt      DateTime        @updatedAt
 
   @@map("pipeline_stage_rules")
+}
+
+/// An agency's signup (T-821, F-088, D-670). Public signup writes a PENDING_VERIFICATION row; the emailed link (only its SHA-256 is
+/// stored) moves it to PENDING_APPROVAL; the platform Owner approves it, which creates `agencyId` and the first Owner in one
+/// transaction, or rejects it with a reason. `passwordHash` (argon2id) is kept only until the decision, then cleared. A partial
+/// unique index keeps one open registration per email. CHECKs in the migration: a decided row has `decidedAt`,
+/// a rejection has a reason, an approval has an agency.
+model AgencyRegistration {
+  id              String                   @id @default(uuid())
+  /// Human code, shown as REG-0001.
+  code            Int                      @unique @default(autoincrement())
+  agencyName      String
+  ownerName       String
+  /// Lower-case (normalizeEmail).
+  email           String
+  phone           String?
+  passwordHash    String?
+  verifyTokenHash String?                  @unique
+  verifyExpiresAt DateTime?
+  /// When the last verification mail was sent, for the resend wait.
+  verifySentAt    DateTime?
+  status          AgencyRegistrationStatus @default(PENDING_VERIFICATION)
+  verifiedAt      DateTime?
+  decidedById     String?
+  decidedAt       DateTime?
+  rejectionReason String?
+  agencyId        String?                  @unique
+  createdAt       DateTime                 @default(now())
+  updatedAt       DateTime                 @updatedAt
+
+  decidedBy User?   @relation("AgencyRegistrationDecidedBy", fields: [decidedById], references: [id])
+  agency    Agency? @relation(fields: [agencyId], references: [id])
+
+  @@unique([email], where: raw("\"status\" IN ('PENDING_VERIFICATION', 'PENDING_APPROVAL')"))
+  @@index([status, createdAt])
+  @@index([decidedById])
+  @@map("agency_registrations")
 }
