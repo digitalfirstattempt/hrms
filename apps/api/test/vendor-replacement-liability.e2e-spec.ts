@@ -113,9 +113,23 @@ describe('Vendor replacement liability (e2e)', () => {
         ...b,
       }),
     );
-    const lifted = prisma.vendorPayout
-      .update({ where: { id }, data: { replacementEndsOn: null } })
-      .then(() => paid(cookie, id, body));
+    // The stored end is put back after the payment: the liability window reads it (T-1211).
+    const lifted = (async () => {
+      const before = await prisma.vendorPayout.findUniqueOrThrow({
+        where: { id },
+        select: { replacementEndsOn: true },
+      });
+      await prisma.vendorPayout.update({
+        where: { id },
+        data: { replacementEndsOn: null },
+      });
+      const res = await paid(cookie, id, body);
+      await prisma.vendorPayout.update({
+        where: { id },
+        data: { replacementEndsOn: before.replacementEndsOn },
+      });
+      return res;
+    })();
     return Object.assign(lifted, {
       expect: async (status: number) => {
         const res = await lifted;
@@ -503,19 +517,19 @@ describe('Vendor replacement liability (e2e)', () => {
         })
       ).status,
     ).toBe(400); // amount is never sent
-    await prisma.vendor.update({
-      where: { id: vendorId },
-      data: { replacementDays: 2 },
+    await prisma.vendorPayout.update({
+      where: { id: p.id },
+      data: { replacementEndsOn: new Date('2026-11-04T00:00:00.000Z') },
     });
     expect((await bad({ droppedOn: '2026-11-05' })).status).toBe(400); // period ended on 2026-11-04
-    await prisma.vendor.update({
-      where: { id: vendorId },
-      data: { replacementDays: null },
+    await prisma.vendorPayout.update({
+      where: { id: p.id },
+      data: { replacementEndsOn: null },
     });
     expect((await bad({ droppedOn: '2026-11-04' })).status).toBe(400);
-    await prisma.vendor.update({
-      where: { id: vendorId },
-      data: { replacementDays: 90 },
+    await prisma.vendorPayout.update({
+      where: { id: p.id },
+      data: { replacementEndsOn: new Date('2027-01-31T00:00:00.000Z') },
     });
     expect((await get(c.tl, `/vendor-payouts/${p.id}/ledger`)).status).toBe(
       403,
