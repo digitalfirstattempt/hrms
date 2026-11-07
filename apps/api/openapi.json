@@ -35046,6 +35046,12 @@
           "password": {
             "type": "string",
             "format": "password"
+          },
+          "agency": {
+            "type": "string",
+            "nullable": true,
+            "example": "AGY-0002",
+            "description": "The agency code, only for an email that is used in more than one agency (T-1502, D-800). Left out, the password picks the agency."
           }
         },
         "required": [

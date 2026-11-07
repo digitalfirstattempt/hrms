@@ -33,7 +33,9 @@ const FIXTURE_EMAIL = 'company-settings-fixture@example.test';
 /** An archived Accounts user that owns the settings row between runs. Never deleted. */
 async function fixtureUserId(prisma: PrismaService): Promise<string> {
   const existing = await prisma.user.findUnique({
-    where: { email: FIXTURE_EMAIL },
+    where: {
+      agencyId_email: { agencyId: BOOTSTRAP_AGENCY_ID, email: FIXTURE_EMAIL },
+    },
     select: { id: true },
   });
   if (existing) return existing.id;
@@ -52,7 +54,9 @@ async function fixtureUserId(prisma: PrismaService): Promise<string> {
   } catch {
     // A parallel file created it first.
     const raced = await prisma.user.findUniqueOrThrow({
-      where: { email: FIXTURE_EMAIL },
+      where: {
+        agencyId_email: { agencyId: BOOTSTRAP_AGENCY_ID, email: FIXTURE_EMAIL },
+      },
       select: { id: true },
     });
     return raced.id;

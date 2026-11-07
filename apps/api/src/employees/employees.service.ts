@@ -27,7 +27,9 @@ import {
 import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import {
+  EMAIL_HELD_TOO_WIDELY,
   STAFF_EMAIL_IS_VENDOR_LOGIN,
+  emailHoldersFull,
   isVendorLoginEmail,
 } from '../auth/login-identity.js';
 import { hashPassword } from '../auth/password.js';
@@ -479,7 +481,7 @@ export class EmployeesService {
     dto: CreateEmployeeDto,
   ): Promise<EmployeeResponse> {
     assertCanAssignRole(caller, dto.role);
-    await this.assertEmailFree(dto.email);
+    await this.assertEmailFree(caller, dto.email);
     await this.assertValidLine(caller, { role: dto.role }, dto.reportsToId);
     const { password, joiningDate, shiftStart, shiftEnd, ...fields } = dto;
     const shift = shiftData({ shiftStart, shiftEnd });
@@ -539,7 +541,8 @@ export class EmployeesService {
     if (lineChanged) {
       await this.assertValidLine(caller, { id, role }, reportsToId);
     }
-    if (dto.email !== undefined) await this.assertEmailFree(dto.email, id);
+    if (dto.email !== undefined)
+      await this.assertEmailFree(caller, dto.email, id);
 
     const { joiningDate, shiftStart, shiftEnd, ...fields } = dto;
     const shift = shiftData({ shiftStart, shiftEnd });
@@ -884,12 +887,24 @@ export class EmployeesService {
     };
   }
 
-  private async assertEmailFree(email: string, exceptId?: string) {
+  /** An email is unique per agency (T-1502, D-800); the same one may belong to a person of another agency. */
+  private async assertEmailFree(
+    caller: Caller,
+    email: string,
+    exceptId?: string,
+  ) {
     const taken = await this.prisma.user.findFirst({
-      where: { email, ...(exceptId ? { id: { not: exceptId } } : {}) },
+      where: {
+        email,
+        ...inAgency(caller),
+        ...(exceptId ? { id: { not: exceptId } } : {}),
+      },
       select: { id: true },
     });
     if (taken) throw new ConflictException(EMAIL_TAKEN);
+    if (await emailHoldersFull(this.prisma, email, exceptId)) {
+      throw new ConflictException(EMAIL_HELD_TOO_WIDELY);
+    }
     if (await isVendorLoginEmail(this.prisma, email)) {
       throw new ConflictException(STAFF_EMAIL_IS_VENDOR_LOGIN);
     }

@@ -78,6 +78,7 @@ export class AuthController {
         body.email,
         body.password,
         clientInfo(req),
+        body.agency,
       );
     } catch (err) {
       if (err instanceof TooManyLoginAttemptsException) {

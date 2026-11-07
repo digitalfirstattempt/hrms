@@ -9725,6 +9725,11 @@ export interface components {
             email: string;
             /** Format: password */
             password: string;
+            /**
+             * @description The agency code, only for an email that is used in more than one agency (T-1502, D-800). Left out, the password picks the agency.
+             * @example AGY-0002
+             */
+            agency?: string | null;
         };
         SessionUser: {
             /** Format: uuid */

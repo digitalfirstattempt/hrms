@@ -52,6 +52,23 @@ export function agencyRegistrationCode(code: number): string {
   return `REG-${String(code).padStart(4, "0")}`;
 }
 
+/**
+ * `code` in the sign-in's 409 body when the email and password match a person in more than one
+ * agency and no agency code was sent (T-1502, D-800). The form then asks for the agency code.
+ */
+export const AGENCY_REQUIRED = "AGENCY_REQUIRED";
+
+/** What a person types to pick their agency at sign-in: `AGY-0001`, any case, or the bare number. */
+export const AGENCY_CODE_PATTERN = /^(?:AGY-)?\d{1,9}$/i;
+
+/** The agency number in what a person typed (`agy-0002` or `2`), or null when it is not one. */
+export function parseAgencyCode(text: string): number | null {
+  const trimmed = text.trim();
+  if (!AGENCY_CODE_PATTERN.test(trimmed)) return null;
+  const value = Number(trimmed.replace(/^AGY-/i, ""));
+  return Number.isSafeInteger(value) && value > 0 ? value : null;
+}
+
 /** The human code of an agency, `AGY-0001`. */
 export function agencyCode(code: number): string {
   return `AGY-${String(code).padStart(4, "0")}`;

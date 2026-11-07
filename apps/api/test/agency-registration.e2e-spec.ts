@@ -208,7 +208,7 @@ describe('Agency registration (e2e)', () => {
       const again = await pub('', details(pendingEmail)).expect(202);
       expect(asStaff.body).toEqual(fresh.body);
       expect(again.body).toEqual(fresh.body);
-      // A staff email gets no request and no mail.
+      // A staff email gets no request and no mail, in any agency (T-1502).
       expect(
         await prisma.agencyRegistration.count({
           where: { email: platformBoss.email },
@@ -436,7 +436,7 @@ describe('Agency registration (e2e)', () => {
       if (row.agencyId) agencyIds.push(row.agencyId);
     });
 
-    it('refuses an approval when the email became a sign-in meanwhile', async () => {
+    it('approves an email that staff of another agency already use, as a separate Owner', async () => {
       const { email, id } = await verified();
       const taken = await prisma.user.create({
         data: {
@@ -447,8 +447,8 @@ describe('Agency registration (e2e)', () => {
         },
       });
       userIds.push(taken.id);
-      await staffPost(cookiePlatform, `/${id}/approve`).expect(409);
-      expect((await rowOf(email)).status).toBe('PENDING_APPROVAL');
+      await staffPost(cookiePlatform, `/${id}/approve`).expect(200);
+      expect((await rowOf(email)).status).toBe('APPROVED');
     });
 
     it('rejects with a reason, clears the password and mails the applicant', async () => {

@@ -69,6 +69,7 @@ export class AgencyRegistrationPublicService {
       }
       return { message: RECEIPT_MESSAGE };
     }
+    // A staff email in any agency gets the receipt and no mail, so nobody can be mailed by a stranger (T-1502).
     if (
       (await isStaffEmail(this.prisma, dto.email)) ||
       (await isVendorLoginEmail(this.prisma, dto.email))

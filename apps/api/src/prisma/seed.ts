@@ -1,4 +1,5 @@
 import { pathToFileURL } from 'node:url';
+import { PLATFORM_AGENCY_ID } from '@fa/shared';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { normalizeEmail } from '../auth/email.js';
 import { hashPassword } from '../auth/password.js';
@@ -26,7 +27,7 @@ export async function seedOwner(prisma: PrismaClient) {
     platformAdmin: true,
   };
   return prisma.user.upsert({
-    where: { email },
+    where: { agencyId_email: { agencyId: PLATFORM_AGENCY_ID, email } },
     create: { email, ...data },
     update: data,
     select: { id: true, email: true, role: true },

@@ -86,7 +86,17 @@ describe('AuthService', () => {
     userSessionUpdateMany = vi.fn().mockResolvedValue({ count: 0 });
     loginRecordCreate = vi.fn().mockResolvedValue({});
     const prisma = {
-      user: { findFirst, update },
+      // Login reads every person holding the email (T-1502, D-800); these cases answer with one.
+      user: {
+        findFirst,
+        findMany: vi.fn(async (args: unknown) => {
+          const row: unknown = await (
+            findFirst as (a: unknown) => Promise<unknown>
+          )(args);
+          return row ? [row] : [];
+        }),
+        update,
+      },
       userSession: {
         create: userSessionCreate,
         updateMany: userSessionUpdateMany,
