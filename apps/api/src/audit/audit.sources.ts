@@ -499,6 +499,14 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     detail: words('"reason"'),
   },
   {
+    key: 'invoice-note-paid',
+    table: 'invoice_note_paid_changes',
+    area: 'FINANCE',
+    actor: ACTOR,
+    action: `'Debit note ' || CASE WHEN "toPaid" THEN 'marked paid' ELSE 'marked unpaid' END`,
+    subject: lookup('invoice_notes', 'noteId', 'number'),
+  },
+  {
     key: 'invoice-draft',
     table: 'invoice_draft_changes',
     area: 'FINANCE',

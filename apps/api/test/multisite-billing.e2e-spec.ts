@@ -524,7 +524,7 @@ describe('Multi-site payroll billing (e2e)', () => {
         ).status,
       ).toBe(400);
 
-      // The Tally export carries the cost centre; Zoho does not have the column.
+      // Both the Tally and the Zoho export end with the cost centre column (T-1486).
       const around = (days: number) =>
         new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
       const [exportFrom, exportTo] = [around(-3), around(3)];
@@ -548,7 +548,7 @@ describe('Multi-site payroll billing (e2e)', () => {
         ),
       ).toHaveLength(1);
       const zoho = await exportOf('ZOHO');
-      expect(zoho.text.split('\r\n')[0]).not.toContain('Cost Centre');
+      expect(zoho.text.split('\r\n')[0].endsWith(',Cost Centre')).toBe(true);
     });
 
     it('frees a site when its invoice is voided and refuses the site on a client billed as one', async () => {
