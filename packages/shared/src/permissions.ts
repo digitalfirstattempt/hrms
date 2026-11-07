@@ -42,6 +42,11 @@ type ModuleDefinition = {
   label: string;
   /** Only the actions a route of the module enforces are listed; each lists the roles that hold it with no override. */
   defaults: Partial<Record<PermissionAction, readonly Role[]>>;
+  /**
+   * Actions a GRANT cannot reach every role with: the role cannot use it (a TL cannot run a client, so "create client" is
+   * always refused). Listed per action; an action not listed here can be granted to any role. DENY is always allowed.
+   */
+  grantable?: Partial<Record<PermissionAction, readonly Role[]>>;
 };
 
 /**
@@ -54,6 +59,14 @@ export const PERMISSION_MODULES = {
     label: "Clients",
     defaults: {
       view: ["BOSS", "MANAGER", "TL", "ACCOUNTS"],
+      create: ["BOSS", "MANAGER"],
+      edit: ["BOSS", "MANAGER"],
+      delete: ["BOSS", "MANAGER"],
+      approve: ["BOSS", "MANAGER"],
+    },
+    // Writes act on the caller's own clients only (D-600), and only an Owner or Manager runs clients, so a grant of a
+    // write to anyone else could never succeed.
+    grantable: {
       create: ["BOSS", "MANAGER"],
       edit: ["BOSS", "MANAGER"],
       delete: ["BOSS", "MANAGER"],
@@ -103,6 +116,13 @@ export function isEnforcedPermission(module: PermissionModule, action: Permissio
 export function defaultPermissionRoles(module: PermissionModule, action: PermissionAction): readonly Role[] {
   const defaults: Partial<Record<PermissionAction, readonly Role[]>> = PERMISSION_MODULES[module].defaults;
   return defaults[action] ?? [];
+}
+
+/** Whether a GRANT of `action` can ever work for `role` (see `ModuleDefinition.grantable`). */
+export function isGrantablePermission(role: Role, module: PermissionModule, action: PermissionAction): boolean {
+  const definition: ModuleDefinition = PERMISSION_MODULES[module];
+  const roles = definition.grantable?.[action];
+  return roles === undefined || roles.some((r) => r === role);
 }
 
 /** What a role holds with no override. */

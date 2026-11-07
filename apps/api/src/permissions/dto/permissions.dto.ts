@@ -11,20 +11,21 @@ import {
   type Role,
 } from '@fa/shared';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsIn, IsOptional, IsUUID } from 'class-validator';
+import { IsIn, IsOptional, IsUUID, ValidateIf } from 'class-validator';
 import { PaginationQuery } from '../../common/pagination.query.js';
 
 /** `PUT /permissions`: set one override, or send `DEFAULT` to remove it. Exactly one of `role` and `userId`. */
 export class SetPermissionDto {
   @ApiPropertyOptional({ enum: PERMISSION_TARGET_ROLES })
-  @IsOptional()
+  // Absent is allowed, an explicit null is not: it would pass for "no role" and match the wrong rows.
+  @ValidateIf((o: SetPermissionDto) => o.role !== undefined)
   @IsIn(PERMISSION_TARGET_ROLES, {
     message: 'Choose a role other than the Owner.',
   })
   role?: Role;
 
   @ApiPropertyOptional({ format: 'uuid' })
-  @IsOptional()
+  @ValidateIf((o: SetPermissionDto) => o.userId !== undefined)
   @IsUUID(undefined, { message: 'Choose a person.' })
   userId?: string;
 

@@ -7105,7 +7105,7 @@ enum PermissionEffect {
 /// One Owner-set override of a module action (T-864, F-131, D-600): for a whole role (`role`) or for one person
 /// (`userId`), exactly one (CHECK `permission_overrides_one_subject`). No row = the default in `@fa/shared`
 /// `PERMISSION_MODULES`. `module` and `action` are `@fa/shared` keys, checked by the API. At most one row per subject,
-/// module and action (partial unique indexes in the migration). Written only by `PermissionsService.set`, always with a
+/// module and action (the two partial unique indexes below). Written only by `PermissionsService.set`, always with a
 /// `permission_changes` row; "back to default" deletes the row (the history keeps it).
 model PermissionOverride {
   id          String           @id @default(uuid())
@@ -7121,6 +7121,8 @@ model PermissionOverride {
   user      User? @relation("PermissionOverrideUser", fields: [userId], references: [id], onDelete: Cascade)
   updatedBy User  @relation("PermissionOverrideSetBy", fields: [updatedById], references: [id])
 
+  @@unique([role, module, action], map: "permission_overrides_role_key", where: raw("\"role\" IS NOT NULL"))
+  @@unique([userId, module, action], map: "permission_overrides_user_key", where: raw("\"userId\" IS NOT NULL"))
   @@index([role, module, action])
   @@index([userId])
   @@index([updatedById])
@@ -7140,7 +7142,6 @@ model PermissionChange {
   toEffect    PermissionEffect?
   changedById String
   createdAt   DateTime          @default(now())
-  updatedAt   DateTime          @updatedAt
 
   user      User? @relation("PermissionChangeAbout", fields: [userId], references: [id], onDelete: SetNull)
   changedBy User  @relation("PermissionChangeBy", fields: [changedById], references: [id])

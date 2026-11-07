@@ -554,6 +554,7 @@ export class EmployeesService {
         // Role, line and archive decide data scope, so each change is logged (T-414, D-060).
         if (changes.length > 0)
           await tx.userChange.createMany({ data: changes });
+        if (roleChanged) await this.clearPermissionOverrides(tx, id, caller.id);
         return toResponse(row);
       });
     } catch (error) {
@@ -561,6 +562,36 @@ export class EmployeesService {
       if (isUniqueViolation(error)) throw new ConflictException(EMAIL_TAKEN);
       throw error;
     }
+  }
+
+  /**
+   * A person's own permission overrides were chosen for their old role (D-600), so a role change drops them, each with
+   * a `permission_changes` row (before: the effect, after: the default) in the same transaction. The Owner can set new
+   * ones. Role-level overrides belong to the role and stay.
+   */
+  private async clearPermissionOverrides(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    changedById: string,
+  ) {
+    const rows = await tx.permissionOverride.findMany({
+      where: { userId },
+      select: { id: true, module: true, action: true, effect: true },
+    });
+    if (rows.length === 0) return;
+    await tx.permissionOverride.deleteMany({
+      where: { id: { in: rows.map((r) => r.id) } },
+    });
+    await tx.permissionChange.createMany({
+      data: rows.map((r) => ({
+        userId,
+        module: r.module,
+        action: r.action,
+        fromEffect: r.effect,
+        toEffect: null,
+        changedById,
+      })),
+    });
   }
 
   /** Archives a person (never deletes) and logs it (`user_changes`). Their sessions stop working at once (D-007). */

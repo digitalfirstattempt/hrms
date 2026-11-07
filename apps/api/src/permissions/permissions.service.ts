@@ -6,6 +6,7 @@ import {
 import {
   PERMISSION_MODULE_KEYS,
   isEnforcedPermission,
+  isGrantablePermission,
   isOwner,
   isPermissionAction,
   isPermissionEffect,
@@ -214,7 +215,8 @@ export class PermissionsService {
         'This action is not controlled for this module.',
       );
     }
-    if ((body.role === undefined) === (body.userId === undefined)) {
+    // Exactly one subject; null is as good as absent (the DTO refuses it, this keeps the service safe on its own).
+    if ((body.role == null) === (body.userId == null)) {
       throw new BadRequestException('Choose either a role or one person.');
     }
     const next: PermissionEffect | null =
@@ -225,7 +227,8 @@ export class PermissionsService {
           : null;
 
     let subjectRole: Role | null = null;
-    if (body.userId !== undefined) {
+    let targetRole: Role;
+    if (body.userId != null) {
       const person = await this.prisma.user.findUnique({
         where: { id: body.userId },
         select: { role: true },
@@ -234,14 +237,27 @@ export class PermissionsService {
       if (isOwner(person.role)) {
         throw new BadRequestException('The Owner always has every permission.');
       }
+      targetRole = person.role;
     } else {
       subjectRole = body.role ?? null;
+      if (subjectRole === null) {
+        throw new BadRequestException('Choose either a role or one person.');
+      }
+      targetRole = subjectRole;
     }
-    const subjectKey = body.userId ?? subjectRole ?? '';
+    if (
+      next === 'GRANT' &&
+      !isGrantablePermission(targetRole, module, action)
+    ) {
+      throw new BadRequestException(
+        'This role cannot be given this action: it cannot run what the action changes.',
+      );
+    }
+    const subjectKey = body.userId ?? subjectRole;
     const where: Prisma.PermissionOverrideWhereInput = {
       module,
       action,
-      ...(body.userId !== undefined
+      ...(body.userId != null
         ? { userId: body.userId }
         : { role: subjectRole }),
     };

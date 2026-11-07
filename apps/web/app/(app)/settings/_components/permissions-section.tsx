@@ -8,6 +8,7 @@ import {
   PERMISSION_TARGET_ROLES,
   ROLE_LABEL,
   defaultPermission,
+  isGrantablePermission,
   permissionActionsOf,
   permissionModuleLabel,
   type PermissionAction,
@@ -152,7 +153,10 @@ function Matrix({ subject, defaultsFor }: { subject: PermissionSubject; defaults
                       </SelectTrigger>
                       <SelectContent>
                         <SelectItem value="DEFAULT">Default ({holds ? "allowed" : "blocked"} for {ROLE_LABEL[defaultsFor]})</SelectItem>
-                        <SelectItem value="GRANT">{PERMISSION_EFFECT_LABEL.GRANT}</SelectItem>
+                        <SelectItem value="GRANT" disabled={!isGrantablePermission(defaultsFor, module, action)}>
+                          {PERMISSION_EFFECT_LABEL.GRANT}
+                          {isGrantablePermission(defaultsFor, module, action) ? "" : " (not available for this role)"}
+                        </SelectItem>
                         <SelectItem value="DENY">{PERMISSION_EFFECT_LABEL.DENY}</SelectItem>
                       </SelectContent>
                     </Select>

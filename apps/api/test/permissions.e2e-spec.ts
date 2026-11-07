@@ -14,7 +14,7 @@ describe('Permission builder (e2e)', () => {
   let prisma: PrismaService;
 
   const send = (
-    method: 'get' | 'put' | 'post',
+    method: 'get' | 'put' | 'post' | 'patch',
     path: string,
     cookie: string,
     body?: object,
@@ -34,18 +34,33 @@ describe('Permission builder (e2e)', () => {
   });
 
   afterAll(async () => {
+    const owned = { managerId: { in: userIds } };
+    await prisma.clientApprovalChange.deleteMany({ where: { client: owned } });
+    await prisma.clientChange.deleteMany({ where: { client: owned } });
+    await prisma.client.deleteMany({ where: owned });
     await prisma.permissionChange.deleteMany({
       where: { changedById: { in: userIds } },
     });
     await prisma.permissionOverride.deleteMany({
       where: { updatedById: { in: userIds } },
     });
+    await prisma.userChange.deleteMany({
+      where: {
+        OR: [{ userId: { in: userIds } }, { changedById: { in: userIds } }],
+      },
+    });
+    // Lowest rung first: reportsToId restricts deletes.
+    for (const role of [...ROLES].reverse()) {
+      await prisma.user.deleteMany({
+        where: { id: { in: userIds }, role, reportsToId: { not: null } },
+      });
+    }
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
     await app.close();
   });
 
-  async function person(role: Role) {
-    const user = await createDeepa(role);
+  async function person(role: Role, reportsToId: string | null = null) {
+    const user = await createDeepa(role, reportsToId);
     return { user, cookie: await sessionFor(user) };
   }
 
@@ -68,29 +83,30 @@ describe('Permission builder (e2e)', () => {
 
   it('a personal grant opens a route the role cannot, and removing it closes the route again', async () => {
     const owner = await person('BOSS');
-    const tl = await person('TL');
-    // An empty body is a 400 once the guards let the request through, a 403 before.
-    await send('post', '/clients', tl.cookie, {}).expect(403);
+    const recruiter = await person('RECRUITER');
+    await send('get', '/clients', recruiter.cookie).expect(403);
     await setPermission(owner.cookie, {
-      userId: tl.user.id,
+      userId: recruiter.user.id,
       module: 'clients',
-      action: 'create',
+      action: 'view',
       effect: 'GRANT',
     }).expect(200);
-    await send('post', '/clients', tl.cookie, {}).expect(400);
-    const mine = await send('get', '/permissions/me', tl.cookie).expect(200);
+    await send('get', '/clients', recruiter.cookie).expect(200);
+    const mine = await send('get', '/permissions/me', recruiter.cookie).expect(
+      200,
+    );
     expect(mine.body.items).toContainEqual({
       module: 'clients',
-      action: 'create',
+      action: 'view',
       allowed: true,
     });
     await setPermission(owner.cookie, {
-      userId: tl.user.id,
+      userId: recruiter.user.id,
       module: 'clients',
-      action: 'create',
+      action: 'view',
       effect: 'DEFAULT',
     }).expect(200);
-    await send('post', '/clients', tl.cookie, {}).expect(403);
+    await send('get', '/clients', recruiter.cookie).expect(403);
   });
 
   it('a personal block closes a route the role has, and only for that person', async () => {
@@ -247,6 +263,163 @@ describe('Permission builder (e2e)', () => {
         where: { OR: [{ userId: manager.user.id }, { userId: owner.user.id }] },
       }),
     ).toBe(0);
+  });
+
+  it('refuses a null subject instead of matching the wrong rows', async () => {
+    const owner = await person('BOSS');
+    const manager = await person('MANAGER');
+    const base = { module: 'clients', action: 'edit', effect: 'DENY' };
+    await setPermission(owner.cookie, { ...base, role: null }).expect(400);
+    await setPermission(owner.cookie, { ...base, userId: null }).expect(400);
+    await setPermission(owner.cookie, {
+      ...base,
+      role: null,
+      userId: null,
+    }).expect(400);
+    await setPermission(owner.cookie, {
+      ...base,
+      role: null,
+      userId: manager.user.id,
+    }).expect(400);
+    await setPermission(owner.cookie, {
+      ...base,
+      userId: null,
+      role: 'MANAGER',
+    }).expect(400);
+    expect(
+      await prisma.permissionChange.count({
+        where: { changedById: owner.user.id },
+      }),
+    ).toBe(0);
+  });
+
+  it('a client write cannot be granted to a role that cannot run clients, a block still can', async () => {
+    const owner = await person('BOSS');
+    for (const role of ['TL', 'ACCOUNTS', 'RECRUITER'] as const) {
+      const p = await person(role);
+      for (const action of ['create', 'edit', 'delete', 'approve']) {
+        await setPermission(owner.cookie, {
+          userId: p.user.id,
+          module: 'clients',
+          action,
+          effect: 'GRANT',
+        }).expect(400);
+      }
+    }
+    const manager = await person('MANAGER');
+    await setPermission(owner.cookie, {
+      userId: manager.user.id,
+      module: 'clients',
+      action: 'delete',
+      effect: 'DENY',
+    }).expect(200);
+  });
+
+  it('a grant never widens the write scope: an override row on Accounts or a TL cannot archive or approve clients', async () => {
+    const owner = await person('BOSS');
+    const manager = await person('MANAGER');
+    const accounts = await person('ACCOUNTS');
+    const tl = await person('TL', manager.user.id);
+    const client = await prisma.client.create({
+      data: {
+        name: 'Deepa Mills',
+        managerId: manager.user.id,
+        createdById: manager.user.id,
+      },
+      select: { id: true },
+    });
+    // Written straight to the database: the API refuses these grants (above), the write scope must hold anyway.
+    for (const who of [accounts, tl]) {
+      for (const action of ['delete', 'approve', 'edit']) {
+        await prisma.permissionOverride.create({
+          data: {
+            userId: who.user.id,
+            module: 'clients',
+            action,
+            effect: 'GRANT',
+            updatedById: owner.user.id,
+          },
+        });
+      }
+      await send('post', `/clients/${client.id}/archive`, who.cookie).expect(
+        404,
+      );
+      await send('post', `/clients/${client.id}/approval`, who.cookie, {
+        decision: 'APPROVED',
+      }).expect(404);
+      await send('patch', `/clients/${client.id}`, who.cookie, {
+        name: 'Deepa Changed',
+      }).expect(404);
+    }
+    const row = await prisma.client.findUniqueOrThrow({
+      where: { id: client.id },
+      select: { archivedAt: true, name: true },
+    });
+    expect(row).toEqual({ archivedAt: null, name: 'Deepa Mills' });
+    // The managing Manager and the Owner still can.
+    await send('post', `/clients/${client.id}/approval`, manager.cookie, {
+      decision: 'APPROVED',
+    }).expect(200);
+    const archived = await send(
+      'post',
+      `/clients/${client.id}/archive`,
+      owner.cookie,
+    );
+    expect(archived.status).toBeLessThan(300);
+  });
+
+  it('a role change clears the person overrides with an audit row each', async () => {
+    const owner = await person('BOSS');
+    const manager = await person('MANAGER');
+    const recruiter = await person('RECRUITER');
+    for (const action of ['view']) {
+      await setPermission(owner.cookie, {
+        userId: recruiter.user.id,
+        module: 'clients',
+        action,
+        effect: 'GRANT',
+      }).expect(200);
+    }
+    await setPermission(owner.cookie, {
+      userId: recruiter.user.id,
+      module: 'accounting',
+      action: 'export',
+      effect: 'GRANT',
+    }).expect(200);
+    await send('patch', `/employees/${recruiter.user.id}`, owner.cookie, {
+      role: 'TL',
+      reportsToId: manager.user.id,
+    }).expect(200);
+    expect(
+      await prisma.permissionOverride.count({
+        where: { userId: recruiter.user.id },
+      }),
+    ).toBe(0);
+    const rows = await prisma.permissionChange.findMany({
+      where: { userId: recruiter.user.id, toEffect: null, fromEffect: 'GRANT' },
+      select: { module: true, action: true, changedById: true },
+      orderBy: { module: 'asc' },
+    });
+    expect(rows).toEqual([
+      { module: 'accounting', action: 'export', changedById: owner.user.id },
+      { module: 'clients', action: 'view', changedById: owner.user.id },
+    ]);
+    // A change that is not a role change keeps the overrides.
+    await setPermission(owner.cookie, {
+      userId: recruiter.user.id,
+      module: 'clients',
+      action: 'view',
+      effect: 'DENY',
+    }).expect(200);
+    await send('patch', `/employees/${recruiter.user.id}`, owner.cookie, {
+      shiftStart: '09:00',
+      shiftEnd: '18:00',
+    }).expect(200);
+    expect(
+      await prisma.permissionOverride.count({
+        where: { userId: recruiter.user.id },
+      }),
+    ).toBe(1);
   });
 
   it('the Owner is never limited, even by a row written straight to the database', async () => {

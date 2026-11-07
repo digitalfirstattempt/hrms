@@ -5,6 +5,7 @@ import {
   canManagePermissions,
   defaultPermission,
   isEnforcedPermission,
+  isGrantablePermission,
   isPermissionModule,
   permissionActionsOf,
   resolvePermission,
@@ -35,6 +36,14 @@ describe("permissions", () => {
 
   it("the Owner always holds everything", () => {
     expect(resolvePermission({ role: "BOSS", module: "clients", action: "edit", roleEffect: "DENY", userEffect: "DENY" })).toBe(true);
+  });
+
+  it("a client write can only be granted to a role that runs clients", () => {
+    for (const action of ["create", "edit", "delete", "approve"] as const) {
+      expect(ROLES.filter((r) => isGrantablePermission(r, "clients", action))).toEqual(["BOSS", "MANAGER"]);
+    }
+    expect(isGrantablePermission("RECRUITER", "clients", "view")).toBe(true);
+    expect(isGrantablePermission("TL", "accounting", "export")).toBe(true);
   });
 
   it("lists only enforced actions", () => {
