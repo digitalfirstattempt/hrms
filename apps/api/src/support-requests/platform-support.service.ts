@@ -34,16 +34,17 @@ type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId' | 'platformAdmin'>;
 
 const NOT_PLATFORM = 'You do not have permission to do this.';
 
-/** The people a request can be given to: the platform operators, not archived. */
+/** The people a request can be given to: the platform admins (T-1540, D-770), not archived. */
 const OPERATORS: Prisma.UserWhereInput = {
   role: 'BOSS',
   agencyId: BOOTSTRAP_AGENCY_ID,
+  platformAdmin: true,
   archivedAt: null,
 };
 
 /**
  * Platform side of the support desk (T-828, F-095, D-700). It reads and writes across agencies on purpose, so every
- * method starts with `assertPlatform` (Owner of the bootstrap agency, `isPlatformOperator`); anyone else is 403 and no
+ * method starts with `assertPlatform` (a platform admin, `isPlatformOperator`, D-770); anyone else is 403 and no
  * query runs. A step locks the row, checks the locked status, updates and writes one change row in one transaction.
  */
 @Injectable()
