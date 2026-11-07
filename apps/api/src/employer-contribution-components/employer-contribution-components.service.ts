@@ -222,7 +222,7 @@ export class EmployerContributionComponentsService {
   ): Promise<EmployerContributionComponentChangePage> {
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.employerContributionComponentChange.findMany({
-        where: { changedBy: inAgency(caller) },
+        where: { agencyId: caller.agencyId },
         select: {
           id: true,
           action: true,
@@ -235,7 +235,7 @@ export class EmployerContributionComponentsService {
         ...pageArgs(query),
       }),
       this.prisma.employerContributionComponentChange.count({
-        where: { changedBy: inAgency(caller) },
+        where: { agencyId: caller.agencyId },
       }),
     ]);
     return {
@@ -373,6 +373,7 @@ export class EmployerContributionComponentsService {
             componentId: created.id,
             action: 'CREATED',
             toValue: fieldsOf(created),
+            agencyId: caller.agencyId,
             changedById: caller.id,
           },
         });
@@ -444,6 +445,7 @@ export class EmployerContributionComponentsService {
             action: 'UPDATED',
             fromValue: from,
             toValue: next,
+            agencyId: caller.agencyId,
             changedById: caller.id,
           },
         });
@@ -526,6 +528,7 @@ export class EmployerContributionComponentsService {
             action: 'UPDATED',
             fromValue: from,
             toValue: ended,
+            agencyId: caller.agencyId,
             changedById: caller.id,
           },
         });
@@ -543,6 +546,7 @@ export class EmployerContributionComponentsService {
             action: 'REVISED',
             fromValue: ended,
             toValue: fieldsOf(created),
+            agencyId: caller.agencyId,
             changedById: caller.id,
           },
         });
@@ -577,6 +581,7 @@ export class EmployerContributionComponentsService {
           action: 'ARCHIVED',
           fromValue: fieldsOf(current),
           toValue: fieldsOf(current),
+          agencyId: caller.agencyId,
           changedById: caller.id,
         },
       });

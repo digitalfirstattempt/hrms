@@ -11,7 +11,6 @@ import {
   type EmployeeType,
 } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
-import { inAgency } from '../common/agency.js';
 import { fromDbDate, sentenceDay, toDbDate } from '../common/date-only.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
@@ -174,6 +173,7 @@ export class LeavePolicyService {
           label: created.name,
           fromValue: undefined,
           toValue: typeValue(created),
+          agencyId: caller.agencyId,
           changedById: caller.id,
         },
       });
@@ -258,6 +258,7 @@ export class LeavePolicyService {
           label: saved.name,
           fromValue: typeValue(current),
           toValue: typeValue(saved),
+          agencyId: caller.agencyId,
           changedById: caller.id,
         },
       });
@@ -358,6 +359,7 @@ export class LeavePolicyService {
           subjectId: created.id,
           label: `${sentenceDay(response.date)}: ${response.name}`,
           toValue: { date: response.date, name: response.name },
+          agencyId: caller.agencyId,
           changedById: caller.id,
         },
       });
@@ -386,6 +388,7 @@ export class LeavePolicyService {
           subjectId: id,
           label: `${sentenceDay(response.date)}: ${response.name}`,
           fromValue: { date: response.date, name: response.name },
+          agencyId: caller.agencyId,
           changedById: caller.id,
         },
       });
@@ -455,6 +458,7 @@ export class LeavePolicyService {
             label: 'Weekly offs',
             fromValue: { days: from, names: from.map((d) => WEEKDAY_LABEL[d]) },
             toValue: { days: next, names: next.map((d) => WEEKDAY_LABEL[d]) },
+            agencyId: caller.agencyId,
             changedById: caller.id,
           },
         });
@@ -471,7 +475,7 @@ export class LeavePolicyService {
     query: ListLeavePolicyChangesQuery,
   ): Promise<LeavePolicyChangePage> {
     const where: Prisma.LeavePolicyChangeWhereInput = {
-      changedBy: inAgency(caller),
+      agencyId: caller.agencyId,
     };
     if (query.subject) where.subject = query.subject;
     if (query.q) where.label = { contains: query.q, mode: 'insensitive' };
