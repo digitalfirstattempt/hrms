@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import {
   canWorkVendorDocRequests,
+  type VendorDocumentKind,
   VENDOR_DOC_REQUEST_KIND_LABEL,
   VENDOR_DOC_REQUEST_MAX_COMMENTS,
   VENDOR_DOC_REQUEST_MAX_OPEN,
@@ -20,8 +21,9 @@ import { PERSON_SELECT } from '../common/person-summary.response.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { StoredFile } from '../common/stored-file-download.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
-import type { Prisma } from '../generated/prisma/client.js';
+import type { Prisma, VendorDocRequestKind } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { VendorDocumentsService } from '../vendors/vendor-documents.service.js';
 import { findVendorInScope } from '../vendors/vendor-access.js';
 import type {
   CreateVendorDocRequestDto,
@@ -46,6 +48,16 @@ import {
 type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 type Tx = Prisma.TransactionClient;
 
+/** The re-verification row an accepted request vouches for (T-1010, D-895); other kinds have none. */
+const DOCUMENT_OF_REQUEST: Partial<
+  Record<VendorDocRequestKind, VendorDocumentKind>
+> = {
+  BANK_PROOF: 'BANK',
+  GST_CERTIFICATE: 'GST',
+  PAN_CARD: 'PAN',
+  AGREEMENT: 'AGREEMENT',
+};
+
 const NAME_NEEDED = 'Name the document you need.';
 const NOT_SUBMITTED = 'There is no submitted file to decide on.';
 const ALREADY_CLOSED = 'This request is already closed.';
@@ -62,6 +74,7 @@ export class VendorDocumentRequestsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: FileStorageService,
+    private readonly documents: VendorDocumentsService,
   ) {}
 
   /** Newest first. */
@@ -269,8 +282,8 @@ export class VendorDocumentRequestsService {
     id: string,
     comment: string | null,
   ): Promise<VendorDocRequestResponse> {
-    return this.step(caller, vendorId, id, (tx, locked) =>
-      recordStep(tx, {
+    return this.step(caller, vendorId, id, async (tx, locked) => {
+      await recordStep(tx, {
         requestId: id,
         vendorId,
         current: locked.status,
@@ -281,8 +294,22 @@ export class VendorDocumentRequestsService {
         comment,
         fileVersion: locked.fileCount,
         actorId: caller.id,
-      }),
-    );
+      });
+      const { kind } = await tx.vendorDocumentRequest.findUniqueOrThrow({
+        where: { id },
+        select: { kind: true },
+      });
+      const documentKind = DOCUMENT_OF_REQUEST[kind];
+      if (documentKind) {
+        await this.documents.verifyForAcceptedRequest(
+          tx,
+          vendorId,
+          documentKind,
+          caller.id,
+          `Request accepted: ${locked.label}.`,
+        );
+      }
+    });
   }
 
   /** Withdraws an open request (asked by mistake, no longer needed). */

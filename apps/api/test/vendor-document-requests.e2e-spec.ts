@@ -338,6 +338,87 @@ describe('Vendor document requests (e2e)', () => {
       await ask(v.id, { kind: 'BANK_PROOF' }).expect(201);
     });
 
+    it('accepting a request verifies the matching document and sets its next review day (T-1010)', async () => {
+      const v = await vendorWithLogin('reverify');
+      const send = async (kind: string) => {
+        const made = await ask(v.id, { kind }).expect(201);
+        await attach(
+          v.cookie,
+          `/vendor-portal/document-requests/${made.body.id}/file`,
+          PDF,
+          'proof.pdf',
+        ).expect(201);
+        return made.body.id as string;
+      };
+      const docs = () =>
+        get(c.manager, `/vendors/${v.id}/documents`).expect(200);
+      const before = await docs();
+      const bank = before.body.find((d: { kind: string }) => d.kind === 'BANK');
+      expect(bank.lastVerifiedAt).toBeNull();
+      await post(c.manager, `/vendors/${v.id}/documents/BANK/change`, {
+        note: 'New account.',
+      }).expect(200);
+
+      const bankReq = await send('BANK_PROOF');
+      await post(
+        c.manager,
+        `/vendors/${v.id}/document-requests/${bankReq}/accept`,
+      ).expect(200);
+      const after = await docs();
+      const bankAfter = after.body.find(
+        (d: { kind: string }) => d.kind === 'BANK',
+      );
+      expect(bankAfter.lastVerifiedAt).not.toBeNull();
+      expect(bankAfter.verifiedBy.id).toBe(manager.id);
+      expect(bankAfter.changeReportedOn).toBeNull();
+      expect(bankAfter.dueOn > bankAfter.lastVerifiedAt.slice(0, 10)).toBe(
+        true,
+      );
+      const gst = after.body.find((d: { kind: string }) => d.kind === 'GST');
+      expect(gst.lastVerifiedAt).toBeNull();
+      const events = await get(
+        c.manager,
+        `/vendors/${v.id}/documents/events`,
+      ).expect(200);
+      expect(
+        events.body.items.filter(
+          (e: { kind: string; documentKind: string }) =>
+            e.kind === 'VERIFIED' && e.documentKind === 'BANK',
+        ),
+      ).toHaveLength(1);
+
+      // An expired document is not verified by an accept; the accept itself still works.
+      await http()
+        .put(`/api/v1/vendors/${v.id}/documents/GST/schedule`)
+        .set('Cookie', c.manager)
+        .set('X-Requested-With', 'fetch')
+        .send({ expiresOn: '2020-01-01' })
+        .expect(200);
+      const gstReq = await send('GST_CERTIFICATE');
+      await post(
+        c.manager,
+        `/vendors/${v.id}/document-requests/${gstReq}/accept`,
+      ).expect(200);
+      const last = await docs();
+      expect(
+        last.body.find((d: { kind: string }) => d.kind === 'GST')
+          .lastVerifiedAt,
+      ).toBeNull();
+
+      // OTHER has no document row.
+      const other = await ask(v.id, { kind: 'OTHER', label: 'Lease' });
+      await attach(
+        v.cookie,
+        `/vendor-portal/document-requests/${other.body.id}/file`,
+        PDF,
+        'lease.pdf',
+      ).expect(201);
+      await post(
+        c.manager,
+        `/vendors/${v.id}/document-requests/${other.body.id}/accept`,
+      ).expect(200);
+    });
+
     it('accepts or corrects only a submitted file', async () => {
       const v = await vendorWithLogin('state');
       const made = await ask(v.id, { kind: 'AGREEMENT' });

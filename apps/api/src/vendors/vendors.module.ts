@@ -35,5 +35,6 @@ import { LimitsModule } from '../limits/limits.module.js';
     VendorCommercialService,
     FileStorageService,
   ],
+  exports: [VendorDocumentsService],
 })
 export class VendorsModule {}
