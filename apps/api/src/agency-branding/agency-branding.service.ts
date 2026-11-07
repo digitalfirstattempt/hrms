@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   Logger,
   NotFoundException,
@@ -20,6 +21,7 @@ import {
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { storedFileName } from '../candidates/resume-file.js';
 import type { UploadedResume } from '../candidates/resume-file.js';
+import { isPlatformOperator } from '../common/agency.js';
 import { FileStorageService } from '../common/file-storage.service.js';
 import { inspectLogo, pdfImageOf } from '../common/logo-image.js';
 import type { StoredFile } from '../common/stored-file-download.js';
@@ -39,6 +41,7 @@ import type { InvoiceBranding } from './invoice-branding.js';
 type Caller = Pick<SessionUser, 'id' | 'agencyId'>;
 
 export const NO_LOGO = 'No logo has been uploaded.';
+const NOT_PLATFORM = 'Only the platform operator may do this.';
 export const NO_FILE = 'Send the logo in the "file" field.';
 export const EMPTY_FILE = 'The logo file is empty.';
 const LOGO_TOO_LARGE = `The logo must be ${LOGO_MAX_BYTES / 1024} KB or smaller.`;
@@ -173,14 +176,35 @@ export class AgencyBrandingService {
 
   /** Takes the logo off the invoices and deletes the file. 404 when there is none. */
   async removeLogo(caller: Caller): Promise<AgencyBrandingResponse> {
+    await this.dropLogo(caller.agencyId, caller.id);
+    return this.get(caller);
+  }
+
+  /**
+   * The platform operator takes any agency's logo off (T-1533, D-812): 403 for anyone else, 404 for an unknown agency or
+   * one with no logo. The file is deleted, so its bytes leave the agency's storage count.
+   */
+  async removeLogoAsPlatform(
+    operator: Pick<SessionUser, 'id' | 'role' | 'agencyId' | 'platformAdmin'>,
+    agencyId: string,
+  ): Promise<AgencyBrandingResponse> {
+    if (!isPlatformOperator(operator)) {
+      throw new ForbiddenException(NOT_PLATFORM);
+    }
+    await this.agencyName({ agencyId });
+    await this.dropLogo(agencyId, operator.id);
+    return this.get({ id: operator.id, agencyId });
+  }
+
+  private async dropLogo(agencyId: string, actorId: string): Promise<void> {
     const oldKey = await this.prisma.$transaction(async (tx) => {
       const [locked] = await tx.$queryRaw<{ logoKey: string | null }[]>`
         SELECT "logoKey" FROM "agency_brandings"
-        WHERE "agencyId" = ${caller.agencyId}
+        WHERE "agencyId" = ${agencyId}
         FOR UPDATE`;
       if (!locked?.logoKey) throw new NotFoundException(NO_LOGO);
       await tx.agencyBranding.update({
-        where: { agencyId: caller.agencyId },
+        where: { agencyId },
         data: {
           logoKey: null,
           logoName: null,
@@ -188,14 +212,13 @@ export class AgencyBrandingService {
           logoSize: null,
           logoWidth: null,
           logoHeight: null,
-          updatedById: caller.id,
+          updatedById: actorId,
         },
         select: { id: true },
       });
       return locked.logoKey;
     });
     await this.storage.remove(oldKey);
-    return this.get(caller);
   }
 
   /** The logo file of the caller's agency; 404 when there is none. */

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
+import { PLATFORM_BRANDING_DEFAULT } from '@fa/shared';
 import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import {
   createTransport,
@@ -165,6 +166,9 @@ describe('Agency registration (e2e)', () => {
       where: { subscription: { agencyId: { in: agencyIds } } },
     });
     await prisma.agencySubscription.deleteMany({
+      where: { agencyId: { in: agencyIds } },
+    });
+    await prisma.agencyBranding.deleteMany({
       where: { agencyId: { in: agencyIds } },
     });
     await prisma.user.deleteMany({
@@ -379,6 +383,17 @@ describe('Agency registration (e2e)', () => {
         1,
       );
       expect(mailsTo(email).some((m) => /approved/.test(m.subject))).toBe(true);
+
+      // A new agency starts with the platform's default look (T-1533, D-812).
+      const look = await prisma.agencyBranding.findUniqueOrThrow({
+        where: { agencyId: agency.id },
+        select: { accentColor: true, tagline: true, logoKey: true },
+      });
+      expect(look).toEqual({
+        accentColor: PLATFORM_BRANDING_DEFAULT.accentColor,
+        tagline: PLATFORM_BRANDING_DEFAULT.tagline,
+        logoKey: null,
+      });
 
       // Approval starts the agency's trial (T-823, D-680), once.
       const subscription = await prisma.agencySubscription.findUniqueOrThrow({

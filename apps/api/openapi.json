@@ -18346,6 +18346,42 @@
         ]
       }
     },
+    "/platform/agency-branding/{agencyId}/logo": {
+      "delete": {
+        "operationId": "PlatformAgencyBrandingController_removeLogo",
+        "parameters": [
+          {
+            "name": "agencyId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgencyBrandingResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a platform operator."
+          },
+          "404": {
+            "description": "No such agency, or it has no logo."
+          }
+        },
+        "tags": [
+          "PlatformAgencyBranding"
+        ]
+      }
+    },
     "/deduction-components": {
       "get": {
         "operationId": "DeductionComponentsController_list",
