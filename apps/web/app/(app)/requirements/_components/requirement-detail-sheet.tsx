@@ -1,7 +1,7 @@
 "use client";
 
-import { canSeeRequirementFee } from "@fa/shared";
-import { Archive, GitBranch, Pencil } from "lucide-react";
+import { canBroadcastToVendors, canSeeRequirementFee } from "@fa/shared";
+import { Archive, GitBranch, Megaphone, Pencil } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -15,6 +15,7 @@ import { requirementCode } from "@/lib/codes";
 import { ageInDays, formatAge, formatDateTime } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
 import { useCurrentUser } from "@/lib/session";
+import { BroadcastFormSheet } from "../../vendors/_components/broadcast-form-sheet";
 import { canAssignRequirements, canWriteRequirements, filledRuleText } from "./format";
 import { useArchiveRequirement, useRequirement, type Requirement } from "./queries";
 import { RequirementAssignments } from "./requirement-assignments";
@@ -63,6 +64,7 @@ function RequirementDetail({
   const { data: req, error } = useRequirement(requirementId);
   const archive = useArchiveRequirement();
   const [confirming, setConfirming] = useState(false);
+  const [notifying, setNotifying] = useState(false);
 
   if (error) {
     return (
@@ -97,6 +99,8 @@ function RequirementDetail({
   const archived = req.archivedAt !== null;
   const canWrite = canWriteRequirements(me.role) && !archived;
   const canAssign = canAssignRequirements(me.role) && !archived;
+  // A broadcast is about an open or closed job; one on hold has nothing to announce (D-904).
+  const canNotify = canBroadcastToVendors(me.role) && req.status !== "ON_HOLD";
 
   const onArchive = () => {
     archive.mutate(req.id, {
@@ -146,6 +150,11 @@ function RequirementDetail({
               <Button type="button" variant="outline" size="sm" onClick={() => setConfirming(true)}>
                 <Archive /> Archive
               </Button>
+              {canNotify && (
+                <Button type="button" variant="outline" size="sm" onClick={() => setNotifying(true)}>
+                  <Megaphone /> Notify vendors
+                </Button>
+              )}
             </>
           )}
         </div>
@@ -187,6 +196,17 @@ function RequirementDetail({
         {/* The trail is for the roles that manage assignments; the API refuses it to anyone else. */}
         {canAssignRequirements(me.role) && <RequirementHistory requirementId={req.id} />}
       </div>
+      {canNotify && (
+        <BroadcastFormSheet
+          open={notifying}
+          onOpenChange={setNotifying}
+          onSent={() => setNotifying(false)}
+          prefill={{
+            kind: req.status === "CLOSED" ? "JOB_CLOSED" : req.publishedToVendors ? "JOB_UPDATED" : "NEW_JOB",
+            job: { id: req.id, title: req.title, detail: `${requirementCode(req.code)} · ${req.client.name}` },
+          }}
+        />
+      )}
       <ArchiveDialog
         open={confirming}
         onOpenChange={setConfirming}
