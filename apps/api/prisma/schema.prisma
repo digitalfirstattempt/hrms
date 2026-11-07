@@ -50,6 +50,7 @@ model Agency {
   subscription AgencySubscription?
   branding     AgencyBranding?
   templates    AgencyNotificationTemplate[]
+  supportRequests SupportRequest[]
 
   @@map("agencies")
 }
@@ -762,6 +763,12 @@ model User {
   collectionEscalationChangesMade CollectionEscalationChange[]         @relation("CollectionEscalationChangeBy")
   vendorTicketsResolved           VendorTicket[]                       @relation("VendorTicketResolvedBy")
   vendorTicketChangesMade         VendorTicketChange[]                 @relation("VendorTicketChangeBy")
+  supportRequestsRaised           SupportRequest[]                     @relation("SupportRequestRaisedBy")
+  supportRequestsAssigned         SupportRequest[]                     @relation("SupportRequestAssignedTo")
+  supportRequestsResolved         SupportRequest[]                     @relation("SupportRequestResolvedBy")
+  supportRequestChangesMade       SupportRequestChange[]               @relation("SupportRequestChangeBy")
+  supportRequestChangesFrom       SupportRequestChange[]               @relation("SupportRequestChangeFrom")
+  supportRequestChangesTo         SupportRequestChange[]               @relation("SupportRequestChangeTo")
   vendorTicketEvidenceAdded       VendorTicketEvidence[]               @relation("VendorTicketEvidenceBy")
 
   writeOffsRequested                    InvoiceWriteOff[]                     @relation("WriteOffRequestedBy")
@@ -7461,4 +7468,82 @@ model SubscriptionChange {
   @@index([subscriptionId, createdAt])
   @@index([changedById])
   @@map("subscription_changes")
+}
+
+/// What an agency asks the platform's support staff about (T-828, F-095, D-700). Mirrors `SUPPORT_REQUEST_CATEGORIES` in `@fa/shared`.
+enum SupportRequestCategory {
+  ACCOUNT
+  BILLING
+  TECHNICAL
+  QUESTION
+  OTHER
+}
+
+/// Mirrors `SUPPORT_REQUEST_STATUSES` in `@fa/shared`.
+enum SupportRequestStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+/// A request from an agency to the platform (T-828, D-700). `agencyId` is the tenant that raised it, set by the API from the
+/// caller's session; `assignedToId` is a platform operator. Never deleted: a withdrawn or declined request is CLOSED.
+model SupportRequest {
+  id             String                 @id @default(uuid())
+  /// Human code, shown as SUP-0001.
+  code           Int                    @unique @default(autoincrement())
+  agencyId       String
+  raisedById     String
+  category       SupportRequestCategory
+  subject        String
+  description    String
+  status         SupportRequestStatus   @default(OPEN)
+  assignedToId   String?
+  resolutionNote String?
+  resolvedById   String?
+  resolvedAt     DateTime?
+  createdAt      DateTime               @default(now())
+  updatedAt      DateTime               @updatedAt
+
+  agency     Agency                 @relation(fields: [agencyId], references: [id])
+  raisedBy   User                   @relation("SupportRequestRaisedBy", fields: [raisedById], references: [id])
+  assignedTo User?                  @relation("SupportRequestAssignedTo", fields: [assignedToId], references: [id])
+  resolvedBy User?                  @relation("SupportRequestResolvedBy", fields: [resolvedById], references: [id])
+  changes    SupportRequestChange[]
+
+  @@index([agencyId, createdAt])
+  @@index([status, createdAt])
+  @@index([raisedById])
+  @@index([assignedToId])
+  @@index([resolvedById])
+  @@map("support_requests")
+}
+
+/// History: one row per step (raised, taken, assigned, resolved, withdrawn), append only (T-828, D-700).
+/// `fromStatus` is null on the first row; `fromAssigneeId` / `toAssigneeId` are the platform operator before and after.
+model SupportRequestChange {
+  id             String                @id @default(uuid())
+  requestId      String
+  fromStatus     SupportRequestStatus?
+  toStatus       SupportRequestStatus
+  fromAssigneeId String?
+  toAssigneeId   String?
+  note           String?
+  changedById    String
+  /// True when the agency's own person made the step, false for platform staff.
+  byAgency       Boolean
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+
+  request      SupportRequest @relation(fields: [requestId], references: [id])
+  changedBy    User           @relation("SupportRequestChangeBy", fields: [changedById], references: [id])
+  fromAssignee User?          @relation("SupportRequestChangeFrom", fields: [fromAssigneeId], references: [id])
+  toAssignee   User?          @relation("SupportRequestChangeTo", fields: [toAssigneeId], references: [id])
+
+  @@index([requestId])
+  @@index([changedById])
+  @@index([fromAssigneeId])
+  @@index([toAssigneeId])
+  @@map("support_request_changes")
 }

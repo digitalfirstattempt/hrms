@@ -27620,6 +27620,515 @@
         ]
       }
     },
+    "/support-requests/access": {
+      "get": {
+        "operationId": "SupportRequestsController_access",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupportAccessResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "SupportRequests"
+        ]
+      }
+    },
+    "/support-requests": {
+      "get": {
+        "operationId": "SupportRequestsController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "OPEN",
+                "IN_PROGRESS",
+                "RESOLVED",
+                "CLOSED"
+              ]
+            }
+          },
+          {
+            "name": "category",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ACCOUNT",
+                "BILLING",
+                "TECHNICAL",
+                "QUESTION",
+                "OTHER"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupportRequestPage"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "SupportRequests"
+        ]
+      },
+      "post": {
+        "operationId": "SupportRequestsController_raise",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RaiseSupportRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupportRequestResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Too many open requests."
+          }
+        },
+        "tags": [
+          "SupportRequests"
+        ]
+      }
+    },
+    "/support-requests/{id}": {
+      "get": {
+        "operationId": "SupportRequestsController_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupportRequestResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request not found or not yours."
+          }
+        },
+        "tags": [
+          "SupportRequests"
+        ]
+      }
+    },
+    "/support-requests/{id}/withdraw": {
+      "post": {
+        "operationId": "SupportRequestsController_withdraw",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupportRequestNoteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupportRequestResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request not found or not yours."
+          },
+          "409": {
+            "description": "Already ended."
+          }
+        },
+        "tags": [
+          "SupportRequests"
+        ]
+      }
+    },
+    "/platform/support-requests/operators": {
+      "get": {
+        "operationId": "PlatformSupportController_operators",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SupportPerson"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a platform operator."
+          }
+        },
+        "tags": [
+          "PlatformSupport"
+        ]
+      }
+    },
+    "/platform/support-requests": {
+      "get": {
+        "operationId": "PlatformSupportController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "OPEN",
+                "IN_PROGRESS",
+                "RESOLVED",
+                "CLOSED"
+              ]
+            }
+          },
+          {
+            "name": "category",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ACCOUNT",
+                "BILLING",
+                "TECHNICAL",
+                "QUESTION",
+                "OTHER"
+              ]
+            }
+          },
+          {
+            "name": "agencyId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "mine",
+            "required": false,
+            "in": "query",
+            "description": "True: only the requests assigned to the caller.",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupportRequestPage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a platform operator."
+          }
+        },
+        "tags": [
+          "PlatformSupport"
+        ]
+      }
+    },
+    "/platform/support-requests/{id}": {
+      "get": {
+        "operationId": "PlatformSupportController_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupportRequestResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a platform operator."
+          },
+          "404": {
+            "description": "No such request."
+          }
+        },
+        "tags": [
+          "PlatformSupport"
+        ]
+      }
+    },
+    "/platform/support-requests/{id}/start": {
+      "post": {
+        "operationId": "PlatformSupportController_start",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupportRequestNoteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupportRequestResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not open any more."
+          }
+        },
+        "tags": [
+          "PlatformSupport"
+        ]
+      }
+    },
+    "/platform/support-requests/{id}/assign": {
+      "post": {
+        "operationId": "PlatformSupportController_assign",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssignSupportRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupportRequestResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ended, or no change."
+          }
+        },
+        "tags": [
+          "PlatformSupport"
+        ]
+      }
+    },
+    "/platform/support-requests/{id}/resolve": {
+      "post": {
+        "operationId": "PlatformSupportController_resolve",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResolveSupportRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupportRequestResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Already ended."
+          }
+        },
+        "tags": [
+          "PlatformSupport"
+        ]
+      }
+    },
     "/incentive-rules": {
       "get": {
         "operationId": "IncentiveRulesController_list",
@@ -63293,6 +63802,324 @@
           "kind",
           "subject",
           "description"
+        ]
+      },
+      "SupportAccessResponse": {
+        "type": "object",
+        "properties": {
+          "agency": {
+            "type": "boolean"
+          },
+          "platform": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "agency",
+          "platform"
+        ]
+      },
+      "SupportAgency": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name"
+        ]
+      },
+      "SupportPerson": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "SupportStepResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fromStatus": {
+            "type": "string",
+            "enum": [
+              "OPEN",
+              "IN_PROGRESS",
+              "RESOLVED",
+              "CLOSED"
+            ],
+            "nullable": true
+          },
+          "toStatus": {
+            "type": "string",
+            "enum": [
+              "OPEN",
+              "IN_PROGRESS",
+              "RESOLVED",
+              "CLOSED"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "byAgency": {
+            "type": "boolean"
+          },
+          "by": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SupportPerson"
+              }
+            ]
+          },
+          "assignmentChanged": {
+            "type": "boolean"
+          },
+          "assignedTo": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SupportPerson"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "fromStatus",
+          "toStatus",
+          "note",
+          "at",
+          "byAgency",
+          "by",
+          "assignmentChanged",
+          "assignedTo"
+        ]
+      },
+      "SupportRequestResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "integer"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "ACCOUNT",
+              "BILLING",
+              "TECHNICAL",
+              "QUESTION",
+              "OTHER"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "OPEN",
+              "IN_PROGRESS",
+              "RESOLVED",
+              "CLOSED"
+            ]
+          },
+          "subject": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "agency": {
+            "$ref": "#/components/schemas/SupportAgency"
+          },
+          "raisedBy": {
+            "$ref": "#/components/schemas/SupportPerson"
+          },
+          "assigned": {
+            "type": "boolean"
+          },
+          "assignedTo": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SupportPerson"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "resolutionNote": {
+            "type": "string",
+            "nullable": true
+          },
+          "resolvedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SupportStepResponse"
+            }
+          },
+          "canAct": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "category",
+          "status",
+          "subject",
+          "description",
+          "agency",
+          "raisedBy",
+          "assigned",
+          "assignedTo",
+          "createdAt",
+          "resolutionNote",
+          "resolvedAt",
+          "steps",
+          "canAct"
+        ]
+      },
+      "SupportRequestPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SupportRequestResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "RaiseSupportRequestDto": {
+        "type": "object",
+        "properties": {
+          "category": {
+            "type": "string",
+            "enum": [
+              "ACCOUNT",
+              "BILLING",
+              "TECHNICAL",
+              "QUESTION",
+              "OTHER"
+            ]
+          },
+          "subject": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "category",
+          "subject",
+          "description"
+        ]
+      },
+      "SupportRequestNoteDto": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string",
+            "maxLength": 1000,
+            "nullable": true
+          }
+        }
+      },
+      "AssignSupportRequestDto": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string",
+            "maxLength": 1000,
+            "nullable": true
+          },
+          "assigneeId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          }
+        },
+        "required": [
+          "assigneeId"
+        ]
+      },
+      "ResolveSupportRequestDto": {
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "RESOLVED",
+              "CLOSED"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "outcome",
+          "note"
         ]
       },
       "IncentiveSlabResponse": {

@@ -1158,3 +1158,25 @@ export function stageChangeScope(
 ): Prisma.SubmissionStageChangeWhereInput {
   return { submission: submissionScope(user) };
 }
+
+/**
+ * Support requests an agency raised to the platform (T-828, D-700): the Owner sees every request of their agency, a
+ * Manager or Accounts person only their own, a TL and a Recruiter none. The platform side is not a scope: it reads
+ * across agencies through `PlatformSupportService`, which first checks `isPlatformOperator`.
+ */
+export function supportRequestScope(
+  user: Caller,
+): Prisma.SupportRequestWhereInput {
+  switch (user.role) {
+    case 'BOSS':
+      return inAgency(user);
+    case 'MANAGER':
+    case 'ACCOUNTS':
+      return { ...inAgency(user), raisedById: user.id };
+    case 'TL':
+    case 'RECRUITER':
+      return NOTHING;
+    default:
+      return unknownRole(user.role);
+  }
+}

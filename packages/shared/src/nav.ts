@@ -8,6 +8,7 @@ import { TIMESHEET_READ_ROLES } from "./timesheets.js";
 import { COST_SHEET_READ_ROLES } from "./payroll-cost-sheet.js";
 import { JOINING_READ_ROLES } from "./joinings.js";
 import { MY_PERFORMANCE_ROLES } from "./performance.js";
+import { SUPPORT_REQUEST_ROLES } from "./support-requests.js";
 import { MANAGEMENT_ROLES, RECRUITING_ROLES, type Role } from "./roles.js";
 
 /** Icon names are lucide-react component names; apps/web maps them to components. */
@@ -16,7 +17,7 @@ export type NavIcon =
   | "Magnet" | "Handshake" | "IdCard" | "CalendarClock" | "ListChecks" | "Trophy"
   | "FileText" | "Wallet" | "Receipt" | "Banknote"
   | "Megaphone" | "MessageSquareText" | "MessagesSquare" | "BarChart3" | "Sparkles" | "Settings"
-  | "ScrollText" | "Activity" | "ShieldCheck" | "Timer" | "Landmark" | "CreditCard";
+  | "ScrollText" | "Activity" | "ShieldCheck" | "Timer" | "Landmark" | "CreditCard" | "LifeBuoy";
 
 export interface NavItem {
   slug: string;
@@ -96,6 +97,7 @@ export const NAV: NavSection[] = [
       { slug: "announcements", title: "Announcements", icon: "Megaphone", purpose: "Share news and updates with the people who report to you." },
       { slug: "policies", title: "Policies", icon: "ScrollText", purpose: "Read the company policies and confirm you have read each version." },
       { slug: "feedback", title: "Daily feedback", icon: "MessageSquareText", purpose: "End-of-day updates from recruiters, reviewed by their team lead, manager or the owner.", roles: RECRUITING },
+      { slug: "support", title: "Support", icon: "LifeBuoy", purpose: "Ask the platform for help with your account, plan or something that is broken, and follow each request to its answer.", roles: [...SUPPORT_REQUEST_ROLES] },
       { slug: "chat", title: "Chat", icon: "MessagesSquare", purpose: "Company chat for quick questions and updates." },
     ],
   },

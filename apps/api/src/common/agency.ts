@@ -18,3 +18,14 @@ export interface AgencyCaller {
 export function inAgency(user: AgencyCaller): { agencyId: string } {
   return { agencyId: user.agencyId };
 }
+
+/**
+ * Platform operator (T-828, D-700): the Owner of the bootstrap agency, the one that runs the product. T-822 has no
+ * platform role yet, so the platform side of the support desk (and the Super Admin of T-820 when it lands) uses this
+ * single check; a real Super Admin role would replace it in one place.
+ */
+export function isPlatformOperator(
+  user: AgencyCaller & { role: string },
+): boolean {
+  return user.role === 'BOSS' && user.agencyId === BOOTSTRAP_AGENCY_ID;
+}
