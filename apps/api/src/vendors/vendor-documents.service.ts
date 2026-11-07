@@ -182,23 +182,55 @@ export class VendorDocumentsService {
       if (row.expiresOn && fromDbDate(row.expiresOn) < today) {
         throw new ConflictException(EXPIRED);
       }
-      const now = new Date();
-      const dueOn = reviewDay({
-        ...clockOf(row),
-        startedOn: today,
-        changeReportedOn: null,
-      });
-      await tx.vendorDocument.update({
-        where: { id: row.id },
-        data: {
-          lastVerifiedAt: now,
-          verifiedById: caller.id,
-          changeReportedOn: null,
-          dueOn: toDbDate(dueOn),
-        },
-      });
-      await this.log(tx, row.id, 'VERIFIED', dueOn, caller.id, dto.note);
+      await this.markVerified(tx, row, today, caller.id, dto.note);
     });
+  }
+
+  /**
+   * Accepting a vendor's document request vouches for the matching document (T-1010, D-895): the clock restarts and a
+   * log row is written, in the request's transaction. An expired document, or a request kind with no document row
+   * (identity proof, company registration, other), is left as it is.
+   */
+  async verifyForAcceptedRequest(
+    tx: Db,
+    vendorId: string,
+    kind: VendorDocumentKind,
+    userId: string,
+    note: string,
+  ): Promise<void> {
+    await this.ensure(tx, vendorId);
+    await this.lock(tx, vendorId, kind);
+    const row = await tx.vendorDocument.findUniqueOrThrow({
+      where: { vendorId_kind: { vendorId, kind } },
+      select: DOCUMENT_SELECT,
+    });
+    const today = indiaDay(new Date());
+    if (row.expiresOn && fromDbDate(row.expiresOn) < today) return;
+    await this.markVerified(tx, row, today, userId, note);
+  }
+
+  private async markVerified(
+    tx: Db,
+    row: DocumentRow,
+    today: string,
+    userId: string,
+    note: string | null | undefined,
+  ): Promise<void> {
+    const dueOn = reviewDay({
+      ...clockOf(row),
+      startedOn: today,
+      changeReportedOn: null,
+    });
+    await tx.vendorDocument.update({
+      where: { id: row.id },
+      data: {
+        lastVerifiedAt: new Date(),
+        verifiedById: userId,
+        changeReportedOn: null,
+        dueOn: toDbDate(dueOn),
+      },
+    });
+    await this.log(tx, row.id, 'VERIFIED', dueOn, userId, note);
   }
 
   /** Staff were told the detail changed (a new bank account): the document is due for review today. */
