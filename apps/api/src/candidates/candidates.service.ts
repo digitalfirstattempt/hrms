@@ -317,7 +317,7 @@ export class CandidatesService {
     );
     const { customFields, ...columns } = dto;
     const changes = customFields
-      ? await this.customChanges(db, customFields)
+      ? await this.customChanges(db, owner.agencyId, customFields)
       : null;
     try {
       const row = await db.candidate.create({
@@ -364,7 +364,7 @@ export class CandidatesService {
     await this.assertUnique(caller.agencyId, dto.phone, dto.email, id);
     const { customFields, ...columns } = dto;
     const changes = customFields
-      ? await this.customChanges(this.prisma, customFields)
+      ? await this.customChanges(this.prisma, caller.agencyId, customFields)
       : null;
     try {
       // Written only while still active: archived in between (an archive landing after the scope
@@ -401,11 +401,12 @@ export class CandidatesService {
    */
   private async customChanges(
     db: Pick<Prisma.TransactionClient, 'candidateField'>,
+    agencyId: string,
     input: Record<string, unknown>,
   ): Promise<CustomChanges> {
     if (Object.keys(input).length === 0) return {};
     const defs = await db.candidateField.findMany({
-      where: { archivedAt: null },
+      where: { agencyId, archivedAt: null },
       select: { id: true, label: true, type: true, options: true },
     });
     return normalizeCustomChanges(defs, input);

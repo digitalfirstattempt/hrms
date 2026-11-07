@@ -73,7 +73,7 @@ export class SlaService {
     query: ListSlaQuery,
     now: Date = new Date(),
   ): Promise<SlaPage> {
-    const targets = await slaTargets(this.settings);
+    const targets = await slaTargets(this.settings, caller.agencyId);
     const window: SlaWindow = query.state
       ? {
           state: query.state,

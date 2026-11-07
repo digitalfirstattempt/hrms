@@ -212,6 +212,7 @@ export class PrivacyRequestsService {
         education: true,
         notes: true,
         customFields: true,
+        agencyId: true,
         resumeFileName: true,
         createdAt: true,
         erasedAt: true,
@@ -246,12 +247,13 @@ export class PrivacyRequestsService {
       code,
       createdAt,
       customFields,
+      agencyId,
       ...rest
     } = c;
     const values = readCustomValues(customFields);
     // Archived fields are read too: the person is owed everything held about them.
     const defs = await this.prisma.candidateField.findMany({
-      where: { id: { in: Object.keys(values) } },
+      where: { id: { in: Object.keys(values) }, agencyId },
       select: { id: true, label: true },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });
@@ -358,7 +360,10 @@ export class PrivacyRequestsService {
     caller: Caller,
     query: PaginationQuery,
   ): Promise<PrivacyReviewPage> {
-    const days = await this.settings.get('privacy.candidateRetentionDays');
+    const days = await this.settings.get(
+      'privacy.candidateRetentionDays',
+      caller.agencyId,
+    );
     const cutoff = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
     const where: Prisma.CandidateWhereInput = {
       ...inAgency(caller),

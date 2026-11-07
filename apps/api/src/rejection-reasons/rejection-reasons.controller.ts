@@ -44,8 +44,11 @@ export class RejectionReasonsController {
 
   @Get()
   @ApiOkResponse({ type: RejectionReasonPage })
-  list(@Query() query: PaginationQuery): Promise<RejectionReasonPage> {
-    return this.reasons.list(query);
+  list(
+    @CurrentUser() user: SessionUser,
+    @Query() query: PaginationQuery,
+  ): Promise<RejectionReasonPage> {
+    return this.reasons.list(user, query);
   }
 
   @Get('analytics')
@@ -65,9 +68,10 @@ export class RejectionReasonsController {
   @ApiConflictResponse({ description: 'The name is already used.' })
   @ApiUnprocessableEntityResponse({ description: 'Too many reasons.' })
   create(
+    @CurrentUser() user: SessionUser,
     @Body() body: CreateRejectionReasonDto,
   ): Promise<RejectionReasonResponse> {
-    return this.reasons.create(body);
+    return this.reasons.create(user, body);
   }
 
   @Patch(':id')
@@ -78,10 +82,11 @@ export class RejectionReasonsController {
   @ApiNotFoundResponse({ description: 'This rejection reason was not found.' })
   @ApiConflictResponse({ description: 'The name is already used.' })
   update(
+    @CurrentUser() user: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: UpdateRejectionReasonDto,
   ): Promise<RejectionReasonResponse> {
-    return this.reasons.update(id, body);
+    return this.reasons.update(user, id, body);
   }
 
   @Post(':id/archive')
@@ -91,8 +96,9 @@ export class RejectionReasonsController {
   @ApiForbiddenResponse({ description: 'Only the Owner archives them.' })
   @ApiNotFoundResponse({ description: 'This rejection reason was not found.' })
   archive(
+    @CurrentUser() user: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<RejectionReasonResponse> {
-    return this.reasons.archive(id);
+    return this.reasons.archive(user, id);
   }
 }

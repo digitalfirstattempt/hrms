@@ -17,7 +17,7 @@ import { UpdateCompanySettingsDto } from './dto/update-company-settings.dto.js';
 
 /**
  * First Attempt's own GSTIN, state and invoice statutory values (T-501, T-518, D-038, D-098). The Owner and Accounts read them, only the
- * Owner sets them. Not row-scoped: there is one row for the whole agency.
+ * Owner sets them. One row per agency (T-1500, D-780): the caller's own.
  */
 @Controller('company-settings')
 export class CompanySettingsController {
@@ -29,8 +29,8 @@ export class CompanySettingsController {
   @ApiForbiddenResponse({
     description: 'Only the Owner and Accounts read them.',
   })
-  get(): Promise<CompanySettingsResponse> {
-    return this.settings.get();
+  get(@CurrentUser() user: SessionUser): Promise<CompanySettingsResponse> {
+    return this.settings.get(user);
   }
 
   @Put()

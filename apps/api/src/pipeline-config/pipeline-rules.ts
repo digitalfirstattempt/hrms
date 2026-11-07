@@ -15,8 +15,12 @@ import type { Prisma } from '../generated/prisma/client.js';
 /** Every stage's rule, defaults filled in, in `STAGES` order (a stage with no row has the defaults). */
 export async function loadPipelineRules(
   db: Prisma.TransactionClient,
+  agencyId: string,
 ): Promise<PipelineStageRule[]> {
-  const rows = await db.pipelineStageRule.findMany({ take: STAGES.length });
+  const rows = await db.pipelineStageRule.findMany({
+    where: { agencyId },
+    take: STAGES.length,
+  });
   const byStage = new Map(rows.map((row) => [row.stage, row]));
   return STAGES.map((stage) => {
     const row = byStage.get(stage);
@@ -33,7 +37,10 @@ export async function loadPipelineRules(
 }
 
 /** An interview that took place or is still to come; a cancelled or no-show one does not count (D-662). */
-const COUNTED_INTERVIEW_STATUSES: InterviewStatus[] = ['SCHEDULED', 'COMPLETED'];
+const COUNTED_INTERVIEW_STATUSES: InterviewStatus[] = [
+  'SCHEDULED',
+  'COMPLETED',
+];
 
 type MoveFacts = {
   note: string | null | undefined;
@@ -95,28 +102,28 @@ export async function assertMoveAllowed(
     note: string | null | undefined;
   },
 ): Promise<void> {
-  const [rules, submission] = await Promise.all([
-    loadPipelineRules(db),
-    db.submission.findUniqueOrThrow({
-      where: { id: move.submissionId },
-      select: {
-        candidate: {
-          select: {
-            resumeKey: true,
-            expectedCtcPaise: true,
-            noticePeriodDays: true,
-          },
+  // The rules are the agency's own: the submission's candidate names it, never the request.
+  const submission = await db.submission.findUniqueOrThrow({
+    where: { id: move.submissionId },
+    select: {
+      candidate: {
+        select: {
+          agencyId: true,
+          resumeKey: true,
+          expectedCtcPaise: true,
+          noticePeriodDays: true,
         },
-        _count: {
-          select: {
-            interviews: {
-              where: { status: { in: COUNTED_INTERVIEW_STATUSES } },
-            },
+      },
+      _count: {
+        select: {
+          interviews: {
+            where: { status: { in: COUNTED_INTERVIEW_STATUSES } },
           },
         },
       },
-    }),
-  ]);
+    },
+  });
+  const rules = await loadPipelineRules(db, submission.candidate.agencyId);
   const problem = moveProblem(rules, move.from, move.to, {
     note: move.note,
     hasResume: submission.candidate.resumeKey !== null,

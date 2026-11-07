@@ -40,21 +40,42 @@ model Agency {
   createdAt  DateTime     @default(now())
   updatedAt  DateTime     @updatedAt
 
-  users                User[]
-  clients              Client[]
-  vendors              Vendor[]
-  candidates           Candidate[]
-  shifts               Shift[]
-  taxConfigs           TaxRegimeConfig[]
-  registration         AgencyRegistration?
-  subscription         AgencySubscription?
-  branding             AgencyBranding?
-  templates            AgencyNotificationTemplate[]
-  supportRequests      SupportRequest[]
-  platformInvoices     PlatformInvoice[]
-  platformPayments     PlatformPayment[]
-  platformTransactions PlatformTransaction[]
-  usage                AgencyUsage[]
+  users                          User[]
+  clients                        Client[]
+  vendors                        Vendor[]
+  candidates                     Candidate[]
+  shifts                         Shift[]
+  taxConfigs                     TaxRegimeConfig[]
+  registration                   AgencyRegistration?
+  subscription                   AgencySubscription?
+  branding                       AgencyBranding?
+  templates                      AgencyNotificationTemplate[]
+  supportRequests                SupportRequest[]
+  platformInvoices               PlatformInvoice[]
+  platformPayments               PlatformPayment[]
+  platformTransactions           PlatformTransaction[]
+  usage                          AgencyUsage[]
+  appSettings                    AppSetting[]
+  companySettings                CompanySettings[]
+  leaveTypes                     LeaveType[]
+  holidays                       Holiday[]
+  leavePolicies                  LeavePolicy[]
+  deductionComponents            DeductionComponent[]
+  earningComponents              EarningComponent[]
+  employerContributionComponents EmployerContributionComponent[]
+  invoiceSeries                  InvoiceSeries[]
+  invoiceNoteSeries              InvoiceNoteSeries[]
+  invoices                       Invoice[]
+  invoiceNotes                   InvoiceNote[]
+  rejectionReasons               RejectionReason[]
+  retentionPolicies              RetentionPolicy[]
+  retentionRuns                  RetentionRun[]
+  candidateFields                CandidateField[]
+  scheduledReports               ScheduledReport[]
+  dataBackups                    DataBackup[]
+  incentiveRules                 IncentiveRule[]
+  permissionOverrides            PermissionOverride[]
+  pipelineStageRules             PipelineStageRule[]
 
   /// Who the platform bills (T-825, F-092, D-740). All optional: without a GSTIN the agency is billed as unregistered, in
   /// the platform's own state. The Owner of the agency writes them.
@@ -3119,6 +3140,9 @@ enum DeductionKind {
 /// is an optional monthly ceiling on a percentage. Archived, never deleted: issued payslips keep their own copy of the lines.
 model DeductionComponent {
   id                     String         @id @default(uuid())
+  /// The agency (tenant) whose row this is (T-1500, D-780): read and written through the caller's agency only.
+  agencyId               String         @default("00000000-0000-4000-8000-000000000001")
+  agency                 Agency         @relation(fields: [agencyId], references: [id])
   name                   String
   kind                   DeductionKind
   value                  Int
@@ -3142,8 +3166,9 @@ model DeductionComponent {
   lines     PayslipDeduction[]
   overrides DeductionOverride[]
 
-  @@unique([name], where: raw("\"archivedAt\" IS NULL"))
+  @@unique([agencyId, name], where: raw("\"archivedAt\" IS NULL"))
   @@index([createdById])
+  @@index([agencyId])
   @@map("deduction_components")
 }
 
@@ -3264,6 +3289,9 @@ enum EarningKind {
 /// optional monthly ceiling on a percentage. No rows ship. Archived, never deleted.
 model EarningComponent {
   id          String      @id @default(uuid())
+  /// The agency (tenant) whose row this is (T-1500, D-780): read and written through the caller's agency only.
+  agencyId    String      @default("00000000-0000-4000-8000-000000000001")
+  agency      Agency      @relation(fields: [agencyId], references: [id])
   name        String
   kind        EarningKind
   value       Int
@@ -3280,8 +3308,9 @@ model EarningComponent {
   changes   EarningComponentChange[]
   lines     PayslipEarning[]
 
-  @@unique([name], where: raw("\"archivedAt\" IS NULL"))
+  @@unique([agencyId, name], where: raw("\"archivedAt\" IS NULL"))
   @@index([createdById])
+  @@index([agencyId])
   @@map("earning_components")
 }
 
@@ -3349,6 +3378,9 @@ enum EmployerContributionKind {
 /// optional monthly ceiling on a percentage. No rows ship, no rate is built in. Archived, never deleted.
 model EmployerContributionComponent {
   id                     String                   @id @default(uuid())
+  /// The agency (tenant) whose row this is (T-1500, D-780): read and written through the caller's agency only.
+  agencyId               String                   @default("00000000-0000-4000-8000-000000000001")
+  agency                 Agency                   @relation(fields: [agencyId], references: [id])
   name                   String
   kind                   EmployerContributionKind
   value                  Int
@@ -3376,8 +3408,9 @@ model EmployerContributionComponent {
   changes   EmployerContributionComponentChange[]
   lines     PayslipEmployerContribution[]
 
-  @@unique([name, effectiveFrom], where: raw("\"archivedAt\" IS NULL"))
+  @@unique([agencyId, name, effectiveFrom], where: raw("\"archivedAt\" IS NULL"))
   @@index([createdById])
+  @@index([agencyId])
   @@map("employer_contribution_components")
 }
 
@@ -3771,6 +3804,9 @@ model LeaveRequest {
 /// allowance means no cap. Names are unique ignoring case (unique index on lower("name"), in the migration).
 model LeaveType {
   id                     String         @id @default(uuid())
+  /// The agency (tenant) whose row this is (T-1500, D-780): read and written through the caller's agency only.
+  agencyId               String         @default("00000000-0000-4000-8000-000000000001")
+  agency                 Agency         @relation(fields: [agencyId], references: [id])
   name                   String
   paid                   Boolean        @default(true)
   /// Days a person may take per India calendar year; null = no cap. CHECK: null, or 1 to 366 on a paid type.
@@ -3789,6 +3825,7 @@ model LeaveType {
 
   leaves LeaveRequest[]
 
+  @@index([agencyId])
   @@map("leave_types")
 }
 
@@ -3796,11 +3833,16 @@ model LeaveType {
 /// request already counted. Every create and delete writes a `leave_policy_changes` row.
 model Holiday {
   id        String   @id @default(uuid())
-  date      DateTime @unique @db.Date
+  /// The agency (tenant) whose row this is (T-1500, D-780): read and written through the caller's agency only.
+  agencyId  String   @default("00000000-0000-4000-8000-000000000001")
+  agency    Agency   @relation(fields: [agencyId], references: [id])
+  date      DateTime @db.Date
   name      String
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  @@unique([agencyId, date])
+  @@index([agencyId])
   @@map("holidays")
 }
 
@@ -3808,8 +3850,11 @@ model Holiday {
 /// `company_settings`). 0 = Sunday to 6 = Saturday. No row means Sunday only. CHECK: 0 to 6, at least one working day.
 model LeavePolicy {
   id            String   @id @default(uuid())
+  /// The agency (tenant) whose row this is (T-1500, D-780): read and written through the caller's agency only.
+  agencyId      String   @default("00000000-0000-4000-8000-000000000001")
+  agency        Agency   @relation(fields: [agencyId], references: [id])
   /// Always true.
-  singleton     Boolean  @unique @default(true)
+  singleton     Boolean  @default(true)
   weeklyOffDays Int[]
   updatedById   String
   createdAt     DateTime @default(now())
@@ -3817,7 +3862,9 @@ model LeavePolicy {
 
   updatedBy User @relation("LeavePolicyUpdatedBy", fields: [updatedById], references: [id])
 
+  @@unique([agencyId, singleton])
   @@index([updatedById])
+  @@index([agencyId])
   @@map("leave_policy")
 }
 
@@ -3897,8 +3944,11 @@ enum InvoiceLineKind {
 /// column and its CHECK keep the table to one row. Invoicing refuses to run until it is set.
 model CompanySettings {
   id                String   @id @default(uuid())
+  /// The agency (tenant) whose row this is (T-1500, D-780): read and written through the caller's agency only.
+  agencyId          String   @default("00000000-0000-4000-8000-000000000001")
+  agency            Agency   @relation(fields: [agencyId], references: [id])
   /// Always true.
-  singleton         Boolean  @unique @default(true)
+  singleton         Boolean  @default(true)
   /// The agency's 15-character GSTIN (the API DTO checks the format). Its first two digits are its state code.
   gstin             String
   /// State name, shown on invoices.
@@ -3923,7 +3973,9 @@ model CompanySettings {
 
   updatedBy User @relation("CompanySettingsUpdatedBy", fields: [updatedById], references: [id])
 
+  @@unique([agencyId, singleton])
   @@index([updatedById])
+  @@index([agencyId])
   @@map("company_settings")
 }
 
@@ -3932,7 +3984,10 @@ model CompanySettings {
 /// no row is at its registry default. Written only by `AppSettingsService.set`, always with an `app_setting_changes` row.
 model AppSetting {
   id          String   @id @default(uuid())
-  key         String   @unique
+  /// The agency (tenant) whose row this is (T-1500, D-780): read and written through the caller's agency only.
+  agencyId    String   @default("00000000-0000-4000-8000-000000000001")
+  agency      Agency   @relation(fields: [agencyId], references: [id])
+  key         String
   value       Json
   updatedById String
   createdAt   DateTime @default(now())
@@ -3940,7 +3995,9 @@ model AppSetting {
 
   updatedBy User @relation("AppSettingUpdatedBy", fields: [updatedById], references: [id])
 
+  @@unique([agencyId, key])
   @@index([updatedById])
+  @@index([agencyId])
   @@map("app_settings")
 }
 
@@ -3968,6 +4025,9 @@ model AppSettingChange {
 /// Voided, never deleted: `status` VOID plus an `invoice_voids` row, written together.
 model Invoice {
   id                String        @id @default(uuid())
+  /// The agency (tenant) whose row this is (T-1500, D-780): read and written through the caller's agency only.
+  agencyId          String        @default("00000000-0000-4000-8000-000000000001")
+  agency            Agency        @relation(fields: [agencyId], references: [id])
   /// Internal reference, shown as INV-0001. Not the statutory number (`number`), and it may skip: a Postgres sequence
   /// keeps a value a rolled-back raise took.
   code              Int           @unique @default(autoincrement())
@@ -3977,7 +4037,7 @@ model Invoice {
   /// (a void keeps it). T-512, D-097.
   seq               Int
   /// The statutory invoice number, `FA/26-27/0001` (at most 16 characters, GST Rule 46). Shown on the PDF, list and search.
-  number            String        @unique
+  number            String
   clientId          String
   /// The client's name, GSTIN and our GSTIN as they were when the invoice was raised.
   clientName        String
@@ -4062,13 +4122,15 @@ model Invoice {
   depositEntries        ClientDepositEntry[]
   draft                 InvoiceDraft?
 
-  @@unique([financialYear, seq])
+  @@unique([agencyId, financialYear, seq])
+  @@unique([agencyId, number])
   @@unique([clientId, billingMonth, siteKey], where: raw("\"kind\" = 'STAFFING' AND \"status\" = 'ISSUED'"))
   @@index([clientId])
   @@index([createdById])
   @@index([invoiceDate])
   @@index([dueDate])
   @@index([status])
+  @@index([agencyId])
   @@map("invoices")
 }
 
@@ -4078,11 +4140,16 @@ model Invoice {
 /// creates its row, so each 1 April starts again at 1 with no job.
 model InvoiceSeries {
   /// `2026-27`.
-  financialYear String   @id
+  /// The agency (tenant) whose row this is (T-1500, D-780): read and written through the caller's agency only.
+  agencyId      String   @default("00000000-0000-4000-8000-000000000001")
+  agency        Agency   @relation(fields: [agencyId], references: [id])
+  financialYear String
   /// The last `seq` handed out (CHECK > 0).
   lastSeq       Int
   updatedAt     DateTime @updatedAt
 
+  @@id([agencyId, financialYear])
+  @@index([agencyId])
   @@map("invoice_series")
 }
 
@@ -5235,6 +5302,9 @@ enum IncentiveRuleAction {
 /// `roleScope` never change; an edit only affects incentives raised afterwards. Archived, never deleted.
 model IncentiveRule {
   id          String             @id @default(uuid())
+  /// The agency (tenant) whose row this is (T-1500, D-780): read and written through the caller's agency only.
+  agencyId    String             @default("00000000-0000-4000-8000-000000000001")
+  agency      Agency             @relation(fields: [agencyId], references: [id])
   name        String
   roleScope   IncentiveRoleScope
   kind        IncentiveRuleKind
@@ -5261,6 +5331,7 @@ model IncentiveRule {
   @@index([createdById])
   @@index([clientId])
   @@index([archivedAt, active])
+  @@index([agencyId])
   @@map("incentive_rules")
 }
 
@@ -5545,6 +5616,9 @@ enum ScheduledReportRunStatus {
 /// saved or last resumed: a due time before it never runs. Deleting archives it (`archivedAt`); its runs stay.
 model ScheduledReport {
   id           String            @id @default(uuid())
+  /// The agency (tenant) whose row this is (T-1500, D-780): read and written through the caller's agency only.
+  agencyId     String            @default("00000000-0000-4000-8000-000000000001")
+  agency       Agency            @relation(fields: [agencyId], references: [id])
   ownerId      String
   kind         ReportKind
   /// The report's optional status filter (`REPORT_STATUS_FILTER`), null = none.
@@ -5565,6 +5639,7 @@ model ScheduledReport {
 
   @@index([ownerId])
   @@index([archivedAt, paused])
+  @@index([agencyId])
   @@map("scheduled_reports")
 }
 
@@ -5611,7 +5686,10 @@ model ScheduledReportRun {
 /// about its candidate; staff never put anything else in front of a vendor. Archived, not deleted, so old drops keep their reason.
 model RejectionReason {
   id             String    @id @default(uuid())
-  label          String    @unique
+  /// The agency (tenant) whose row this is (T-1500, D-780): read and written through the caller's agency only.
+  agencyId       String    @default("00000000-0000-4000-8000-000000000001")
+  agency         Agency    @relation(fields: [agencyId], references: [id])
+  label          String
   vendorFeedback String
   archivedAt     DateTime?
   createdAt      DateTime  @default(now())
@@ -5620,6 +5698,8 @@ model RejectionReason {
   submissions Submission[]
   requests    StageChangeRequest[]
 
+  @@unique([agencyId, label])
+  @@index([agencyId])
   @@map("rejection_reasons")
 }
 
@@ -5887,7 +5967,10 @@ enum RetentionTrigger {
 /// (`RETENTION_DEFAULT_DAYS`). Written only by `RetentionService.setPolicy`, always with a `retention_policy_changes` row.
 model RetentionPolicy {
   id          String         @id @default(uuid())
-  dataClass   RetentionClass @unique
+  /// The agency (tenant) whose row this is (T-1500, D-780): read and written through the caller's agency only.
+  agencyId    String         @default("00000000-0000-4000-8000-000000000001")
+  agency      Agency         @relation(fields: [agencyId], references: [id])
+  dataClass   RetentionClass
   days        Int
   updatedById String
   createdAt   DateTime       @default(now())
@@ -5895,7 +5978,9 @@ model RetentionPolicy {
 
   updatedBy User @relation("RetentionPolicyUpdatedBy", fields: [updatedById], references: [id])
 
+  @@unique([agencyId, dataClass])
   @@index([updatedById])
+  @@index([agencyId])
   @@map("retention_policies")
 }
 
@@ -5923,6 +6008,9 @@ model RetentionPolicyChange {
 /// writes no row, except an Owner's, which always does.
 model RetentionRun {
   id        String           @id @default(uuid())
+  /// The agency (tenant) whose row this is (T-1500, D-780): read and written through the caller's agency only.
+  agencyId  String           @default("00000000-0000-4000-8000-000000000001")
+  agency    Agency           @relation(fields: [agencyId], references: [id])
   dataClass RetentionClass
   trigger   RetentionTrigger
   /// The Owner for `MANUAL`; null for `AUTO`.
@@ -5938,6 +6026,7 @@ model RetentionRun {
   @@index([dataClass, createdAt])
   @@index([ranById])
   @@index([createdAt])
+  @@index([agencyId])
   @@map("retention_runs")
 }
 
@@ -6015,12 +6104,15 @@ enum InvoiceNoteReason {
 /// `invoice_note_series`. CHECKs: totals add up, a debit note is a CORRECTION.
 model InvoiceNote {
   id             String            @id @default(uuid())
+  /// The agency (tenant) whose row this is (T-1500, D-780): read and written through the caller's agency only.
+  agencyId       String            @default("00000000-0000-4000-8000-000000000001")
+  agency         Agency            @relation(fields: [agencyId], references: [id])
   invoiceId      String
   kind           InvoiceNoteKind
   reason         InvoiceNoteReason
   financialYear  String
   seq            Int
-  number         String            @unique
+  number         String
   noteDate       DateTime          @db.Date
   description    String
   /// Taxable value, 1 or more paise (CHECK).
@@ -6039,23 +6131,29 @@ model InvoiceNote {
   dispute   BillingDispute?
   createdBy User            @relation("InvoiceNoteCreatedBy", fields: [createdById], references: [id])
 
-  @@unique([financialYear, kind, seq])
+  @@unique([agencyId, financialYear, kind, seq])
+  @@unique([agencyId, number])
   @@index([invoiceId, createdAt])
   @@index([kind, createdAt])
   @@index([createdById])
   @@index([createdAt])
+  @@index([agencyId])
   @@map("invoice_notes")
 }
 
 /// The counter of the note number, one row per financial year and kind (T-858, D-285). Same method as `invoice_series`.
 model InvoiceNoteSeries {
   financialYear String
+  /// The agency (tenant) whose row this is (T-1500, D-780): read and written through the caller's agency only.
+  agencyId      String          @default("00000000-0000-4000-8000-000000000001")
+  agency        Agency          @relation(fields: [agencyId], references: [id])
   kind          InvoiceNoteKind
   /// The last `seq` handed out (CHECK > 0).
   lastSeq       Int
   updatedAt     DateTime        @updatedAt
 
-  @@id([financialYear, kind])
+  @@id([agencyId, financialYear, kind])
+  @@index([agencyId])
   @@map("invoice_note_series")
 }
 
@@ -6303,6 +6401,9 @@ enum RestoreTestResult {
 /// never leaves the server through the API. Never deleted.
 model DataBackup {
   id          String           @id @default(uuid())
+  /// The agency (tenant) whose row this is (T-1500, D-780): read and written through the caller's agency only.
+  agencyId    String           @default("00000000-0000-4000-8000-000000000001")
+  agency      Agency           @relation(fields: [agencyId], references: [id])
   status      DataBackupStatus
   /// The file name inside `BACKUP_DIR`; null until the file is written.
   fileName    String?
@@ -6323,6 +6424,7 @@ model DataBackup {
 
   @@index([createdAt])
   @@index([createdById])
+  @@index([agencyId])
   @@map("data_backups")
 }
 
@@ -6667,6 +6769,9 @@ enum CandidateFieldType {
 /// a SELECT field (CHECK: non-empty for SELECT, empty otherwise). A live label is unique (partial index); the service also refuses a label that differs only in case.
 model CandidateField {
   id         String             @id @default(uuid())
+  /// The agency (tenant) whose row this is (T-1500, D-780): read and written through the caller's agency only.
+  agencyId   String             @default("00000000-0000-4000-8000-000000000001")
+  agency     Agency             @relation(fields: [agencyId], references: [id])
   label      String
   type       CandidateFieldType
   options    String[]
@@ -6675,7 +6780,8 @@ model CandidateField {
   createdAt  DateTime           @default(now())
   updatedAt  DateTime           @updatedAt
 
-  @@unique([label], where: raw("\"archivedAt\" IS NULL"))
+  @@unique([agencyId, label], where: raw("\"archivedAt\" IS NULL"))
+  @@index([agencyId])
   @@map("candidate_fields")
 }
 
@@ -7266,6 +7372,9 @@ enum PermissionEffect {
 /// `permission_changes` row; "back to default" deletes the row (the history keeps it).
 model PermissionOverride {
   id          String           @id @default(uuid())
+  /// The agency (tenant) whose row this is (T-1500, D-780): read and written through the caller's agency only.
+  agencyId    String           @default("00000000-0000-4000-8000-000000000001")
+  agency      Agency           @relation(fields: [agencyId], references: [id])
   role        Role?
   userId      String?
   module      String
@@ -7278,11 +7387,12 @@ model PermissionOverride {
   user      User? @relation("PermissionOverrideUser", fields: [userId], references: [id], onDelete: Cascade)
   updatedBy User  @relation("PermissionOverrideSetBy", fields: [updatedById], references: [id])
 
-  @@unique([role, module, action], map: "permission_overrides_role_key", where: raw("\"role\" IS NOT NULL"))
+  @@unique([agencyId, role, module, action], map: "permission_overrides_role_key", where: raw("\"role\" IS NOT NULL"))
   @@unique([userId, module, action], map: "permission_overrides_user_key", where: raw("\"userId\" IS NOT NULL"))
   @@index([role, module, action])
   @@index([userId])
   @@index([updatedById])
+  @@index([agencyId])
   @@map("permission_overrides")
 }
 
@@ -7343,13 +7453,18 @@ enum PipelineCheck {
 /// into it, which stages they may come from (empty = any) and what must be filled in first. `stage` stays the fixed
 /// `Stage` enum; a missing row means the defaults (`defaultStageRule` in @fa/shared).
 model PipelineStageRule {
-  stage          Stage           @id
+  stage          Stage
+  /// The agency (tenant) whose row this is (T-1500, D-780): read and written through the caller's agency only.
+  agencyId       String          @default("00000000-0000-4000-8000-000000000001")
+  agency         Agency          @relation(fields: [agencyId], references: [id])
   label          String?
   enabled        Boolean         @default(true)
   allowedFrom    Stage[]
   requiredChecks PipelineCheck[]
   updatedAt      DateTime        @updatedAt
 
+  @@id([agencyId, stage])
+  @@index([agencyId])
   @@map("pipeline_stage_rules")
 }
 

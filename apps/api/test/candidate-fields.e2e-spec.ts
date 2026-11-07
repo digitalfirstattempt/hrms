@@ -1,4 +1,5 @@
 import { randomInt, randomUUID } from 'node:crypto';
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
 import request from 'supertest';
@@ -198,7 +199,7 @@ describe('Custom candidate fields (e2e)', () => {
     it('stops at the limit of live fields', async () => {
       const t = await team();
       const live = await prisma.candidateField.count({
-        where: { archivedAt: null },
+        where: { agencyId: BOOTSTRAP_AGENCY_ID, archivedAt: null },
       });
       const made: string[] = [];
       try {

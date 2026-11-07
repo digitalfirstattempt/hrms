@@ -2,12 +2,14 @@ import { mkdir, rename, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   ConflictException,
+  ForbiddenException,
   Injectable,
   Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DATA_BACKUP_STALE_MINUTES, type DataBackupStatus } from '@fa/shared';
+import { isPlatformOperator } from '../common/agency.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { PaginationQuery, pageArgs } from '../common/pagination.query.js';
 import { Prisma } from '../generated/prisma/client.js';
@@ -26,7 +28,10 @@ import type {
   RestoreTestResponse,
 } from './dto/data-recovery.response.js';
 
-type Caller = Pick<SessionUser, 'id'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
+
+const PLATFORM_ONLY =
+  'Backups copy the whole platform, so only the platform operator can take and test them.';
 
 const LONG_TRANSACTION = {
   isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
@@ -74,7 +79,10 @@ function backupResponse(row: BackupRow): DataBackupResponse {
 }
 
 /**
- * Backups and restore tests (T-868, F-135, D-265, D-266). The Owner starts a backup: every table is read under one
+ * Backups and restore tests (T-868, F-135, D-265, D-266). A backup is a snapshot of every table of every agency, so it is a
+ * platform operation (T-1500, D-781): only the platform operator (`isPlatformOperator`) lists, takes and tests one, and the
+ * rows carry the operator's agency. An agency's own data leaves through its exports (`DataExportsService`), which are scoped.
+ * The operator starts a backup: every table is read under one
  * repeatable-read snapshot into a gzip file in `BACKUP_DIR` (`backup-file.ts`) and a `data_backups` row keeps its size,
  * SHA-256 and a per-table manifest. The file never leaves the server through the API. A restore test reads that file back
  * into scratch tables of a transaction that is always rolled back, then compares each table with the manifest.
@@ -88,14 +96,17 @@ export class DataBackupsService {
     private readonly config: ConfigService,
   ) {}
 
-  async list(query: PaginationQuery): Promise<DataBackupPage> {
+  async list(caller: Caller, query: PaginationQuery): Promise<DataBackupPage> {
+    this.assertPlatform(caller);
+    const where = { agencyId: caller.agencyId };
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.dataBackup.findMany({
+        where,
         orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
         select: BACKUP_SELECT,
         ...pageArgs(query),
       }),
-      this.prisma.dataBackup.count(),
+      this.prisma.dataBackup.count({ where }),
     ]);
     return {
       items: rows.map(backupResponse),
@@ -107,6 +118,7 @@ export class DataBackupsService {
 
   /** Takes a backup now. 409 while another is running. A run that fails is returned as a FAILED row with a sentence, not a 500. */
   async run(caller: Caller): Promise<DataBackupResponse> {
+    this.assertPlatform(caller);
     const started = await this.prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('data_backup'))`;
       const since = new Date(Date.now() - DATA_BACKUP_STALE_MINUTES * 60_000);
@@ -123,7 +135,11 @@ export class DataBackupsService {
         );
       }
       return tx.dataBackup.create({
-        data: { status: 'RUNNING', createdById: caller.id },
+        data: {
+          status: 'RUNNING',
+          agencyId: caller.agencyId,
+          createdById: caller.id,
+        },
         select: { id: true },
       });
     });
@@ -175,9 +191,15 @@ export class DataBackupsService {
     return this.one(started.id);
   }
 
-  async tests(query: PaginationQuery): Promise<RestoreTestPage> {
+  async tests(
+    caller: Caller,
+    query: PaginationQuery,
+  ): Promise<RestoreTestPage> {
+    this.assertPlatform(caller);
+    const where = { backup: { agencyId: caller.agencyId } };
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.restoreTest.findMany({
+        where,
         orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
         select: {
           id: true,
@@ -192,7 +214,7 @@ export class DataBackupsService {
         },
         ...pageArgs(query),
       }),
-      this.prisma.restoreTest.count(),
+      this.prisma.restoreTest.count({ where }),
     ]);
     return {
       items: rows.map((r) => ({
@@ -214,8 +236,9 @@ export class DataBackupsService {
 
   /** Restore-tests one finished backup. 404 for an unknown id, 409 for a backup that is not finished. A bad file is a FAILED test, not an error. */
   async test(caller: Caller, backupId: string): Promise<RestoreTestResponse> {
-    const backup = await this.prisma.dataBackup.findUnique({
-      where: { id: backupId },
+    this.assertPlatform(caller);
+    const backup = await this.prisma.dataBackup.findFirst({
+      where: { id: backupId, agencyId: caller.agencyId },
       select: {
         id: true,
         status: true,
@@ -296,6 +319,11 @@ export class DataBackupsService {
       byName: test.createdBy.name,
       createdAt: test.createdAt.toISOString(),
     };
+  }
+
+  private assertPlatform(caller: Caller): void {
+    if (!isPlatformOperator(caller))
+      throw new ForbiddenException(PLATFORM_ONLY);
   }
 
   private async one(id: string): Promise<DataBackupResponse> {

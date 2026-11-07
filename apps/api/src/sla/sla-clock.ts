@@ -11,11 +11,12 @@ export type SlaTargets = Record<SlaClock, number>;
 
 export async function slaTargets(
   settings: AppSettingsService,
+  agencyId: string,
 ): Promise<SlaTargets> {
   const [feedbackHours, shortlistHours, joiningDays] = await Promise.all([
-    settings.get('sla.feedbackHours'),
-    settings.get('sla.shortlistHours'),
-    settings.get('sla.joiningDays'),
+    settings.get('sla.feedbackHours', agencyId),
+    settings.get('sla.shortlistHours', agencyId),
+    settings.get('sla.joiningDays', agencyId),
   ]);
   return {
     FEEDBACK: feedbackHours * HOUR_MS,

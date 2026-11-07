@@ -1,8 +1,4 @@
-import {
-  STAGES,
-  defaultStageRule,
-  type PipelineStageRule,
-} from '@fa/shared';
+import { STAGES, defaultStageRule, type PipelineStageRule } from '@fa/shared';
 import { describe, expect, it } from 'vitest';
 import type { Prisma } from '../generated/prisma/client.js';
 import {
@@ -105,7 +101,11 @@ describe('assertMoveAllowed', () => {
       },
     ]);
     findUniqueOrThrow.mockResolvedValue({
-      candidate: { resumeKey: null, expectedCtcPaise: null, noticePeriodDays: null },
+      candidate: {
+        resumeKey: null,
+        expectedCtcPaise: null,
+        noticePeriodDays: null,
+      },
       _count: { interviews: 0 },
     });
   });
@@ -131,7 +131,11 @@ describe('assertMoveAllowed', () => {
 
   it('passes when such an interview exists', async () => {
     findUniqueOrThrow.mockResolvedValue({
-      candidate: { resumeKey: null, expectedCtcPaise: null, noticePeriodDays: null },
+      candidate: {
+        resumeKey: null,
+        expectedCtcPaise: null,
+        noticePeriodDays: null,
+      },
       _count: { interviews: 1 },
     });
     await expect(assertMoveAllowed(db, move)).resolves.toBeUndefined();

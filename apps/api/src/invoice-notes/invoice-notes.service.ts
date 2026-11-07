@@ -194,7 +194,12 @@ export class InvoiceNotesService {
     const tax = this.taxFor(locked, dto);
     if (dto.kind === 'CREDIT') this.assertCreditFits(locked, tax, dto.reason);
     const financialYear = financialYearOf(indiaDay(new Date()));
-    const seq = await this.nextSeq(tx, financialYear, dto.kind);
+    const seq = await this.nextSeq(
+      tx,
+      caller.agencyId,
+      financialYear,
+      dto.kind,
+    );
     // Read after the counter row is locked, so numbers and dates keep the same order across India midnight.
     const noteDate = indiaDay(new Date());
     if (financialYearOf(noteDate) !== financialYear) {
@@ -204,6 +209,7 @@ export class InvoiceNotesService {
     }
     const created = await tx.invoiceNote.create({
       data: {
+        agencyId: caller.agencyId,
         invoiceId: dto.invoiceId,
         kind: dto.kind,
         reason: dto.reason,
@@ -295,13 +301,14 @@ export class InvoiceNotesService {
   /** The next number of a year and kind: the row lock queues raises, a rollback gives the number back (as `invoice_series`, D-097). */
   private async nextSeq(
     tx: Prisma.TransactionClient,
+    agencyId: string,
     financialYear: string,
     kind: InvoiceNoteKind,
   ): Promise<number> {
     const [row] = await tx.$queryRaw<{ lastSeq: number }[]>`
-      INSERT INTO "invoice_note_series" ("financialYear", "kind", "lastSeq", "updatedAt")
-      VALUES (${financialYear}, ${kind}::"InvoiceNoteKind", 1, CURRENT_TIMESTAMP)
-      ON CONFLICT ("financialYear", "kind")
+      INSERT INTO "invoice_note_series" ("agencyId", "financialYear", "kind", "lastSeq", "updatedAt")
+      VALUES (${agencyId}, ${financialYear}, ${kind}::"InvoiceNoteKind", 1, CURRENT_TIMESTAMP)
+      ON CONFLICT ("agencyId", "financialYear", "kind")
       DO UPDATE SET "lastSeq" = "invoice_note_series"."lastSeq" + 1, "updatedAt" = CURRENT_TIMESTAMP
       RETURNING "lastSeq"`;
     if (!row) throw new Error('The note counter returned no number.');

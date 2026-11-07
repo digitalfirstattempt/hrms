@@ -1,4 +1,5 @@
 import { randomInt, randomUUID } from 'node:crypto';
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { INestApplication } from '@nestjs/common';
 import { ROLES, STAGES, type Stage } from '@fa/shared';
 import request from 'supertest';
@@ -329,7 +330,9 @@ describe('Pipeline config (e2e)', () => {
       try {
         await prisma.$transaction(async (tx) => {
           await tx.pipelineStageRule.upsert({
-            where: { stage: STAGE },
+            where: {
+              agencyId_stage: { agencyId: BOOTSTRAP_AGENCY_ID, stage: STAGE },
+            },
             create: {
               stage: STAGE,
               enabled: true,

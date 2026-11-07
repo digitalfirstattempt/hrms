@@ -66,8 +66,8 @@ export class EmployeesController {
   @Roles(...SALARY_ROLES)
   @ApiOkResponse({ type: SalaryRuleResponse })
   @ApiForbiddenResponse({ description: 'Only the Owner and Accounts.' })
-  salaryRule(): Promise<SalaryRuleResponse> {
-    return this.employees.salaryRule();
+  salaryRule(@CurrentUser() user: SessionUser): Promise<SalaryRuleResponse> {
+    return this.employees.salaryRule(user);
   }
 
   @Get(':id')

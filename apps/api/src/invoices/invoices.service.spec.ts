@@ -671,9 +671,9 @@ describe('InvoicesService.raise: the invoice it writes', () => {
 describe('InvoicesService.raise: the statutory number (D-097)', () => {
   const joinings = [billableJoining(1, { fee: 1_000_000 })];
   const dto = { clientId: CLIENT, joiningIds: [id(1)] };
-  /** The financial year the counter was asked for in the nth `$queryRaw` call. */
+  /** The financial year the counter was asked for in the nth `$queryRaw` call (after the agency). */
   const counterYear = (prisma: ReturnType<typeof raiseMock>, call = 0) =>
-    (prisma.$queryRaw.mock.calls[call] as unknown[])[1];
+    (prisma.$queryRaw.mock.calls[call] as unknown[])[2];
 
   it('numbers the invoice from the counter, in the financial year of its invoice date', async () => {
     const prisma = raiseMock({ joinings, seq: 7 });
@@ -763,7 +763,10 @@ describe('InvoicesService.raise: the statutory number (D-097)', () => {
     const aggregate = prisma.invoice.aggregate.mock.calls[0]?.[0] as {
       where: object;
     };
-    expect(aggregate.where).toEqual({ financialYear: '2025-26' });
+    expect(aggregate.where).toEqual({
+      agencyId: ACCOUNTS.agencyId,
+      financialYear: '2025-26',
+    });
   });
 
   it('lets a failed write propagate so the transaction gives the number back', async () => {

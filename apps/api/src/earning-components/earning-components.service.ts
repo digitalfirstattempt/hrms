@@ -6,6 +6,7 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { EARNING_COMPONENTS_MAX } from '@fa/shared';
+import { inAgency } from '../common/agency.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import {
@@ -78,8 +79,11 @@ export class EarningComponentsService {
   constructor(private readonly prisma: PrismaService) {}
 
   /** Components not archived, in payslip order. */
-  async list(query: PaginationQuery): Promise<EarningComponentPage> {
-    const where = { archivedAt: null };
+  async list(
+    caller: Caller,
+    query: PaginationQuery,
+  ): Promise<EarningComponentPage> {
+    const where = { agencyId: caller.agencyId, archivedAt: null };
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.earningComponent.findMany({
         where,
@@ -98,9 +102,13 @@ export class EarningComponentsService {
   }
 
   /** Every create, edit and archive, newest first, paginated (D-083). */
-  async changes(query: PaginationQuery): Promise<EarningComponentChangePage> {
+  async changes(
+    caller: Caller,
+    query: PaginationQuery,
+  ): Promise<EarningComponentChangePage> {
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.earningComponentChange.findMany({
+        where: { changedBy: inAgency(caller) },
         select: {
           id: true,
           action: true,
@@ -112,7 +120,9 @@ export class EarningComponentsService {
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         ...pageArgs(query),
       }),
-      this.prisma.earningComponentChange.count(),
+      this.prisma.earningComponentChange.count({
+        where: { changedBy: inAgency(caller) },
+      }),
     ]);
     return {
       items: rows.map((row) => ({
@@ -147,7 +157,7 @@ export class EarningComponentsService {
       const row = await this.prisma.$transaction(async (tx) => {
         await this.lock(tx);
         const count = await tx.earningComponent.count({
-          where: { archivedAt: null },
+          where: { agencyId: caller.agencyId, archivedAt: null },
         });
         if (count >= EARNING_COMPONENTS_MAX) {
           throw new UnprocessableEntityException(
@@ -155,7 +165,11 @@ export class EarningComponentsService {
           );
         }
         const created = await tx.earningComponent.create({
-          data: { ...fields, createdById: caller.id },
+          data: {
+            ...fields,
+            agencyId: caller.agencyId,
+            createdById: caller.id,
+          },
           select: SELECT,
         });
         await tx.earningComponentChange.create({
@@ -185,7 +199,7 @@ export class EarningComponentsService {
       const row = await this.prisma.$transaction(async (tx) => {
         await this.lock(tx);
         const current = await tx.earningComponent.findFirst({
-          where: { id, archivedAt: null },
+          where: { id, agencyId: caller.agencyId, archivedAt: null },
           select: SELECT,
         });
         if (!current) throw new NotFoundException(NOT_FOUND);
@@ -229,7 +243,7 @@ export class EarningComponentsService {
     const row = await this.prisma.$transaction(async (tx) => {
       await this.lock(tx);
       const current = await tx.earningComponent.findFirst({
-        where: { id, archivedAt: null },
+        where: { id, agencyId: caller.agencyId, archivedAt: null },
         select: SELECT,
       });
       if (!current) throw new NotFoundException(NOT_FOUND);

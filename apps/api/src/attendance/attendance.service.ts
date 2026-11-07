@@ -216,7 +216,10 @@ export class AttendanceService {
       record: record ? toRecord(record, now) : null,
       breakStartedAt: onBreak?.startedAt.toISOString() ?? null,
       breakAuto: onBreak?.auto ?? false,
-      idleMinutes: await this.settings.get('presence.idleMinutes'),
+      idleMinutes: await this.settings.get(
+        'presence.idleMinutes',
+        caller.agencyId,
+      ),
     };
   }
 
@@ -575,7 +578,11 @@ export class AttendanceService {
         take: 40,
       }),
     ]);
-    const rules = await this.policy.rules(range.first, range.last);
+    const rules = await this.policy.rules(
+      caller.agencyId,
+      range.first,
+      range.last,
+    );
     const { days, summary } = foldMonth(
       range,
       records,

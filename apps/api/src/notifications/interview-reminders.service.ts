@@ -72,6 +72,7 @@ export class InterviewRemindersService {
   async raiseFor(caller: Caller): Promise<void> {
     const leadMinutes = await this.settings.get(
       'interviews.reminderLeadMinutes',
+      caller.agencyId,
     );
     const interviews = await this.prisma.interview.findMany({
       where: dueInterviews(caller, new Date(), leadMinutes),

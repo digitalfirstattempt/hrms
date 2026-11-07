@@ -126,8 +126,14 @@ export class ClientAgreementsService {
     private readonly settings: AppSettingsService,
   ) {}
 
-  private async respond(row: AgreementRow): Promise<ClientAgreementResponse> {
-    const windowDays = await this.settings.get('clients.contractAlertDays');
+  private async respond(
+    caller: Pick<Caller, 'agencyId'>,
+    row: AgreementRow,
+  ): Promise<ClientAgreementResponse> {
+    const windowDays = await this.settings.get(
+      'clients.contractAlertDays',
+      caller.agencyId,
+    );
     return this.toResponse(row, indiaDay(new Date()), windowDays);
   }
 
@@ -180,7 +186,10 @@ export class ClientAgreementsService {
       this.prisma.clientAgreement.count({ where }),
     ]);
     const today = indiaDay(new Date());
-    const windowDays = await this.settings.get('clients.contractAlertDays');
+    const windowDays = await this.settings.get(
+      'clients.contractAlertDays',
+      caller.agencyId,
+    );
     return {
       items: rows.map((row) => this.toResponse(row, today, windowDays)),
       total,
@@ -212,7 +221,7 @@ export class ClientAgreementsService {
         select: AGREEMENT_SELECT,
       });
     });
-    return this.respond(row);
+    return this.respond(caller, row);
   }
 
   async update(
@@ -242,7 +251,7 @@ export class ClientAgreementsService {
         select: AGREEMENT_SELECT,
       });
     });
-    return this.respond(row);
+    return this.respond(caller, row);
   }
 
   /** Archives an agreement (never deletes). Its files and versions stay. */
@@ -260,7 +269,7 @@ export class ClientAgreementsService {
         select: AGREEMENT_SELECT,
       });
     });
-    return this.respond(row);
+    return this.respond(caller, row);
   }
 
   /** Every file of an agreement, newest first. */
@@ -375,7 +384,7 @@ export class ClientAgreementsService {
       select: AGREEMENT_SELECT,
     });
     if (!row) throw new NotFoundException(AGREEMENT_NOT_FOUND);
-    return this.respond(row);
+    return this.respond(caller, row);
   }
 
   /** One version's file (any version, archived agreement or client included), opened for streaming. */

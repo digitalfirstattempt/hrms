@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { hashPassword } from './../src/auth/password.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 
@@ -64,7 +65,9 @@ export async function ensureCompanySettings(
 ): Promise<void> {
   const updatedById = await fixtureUserId(prisma);
   await prisma.companySettings.upsert({
-    where: { singleton: true },
+    where: {
+      agencyId_singleton: { agencyId: BOOTSTRAP_AGENCY_ID, singleton: true },
+    },
     create: {
       singleton: true,
       gstin: COMPANY_GSTIN,

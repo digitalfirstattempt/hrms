@@ -116,8 +116,11 @@ export class OfferLetterEmailsService {
     if (!isEmail(to)) throw new BadRequestException(NO_CANDIDATE_EMAIL);
 
     const message = offerLetterMail(letter, to, {
-      subject: await this.settings.get('offerLetters.emailSubject'),
-      body: await this.settings.get('offerLetters.emailText'),
+      subject: await this.settings.get(
+        'offerLetters.emailSubject',
+        caller.agencyId,
+      ),
+      body: await this.settings.get('offerLetters.emailText', caller.agencyId),
     });
     const base = {
       offerLetterId,

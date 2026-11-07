@@ -286,7 +286,7 @@ export function scheduledReportScope(
 ): Prisma.ScheduledReportWhereInput {
   switch (user.role) {
     case 'BOSS':
-      return { owner: inAgency(user) };
+      return inAgency(user);
     case 'MANAGER':
       return { ownerId: user.id };
     case 'TL':
@@ -713,9 +713,10 @@ export function incentiveRuleScope(
 ): Prisma.IncentiveRuleWhereInput {
   switch (user.role) {
     case 'BOSS':
-      return { createdBy: inAgency(user) };
+      return inAgency(user);
     case 'MANAGER':
       return {
+        ...inAgency(user),
         OR: [{ createdById: user.id }, { createdBy: { role: 'BOSS' } }],
       };
     case 'TL':

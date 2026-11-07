@@ -2,6 +2,7 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { PLATFORM_AGENCY_ID } from "@fa/shared";
 import { installDomPolyfills } from "@/lib/testing/dom";
 import { DataRecoverySection } from "./data-recovery-section";
 
@@ -13,7 +14,9 @@ const hooks = vi.hoisted(() => ({
   useRunBackup: vi.fn(),
   useRunRestoreTest: vi.fn(),
 }));
+const session = vi.hoisted(() => ({ useCurrentUser: vi.fn() }));
 vi.mock("./data-recovery-queries", () => hooks);
+vi.mock("@/lib/session", () => session);
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const page = (items: unknown[]) => ({ data: { items, total: items.length, page: 1, pageSize: 20 }, error: null, refetch: vi.fn() });
@@ -24,6 +27,8 @@ const exportMutate = vi.fn();
 
 beforeEach(() => {
   installDomPolyfills();
+  // The platform operator: the Owner of the first agency.
+  session.useCurrentUser.mockReturnValue({ role: "BOSS", agencyId: PLATFORM_AGENCY_ID });
   hooks.useDataExports.mockReturnValue(page([]));
   hooks.useDataBackups.mockReturnValue(page([backup]));
   hooks.useRestoreTests.mockReturnValue(page([{ id: "t1", backupId: "b1", backupCreatedAt: backup.createdAt, result: "FAILED", tablesChecked: 60, rowsRestored: 10, problems: ["users: the rows came back with different values."], byName: "Deepa", createdAt: backup.createdAt }]));
@@ -52,5 +57,13 @@ describe("DataRecoverySection", () => {
     render(<DataRecoverySection />);
     await user.click(screen.getByRole("button", { name: /download csv/i }));
     expect(exportMutate.mock.calls[0][0]).toEqual({ dataset: "CANDIDATES", from: undefined, to: undefined });
+  });
+
+  it("shows an Owner of another agency the exports only: a backup copies every agency", () => {
+    session.useCurrentUser.mockReturnValue({ role: "BOSS", agencyId: "11111111-1111-4111-8111-111111111111" });
+    render(<DataRecoverySection />);
+    expect(screen.queryByRole("button", { name: /back up now/i })).toBeNull();
+    expect(screen.queryByText("Restore tests")).toBeNull();
+    expect(screen.getByRole("button", { name: /download csv/i })).toBeTruthy();
   });
 });

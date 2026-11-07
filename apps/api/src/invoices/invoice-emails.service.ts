@@ -161,7 +161,10 @@ export class InvoiceEmailsService {
       );
     }
     const contact = await this.recipient(invoice);
-    const minDays = await this.settings.get('invoices.reminderMinDays');
+    const minDays = await this.settings.get(
+      'invoices.reminderMinDays',
+      caller.agencyId,
+    );
     const message = reminderMail(
       invoice,
       contact,

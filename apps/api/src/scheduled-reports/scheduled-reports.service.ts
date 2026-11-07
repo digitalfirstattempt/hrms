@@ -8,6 +8,7 @@ import {
 import { REPORT_STATUS_FILTER, canOpenReport } from '@fa/shared';
 import { formatShiftTime, parseShiftTime } from '../auth/shift.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
+import { inAgency } from '../common/agency.js';
 import { peopleScope, scheduledReportScope } from '../common/data-scope.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
@@ -164,6 +165,7 @@ export class ScheduledReportsService {
     const weekly = dto.frequency === 'WEEKLY';
     const created = await this.prisma.scheduledReport.create({
       data: {
+        agencyId: user.agencyId,
         ownerId: user.id,
         kind: dto.kind,
         statusFilter,
@@ -270,12 +272,12 @@ export class ScheduledReportsService {
   }
 
   /**
-   * Who the caller may send a report to: the Owner anyone, a Manager themself and their chain
+   * Who the caller may send a report to: the Owner anyone in their agency, a Manager themself and their chain
    * (`peopleScope`). Always `AND`ed with the archive filter; branching on the role keeps the Owner's
    * `{}` out of an `OR`.
    */
   private reach(user: Caller): Prisma.UserWhereInput {
-    return user.role === 'BOSS' ? {} : peopleScope(user);
+    return user.role === 'BOSS' ? inAgency(user) : peopleScope(user);
   }
 
   /** Every recipient is a live person within `reach`. Anyone else is a 400, not a leak of who exists. */

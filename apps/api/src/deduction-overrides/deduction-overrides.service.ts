@@ -187,7 +187,11 @@ export class DeductionOverridesService {
             select: { id: true },
           }),
           tx.deductionComponent.findFirst({
-            where: { id: dto.componentId, archivedAt: null },
+            where: {
+              id: dto.componentId,
+              agencyId: caller.agencyId,
+              archivedAt: null,
+            },
             select: { id: true },
           }),
         ]);

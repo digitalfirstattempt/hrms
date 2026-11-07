@@ -1,4 +1,5 @@
 import { INestApplication } from '@nestjs/common';
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { ROLES, type Role } from '@fa/shared';
 import request from 'supertest';
 import { PrismaService } from './../src/prisma/prisma.service.js';
@@ -89,10 +90,15 @@ describe('Company settings (e2e)', () => {
       state: COMPANY_STATE,
     });
     const row = await prisma.companySettings.findFirstOrThrow({
+      where: { agencyId: BOOTSTRAP_AGENCY_ID },
       select: { updatedById: true },
     });
     expect(row.updatedById).toBe(boss.id);
-    expect(await prisma.companySettings.count()).toBe(1);
+    expect(
+      await prisma.companySettings.count({
+        where: { agencyId: BOOTSTRAP_AGENCY_ID },
+      }),
+    ).toBe(1);
   });
 
   it('keeps one row when two Owners set it at once (200 and 200)', async () => {
@@ -101,7 +107,11 @@ describe('Company settings (e2e)', () => {
       put(cookies.BOSS, { gstin: COMPANY_GSTIN, state: COMPANY_STATE }),
     ]);
     expect(results.map((r) => r.status)).toEqual([200, 200]);
-    expect(await prisma.companySettings.count()).toBe(1);
+    expect(
+      await prisma.companySettings.count({
+        where: { agencyId: BOOTSTRAP_AGENCY_ID },
+      }),
+    ).toBe(1);
   });
 
   it('validates the GSTIN format and a missing state (400)', async () => {

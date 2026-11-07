@@ -44,17 +44,21 @@ export class EarningComponentsController {
   @Get()
   @ApiOkResponse({ type: EarningComponentPage })
   @ApiForbiddenResponse({ description: 'Only the Owner reads them.' })
-  list(@Query() query: PaginationQuery): Promise<EarningComponentPage> {
-    return this.components.list(query);
+  list(
+    @CurrentUser() user: SessionUser,
+    @Query() query: PaginationQuery,
+  ): Promise<EarningComponentPage> {
+    return this.components.list(user, query);
   }
 
   @Get('changes')
   @ApiOkResponse({ type: EarningComponentChangePage })
   @ApiForbiddenResponse({ description: 'Only the Owner reads the log.' })
   changes(
+    @CurrentUser() user: SessionUser,
     @Query() query: PaginationQuery,
   ): Promise<EarningComponentChangePage> {
-    return this.components.changes(query);
+    return this.components.changes(user, query);
   }
 
   @Post()

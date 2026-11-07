@@ -10,6 +10,7 @@ import {
   type EmployeeType,
   type Role,
 } from '@fa/shared';
+import { inAgency } from '../common/agency.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import {
@@ -101,8 +102,11 @@ export class DeductionComponentsService {
   constructor(private readonly prisma: PrismaService) {}
 
   /** Components not archived, in payslip order. */
-  async list(query: PaginationQuery): Promise<DeductionComponentPage> {
-    const where = { archivedAt: null };
+  async list(
+    caller: Caller,
+    query: PaginationQuery,
+  ): Promise<DeductionComponentPage> {
+    const where = { agencyId: caller.agencyId, archivedAt: null };
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.deductionComponent.findMany({
         where,
@@ -121,9 +125,13 @@ export class DeductionComponentsService {
   }
 
   /** Every create, edit and archive, newest first, paginated (T-753, D-079). */
-  async changes(query: PaginationQuery): Promise<DeductionComponentChangePage> {
+  async changes(
+    caller: Caller,
+    query: PaginationQuery,
+  ): Promise<DeductionComponentChangePage> {
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.deductionComponentChange.findMany({
+        where: { changedBy: inAgency(caller) },
         select: {
           id: true,
           action: true,
@@ -135,7 +143,9 @@ export class DeductionComponentsService {
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         ...pageArgs(query),
       }),
-      this.prisma.deductionComponentChange.count(),
+      this.prisma.deductionComponentChange.count({
+        where: { changedBy: inAgency(caller) },
+      }),
     ]);
     return {
       items: rows.map((row) => ({
@@ -173,7 +183,7 @@ export class DeductionComponentsService {
       const row = await this.prisma.$transaction(async (tx) => {
         await this.lock(tx);
         const count = await tx.deductionComponent.count({
-          where: { archivedAt: null },
+          where: { agencyId: caller.agencyId, archivedAt: null },
         });
         if (count >= DEDUCTION_COMPONENTS_MAX) {
           throw new UnprocessableEntityException(
@@ -181,7 +191,11 @@ export class DeductionComponentsService {
           );
         }
         const created = await tx.deductionComponent.create({
-          data: { ...fields, createdById: caller.id },
+          data: {
+            ...fields,
+            agencyId: caller.agencyId,
+            createdById: caller.id,
+          },
           select: SELECT,
         });
         await tx.deductionComponentChange.create({
@@ -211,7 +225,7 @@ export class DeductionComponentsService {
       const row = await this.prisma.$transaction(async (tx) => {
         await this.lock(tx);
         const current = await tx.deductionComponent.findFirst({
-          where: { id, archivedAt: null },
+          where: { id, agencyId: caller.agencyId, archivedAt: null },
           select: SELECT,
         });
         if (!current) throw new NotFoundException(NOT_FOUND);
@@ -265,7 +279,7 @@ export class DeductionComponentsService {
     const row = await this.prisma.$transaction(async (tx) => {
       await this.lock(tx);
       const current = await tx.deductionComponent.findFirst({
-        where: { id, archivedAt: null },
+        where: { id, agencyId: caller.agencyId, archivedAt: null },
         select: SELECT,
       });
       if (!current) throw new NotFoundException(NOT_FOUND);

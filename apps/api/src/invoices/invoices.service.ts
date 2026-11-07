@@ -665,9 +665,12 @@ export class InvoicesService {
       total: page.total,
       page: query.page,
       pageSize: query.pageSize,
-      defaultDueDays: await this.settings.get('invoices.defaultDueDays'),
+      defaultDueDays: await this.settings.get(
+        'invoices.defaultDueDays',
+        caller.agencyId,
+      ),
       gstRatePercent: Number(
-        await this.settings.get('invoices.gstRatePercent'),
+        await this.settings.get('invoices.gstRatePercent', caller.agencyId),
       ),
     };
   }
@@ -1046,6 +1049,7 @@ export class InvoicesService {
    * Shared by every kind of invoice (D-348), so the future-date and due-before-invoice rules exist once.
    */
   async datesFor(
+    caller: Pick<Caller, 'agencyId'>,
     client: { creditDays: number | null },
     dto: { invoiceDate?: string | null; dueDate?: string | null },
     today: string,
@@ -1059,7 +1063,7 @@ export class InvoicesService {
       defaultDueDate(
         invoiceDate,
         client.creditDays ??
-          (await this.settings.get('invoices.defaultDueDays')),
+          (await this.settings.get('invoices.defaultDueDays', caller.agencyId)),
       );
     if (dueDate < invoiceDate) {
       throw new BadRequestException(
@@ -1070,8 +1074,9 @@ export class InvoicesService {
   }
 
   /** First Attempt's own statutory details, or the 400 that says to set them (every raise needs them). */
-  async companyForRaise() {
+  async companyForRaise(caller: Pick<Caller, 'agencyId'>) {
     const company = await this.prisma.companySettings.findFirst({
+      where: { agencyId: caller.agencyId },
       select: COMPANY_STATUTORY_SELECT,
     });
     if (!company) {
@@ -1222,13 +1227,16 @@ export class InvoicesService {
       invoiceId: string,
     ) => Promise<void>,
   ): Promise<InvoiceResponse> {
-    if (!fromDraft && (await this.settings.get('invoices.requireApproval'))) {
+    if (
+      !fromDraft &&
+      (await this.settings.get('invoices.requireApproval', caller.agencyId))
+    ) {
       throw new ConflictException(
         'Invoices need approval before they are issued. Make a draft, get it approved, then issue it.',
       );
     }
     const today = indiaDay(now);
-    const company = await this.companyForRaise();
+    const company = await this.companyForRaise(caller);
     const client = await this.clientForBilling(caller, dto.clientId);
     if (!client.gstin) {
       throw new BadRequestException(
@@ -1236,7 +1244,12 @@ export class InvoicesService {
       );
     }
 
-    const { invoiceDate, dueDate } = await this.datesFor(client, dto, today);
+    const { invoiceDate, dueDate } = await this.datesFor(
+      caller,
+      client,
+      dto,
+      today,
+    );
 
     const assessed = await this.assess(caller, client, dto, today);
     const overridden = this.settleEligibility(
@@ -1323,9 +1336,12 @@ export class InvoicesService {
     const subtotalPaise = lines.reduce((sum, line) => sum + line.feePaise, 0);
     const interState = isInterState(company.gstin, client.gstin);
     const gstRatePercent = Number(
-      await this.settings.get('invoices.gstRatePercent'),
+      await this.settings.get('invoices.gstRatePercent', caller.agencyId),
     );
-    const numberPrefix = await this.settings.get('invoices.numberPrefix');
+    const numberPrefix = await this.settings.get(
+      'invoices.numberPrefix',
+      caller.agencyId,
+    );
     const gst = gstSplit(subtotalPaise, gstRatePercent, interState);
     if (gst.totalPaise > MAX_INVOICE_PAISE) {
       throw new BadRequestException(
@@ -1345,12 +1361,18 @@ export class InvoicesService {
     try {
       const row = await this.prisma.$transaction(async (tx) => {
         await input.beforeWrite?.(tx);
-        const seq = await this.nextSeq(tx, financialYear);
-        await this.assertNotBackdated(tx, financialYear, invoiceDate);
+        const seq = await this.nextSeq(tx, caller.agencyId, financialYear);
+        await this.assertNotBackdated(
+          tx,
+          caller.agencyId,
+          financialYear,
+          invoiceDate,
+        );
         const created = await tx.invoice.create({
           data: {
             ...statutory,
             ...input.extra,
+            agencyId: caller.agencyId,
             financialYear,
             seq,
             number: invoiceNumber(financialYear, seq, numberPrefix),
@@ -1407,12 +1429,13 @@ export class InvoicesService {
    */
   private async nextSeq(
     tx: Prisma.TransactionClient,
+    agencyId: string,
     financialYear: string,
   ): Promise<number> {
     const [row] = await tx.$queryRaw<{ lastSeq: number }[]>`
-      INSERT INTO "invoice_series" ("financialYear", "lastSeq", "updatedAt")
-      VALUES (${financialYear}, 1, CURRENT_TIMESTAMP)
-      ON CONFLICT ("financialYear")
+      INSERT INTO "invoice_series" ("agencyId", "financialYear", "lastSeq", "updatedAt")
+      VALUES (${agencyId}, ${financialYear}, 1, CURRENT_TIMESTAMP)
+      ON CONFLICT ("agencyId", "financialYear")
       DO UPDATE SET "lastSeq" = "invoice_series"."lastSeq" + 1, "updatedAt" = CURRENT_TIMESTAMP
       RETURNING "lastSeq"`;
     if (!row) throw new Error('The invoice counter returned no number.');
@@ -1426,11 +1449,12 @@ export class InvoicesService {
    */
   private async assertNotBackdated(
     tx: Prisma.TransactionClient,
+    agencyId: string,
     financialYear: string,
     invoiceDate: string,
   ): Promise<void> {
     const latest = await tx.invoice.aggregate({
-      where: { financialYear },
+      where: { agencyId, financialYear },
       _max: { invoiceDate: true },
     });
     const latestDay = fromDbDate(latest._max.invoiceDate);

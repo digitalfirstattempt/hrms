@@ -19,6 +19,7 @@ import {
   type Role,
 } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
+import { inAgency } from '../common/agency.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -31,8 +32,8 @@ import type {
   SetPermissionResponse,
 } from './dto/permissions.dto.js';
 
-type Caller = Pick<SessionUser, 'id'>;
-type Subject = Pick<SessionUser, 'id' | 'role'>;
+type Caller = Pick<SessionUser, 'id' | 'agencyId'>;
+type Subject = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
 const effectOf = (value: PermissionEffect | null | undefined) => value ?? null;
 
@@ -40,7 +41,9 @@ const effectOf = (value: PermissionEffect | null | undefined) => value ?? null;
  * Granular permissions (T-864, F-131, D-661). `can` is the one runtime check (`PermissionGuard` calls it); the rule is
  * `resolvePermission` in `@fa/shared`. Only the Owner writes overrides (`PermissionsController` is `@Roles('BOSS')`
  * except `mine`), and every write that changes something leaves a `permission_changes` row in the same transaction.
- * Nothing is cached, so a change applies on the person's next request.
+ * Nothing is cached, so a change applies on the person's next request. Overrides are per agency (T-1500, D-780): every read
+ * and write is inside the caller's agency, so one agency's Owner never reads, sets or changes another's rules, and a new
+ * agency starts with the role defaults alone.
  */
 @Injectable()
 export class PermissionsService {
@@ -55,6 +58,7 @@ export class PermissionsService {
     if (isOwner(user.role)) return true;
     const rows = await this.prisma.permissionOverride.findMany({
       where: {
+        agencyId: user.agencyId,
         module,
         action,
         OR: [{ role: user.role }, { userId: user.id }],
@@ -75,7 +79,10 @@ export class PermissionsService {
     const rows = isOwner(user.role)
       ? []
       : await this.prisma.permissionOverride.findMany({
-          where: { OR: [{ role: user.role }, { userId: user.id }] },
+          where: {
+            agencyId: user.agencyId,
+            OR: [{ role: user.role }, { userId: user.id }],
+          },
           select: {
             role: true,
             userId: true,
@@ -105,8 +112,11 @@ export class PermissionsService {
     return { items };
   }
 
-  async list(query: ListPermissionsQuery): Promise<PermissionOverridePage> {
-    const where = this.filter(query);
+  async list(
+    caller: Caller,
+    query: ListPermissionsQuery,
+  ): Promise<PermissionOverridePage> {
+    const where = this.filter(caller, query);
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.permissionOverride.findMany({
         where,
@@ -155,8 +165,13 @@ export class PermissionsService {
     };
   }
 
-  async changes(query: ListPermissionsQuery): Promise<PermissionChangePage> {
-    const where: Prisma.PermissionChangeWhereInput = {};
+  async changes(
+    caller: Caller,
+    query: ListPermissionsQuery,
+  ): Promise<PermissionChangePage> {
+    const where: Prisma.PermissionChangeWhereInput = {
+      changedBy: inAgency(caller),
+    };
     if (query.role) where.role = query.role;
     if (query.userId) where.userId = query.userId;
     const [rows, total] = await this.prisma.$transaction([
@@ -229,8 +244,8 @@ export class PermissionsService {
     let subjectRole: Role | null = null;
     let targetRole: Role;
     if (body.userId != null) {
-      const person = await this.prisma.user.findUnique({
-        where: { id: body.userId },
+      const person = await this.prisma.user.findFirst({
+        where: { id: body.userId, ...inAgency(caller) },
         select: { role: true },
       });
       if (!person) throw new NotFoundException('This person was not found.');
@@ -255,6 +270,7 @@ export class PermissionsService {
     }
     const subjectKey = body.userId ?? subjectRole;
     const where: Prisma.PermissionOverrideWhereInput = {
+      agencyId: caller.agencyId,
       module,
       action,
       ...(body.userId != null
@@ -263,7 +279,7 @@ export class PermissionsService {
     };
 
     await this.prisma.$transaction(async (tx) => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`permission:${subjectKey}:${module}:${action}`}))`;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`permission:${caller.agencyId}:${subjectKey}:${module}:${action}`}))`;
       const current = await tx.permissionOverride.findFirst({
         where,
         select: { id: true, effect: true },
@@ -281,6 +297,7 @@ export class PermissionsService {
       } else {
         await tx.permissionOverride.create({
           data: {
+            agencyId: caller.agencyId,
             role: subjectRole,
             userId: body.userId ?? null,
             module,
@@ -306,9 +323,12 @@ export class PermissionsService {
   }
 
   private filter(
+    caller: Caller,
     query: ListPermissionsQuery,
   ): Prisma.PermissionOverrideWhereInput {
-    const where: Prisma.PermissionOverrideWhereInput = {};
+    const where: Prisma.PermissionOverrideWhereInput = {
+      agencyId: caller.agencyId,
+    };
     if (query.role) where.role = query.role;
     if (query.userId) where.userId = query.userId;
     return where;

@@ -190,9 +190,10 @@ export class EmployerContributionComponentsService {
 
   /** Versions not archived, in payslip order, newest version of a name first. */
   async list(
+    caller: Caller,
     query: PaginationQuery,
   ): Promise<EmployerContributionComponentPage> {
-    const where = { archivedAt: null };
+    const where = { agencyId: caller.agencyId, archivedAt: null };
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.employerContributionComponent.findMany({
         where,
@@ -216,10 +217,12 @@ export class EmployerContributionComponentsService {
 
   /** Every create, edit, new version and archive, newest first, paginated (D-086). */
   async changes(
+    caller: Caller,
     query: PaginationQuery,
   ): Promise<EmployerContributionComponentChangePage> {
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.employerContributionComponentChange.findMany({
+        where: { changedBy: inAgency(caller) },
         select: {
           id: true,
           action: true,
@@ -231,7 +234,9 @@ export class EmployerContributionComponentsService {
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         ...pageArgs(query),
       }),
-      this.prisma.employerContributionComponentChange.count(),
+      this.prisma.employerContributionComponentChange.count({
+        where: { changedBy: inAgency(caller) },
+      }),
     ]);
     return {
       items: rows.map((row) => ({
@@ -281,7 +286,10 @@ export class EmployerContributionComponentsService {
         ? person.salaryPaise * mondaysOfMonth(first).length
         : person.salaryPaise;
     const versions = await this.prisma.employerContributionComponent.findMany({
-      where: employerCostInForce(monthEndOf(monthStartOf(first))),
+      where: employerCostInForce(
+        caller.agencyId,
+        monthEndOf(monthStartOf(first)),
+      ),
       select: SELECT,
       orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
       take: EMPLOYER_CONTRIBUTION_COMPONENTS_MAX,
@@ -340,7 +348,7 @@ export class EmployerContributionComponentsService {
         await this.lock(tx);
         const names = await tx.employerContributionComponent.groupBy({
           by: ['name'],
-          where: { archivedAt: null },
+          where: { agencyId: caller.agencyId, archivedAt: null },
         });
         if (
           !names.some((entry) => entry.name === fields.name) &&
@@ -350,10 +358,14 @@ export class EmployerContributionComponentsService {
             `You can have at most ${EMPLOYER_CONTRIBUTION_COMPONENTS_MAX} employer contributions. Archive one you no longer use first.`,
           );
         }
-        await this.checkRoom(tx);
-        await this.checkNoOverlap(tx, fields, null);
+        await this.checkRoom(tx, caller.agencyId);
+        await this.checkNoOverlap(tx, caller.agencyId, fields, null);
         const created = await tx.employerContributionComponent.create({
-          data: { ...this.data(fields), createdById: caller.id },
+          data: {
+            ...this.data(fields),
+            agencyId: caller.agencyId,
+            createdById: caller.id,
+          },
           select: SELECT,
         });
         await tx.employerContributionComponentChange.create({
@@ -386,7 +398,7 @@ export class EmployerContributionComponentsService {
       const row = await this.prisma.$transaction(async (tx) => {
         await this.lock(tx);
         const current = await tx.employerContributionComponent.findFirst({
-          where: { id, archivedAt: null },
+          where: { id, agencyId: caller.agencyId, archivedAt: null },
           select: SELECT,
         });
         if (!current) throw new NotFoundException(NOT_FOUND);
@@ -418,9 +430,9 @@ export class EmployerContributionComponentsService {
           throw new ConflictException(IN_USE);
         }
         if (next.name !== from.name)
-          await this.checkNameRoom(tx, next.name, id);
+          await this.checkNameRoom(tx, caller.agencyId, next.name, id);
         await this.checkEndKeepsUse(tx, id, next.effectiveTo);
-        await this.checkNoOverlap(tx, next, id);
+        await this.checkNoOverlap(tx, caller.agencyId, next, id);
         const saved = await tx.employerContributionComponent.update({
           where: { id },
           data: this.data(next),
@@ -457,7 +469,7 @@ export class EmployerContributionComponentsService {
       const row = await this.prisma.$transaction(async (tx) => {
         await this.lock(tx);
         const current = await tx.employerContributionComponent.findFirst({
-          where: { id, archivedAt: null },
+          where: { id, agencyId: caller.agencyId, archivedAt: null },
           select: SELECT,
         });
         if (!current) throw new NotFoundException(NOT_FOUND);
@@ -496,14 +508,14 @@ export class EmployerContributionComponentsService {
         };
         const message = fieldsError(next);
         if (message) throw new BadRequestException(message);
-        await this.checkRoom(tx);
+        await this.checkRoom(tx, caller.agencyId);
         const ended: Fields = {
           ...from,
           effectiveTo: addDays(dto.effectiveFrom, -1),
         };
         await this.checkEndKeepsUse(tx, id, ended.effectiveTo);
-        await this.checkNoOverlap(tx, ended, id);
-        await this.checkNoOverlap(tx, next, id);
+        await this.checkNoOverlap(tx, caller.agencyId, ended, id);
+        await this.checkNoOverlap(tx, caller.agencyId, next, id);
         await tx.employerContributionComponent.update({
           where: { id },
           data: { effectiveTo: toDbDate(ended.effectiveTo as string) },
@@ -518,7 +530,11 @@ export class EmployerContributionComponentsService {
           },
         });
         const created = await tx.employerContributionComponent.create({
-          data: { ...this.data(next), createdById: caller.id },
+          data: {
+            ...this.data(next),
+            agencyId: caller.agencyId,
+            createdById: caller.id,
+          },
           select: SELECT,
         });
         await tx.employerContributionComponentChange.create({
@@ -547,7 +563,7 @@ export class EmployerContributionComponentsService {
     const row = await this.prisma.$transaction(async (tx) => {
       await this.lock(tx);
       const current = await tx.employerContributionComponent.findFirst({
-        where: { id, archivedAt: null },
+        where: { id, agencyId: caller.agencyId, archivedAt: null },
         select: SELECT,
       });
       if (!current) throw new NotFoundException(NOT_FOUND);
@@ -600,6 +616,7 @@ export class EmployerContributionComponentsService {
   /** At most `EMPLOYER_CONTRIBUTION_COMPONENTS_MAX` distinct names; `renamingId` is the version being renamed. */
   private async checkNameRoom(
     tx: Prisma.TransactionClient,
+    agencyId: string,
     name: string,
     renamingId: string | null,
   ) {
@@ -607,6 +624,7 @@ export class EmployerContributionComponentsService {
       (
         await tx.employerContributionComponent.findMany({
           where: {
+            agencyId,
             archivedAt: null,
             ...(renamingId && { id: { not: renamingId } }),
           },
@@ -635,9 +653,9 @@ export class EmployerContributionComponentsService {
     };
   }
 
-  private async checkRoom(tx: Prisma.TransactionClient) {
+  private async checkRoom(tx: Prisma.TransactionClient, agencyId: string) {
     const rows = await tx.employerContributionComponent.count({
-      where: { archivedAt: null },
+      where: { agencyId, archivedAt: null },
     });
     if (rows >= EMPLOYER_COST_VERSIONS_MAX) {
       throw new UnprocessableEntityException(
@@ -649,11 +667,13 @@ export class EmployerContributionComponentsService {
   /** Two versions of one name never share a day (409). `selfId` is the version being changed. */
   private async checkNoOverlap(
     tx: Prisma.TransactionClient,
+    agencyId: string,
     fields: Fields,
     selfId: string | null,
   ) {
     const clash = await tx.employerContributionComponent.findFirst({
       where: {
+        agencyId,
         archivedAt: null,
         name: fields.name,
         ...(selfId && { id: { not: selfId } }),

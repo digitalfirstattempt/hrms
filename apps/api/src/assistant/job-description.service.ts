@@ -49,12 +49,13 @@ export class JobDescriptionService {
 
   /** `signal` ends the draft early (the browser went away); the draft's own deadline ends it too. */
   async draft(
-    user: Pick<SessionUser, 'id'>,
+    user: Pick<SessionUser, 'id' | 'agencyId'>,
     dto: DraftJobDescriptionDto,
     signal?: AbortSignal,
   ): Promise<JobDescriptionDraftResponse> {
     const text = await this.writer.write({
       userId: user.id,
+      agencyId: user.agencyId,
       system: JOB_DESCRIPTION_PROMPT,
       prompt: jobDescriptionRequest(dto),
       deadlineMs: DRAFT_DEADLINE_MS,

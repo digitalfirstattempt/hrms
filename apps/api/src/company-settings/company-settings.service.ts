@@ -63,7 +63,7 @@ const SELECT = {
 
 /**
  * First Attempt's own GSTIN and state (T-501, D-038) and the statutory values an invoice prints (legal
- * name, address, bank details, SAC, terms, signatory; T-518, D-098): one row, read by the Owner and
+ * name, address, bank details, SAC, terms, signatory; T-518, D-098): one row per agency (T-1500, D-780), read by the Owner and
  * Accounts, written by the Owner. Invoices copy them when they are raised, so changing them never
  * rewrites an invoice that is already out.
  */
@@ -74,9 +74,17 @@ export class CompanySettingsService {
     private readonly settings: AppSettingsService,
   ) {}
 
-  async get(now: Date = new Date()): Promise<CompanySettingsResponse> {
-    const row = await this.prisma.companySettings.findFirst({ select: SELECT });
-    return this.toResponse(row, now);
+  async get(
+    caller: Pick<Caller, 'agencyId'>,
+    now: Date = new Date(),
+  ): Promise<CompanySettingsResponse> {
+    const row = await this.prisma.companySettings.findUnique({
+      where: {
+        agencyId_singleton: { agencyId: caller.agencyId, singleton: true },
+      },
+      select: SELECT,
+    });
+    return this.toResponse(caller.agencyId, row, now);
   }
 
   /**
@@ -130,26 +138,32 @@ export class CompanySettingsService {
       updatedById: caller.id,
     };
     const row = await this.prisma.companySettings.upsert({
-      where: { singleton: true },
-      create: { singleton: true, ...values },
+      where: {
+        agencyId_singleton: { agencyId: caller.agencyId, singleton: true },
+      },
+      create: { agencyId: caller.agencyId, singleton: true, ...values },
       update: values,
       select: SELECT,
     });
-    return this.toResponse(row, now);
+    return this.toResponse(caller.agencyId, row, now);
   }
 
   /** The stored values plus what the API works out from them: the state code, the PAN, the rate, the prefix, the next number and what is missing. */
   private async toResponse(
+    agencyId: string,
     row: Stored | null,
     now: Date,
   ): Promise<CompanySettingsResponse> {
     const gstRatePercent = Number(
-      await this.settings.get('invoices.gstRatePercent'),
+      await this.settings.get('invoices.gstRatePercent', agencyId),
     );
-    const numberPrefix = await this.settings.get('invoices.numberPrefix');
+    const numberPrefix = await this.settings.get(
+      'invoices.numberPrefix',
+      agencyId,
+    );
     const financialYear = financialYearOf(indiaDay(now));
     const series = await this.prisma.invoiceSeries.findUnique({
-      where: { financialYear },
+      where: { agencyId_financialYear: { agencyId, financialYear } },
       select: { lastSeq: true },
     });
     const nextInvoiceNumber = invoiceNumber(

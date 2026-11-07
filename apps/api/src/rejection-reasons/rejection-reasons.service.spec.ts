@@ -6,6 +6,12 @@ import {
   RejectionReasonsService,
 } from './rejection-reasons.service.js';
 
+const CALLER = {
+  id: 'owner-1',
+  role: 'BOSS' as const,
+  agencyId: '00000000-0000-4000-8000-000000000001',
+};
+
 function setup() {
   const prisma = {
     rejectionReason: {
@@ -24,10 +30,10 @@ describe('RejectionReasonsService', () => {
   it('update is a 404 when the reason is gone or archived', async () => {
     const { prisma, service } = setup();
     prisma.rejectionReason.updateMany.mockResolvedValue({ count: 0 });
-    await expect(service.update('r1', { label: 'x' })).rejects.toThrow(
+    await expect(service.update(CALLER, 'r1', { label: 'x' })).rejects.toThrow(
       NotFoundException,
     );
-    await expect(service.archive('r1')).rejects.toThrow(NOT_FOUND);
+    await expect(service.archive(CALLER, 'r1')).rejects.toThrow(NOT_FOUND);
   });
 
   it('a unique violation on the name is one 409 sentence', async () => {
@@ -38,10 +44,10 @@ describe('RejectionReasonsService', () => {
         clientVersion: '7',
       }),
     );
-    await expect(service.update('r1', { label: 'x' })).rejects.toThrow(
+    await expect(service.update(CALLER, 'r1', { label: 'x' })).rejects.toThrow(
       ConflictException,
     );
-    await expect(service.update('r1', { label: 'x' })).rejects.toThrow(
+    await expect(service.update(CALLER, 'r1', { label: 'x' })).rejects.toThrow(
       DUPLICATE,
     );
   });
@@ -68,7 +74,7 @@ describe('RejectionReasonsService', () => {
       total: 7,
     });
     expect(prisma.rejectionReason.findMany).toHaveBeenCalledWith({
-      where: { id: { in: ['r1'] } },
+      where: { id: { in: ['r1'] }, agencyId: CALLER.agencyId },
       select: { id: true, label: true },
     });
   });

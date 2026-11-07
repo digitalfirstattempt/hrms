@@ -110,7 +110,7 @@ export class AssistantService {
     }
     const free = this.throttle.reserve(
       user.id,
-      await this.settings.get('assistant.questionsPer10Min'),
+      await this.settings.get('assistant.questionsPer10Min', user.agencyId),
     );
     try {
       // One question is one AI request of the agency's monthly quota (T-824, D-733).

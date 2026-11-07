@@ -27,6 +27,7 @@ export async function assertJoiningSet(
 /** A rejection reason goes only with a move to Dropped and must be one of the active catalog (T-882, F-149). */
 export async function assertRejectionReason(
   db: Prisma.TransactionClient,
+  agencyId: string,
   to: Stage,
   reasonId: string | null | undefined,
 ): Promise<void> {
@@ -34,7 +35,7 @@ export async function assertRejectionReason(
   const reason =
     to === 'DROPPED'
       ? await db.rejectionReason.findFirst({
-          where: { id: reasonId, archivedAt: null },
+          where: { id: reasonId, agencyId, archivedAt: null },
           select: { id: true },
         })
       : null;

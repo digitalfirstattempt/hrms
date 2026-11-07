@@ -717,9 +717,14 @@ export class EmployeesService {
   }
 
   /** The Owner's rule for Accounts, for the web app to hide the control (T-111, D-073). */
-  async salaryRule(): Promise<SalaryRuleResponse> {
+  async salaryRule(
+    caller: Pick<Caller, 'agencyId'>,
+  ): Promise<SalaryRuleResponse> {
     return {
-      accountsMayTarget: await this.settings.get('salary.accountsMayTarget'),
+      accountsMayTarget: await this.settings.get(
+        'salary.accountsMayTarget',
+        caller.agencyId,
+      ),
     };
   }
 
@@ -737,7 +742,10 @@ export class EmployeesService {
     if (id === caller.id && !isOwner(caller.role)) {
       throw new BadRequestException("You can't change your own salary.");
     }
-    const rule = await this.settings.get('salary.accountsMayTarget');
+    const rule = await this.settings.get(
+      'salary.accountsMayTarget',
+      caller.agencyId,
+    );
     return this.prisma.$transaction(async (tx) => {
       // Row lock: Prisma can't express FOR UPDATE. Two edits at once would otherwise log the
       // same `fromPaise` twice and the audit chain would not line up.

@@ -3,6 +3,7 @@ import type { PrismaService } from '../prisma/prisma.service.js';
 import { CompanySettingsService } from './company-settings.service.js';
 
 const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
+const AGENCY = { agencyId: '00000000-0000-4000-8000-000000000001' };
 const NOW = new Date('2026-11-03T06:00:00Z');
 
 function service(prisma: object, prefix = 'FA', rate = '18') {
@@ -40,9 +41,9 @@ const STORED = {
 describe('CompanySettingsService', () => {
   it('answers nulls, the shipped rate and prefix and everything missing until the Owner sets it up', async () => {
     const prisma = {
-      companySettings: { findFirst: vi.fn().mockResolvedValue(null) },
+      companySettings: { findUnique: vi.fn().mockResolvedValue(null) },
     };
-    const result = await service(prisma).get(NOW);
+    const result = await service(prisma).get(AGENCY, NOW);
     expect(result).toMatchObject({
       gstin: null,
       state: null,
@@ -70,10 +71,10 @@ describe('CompanySettingsService', () => {
   it('works the state code, PAN, rate and next number out from the stored row (D-201, D-202)', async () => {
     const findUnique = vi.fn().mockResolvedValue({ lastSeq: 41 });
     const prisma = {
-      companySettings: { findFirst: vi.fn().mockResolvedValue(STORED) },
+      companySettings: { findUnique: vi.fn().mockResolvedValue(STORED) },
       invoiceSeries: { findUnique },
     };
-    const result = await service(prisma, 'AB1', '5').get(NOW);
+    const result = await service(prisma, 'AB1', '5').get(AGENCY, NOW);
     expect(result).toMatchObject({
       gstin: '27AAPFU0939F1ZV',
       stateCode: '27',
@@ -84,15 +85,25 @@ describe('CompanySettingsService', () => {
       updatedAt: '2026-10-13T06:00:00.000Z',
     });
     expect(findUnique).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { financialYear: '2026-27' } }),
+      expect.objectContaining({
+        where: {
+          agencyId_financialYear: {
+            agencyId: AGENCY.agencyId,
+            financialYear: '2026-27',
+          },
+        },
+      }),
     );
   });
 
   it('numbers the next invoice in the new financial year from 1 April, India time', async () => {
     const prisma = {
-      companySettings: { findFirst: vi.fn().mockResolvedValue(STORED) },
+      companySettings: { findUnique: vi.fn().mockResolvedValue(STORED) },
     };
-    const result = await service(prisma).get(new Date('2027-03-31T19:00:00Z'));
+    const result = await service(prisma).get(
+      AGENCY,
+      new Date('2027-03-31T19:00:00Z'),
+    );
     expect(result.nextInvoiceNumber).toBe('FA/27-28/0001');
   });
 
@@ -109,8 +120,13 @@ describe('CompanySettingsService', () => {
     );
     expect(upsert).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { singleton: true },
-        create: expect.objectContaining({ updatedById: ME }),
+        where: {
+          agencyId_singleton: { agencyId: AGENCY.agencyId, singleton: true },
+        },
+        create: expect.objectContaining({
+          agencyId: AGENCY.agencyId,
+          updatedById: ME,
+        }),
         update: expect.objectContaining({ updatedById: ME }),
       }),
     );

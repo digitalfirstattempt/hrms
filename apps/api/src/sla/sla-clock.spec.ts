@@ -19,7 +19,9 @@ describe('sla clock', () => {
     const settings = {
       get: (key: string) => Promise.resolve(values[key]),
     } as unknown as AppSettingsService;
-    expect(await slaTargets(settings)).toEqual({
+    expect(
+      await slaTargets(settings, '00000000-0000-4000-8000-000000000001'),
+    ).toEqual({
       FEEDBACK: 24 * HOUR_MS,
       SHORTLIST: 72 * HOUR_MS,
       JOINING: 30 * DAY_MS,

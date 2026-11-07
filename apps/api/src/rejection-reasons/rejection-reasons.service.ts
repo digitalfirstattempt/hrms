@@ -34,16 +34,19 @@ export const DUPLICATE = 'A rejection reason with this name already exists.';
 
 /**
  * The catalog of reasons a submission is dropped for (T-882, F-149). Anyone who moves candidates
- * reads it; the Owner changes it (the controller's roles). One list for the agency, so the catalog
- * itself is not row-scoped; the analytics are, through `submissionScope`.
+ * reads it; the Owner changes it (the controller's roles). One list per agency (T-1500, D-780):
+ * the catalog is the caller's own, and the analytics are row-scoped through `submissionScope`.
  */
 @Injectable()
 export class RejectionReasonsService {
   constructor(private readonly prisma: PrismaService) {}
 
   /** Reasons not archived, by name. */
-  async list(query: PaginationQuery): Promise<RejectionReasonPage> {
-    const where = { archivedAt: null };
+  async list(
+    caller: Caller,
+    query: PaginationQuery,
+  ): Promise<RejectionReasonPage> {
+    const where = { agencyId: caller.agencyId, archivedAt: null };
     const [items, total] = await this.prisma.$transaction([
       this.prisma.rejectionReason.findMany({
         where,
@@ -57,12 +60,13 @@ export class RejectionReasonsService {
   }
 
   async create(
+    caller: Caller,
     dto: CreateRejectionReasonDto,
   ): Promise<RejectionReasonResponse> {
     try {
       return await this.prisma.$transaction(async (tx) => {
         const count = await tx.rejectionReason.count({
-          where: { archivedAt: null },
+          where: { agencyId: caller.agencyId, archivedAt: null },
         });
         if (count >= REJECTION_REASONS_MAX) {
           throw new UnprocessableEntityException(
@@ -70,7 +74,11 @@ export class RejectionReasonsService {
           );
         }
         return tx.rejectionReason.create({
-          data: { label: dto.label, vendorFeedback: dto.vendorFeedback },
+          data: {
+            agencyId: caller.agencyId,
+            label: dto.label,
+            vendorFeedback: dto.vendorFeedback,
+          },
           select: SELECT,
         });
       });
@@ -81,12 +89,13 @@ export class RejectionReasonsService {
   }
 
   async update(
+    caller: Caller,
     id: string,
     dto: UpdateRejectionReasonDto,
   ): Promise<RejectionReasonResponse> {
     try {
       const { count } = await this.prisma.rejectionReason.updateMany({
-        where: { id, archivedAt: null },
+        where: { id, agencyId: caller.agencyId, archivedAt: null },
         data: { label: dto.label, vendorFeedback: dto.vendorFeedback },
       });
       if (count === 0) throw new NotFoundException(NOT_FOUND);
@@ -101,9 +110,9 @@ export class RejectionReasonsService {
   }
 
   /** Archives a reason: it leaves the pick list, dropped candidates keep it. 404 when gone or already archived. */
-  async archive(id: string): Promise<RejectionReasonResponse> {
+  async archive(caller: Caller, id: string): Promise<RejectionReasonResponse> {
     const { count } = await this.prisma.rejectionReason.updateMany({
-      where: { id, archivedAt: null },
+      where: { id, agencyId: caller.agencyId, archivedAt: null },
       data: { archivedAt: new Date() },
     });
     if (count === 0) throw new NotFoundException(NOT_FOUND);
@@ -131,7 +140,10 @@ export class RejectionReasonsService {
       _count: { _all: true },
     });
     const reasons = await this.prisma.rejectionReason.findMany({
-      where: { id: { in: groups.flatMap((g) => g.rejectionReasonId ?? []) } },
+      where: {
+        id: { in: groups.flatMap((g) => g.rejectionReasonId ?? []) },
+        agencyId: caller.agencyId,
+      },
       select: { id: true, label: true },
     });
     const labels = new Map(reasons.map((r) => [r.id, r.label]));

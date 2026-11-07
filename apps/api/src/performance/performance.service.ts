@@ -79,7 +79,10 @@ export class PerformanceService {
     const month = query.month ?? currentMonth(now);
     const role = query.role ?? 'RECRUITER';
     const sort = query.sort ?? 'joinings';
-    const teamLeadsRanked = await this.settings.get(TEAM_LEAD_SETTING);
+    const teamLeadsRanked = await this.settings.get(
+      TEAM_LEAD_SETTING,
+      user.agencyId,
+    );
     if (role === 'TL' && (!teamLeadsRanked || user.role === 'TL')) {
       throw new ForbiddenException('Team leads are not ranked.');
     }
@@ -102,7 +105,7 @@ export class PerformanceService {
         );
       }
       const ids = people.map((p) => p.id);
-      const points = await readPoints(this.settings);
+      const points = await readPoints(this.settings, user.agencyId);
       const [scores, extras] = await Promise.all([
         monthScores(db, ids, month),
         monthExtras(db, ids, month),
@@ -184,7 +187,10 @@ export class PerformanceService {
     now = new Date(),
   ): Promise<MyPerformanceResponse> {
     const month = query.month ?? currentMonth(now);
-    if (user.role === 'TL' && !(await this.settings.get(TEAM_LEAD_SETTING))) {
+    if (
+      user.role === 'TL' &&
+      !(await this.settings.get(TEAM_LEAD_SETTING, user.agencyId))
+    ) {
       throw new ForbiddenException('Team leads have no targets or rank.');
     }
     const role = user.role === 'TL' ? 'TL' : 'RECRUITER';
@@ -203,7 +209,7 @@ export class PerformanceService {
               take: LEADERBOARD_MAX_PEOPLE,
             });
       const ids = group.map((p) => p.id);
-      const points = await readPoints(this.settings);
+      const points = await readPoints(this.settings, user.agencyId);
       const [scores, extras] = await Promise.all([
         monthScores(db, ids, month),
         monthExtras(db, ids, month),
@@ -264,7 +270,8 @@ export class PerformanceService {
       );
     }
     const mayTargetTeamLeads =
-      user.role !== 'TL' && (await this.settings.get(TEAM_LEAD_SETTING));
+      user.role !== 'TL' &&
+      (await this.settings.get(TEAM_LEAD_SETTING, user.agencyId));
     const person = await this.prisma.user.findFirst({
       where: {
         AND: [

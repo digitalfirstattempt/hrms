@@ -9,6 +9,7 @@ import {
   PipelineConfigService,
 } from './pipeline-config.service.js';
 
+const AGENCY = { agencyId: '00000000-0000-4000-8000-000000000001' };
 const dto = (over: Partial<UpdatePipelineStageDto> = {}) =>
   ({
     label: null,
@@ -49,7 +50,7 @@ describe('PipelineConfigService.update', () => {
   });
 
   it('takes the advisory lock before it reads the set', async () => {
-    await service.update('SCREENING', dto());
+    await service.update(AGENCY, 'SCREENING', dto());
     const lock = tx.$executeRaw.mock.invocationCallOrder[0];
     const read = tx.pipelineStageRule.findMany.mock.invocationCallOrder[0];
     expect(lock).toBeLessThan(read);
@@ -57,10 +58,10 @@ describe('PipelineConfigService.update', () => {
 
   it('refuses allowed sources and checks on a stage the system enters (422)', async () => {
     await expect(
-      service.update('SELECTED', dto({ allowedFrom: ['SCREENING'] })),
+      service.update(AGENCY, 'SELECTED', dto({ allowedFrom: ['SCREENING'] })),
     ).rejects.toThrow(UnprocessableEntityException);
     await expect(
-      service.update('JOINED', dto({ requiredChecks: ['NOTE'] })),
+      service.update(AGENCY, 'JOINED', dto({ requiredChecks: ['NOTE'] })),
     ).rejects.toThrow(UnprocessableEntityException);
     expect(tx.pipelineStageRule.upsert).not.toHaveBeenCalled();
   });
@@ -76,7 +77,11 @@ describe('PipelineConfigService.update', () => {
       },
     ];
     await expect(
-      service.update('CV_SUBMITTED', dto({ allowedFrom: ['SCREENING'] })),
+      service.update(
+        AGENCY,
+        'CV_SUBMITTED',
+        dto({ allowedFrom: ['SCREENING'] }),
+      ),
     ).rejects.toThrow(UnprocessableEntityException);
     expect(tx.pipelineStageRule.upsert).not.toHaveBeenCalled();
   });
@@ -93,12 +98,14 @@ describe('PipelineConfigService.update', () => {
     ];
     await expect(
       service.update(
+        AGENCY,
         'CV_SUBMITTED',
         dto({ label: undefined as unknown as null }),
       ),
     ).rejects.toThrow(new ConflictException(LABEL_TAKEN));
     rows = [];
     await service.update(
+      AGENCY,
       'CV_SUBMITTED',
       dto({ label: undefined as unknown as null }),
     );

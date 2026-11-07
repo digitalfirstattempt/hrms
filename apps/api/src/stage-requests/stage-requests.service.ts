@@ -221,7 +221,12 @@ export class StageRequestsService {
       to: dto.stage,
       note: dto.note,
     });
-    await assertRejectionReason(this.prisma, dto.stage, dto.rejectionReasonId);
+    await assertRejectionReason(
+      this.prisma,
+      caller.agencyId,
+      dto.stage,
+      dto.rejectionReasonId,
+    );
     const pending = await this.prisma.stageChangeRequest.findFirst({
       where: { submissionId: submission.id, status: 'PENDING' },
       select: { id: true },
