@@ -13,7 +13,7 @@ import { formatPaise } from "@/lib/money";
 import { useApprovePayoutStep, type VendorPayout } from "./queries";
 
 /** The two approval steps that need a reason (T-850, F-117): put a payout on hold, or take its approval back. */
-export type ReasonStep = { payout: VendorPayout; step: "hold" | "revoke-approval" };
+export type ReasonStep = { payout: VendorPayout; step: "hold" | "revoke-approval" | "override-approve" };
 
 const COPY = {
   hold: {
@@ -23,6 +23,14 @@ const COPY = {
     action: "Hold payout",
     pending: "Holding…",
     done: (code: string) => `${code} is on hold.`,
+  },
+  "override-approve": {
+    title: "Approve anyway",
+    describe: (code: string, vendor: string, amount: string) => `${code} is not eligible yet. As Owner you can approve ${amount} to ${vendor} early. Your reason is kept on the payout's history.`,
+    placeholder: "Why this payout is approved before it is eligible",
+    action: "Approve anyway",
+    pending: "Approving…",
+    done: (code: string) => `${code} approved as an exception.`,
   },
   "revoke-approval": {
     title: "Take approval back",

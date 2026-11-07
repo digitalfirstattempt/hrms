@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -28,6 +29,7 @@ import { formatRupees } from '../payments/rupees.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { ListVendorPayoutsQuery } from './dto/list-vendor-payouts.query.js';
 import type { AdjustPayoutDto } from './dto/adjust-payout.dto.js';
+import { ApprovePayoutDto } from './dto/approve-payout.dto.js';
 import type { MarkPayoutPaidDto } from './dto/mark-payout-paid.dto.js';
 import type {
   VendorPayoutInvoice,
@@ -144,6 +146,27 @@ function notEligible(
           .join(' and ')
       : 'its due day or replacement period has not ended';
   return new ConflictException(`This payout can't be ${action} yet: ${why}.`);
+}
+
+/**
+ * What to do about a payout that is not `ELIGIBLE` when the caller gives an override reason (T-1210, D-902): only the
+ * Owner may pay or approve it anyway, and the reason lands on the payout's event row. Returns the event note, or null
+ * when the payout is eligible (a reason sent then is ignored). Without a reason it is the usual 409.
+ */
+function overrideNote(
+  caller: Caller,
+  action: string,
+  standing: CommissionResult,
+  reason: string | null | undefined,
+): string | null {
+  if (standing.eligibility === 'ELIGIBLE') return null;
+  if (!reason) throw notEligible(action, standing);
+  if (caller.role !== 'BOSS') {
+    throw new ForbiddenException(
+      'Only the Owner can override the eligibility check.',
+    );
+  }
+  return `Eligibility override: ${reason}`;
 }
 
 /** The client invoice line in force for a placement, if its invoice is one the caller may read. */
@@ -454,9 +477,12 @@ export class VendorPayoutsService {
       }
       // An approval does not outlive its grounds: a liability proposed or an invoice voided since is seen here (D-391).
       const standing = await eligibilityNow(tx, id, today);
-      if (standing.eligibility !== 'ELIGIBLE') {
-        throw notEligible('paid', standing);
-      }
+      const override = overrideNote(
+        caller,
+        'paid',
+        standing,
+        dto.overrideReason,
+      );
       const owed = payoutOutstandingPaise(locked);
       if (owed <= 0) {
         throw new BadRequestException('Nothing is owed on this payout.');
@@ -518,8 +544,13 @@ export class VendorPayoutsService {
           fromStatus: 'DUE',
           toStatus: settled ? 'PAID' : 'DUE',
           note: settled
-            ? null
-            : `${formatRupees(amountPaise)}${dto.reference ? `, ref ${dto.reference}` : ''}`,
+            ? override
+            : [
+                `${formatRupees(amountPaise)}${dto.reference ? `, ref ${dto.reference}` : ''}`,
+                override,
+              ]
+                .filter(Boolean)
+                .join('. '),
           byId: caller.id,
         },
         select: { id: true },
@@ -861,8 +892,20 @@ export class VendorPayoutsService {
   }
 
   /** Approves a payout whose due day has come for payment (T-850, F-117, D-325, D-326). */
-  approve(caller: Caller, id: string, now: Date = new Date()) {
-    return this.approvalStep(caller, id, 'APPROVED', null, now);
+  approve(
+    caller: Caller,
+    id: string,
+    now: Date = new Date(),
+    dto: ApprovePayoutDto = new ApprovePayoutDto(),
+  ) {
+    return this.approvalStep(
+      caller,
+      id,
+      'APPROVED',
+      null,
+      now,
+      dto.overrideReason,
+    );
   }
 
   /** Takes an approval back, with a reason (T-850). */
@@ -902,6 +945,7 @@ export class VendorPayoutsService {
     kind: 'APPROVED' | 'APPROVAL_REVOKED' | 'HELD' | 'RELEASED',
     reason: string | null,
     now: Date,
+    overrideReason?: string | null,
   ): Promise<VendorPayoutResponse> {
     const today = indiaDay(now);
     const payout = await this.prisma.vendorPayout.findFirst({
@@ -920,6 +964,7 @@ export class VendorPayoutsService {
       const locked = await lockPayout(tx, id);
       if (locked.status !== 'DUE') throw new ConflictException(PAYOUT_CHANGED);
       let data: Prisma.VendorPayoutUncheckedUpdateInput;
+      let note = reason;
       switch (kind) {
         case 'APPROVED': {
           if (locked.heldAt) {
@@ -931,9 +976,7 @@ export class VendorPayoutsService {
             throw new ConflictException('This payout is already approved.');
           }
           const standing = await eligibilityNow(tx, id, today);
-          if (standing.eligibility !== 'ELIGIBLE') {
-            throw notEligible('approved', standing);
-          }
+          note = overrideNote(caller, 'approved', standing, overrideReason);
           data = { approvedAt: now, approvedById: caller.id };
           break;
         }
@@ -973,7 +1016,7 @@ export class VendorPayoutsService {
           kind,
           fromStatus: 'DUE',
           toStatus: 'DUE',
-          note: reason,
+          note,
           byId: caller.id,
         },
         select: { id: true },

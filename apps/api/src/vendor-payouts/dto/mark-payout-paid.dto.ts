@@ -1,4 +1,5 @@
 import {
+  MAX_PAYOUT_APPROVAL_REASON,
   MAX_PAYOUT_PAISE,
   PAYMENT_METHODS,
   type PaymentMethod,
@@ -82,4 +83,18 @@ export class MarkPayoutPaidDto {
   @IsString()
   @MaxLength(100)
   vendorInvoiceNo?: string | null;
+
+  /** Owner only (T-1210, D-902): why a payout that is not eligible is paid anyway; kept on the payout's event row. */
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    maxLength: MAX_PAYOUT_APPROVAL_REASON,
+  })
+  @Transform(trimOrNull)
+  @IsOptional()
+  @IsString()
+  @MaxLength(MAX_PAYOUT_APPROVAL_REASON, {
+    message: `The reason can be at most ${MAX_PAYOUT_APPROVAL_REASON} characters.`,
+  })
+  overrideReason?: string | null;
 }

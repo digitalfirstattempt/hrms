@@ -342,6 +342,52 @@ describe('Vendor payout approval (e2e)', () => {
     expect((await step(c.boss, p.id, 'hold', REASON)).status).toBe(409);
   });
 
+  it('only the Owner can approve and pay a blocked payout anyway, with a reason that is kept on the event row (T-1210)', async () => {
+    const p = await payout(vendorId, undefined, false);
+    expect(p.eligibility).toBe('BLOCKED');
+    const why = {
+      overrideReason: 'The client confirmed payment is on its way.',
+    };
+    // No reason: the usual refusal. A reason from a Manager or Accounts: 403 and nothing written.
+    expect((await step(c.boss, p.id, 'approve')).status).toBe(409);
+    expect((await step(c.manager, p.id, 'approve', why)).status).toBe(403);
+    expect((await step(c.accounts, p.id, 'approve', why)).status).toBe(403);
+    expect((await reread(p.id)).approval).not.toBe('APPROVED');
+    const approved = await step(c.boss, p.id, 'approve', why).expect(200);
+    expect(approved.body.approval).toBe('APPROVED');
+    const event = await prisma.vendorPayoutEvent.findFirstOrThrow({
+      where: { payoutId: p.id, kind: 'APPROVED' },
+    });
+    expect(event.byId).toBe(boss.id);
+    expect(event.note).toBe(`Eligibility override: ${why.overrideReason}`);
+    // Paying: still blocked without the override, Accounts cannot use it, the Owner can.
+    const refused = await pay(c.accounts, p.id);
+    expect(refused.status).toBe(409);
+    expect((await pay(c.accounts, p.id, why)).status).toBe(403);
+    expect((await pay(c.boss, p.id, { overrideReason: '   ' })).status).toBe(
+      409,
+    );
+    const paid = await pay(c.boss, p.id, why).expect(200);
+    expect(paid.body.status).toBe('PAID');
+    const paidEvent = await prisma.vendorPayoutEvent.findFirstOrThrow({
+      where: { payoutId: p.id, kind: 'PAID' },
+    });
+    expect(paidEvent.note).toBe(`Eligibility override: ${why.overrideReason}`);
+    await expectConsistent(p.id);
+  });
+
+  it('an override reason on an eligible payout changes nothing', async () => {
+    const p = await payout();
+    const res = await step(c.manager, p.id, 'approve', {
+      overrideReason: 'not needed',
+    }).expect(200);
+    expect(res.body.approval).toBe('APPROVED');
+    const event = await prisma.vendorPayoutEvent.findFirstOrThrow({
+      where: { payoutId: p.id, kind: 'APPROVED' },
+    });
+    expect(event.note).toBeNull();
+  });
+
   it('refuses to pay until approved, and pays once it is', async () => {
     const p = await payout();
     const refused = await pay(c.accounts, p.id);

@@ -11,6 +11,7 @@ import {
 import {
   ApiBadRequestResponse,
   ApiConflictResponse,
+  ApiForbiddenResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
 } from '@nestjs/swagger';
@@ -30,6 +31,7 @@ import { CancelPayoutDto } from './dto/cancel-payout.dto.js';
 import { ListPayoutForecastQuery } from './dto/list-payout-forecast.query.js';
 import { PayoutForecastPage } from './dto/payout-forecast.response.js';
 import { ListVendorPayoutsQuery } from './dto/list-vendor-payouts.query.js';
+import { ApprovePayoutDto } from './dto/approve-payout.dto.js';
 import { MarkPayoutPaidDto } from './dto/mark-payout-paid.dto.js';
 import { PayoutApprovalReasonDto } from './dto/payout-approval-reason.dto.js';
 import { ReversePayoutDto } from './dto/reverse-payout.dto.js';
@@ -101,13 +103,17 @@ export class VendorPayoutsController {
   @ApiNotFoundResponse({ description: 'This vendor payout was not found.' })
   @ApiConflictResponse({
     description:
-      'Paid, cancelled, held, already approved or not yet past its due day.',
+      'Paid, cancelled, held, already approved or not eligible (no override reason given).',
+  })
+  @ApiForbiddenResponse({
+    description: 'An override reason from anyone but the Owner.',
   })
   approve(
     @CurrentUser() user: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: ApprovePayoutDto,
   ): Promise<VendorPayoutResponse> {
-    return this.payouts.approve(user, id);
+    return this.payouts.approve(user, id, new Date(), body);
   }
 
   @Post(':id/revoke-approval')
@@ -244,6 +250,9 @@ export class VendorPayoutsController {
   })
   @ApiNotFoundResponse({ description: 'This vendor payout was not found.' })
   @ApiConflictResponse({ description: 'The payout is paid or cancelled.' })
+  @ApiForbiddenResponse({
+    description: 'An override reason from anyone but the Owner.',
+  })
   markPaid(
     @CurrentUser() user: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
