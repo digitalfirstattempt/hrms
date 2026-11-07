@@ -681,6 +681,7 @@ export class DataMigrationService {
     await this.prisma.migrationRun.update({
       where: { id },
       data: {
+        finishedAt: new Date(),
         createdRows: count('CREATED'),
         skippedRows: count('SKIPPED'),
         failedRows: count('FAILED'),

@@ -6967,6 +6967,8 @@ model MigrationRun {
   createdById      String
   createdAt        DateTime        @default(now())
   updatedAt        DateTime        @updatedAt
+  /// Set when the import ends, also when it threw (T-1401, D-865); null while it is still writing, and the undo is refused until it is set.
+  finishedAt       DateTime?
   /// Undone by the Owner (T-1031, D-500): when, who, why and how many records were archived. All four or none (CHECK in the migration; reason 1 to 500 characters).
   undoneAt         DateTime?
   undoneById       String?
