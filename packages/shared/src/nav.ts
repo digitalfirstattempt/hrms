@@ -2,6 +2,7 @@ import { ASSISTANT_ROLES } from "./assistant.js";
 import { AUDIT_ROLES } from "./audit.js";
 import { SALARY_ROLES } from "./employees.js";
 import { SLA_READ_ROLES } from "./sla.js";
+import { SUBSCRIPTION_ROLES } from "./subscription.js";
 import { TIMESHEET_READ_ROLES } from "./timesheets.js";
 import { COST_SHEET_READ_ROLES } from "./payroll-cost-sheet.js";
 import { JOINING_READ_ROLES } from "./joinings.js";
@@ -14,7 +15,7 @@ export type NavIcon =
   | "Magnet" | "Handshake" | "IdCard" | "CalendarClock" | "ListChecks" | "Trophy"
   | "FileText" | "Wallet" | "Receipt" | "Banknote"
   | "Megaphone" | "MessageSquareText" | "MessagesSquare" | "BarChart3" | "Sparkles" | "Settings"
-  | "ScrollText" | "Activity" | "ShieldCheck" | "Timer";
+  | "ScrollText" | "Activity" | "ShieldCheck" | "Timer" | "CreditCard";
 
 export interface NavItem {
   slug: string;
@@ -85,6 +86,7 @@ export const NAV: NavSection[] = [
       { slug: "expenses", title: "Expenses", icon: "Receipt", purpose: "Log and approve business expenses.", roles: LEADERSHIP_ACCOUNTS },
       { slug: "payroll", title: "Payroll", icon: "Banknote", purpose: "Run monthly payroll from each employee's salary and download payslips.", roles: [...SALARY_ROLES] },
       { slug: "cost-sheet", title: "Payroll cost sheet", icon: "Banknote", purpose: "What payroll cost each month for the people deployed at each client site: pay, benefits, adjustments and employer contributions.", roles: [...COST_SHEET_READ_ROLES] },
+      { slug: "subscription", title: "Subscription", icon: "CreditCard", purpose: "Your agency's plan: trial, upgrade or downgrade, renewal and cancellation.", roles: [...SUBSCRIPTION_ROLES] },
     ],
   },
   {

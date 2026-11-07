@@ -714,6 +714,16 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     detail: `${words('"dataClass"')} || ': ' || CASE WHEN "dataClass"::text IN (${CLEARED_RETENTION_CLASSES}) THEN "deleted" || ' imports cleared, older than ' ELSE "deleted" || ' rows older than ' END || "days" || ' days'`,
   },
   {
+    // A step the system took (renewal, trial ending) has no actor, so the Audit Center does not list it; the Subscription page does.
+    key: 'subscription',
+    table: 'subscription_changes',
+    area: 'SETTINGS',
+    actor: ACTOR,
+    action: `'Subscription: ' || lower(replace("action"::text, '_', ' '))`,
+    subject: null,
+    detail: `"toValue"->>'plan'`,
+  },
+  {
     key: 'setting',
     table: 'app_setting_changes',
     area: 'SETTINGS',

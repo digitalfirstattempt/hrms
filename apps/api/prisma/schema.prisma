@@ -40,12 +40,13 @@ model Agency {
   createdAt  DateTime     @default(now())
   updatedAt  DateTime     @updatedAt
 
-  users      User[]
-  clients    Client[]
-  vendors    Vendor[]
-  candidates Candidate[]
-  shifts     Shift[]
-  taxConfigs TaxRegimeConfig[]
+  users        User[]
+  clients      Client[]
+  vendors      Vendor[]
+  candidates   Candidate[]
+  shifts       Shift[]
+  taxConfigs   TaxRegimeConfig[]
+  subscription AgencySubscription?
 
   @@map("agencies")
 }
@@ -553,8 +554,8 @@ enum ExpenseCategory {
 model User {
   id                     String             @id @default(uuid())
   /// The agency (tenant) this user belongs to (T-822, D-600). Set by the API from the caller's session, never from a request. The DB default is the bootstrap agency, for rows written outside the API.
-  agencyId String @default("00000000-0000-4000-8000-000000000001")
-  agency   Agency @relation(fields: [agencyId], references: [id])
+  agencyId               String             @default("00000000-0000-4000-8000-000000000001")
+  agency                 Agency             @relation(fields: [agencyId], references: [id])
   name                   String
   email                  String             @unique
   /// argon2id hash (T-102). Never selected outside the auth service, never returned.
@@ -780,6 +781,7 @@ model User {
   userChangesToLine                     UserChange[]                          @relation("UserChangeToLine")
   shiftChangesAbout                     ShiftChange[]                         @relation("ShiftChangeUser")
   shiftChangesMade                      ShiftChange[]                         @relation("ShiftChangeBy")
+  subscriptionChangesMade               SubscriptionChange[]                  @relation("SubscriptionChangeBy")
   employeeDocuments                     EmployeeDocument[]                    @relation("EmployeeDocumentOwner")
   documentsUploaded                     EmployeeDocument[]                    @relation("EmployeeDocumentUploadedBy")
   documentsArchived                     EmployeeDocument[]                    @relation("EmployeeDocumentArchivedBy")
@@ -881,8 +883,8 @@ model User {
   @@index([reportsToId])
   @@index([role])
   @@index([name])
-  @@map("users")
   @@index([agencyId])
+  @@map("users")
 }
 
 /// Audit log: one row per salary change (T-406, D-014), written in the same transaction as the change.
@@ -1111,8 +1113,8 @@ model EmployeeIdentityEvent {
 model Client {
   id                  String                @id @default(uuid())
   /// The agency (tenant) this client belongs to (T-822, D-600). Set by the API from the caller's session, never from a request. The DB default is the bootstrap agency, for rows written outside the API.
-  agencyId String @default("00000000-0000-4000-8000-000000000001")
-  agency   Agency @relation(fields: [agencyId], references: [id])
+  agencyId            String                @default("00000000-0000-4000-8000-000000000001")
+  agency              Agency                @relation(fields: [agencyId], references: [id])
   /// Human code, shown as CLI-0001.
   code                Int                   @unique @default(autoincrement())
   name                String
@@ -1206,8 +1208,8 @@ model Client {
   @@index([status])
   @@index([approvalStatus])
   @@index([approvalDecidedById])
-  @@map("clients")
   @@index([agencyId])
+  @@map("clients")
 }
 
 /// The client's commercial terms as they stood after each change (T-893, D-268). Append-only: the rate a past placement was priced on is a row here, never recomputed from the live client.
@@ -2005,20 +2007,20 @@ model RequirementApprovalChange {
 
 /// One record per person. Phone and email are unique so duplicates are rejected.
 model Candidate {
-  id      String  @id @default(uuid())
+  id       String  @id @default(uuid())
   /// The agency (tenant) this candidate belongs to (T-822, D-600). Set by the API from the caller's session, never from a request. The DB default is the bootstrap agency, for rows written outside the API.
-  agencyId String @default("00000000-0000-4000-8000-000000000001")
-  agency   Agency @relation(fields: [agencyId], references: [id])
+  agencyId String  @default("00000000-0000-4000-8000-000000000001")
+  agency   Agency  @relation(fields: [agencyId], references: [id])
   /// Human code, shown as CAND-0001.
-  code    Int     @unique @default(autoincrement())
-  name    String
+  code     Int     @unique @default(autoincrement())
+  name     String
   /// Unique inside the agency (`@@unique([agencyId, phone])`), not across agencies (T-822, D-600): one phone can be a candidate of two agencies.
-  phone   String
+  phone    String
   /// Stored lower-case via normalizeEmail, so a case-only duplicate hits the unique index.
   /// CHECK candidates_email_lowercase enforces it (D-009, T-110).
-  email   String?
+  email    String?
   /// Recruiter in charge. Recruiter data scope filters on it.
-  ownerId String
+  ownerId  String
 
   // Profile (T-301). All nullable for existing rows; the create DTO (T-302) decides
   // which are required.
@@ -2089,15 +2091,15 @@ model Candidate {
   mergesIn              CandidateMerge[]   @relation("MergeSurvivor")
   mergedInto            CandidateMerge[]   @relation("MergeLoser")
 
+  @@unique([agencyId, phone])
+  @@unique([agencyId, email])
   @@index([ownerId])
   @@index([currentLocation])
   @@index([noticePeriodDays])
   @@index([vendorId])
   @@index([submittedByVendorUserId])
-  @@unique([agencyId, phone])
-  @@unique([agencyId, email])
-  @@map("candidates")
   @@index([agencyId])
+  @@map("candidates")
 }
 
 /// A note someone who can see the candidate adds (T-793, F-030, D-127; T-809, D-142): who wrote it and when.
@@ -4225,8 +4227,8 @@ model PaymentReversal {
 model Vendor {
   id                  String                   @id @default(uuid())
   /// The agency (tenant) this vendor belongs to (T-822, D-600). Set by the API from the caller's session, never from a request. The DB default is the bootstrap agency, for rows written outside the API.
-  agencyId String @default("00000000-0000-4000-8000-000000000001")
-  agency   Agency @relation(fields: [agencyId], references: [id])
+  agencyId            String                   @default("00000000-0000-4000-8000-000000000001")
+  agency              Agency                   @relation(fields: [agencyId], references: [id])
   /// Human code, shown as VEN-0001.
   code                Int                      @unique @default(autoincrement())
   /// Agency name.
@@ -4319,8 +4321,8 @@ model Vendor {
   @@index([status])
   @@index([verificationStatus])
   @@index([createdAt])
-  @@map("vendors")
   @@index([agencyId])
+  @@map("vendors")
 }
 
 /// One of a vendor's documents (bank, GST, PAN, agreement) and when it is next reviewed (T-885, F-152, D-249). Four rows
@@ -7264,4 +7266,102 @@ model PipelineStageRule {
   updatedAt      DateTime        @updatedAt
 
   @@map("pipeline_stage_rules")
+}
+
+enum BillingInterval {
+  MONTHLY
+  YEARLY
+}
+
+enum SubscriptionStatus {
+  TRIALING
+  ACTIVE
+  CANCELLED
+  EXPIRED
+}
+
+enum SubscriptionChangeAction {
+  TRIAL_STARTED
+  SUBSCRIBED
+  UPGRADED
+  DOWNGRADE_SCHEDULED
+  CHANGE_UNSCHEDULED
+  CANCEL_SCHEDULED
+  RESUMED
+  RENEWED
+  CANCELLED
+  TRIAL_EXPIRED
+}
+
+/// A plan an agency can subscribe to (T-823, F-090, D-680). Platform-wide catalogue, seeded by the migration. `sortOrder`
+/// ranks the plans: a move to a higher one is an upgrade. Prices are integer paise per billing interval. T-824 hangs limits on it.
+model SubscriptionPlan {
+  id           String   @id @default(uuid())
+  code         String   @unique
+  name         String
+  description  String
+  monthlyPaise Int
+  yearlyPaise  Int
+  sortOrder    Int      @unique
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  subscriptions        AgencySubscription[] @relation("SubscriptionPlan")
+  pendingSubscriptions AgencySubscription[] @relation("SubscriptionPendingPlan")
+
+  @@map("subscription_plans")
+}
+
+/// One agency's subscription (T-823, F-090, D-680): at most one row per agency. `status` and `currentPeriodEnd` are what
+/// feature limits (T-824), billing (T-825) and suspension (T-826) read. A plan change that waits for renewal sits in `pending*`.
+model AgencySubscription {
+  id                 String             @id @default(uuid())
+  agencyId           String             @unique
+  planId             String
+  interval           BillingInterval
+  status             SubscriptionStatus
+  /// What the current period costs, in paise; 0 during a trial.
+  pricePaise         Int
+  trialEndsAt        DateTime?
+  currentPeriodStart DateTime
+  /// Access is paid (or trialled) up to here. The trial end while `TRIALING`.
+  currentPeriodEnd   DateTime
+  /// Cancelled, but still running until `currentPeriodEnd`.
+  cancelAtPeriodEnd  Boolean            @default(false)
+  cancelledAt        DateTime?
+  pendingPlanId      String?
+  pendingInterval    BillingInterval?
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  agency      Agency               @relation(fields: [agencyId], references: [id])
+  plan        SubscriptionPlan     @relation("SubscriptionPlan", fields: [planId], references: [id])
+  pendingPlan SubscriptionPlan?    @relation("SubscriptionPendingPlan", fields: [pendingPlanId], references: [id])
+  changes     SubscriptionChange[]
+
+  @@index([status, currentPeriodEnd])
+  @@index([planId])
+  @@index([pendingPlanId])
+  @@map("agency_subscriptions")
+}
+
+/// Who changed a subscription, when, from what to what (T-823, D-680). `changedById` is null when the system did it
+/// (renewal, trial expiry).
+model SubscriptionChange {
+  id             String                   @id @default(uuid())
+  subscriptionId String
+  action         SubscriptionChangeAction
+  fromValue      Json?
+  toValue        Json
+  changedById    String?
+  createdAt      DateTime                 @default(now())
+  updatedAt      DateTime                 @updatedAt
+
+  subscription AgencySubscription @relation(fields: [subscriptionId], references: [id])
+  changedBy    User?              @relation("SubscriptionChangeBy", fields: [changedById], references: [id])
+
+  @@index([subscriptionId, createdAt])
+  @@index([changedById])
+  @@map("subscription_changes")
 }

@@ -5,6 +5,7 @@ import { AppModule } from './app.module.js';
 import { configureApp, trustProxyHops } from './app.setup.js';
 import { WebhookRunner } from './integrations/webhook-runner.js';
 import { RetentionRunner } from './retention/retention-runner.js';
+import { SubscriptionsRunner } from './subscriptions/subscriptions-runner.js';
 import { ScheduledReportRunner } from './scheduled-reports/scheduled-report-runner.js';
 
 async function bootstrap() {
@@ -25,5 +26,7 @@ async function bootstrap() {
   app.get(RetentionRunner).start();
   // The 15 second webhook delivery tick (T-872); tests never start it.
   app.get(WebhookRunner).start();
+  // The hourly subscription tick: ends trials, renews or stops paid periods (T-823); tests never start it.
+  app.get(SubscriptionsRunner).start();
 }
 await bootstrap();
