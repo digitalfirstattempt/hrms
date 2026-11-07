@@ -3,6 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { inAgency, isPlatformOperator } from '../common/agency.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -109,9 +110,20 @@ export class SessionSecurityService {
     return this.records({ userId: caller.id }, query);
   }
 
-  /** Every attempt, unknown emails included. The controller limits this to the Owner. */
-  allRecords(query: ListLoginRecordsQuery): Promise<LoginRecordPage> {
-    return this.records({}, query);
+  /**
+   * The attempts on the caller's agency's people. The controller limits this to the Owner. An attempt for an email no
+   * person has belongs to no agency, so only the platform operator's Owner sees those (T-1501, D-790).
+   */
+  allRecords(
+    caller: SessionUser,
+    query: ListLoginRecordsQuery,
+  ): Promise<LoginRecordPage> {
+    return this.records(
+      isPlatformOperator(caller)
+        ? { OR: [{ user: inAgency(caller) }, { userId: null }] }
+        : { user: inAgency(caller) },
+      query,
+    );
   }
 
   private async records(

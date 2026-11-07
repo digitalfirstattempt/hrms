@@ -503,7 +503,12 @@ describe('LeadsService reads and edits', () => {
       await service.create(caller, { ...lead, source: 'NAUKRI' });
       expect(prisma.lead.create).toHaveBeenCalledWith(
         expect.objectContaining({
-          data: { ...lead, source: 'NAUKRI', ownerId: caller.id },
+          data: {
+            ...lead,
+            source: 'NAUKRI',
+            ownerId: caller.id,
+            agencyId: caller.agencyId,
+          },
         }),
       );
     });
@@ -545,6 +550,7 @@ describe('LeadsService reads and edits', () => {
         where: unknown;
       };
       expect(phoneCheck.where).toEqual({
+        agencyId: caller.agencyId,
         phone: lead.phone,
         id: { not: id },
       });
@@ -755,6 +761,7 @@ describe('LeadsService.importCsv', () => {
       where: { phone: { in: string[] } };
     };
     expect(lookup.where).toEqual({
+      agencyId: caller.agencyId,
       phone: { in: ['9876543210', '9123456780'] },
     });
   });

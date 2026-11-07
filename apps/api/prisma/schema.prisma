@@ -3500,8 +3500,10 @@ enum LeadSource {
 model Lead {
   id               String     @id @default(uuid())
   name             String
-  /// Indian mobile number stored as its 10 digits (normalizePhone, D-025). Unique across all leads.
-  phone            String     @unique
+  /// Indian mobile number stored as its 10 digits (normalizePhone, D-025). Unique per agency (T-1503, D-791).
+  phone            String
+  /// The agency that holds the lead: its adder's agency, stamped from the session (T-1503, D-791).
+  agencyId         String     @default("00000000-0000-4000-8000-000000000001")
   /// Stored lower-case via normalizeEmail (D-009). Not unique: a lead is not an identity.
   email            String?
   source           LeadSource
@@ -3526,6 +3528,7 @@ model Lead {
   candidate   Candidate? @relation(fields: [candidateId], references: [id], onDelete: Restrict)
   convertedBy User?      @relation("LeadConvertedBy", fields: [convertedById], references: [id], onDelete: Restrict)
 
+  @@unique([agencyId, phone])
   @@index([ownerId])
   @@index([convertedById])
   @@index([source])
@@ -6839,6 +6842,8 @@ model MigrationRecord {
   externalId String
   recordId   String
   runId      String
+  /// The agency that ran the import (T-1501, D-790): an old-system id is unique per agency, not across them.
+  agencyId   String          @default("00000000-0000-4000-8000-000000000001")
   createdAt  DateTime        @default(now())
   updatedAt  DateTime        @updatedAt
   /// Taken after the record's last write of the import, so a later change to the record shows as `updatedAt` after it (T-1031, D-501).
@@ -6848,9 +6853,10 @@ model MigrationRecord {
 
   run MigrationRun @relation(fields: [runId], references: [id])
 
-  @@unique([entity, externalId], where: raw("\"releasedAt\" IS NULL"))
+  @@unique([agencyId, entity, externalId], where: raw("\"releasedAt\" IS NULL"))
   @@index([runId])
   @@index([recordId])
+  @@index([agencyId])
   @@map("migration_records")
 }
 

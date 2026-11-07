@@ -8,6 +8,7 @@ import {
 import { REPORT_STATUS_FILTER, canOpenReport } from '@fa/shared';
 import { formatShiftTime, parseShiftTime } from '../auth/shift.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
+import { inAgency } from '../common/agency.js';
 import { peopleScope, scheduledReportScope } from '../common/data-scope.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
@@ -275,7 +276,7 @@ export class ScheduledReportsService {
    * `{}` out of an `OR`.
    */
   private reach(user: Caller): Prisma.UserWhereInput {
-    return user.role === 'BOSS' ? {} : peopleScope(user);
+    return user.role === 'BOSS' ? inAgency(user) : peopleScope(user);
   }
 
   /** Every recipient is a live person within `reach`. Anyone else is a 400, not a leak of who exists. */

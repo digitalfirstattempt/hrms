@@ -13,6 +13,7 @@ import {
   LoginThrottle,
   TooManyLoginAttemptsException,
 } from '../login-throttle.js';
+import { BOOTSTRAP_AGENCY_ID } from '../../common/agency.js';
 import { hashPassword } from '../password.js';
 import { MfaService, WrongMfaCodeError } from './mfa.service.js';
 import { codeForStep, stepOf } from './totp.js';
@@ -670,7 +671,11 @@ describe('MfaService', () => {
     });
 
     describe('step-up', () => {
-      const OWNER = { id: 'u1', email: 'Owner@Example.com' };
+      const OWNER = {
+        id: 'u1',
+        email: 'Owner@Example.com',
+        agencyId: BOOTSTRAP_AGENCY_ID,
+      };
 
       async function ownerWithFactor() {
         const ctx = build();

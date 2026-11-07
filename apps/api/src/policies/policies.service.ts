@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { canManagePolicies } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
+import { inAgency } from '../common/agency.js';
 import { createNotifications } from '../common/create-notifications.js';
 import {
   policyAudienceScope,
@@ -99,7 +100,10 @@ export class PoliciesService {
 
   /** Live policies, A to Z. Every role reads them all; only the Owner and Managers get `pendingCount`. */
   async list(user: Caller, query: ListPoliciesQuery): Promise<PolicyPage> {
-    const filters: Prisma.PolicyWhereInput[] = [{ archivedAt: null }];
+    const filters: Prisma.PolicyWhereInput[] = [
+      { archivedAt: null },
+      { createdBy: inAgency(user) },
+    ];
     if (query.q) {
       const contains = { contains: query.q, mode: 'insensitive' } as const;
       filters.push({ OR: [{ title: contains }, { body: contains }] });
@@ -186,6 +190,7 @@ export class PoliciesService {
       >`
         SELECT "title", "body", "version" FROM "policies"
         WHERE "id" = ${id} AND "archivedAt" IS NULL
+          AND "createdById" IN (SELECT "id" FROM "users" WHERE "agencyId" = ${user.agencyId})
         FOR UPDATE`;
       if (!before) throw new NotFoundException(NOT_FOUND);
       if (before.version !== dto.version) {
@@ -233,7 +238,7 @@ export class PoliciesService {
     dto: AcknowledgePolicyDto,
   ): Promise<PolicyResponse> {
     const found = await this.prisma.policy.findFirst({
-      where: { id, archivedAt: null },
+      where: { id, archivedAt: null, createdBy: inAgency(user) },
       select: { version: true },
     });
     if (!found) throw new NotFoundException(NOT_FOUND);
@@ -250,7 +255,7 @@ export class PoliciesService {
   /** Hides a policy from every list (never deletes). Its acknowledgements and log stay. */
   async archive(user: Caller, id: string): Promise<PolicyResponse> {
     const { count } = await this.prisma.policy.updateMany({
-      where: { id, archivedAt: null },
+      where: { id, archivedAt: null, createdBy: inAgency(user) },
       data: { archivedAt: new Date() },
     });
     if (count === 0) throw new NotFoundException(NOT_FOUND);
@@ -264,7 +269,7 @@ export class PoliciesService {
     query: PaginationQuery,
   ): Promise<PolicyPendingPage> {
     const policy = await this.prisma.policy.findFirst({
-      where: { id, archivedAt: null },
+      where: { id, archivedAt: null, createdBy: inAgency(user) },
       select: { id: true, version: true },
     });
     if (!policy) throw new NotFoundException(NOT_FOUND);
@@ -282,9 +287,13 @@ export class PoliciesService {
   }
 
   /** The version log, newest first. An archived policy's log stays readable. */
-  async changes(id: string, query: PaginationQuery): Promise<PolicyChangePage> {
+  async changes(
+    user: Caller,
+    id: string,
+    query: PaginationQuery,
+  ): Promise<PolicyChangePage> {
     const policy = await this.prisma.policy.findFirst({
-      where: { id },
+      where: { id, createdBy: inAgency(user) },
       select: { id: true },
     });
     if (!policy) throw new NotFoundException(NOT_FOUND);
@@ -319,8 +328,8 @@ export class PoliciesService {
 
   /** Re-reads one policy for the response of a write (archived included). */
   private async read(user: Caller, id: string): Promise<PolicyResponse> {
-    const row = await this.prisma.policy.findUnique({
-      where: { id },
+    const row = await this.prisma.policy.findFirst({
+      where: { id, createdBy: inAgency(user) },
       select: policySelect(user),
     });
     if (!row) throw new NotFoundException(NOT_FOUND);

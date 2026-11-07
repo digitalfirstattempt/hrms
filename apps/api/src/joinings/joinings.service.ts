@@ -362,11 +362,19 @@ export class JoiningsService {
     };
   }
 
-  /** 404 unless the joining is of a live submission in the caller's scope. */
-  async assertVisible(caller: Caller, id: string): Promise<void> {
+  /** 404 unless the joining is of a live submission in the caller's scope (write scope for a change, T-1504, D-591). */
+  async assertVisible(
+    caller: Caller,
+    id: string,
+    forWrite = false,
+  ): Promise<void> {
     const row = await this.prisma.joining.findFirst({
       where: {
-        AND: [{ id }, joiningScope(caller), { submission: LIVE_SUBMISSION }],
+        AND: [
+          { id },
+          forWrite ? joiningWriteScope(caller) : joiningScope(caller),
+          { submission: LIVE_SUBMISSION },
+        ],
       },
       select: { id: true },
     });

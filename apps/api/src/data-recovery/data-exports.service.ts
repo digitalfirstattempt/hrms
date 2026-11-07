@@ -6,6 +6,7 @@ import {
   builderColumnsFor,
   type BuilderDataset,
 } from '@fa/shared';
+import { inAgency } from '../common/agency.js';
 import { fromDbDate, indiaDay, toDbDate } from '../common/date-only.js';
 import { PaginationQuery, pageArgs } from '../common/pagination.query.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
@@ -115,9 +116,14 @@ export class DataExportsService {
     };
   }
 
-  async history(query: PaginationQuery): Promise<DataExportPage> {
+  async history(
+    caller: Caller,
+    query: PaginationQuery,
+  ): Promise<DataExportPage> {
+    const where = { createdBy: inAgency(caller) };
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.dataExportEvent.findMany({
+        where,
         orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
         select: {
           id: true,
@@ -130,7 +136,7 @@ export class DataExportsService {
         },
         ...pageArgs(query),
       }),
-      this.prisma.dataExportEvent.count(),
+      this.prisma.dataExportEvent.count({ where }),
     ]);
     return {
       items: rows.map((r) => ({

@@ -33,7 +33,10 @@ export async function loadPipelineRules(
 }
 
 /** An interview that took place or is still to come; a cancelled or no-show one does not count (D-662). */
-const COUNTED_INTERVIEW_STATUSES: InterviewStatus[] = ['SCHEDULED', 'COMPLETED'];
+const COUNTED_INTERVIEW_STATUSES: InterviewStatus[] = [
+  'SCHEDULED',
+  'COMPLETED',
+];
 
 type MoveFacts = {
   note: string | null | undefined;

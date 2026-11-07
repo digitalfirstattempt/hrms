@@ -1145,6 +1145,13 @@ export function offerLetterScope(user: Caller): Prisma.OfferLetterWhereInput {
   return { submission: submissionScope(user) };
 }
 
+/** Offer letters a caller may mail (T-1504, D-591): the write scope of their submission. */
+export function offerLetterWriteScope(
+  user: Caller,
+): Prisma.OfferLetterWhereInput {
+  return { submission: submissionWriteScope(user) };
+}
+
 /** Stage-change requests follow their submission (T-800, D-133). */
 export function stageRequestScope(
   user: Caller,

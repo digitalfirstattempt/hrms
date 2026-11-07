@@ -39,7 +39,6 @@ describe('PoliciesService rules', () => {
     acknowledgements: [] as { version: number; createdAt: Date }[],
   };
   let findFirst: ReturnType<typeof vi.fn>;
-  let findUnique: ReturnType<typeof vi.fn>;
   let updateMany: ReturnType<typeof vi.fn>;
   let ackCreateMany: ReturnType<typeof vi.fn>;
   let userCount: ReturnType<typeof vi.fn>;
@@ -53,7 +52,6 @@ describe('PoliciesService rules', () => {
 
   beforeEach(() => {
     findFirst = vi.fn();
-    findUnique = vi.fn().mockResolvedValue(row);
     updateMany = vi.fn().mockResolvedValue({ count: 1 });
     ackCreateMany = vi.fn().mockResolvedValue({ count: 1 });
     userCount = vi.fn().mockResolvedValue(3);
@@ -71,7 +69,7 @@ describe('PoliciesService rules', () => {
       policyChange: { create: changeCreate },
     };
     const prisma = {
-      policy: { findFirst, findUnique, updateMany },
+      policy: { findFirst, updateMany },
       policyAcknowledgement: { createMany: ackCreateMany },
       user: { count: userCount },
       $transaction: (run: (t: typeof tx) => unknown) => run(tx),
@@ -176,7 +174,9 @@ describe('PoliciesService rules', () => {
 
   describe('acknowledge', () => {
     it('records the tick for the session user and the version read', async () => {
-      findFirst.mockResolvedValue({ version: 2 });
+      findFirst
+        .mockResolvedValueOnce({ version: 2 })
+        .mockResolvedValueOnce(row);
       await service.acknowledge(RECRUITER, row.id, { version: 2 });
       expect(ackCreateMany).toHaveBeenCalledWith({
         data: [{ policyId: row.id, userId: RECRUITER.id, version: 2 }],
@@ -200,8 +200,7 @@ describe('PoliciesService rules', () => {
     });
 
     it('a tick on an older version does not count as acknowledged', async () => {
-      findFirst.mockResolvedValue({ version: 2 });
-      findUnique.mockResolvedValue({
+      findFirst.mockResolvedValueOnce({ version: 2 }).mockResolvedValueOnce({
         ...row,
         acknowledgements: [{ version: 1, createdAt: new Date() }],
       });
@@ -211,7 +210,11 @@ describe('PoliciesService rules', () => {
   });
 
   it('shows the pending count to the Owner only, not to a Recruiter', async () => {
-    findFirst.mockResolvedValue({ version: 2 });
+    findFirst
+      .mockResolvedValueOnce({ version: 2 })
+      .mockResolvedValueOnce(row)
+      .mockResolvedValueOnce({ version: 2 })
+      .mockResolvedValueOnce(row);
     expect(
       (await service.acknowledge(OWNER, row.id, { version: 2 })).pendingCount,
     ).toBe(3);

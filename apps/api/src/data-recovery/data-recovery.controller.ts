@@ -84,8 +84,11 @@ export class DataRecoveryController {
 
   @Get('exports')
   @ApiOkResponse({ type: DataExportPage })
-  exportHistory(@Query() query: PaginationQuery): Promise<DataExportPage> {
-    return this.exports.history(query);
+  exportHistory(
+    @CurrentUser() user: SessionUser,
+    @Query() query: PaginationQuery,
+  ): Promise<DataExportPage> {
+    return this.exports.history(user, query);
   }
 
   @Get('backups')

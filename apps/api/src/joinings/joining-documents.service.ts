@@ -58,7 +58,7 @@ export class JoiningDocumentsService {
     type: JoiningDocumentType,
     dto: SetJoiningDocumentDto,
   ): Promise<JoiningDocumentResponse> {
-    await this.joinings.assertVisible(caller, joiningId);
+    await this.joinings.assertVisible(caller, joiningId, true);
     const data = {
       status: dto.status,
       tickedById: caller.id,
