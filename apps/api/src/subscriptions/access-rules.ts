@@ -21,7 +21,20 @@ export interface AccessInput {
   overdueSince: Date | null;
   /** `agencies.status`: SUSPENDED is the platform's explicit suspension. */
   agencySuspended: boolean;
+  /** The platform's grace and read-only lengths (T-1591, D-823); the `@fa/shared` defaults when left out. */
+  lengths?: AccessLengths;
 }
+
+/** How many days a lapsed agency keeps full access, then read-only access. */
+export interface AccessLengths {
+  graceDays: number;
+  restrictedDays: number;
+}
+
+export const DEFAULT_ACCESS_LENGTHS: AccessLengths = {
+  graceDays: AGENCY_GRACE_DAYS,
+  restrictedDays: AGENCY_RESTRICTED_DAYS,
+};
 
 export interface AgencyAccess {
   state: AgencyAccessState;
@@ -71,7 +84,7 @@ function lapseStart(input: AccessInput, now: Date): Date {
 /**
  * The agency's access state at `now` (T-826, F-093, D-750). Pure. The platform's suspension wins. A running period is
  * `FULL` (with a notice in its last `SUBSCRIPTION_NOTICE_DAYS[0]` days when it will not renew). A lapsed one is `GRACE`
- * for `AGENCY_GRACE_DAYS`, `RESTRICTED` for the next `AGENCY_RESTRICTED_DAYS`, then `SUSPENDED`. An unpaid platform invoice past its due date counts as a lapse too (T-1594). `graceUntil` (set when
+ * for `lengths.graceDays`, `RESTRICTED` for the next `lengths.restrictedDays` (platform settings, T-1591), then `SUSPENDED`. An unpaid platform invoice past its due date counts as a lapse too (T-1594). `graceUntil` (set when
  * the platform reactivates) keeps the agency in grace until that moment at least.
  */
 export function accessOf(input: AccessInput, now: Date): AgencyAccess {
@@ -95,12 +108,13 @@ export function accessOf(input: AccessInput, now: Date): AgencyAccess {
       periodEnd: end,
     };
   }
-  const natural = addDays(end, AGENCY_GRACE_DAYS);
+  const lengths = input.lengths ?? DEFAULT_ACCESS_LENGTHS;
+  const natural = addDays(end, lengths.graceDays);
   const graceEnd =
     input.graceUntil && input.graceUntil.getTime() > natural.getTime()
       ? input.graceUntil
       : natural;
-  const restrictedEnd = addDays(graceEnd, AGENCY_RESTRICTED_DAYS);
+  const restrictedEnd = addDays(graceEnd, lengths.restrictedDays);
   if (now.getTime() < graceEnd.getTime()) {
     return {
       state: 'GRACE',

@@ -1,4 +1,3 @@
-import { AGENCY_GRACE_DAYS } from '@fa/shared';
 import type { SubscriptionNoticeKind } from '../generated/prisma/client.js';
 import type { MailMessage } from '../mail/mail.service.js';
 import { indiaDay, sentenceDay } from '../common/date-only.js';
@@ -15,6 +14,8 @@ export function subscriptionNoticeMail(input: {
   periodEnd: Date;
   trial: boolean;
   link: string;
+  /** The platform's grace length (T-1591), named in the LAPSED mail. */
+  graceDays: number;
 }): MailMessage {
   const what = input.trial ? 'trial' : 'plan';
   const day = sentenceDay(indiaDay(input.periodEnd));
@@ -31,7 +32,9 @@ export function subscriptionNoticeMail(input: {
         head,
         '',
         `The ${what} of ${input.agencyName} ended on ${day}.`,
-        `Everything keeps working for ${AGENCY_GRACE_DAYS} days. After that the workspace becomes read only, and later it is suspended.`,
+        input.graceDays > 0
+          ? `Everything keeps working for ${input.graceDays} ${input.graceDays === 1 ? 'day' : 'days'}. After that the workspace becomes read only, and later it is suspended.`
+          : 'The workspace is now read only, and later it is suspended.',
         ...tail,
       ].join('\n'),
     };

@@ -17,6 +17,7 @@ import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { accessOf, type AgencyAccess } from './access-rules.js';
 import { overdueSinceByAgency } from './overdue-invoices.js';
+import { PlatformAccessSettingsService } from './platform-access-settings.service.js';
 import { SubscriptionsService } from './subscriptions.service.js';
 
 export const ALLOW_WHEN_LAPSED = 'allowWhenLapsed';
@@ -69,6 +70,7 @@ export class AgencyAccessService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly subscriptions: SubscriptionsService,
+    private readonly settings: PlatformAccessSettingsService,
   ) {}
 
   /**
@@ -93,6 +95,7 @@ export class AgencyAccessService {
       );
     }
     const overdue = await overdueSinceByAgency(this.prisma, [agencyId], now);
+    const lengths = await this.settings.lengths(now.getTime());
     return accessOf(
       {
         status: row.status,
@@ -101,6 +104,7 @@ export class AgencyAccessService {
         graceUntil: row.graceUntil,
         overdueSince: overdue.get(agencyId) ?? null,
         agencySuspended: row.agency.status === 'SUSPENDED',
+        lengths,
       },
       now,
     );

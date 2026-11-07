@@ -105,6 +105,9 @@ export type AgencyAccessNotice = (typeof AGENCY_ACCESS_NOTICES)[number];
 export const AGENCY_GRACE_DAYS = 7;
 /** Then the agency is read only for this many more days before it is suspended. */
 export const AGENCY_RESTRICTED_DAYS = 23;
+/** The platform operator may set the two lengths (T-1591, D-823) between 0 and these many days; the constants above are the defaults. */
+export const AGENCY_GRACE_DAYS_MAX = 90;
+export const AGENCY_RESTRICTED_DAYS_MAX = 180;
 /** The "ending soon" banner and the first mails start this many days before the period ends. */
 export const SUBSCRIPTION_NOTICE_DAYS = [7, 1] as const;
 

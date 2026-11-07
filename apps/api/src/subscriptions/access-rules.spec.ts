@@ -140,3 +140,35 @@ describe('accessOf with an overdue platform invoice (T-1594)', () => {
     expect(accessOf(row, NOW)).toMatchObject({ state: 'FULL', notice: null });
   });
 });
+
+describe('accessOf with the platform lengths (T-1591)', () => {
+  const lapsed = (lengths: AccessInput['lengths']) =>
+    input({
+      status: 'EXPIRED',
+      currentPeriodEnd: addDays(NOW, -10),
+      lengths,
+    });
+
+  it('uses the shipped 7 and 23 days when no lengths are given', () => {
+    expect(accessOf(lapsed(undefined), NOW).state).toBe('RESTRICTED');
+    expect(accessOf(lapsed(undefined), addDays(NOW, 20)).state).toBe(
+      'SUSPENDED',
+    );
+  });
+
+  it('a longer grace keeps the agency in grace', () => {
+    const row = lapsed({ graceDays: 30, restrictedDays: 5 });
+    expect(accessOf(row, NOW)).toMatchObject({
+      state: 'GRACE',
+      nextState: 'RESTRICTED',
+      nextStateAt: addDays(NOW, 20),
+    });
+  });
+
+  it('a shorter read-only length suspends sooner, and zero days skip the state', () => {
+    const row = lapsed({ graceDays: 3, restrictedDays: 2 });
+    expect(accessOf(row, NOW).state).toBe('SUSPENDED');
+    const none = lapsed({ graceDays: 0, restrictedDays: 20 });
+    expect(accessOf(none, NOW).state).toBe('RESTRICTED');
+  });
+});

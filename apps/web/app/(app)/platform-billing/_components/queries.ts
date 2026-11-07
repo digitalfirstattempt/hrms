@@ -108,3 +108,18 @@ export function useDownloadPlatformInvoice() {
     },
   });
 }
+
+export type AccessSettingsBody = components["schemas"]["UpdateAccessSettingsDto"];
+
+/** How long a lapsed agency keeps full, then read-only, access (T-1591, D-823). */
+export function useAccessSettings() {
+  return useQuery({ queryKey: [KEY, "access-settings"], queryFn: () => unwrap(api.GET("/platform/access-settings")) });
+}
+
+export function useUpdateAccessSettings() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: AccessSettingsBody) => unwrap(api.PUT("/platform/access-settings", { body })),
+    onSuccess: (data) => queryClient.setQueryData([KEY, "access-settings"], data),
+  });
+}

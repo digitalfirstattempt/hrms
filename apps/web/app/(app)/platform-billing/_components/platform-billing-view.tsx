@@ -29,6 +29,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/api/errors";
 import { formatBusinessDate, kolkataDay, todayInIndia } from "@/lib/datetime";
+import { AccessSettings } from "./access-settings";
 import { SellerProfile } from "./seller-profile";
 import { useListParams } from "@/lib/list-params";
 import { formatPaise, paiseToRupeeInput, rupeeInputToPaise } from "@/lib/money";
@@ -122,6 +123,7 @@ function Body({ title, description }: { title: string; description: string }) {
           </TabsContent>
           <TabsContent value="seller">
             <SellerProfile />
+            <AccessSettings />
           </TabsContent>
           <TabsContent value="history">
             <History page={page} agencyId={agencyId} setParams={setParams} />
