@@ -122,7 +122,7 @@ export function MySeats() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Submission limit</DialogTitle>
-            <DialogDescription>The most open submissions {capping?.name} may hold at once. Leave it empty for no limit.</DialogDescription>
+            <DialogDescription>The most open submissions {capping?.name} may hold at once. Leave it empty for no limit. Saving signs {capping?.name} out of every open session.</DialogDescription>
           </DialogHeader>
           {capping && <CapForm seat={capping} onDone={() => setCapping(null)} />}
         </DialogContent>

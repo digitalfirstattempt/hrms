@@ -230,9 +230,19 @@ describe('Vendor seat submission caps (e2e)', () => {
     const r = await job();
     await submit(await candidate(v.id, s.id), r).expect(201);
 
+    const signedInEmail = (
+      await prisma.vendorUser.findUniqueOrThrow({
+        where: { id: s.id },
+        select: { email: true },
+      })
+    ).email;
+    const signedInCookie = await signIn(signedInEmail);
+    await portal('get', signedInCookie, '/auth/me').expect(200);
     const set = await portal('post', v.main, `/seats/${s.id}/cap`, {
       maxOpenSubmissions: 1,
     }).expect(200);
+    // A limit change moves updatedAt (the session ver), so the recruiter is signed out.
+    await portal('get', signedInCookie, '/auth/me').expect(401);
     expect(set.body).toMatchObject({
       maxOpenSubmissions: 1,
       openSubmissions: 1,

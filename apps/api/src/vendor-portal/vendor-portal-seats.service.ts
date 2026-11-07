@@ -75,7 +75,7 @@ export function toSeatResponse(
  * The vendor's recruiter seats (T-886, D-369), managed by its main login only (the controller has no
  * `@VendorSeatAllowed()`, so a seat is refused). Every query is limited to the signed-in vendor's own non-main logins; the
  * vendor id comes from the session, never the request. A seat's sessions end when its password is
- * reset or it is switched off or on (the write moves `updatedAt`, the session's `ver`).
+ * reset, it is switched off or on, or its limit changes (the write moves `updatedAt`, the session's `ver`).
  */
 @Injectable()
 export class VendorPortalSeatsService {
@@ -149,7 +149,7 @@ export class VendorPortalSeatsService {
     return this.change(vendor, id, 'ENABLED', { disabledAt: null });
   }
 
-  /** Sets or clears the seat's open-submission cap (T-1141, D-903). Does not end the seat's sessions. */
+  /** Sets or clears the seat's open-submission cap (T-1141, D-903). Like every seat change it moves `updatedAt`, so it signs the recruiter out of every open session. */
   setCap(
     vendor: VendorSession,
     id: string,
