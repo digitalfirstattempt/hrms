@@ -408,9 +408,8 @@ describe('Platform billing (e2e)', () => {
       reason: 'Redo',
     }).expect(200);
     const events = async (user: TestUser, q: string) =>
-      (
-        await get(user, `/audit-events?area=FINANCE&q=${q}`).expect(200)
-      ).body as { items: { action: string; subject: string | null }[] };
+      (await get(user, `/audit-events?area=FINANCE&q=${q}`).expect(200))
+        .body as { items: { action: string; subject: string | null }[] };
     const actions = (await events(operator, inv.number)).items.map(
       (i) => i.action,
     );

@@ -403,7 +403,9 @@ describe('Suspension and grace period (e2e)', () => {
       expect(await bell(person.id, 'SUBSCRIPTION_EXPIRY')).toHaveLength(0);
     }
     // The Owner sees it in their own unread count.
-    const count = await get(a.cookie, '/notifications/unread-count').expect(200);
+    const count = await get(a.cookie, '/notifications/unread-count').expect(
+      200,
+    );
     expect((count.body as { count: number }).count).toBeGreaterThanOrEqual(1);
 
     // The next notice, and a new period, each tell again.
@@ -413,7 +415,9 @@ describe('Suspension and grace period (e2e)', () => {
     });
     await service.sendDue(now);
     expect(await bell(a.owner.id, 'SUBSCRIPTION_EXPIRY')).toHaveLength(2);
-    expect(await bell(a.manager.id, 'SUBSCRIPTION_EXPIRY_INFO')).toHaveLength(2);
+    expect(await bell(a.manager.id, 'SUBSCRIPTION_EXPIRY_INFO')).toHaveLength(
+      2,
+    );
   });
 
   it('writes the bell notice even while mail is not set up, once', async () => {

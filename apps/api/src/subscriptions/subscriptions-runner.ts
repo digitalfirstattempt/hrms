@@ -1,4 +1,5 @@
 import { Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
+import { PlatformInvoiceNoticesService } from '../platform-billing/platform-invoice-notices.service.js';
 import { SubscriptionNoticesService } from './subscription-notices.service.js';
 import { SubscriptionsService } from './subscriptions.service.js';
 
@@ -18,6 +19,7 @@ export class SubscriptionsRunner implements OnModuleDestroy {
   constructor(
     private readonly subscriptions: SubscriptionsService,
     private readonly notices: SubscriptionNoticesService,
+    private readonly invoiceNotices: PlatformInvoiceNoticesService,
   ) {}
 
   start(): void {
@@ -36,6 +38,7 @@ export class SubscriptionsRunner implements OnModuleDestroy {
     try {
       await this.subscriptions.processDue();
       await this.notices.sendDue();
+      await this.invoiceNotices.overdueDue();
     } catch (error) {
       this.logger.error(
         `Subscription tick failed: ${error instanceof Error ? error.name : 'unknown error'}`,

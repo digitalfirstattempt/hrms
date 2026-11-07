@@ -54,6 +54,7 @@ import {
   platformTax,
   supplyOf,
 } from './platform-billing-rules.js';
+import { PlatformInvoiceNoticesService } from './platform-invoice-notices.service.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId' | 'platformAdmin'>;
 
@@ -221,7 +222,10 @@ function assertPlatform(caller: Caller): void {
  */
 @Injectable()
 export class PlatformBillingService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notices: PlatformInvoiceNoticesService,
+  ) {}
 
   // ---- issuing --------------------------------------------------------------------------------------------------
 
@@ -237,7 +241,7 @@ export class PlatformBillingService {
     now: Date = new Date(),
   ): Promise<IssuedPlatformInvoiceResponse> {
     const today = indiaDay(now);
-    return this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT "id" FROM "agency_subscriptions" WHERE "agencyId" = ${agencyId} FOR UPDATE`;
       const sub = await tx.agencySubscription.findFirst({
         where: { agencyId },
@@ -357,6 +361,9 @@ export class PlatformBillingService {
       });
       return { invoice: toInvoice(row, today), created: true };
     });
+    // T-1581, D-845: tell the Owners once the invoice is committed; never fails the issue.
+    if (result.created) await this.notices.issued(result.invoice);
+    return result;
   }
 
   /** The platform operator's action: bill an agency's current period. */

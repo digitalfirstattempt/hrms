@@ -378,6 +378,13 @@ export async function deleteAgencySubscriptions(
   agencyIds: string[],
 ) {
   const where = { agencyId: { in: agencyIds } };
+  // T-1581: the Owner's notices of platform invoices hold the user, so they go with the agency.
+  await prisma.notification.deleteMany({
+    where: {
+      kind: { in: ['PLATFORM_INVOICE_ISSUED', 'PLATFORM_INVOICE_OVERDUE'] },
+      user: where,
+    },
+  });
   await prisma.platformTransaction.deleteMany({ where });
   await prisma.platformPayment.deleteMany({ where });
   await prisma.platformInvoice.deleteMany({ where });

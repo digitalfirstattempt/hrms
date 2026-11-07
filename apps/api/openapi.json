@@ -16896,7 +16896,9 @@
                 "RATE_ESCALATION_DUE",
                 "PLAN_LIMIT_NOTICE",
                 "SUBSCRIPTION_EXPIRY",
-                "SUBSCRIPTION_EXPIRY_INFO"
+                "SUBSCRIPTION_EXPIRY_INFO",
+                "PLATFORM_INVOICE_ISSUED",
+                "PLATFORM_INVOICE_OVERDUE"
               ]
             }
           }
@@ -52734,7 +52736,9 @@
               "RATE_ESCALATION_DUE",
               "PLAN_LIMIT_NOTICE",
               "SUBSCRIPTION_EXPIRY",
-              "SUBSCRIPTION_EXPIRY_INFO"
+              "SUBSCRIPTION_EXPIRY_INFO",
+              "PLATFORM_INVOICE_ISSUED",
+              "PLATFORM_INVOICE_OVERDUE"
             ]
           },
           "message": {
@@ -52884,7 +52888,9 @@
                 "RATE_ESCALATION_DUE",
                 "PLAN_LIMIT_NOTICE",
                 "SUBSCRIPTION_EXPIRY",
-                "SUBSCRIPTION_EXPIRY_INFO"
+                "SUBSCRIPTION_EXPIRY_INFO",
+                "PLATFORM_INVOICE_ISSUED",
+                "PLATFORM_INVOICE_OVERDUE"
               ]
             }
           }
@@ -52946,7 +52952,9 @@
                 "RATE_ESCALATION_DUE",
                 "PLAN_LIMIT_NOTICE",
                 "SUBSCRIPTION_EXPIRY",
-                "SUBSCRIPTION_EXPIRY_INFO"
+                "SUBSCRIPTION_EXPIRY_INFO",
+                "PLATFORM_INVOICE_ISSUED",
+                "PLATFORM_INVOICE_OVERDUE"
               ]
             }
           }
