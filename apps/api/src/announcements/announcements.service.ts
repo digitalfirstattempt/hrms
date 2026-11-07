@@ -7,6 +7,7 @@ import {
 import { isOwner } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { createNotifications } from '../common/create-notifications.js';
+import { inAgency } from '../common/agency.js';
 import { announcementScope, reportingAudience } from '../common/data-scope.js';
 import { audienceIds } from '../common/notification-audience.js';
 import { pageArgs } from '../common/pagination.query.js';
@@ -53,11 +54,13 @@ type AnnouncementRow = Prisma.AnnouncementGetPayload<{
 type VoteCounts = Map<string, number>;
 
 /**
- * Who may archive an announcement: its author, or the Owner for any. Not a read scope, so it
+ * Who may archive an announcement: its author, or the Owner for any in their own agency (T-1632). Not a read scope, so it
  * lives here rather than in `data-scope.ts`.
  */
 export function archivableBy(user: Caller): Prisma.AnnouncementWhereInput {
-  return isOwner(user.role) ? {} : { createdById: user.id };
+  return isOwner(user.role)
+    ? { createdBy: inAgency(user) }
+    : { createdById: user.id };
 }
 
 /** Poll results (vote counts) are for the author and the Owner only (D-026). */
