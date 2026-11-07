@@ -31616,6 +31616,182 @@
         ]
       }
     },
+    "/data-recovery/agency-backups": {
+      "get": {
+        "operationId": "DataRecoveryController_agencyBackupList",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataBackupPage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner uses data export and recovery."
+          }
+        },
+        "tags": [
+          "DataRecovery"
+        ]
+      },
+      "post": {
+        "operationId": "DataRecoveryController_runAgencyBackup",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataBackupResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner uses data export and recovery."
+          },
+          "409": {
+            "description": "A backup of this agency is already running."
+          }
+        },
+        "tags": [
+          "DataRecovery"
+        ]
+      }
+    },
+    "/data-recovery/agency-restore-tests": {
+      "get": {
+        "operationId": "DataRecoveryController_agencyTestList",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreTestPage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner uses data export and recovery."
+          }
+        },
+        "tags": [
+          "DataRecovery"
+        ]
+      }
+    },
+    "/data-recovery/agency-backups/{id}/restore-tests": {
+      "post": {
+        "operationId": "DataRecoveryController_runAgencyTest",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreTestResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner uses data export and recovery."
+          },
+          "404": {
+            "description": "There is no such backup."
+          },
+          "409": {
+            "description": "The backup is not finished."
+          }
+        },
+        "tags": [
+          "DataRecovery"
+        ]
+      }
+    },
     "/data-migration/preview": {
       "post": {
         "operationId": "DataMigrationController_preview",

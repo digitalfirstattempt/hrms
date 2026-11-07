@@ -42,13 +42,18 @@ afterEach(() => {
 });
 
 describe("DataRecoverySection", () => {
-  it("starts a backup and a restore test, and lists a failed test's problems", async () => {
+  it("starts a backup and a restore test for the agency and for the platform, and lists a failed test's problems", async () => {
     const user = userEvent.setup();
     render(<DataRecoverySection />);
-    expect(screen.getByText("users: the rows came back with different values.")).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: /back up now/i }));
-    expect(runBackup).toHaveBeenCalledOnce();
-    await user.click(screen.getByRole("button", { name: /test restore/i }));
+    expect(screen.getAllByText("users: the rows came back with different values.").length).toBe(2);
+    expect(hooks.useDataBackups).toHaveBeenCalledWith("AGENCY", 1, expect.any(Number));
+    expect(hooks.useDataBackups).toHaveBeenCalledWith("PLATFORM", 1, expect.any(Number));
+    const [agencyBackup, platformBackup] = screen.getAllByRole("button", { name: /back up now/i });
+    await user.click(agencyBackup);
+    await user.click(platformBackup);
+    expect(runBackup).toHaveBeenCalledTimes(2);
+    expect(hooks.useRunBackup).toHaveBeenCalledWith("AGENCY");
+    await user.click(screen.getAllByRole("button", { name: /test restore/i })[0]);
     expect(runTest.mock.calls[0][0]).toBe("b1");
   });
 
@@ -59,11 +64,14 @@ describe("DataRecoverySection", () => {
     expect(exportMutate.mock.calls[0][0]).toEqual({ dataset: "CANDIDATES", from: undefined, to: undefined });
   });
 
-  it("shows an Owner of another agency the exports only: a backup copies every agency", () => {
+  it("gives an Owner of another agency their own agency's backups only, not the platform's", () => {
     session.useCurrentUser.mockReturnValue({ role: "BOSS", agencyId: "11111111-1111-4111-8111-111111111111" });
     render(<DataRecoverySection />);
-    expect(screen.queryByRole("button", { name: /back up now/i })).toBeNull();
-    expect(screen.queryByText("Restore tests")).toBeNull();
+    expect(screen.getAllByRole("button", { name: /back up now/i })).toHaveLength(1);
+    expect(screen.getByText("Your agency backups")).toBeTruthy();
+    expect(screen.queryByText("Platform backups")).toBeNull();
+    expect(screen.queryByText("Platform restore tests")).toBeNull();
+    expect(hooks.useDataBackups).not.toHaveBeenCalledWith("PLATFORM", expect.anything(), expect.anything());
     expect(screen.getByRole("button", { name: /download csv/i })).toBeTruthy();
   });
 });

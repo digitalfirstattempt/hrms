@@ -25,7 +25,7 @@ import { errorMessage } from "@/lib/api/errors";
 import { formatBusinessDate, formatDateTimeWithYear } from "@/lib/datetime";
 import { saveBlob } from "@/lib/save-blob";
 import { useCurrentUser } from "@/lib/session";
-import { useDataBackups, useDataExports, useExportDataset, useRestoreTests, useRunBackup, useRunRestoreTest, type DataBackup } from "./data-recovery-queries";
+import { useDataBackups, useDataExports, useExportDataset, useRestoreTests, useRunBackup, useRunRestoreTest, type BackupScope, type DataBackup } from "./data-recovery-queries";
 
 const sizeText = (bytes: number) => (bytes < 1_048_576 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1_048_576).toFixed(1)} MB`);
 const rowsText = (n: number) => `${n} ${n === 1 ? "row" : "rows"}`;
@@ -35,7 +35,7 @@ const rowsText = (n: number) => `${n} ${n === 1 ? "row" : "rows"}`;
  * and the history of each. The API reads, writes the files, compares and records every action; this only starts them and shows the result.
  */
 export function DataRecoverySection() {
-  // A backup copies every agency's data, so only the platform operator takes and tests one (T-1500, D-781).
+  // A platform backup copies every agency's data, so only the platform operator takes one (T-1500, D-781); every Owner backs up their own agency (T-1621, D-821).
   const platform = canManageAgencyRegistrations(useCurrentUser());
   return (
     <section aria-labelledby="recovery-heading" className="grid grid-cols-[minmax(0,1fr)] gap-6">
@@ -44,12 +44,14 @@ export function DataRecoverySection() {
           Data export and recovery
         </h2>
         <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-          Download your records as a file{platform ? ", keep a backup of everything, and check that a backup can be restored" : ""}. Each of these is recorded in the audit trail.
+          Download your records as a file, keep a backup of your agency{platform ? " (and of the whole platform)" : ""}, and check that a backup can be restored. Each of these is recorded in the audit trail.
         </p>
       </div>
       <ExportCard />
-      {platform && <BackupsCard />}
-      {platform && <TestsCard />}
+      <BackupsCard scope="AGENCY" />
+      <TestsCard scope="AGENCY" />
+      {platform && <BackupsCard scope="PLATFORM" />}
+      {platform && <TestsCard scope="PLATFORM" />}
     </section>
   );
 }
@@ -134,11 +136,12 @@ function ExportCard() {
   );
 }
 
-function BackupsCard() {
+function BackupsCard({ scope }: { scope: BackupScope }) {
+  const agency = scope === "AGENCY";
   const [page, setPage] = useState(1);
-  const { data, error, refetch } = useDataBackups(page, DEFAULT_PAGE_SIZE);
-  const run = useRunBackup();
-  const test = useRunRestoreTest();
+  const { data, error, refetch } = useDataBackups(scope, page, DEFAULT_PAGE_SIZE);
+  const run = useRunBackup(scope);
+  const test = useRunRestoreTest(scope);
 
   const onBackup = () =>
     run.mutate(undefined, {
@@ -155,9 +158,9 @@ function BackupsCard() {
     <div className="grid grid-cols-1 gap-3 rounded-xl border bg-card p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h3 className="text-base font-semibold">Backups</h3>
+          <h3 className="text-base font-semibold">{agency ? "Your agency backups" : "Platform backups"}</h3>
           <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-            A backup copies every table into one file on the server. The file is not downloadable here: copy it off the server with your hosting tools. Passwords stay hashed and
+            {agency ? "A backup copies only your agency's records into one file on the server." : "A platform backup copies every table of every agency into one file on the server."} The file is not downloadable here: copy it off the server with your hosting tools. Passwords stay hashed and
             the field encryption key is never in it.
           </p>
         </div>
@@ -204,13 +207,13 @@ function BackupsCard() {
   );
 }
 
-function TestsCard() {
+function TestsCard({ scope }: { scope: BackupScope }) {
   const [page, setPage] = useState(1);
-  const { data, error, refetch } = useRestoreTests(page, DEFAULT_PAGE_SIZE);
+  const { data, error, refetch } = useRestoreTests(scope, page, DEFAULT_PAGE_SIZE);
   return (
     <div className="grid grid-cols-1 gap-3 rounded-xl border bg-card p-4">
       <div>
-        <h3 className="text-base font-semibold">Restore tests</h3>
+        <h3 className="text-base font-semibold">{scope === "AGENCY" ? "Your agency restore tests" : "Platform restore tests"}</h3>
         <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
           A restore test reads a backup back into temporary tables, compares each table with what the backup recorded, and throws the temporary tables away. Your live data is never touched.
         </p>

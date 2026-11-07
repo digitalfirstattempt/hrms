@@ -8,7 +8,11 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { DATA_BACKUP_STALE_MINUTES, type DataBackupStatus } from '@fa/shared';
+import {
+  DATA_BACKUP_STALE_MINUTES,
+  type DataBackupScope,
+  type DataBackupStatus,
+} from '@fa/shared';
 import { isPlatformOperator } from '../common/agency.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { PaginationQuery, pageArgs } from '../common/pagination.query.js';
@@ -28,7 +32,13 @@ import type {
   RestoreTestResponse,
 } from './dto/data-recovery.response.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
+type Caller = Pick<
+  SessionUser,
+  'id' | 'role' | 'agencyId' | 'platformAdmin'
+>;
+
+const PLATFORM = 'PLATFORM' satisfies DataBackupScope;
+const AGENCY = 'AGENCY' satisfies DataBackupScope;
 
 const PLATFORM_ONLY =
   'Backups copy the whole platform, so only the platform operator can take and test them.';
@@ -86,6 +96,10 @@ function backupResponse(row: BackupRow): DataBackupResponse {
  * repeatable-read snapshot into a gzip file in `BACKUP_DIR` (`backup-file.ts`) and a `data_backups` row keeps its size,
  * SHA-256 and a per-table manifest. The file never leaves the server through the API. A restore test reads that file back
  * into scratch tables of a transaction that is always rolled back, then compares each table with the manifest.
+ *
+ * Agency backups (T-1621, D-821): any agency's Owner takes and restore-tests a backup of only their own agency (`scope` AGENCY,
+ * `writeBackup` filters every table through its agency), listed and tested by the caller's agency alone. The restore test also
+ * checks that no row of another agency came back.
  */
 @Injectable()
 export class DataBackupsService {
@@ -96,9 +110,13 @@ export class DataBackupsService {
     private readonly config: ConfigService,
   ) {}
 
-  async list(caller: Caller, query: PaginationQuery): Promise<DataBackupPage> {
-    this.assertPlatform(caller);
-    const where = { agencyId: caller.agencyId };
+  async list(
+    caller: Caller,
+    query: PaginationQuery,
+    scope: DataBackupScope = PLATFORM,
+  ): Promise<DataBackupPage> {
+    this.assertScope(caller, scope);
+    const where = { agencyId: caller.agencyId, scope };
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.dataBackup.findMany({
         where,
@@ -117,13 +135,18 @@ export class DataBackupsService {
   }
 
   /** Takes a backup now. 409 while another is running. A run that fails is returned as a FAILED row with a sentence, not a 500. */
-  async run(caller: Caller): Promise<DataBackupResponse> {
-    this.assertPlatform(caller);
+  async run(
+    caller: Caller,
+    scope: DataBackupScope = PLATFORM,
+  ): Promise<DataBackupResponse> {
+    this.assertScope(caller, scope);
     const started = await this.prisma.$transaction(async (tx) => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('data_backup'))`;
+      const lockKey = scope === AGENCY ? `data_backup:${caller.agencyId}` : 'data_backup';
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`;
       const since = new Date(Date.now() - DATA_BACKUP_STALE_MINUTES * 60_000);
       const running = await tx.dataBackup.findFirst({
         where: {
+          ...(scope === AGENCY ? { agencyId: caller.agencyId, scope } : { scope }),
           status: 'RUNNING' satisfies DataBackupStatus,
           createdAt: { gt: since },
         },
@@ -137,6 +160,7 @@ export class DataBackupsService {
       return tx.dataBackup.create({
         data: {
           status: 'RUNNING',
+          scope,
           agencyId: caller.agencyId,
           createdById: caller.id,
         },
@@ -151,7 +175,8 @@ export class DataBackupsService {
     try {
       await mkdir(dir, { recursive: true, mode: 0o700 });
       const manifest = await this.prisma.$transaction(
-        (tx) => writeBackup(tx, partial),
+        (tx) =>
+          writeBackup(tx, partial, scope === AGENCY ? caller.agencyId : undefined),
         LONG_TRANSACTION,
       );
       await rename(partial, path);
@@ -194,9 +219,10 @@ export class DataBackupsService {
   async tests(
     caller: Caller,
     query: PaginationQuery,
+    scope: DataBackupScope = PLATFORM,
   ): Promise<RestoreTestPage> {
-    this.assertPlatform(caller);
-    const where = { backup: { agencyId: caller.agencyId } };
+    this.assertScope(caller, scope);
+    const where = { backup: { agencyId: caller.agencyId, scope } };
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.restoreTest.findMany({
         where,
@@ -235,10 +261,14 @@ export class DataBackupsService {
   }
 
   /** Restore-tests one finished backup. 404 for an unknown id, 409 for a backup that is not finished. A bad file is a FAILED test, not an error. */
-  async test(caller: Caller, backupId: string): Promise<RestoreTestResponse> {
-    this.assertPlatform(caller);
+  async test(
+    caller: Caller,
+    backupId: string,
+    scope: DataBackupScope = PLATFORM,
+  ): Promise<RestoreTestResponse> {
+    this.assertScope(caller, scope);
     const backup = await this.prisma.dataBackup.findFirst({
-      where: { id: backupId, agencyId: caller.agencyId },
+      where: { id: backupId, agencyId: caller.agencyId, scope },
       select: {
         id: true,
         status: true,
@@ -270,7 +300,13 @@ export class DataBackupsService {
     } else {
       try {
         await this.prisma.$transaction(
-          (tx) => restoreInScratch(tx, path, manifest),
+          (tx) =>
+            restoreInScratch(
+              tx,
+              path,
+              manifest,
+              scope === AGENCY ? caller.agencyId : undefined,
+            ),
           LONG_TRANSACTION,
         );
       } catch (error) {
@@ -321,8 +357,9 @@ export class DataBackupsService {
     };
   }
 
-  private assertPlatform(caller: Caller): void {
-    if (!isPlatformOperator(caller))
+  /** A platform backup is the operator's; an agency backup is any Owner's, always of their own agency (T-1621, D-821). */
+  private assertScope(caller: Caller, scope: DataBackupScope): void {
+    if (scope === PLATFORM && !isPlatformOperator(caller))
       throw new ForbiddenException(PLATFORM_ONLY);
   }
 
