@@ -12,9 +12,10 @@ import {
 } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import {
-  candidateScope,
+  candidateWriteScope,
   requirementScope,
   submissionScope,
+  submissionWriteScope,
 } from '../common/data-scope.js';
 import {
   LIVE_SUBMISSION,
@@ -213,7 +214,7 @@ export class SubmissionsService {
       where: {
         AND: [
           { id: dto.candidateId },
-          candidateScope(caller),
+          candidateWriteScope(caller),
           { archivedAt: null },
         ],
       },
@@ -306,7 +307,7 @@ export class SubmissionsService {
     id: string,
     dto: MoveSubmissionDto,
   ): Promise<SubmissionResponse> {
-    const current = await this.visible(caller, id);
+    const current = await this.visible(caller, id, true);
     if (current.stage === dto.stage) {
       throw new BadRequestException(
         `This candidate is already at ${STAGE_LABEL[dto.stage]}.`,
@@ -365,10 +366,23 @@ export class SubmissionsService {
     };
   }
 
-  /** An active submission in the caller's scope, or 404 (out of scope looks like missing). */
-  private async visible(caller: Caller, id: string): Promise<SubmissionRow> {
+  /**
+   * An active submission in the caller's scope, or 404 (out of scope looks like missing). A write is held to
+   * `submissionWriteScope`: a wider record scope reads more, it does not move more (T-865, D-591).
+   */
+  private async visible(
+    caller: Caller,
+    id: string,
+    forWrite = false,
+  ): Promise<SubmissionRow> {
     const row = await this.prisma.submission.findFirst({
-      where: { AND: [{ id }, submissionScope(caller), LIVE_SUBMISSION] },
+      where: {
+        AND: [
+          { id },
+          forWrite ? submissionWriteScope(caller) : submissionScope(caller),
+          LIVE_SUBMISSION,
+        ],
+      },
       select: SUBMISSION_SELECT,
     });
     if (!row) throw new NotFoundException(NO_SUBMISSION);

@@ -8,6 +8,7 @@ import {
   billableJoiningScope,
   billableSubmissionScope,
   candidateScope,
+  candidateWriteScope,
   dailyFeedbackScope,
   clientContactScope,
   clientEscalationScope,
@@ -36,6 +37,7 @@ import {
   rewardScope,
   stageChangeScope,
   submissionScope,
+  submissionWriteScope,
   taskScope,
   userEditScope,
   vendorBroadcastScope,
@@ -132,25 +134,80 @@ describe('data scope', () => {
       [
         'RECRUITER',
         'BRANCH',
-        { owner: { OR: [{ id: ME }, { branch: 'Pune' }] } },
+        {
+          owner: {
+            OR: [
+              { id: ME },
+              { branch: { equals: 'Pune', mode: 'insensitive' } },
+            ],
+          },
+        },
       ],
       ['RECRUITER', 'AGENCY', {}],
       ['TL', 'OWN', { ownerId: ME }],
       ['TL', 'TEAM', { owner: TEAM }],
-      ['TL', 'BRANCH', { owner: { OR: [{ id: ME }, { branch: 'Pune' }] } }],
+      [
+        'TL',
+        'BRANCH',
+        {
+          owner: {
+            OR: [
+              { id: ME },
+              { branch: { equals: 'Pune', mode: 'insensitive' } },
+            ],
+          },
+        },
+      ],
       ['TL', 'AGENCY', {}],
     ])('%s at %s sees submissions %j', (role, scope, where) => {
       expect(submissionScope(withScope(role, scope, 'Pune'))).toEqual(where);
+    });
+
+    it('a write scope ignores the configured level: reads widen, writes keep the default', () => {
+      for (const scope of ['OWN', 'TEAM', 'BRANCH', 'AGENCY'] as const) {
+        expect(
+          submissionWriteScope(withScope('RECRUITER', scope, 'Pune')),
+        ).toEqual({ ownerId: ME });
+        expect(
+          candidateWriteScope(withScope('RECRUITER', scope, 'Pune')),
+        ).toEqual(candidateScope(withScope('RECRUITER', null)));
+        expect(submissionWriteScope(withScope('TL', scope, 'Pune'))).toEqual({
+          owner: TEAM,
+        });
+      }
+    });
+
+    it('a write scope equals the read scope for roles with no record scope', () => {
+      for (const role of ['BOSS', 'MANAGER', 'ACCOUNTS'] as const) {
+        expect(submissionWriteScope(as(role))).toEqual(
+          submissionScope(as(role)),
+        );
+        expect(candidateWriteScope(as(role))).toEqual(candidateScope(as(role)));
+      }
     });
 
     it('widens candidates to the owners the scope reaches, plus their own submissions', () => {
       expect(candidateScope(withScope('RECRUITER', 'AGENCY'))).toEqual({});
       expect(candidateScope(withScope('RECRUITER', 'BRANCH', 'Pune'))).toEqual({
         OR: [
-          { owner: { OR: [{ id: ME }, { branch: 'Pune' }] } },
+          {
+            owner: {
+              OR: [
+                { id: ME },
+                { branch: { equals: 'Pune', mode: 'insensitive' } },
+              ],
+            },
+          },
           {
             submissions: {
-              some: { owner: { OR: [{ id: ME }, { branch: 'Pune' }] } },
+              some: {
+                owner: {
+                  OR: [
+                    { id: ME },
+                    { branch: { equals: 'Pune', mode: 'insensitive' } },
+                  ],
+                },
+              },
             },
           },
         ],

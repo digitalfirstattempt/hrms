@@ -506,6 +506,7 @@ export class EmployeesService {
     const reportsToId =
       dto.reportsToId === undefined ? target.reportsToId : dto.reportsToId;
     const roleChanged = role !== target.role;
+    const clearsBranch = roleChanged && !hasRecordScope(role);
     const lineChanged = roleChanged || reportsToId !== target.reportsToId;
 
     if (dto.role !== undefined) assertCanAssignRole(caller, dto.role);
@@ -552,7 +553,8 @@ export class EmployeesService {
       return await this.prisma.$transaction(async (tx) => {
         if (changes.length > 0) await this.lockUnchanged(tx, id, target);
         if (losesOwnership) await this.assertOwnsNothing(tx, id);
-        // A record scope belongs to a TL or Recruiter; a new role starts from its default (T-865, D-591).
+        // A record scope belongs to a TL or Recruiter; a new role starts from its default, and a role with no
+        // record scope drops the branch too, so no stray branch widens anyone's view (T-865, D-591).
         const scopeBefore = roleChanged
           ? await tx.user.findUnique({
               where: { id },
@@ -565,18 +567,22 @@ export class EmployeesService {
             ...fields,
             ...shift,
             ...(roleChanged ? { recordScope: null } : {}),
+            ...(clearsBranch ? { branch: null } : {}),
             joiningDate: toDbDate(joiningDate),
           },
           select: employeeSelect(caller),
         });
-        if (scopeBefore?.recordScope) {
+        if (
+          scopeBefore &&
+          (scopeBefore.recordScope || (clearsBranch && scopeBefore.branch))
+        ) {
           await tx.recordScopeChange.create({
             data: {
               userId: id,
               fromScope: scopeBefore.recordScope,
               toScope: null,
               fromBranch: scopeBefore.branch,
-              toBranch: scopeBefore.branch,
+              toBranch: clearsBranch ? null : scopeBefore.branch,
               changedById: caller.id,
             },
           });
@@ -746,30 +752,47 @@ export class EmployeesService {
         WHERE "id" = ${id} AND "archivedAt" IS NULL
         FOR UPDATE`;
       if (!current) throw new NotFoundException('This person was not found.');
-      if (recordScope !== null && !hasRecordScope(current.role)) {
+      if (
+        (recordScope !== null || branch !== null) &&
+        !hasRecordScope(current.role)
+      ) {
         throw new BadRequestException(
-          'Only a Team Lead or a Recruiter has a record scope.',
+          'Only a Team Lead or a Recruiter has a record scope or a branch.',
         );
       }
+      // One spelling per branch: a name that matches an existing one ignoring case takes its spelling (D-591).
+      const spelled = branch ? await this.canonicalBranch(tx, branch) : null;
       const row = await tx.user.update({
         where: { id },
-        data: { recordScope, branch },
+        data: { recordScope, branch: spelled },
         select: employeeSelect(caller),
       });
-      if (current.recordScope !== recordScope || current.branch !== branch) {
+      if (current.recordScope !== recordScope || current.branch !== spelled) {
         await tx.recordScopeChange.create({
           data: {
             userId: id,
             fromScope: current.recordScope,
             toScope: recordScope,
             fromBranch: current.branch,
-            toBranch: branch,
+            toBranch: spelled,
             changedById: caller.id,
           },
         });
       }
       return toResponse(row);
     });
+  }
+
+  /** The stored spelling of a branch that equals `branch` ignoring case, else `branch` itself (D-591). */
+  private async canonicalBranch(
+    tx: Prisma.TransactionClient,
+    branch: string,
+  ): Promise<string> {
+    const [known] = await tx.$queryRaw<{ branch: string }[]>`
+      SELECT "branch" FROM "users"
+      WHERE lower("branch") = lower(${branch})
+      ORDER BY "createdAt" ASC, "id" ASC LIMIT 1`;
+    return known?.branch ?? branch;
   }
 
   /** An active person the caller may change, or 404 (out of scope looks like missing). */

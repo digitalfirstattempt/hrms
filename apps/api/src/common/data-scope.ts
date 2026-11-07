@@ -42,6 +42,14 @@ export function effectiveRecordScope(user: Caller): RecordScope | null {
 }
 
 /**
+ * Prisma's case-insensitive `equals` is an `ILIKE`, whose `%`, `_` and `\\` are live: escape them so a branch name
+ * is only ever read as text (T-865, D-591).
+ */
+function likeLiteral(text: string): string {
+  return text.replace(/[\\%_]/g, (c) => `\\${c}`);
+}
+
+/**
  * The owners whose records `user` sees through their record scope, as a filter on the owner (a `User`), or `null`
  * for "every owner". Fails closed to the caller alone when the data the level needs is missing: a BRANCH scope
  * without a branch, a Recruiter's TEAM without a reporting line. A TL's team is their direct reports; a
@@ -54,7 +62,17 @@ export function recordOwnerFilter(user: Caller): Prisma.UserWhereInput | null {
       return null;
     case 'BRANCH':
       return user.branch
-        ? { OR: [{ id: user.id }, { branch: user.branch }] }
+        ? {
+            OR: [
+              { id: user.id },
+              {
+                branch: {
+                  equals: likeLiteral(user.branch),
+                  mode: 'insensitive',
+                },
+              },
+            ],
+          }
         : { id: user.id };
     case 'TEAM':
       if (user.role === 'TL') return team(user);
@@ -311,6 +329,26 @@ export function candidateScope(user: Caller): Prisma.CandidateWhereInput {
     default:
       return unknownRole(user.role);
   }
+}
+
+/**
+ * Write scopes (T-865, D-591): the record scope level widens what a TL or Recruiter reads, never what they change.
+ * Every builder below is the read builder with the role's default level (TL team, Recruiter own), whatever is
+ * configured. Use them for edits, notes, new submissions, stage and interview changes; use the plain builder
+ * for reads. Other roles have no record scope, so for them a write scope equals the read scope.
+ */
+function atDefaultReach(user: Caller): Caller {
+  return { ...user, recordScope: null };
+}
+
+export function submissionWriteScope(
+  user: Caller,
+): Prisma.SubmissionWhereInput {
+  return submissionScope(atDefaultReach(user));
+}
+
+export function candidateWriteScope(user: Caller): Prisma.CandidateWhereInput {
+  return candidateScope(atDefaultReach(user));
 }
 
 /**
@@ -1053,6 +1091,23 @@ export function interviewScope(user: Caller): Prisma.InterviewWhereInput {
 /** Joinings follow their submission. */
 export function joiningScope(user: Caller): Prisma.JoiningWhereInput {
   return { submission: submissionScope(user) };
+}
+
+/** Interviews a caller may change: the write scope of their submission (T-865, D-591). */
+export function interviewWriteScope(user: Caller): Prisma.InterviewWhereInput {
+  return { submission: submissionWriteScope(user) };
+}
+
+/** Joinings a caller may change (T-865, D-591). */
+export function joiningWriteScope(user: Caller): Prisma.JoiningWhereInput {
+  return { submission: submissionWriteScope(user) };
+}
+
+/** Stage-change requests a caller may cancel (T-865, D-591). */
+export function stageRequestWriteScope(
+  user: Caller,
+): Prisma.StageChangeRequestWhereInput {
+  return { submission: submissionWriteScope(user) };
 }
 
 /** Offer letters follow their submission (T-785, D-120). */

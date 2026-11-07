@@ -13,7 +13,11 @@ import {
   type StageRequestStatus,
 } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
-import { stageRequestScope, submissionScope } from '../common/data-scope.js';
+import {
+  stageRequestScope,
+  stageRequestWriteScope,
+  submissionWriteScope,
+} from '../common/data-scope.js';
 import { createNotifications } from '../common/create-notifications.js';
 import {
   LIVE_SUBMISSION,
@@ -197,7 +201,7 @@ export class StageRequestsService {
       where: {
         AND: [
           { id: dto.submissionId },
-          submissionScope(caller),
+          submissionWriteScope(caller),
           LIVE_SUBMISSION,
         ],
       },
@@ -278,7 +282,7 @@ export class StageRequestsService {
     to: 'APPROVED' | 'REJECTED',
     note: string | null,
   ): Promise<StageRequestResponse> {
-    const request = await this.visible(caller, id);
+    const request = await this.visible(caller, id, true);
     if (!canDecideStageRequest(caller, request.requestedBy)) {
       throw new ForbiddenException(
         'Only the Recruiter’s Team Lead or Manager, or the Owner, can approve or reject this request.',
@@ -332,7 +336,7 @@ export class StageRequestsService {
     id: string,
     note: string | null,
   ): Promise<StageRequestResponse> {
-    const request = await this.visible(caller, id);
+    const request = await this.visible(caller, id, true);
     if (request.requestedBy.id !== caller.id) {
       throw new ForbiddenException('Only the person who asked can cancel it.');
     }
@@ -348,12 +352,16 @@ export class StageRequestsService {
   }
 
   /** A request in the caller's scope on a live submission, or 404 (out of scope looks like missing). */
-  private async visible(caller: Caller, id: string): Promise<RequestRow> {
+  private async visible(
+    caller: Caller,
+    id: string,
+    forWrite = false,
+  ): Promise<RequestRow> {
     const row = await this.prisma.stageChangeRequest.findFirst({
       where: {
         AND: [
           { id },
-          stageRequestScope(caller),
+          forWrite ? stageRequestWriteScope(caller) : stageRequestScope(caller),
           { submission: LIVE_SUBMISSION },
         ],
       },

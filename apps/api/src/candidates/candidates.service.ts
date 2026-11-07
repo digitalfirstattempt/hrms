@@ -8,7 +8,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
-import { candidateScope } from '../common/data-scope.js';
+import { candidateScope, candidateWriteScope } from '../common/data-scope.js';
 import { FileStorageService } from '../common/file-storage.service.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
@@ -335,7 +335,7 @@ export class CandidatesService {
     id: string,
     dto: UpdateCandidateDto,
   ): Promise<CandidateResponse> {
-    await this.findInScope(caller, id);
+    await this.findInScope(caller, id, true);
     if (dto.vendorRemark !== undefined && dto.vendorRemark !== null) {
       const current = await this.prisma.candidate.findFirst({
         where: { id },
@@ -420,7 +420,7 @@ export class CandidatesService {
    * a 404, so the first archive's time is never overwritten.
    */
   async archive(caller: Caller, id: string): Promise<CandidateResponse> {
-    await this.findInScope(caller, id);
+    await this.findInScope(caller, id, true);
     const { count } = await this.prisma.candidate.updateMany({
       where: { id, archivedAt: null },
       data: { archivedAt: new Date() },
@@ -443,7 +443,7 @@ export class CandidatesService {
     id: string,
     file: UploadedResume | undefined,
   ): Promise<CandidateResumeResponse> {
-    await this.findInScope(caller, id);
+    await this.findInScope(caller, id, true);
     return this.storeResume(id, file);
   }
 
@@ -523,10 +523,19 @@ export class CandidatesService {
     };
   }
 
-  /** An active candidate the caller can see, or 404 (out of scope looks like missing). */
-  private async findInScope(caller: Caller, id: string) {
+  /**
+   * An active candidate the caller can see, or 404 (out of scope looks like missing). A write is checked against
+   * `candidateWriteScope`: a wider record scope reads more, it does not edit more (T-865, D-591).
+   */
+  private async findInScope(caller: Caller, id: string, forWrite = false) {
     const candidate = await this.prisma.candidate.findFirst({
-      where: { AND: [{ id }, candidateScope(caller), { archivedAt: null }] },
+      where: {
+        AND: [
+          { id },
+          forWrite ? candidateWriteScope(caller) : candidateScope(caller),
+          { archivedAt: null },
+        ],
+      },
       select: { resumeKey: true, resumeFileName: true, resumeMimeType: true },
     });
     if (!candidate) throw new NotFoundException(NOT_FOUND);
