@@ -34,7 +34,7 @@ export class PlatformDashboardService {
   constructor(private readonly prisma: PrismaService) {}
 
   async get(
-    caller: Pick<SessionUser, 'role' | 'agencyId'>,
+    caller: Pick<SessionUser, 'role' | 'agencyId' | 'platformAdmin'>,
   ): Promise<PlatformDashboardResponse> {
     if (!isPlatformOperator(caller)) throw new ForbiddenException(NOT_PLATFORM);
     const now = new Date();

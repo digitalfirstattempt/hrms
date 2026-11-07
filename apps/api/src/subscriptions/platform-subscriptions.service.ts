@@ -19,7 +19,7 @@ import type {
 } from './dto/agency-access.dto.js';
 import { addDays } from './subscription-rules.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId' | 'platformAdmin'>;
 
 const NOT_PLATFORM = 'Only the platform owner can do this.';
 const NO_AGENCY = 'Agency not found.';

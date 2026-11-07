@@ -136,7 +136,7 @@ describe('Agency registration (e2e)', () => {
       data: { name: 'Deepa Other Agency' },
     });
     agencyIds.push(other.id);
-    platformBoss = await createDeepa('BOSS');
+    platformBoss = await createDeepa('BOSS', null, { platformAdmin: true });
     platformManager = await createDeepa('MANAGER', platformBoss.id);
     otherAgencyBoss = await createDeepa('BOSS', null, { agencyId: other.id });
     cookiePlatform = await sessionFor(platformBoss);

@@ -23,6 +23,7 @@ export async function seedOwner(prisma: PrismaClient) {
     role: Role.BOSS,
     passwordHash: await hashPassword(SEED_OWNER.password),
     archivedAt: null,
+    platformAdmin: true,
   };
   return prisma.user.upsert({
     where: { email },

@@ -84,8 +84,8 @@ describe('Support desk (e2e)', () => {
     ).id;
     agencyIds.push(alphaAgencyId, betaAgencyId);
     // The platform operators are Owners of the bootstrap agency (the column default).
-    operator = await createDeepa('BOSS');
-    operator2 = await createDeepa('BOSS');
+    operator = await createDeepa('BOSS', null, { platformAdmin: true });
+    operator2 = await createDeepa('BOSS', null, { platformAdmin: true });
     alphaOwner = await createDeepa('BOSS', null, { agencyId: alphaAgencyId });
     alphaManager = await createDeepa('MANAGER', null, {
       agencyId: alphaAgencyId,

@@ -638,6 +638,10 @@ model User {
   mfaEnabledAt           DateTime?
   /// The last 30-second step a code was accepted for, so one code cannot be used twice (D-315).
   mfaLastStep            Int?
+  /// Platform Super Admin (T-1510, D-770): runs the product across agencies. Only ever true for an Owner of the platform agency; set by the migration, the seed and `PUT /platform/admins/:userId`, never by an agency API. Read from the database on every request.
+  platformAdmin          Boolean            @default(false)
+  platformAdminChanges   PlatformAdminChange[] @relation("PlatformAdminTarget")
+  platformAdminActs      PlatformAdminChange[] @relation("PlatformAdminActor")
   role                   Role
   /// Reporting line. A TL's team is the users whose reportsToId is that TL.
   reportsToId            String?
@@ -7766,4 +7770,19 @@ model SubscriptionNotice {
 
   @@unique([subscriptionId, kind, periodEnd])
   @@map("subscription_notices")
+}
+
+/// Who made whom a platform admin, and who took it away (T-1510, D-770). One row per change, written in the same transaction.
+model PlatformAdminChange {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation("PlatformAdminTarget", fields: [userId], references: [id], onDelete: Cascade)
+  actorId   String?
+  actor     User?    @relation("PlatformAdminActor", fields: [actorId], references: [id], onDelete: SetNull)
+  granted   Boolean
+  note      String?
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@map("platform_admin_changes")
 }

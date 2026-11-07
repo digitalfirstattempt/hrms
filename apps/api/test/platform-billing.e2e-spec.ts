@@ -112,7 +112,7 @@ describe('Platform billing (e2e)', () => {
     ({ app, prisma } = await bootApp());
     subscriptions = app.get(SubscriptionsService);
     await ensureCompanySettings(prisma);
-    operator = await createDeepa('BOSS');
+    operator = await createDeepa('BOSS', null, { platformAdmin: true });
     cookies.set(operator.id, await sessionFor(operator));
   });
 

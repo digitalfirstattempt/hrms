@@ -24,7 +24,7 @@ import type {
   AgencyRegistrationResponse,
 } from './dto/agency-registration.response.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId' | 'platformAdmin'>;
 
 const NOT_PLATFORM = 'Only the platform owner reviews agency requests.';
 const NOT_FOUND = 'This agency request was not found.';
