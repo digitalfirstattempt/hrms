@@ -20,6 +20,7 @@ import { NotificationPreferencesSection } from "./notification-preferences-secti
 import { PrivacySection } from "./privacy-section";
 import { DataMigrationSection } from "./data-migration-section";
 import { DataRecoverySection } from "./data-recovery-section";
+import { PermissionsSection } from "./permissions-section";
 import { RetentionSection } from "./retention-section";
 import { RejectionReasonsSection } from "./rejection-reasons-section";
 import { PasswordSection } from "./password-section";
@@ -54,6 +55,7 @@ const OWNER_SECTIONS: readonly Section[] = [
   { id: "tax", label: "TDS on salary", node: <TaxSection /> },
   { id: "contributions", label: "Employer contributions", node: <EmployerContributionsSection /> },
   { id: "configuration", label: "Configuration", node: <ConfigurationSection /> },
+  { id: "permissions", label: "Permissions", node: <PermissionsSection /> },
   { id: "retention", label: "Data retention", node: <RetentionSection /> },
   { id: "privacy", label: "Candidate privacy", node: <PrivacySection /> },
   { id: "integrations", label: "Integrations and webhooks", node: <IntegrationsSection /> },

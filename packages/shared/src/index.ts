@@ -94,3 +94,4 @@ export * from "./vendor-document-requests.js";
 
 export * from "./vendor-visibility.js";
 export * from "./site-billing.js";
+export * from "./permissions.js";

@@ -9,7 +9,7 @@ import {
 import { isOwner, MANAGEMENT_ROLES, type ClientStatus } from '@fa/shared';
 import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
-import { clientScope } from '../common/data-scope.js';
+import { clientScope, clientWriteScope } from '../common/data-scope.js';
 import { fromDbDate, indiaDay, toDbDate } from '../common/date-only.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -551,10 +551,10 @@ export class ClientsService {
     return this.respond(row);
   }
 
-  /** An active client in the caller's scope, or 404. Writes start here. */
+  /** An active client the caller may change (`clientWriteScope`, not the read scope), or 404. Writes start here. */
   private async editable(caller: Caller, id: string) {
     const row = await this.prisma.client.findFirst({
-      where: { AND: [{ id }, { archivedAt: null }, clientScope(caller)] },
+      where: { AND: [{ id }, { archivedAt: null }, clientWriteScope(caller)] },
       select: { id: true, managerId: true },
     });
     if (!row) throw new NotFoundException(NOT_FOUND);

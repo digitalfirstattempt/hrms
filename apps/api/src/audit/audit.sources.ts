@@ -678,6 +678,15 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     detail: null,
   },
   {
+    key: 'permission',
+    table: 'permission_changes',
+    area: 'SETTINGS',
+    actor: ACTOR,
+    action: `'Permission changed'`,
+    subject: person('userId'),
+    detail: `initcap("module") || ' ' || "action" || ': ' || coalesce(initcap("role"::text) || ' role, ', '') || coalesce(lower("fromEffect"::text), 'default') || ' → ' || coalesce(lower("toEffect"::text), 'default')`,
+  },
+  {
     key: 'retention-policy',
     table: 'retention_policy_changes',
     area: 'SETTINGS',

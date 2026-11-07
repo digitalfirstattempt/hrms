@@ -388,6 +388,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/permissions/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PermissionsController_mine"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/permissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PermissionsController_list"];
+        put: operations["PermissionsController_set"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/permissions/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PermissionsController_changes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/attendance/today": {
         parameters: {
             query?: never;
@@ -8862,6 +8910,91 @@ export interface components {
         UpdateAppSettingDto: {
             /** @description The new value: a boolean, a whole number or a string, by the key’s definition. */
             value: boolean | number | string;
+        };
+        MyPermission: {
+            /** @enum {string} */
+            module: "clients" | "accounting";
+            /** @enum {string} */
+            action: "view" | "create" | "edit" | "delete" | "approve" | "assign" | "export";
+            allowed: boolean;
+        };
+        MyPermissionsResponse: {
+            items: components["schemas"]["MyPermission"][];
+        };
+        PermissionOverrideResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string|null} */
+            role: "BOSS" | "MANAGER" | "TL" | "RECRUITER" | "ACCOUNTS" | null;
+            /** Format: uuid */
+            userId: string | null;
+            userName: string | null;
+            /** @enum {string} */
+            module: "clients" | "accounting";
+            /** @enum {string} */
+            action: "view" | "create" | "edit" | "delete" | "approve" | "assign" | "export";
+            /** @enum {string} */
+            effect: "GRANT" | "DENY";
+            /** Format: date-time */
+            updatedAt: string;
+            updatedByName: string;
+        };
+        PermissionOverridePage: {
+            items: components["schemas"]["PermissionOverrideResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        PermissionChangeResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string|null} */
+            role: "BOSS" | "MANAGER" | "TL" | "RECRUITER" | "ACCOUNTS" | null;
+            /** Format: uuid */
+            userId: string | null;
+            userName: string | null;
+            /** @enum {string} */
+            module: "clients" | "accounting";
+            /** @enum {string} */
+            action: "view" | "create" | "edit" | "delete" | "approve" | "assign" | "export";
+            /**
+             * @description Before; null = the default.
+             * @enum {string|null}
+             */
+            fromEffect: "GRANT" | "DENY" | null;
+            /**
+             * @description After; null = back to the default.
+             * @enum {string|null}
+             */
+            toEffect: "GRANT" | "DENY" | null;
+            changedByName: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        PermissionChangePage: {
+            items: components["schemas"]["PermissionChangeResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        SetPermissionDto: {
+            /** @enum {string} */
+            role?: "MANAGER" | "TL" | "RECRUITER" | "ACCOUNTS";
+            /** Format: uuid */
+            userId?: string;
+            /** @enum {string} */
+            module: "clients" | "accounting";
+            /** @enum {string} */
+            action: "view" | "create" | "edit" | "delete" | "approve" | "assign" | "export";
+            /**
+             * @description GRANT, DENY, or DEFAULT to remove the override.
+             * @enum {string}
+             */
+            effect: "GRANT" | "DENY" | "DEFAULT";
+        };
+        SetPermissionResponse: {
+            /** @enum {string} */
+            effect: "GRANT" | "DENY" | "DEFAULT";
         };
         AttendanceRecord: {
             /** Format: uuid */
@@ -18931,6 +19064,135 @@ export interface operations {
             };
             /** @description No setting has this key. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PermissionsController_mine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyPermissionsResponse"];
+                };
+            };
+        };
+    };
+    PermissionsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                role?: "BOSS" | "MANAGER" | "TL" | "RECRUITER" | "ACCOUNTS";
+                userId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PermissionOverridePage"];
+                };
+            };
+            /** @description Only the Owner reads the overrides. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PermissionsController_set: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetPermissionDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetPermissionResponse"];
+                };
+            };
+            /** @description Not a controlled action, no or both subjects, or the Owner. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the Owner changes permissions. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This person was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PermissionsController_changes: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                role?: "BOSS" | "MANAGER" | "TL" | "RECRUITER" | "ACCOUNTS";
+                userId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PermissionChangePage"];
+                };
+            };
+            /** @description Only the Owner reads the history. */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

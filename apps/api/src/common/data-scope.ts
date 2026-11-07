@@ -58,6 +58,15 @@ export function requirementScope(user: Caller): Prisma.RequirementWhereInput {
 }
 
 /**
+ * Which clients a caller may change (T-864, D-600): the Owner all, anyone else only the clients they manage
+ * (`managerId` = themselves). Narrower than `clientScope`, which also lets Accounts, a TL and a Recruiter read. A
+ * permission grant lets a person call a write route; it never widens this scope.
+ */
+export function clientWriteScope(user: Caller): Prisma.ClientWhereInput {
+  return user.role === OWNER_ROLE ? {} : { managerId: user.id };
+}
+
+/**
  * Clients (D-016): Manager by `managerId` (the Owner may also run clients, and sees all anyway);
  * Accounts sees all. A TL sees their own Manager's clients (`managerId` = the TL's
  * `reportsToId`, T-207) plus, like a Recruiter, the clients of requirements they can see.
