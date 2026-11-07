@@ -6260,6 +6260,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/invoice-notes/{id}/paid": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["InvoiceNotesController_markPaid"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/invoice-notes/{id}/unpaid": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["InvoiceNotesController_markUnpaid"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/client-deposits": {
         parameters: {
             query?: never;
@@ -16794,6 +16826,9 @@ export interface components {
             createdBy: components["schemas"]["InvoiceNotePerson"];
             /** Format: date-time */
             createdAt: string;
+            /** Format: date-time */
+            paidAt: string | null;
+            paidBy: components["schemas"]["InvoiceNotePerson"] | null;
         };
         InvoiceNotePage: {
             items: components["schemas"]["InvoiceNoteResponse"][];
@@ -16804,6 +16839,8 @@ export interface components {
             creditPaise: number;
             debitCount: number;
             debitPaise: number;
+            debitUnpaidCount: number;
+            debitUnpaidPaise: number;
         };
         CreateInvoiceNoteDto: {
             /** Format: uuid */
@@ -17143,6 +17180,8 @@ export interface components {
             totalPaise: number;
             /** Format: uuid */
             disputeId: string | null;
+            /** Format: date-time */
+            paidAt: string | null;
         };
         InvoiceReconciliationResponse: {
             /** Format: uuid */
@@ -17156,6 +17195,7 @@ export interface components {
             voidedPaise: number;
             owedPaise: number;
             debitNotesPaise: number;
+            debitOwedPaise: number;
             disputeCount: number;
             contestedPaise: number;
             openCount: number;
@@ -37082,6 +37122,90 @@ export interface operations {
                 content?: never;
             };
             /** @description The invoice is void, or a cancellation is not possible. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    InvoiceNotesController_markPaid: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceNoteResponse"];
+                };
+            };
+            /** @description A credit note is not paid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Note not found or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already marked paid. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    InvoiceNotesController_markUnpaid: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceNoteResponse"];
+                };
+            };
+            /** @description A credit note is not paid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Note not found or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not marked paid. */
             409: {
                 headers: {
                     [name: string]: unknown;

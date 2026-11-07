@@ -166,6 +166,9 @@ describe('Credit and debit notes (e2e)', () => {
   });
 
   afterAll(async () => {
+    await prisma.invoiceNotePaidChange.deleteMany({
+      where: { note: { invoiceId: { in: invoiceIds } } },
+    });
     await prisma.invoiceNote.deleteMany({
       where: { invoiceId: { in: invoiceIds } },
     });
@@ -306,6 +309,103 @@ describe('Credit and debit notes (e2e)', () => {
       expect(res.status).toBe(201);
       expect(res.body).toMatchObject({ kind: 'DEBIT', totalPaise: 11_800 });
       expect(await settledOf(id)).toBe(20_000);
+    });
+
+    it('is unpaid until the client pays, and Owner or Accounts can mark and undo it', async () => {
+      const id = await invoice(own);
+      const note = (
+        await raise(cookies.boss, id, { kind: 'DEBIT', amountPaise: 10_000 })
+      ).body as Note & { paidAt: string | null };
+      expect(note.paidAt).toBeNull();
+      const before = (await api(cookies.boss).get(`?invoiceId=${id}`))
+        .body as List & { debitUnpaidCount: number; debitUnpaidPaise: number };
+      expect(before).toMatchObject({
+        debitUnpaidCount: 1,
+        debitUnpaidPaise: 11_800,
+      });
+
+      for (const who of ['manager', 'tl', 'recruiter'] as const) {
+        expect((await api(cookies[who]).post(`/${note.id}/paid`)).status).toBe(
+          403,
+        );
+      }
+      const paid = await api(cookies.accounts).post(`/${note.id}/paid`);
+      expect(paid.status).toBe(200);
+      expect(paid.body.paidAt).not.toBeNull();
+      expect(paid.body.paidBy).toMatchObject({ id: accounts.id });
+      expect((await api(cookies.boss).post(`/${note.id}/paid`)).status).toBe(
+        409,
+      );
+      const after = (await api(cookies.boss).get(`?invoiceId=${id}`))
+        .body as typeof before;
+      expect(after).toMatchObject({ debitUnpaidCount: 0, debitUnpaidPaise: 0 });
+      expect(await settledOf(id)).toBe(0);
+
+      const undone = await api(cookies.boss).post(`/${note.id}/unpaid`);
+      expect(undone.status).toBe(200);
+      expect(undone.body.paidAt).toBeNull();
+      expect((await api(cookies.boss).post(`/${note.id}/unpaid`)).status).toBe(
+        409,
+      );
+
+      await api(cookies.boss).post(`/${note.id}/paid`);
+      const trail = await prisma.invoiceNotePaidChange.findMany({
+        where: { noteId: note.id },
+        orderBy: [{ createdAt: 'asc' }],
+        select: { fromPaid: true, toPaid: true, changedById: true },
+      });
+      expect(trail.map((r) => [r.fromPaid, r.toPaid])).toEqual([
+        [false, true],
+        [true, false],
+        [false, true],
+      ]);
+      expect(trail[0]?.changedById).toBe(accounts.id);
+    });
+
+    it('the database keeps paidAt and paidById together', async () => {
+      const id = await invoice(own);
+      const note = (
+        await raise(cookies.boss, id, { kind: 'DEBIT', amountPaise: 10_000 })
+      ).body as Note;
+      await expect(
+        prisma.invoiceNote.update({
+          where: { id: note.id },
+          data: { paidAt: new Date() },
+        }),
+      ).rejects.toThrow();
+      await expect(
+        prisma.invoiceNote.update({
+          where: { id: note.id },
+          data: { paidById: accounts.id },
+        }),
+      ).rejects.toThrow();
+    });
+
+    it('is not for a credit note, and an unknown note is 404', async () => {
+      const mine = await invoice(own);
+      const credit = (
+        await raise(cookies.boss, mine, { kind: 'CREDIT', amountPaise: 1_000 })
+      ).body as Note;
+      expect((await api(cookies.boss).post(`/${credit.id}/paid`)).status).toBe(
+        400,
+      );
+      const theirs = await invoice(other);
+      const debit = (
+        await raise(cookies.boss, theirs, { kind: 'DEBIT', amountPaise: 1_000 })
+      ).body as Note;
+      expect(
+        (await api(cookies.accounts).post(`/${debit.id}/paid`)).status,
+      ).toBe(200);
+      // Owner and Accounts reach every invoice, so no role can see a note and
+      // be refused; a note nobody can read (here an unknown id) is 404.
+      for (const action of ['paid', 'unpaid']) {
+        expect(
+          (await api(cookies.boss).post(`/${randomUUID()}/${action}`)).status,
+        ).toBe(404);
+      }
+      expect((await api(cookies.boss).post('/not-a-uuid/paid')).status).toBe(
+        400,
+      );
     });
 
     it('can only correct', async () => {

@@ -39,7 +39,7 @@ import { useListParams } from "@/lib/list-params";
 import { formatPaise, rupeeInputToPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
-import { useInvoiceNotes, useInvoices, useRaiseInvoiceNote } from "./queries";
+import { useInvoiceNotes, useInvoices, useRaiseInvoiceNote, useSetDebitNotePaid } from "./queries";
 import { InvoicesViewSwitch } from "./view-switch";
 
 const ALL = "all";
@@ -78,11 +78,12 @@ function InvoiceNotesList() {
         actions={<InvoicesViewSwitch current="notes" />}
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
           <StatCard label="Credit notes" value={data ? String(data.creditCount) : undefined} error={Boolean(error)} />
           <StatCard label="Credited" value={data ? formatPaise(data.creditPaise) : undefined} error={Boolean(error)} />
           <StatCard label="Debit notes" value={data ? String(data.debitCount) : undefined} error={Boolean(error)} />
           <StatCard label="Debited" value={data ? formatPaise(data.debitPaise) : undefined} error={Boolean(error)} />
+          <StatCard label="Debit notes unpaid" value={data ? `${formatPaise(data.debitUnpaidPaise)} (${data.debitUnpaidCount})` : undefined} error={Boolean(error)} />
         </div>
 
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
@@ -153,8 +154,10 @@ function InvoiceNotesList() {
                       <span className="mt-1 flex flex-wrap gap-1">
                         <StatusBadge tone={row.kind === "CREDIT" ? "success" : "warning"}>{INVOICE_NOTE_KIND_LABEL[row.kind]}</StatusBadge>
                         <StatusBadge>{INVOICE_NOTE_REASON_LABEL[row.reason]}</StatusBadge>
+                        {row.kind === "DEBIT" && <StatusBadge tone={row.paidAt ? "success" : "warning"}>{row.paidAt ? "Paid" : "Unpaid"}</StatusBadge>}
                       </span>
                       <span className="mt-1 block text-xs whitespace-normal break-words text-muted-foreground md:hidden">{row.description}</span>
+                      {row.kind === "DEBIT" && canWriteInvoiceNote(me.role) && <PaidToggle id={row.id} number={row.number} paid={Boolean(row.paidAt)} />}
                     </TableCell>
                     <TableCell className="min-w-36 max-w-56">
                       <span className="block font-medium whitespace-normal">{row.clientName}</span>
@@ -170,6 +173,11 @@ function InvoiceNotesList() {
                       <span className="block text-xs text-muted-foreground">
                         {row.createdBy.name} · {formatBusinessDate(row.noteDate)} · {formatDateTimeWithYear(row.createdAt)}
                       </span>
+                      {row.kind === "DEBIT" && row.paidAt && row.paidBy && (
+                        <span className="block text-xs text-muted-foreground">
+                          Paid {formatDateTimeWithYear(row.paidAt)}, recorded by {row.paidBy.name}
+                        </span>
+                      )}
                     </TableCell>
                   </TableRow>
                 ))}
@@ -185,6 +193,27 @@ function InvoiceNotesList() {
         <DialogContent>{raising && <RaiseForm onDone={() => setRaising(false)} />}</DialogContent>
       </Dialog>
     </>
+  );
+}
+
+function PaidToggle({ id, number, paid }: { id: string; number: string; paid: boolean }) {
+  const setPaid = useSetDebitNotePaid();
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      className="mt-1"
+      disabled={setPaid.isPending}
+      onClick={() =>
+        setPaid.mutate(
+          { id, paid: !paid },
+          { onSuccess: () => toast.success(paid ? `${number} marked unpaid.` : `${number} marked paid.`), onError: (e) => toast.error(e instanceof Error ? e.message : "Could not update the note.") },
+        )
+      }
+    >
+      {paid ? "Mark unpaid" : "Mark paid"}
+    </Button>
   );
 }
 

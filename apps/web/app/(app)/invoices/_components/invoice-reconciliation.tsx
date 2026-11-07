@@ -53,6 +53,12 @@ export function InvoiceReconciliation({ invoiceId }: { invoiceId: string }) {
       {data.debitNotesPaise > 0 && (
         <p className="text-xs text-muted-foreground">Debit notes of {formatPaise(data.debitNotesPaise)} are billed on their own and are not in the figure above.</p>
       )}
+      {data.debitNotesPaise > 0 && (
+        <dl aria-label="What the client owes on debit notes" className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1 rounded-md bg-muted px-3 py-2 text-sm">
+          <dt className="font-medium">Still owed on debit notes</dt>
+          <dd className="tabular text-right font-semibold">{formatPaise(data.debitOwedPaise)}</dd>
+        </dl>
+      )}
 
       {empty ? (
         <p className="text-sm text-muted-foreground">No disputes or notes on this invoice.</p>
@@ -112,7 +118,10 @@ export function InvoiceReconciliation({ invoiceId }: { invoiceId: string }) {
                         {INVOICE_NOTE_KIND_LABEL[note.kind]} · {formatBusinessDate(note.noteDate)} · {note.disputeId ? "raised by a dispute" : "raised on its own"}
                       </span>
                     </span>
-                    <span className="tabular shrink-0 font-medium">{formatPaise(note.totalPaise)}</span>
+                    <span className="shrink-0 text-right">
+                      <span className="tabular block font-medium">{formatPaise(note.totalPaise)}</span>
+                      {note.kind === "DEBIT" && <StatusBadge tone={note.paidAt ? "success" : "warning"}>{note.paidAt ? "Paid" : "Unpaid"}</StatusBadge>}
+                    </span>
                   </li>
                 ))}
               </ul>

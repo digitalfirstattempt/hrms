@@ -68,6 +68,10 @@ export class ReconciliationNote {
 
   @ApiProperty({ type: String, format: 'uuid', nullable: true })
   disputeId: string | null;
+
+  /** When the client paid a debit note; null while unpaid and on a credit note (D-881). */
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  paidAt: string | null;
 }
 
 /**
@@ -108,6 +112,10 @@ export class InvoiceReconciliationResponse {
   /** Total of every debit note on the invoice. A debit note is billed on its own and is not part of `owedPaise`. */
   @ApiProperty({ type: 'integer', minimum: 0 })
   debitNotesPaise: number;
+
+  /** What the client still owes on debit notes: debit notes not marked paid (D-881). Not part of `owedPaise`. */
+  @ApiProperty({ type: 'integer', minimum: 0 })
+  debitOwedPaise: number;
 
   /** Disputes that count (every one but withdrawn). */
   @ApiProperty({ type: 'integer', minimum: 0 })

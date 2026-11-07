@@ -47,6 +47,8 @@ const SELECT = {
   igstPaise: true,
   totalPaise: true,
   createdAt: true,
+  paidAt: true,
+  paidBy: { select: { id: true, name: true } },
   createdBy: { select: { id: true, name: true } },
   invoice: {
     select: {
@@ -87,6 +89,7 @@ function respond(row: Row): InvoiceNoteResponse {
     noteDate: fromDbDate(row.noteDate),
     outstandingPaise: outstandingOf(invoice),
     createdAt: row.createdAt.toISOString(),
+    paidAt: row.paidAt?.toISOString() ?? null,
   };
 }
 
@@ -123,7 +126,7 @@ export class InvoiceNotesService {
     const where: Prisma.InvoiceNoteWhereInput = { AND: narrow };
 
     const found = await this.prisma.$transaction(async (tx) => {
-      const [rows, total, sums] = await Promise.all([
+      const [rows, total, sums, owed] = await Promise.all([
         tx.invoiceNote.findMany({
           where,
           select: SELECT,
@@ -137,8 +140,13 @@ export class InvoiceNotesService {
           _count: { _all: true },
           _sum: { totalPaise: true },
         }),
+        tx.invoiceNote.aggregate({
+          where: { AND: [base, { kind: 'DEBIT', paidAt: null }] },
+          _count: { _all: true },
+          _sum: { totalPaise: true },
+        }),
       ]);
-      return { rows, total, sums };
+      return { rows, total, sums, owed };
     }, READ_TRANSACTION);
 
     const sumOf = (kind: InvoiceNoteKind) => {
@@ -157,7 +165,58 @@ export class InvoiceNotesService {
       creditPaise: sumOf('CREDIT').paise,
       debitCount: sumOf('DEBIT').count,
       debitPaise: sumOf('DEBIT').paise,
+      debitUnpaidCount: found.owed._count._all,
+      debitUnpaidPaise: found.owed._sum.totalPaise ?? 0,
     };
+  }
+
+  /**
+   * Records that the client paid a debit note, or takes that back (T-1465, D-881). A guarded `updateMany` on the
+   * state read, so a repeat or a race is a 409; the invoice is never touched (D-286).
+   */
+  async setPaid(
+    caller: Caller,
+    id: string,
+    paid: boolean,
+  ): Promise<InvoiceNoteResponse> {
+    await this.prisma.$transaction(async (tx) => {
+      const note = await tx.invoiceNote.findFirst({
+        where: { AND: [{ id }, { invoice: invoiceScope(caller) }] },
+        select: { kind: true, number: true, paidAt: true },
+      });
+      if (!note) throw new NotFoundException('This note was not found.');
+      if (note.kind !== 'DEBIT') {
+        throw new BadRequestException(
+          'Only a debit note is paid by the client.',
+        );
+      }
+      const moved = await tx.invoiceNote.updateMany({
+        where: { id, paidAt: paid ? null : { not: null } },
+        data: paid
+          ? { paidAt: new Date(), paidById: caller.id }
+          : { paidAt: null, paidById: null },
+      });
+      if (moved.count === 0) {
+        throw new ConflictException(
+          paid
+            ? `${note.number} is already paid.`
+            : `${note.number} is not marked paid.`,
+        );
+      }
+      await tx.invoiceNotePaidChange.create({
+        data: {
+          noteId: id,
+          fromPaid: !paid,
+          toPaid: paid,
+          changedById: caller.id,
+        },
+      });
+    });
+    const row = await this.prisma.invoiceNote.findUniqueOrThrow({
+      where: { id },
+      select: SELECT,
+    });
+    return respond(row);
   }
 
   async raise(
