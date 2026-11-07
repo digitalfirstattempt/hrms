@@ -3,6 +3,7 @@ import { ROLES, gstinCheckChar } from '@fa/shared';
 import request from 'supertest';
 import { addDays, indiaDay } from './../src/common/date-only.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
+import { PlatformBillingService } from './../src/platform-billing/platform-billing.service.js';
 import { SubscriptionsService } from './../src/subscriptions/subscriptions.service.js';
 import {
   COMPANY_GSTIN,
@@ -706,5 +707,54 @@ describe('Platform billing (e2e)', () => {
     ).body as { total: number };
     expect(none.total).toBe(0);
     await get(other.boss, '/platform/billing/credit-notes').expect(403);
+  });
+
+  it('credits IGST on an inter-state agency, and an invoice already credited is not credited again', async () => {
+    const { agency, boss } = await newAgency('Proration Karnataka');
+    await send('put', boss, '/subscription-billing/details', {
+      name: 'Deepa Talent Pvt Ltd',
+      gstin: karnatakaGstin(),
+      address: '1 Test Lane, Bengaluru',
+    }).expect(200);
+    const caller = { id: boss.id, role: boss.role, agencyId: agency.id };
+    const invoice = (await issue(agency.id)).invoice;
+    expect(invoice.interState).toBe(true);
+    const row = await prisma.agencySubscription.findFirstOrThrow({
+      where: { agencyId: agency.id },
+    });
+    const at = new Date(row.currentPeriodStart.getTime() + 10 * 86_400_000);
+    await subscriptions.change(
+      caller,
+      { planCode: 'GROWTH', interval: 'MONTHLY' },
+      at,
+    );
+    const note = await prisma.platformCreditNote.findFirstOrThrow({
+      where: { agencyId: agency.id },
+    });
+    expect(note.cgstPaise).toBe(0);
+    expect(note.sgstPaise).toBe(0);
+    expect(note.igstPaise).toBe(
+      2 * Math.floor((note.subtotalPaise * 18 + 100) / 200),
+    );
+    expect(note.subtotalPaise + note.igstPaise).toBe(note.totalPaise);
+    // The same period's invoice already carries a note: crediting it again gives nothing.
+    const billing = app.get(PlatformBillingService);
+    const again = await prisma.$transaction((tx) =>
+      billing.creditUnusedIn(
+        tx,
+        {
+          id: row.id,
+          agencyId: agency.id,
+          periodStart: row.currentPeriodStart,
+          periodEnd: row.currentPeriodEnd,
+        },
+        boss.id,
+        new Date(at.getTime() + 86_400_000),
+      ),
+    );
+    expect(again).toBe(0);
+    expect(
+      await prisma.platformCreditNote.count({ where: { agencyId: agency.id } }),
+    ).toBe(1);
   });
 });
