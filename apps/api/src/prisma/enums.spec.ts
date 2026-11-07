@@ -119,6 +119,9 @@ import {
   VENDOR_PAYOUT_KINDS,
   VENDOR_PAYOUT_STATUSES,
   VENDOR_STATUSES,
+  BILLING_INTERVALS,
+  SUBSCRIPTION_STATUSES,
+  SUBSCRIPTION_CHANGE_ACTIONS,
 } from '@fa/shared';
 import {
   AssetType,
@@ -241,6 +244,9 @@ import {
   VendorPayoutKind,
   VendorPayoutStatus,
   VendorStatus,
+  BillingInterval,
+  SubscriptionStatus,
+  SubscriptionChangeAction,
 } from '../generated/prisma/client.js';
 
 // Prisma enums must match the @fa/shared lists exactly, in the same order.
@@ -475,6 +481,13 @@ describe('Prisma enums match @fa/shared', () => {
     ['CandidateFieldType', CandidateFieldType, CANDIDATE_FIELD_TYPES],
     ['MigrationEntity', MigrationEntity, DATA_MIGRATION_ENTITIES],
     ['PipelineCheck', PipelineCheck, PIPELINE_CHECKS],
+    ['BillingInterval', BillingInterval, BILLING_INTERVALS],
+    ['SubscriptionStatus', SubscriptionStatus, SUBSCRIPTION_STATUSES],
+    [
+      'SubscriptionChangeAction',
+      SubscriptionChangeAction,
+      SUBSCRIPTION_CHANGE_ACTIONS,
+    ],
   ])('%s', (_name, prismaEnum, sharedList) => {
     expect(Object.values(prismaEnum)).toEqual([...sharedList]);
   });
