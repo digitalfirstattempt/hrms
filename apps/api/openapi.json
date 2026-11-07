@@ -17255,6 +17255,7 @@
                 "SUBSCRIPTION_EXPIRY",
                 "SUBSCRIPTION_EXPIRY_INFO",
                 "PLATFORM_INVOICE_ISSUED",
+                "AGENCY_REQUEST_PENDING",
                 "PLATFORM_INVOICE_OVERDUE"
               ]
             }
@@ -53233,6 +53234,7 @@
               "SUBSCRIPTION_EXPIRY",
               "SUBSCRIPTION_EXPIRY_INFO",
               "PLATFORM_INVOICE_ISSUED",
+              "AGENCY_REQUEST_PENDING",
               "PLATFORM_INVOICE_OVERDUE"
             ]
           },
@@ -53385,6 +53387,7 @@
                 "SUBSCRIPTION_EXPIRY",
                 "SUBSCRIPTION_EXPIRY_INFO",
                 "PLATFORM_INVOICE_ISSUED",
+                "AGENCY_REQUEST_PENDING",
                 "PLATFORM_INVOICE_OVERDUE"
               ]
             }
@@ -53449,6 +53452,7 @@
                 "SUBSCRIPTION_EXPIRY",
                 "SUBSCRIPTION_EXPIRY_INFO",
                 "PLATFORM_INVOICE_ISSUED",
+                "AGENCY_REQUEST_PENDING",
                 "PLATFORM_INVOICE_OVERDUE"
               ]
             }

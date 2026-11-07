@@ -75,6 +75,7 @@ const NOTIFICATION_KIND_DEFS = {
   SUBSCRIPTION_EXPIRY: { label: "Plan expiry", href: "/subscription" },
   SUBSCRIPTION_EXPIRY_INFO: { label: "Plan expiry notice", href: "/dashboard" },
   PLATFORM_INVOICE_ISSUED: { label: "Plan invoice issued", href: "/plan-billing", required: "It tells you a subscription invoice was issued to your agency." },
+  AGENCY_REQUEST_PENDING: { label: "Agency request", href: "/agency-registrations?status=PENDING_APPROVAL", required: "A new agency confirmed its email and waits for your approval." },
   PLATFORM_INVOICE_OVERDUE: { label: "Plan invoice overdue", href: "/plan-billing", required: "An unpaid subscription invoice can restrict your workspace." },
 } as const satisfies Record<string, NotificationKindDef>;
 export type NotificationKind = keyof typeof NOTIFICATION_KIND_DEFS;

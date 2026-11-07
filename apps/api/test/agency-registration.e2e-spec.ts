@@ -1,6 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
-import { PLATFORM_BRANDING_DEFAULT } from '@fa/shared';
+import {
+  AGENCY_UNCONFIRMED_KEEP_DAYS,
+  PLATFORM_BRANDING_DEFAULT,
+} from '@fa/shared';
+import { AgencyRegistrationNoticesService } from './../src/agency-registrations/agency-registration-notices.service.js';
 import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import {
   createTransport,
@@ -545,6 +549,75 @@ describe('Agency registration (e2e)', () => {
         reason: 'Not a staffing agency.',
       }).expect(200);
       await pub('/verify', { token }).expect(404);
+    });
+  });
+
+  // T-1511 (D-860): the platform admins are told of each confirmed request; stale unconfirmed ones are deleted.
+  describe('platform notices and cleanup', () => {
+    const noticesFor = (userId: string, registrationId: string) =>
+      prisma.notification.findMany({
+        where: {
+          userId,
+          kind: 'AGENCY_REQUEST_PENDING',
+          documentKey: `agency-request:${registrationId}`,
+        },
+      });
+
+    it('tells the platform admin once when the email is confirmed, and not before', async () => {
+      const email = newEmail();
+      await pub('', details(email)).expect(202);
+      const row = await rowOf(email);
+      expect(await noticesFor(platformBoss.id, row.id)).toHaveLength(0);
+      await pub('/verify', { token: tokenFor(email) }).expect(200);
+      // A second click on the link tells nobody again.
+      await pub('/verify', { token: tokenFor(email) }).expect(200);
+      const notices = await noticesFor(platformBoss.id, row.id);
+      expect(notices).toHaveLength(1);
+      expect(notices[0]!.message).toContain('Deepa Staffing');
+      expect(await noticesFor(platformManager.id, row.id)).toHaveLength(0);
+      expect(await noticesFor(otherAgencyBoss.id, row.id)).toHaveLength(0);
+    });
+
+    it('deletes unconfirmed registrations long after their link expired and keeps the rest', async () => {
+      const notices = app.get(AgencyRegistrationNoticesService);
+      const stale = newEmail();
+      const recent = newEmail();
+      const confirmed = newEmail();
+      for (const email of [stale, recent]) {
+        await pub('', details(email)).expect(202);
+      }
+      const confirmedId = (await verified(confirmed)).id;
+      const day = 24 * 60 * 60 * 1000;
+      await prisma.agencyRegistration.updateMany({
+        where: { email: stale },
+        data: {
+          verifyExpiresAt: new Date(
+            Date.now() - (AGENCY_UNCONFIRMED_KEEP_DAYS + 1) * day,
+          ),
+        },
+      });
+      await prisma.agencyRegistration.updateMany({
+        where: { email: recent },
+        data: { verifyExpiresAt: new Date(Date.now() - day) },
+      });
+      await prisma.agencyRegistration.update({
+        where: { id: confirmedId },
+        data: {
+          verifyExpiresAt: new Date(
+            Date.now() - (AGENCY_UNCONFIRMED_KEEP_DAYS + 1) * day,
+          ),
+        },
+      });
+      expect(await notices.purgeUnconfirmed()).toBeGreaterThanOrEqual(1);
+      expect(
+        await prisma.agencyRegistration.count({ where: { email: stale } }),
+      ).toBe(0);
+      expect(
+        await prisma.agencyRegistration.count({ where: { email: recent } }),
+      ).toBe(1);
+      expect(
+        await prisma.agencyRegistration.count({ where: { email: confirmed } }),
+      ).toBe(1);
     });
   });
 });
