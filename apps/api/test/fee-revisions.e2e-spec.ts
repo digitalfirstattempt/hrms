@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
 import request from 'supertest';
+import { vi } from 'vitest';
 import { addDays, indiaDay } from './../src/common/date-only.js';
 import { FeeRevisionsService } from './../src/clients/fee-revisions.service.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
@@ -662,7 +663,7 @@ describe('Fee revisions (e2e)', () => {
         })
       ).feePaise;
     const sync = app.get(FeeRevisionsService);
-    expect(await sync.syncDue()).toBeGreaterThanOrEqual(1);
+    expect((await sync.syncDue()).updated).toBeGreaterThanOrEqual(1);
     expect(await fee(due.id)).toBe(6000000);
     expect(await fee(future.id)).toBe(5000000);
     expect(await fee(archived.id)).toBe(5000000);
@@ -676,6 +677,65 @@ describe('Fee revisions (e2e)', () => {
     expect(
       list.body.items.find((c: { id: string }) => c.id === due.id).feePaise,
     ).toBe(6000000);
+  });
+
+  it('syncDue pages through every due client and one failing client does not stop the rest', async () => {
+    const { boss, manager } = await org();
+    const clients = [];
+    for (let i = 0; i < 5; i += 1) clients.push(await seedClient(manager));
+    for (const c of clients) {
+      await send(
+        boss,
+        'put',
+        `/clients/${c.id}/commercial-terms`,
+        retainer(5000000),
+      ).expect(200);
+      await prisma.clientFeeRevision.create({
+        data: {
+          clientId: c.id,
+          effectiveFrom: new Date(`${today}T00:00:00.000Z`),
+          model: 'RETAINER',
+          feePaise: 6100000,
+          status: 'APPROVED',
+          reason: 'Deepa revision.',
+          requestedById: boss.id,
+          decidedById: boss.id,
+          decidedAt: new Date(),
+        },
+      });
+    }
+    const fee = async (id: string) =>
+      (
+        await prisma.client.findUniqueOrThrow({
+          where: { id },
+          select: { feePaise: true },
+        })
+      ).feePaise;
+    type Syncer = { syncTodayAt: (id: string, day: string) => Promise<boolean> };
+    const sync = app.get(FeeRevisionsService);
+    const inner = sync as unknown as Syncer;
+    const real = inner.syncTodayAt.bind(sync);
+    const failing = clients[2].id;
+    const spy = vi
+      .spyOn(inner, 'syncTodayAt')
+      .mockImplementation(async (id, day) => {
+        if (id === failing) throw new Error('boom');
+        return real(id, day);
+      });
+    try {
+      // Page size 2 makes the cursor walk several pages.
+      const result = await sync.syncDue(new Date(), { pageSize: 2 });
+      expect(result.failed).toBe(1);
+      expect(result.updated).toBeGreaterThanOrEqual(4);
+    } finally {
+      spy.mockRestore();
+    }
+    for (const c of clients) {
+      expect(await fee(c.id)).toBe(c.id === failing ? 5000000 : 6100000);
+    }
+    const again = await sync.syncDue(new Date(), { pageSize: 2 });
+    expect(again.failed).toBe(0);
+    expect(await fee(failing)).toBe(6100000);
   });
 
   it('a flat fee changed on the client record is a revision too, so billing follows it', async () => {

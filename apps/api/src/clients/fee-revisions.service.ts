@@ -4,6 +4,7 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import {
@@ -147,8 +148,19 @@ function respond(row: Row, end: Ending): FeeRevisionResponse {
  * re-checks scope under the lock, and writes the revision, its `client_fee_revision_changes` row and
  * (when it starts today) the client's live terms in one transaction.
  */
+/** Clients read per page by the sync job. */
+const SYNC_PAGE_SIZE = 200;
+
+/** What one `syncDue` pass did. */
+export interface SyncDueResult {
+  updated: number;
+  failed: number;
+}
+
 @Injectable()
 export class FeeRevisionsService {
+  private readonly logger = new Logger(FeeRevisionsService.name);
+
   constructor(private readonly prisma: PrismaService) {}
 
   async list(
@@ -434,39 +446,73 @@ export class FeeRevisionsService {
   }
 
   /**
-   * The daily job (T-1041, D-893): runs `syncToday` for every live client that has an approved revision
+   * The hourly job (T-1041, D-893): runs `syncToday` for every live client that has an approved revision
    * whose day has come, so the `clients` row, the list and the sheet show the fee in force today without
    * anyone saving. Idempotent (a client already on the terms in force is untouched), so any number of
-   * ticks or instances write once. Returns how many clients were updated. A client that fails is
-   * skipped and the rest go on.
+   * ticks or instances write once. A normal pass looks only at revisions starting yesterday or today (a
+   * catch-up window that covers a missed tick); `full` looks at every past revision and is the rarer pass
+   * (the runner makes one per day). Before taking the client lock the terms are compared without a
+   * transaction, so a client already in sync costs two reads and no lock. A client that fails is logged
+   * (client id and error name only), counted and skipped; the rest go on. `pageSize` is the page of
+   * clients read at a time.
    */
-  async syncDue(now: Date = new Date()): Promise<number> {
+  async syncDue(
+    now: Date = new Date(),
+    options: { full?: boolean; pageSize?: number } = {},
+  ): Promise<SyncDueResult> {
     const today = indiaDay(now);
-    let updated = 0;
+    const pageSize = options.pageSize ?? SYNC_PAGE_SIZE;
+    const from = new Date(toDbDate(today).getTime() - 86_400_000);
+    const result: SyncDueResult = { updated: 0, failed: 0 };
     let after: string | undefined;
     for (;;) {
       const page = await this.prisma.clientFeeRevision.findMany({
         where: {
           status: 'APPROVED',
-          effectiveFrom: { lte: toDbDate(today) },
+          effectiveFrom: {
+            lte: toDbDate(today),
+            ...(options.full ? {} : { gte: from }),
+          },
           client: { archivedAt: null },
           ...(after ? { clientId: { gt: after } } : {}),
         },
         distinct: ['clientId'],
         orderBy: { clientId: 'asc' },
-        take: 200,
+        take: pageSize,
         select: { clientId: true },
       });
       for (const { clientId } of page) {
         try {
-          if (await this.syncTodayAt(clientId, today)) updated += 1;
-        } catch {
-          // The next tick tries this client again.
+          if (await this.inSync(clientId, today)) continue;
+          if (await this.syncTodayAt(clientId, today)) result.updated += 1;
+        } catch (error) {
+          result.failed += 1;
+          this.logger.error(
+            `Fee revision sync failed for client ${clientId}: ${error instanceof Error ? error.name : 'unknown error'}`,
+          );
         }
       }
-      if (page.length < 200) return updated;
+      if (page.length < pageSize) break;
       after = page[page.length - 1]?.clientId;
     }
+    if (result.failed > 0) {
+      this.logger.warn(
+        `Fee revision sync: ${result.updated} updated, ${result.failed} failed`,
+      );
+    }
+    return result;
+  }
+
+  /** True when the live row already holds the terms in force on `day` (read without a lock; `syncTodayAt` re-checks under it). */
+  private async inSync(clientId: string, day: string): Promise<boolean> {
+    const due = await this.inForce(clientId, day);
+    if (!due || due.revisionId === null || due.decidedById === null)
+      return true;
+    const live = await this.prisma.client.findUnique({
+      where: { id: clientId },
+      select: TERMS_SELECT,
+    });
+    return !live || sameTerms(termsOf(live), due.terms);
   }
 
   /**
