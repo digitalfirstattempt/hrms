@@ -1492,6 +1492,65 @@
         ]
       }
     },
+    "/platform/access-settings": {
+      "get": {
+        "operationId": "PlatformAccessSettingsController_read",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessSettingsResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the platform owner."
+          }
+        },
+        "tags": [
+          "PlatformAccessSettings"
+        ]
+      },
+      "put": {
+        "operationId": "PlatformAccessSettingsController_update",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAccessSettingsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessSettingsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A length is out of range."
+          },
+          "403": {
+            "description": "Only the platform owner."
+          }
+        },
+        "tags": [
+          "PlatformAccessSettings"
+        ]
+      }
+    },
     "/subscription-billing/summary": {
       "get": {
         "operationId": "SubscriptionBillingController_summary",
@@ -36797,6 +36856,47 @@
             "description": "Per month."
           }
         }
+      },
+      "AccessSettingsResponse": {
+        "type": "object",
+        "properties": {
+          "graceDays": {
+            "type": "number"
+          },
+          "restrictedDays": {
+            "type": "number"
+          },
+          "custom": {
+            "type": "boolean",
+            "description": "False while the shipped defaults apply."
+          }
+        },
+        "required": [
+          "graceDays",
+          "restrictedDays",
+          "custom"
+        ]
+      },
+      "UpdateAccessSettingsDto": {
+        "type": "object",
+        "properties": {
+          "graceDays": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 90,
+            "description": "Days of full access after a lapse."
+          },
+          "restrictedDays": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 180,
+            "description": "Days of read-only access after the grace period."
+          }
+        },
+        "required": [
+          "graceDays",
+          "restrictedDays"
+        ]
       },
       "BillingSummaryResponse": {
         "type": "object",

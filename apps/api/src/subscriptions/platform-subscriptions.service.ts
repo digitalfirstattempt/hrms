@@ -5,13 +5,14 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { AGENCY_GRACE_DAYS, PLATFORM_AGENCY_ID } from '@fa/shared';
+import { PLATFORM_AGENCY_ID } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { isPlatformOperator } from '../common/agency.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { accessOf, hasLapsed } from './access-rules.js';
+import { PlatformAccessSettingsService } from './platform-access-settings.service.js';
 import { overdueSinceByAgency } from './overdue-invoices.js';
 import type { ExtendTrialDto, GrantCompDto } from './dto/platform-plan.dto.js';
 import type {
@@ -34,7 +35,10 @@ const NO_AGENCY = 'Agency not found.';
  */
 @Injectable()
 export class PlatformSubscriptionsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly settings: PlatformAccessSettingsService,
+  ) {}
 
   async list(
     caller: Caller,
@@ -66,6 +70,7 @@ export class PlatformSubscriptionsService {
       }),
       this.prisma.agencySubscription.count({ where }),
     ]);
+    const lengths = await this.settings.lengths();
     const overdue = await overdueSinceByAgency(
       this.prisma,
       rows.map((r) => r.agencyId),
@@ -89,6 +94,7 @@ export class PlatformSubscriptionsService {
               graceUntil: r.graceUntil,
               overdueSince: overdue.get(r.agencyId) ?? null,
               agencySuspended: suspended,
+              lengths,
             },
             now,
           ).state,
@@ -137,7 +143,9 @@ export class PlatformSubscriptionsService {
       const sub = await this.lock(tx, agencyId);
       const suspended = sub.agency.status === 'SUSPENDED';
       const overdue = await overdueSinceByAgency(tx, [agencyId], now);
+      const lengths = await this.settings.lengths();
       const input = {
+        lengths,
         overdueSince: overdue.get(agencyId) ?? null,
         status: sub.status,
         currentPeriodEnd: sub.currentPeriodEnd,
@@ -158,7 +166,7 @@ export class PlatformSubscriptionsService {
         });
       }
       const grace = hasLapsed(input, now)
-        ? addDays(now, AGENCY_GRACE_DAYS)
+        ? addDays(now, lengths.graceDays)
         : null;
       if (grace) {
         await tx.agencySubscription.update({

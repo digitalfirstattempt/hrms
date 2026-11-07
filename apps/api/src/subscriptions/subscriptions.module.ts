@@ -2,6 +2,8 @@ import { Module } from '@nestjs/common';
 import { PlatformBillingModule } from '../platform-billing/platform-billing.module.js';
 import { MailModule } from '../mail/mail.module.js';
 import { AgencyAccessGuard, AgencyAccessService } from './agency-access.js';
+import { PlatformAccessSettingsController } from './platform-access-settings.controller.js';
+import { PlatformAccessSettingsService } from './platform-access-settings.service.js';
 import { PlatformPlansController } from './platform-plans.controller.js';
 import { PlatformPlansService } from './platform-plans.service.js';
 import { PlatformSubscriptionsController } from './platform-subscriptions.controller.js';
@@ -22,6 +24,7 @@ import { SubscriptionsService } from './subscriptions.service.js';
     SubscriptionsController,
     PlatformSubscriptionsController,
     PlatformPlansController,
+    PlatformAccessSettingsController,
   ],
   providers: [
     SubscriptionsService,
@@ -29,6 +32,7 @@ import { SubscriptionsService } from './subscriptions.service.js';
     SubscriptionNoticesService,
     PlatformSubscriptionsService,
     PlatformPlansService,
+    PlatformAccessSettingsService,
     AgencyAccessService,
     AgencyAccessGuard,
   ],

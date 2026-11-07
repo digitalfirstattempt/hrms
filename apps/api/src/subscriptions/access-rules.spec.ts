@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { accessOf, hasLapsed, type AccessInput } from './access-rules.js';
+import {
+  DEFAULT_ACCESS_LENGTHS,
+  accessOf,
+  hasLapsed,
+  type AccessInput,
+} from './access-rules.js';
 import { addDays } from './subscription-rules.js';
 
 const NOW = new Date('2026-11-11T00:00:00Z');
@@ -12,6 +17,7 @@ function input(patch: Partial<AccessInput> = {}): AccessInput {
     graceUntil: null,
     overdueSince: null,
     agencySuspended: false,
+    lengths: DEFAULT_ACCESS_LENGTHS,
     ...patch,
   };
 }
@@ -138,5 +144,39 @@ describe('accessOf with an overdue platform invoice (T-1594)', () => {
     const row = input({ overdueSince: null });
     expect(hasLapsed(row, NOW)).toBe(false);
     expect(accessOf(row, NOW)).toMatchObject({ state: 'FULL', notice: null });
+  });
+});
+
+describe('accessOf with the platform lengths (T-1591)', () => {
+  const lapsed = (lengths: AccessInput['lengths']) =>
+    input({
+      status: 'EXPIRED',
+      currentPeriodEnd: addDays(NOW, -10),
+      lengths,
+    });
+
+  it('uses the shipped 7 and 23 days by default', () => {
+    expect(accessOf(lapsed(DEFAULT_ACCESS_LENGTHS), NOW).state).toBe(
+      'RESTRICTED',
+    );
+    expect(
+      accessOf(lapsed(DEFAULT_ACCESS_LENGTHS), addDays(NOW, 20)).state,
+    ).toBe('SUSPENDED');
+  });
+
+  it('a longer grace keeps the agency in grace', () => {
+    const row = lapsed({ graceDays: 30, restrictedDays: 5 });
+    expect(accessOf(row, NOW)).toMatchObject({
+      state: 'GRACE',
+      nextState: 'RESTRICTED',
+      nextStateAt: addDays(NOW, 20),
+    });
+  });
+
+  it('a shorter read-only length suspends sooner, and zero days skip the state', () => {
+    const row = lapsed({ graceDays: 3, restrictedDays: 2 });
+    expect(accessOf(row, NOW).state).toBe('SUSPENDED');
+    const none = lapsed({ graceDays: 0, restrictedDays: 20 });
+    expect(accessOf(none, NOW).state).toBe('RESTRICTED');
   });
 });

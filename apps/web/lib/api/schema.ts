@@ -628,6 +628,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/platform/access-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PlatformAccessSettingsController_read"];
+        put: operations["PlatformAccessSettingsController_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/subscription-billing/summary": {
         parameters: {
             query?: never;
@@ -10257,6 +10273,18 @@ export interface components {
             maxAiCalls?: number | null;
             /** @description Per month. */
             maxApiCalls?: number | null;
+        };
+        AccessSettingsResponse: {
+            graceDays: number;
+            restrictedDays: number;
+            /** @description False while the shipped defaults apply. */
+            custom: boolean;
+        };
+        UpdateAccessSettingsDto: {
+            /** @description Days of full access after a lapse. */
+            graceDays: number;
+            /** @description Days of read-only access after the grace period. */
+            restrictedDays: number;
         };
         BillingSummaryResponse: {
             outstandingPaise: number;
@@ -21640,6 +21668,69 @@ export interface operations {
             };
             /** @description The trial plan cannot be switched off. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PlatformAccessSettingsController_read: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessSettingsResponse"];
+                };
+            };
+            /** @description Only the platform owner. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PlatformAccessSettingsController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAccessSettingsDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessSettingsResponse"];
+                };
+            };
+            /** @description A length is out of range. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the platform owner. */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

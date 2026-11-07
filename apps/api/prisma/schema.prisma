@@ -58,6 +58,7 @@ model Agency {
   appSettings                    AppSetting[]
   companySettings                CompanySettings[]
   platformSellerProfile          PlatformSellerProfile?
+  platformAccessSetting          PlatformAccessSetting?
   leaveTypes                     LeaveType[]
   holidays                       Holiday[]
   leavePolicies                  LeavePolicy[]
@@ -925,6 +926,7 @@ model User {
   offerLetterEmailsSent                 OfferLetterEmail[]                    @relation("OfferLetterEmailSentBy")
   companySettingsEdits                  CompanySettings[]                     @relation("CompanySettingsUpdatedBy")
   platformSellerEdits                   PlatformSellerProfile[]               @relation("PlatformSellerUpdatedBy")
+  platformAccessSettingEdits            PlatformAccessSetting[]               @relation("PlatformAccessSettingUpdatedBy")
   agencyBrandingEdits                   AgencyBranding[]                      @relation("AgencyBrandingUpdatedBy")
   agencyTemplateEdits                   AgencyNotificationTemplate[]          @relation("AgencyTemplateUpdatedBy")
   appSettingEdits                       AppSetting[]                          @relation("AppSettingUpdatedBy")
@@ -991,11 +993,11 @@ model User {
   taxChangesMade                        TaxChange[]                           @relation("TaxChangeBy")
   taxChangesAbout                       TaxChange[]                           @relation("TaxChangeAbout")
 
+  @@unique([agencyId, email])
   @@index([reportsToId])
   @@index([role])
   @@index([name])
   @@index([agencyId])
-  @@unique([agencyId, email])
   @@map("users")
 }
 
@@ -7600,8 +7602,8 @@ model SubscriptionPlan {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  subscriptions        AgencySubscription[] @relation("SubscriptionPlan")
-  pendingSubscriptions AgencySubscription[] @relation("SubscriptionPendingPlan")
+  subscriptions        AgencySubscription[]     @relation("SubscriptionPlan")
+  pendingSubscriptions AgencySubscription[]     @relation("SubscriptionPendingPlan")
   changes              SubscriptionPlanChange[]
 
   @@map("subscription_plans")
@@ -7980,4 +7982,22 @@ model PlatformSellerProfile {
 
   @@index([updatedById])
   @@map("platform_seller_profiles")
+}
+
+/// How long a lapsed agency keeps full access (grace) and then read-only access before it is suspended (T-1591, D-823).
+/// One row per agency, only the platform agency's is read. No row means the defaults in `@fa/shared`.
+model PlatformAccessSetting {
+  id             String   @id @default(uuid())
+  agencyId       String   @unique
+  agency         Agency   @relation(fields: [agencyId], references: [id])
+  graceDays      Int
+  restrictedDays Int
+  updatedById    String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  updatedBy User? @relation("PlatformAccessSettingUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@index([updatedById])
+  @@map("platform_access_settings")
 }

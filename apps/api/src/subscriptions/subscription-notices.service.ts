@@ -1,8 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
-  AGENCY_GRACE_DAYS,
-  AGENCY_RESTRICTED_DAYS,
   PLATFORM_AGENCY_ID,
   SUBSCRIPTION_NOTICE_DAYS,
   type SubscriptionStatus,
@@ -10,6 +8,7 @@ import {
 import type { SubscriptionNoticeKind } from '../generated/prisma/client.js';
 import { MailService } from '../mail/mail.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { PlatformAccessSettingsService } from './platform-access-settings.service.js';
 import { subscriptionNoticeMail } from './subscription-notice-mail.js';
 import { addDays } from './subscription-rules.js';
 
@@ -42,6 +41,7 @@ export class SubscriptionNoticesService {
     private readonly prisma: PrismaService,
     private readonly mail: MailService,
     private readonly config: ConfigService,
+    private readonly settings: PlatformAccessSettingsService,
   ) {}
 
   async sendDue(now: Date = new Date()): Promise<{ sent: number }> {
@@ -64,20 +64,23 @@ export class SubscriptionNoticesService {
       const kind = expiringKind(row.currentPeriodEnd.getTime() - now.getTime());
       if (kind) sent += await this.notify(row, kind);
     }
+    const lengths = await this.settings.lengths();
     const lapsed = await this.prisma.agencySubscription.findMany({
       where: {
         agencyId: { not: PLATFORM_AGENCY_ID },
         status: { in: ['EXPIRED', 'CANCELLED'] },
         currentPeriodEnd: {
           lte: now,
-          gt: addDays(now, -(AGENCY_GRACE_DAYS + AGENCY_RESTRICTED_DAYS)),
+          gt: addDays(now, -(lengths.graceDays + lengths.restrictedDays)),
         },
       },
       select: this.select,
       orderBy: { currentPeriodEnd: 'desc' },
       take: BATCH,
     });
-    for (const row of lapsed) sent += await this.notify(row, 'LAPSED');
+    for (const row of lapsed) {
+      sent += await this.notify(row, 'LAPSED', lengths.graceDays);
+    }
     return { sent };
   }
 
@@ -98,6 +101,7 @@ export class SubscriptionNoticesService {
       agency: { name: string };
     },
     kind: SubscriptionNoticeKind,
+    graceDays: number = 0,
   ): Promise<number> {
     const claimed = await this.prisma.subscriptionNotice.createMany({
       data: [
@@ -127,6 +131,7 @@ export class SubscriptionNoticesService {
             periodEnd: row.currentPeriodEnd,
             trial: row.status === 'TRIALING' || row.status === 'EXPIRED',
             link,
+            graceDays,
           }),
         );
         delivered += 1;
