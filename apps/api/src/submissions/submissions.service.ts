@@ -27,6 +27,7 @@ import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrescreeningService } from '../prescreening/prescreening.service.js';
 import type { SubmissionPrescreenResponse } from '../prescreening/dto/prescreen.response.js';
+import { assertMoveAllowed } from '../pipeline-config/pipeline-rules.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   assertJoiningSet,
@@ -317,6 +318,12 @@ export class SubmissionsService {
       throw new ForbiddenException(needsApprovalMessage(dto.stage));
     }
     await assertJoiningSet(this.prisma, id, dto.stage);
+    await assertMoveAllowed(this.prisma, {
+      submissionId: id,
+      from: current.stage,
+      to: dto.stage,
+      note: dto.note,
+    });
     await assertRejectionReason(this.prisma, dto.stage, dto.rejectionReasonId);
     await this.prisma.$transaction((tx) =>
       changeStage(tx, {

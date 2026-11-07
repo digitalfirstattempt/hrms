@@ -1,6 +1,6 @@
 "use client";
 
-import { APPROVAL_STAGES, MAX_PAGE_SIZE, needsStageApproval, STAGE_LABEL, STAGES, type Stage } from "@fa/shared";
+import { APPROVAL_STAGES, MAX_PAGE_SIZE, needsStageApproval, PIPELINE_CHECK_LABEL, STAGE_LABEL, STAGES, stageName, type Stage } from "@fa/shared";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Field } from "@/components/patterns/field";
@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/api/errors";
 import { ErrorNote } from "@/components/patterns/error-note";
+import { usePipelineConfig } from "@/lib/pipeline-config";
 import { useCurrentUser } from "@/lib/session";
 import { useRejectionReasons } from "@/app/(app)/settings/_components/rejection-reason-queries";
 import { useAskStageChange, useMoveSubmission, type Submission } from "./queries";
@@ -45,8 +46,20 @@ function MoveForm({ request, onDone }: { request: MoveRequest; onDone: () => voi
   const me = useCurrentUser();
   const move = useMoveSubmission();
   const ask = useAskStageChange();
-  const [to, setTo] = useState<Stage>(request.to);
+  const [picked, setPicked] = useState<Stage>(request.to);
   const [reasonId, setReasonId] = useState(NO_REASON);
+  const config = usePipelineConfig().data?.items;
+  /** Stages this candidate can move to under the agency's rules; the API checks again. */
+  const reachable = STAGES.filter((s) => {
+    if (s === submission.stage) return false;
+    const r = config?.find((x) => x.stage === s);
+    return !r || (r.enabled && (r.allowedFrom.length === 0 || r.allowedFrom.includes(submission.stage)));
+  });
+  // A drop onto an off stage, or rules that load after the dialog opens, can leave the pick outside the list.
+  const to = reachable.includes(picked) ? picked : (reachable[0] ?? picked);
+  const rule = config?.find((r) => r.stage === to);
+  const noteRequired = rule?.requiredChecks.includes("NOTE") ?? false;
+  const otherChecks = (rule?.requiredChecks ?? []).filter((c) => c !== "NOTE");
   const dropping = to === "DROPPED";
   const reasons = useRejectionReasons(1, MAX_PAGE_SIZE, dropping);
   const rejectionReasonId = dropping && reasonId !== NO_REASON ? reasonId : null;
@@ -74,7 +87,7 @@ function MoveForm({ request, onDone }: { request: MoveRequest; onDone: () => voi
       { id: submission.id, body: { stage: to, note: note || null, rejectionReasonId } },
       {
         onSuccess: (saved) => {
-          toast.success(`${saved.candidate.name} moved to ${STAGE_LABEL[saved.stage]}.`);
+          toast.success(`${saved.candidate.name} moved to ${stageName(config, saved.stage)}.`);
           onDone();
         },
         onError: (e) => toast.error(errorMessage(e)),
@@ -89,19 +102,19 @@ function MoveForm({ request, onDone }: { request: MoveRequest; onDone: () => voi
           {asking ? "Ask to move" : "Move"} {submission.candidate.name}
         </DialogTitle>
         <DialogDescription>
-          {submission.requirement.title} · {submission.requirement.client.name}. Now at {STAGE_LABEL[submission.stage]}.
-          {asking && ` Your Team Lead or Manager approves a move to ${STAGE_LABEL[to]} before the candidate moves.`}
+          {submission.requirement.title} · {submission.requirement.client.name}. Now at {stageName(config, submission.stage)}.
+          {asking && ` Your Team Lead or Manager approves a move to ${stageName(config, to)} before the candidate moves.`}
         </DialogDescription>
       </DialogHeader>
       <Field id="move-stage" label="New stage" required>
-        <Select value={to} onValueChange={(v) => setTo(STAGES.find((s) => s === v) ?? to)}>
+        <Select value={to} onValueChange={(v) => setPicked(STAGES.find((s) => s === v) ?? to)}>
           <SelectTrigger id="move-stage" className="w-full">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {STAGES.filter((s) => s !== submission.stage).map((s) => (
+            {reachable.map((s) => (
               <SelectItem key={s} value={s}>
-                {STAGE_LABEL[s]}
+                {stageName(config, s)}
               </SelectItem>
             ))}
           </SelectContent>
@@ -124,10 +137,16 @@ function MoveForm({ request, onDone }: { request: MoveRequest; onDone: () => voi
           </Select>
         </Field>
       )}
-      <Field id="move-note" label={asking ? "Reason" : "Note"}>
+      {otherChecks.length > 0 && (
+        <ErrorNote tone="warning">
+          {stageName(config, to)} needs: {otherChecks.map((c) => PIPELINE_CHECK_LABEL[c].toLowerCase()).join(", ")}.
+        </ErrorNote>
+      )}
+      <Field id="move-note" label={asking ? "Reason" : "Note"} required={noteRequired}>
         <Textarea
           id="move-note"
           name="note"
+          aria-required={noteRequired}
           maxLength={MAX_NOTE}
           rows={3}
           placeholder={asking ? "Why it should move, for the approver" : "Why it moved, for the stage history"}

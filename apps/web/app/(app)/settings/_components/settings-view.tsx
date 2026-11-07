@@ -22,6 +22,7 @@ import { DataMigrationSection } from "./data-migration-section";
 import { DataRecoverySection } from "./data-recovery-section";
 import { PermissionsSection } from "./permissions-section";
 import { RetentionSection } from "./retention-section";
+import { PipelineSection } from "./pipeline-section";
 import { RejectionReasonsSection } from "./rejection-reasons-section";
 import { PasswordSection } from "./password-section";
 import { ProfileSection } from "./profile-section";
@@ -47,6 +48,7 @@ const OWNER_SECTIONS: readonly Section[] = [
   { id: "company", label: "Company details", node: <CompanySection /> },
   { id: "leave", label: "Leave policy", node: <LeavePolicySection /> },
   { id: "shifts", label: "Shifts", node: <ShiftsSection /> },
+  { id: "pipeline-stages", label: "Pipeline stages", node: <PipelineSection /> },
   { id: "rejection-reasons", label: "Rejection reasons", node: <RejectionReasonsSection /> },
   { id: "candidate-fields", label: "Candidate fields", node: <CandidateFieldsSection /> },
   { id: "earnings", label: "Payroll earnings", node: <EarningsSection /> },

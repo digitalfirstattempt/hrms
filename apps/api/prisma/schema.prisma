@@ -7242,3 +7242,26 @@ model RecordScopeChange {
   @@index([changedById])
   @@map("record_scope_changes")
 }
+
+/// What an agency may require before a candidate moves into a stage (T-836, F-103, D-600). Matches `PIPELINE_CHECKS` in @fa/shared.
+enum PipelineCheck {
+  NOTE
+  RESUME
+  EXPECTED_CTC
+  NOTICE_PERIOD
+  INTERVIEW
+}
+
+/// The agency's rule for one pipeline stage (T-836, F-103, D-600): its own name, whether people may move candidates
+/// into it, which stages they may come from (empty = any) and what must be filled in first. `stage` stays the fixed
+/// `Stage` enum; a missing row means the defaults (`defaultStageRule` in @fa/shared).
+model PipelineStageRule {
+  stage          Stage           @id
+  label          String?
+  enabled        Boolean         @default(true)
+  allowedFrom    Stage[]
+  requiredChecks PipelineCheck[]
+  updatedAt      DateTime        @updatedAt
+
+  @@map("pipeline_stage_rules")
+}

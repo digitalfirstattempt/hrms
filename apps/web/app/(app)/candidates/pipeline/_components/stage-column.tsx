@@ -1,12 +1,13 @@
 "use client";
 
-import { STAGE_LABEL, type Stage } from "@fa/shared";
+import { stageName, type Stage } from "@fa/shared";
 import { useState } from "react";
 import { STAGE_DOT } from "@/components/patterns/status-badge";
 import { ErrorNote } from "@/components/patterns/error-note";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
+import { usePipelineConfig } from "@/lib/pipeline-config";
 import { cn } from "@/lib/utils";
 import { useStageColumn, type Submission } from "./queries";
 import { DRAG_TYPE, SubmissionCard } from "./submission-card";
@@ -33,6 +34,8 @@ export function StageColumn({
   onDropHere: () => void;
 }) {
   const { data, error, isPending, hasNextPage, fetchNextPage, isFetchingNextPage, refetch } = useStageColumn(stage, q, candidateId);
+  const config = usePipelineConfig().data?.items;
+  const off = config?.find((r) => r.stage === stage)?.enabled === false;
   const [dropping, setDropping] = useState(false);
   const items = data?.pages.flatMap((p) => p.items) ?? [];
   const total = data?.pages[0]?.total;
@@ -42,7 +45,7 @@ export function StageColumn({
     <section
       aria-labelledby={headingId}
       onDragOver={(event) => {
-        if (!event.dataTransfer.types.includes(DRAG_TYPE)) return;
+        if (off || !event.dataTransfer.types.includes(DRAG_TYPE)) return;
         event.preventDefault();
         event.dataTransfer.dropEffect = "move";
         setDropping(true);
@@ -50,7 +53,7 @@ export function StageColumn({
       onDragLeave={() => setDropping(false)}
       onDrop={(event) => {
         setDropping(false);
-        if (!event.dataTransfer.types.includes(DRAG_TYPE)) return;
+        if (off || !event.dataTransfer.types.includes(DRAG_TYPE)) return;
         event.preventDefault();
         onDropHere();
       }}
@@ -62,8 +65,9 @@ export function StageColumn({
       <div className="flex items-center gap-2 px-1 pt-1">
         <span className={cn("size-2 rounded-full", STAGE_DOT[stage])} aria-hidden />
         <h2 id={headingId} className="text-sm font-semibold">
-          {STAGE_LABEL[stage]}
+          {stageName(config, stage)}
         </h2>
+        {off && <span className="text-xs text-muted-foreground">(off)</span>}
         {total !== undefined && (
           <span className="tabular ml-auto text-xs text-muted-foreground">{total === 1 ? "1 candidate" : `${total} candidates`}</span>
         )}

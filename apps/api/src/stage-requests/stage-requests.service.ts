@@ -34,6 +34,7 @@ import {
   assertRejectionReason,
   changeStage,
 } from '../submissions/change-stage.js';
+import { assertMoveAllowed } from '../pipeline-config/pipeline-rules.js';
 import { NO_SUBMISSION } from '../submissions/submission-messages.js';
 import type { CreateStageRequestDto } from './dto/create-stage-request.dto.js';
 import type { ListStageRequestsQuery } from './dto/list-stage-requests.query.js';
@@ -214,6 +215,12 @@ export class StageRequestsService {
       );
     }
     await assertJoiningSet(this.prisma, submission.id, dto.stage);
+    await assertMoveAllowed(this.prisma, {
+      submissionId: submission.id,
+      from: submission.stage,
+      to: dto.stage,
+      note: dto.note,
+    });
     await assertRejectionReason(this.prisma, dto.stage, dto.rejectionReasonId);
     const pending = await this.prisma.stageChangeRequest.findFirst({
       where: { submissionId: submission.id, status: 'PENDING' },
@@ -301,6 +308,13 @@ export class StageRequestsService {
           );
         }
         await assertJoiningSet(tx, request.submission.id, request.toStage);
+        // A rule tightened since the request was made applies to the approval too (T-836, D-600).
+        await assertMoveAllowed(tx, {
+          submissionId: request.submission.id,
+          from: request.fromStage,
+          to: request.toStage,
+          note: request.statusChanges[0]?.note ?? null,
+        });
         await changeStage(tx, {
           submissionId: request.submission.id,
           from: request.fromStage,
