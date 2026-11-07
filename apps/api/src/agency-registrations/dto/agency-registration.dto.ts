@@ -5,6 +5,8 @@ import {
   AGENCY_PASSWORD_MIN,
   AGENCY_REGISTRATION_STATUSES,
   AGENCY_REJECTION_REASON_MAX,
+  PHONE_MESSAGE,
+  PHONE_PATTERN,
   type AgencyRegistrationStatus,
 } from '@fa/shared';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
@@ -20,11 +22,7 @@ import {
   MinLength,
 } from 'class-validator';
 import { normalizeEmail } from '../../auth/email.js';
-import {
-  PHONE_MESSAGE,
-  PHONE_PATTERN,
-  toPhone,
-} from '../../candidates/phone.js';
+import { toPhone } from '../../candidates/phone.js';
 import { PaginationQuery } from '../../common/pagination.query.js';
 import { trim } from '../../common/text.js';
 

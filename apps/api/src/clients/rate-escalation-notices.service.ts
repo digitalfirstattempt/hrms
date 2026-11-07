@@ -39,8 +39,16 @@ export class RateEscalationNoticesService {
     const today = indiaDay(now);
     const owners = await this.prisma.user.findMany({
       where: { role: 'BOSS', archivedAt: null },
-      select: { id: true },
+      select: { id: true, agencyId: true },
     });
+    // A notice never leaves its agency (T-822, D-600): each schedule tells the Owners of its own client's agency.
+    const ownersByAgency = new Map<string, string[]>();
+    for (const o of owners) {
+      ownersByAgency.set(o.agencyId, [
+        ...(ownersByAgency.get(o.agencyId) ?? []),
+        o.id,
+      ]);
+    }
     let written = 0;
     let after: string | undefined;
     for (;;) {
@@ -54,6 +62,7 @@ export class RateEscalationNoticesService {
           client: {
             select: {
               name: true,
+              agencyId: true,
               manager: { select: { id: true, archivedAt: true } },
             },
           },
@@ -64,7 +73,7 @@ export class RateEscalationNoticesService {
       });
       const rows = ready.flatMap((schedule) => {
         const nextOn = fromDbDate(schedule.nextOn);
-        const people = new Set(owners.map((o) => o.id));
+        const people = new Set(ownersByAgency.get(schedule.client.agencyId) ?? []);
         if (schedule.client.manager.archivedAt === null) {
           people.add(schedule.client.manager.id);
         }

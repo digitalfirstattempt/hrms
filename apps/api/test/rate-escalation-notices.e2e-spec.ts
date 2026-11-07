@@ -9,6 +9,7 @@ import {
   type TestUser,
   bootApp,
   createDeepa,
+  deleteAgencySubscriptions,
   sessionFor,
   userIds,
 } from './helpers.js';
@@ -65,7 +66,7 @@ describe('Rate escalation due notices (e2e)', () => {
     expect(res.status).toBe(201);
     return res.body.id as string;
   };
-  // Every Owner in the database is told of every ready schedule, so a case reads the notices about its own client.
+  // Every Owner of the client's agency is told of every ready schedule, so a case reads the notices about its own client.
   const noticesFor = (userId: string, clientName: string) =>
     prisma.notification.findMany({
       where: {
@@ -76,6 +77,7 @@ describe('Rate escalation due notices (e2e)', () => {
       select: { message: true, documentKey: true },
     });
   const run = (now = new Date()) => job.raiseDue(now);
+  const agencyIds: string[] = [];
 
   beforeAll(async () => {
     ({ app, prisma } = await bootApp());
@@ -101,6 +103,8 @@ describe('Rate escalation due notices (e2e)', () => {
       });
     }
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    await deleteAgencySubscriptions(prisma, agencyIds);
+    await prisma.agency.deleteMany({ where: { id: { in: agencyIds } } });
     await app.close();
   });
 
@@ -249,5 +253,18 @@ describe('Rate escalation due notices (e2e)', () => {
     expect(await noticesFor(o.boss.id, o.client.name)).toHaveLength(1);
     expect(await noticesFor(gone.manager.id, gone.client.name)).toHaveLength(0);
     expect(await noticesFor(gone.boss.id, gone.client.name)).toHaveLength(1);
+  });
+
+  it('never tells the Owner of another agency (D-600)', async () => {
+    const o = await org();
+    const agency = await prisma.agency.create({
+      data: { name: 'Deepa Other Agency' },
+    });
+    agencyIds.push(agency.id);
+    const foreign = await createDeepa('BOSS', null, { agencyId: agency.id });
+    await schedule(o.boss, o.client.id, addDays(today, 3));
+    await run();
+    expect(await noticesFor(o.boss.id, o.client.name)).toHaveLength(1);
+    expect(await noticesFor(foreign.id, o.client.name)).toHaveLength(0);
   });
 });
