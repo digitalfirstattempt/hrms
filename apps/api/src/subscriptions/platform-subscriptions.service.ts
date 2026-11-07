@@ -70,7 +70,7 @@ export class PlatformSubscriptionsService {
       }),
       this.prisma.agencySubscription.count({ where }),
     ]);
-    const lengths = await this.settings.lengths(now.getTime());
+    const lengths = await this.settings.lengths();
     const overdue = await overdueSinceByAgency(
       this.prisma,
       rows.map((r) => r.agencyId),
@@ -143,7 +143,7 @@ export class PlatformSubscriptionsService {
       const sub = await this.lock(tx, agencyId);
       const suspended = sub.agency.status === 'SUSPENDED';
       const overdue = await overdueSinceByAgency(tx, [agencyId], now);
-      const lengths = await this.settings.lengths(now.getTime());
+      const lengths = await this.settings.lengths();
       const input = {
         lengths,
         overdueSince: overdue.get(agencyId) ?? null,

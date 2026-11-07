@@ -64,7 +64,7 @@ export class SubscriptionNoticesService {
       const kind = expiringKind(row.currentPeriodEnd.getTime() - now.getTime());
       if (kind) sent += await this.notify(row, kind);
     }
-    const lengths = await this.settings.lengths(now.getTime());
+    const lengths = await this.settings.lengths();
     const lapsed = await this.prisma.agencySubscription.findMany({
       where: {
         agencyId: { not: PLATFORM_AGENCY_ID },

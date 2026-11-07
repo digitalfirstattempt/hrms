@@ -21,8 +21,8 @@ export interface AccessInput {
   overdueSince: Date | null;
   /** `agencies.status`: SUSPENDED is the platform's explicit suspension. */
   agencySuspended: boolean;
-  /** The platform's grace and read-only lengths (T-1591, D-823); the `@fa/shared` defaults when left out. */
-  lengths?: AccessLengths;
+  /** The platform's grace and read-only lengths (T-1591, D-823). Required so no caller can skip the setting. */
+  lengths: AccessLengths;
 }
 
 /** How many days a lapsed agency keeps full access, then read-only access. */
@@ -108,7 +108,7 @@ export function accessOf(input: AccessInput, now: Date): AgencyAccess {
       periodEnd: end,
     };
   }
-  const lengths = input.lengths ?? DEFAULT_ACCESS_LENGTHS;
+  const { lengths } = input;
   const natural = addDays(end, lengths.graceDays);
   const graceEnd =
     input.graceUntil && input.graceUntil.getTime() > natural.getTime()

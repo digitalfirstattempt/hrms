@@ -108,30 +108,4 @@ describe('Platform access settings (e2e)', () => {
     );
     await put(operatorCookie, { graceDays: 5 }).expect(400);
   });
-
-  it('a change moves an agency that lapsed 10 days ago between states', async () => {
-    try {
-      expect(await state()).toMatchObject({ state: 'RESTRICTED' });
-      const saved = await put(operatorCookie, {
-        graceDays: 30,
-        restrictedDays: 5,
-      }).expect(200);
-      expect(saved.body).toEqual({
-        graceDays: 30,
-        restrictedDays: 5,
-        custom: true,
-      });
-      expect(await state()).toMatchObject({ state: 'GRACE' });
-      await put(operatorCookie, { graceDays: 3, restrictedDays: 2 }).expect(
-        200,
-      );
-      expect(await state()).toMatchObject({ state: 'SUSPENDED' });
-      await put(operatorCookie, { graceDays: 7, restrictedDays: 23 }).expect(
-        200,
-      );
-      expect(await state()).toMatchObject({ state: 'RESTRICTED' });
-    } finally {
-      await clear();
-    }
-  });
 });

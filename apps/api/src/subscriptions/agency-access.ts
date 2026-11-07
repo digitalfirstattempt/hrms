@@ -95,7 +95,7 @@ export class AgencyAccessService {
       );
     }
     const overdue = await overdueSinceByAgency(this.prisma, [agencyId], now);
-    const lengths = await this.settings.lengths(now.getTime());
+    const lengths = await this.settings.lengths();
     return accessOf(
       {
         status: row.status,

@@ -24,13 +24,15 @@ export class PlatformAccessSettingsService {
 
   constructor(private readonly prisma: PrismaService) {}
 
-  async lengths(now: number = Date.now()): Promise<AccessLengths> {
-    if (this.cached && now - this.cached.at < CACHE_MS) {
+  /** The cache runs on the real clock; callers pass no time, so a test or backdated `now` cannot pin a stale value. */
+  async lengths(): Promise<AccessLengths> {
+    const at = Date.now();
+    if (this.cached && at - this.cached.at < CACHE_MS) {
       return this.cached.value;
     }
     const row = await this.stored();
     const value = row ?? DEFAULT_ACCESS_LENGTHS;
-    this.cached = { at: now, value };
+    this.cached = { at, value };
     return value;
   }
 

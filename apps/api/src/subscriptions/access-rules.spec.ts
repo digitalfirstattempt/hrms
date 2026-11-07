@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { accessOf, hasLapsed, type AccessInput } from './access-rules.js';
+import {
+  DEFAULT_ACCESS_LENGTHS,
+  accessOf,
+  hasLapsed,
+  type AccessInput,
+} from './access-rules.js';
 import { addDays } from './subscription-rules.js';
 
 const NOW = new Date('2026-11-11T00:00:00Z');
@@ -12,6 +17,7 @@ function input(patch: Partial<AccessInput> = {}): AccessInput {
     graceUntil: null,
     overdueSince: null,
     agencySuspended: false,
+    lengths: DEFAULT_ACCESS_LENGTHS,
     ...patch,
   };
 }
@@ -149,11 +155,13 @@ describe('accessOf with the platform lengths (T-1591)', () => {
       lengths,
     });
 
-  it('uses the shipped 7 and 23 days when no lengths are given', () => {
-    expect(accessOf(lapsed(undefined), NOW).state).toBe('RESTRICTED');
-    expect(accessOf(lapsed(undefined), addDays(NOW, 20)).state).toBe(
-      'SUSPENDED',
+  it('uses the shipped 7 and 23 days by default', () => {
+    expect(accessOf(lapsed(DEFAULT_ACCESS_LENGTHS), NOW).state).toBe(
+      'RESTRICTED',
     );
+    expect(
+      accessOf(lapsed(DEFAULT_ACCESS_LENGTHS), addDays(NOW, 20)).state,
+    ).toBe('SUSPENDED');
   });
 
   it('a longer grace keeps the agency in grace', () => {
