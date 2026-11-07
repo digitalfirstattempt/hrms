@@ -148,7 +148,7 @@ export function requirementScope(user: Caller): Prisma.RequirementWhereInput {
  * permission grant lets a person call a write route; it never widens this scope.
  */
 export function clientWriteScope(user: Caller): Prisma.ClientWhereInput {
-  return user.role === OWNER_ROLE ? {} : { managerId: user.id };
+  return user.role === OWNER_ROLE ? inAgency(user) : { managerId: user.id };
 }
 
 /**
