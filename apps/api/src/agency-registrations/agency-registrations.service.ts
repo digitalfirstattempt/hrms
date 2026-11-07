@@ -6,7 +6,10 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { canManageAgencyRegistrations } from '@fa/shared';
+import {
+  PLATFORM_BRANDING_DEFAULT,
+  canManageAgencyRegistrations,
+} from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { emailHoldersFull } from '../auth/login-identity.js';
 import { pageArgs } from '../common/pagination.query.js';
@@ -190,6 +193,16 @@ export class AgencyRegistrationsService {
         // its Owner saves one, and is read as the shipped default meanwhile.
         await tx.leaveType.create({
           data: { agencyId: agency.id, name: DEFAULT_LEAVE_TYPE_NAME },
+          select: { id: true },
+        });
+        // The platform's default look (T-1533, D-812): a branding row the agency's Owner may change.
+        await tx.agencyBranding.create({
+          data: {
+            agencyId: agency.id,
+            accentColor: PLATFORM_BRANDING_DEFAULT.accentColor,
+            tagline: PLATFORM_BRANDING_DEFAULT.tagline,
+            updatedById: caller.id,
+          },
           select: { id: true },
         });
         await tx.agencyRegistration.update({

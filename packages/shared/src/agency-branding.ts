@@ -30,6 +30,12 @@ export const LOGO_MAX_DIMENSION = 2000;
 export const ACCENT_COLOR_PATTERN = /^#[0-9A-Fa-f]{6}$/;
 export const ACCENT_COLOR_MESSAGE = "Enter the colour as # and six hex digits, like #1F4E79.";
 export const TAGLINE_MAX = 120;
+
+/** The look a new agency starts with (T-1533, D-812): written into its branding row when it is approved, then its Owner's to change. */
+export const PLATFORM_BRANDING_DEFAULT = {
+  accentColor: "#1F4E79",
+  tagline: "Recruitment, managed.",
+} as const;
 export const FOOTER_NOTE_MAX = 200;
 
 /** The mails an agency can reword. A new one is an entry here, its default and one `AgencyTemplates` call site in the API. */

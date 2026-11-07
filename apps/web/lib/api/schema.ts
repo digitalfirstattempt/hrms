@@ -5076,6 +5076,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/platform/agency-branding/{agencyId}/logo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["PlatformAgencyBrandingController_removeLogo"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/deduction-components": {
         parameters: {
             query?: never;
@@ -33491,6 +33507,41 @@ export interface operations {
                 content?: never;
             };
             /** @description This mail template was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PlatformAgencyBrandingController_removeLogo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agencyId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgencyBrandingResponse"];
+                };
+            };
+            /** @description Not a platform operator. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such agency, or it has no logo. */
             404: {
                 headers: {
                     [name: string]: unknown;

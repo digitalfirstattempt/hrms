@@ -6,6 +6,7 @@ import {
   HttpCode,
   NotFoundException,
   Param,
+  ParseUUIDPipe,
   Post,
   Put,
   StreamableFile,
@@ -24,6 +25,7 @@ import {
 import {
   AGENCY_BRANDING_READ_ROLES,
   AGENCY_BRANDING_WRITE_ROLES,
+  AGENCY_REGISTRATION_ROLES,
   LOGO_MIME_TYPES,
   isNotificationTemplateKey,
   type NotificationTemplateKey,
@@ -167,5 +169,26 @@ export class AgencyBrandingController {
     @Param('key') key: string,
   ): Promise<NotificationTemplateResponse> {
     return this.branding.resetTemplate(user, templateKey(key));
+  }
+}
+
+/**
+ * The platform operator's side of branding (T-1533, D-812): take an agency's logo off. `@Roles` lets the Owner role in;
+ * the service then requires the platform operator (403) before it reads anything.
+ */
+@Controller('platform/agency-branding')
+@Roles(...AGENCY_REGISTRATION_ROLES)
+export class PlatformAgencyBrandingController {
+  constructor(private readonly branding: AgencyBrandingService) {}
+
+  @Delete(':agencyId/logo')
+  @ApiOkResponse({ type: AgencyBrandingResponse })
+  @ApiNotFoundResponse({ description: 'No such agency, or it has no logo.' })
+  @ApiForbiddenResponse({ description: 'Not a platform operator.' })
+  removeLogo(
+    @CurrentUser() user: SessionUser,
+    @Param('agencyId', ParseUUIDPipe) agencyId: string,
+  ): Promise<AgencyBrandingResponse> {
+    return this.branding.removeLogoAsPlatform(user, agencyId);
   }
 }
