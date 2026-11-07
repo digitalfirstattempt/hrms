@@ -136,7 +136,7 @@ describe('Vendor payout approval (e2e)', () => {
     (
       await prisma.vendorPayoutEvent.findMany({
         where: { payoutId: id },
-        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        orderBy: [{ createdAt: 'asc' }, { seq: 'asc' }],
         select: { kind: true },
       })
     ).map((e) => e.kind);

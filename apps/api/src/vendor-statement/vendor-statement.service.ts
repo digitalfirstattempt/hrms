@@ -250,7 +250,7 @@ export class VendorStatementService {
             },
             events: {
               where: { kind: 'CANCELLED' },
-              orderBy: { createdAt: 'desc' },
+              orderBy: [{ createdAt: 'desc' }, { seq: 'desc' }],
               take: 1,
               select: { createdAt: true },
             },

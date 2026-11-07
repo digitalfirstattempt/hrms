@@ -458,7 +458,7 @@ describe('Vendor payment ledger (e2e)', () => {
     expect(two.body).toMatchObject({ paidPaise: 1_500_000 });
     const events = await prisma.vendorPayoutEvent.findMany({
       where: { payoutId: p.id },
-      orderBy: { createdAt: 'asc' },
+      orderBy: [{ createdAt: 'asc' }, { seq: 'asc' }],
       select: { kind: true },
     });
     expect(events.map((e) => e.kind)).toEqual([

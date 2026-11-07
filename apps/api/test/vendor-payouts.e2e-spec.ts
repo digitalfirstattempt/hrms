@@ -599,7 +599,7 @@ describe('Vendor payouts (e2e)', () => {
       });
       const events = await prisma.vendorPayoutEvent.findMany({
         where: { payoutId: cancelled?.id },
-        orderBy: { createdAt: 'asc' },
+        orderBy: [{ createdAt: 'asc' }, { seq: 'asc' }],
       });
       expect(events.map((e) => [e.kind, e.fromStatus, e.toStatus])).toEqual([
         ['CREATED', null, 'DUE'],
@@ -865,7 +865,7 @@ describe('Vendor payouts (e2e)', () => {
       (
         await prisma.vendorPayoutEvent.findMany({
           where: { payoutId },
-          orderBy: { createdAt: 'asc' },
+          orderBy: [{ createdAt: 'asc' }, { seq: 'asc' }],
         })
       ).map((e) => [e.kind, e.fromStatus, e.toStatus, e.note]);
     const owed = async (vendorId: string) => {
@@ -1337,7 +1337,7 @@ describe('Vendor payouts (e2e)', () => {
     const dueMovedOf = (payoutId: string) =>
       prisma.vendorPayoutEvent.findMany({
         where: { payoutId, kind: 'DUE_MOVED' },
-        orderBy: { createdAt: 'asc' },
+        orderBy: [{ createdAt: 'asc' }, { seq: 'asc' }],
       });
 
     it('moves the due day of a due payout by the days it was raised under, and logs it', async () => {

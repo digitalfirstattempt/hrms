@@ -5057,6 +5057,8 @@ model VendorPayoutEvent {
   byId       String
   createdAt  DateTime              @default(now())
   updatedAt  DateTime              @updatedAt
+  /// Insertion order. Rows written in one transaction share `createdAt`, so history reads order by it second.
+  seq        BigInt                @default(autoincrement())
 
   payout VendorPayout @relation(fields: [payoutId], references: [id])
   by     User         @relation("VendorPayoutEventBy", fields: [byId], references: [id])
@@ -5064,6 +5066,7 @@ model VendorPayoutEvent {
   @@index([payoutId])
   @@index([byId])
   @@index([createdAt])
+  @@index([payoutId, createdAt, seq])
   @@map("vendor_payout_events")
 }
 
