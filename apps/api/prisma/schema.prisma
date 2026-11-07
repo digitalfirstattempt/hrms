@@ -40,18 +40,27 @@ model Agency {
   createdAt  DateTime     @default(now())
   updatedAt  DateTime     @updatedAt
 
-  users        User[]
-  clients      Client[]
-  vendors      Vendor[]
-  candidates   Candidate[]
-  shifts       Shift[]
-  taxConfigs   TaxRegimeConfig[]
-  registration AgencyRegistration?
-  subscription AgencySubscription?
-  branding     AgencyBranding?
-  templates    AgencyNotificationTemplate[]
-  supportRequests SupportRequest[]
-  usage        AgencyUsage[]
+  users                User[]
+  clients              Client[]
+  vendors              Vendor[]
+  candidates           Candidate[]
+  shifts               Shift[]
+  taxConfigs           TaxRegimeConfig[]
+  registration         AgencyRegistration?
+  subscription         AgencySubscription?
+  branding             AgencyBranding?
+  templates            AgencyNotificationTemplate[]
+  supportRequests      SupportRequest[]
+  platformInvoices     PlatformInvoice[]
+  platformPayments     PlatformPayment[]
+  platformTransactions PlatformTransaction[]
+  usage                AgencyUsage[]
+
+  /// Who the platform bills (T-825, F-092, D-740). All optional: without a GSTIN the agency is billed as unregistered, in
+  /// the platform's own state. The Owner of the agency writes them.
+  billingName    String?
+  billingGstin   String?
+  billingAddress String?
 
   @@map("agencies")
 }
@@ -764,6 +773,11 @@ model User {
   collectionEscalationChangesMade CollectionEscalationChange[]         @relation("CollectionEscalationChangeBy")
   vendorTicketsResolved           VendorTicket[]                       @relation("VendorTicketResolvedBy")
   vendorTicketChangesMade         VendorTicketChange[]                 @relation("VendorTicketChangeBy")
+  platformInvoicesIssued          PlatformInvoice[]                    @relation("PlatformInvoiceIssuedBy")
+  platformInvoicesVoided          PlatformInvoice[]                    @relation("PlatformInvoiceVoidedBy")
+  platformPaymentsRecorded        PlatformPayment[]                    @relation("PlatformPaymentRecordedBy")
+  platformPaymentsReversed        PlatformPayment[]                    @relation("PlatformPaymentReversedBy")
+  platformTransactionsMade        PlatformTransaction[]                @relation("PlatformTransactionBy")
   supportRequestsRaised           SupportRequest[]                     @relation("SupportRequestRaisedBy")
   supportRequestsAssigned         SupportRequest[]                     @relation("SupportRequestAssignedTo")
   supportRequestsResolved         SupportRequest[]                     @relation("SupportRequestResolvedBy")
@@ -7453,6 +7467,7 @@ model AgencySubscription {
   plan        SubscriptionPlan     @relation("SubscriptionPlan", fields: [planId], references: [id])
   pendingPlan SubscriptionPlan?    @relation("SubscriptionPendingPlan", fields: [pendingPlanId], references: [id])
   changes     SubscriptionChange[]
+  invoices    PlatformInvoice[]
 
   @@index([status, currentPeriodEnd])
   @@index([planId])
@@ -7577,4 +7592,151 @@ model AgencyUsage {
 
   @@unique([agencyId, kind, periodStart])
   @@map("agency_usage")
+}
+
+/// Matches PLATFORM_INVOICE_STATUSES in @fa/shared (T-825, F-092, D-740).
+enum PlatformInvoiceStatus {
+  ISSUED
+  VOID
+}
+
+/// Matches PLATFORM_TRANSACTION_KINDS in @fa/shared (T-825, D-740).
+enum PlatformTransactionKind {
+  INVOICE_ISSUED
+  INVOICE_VOIDED
+  PAYMENT_RECORDED
+  PAYMENT_REVERSED
+}
+
+/// What the platform bills an agency for one subscription period (T-825, F-092, D-740). Not a client invoice: a separate
+/// table with its own number series. Everything printed is copied when it is issued (seller, buyer, plan, tax) and never read
+/// from the live rows again. One live invoice per agency and period (partial unique index in the migration); a void one
+/// keeps its number and frees the period.
+model PlatformInvoice {
+  id             String                @id @default(uuid())
+  /// Internal reference, shown as PINV-0001. May skip.
+  code           Int                   @unique @default(autoincrement())
+  /// `2026-27` (1 April to 31 March, by `invoiceDate`); `seq` counts within it, from `platform_invoice_series`.
+  financialYear  String
+  seq            Int
+  /// `SUB/26-27/0001`, at most 16 characters (CHECK).
+  number         String                @unique
+  agencyId       String
+  subscriptionId String
+  planName       String
+  interval       BillingInterval
+  /// The subscription period billed: the subscription's `currentPeriodStart` and `currentPeriodEnd` when it was issued.
+  periodStart    DateTime
+  periodEnd      DateTime
+  invoiceDate    DateTime              @db.Date
+  dueDate        DateTime              @db.Date
+  sellerName     String
+  sellerGstin    String
+  sellerAddress  String?
+  sellerPan      String?
+  sacCode        String?
+  /// State name of the place of supply, e.g. "Karnataka (29)".
+  placeOfSupply  String
+  buyerName      String
+  buyerGstin     String?
+  buyerAddress   String?
+  /// True when the agency's state differs from the platform's: all the tax is IGST.
+  interState     Boolean
+  subtotalPaise  Int
+  gstRatePercent Int
+  cgstPaise      Int
+  sgstPaise      Int
+  igstPaise      Int
+  totalPaise     Int
+  totalInWords   String
+  status         PlatformInvoiceStatus @default(ISSUED)
+  issuedById     String?
+  voidedAt       DateTime?
+  voidedById     String?
+  voidReason     String?
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+
+  agency       Agency                @relation(fields: [agencyId], references: [id])
+  subscription AgencySubscription    @relation(fields: [subscriptionId], references: [id])
+  issuedBy     User?                 @relation("PlatformInvoiceIssuedBy", fields: [issuedById], references: [id])
+  voidedBy     User?                 @relation("PlatformInvoiceVoidedBy", fields: [voidedById], references: [id])
+  payments     PlatformPayment[]
+  transactions PlatformTransaction[]
+
+  @@unique([financialYear, seq])
+  @@index([agencyId, createdAt])
+  @@index([subscriptionId])
+  @@index([issuedById])
+  @@index([voidedById])
+  @@map("platform_invoices")
+}
+
+/// The counter behind `PlatformInvoice.seq`, one row per financial year.
+model PlatformInvoiceSeries {
+  financialYear String   @id
+  lastSeq       Int
+  updatedAt     DateTime @updatedAt
+
+  @@map("platform_invoice_series")
+}
+
+/// Money an agency paid the platform, recorded by hand against one invoice (T-825, D-740; no payment gateway). `agencyId`
+/// repeats the invoice's so the agency's history reads without a join. A reversal keeps the row (`reversedAt`) and frees the amount.
+model PlatformPayment {
+  id             String        @id @default(uuid())
+  /// Shown as PPAY-0001.
+  code           Int           @unique @default(autoincrement())
+  invoiceId      String
+  agencyId       String
+  /// Integer paise, > 0 (CHECK).
+  amountPaise    Int
+  receivedOn     DateTime      @db.Date
+  method         PaymentMethod
+  reference      String?
+  notes          String?
+  recordedById   String
+  reversedAt     DateTime?
+  reversedById   String?
+  reversalReason String?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  invoice      PlatformInvoice       @relation(fields: [invoiceId], references: [id])
+  agency       Agency                @relation(fields: [agencyId], references: [id])
+  recordedBy   User                  @relation("PlatformPaymentRecordedBy", fields: [recordedById], references: [id])
+  reversedBy   User?                 @relation("PlatformPaymentReversedBy", fields: [reversedById], references: [id])
+  transactions PlatformTransaction[]
+
+  @@index([invoiceId])
+  @@index([agencyId, createdAt])
+  @@index([recordedById])
+  @@index([reversedById])
+  @@map("platform_payments")
+}
+
+/// The agency's billing history, append only (T-825, D-740): one row per invoice issued or voided and per payment recorded or
+/// reversed, written in the same transaction as the step. `amountPaise` is always positive; the kind says which way it moves.
+/// `actorId` is null when the system issued the invoice (renewal).
+model PlatformTransaction {
+  id          String                  @id @default(uuid())
+  agencyId    String
+  kind        PlatformTransactionKind
+  invoiceId   String
+  paymentId   String?
+  amountPaise Int
+  note        String?
+  actorId     String?
+  createdAt   DateTime                @default(now())
+
+  agency  Agency           @relation(fields: [agencyId], references: [id])
+  invoice PlatformInvoice  @relation(fields: [invoiceId], references: [id])
+  payment PlatformPayment? @relation(fields: [paymentId], references: [id])
+  actor   User?            @relation("PlatformTransactionBy", fields: [actorId], references: [id])
+
+  @@index([agencyId, createdAt])
+  @@index([invoiceId])
+  @@index([paymentId])
+  @@index([actorId])
+  @@map("platform_transactions")
 }

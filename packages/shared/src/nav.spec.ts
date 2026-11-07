@@ -26,8 +26,8 @@ describe("navForRole", () => {
   const expected: Record<Role, string[]> = {
     BOSS: [
       "dashboard", "clients", "requirements", "candidates", "interviews", "sla", "joinings", "leads", "vendors",
-      "employees", "attendance", "timesheets", "tasks", "performance", "incentives", "invoices", "payments", "expenses", "payroll", "cost-sheet", "subscription",
-      "announcements", "policies", "feedback", "support", "chat", "reports", "audit", "ai", "platform-dashboard", "agency-registrations",
+      "employees", "attendance", "timesheets", "tasks", "performance", "incentives", "invoices", "payments", "expenses", "payroll", "cost-sheet", "subscription", "plan-billing",
+      "announcements", "policies", "feedback", "support", "chat", "reports", "audit", "ai", "platform-dashboard", "agency-registrations", "platform-billing",
     ],
     MANAGER: [
       "dashboard", "clients", "requirements", "candidates", "interviews", "sla", "joinings", "leads", "vendors",

@@ -18,6 +18,7 @@ import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { inAgency } from '../common/agency.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { Prisma } from '../generated/prisma/client.js';
+import { PlatformBillingService } from '../platform-billing/platform-billing.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { ChoosePlanDto } from './dto/choose-plan.dto.js';
 import type {
@@ -131,7 +132,10 @@ function toResponse(row: Row): SubscriptionResponse {
 export class SubscriptionsService {
   private readonly logger = new Logger(SubscriptionsService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly billing: PlatformBillingService,
+  ) {}
 
   async plans(): Promise<SubscriptionPlanList> {
     const rows = await this.prisma.subscriptionPlan.findMany({
@@ -450,6 +454,7 @@ export class SubscriptionsService {
     now: Date = new Date(),
   ): Promise<{ expired: number; renewed: number; ended: number }> {
     const result = { expired: 0, renewed: 0, ended: 0 };
+    const renewedAgencies: string[] = [];
     const due = await this.prisma.agencySubscription.findMany({
       where: {
         status: { in: ['TRIALING', 'ACTIVE'] },
@@ -489,11 +494,23 @@ export class SubscriptionsService {
           } else if (row.status === 'ACTIVE') {
             await this.renewIn(tx, row, null);
             result.renewed += 1;
+            renewedAgencies.push(agencyId);
           }
         });
       } catch (error) {
         this.logger.error(
           `Subscription ${id} could not be settled: ${error instanceof Error ? error.name : 'unknown error'}`,
+        );
+      }
+    }
+    // Billing seam (T-825, D-740): a renewed period is invoiced after its transaction commits. A failure is logged and the
+    // renewal stands; the platform operator issues the invoice from Platform billing, and issuing is idempotent per period.
+    for (const agencyId of renewedAgencies) {
+      try {
+        await this.billing.issueForPeriod(agencyId, null, now);
+      } catch (error) {
+        this.logger.error(
+          `Agency ${agencyId} was renewed but its invoice could not be issued: ${error instanceof Error ? error.name : 'unknown error'}`,
         );
       }
     }

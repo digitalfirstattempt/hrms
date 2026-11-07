@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { PlatformBillingModule } from '../platform-billing/platform-billing.module.js';
 import { SubscriptionsController } from './subscriptions.controller.js';
 import { SubscriptionsRunner } from './subscriptions-runner.js';
 import { SubscriptionsService } from './subscriptions.service.js';
@@ -8,6 +9,7 @@ import { SubscriptionsService } from './subscriptions.service.js';
  * limits (T-824) and suspension (T-826) read the state.
  */
 @Module({
+  imports: [PlatformBillingModule],
   controllers: [SubscriptionsController],
   providers: [SubscriptionsService, SubscriptionsRunner],
   exports: [SubscriptionsService, SubscriptionsRunner],

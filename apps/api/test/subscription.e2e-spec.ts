@@ -72,6 +72,13 @@ describe('Subscription lifecycle (e2e)', () => {
   });
 
   afterAll(async () => {
+    // Renewals invoice the new period (T-825), so the platform billing rows go first.
+    await prisma.platformTransaction.deleteMany({
+      where: { agencyId: { in: agencyIds } },
+    });
+    await prisma.platformInvoice.deleteMany({
+      where: { agencyId: { in: agencyIds } },
+    });
     const subs = await prisma.agencySubscription.findMany({
       where: { agencyId: { in: agencyIds } },
       select: { id: true },
