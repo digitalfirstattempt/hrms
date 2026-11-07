@@ -305,6 +305,38 @@ describe('Billing disputes report and export (e2e)', () => {
       expect(mine).toMatchObject({ contested: 8_000, credited: 2_000 });
     });
 
+    it('files credited and debited by the month of the note as well as the month recorded', async () => {
+      const { rows, totals } = await report(cookies.boss);
+      // The "old" dispute was recorded last month, its note is dated today.
+      const old = rows.find((r) => r.client === a.name && r.disputes === 1);
+      expect(old).toMatchObject({ credited: 5_000, creditedByNote: 0 });
+      const thisMonth = rows.find(
+        (r) => r.client === a.name && r.disputes === 4,
+      );
+      expect(thisMonth).toMatchObject({
+        creditedByNote: 15_000,
+        debitedByNote: 4_000,
+      });
+      const noteDated = await prisma.invoiceNote.findMany({
+        where: { invoiceId: { in: invoiceIds } },
+        select: { kind: true, subtotalPaise: true },
+      });
+      const of = (kind: string) =>
+        noteDated
+          .filter((n) => n.kind === kind)
+          .reduce((n, r) => n + r.subtotalPaise, 0);
+      expect(Number(totals.creditedByNote)).toBe(of('CREDIT'));
+      expect(Number(totals.debitedByNote)).toBe(of('DEBIT'));
+      expect(rows.reduce((n, r) => n + Number(r.creditedByNote), 0)).toBe(
+        Number(totals.creditedByNote),
+      );
+      const last = await report(
+        cookies.boss,
+        window(lastMonthStart, lastMonthDay),
+      );
+      expect(Number(last.totals.creditedByNote)).toBe(0);
+    });
+
     it('filters by month: last month holds the old dispute only, this month the rest', async () => {
       const last = await report(
         cookies.boss,
