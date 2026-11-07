@@ -33946,6 +33946,79 @@
         ]
       }
     },
+    "/platform/admins": {
+      "get": {
+        "operationId": "PlatformAdminsController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformAdminListResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only a platform admin."
+          }
+        },
+        "tags": [
+          "PlatformAdmins"
+        ]
+      }
+    },
+    "/platform/admins/{userId}": {
+      "put": {
+        "operationId": "PlatformAdminsController_set",
+        "parameters": [
+          {
+            "name": "userId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetPlatformAdminDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformAdminResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only a platform admin."
+          },
+          "404": {
+            "description": "Person not found."
+          },
+          "409": {
+            "description": "Not an Owner, no change, or the last platform admin."
+          }
+        },
+        "tags": [
+          "PlatformAdmins"
+        ]
+      }
+    },
     "/vendors/{vendorId}/document-requests": {
       "get": {
         "operationId": "VendorDocumentRequestsController_list",
@@ -34875,6 +34948,9 @@
           "agencyId": {
             "type": "string",
             "format": "uuid"
+          },
+          "platformAdmin": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -34883,7 +34959,8 @@
           "email",
           "role",
           "reportsToId",
-          "agencyId"
+          "agencyId",
+          "platformAdmin"
         ]
       },
       "MfaChallengeResponse": {
@@ -71452,6 +71529,60 @@
           "health",
           "revenue",
           "expiry"
+        ]
+      },
+      "PlatformAdminResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "platformAdmin": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "email",
+          "platformAdmin"
+        ]
+      },
+      "PlatformAdminListResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlatformAdminResponse"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "SetPlatformAdminDto": {
+        "type": "object",
+        "properties": {
+          "platformAdmin": {
+            "type": "boolean",
+            "description": "true grants platform admin, false takes it away."
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "platformAdmin"
         ]
       },
       "VendorDocRequestFileResponse": {

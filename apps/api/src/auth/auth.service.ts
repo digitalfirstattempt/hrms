@@ -38,6 +38,7 @@ const SESSION_USER_SELECT = {
   role: true,
   reportsToId: true,
   agencyId: true,
+  platformAdmin: true,
   recordScope: true,
   branch: true,
 } as const;

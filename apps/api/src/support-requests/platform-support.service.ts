@@ -30,7 +30,7 @@ import {
   supportResponse,
 } from './support-data.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId' | 'platformAdmin'>;
 
 const NOT_PLATFORM = 'You do not have permission to do this.';
 

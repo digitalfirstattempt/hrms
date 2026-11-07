@@ -29,7 +29,7 @@ describe('Platform dashboard (e2e)', () => {
 
   beforeAll(async () => {
     ({ app, prisma } = await bootApp());
-    platformBoss = await createDeepa('BOSS');
+    platformBoss = await createDeepa('BOSS', null, { platformAdmin: true });
     platformManager = await createDeepa('MANAGER', platformBoss.id);
     const other = await prisma.agency.create({
       data: { name: 'Deepa Dashboard Agency' },

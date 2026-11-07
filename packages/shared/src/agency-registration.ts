@@ -21,11 +21,20 @@ export const AGENCY_REGISTRATION_STATUS_LABEL: Record<AgencyRegistrationStatus, 
  */
 export const PLATFORM_AGENCY_ID = "00000000-0000-4000-8000-000000000001";
 
-/** Only the Owner of the platform agency reviews registrations (the API checks the agency too). */
+/** Only a platform admin reviews registrations (the API checks again). */
 export const AGENCY_REGISTRATION_ROLES = ["BOSS"] as const satisfies readonly Role[];
 
-export function canManageAgencyRegistrations(user: { role: Role; agencyId: string }): boolean {
-  return AGENCY_REGISTRATION_ROLES.some((r) => r === user.role) && user.agencyId === PLATFORM_AGENCY_ID;
+/**
+ * Platform admin (T-1510, D-770): the one rule for "may run the product across agencies". The flag `users.platformAdmin`
+ * is read from the database on every request and is never set through an agency API; it only counts on an Owner of the
+ * platform agency (the Owner role keeps the `@Roles` gates and the MFA rule of D-327). Every platform check calls this.
+ */
+export function isPlatformAdmin(user: { role: string; agencyId: string; platformAdmin?: boolean }): boolean {
+  return user.platformAdmin === true && user.role === "BOSS" && user.agencyId === PLATFORM_AGENCY_ID;
+}
+
+export function canManageAgencyRegistrations(user: { role: Role; agencyId: string; platformAdmin?: boolean }): boolean {
+  return isPlatformAdmin(user);
 }
 
 /** Hours a verification link stays valid, and the wait before another one is sent to the same address. */

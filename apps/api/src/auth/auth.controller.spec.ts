@@ -12,6 +12,7 @@ const deepa: SessionUser = {
   email: 'deepa@example.com',
   role: 'RECRUITER',
   reportsToId: null,
+  platformAdmin: false,
 };
 
 const HTTP_DEV = { WEB_ORIGIN: 'http://localhost:3000' };

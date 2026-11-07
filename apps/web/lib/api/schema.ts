@@ -9412,6 +9412,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/platform/admins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PlatformAdminsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/platform/admins/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["PlatformAdminsController_set"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/vendors/{vendorId}/document-requests": {
         parameters: {
             query?: never;
@@ -9657,6 +9689,7 @@ export interface components {
             reportsToId: string | null;
             /** Format: uuid */
             agencyId: string;
+            platformAdmin: boolean;
         };
         MfaChallengeResponse: {
             /** @enum {boolean} */
@@ -19538,6 +19571,21 @@ export interface components {
             health: components["schemas"]["DashboardHealth"];
             revenue: components["schemas"]["DashboardRevenue"];
             expiry: components["schemas"]["DashboardExpiry"];
+        };
+        PlatformAdminResponse: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            email: string;
+            platformAdmin: boolean;
+        };
+        PlatformAdminListResponse: {
+            items: components["schemas"]["PlatformAdminResponse"][];
+        };
+        SetPlatformAdminDto: {
+            /** @description true grants platform admin, false takes it away. */
+            platformAdmin: boolean;
+            note?: string | null;
         };
         VendorDocRequestFileResponse: {
             /** Format: uuid */
@@ -44570,6 +44618,78 @@ export interface operations {
             };
             /** @description Only the Owner of the platform agency. */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PlatformAdminsController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformAdminListResponse"];
+                };
+            };
+            /** @description Only a platform admin. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PlatformAdminsController_set: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetPlatformAdminDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformAdminResponse"];
+                };
+            };
+            /** @description Only a platform admin. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Person not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an Owner, no change, or the last platform admin. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

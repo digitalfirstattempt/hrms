@@ -131,7 +131,7 @@ describe('Suspension and grace period (e2e)', () => {
     ({ app, prisma } = await bootApp({
       overrides: [{ provide: MAIL_TRANSPORT_FACTORY, useValue: factory }],
     }));
-    operator = await createDeepa('BOSS');
+    operator = await createDeepa('BOSS', null, { platformAdmin: true });
     operatorCookie = await sessionFor(operator);
   });
 

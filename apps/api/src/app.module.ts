@@ -21,6 +21,7 @@ import { CandidateImportModule } from './candidate-import/candidate-import.modul
 import { CandidatePrivacyModule } from './candidate-privacy/candidate-privacy.module.js';
 import { CandidatesModule } from './candidates/candidates.module.js';
 import { ChatModule } from './chat/chat.module.js';
+import { PlatformAdminsModule } from './platform-admins/platform-admins.module.js';
 import { PlatformDashboardModule } from './platform-dashboard/platform-dashboard.module.js';
 import { AgencyRegistrationsModule } from './agency-registrations/agency-registrations.module.js';
 import { ClientOnboardingModule } from './client-onboarding/client-onboarding.module.js';
@@ -172,6 +173,7 @@ import { VendorsModule } from './vendors/vendors.module.js';
     ClientOnboardingModule,
     AgencyRegistrationsModule,
     PlatformDashboardModule,
+    PlatformAdminsModule,
     VendorDocumentRequestsModule,
     VendorOnboardingModule,
   ],

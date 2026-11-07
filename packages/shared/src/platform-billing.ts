@@ -1,4 +1,4 @@
-import { PLATFORM_AGENCY_ID } from "./agency-registration.js";
+import { isPlatformAdmin } from "./agency-registration.js";
 import type { Role } from "./roles.js";
 
 /**
@@ -44,11 +44,11 @@ export const AGENCY_BILLING_ADDRESS_MAX = 300;
 /** The agency's Owner reads their own agency's platform invoices, payments and history, and edits who is billed. */
 export const AGENCY_BILLING_ROLES = ["BOSS"] as const satisfies readonly Role[];
 
-/** Only the Owner of the platform agency issues invoices and records payments (the API checks the agency too). */
+/** Only a platform admin (T-1510) issues invoices and records payments (the API checks the agency too). */
 export const PLATFORM_BILLING_ROLES = ["BOSS"] as const satisfies readonly Role[];
 
-export function canManagePlatformBilling(user: { role: Role; agencyId: string }): boolean {
-  return PLATFORM_BILLING_ROLES.some((r) => r === user.role) && user.agencyId === PLATFORM_AGENCY_ID;
+export function canManagePlatformBilling(user: { role: Role; agencyId: string; platformAdmin?: boolean }): boolean {
+  return isPlatformAdmin(user);
 }
 
 /** `PINV-0001`, the reference of a platform invoice. */
