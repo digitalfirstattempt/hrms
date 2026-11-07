@@ -18,6 +18,8 @@ export function agencyRequestNoticeKey(registrationId: string): string {
  * registration becomes PENDING_APPROVAL (once per admin and request: `notifications.documentKey`), and the hourly job
  * deletes registrations that never confirmed their email, since they hold a password hash.
  */
+const PURGE_BATCH = 500;
+
 @Injectable()
 export class AgencyRegistrationNoticesService {
   private readonly logger = new Logger(AgencyRegistrationNoticesService.name);
@@ -59,14 +61,26 @@ export class AgencyRegistrationNoticesService {
 
   /** Delete registrations still waiting for their email check whose link expired more than the keep time ago. Returns how many. */
   async purgeUnconfirmed(now: Date = new Date()): Promise<number> {
-    const { count } = await this.prisma.agencyRegistration.deleteMany({
-      where: {
-        status: 'PENDING_VERIFICATION',
-        verifyExpiresAt: {
-          lt: new Date(now.getTime() - AGENCY_UNCONFIRMED_KEEP_DAYS * DAY_MS),
-        },
+    const where = {
+      status: 'PENDING_VERIFICATION' as const,
+      verifyExpiresAt: {
+        lt: new Date(now.getTime() - AGENCY_UNCONFIRMED_KEEP_DAYS * DAY_MS),
       },
-    });
-    return count;
+    };
+    let total = 0;
+    for (;;) {
+      const stale = await this.prisma.agencyRegistration.findMany({
+        where,
+        select: { id: true },
+        take: PURGE_BATCH,
+      });
+      if (stale.length === 0) break;
+      const { count } = await this.prisma.agencyRegistration.deleteMany({
+        where: { id: { in: stale.map((r) => r.id) }, ...where },
+      });
+      total += count;
+      if (stale.length < PURGE_BATCH) break;
+    }
+    return total;
   }
 }
