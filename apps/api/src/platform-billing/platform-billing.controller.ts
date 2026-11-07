@@ -92,7 +92,7 @@ export class SubscriptionBillingController {
     @CurrentUser() user: SessionUser,
     @Body() body: UpdateBillingDetailsDto,
   ): Promise<BillingDetailsResponse> {
-    return this.billing.updateDetails(user.agencyId, body);
+    return this.billing.updateDetails(user.agencyId, user.id, body);
   }
 
   @Get('invoices')

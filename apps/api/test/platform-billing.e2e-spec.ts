@@ -141,6 +141,9 @@ describe('Platform billing (e2e)', () => {
       data: { status: 'CANCELLED' },
     });
     await deleteAgencySubscriptions(prisma, agencyIds);
+    await prisma.agencyBillingChange.deleteMany({
+      where: { agencyId: { in: agencyIds } },
+    });
     await prisma.platformTransaction.deleteMany({
       where: { agencyId: { in: agencyIds } },
     });
@@ -386,6 +389,62 @@ describe('Platform billing (e2e)', () => {
     expect(redo.created).toBe(true);
     expect(redo.invoice.id).not.toBe(first.id);
     expect(redo.invoice.number).not.toBe(first.number);
+  });
+
+  it('shows issue, void, pay and reverse, and a details change, in the Audit Center (T-1582)', async () => {
+    const { agency, boss } = await newAgency('Audit Agency');
+    const inv = (await issue(agency.id)).invoice;
+    const pay = await post(
+      operator,
+      `/platform/billing/invoices/${inv.id}/payments`,
+      { amountPaise: 100, receivedOn: today, method: 'CASH' },
+    ).expect(201);
+    await post(
+      operator,
+      `/platform/billing/payments/${(pay.body as Pay).id}/reverse`,
+      { reason: 'Bounced' },
+    ).expect(200);
+    await post(operator, `/platform/billing/invoices/${inv.id}/void`, {
+      reason: 'Redo',
+    }).expect(200);
+    const events = async (user: TestUser, q: string) =>
+      (
+        await get(user, `/audit-events?area=FINANCE&q=${q}`).expect(200)
+      ).body as { items: { action: string; subject: string | null }[] };
+    const actions = (await events(operator, inv.number)).items.map(
+      (i) => i.action,
+    );
+    expect(actions).toEqual(
+      expect.arrayContaining([
+        'Platform billing: invoice issued',
+        'Platform billing: payment recorded',
+        'Platform billing: payment reversed',
+        'Platform billing: invoice voided',
+      ]),
+    );
+
+    // The customer agency's Owner never sees the operator's rows.
+    expect((await events(boss, inv.number)).items).toEqual([]);
+
+    await send('put', boss, '/subscription-billing/details', {
+      name: 'Deepa Audit Pvt Ltd',
+      gstin: karnatakaGstin(),
+    }).expect(200);
+    // Same values again change nothing, so no second row.
+    await send('put', boss, '/subscription-billing/details', {
+      name: 'Deepa Audit Pvt Ltd',
+    }).expect(200);
+    const changes = await prisma.agencyBillingChange.findMany({
+      where: { agencyId: agency.id },
+    });
+    expect(changes.map((c) => c.fields)).toEqual(['name, gstin']);
+    const seen = (
+      await get(boss, '/audit-events?area=SETTINGS&q=Billing details').expect(
+        200,
+      )
+    ).body as { items: { action: string; detail: string | null }[] };
+    expect(seen.items).toHaveLength(1);
+    expect(seen.items[0].detail).toBe('name, gstin');
   });
 
   it('validates the billing details (GSTIN check, state code)', async () => {
