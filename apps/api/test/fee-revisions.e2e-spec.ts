@@ -5,6 +5,7 @@ import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
 import request from 'supertest';
 import { addDays, indiaDay } from './../src/common/date-only.js';
+import { FeeRevisionsService } from './../src/clients/fee-revisions.service.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import {
   type TestUser,
@@ -616,6 +617,65 @@ describe('Fee revisions (e2e)', () => {
       retainer(6000000),
     ).expect(200);
     expect(await snapshots()).toBe(before + 1);
+  });
+
+  it('the daily sync puts a due revision on the client row once, leaves a future one and an archived client alone (T-1041)', async () => {
+    const { boss, manager } = await org();
+    const due = await seedClient(manager);
+    const future = await seedClient(manager);
+    const archived = await seedClient(manager);
+    const day = (d: string) => new Date(`${d}T00:00:00.000Z`);
+    for (const c of [due, future, archived]) {
+      await send(
+        boss,
+        'put',
+        `/clients/${c.id}/commercial-terms`,
+        retainer(5000000),
+      ).expect(200);
+    }
+    const revise = (clientId: string, from: string) =>
+      prisma.clientFeeRevision.create({
+        data: {
+          clientId,
+          effectiveFrom: day(from),
+          model: 'RETAINER',
+          feePaise: 6000000,
+          status: 'APPROVED',
+          reason: 'Deepa revision.',
+          requestedById: boss.id,
+          decidedById: boss.id,
+          decidedAt: new Date(),
+        },
+      });
+    await revise(due.id, today);
+    await revise(future.id, later);
+    await revise(archived.id, today);
+    await prisma.client.update({
+      where: { id: archived.id },
+      data: { archivedAt: new Date() },
+    });
+    const fee = async (id: string) =>
+      (
+        await prisma.client.findUniqueOrThrow({
+          where: { id },
+          select: { feePaise: true },
+        })
+      ).feePaise;
+    const sync = app.get(FeeRevisionsService);
+    expect(await sync.syncDue()).toBeGreaterThanOrEqual(1);
+    expect(await fee(due.id)).toBe(6000000);
+    expect(await fee(future.id)).toBe(5000000);
+    expect(await fee(archived.id)).toBe(5000000);
+    const snapshots = () =>
+      prisma.clientCommercialSnapshot.count({ where: { clientId: due.id } });
+    const before = await snapshots();
+    await sync.syncDue();
+    expect(await snapshots()).toBe(before);
+    // The list shows it with no read of the sheet in between.
+    const list = await send(boss, 'get', `/clients?q=${due.name}`).expect(200);
+    expect(
+      list.body.items.find((c: { id: string }) => c.id === due.id).feePaise,
+    ).toBe(6000000);
   });
 
   it('a flat fee changed on the client record is a revision too, so billing follows it', async () => {

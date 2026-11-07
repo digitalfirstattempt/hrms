@@ -3,6 +3,7 @@ import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module.js';
 import { configureApp, trustProxyHops } from './app.setup.js';
+import { FeeRevisionSyncRunner } from './clients/fee-revision-sync-runner.js';
 import { RateEscalationNoticeRunner } from './clients/rate-escalation-notice-runner.js';
 import { WebhookRunner } from './integrations/webhook-runner.js';
 import { AgencyRegistrationCleanupRunner } from './agency-registrations/agency-registration-cleanup-runner.js';
@@ -28,6 +29,7 @@ async function bootstrap() {
   app.get(RetentionRunner).start();
   // The hourly rate escalation due notice (T-1121); tests never start it.
   app.get(RateEscalationNoticeRunner).start();
+  app.get(FeeRevisionSyncRunner).start();
   // The 15 second webhook delivery tick (T-872); tests never start it.
   app.get(WebhookRunner).start();
   // The hourly subscription tick: ends trials, renews or stops paid periods (T-823); tests never start it.

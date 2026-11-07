@@ -413,17 +413,60 @@ export class FeeRevisionsService {
    * (D-337). Under the client lock the row is compared again, so two callers write one snapshot.
    */
   async syncToday(clientId: string): Promise<void> {
-    await this.prisma.$transaction(async (tx) => {
+    await this.syncTodayAt(clientId, indiaDay(new Date()));
+  }
+
+  /** `syncToday` on a given day; true when the row was changed. */
+  private async syncTodayAt(clientId: string, day: string): Promise<boolean> {
+    return this.prisma.$transaction(async (tx) => {
       await lockClient(tx, clientId);
-      const due = await this.inForce(clientId, indiaDay(new Date()), tx);
-      if (!due || due.revisionId === null || due.decidedById === null) return;
+      const due = await this.inForce(clientId, day, tx);
+      if (!due || due.revisionId === null || due.decidedById === null)
+        return false;
       const live = await tx.client.findUniqueOrThrow({
         where: { id: clientId },
         select: TERMS_SELECT,
       });
-      if (sameTerms(termsOf(live), due.terms)) return;
+      if (sameTerms(termsOf(live), due.terms)) return false;
       await applyTerms(tx, clientId, due.terms, due.decidedById);
+      return true;
     });
+  }
+
+  /**
+   * The daily job (T-1041, D-893): runs `syncToday` for every live client that has an approved revision
+   * whose day has come, so the `clients` row, the list and the sheet show the fee in force today without
+   * anyone saving. Idempotent (a client already on the terms in force is untouched), so any number of
+   * ticks or instances write once. Returns how many clients were updated. A client that fails is
+   * skipped and the rest go on.
+   */
+  async syncDue(now: Date = new Date()): Promise<number> {
+    const today = indiaDay(now);
+    let updated = 0;
+    let after: string | undefined;
+    for (;;) {
+      const page = await this.prisma.clientFeeRevision.findMany({
+        where: {
+          status: 'APPROVED',
+          effectiveFrom: { lte: toDbDate(today) },
+          client: { archivedAt: null },
+          ...(after ? { clientId: { gt: after } } : {}),
+        },
+        distinct: ['clientId'],
+        orderBy: { clientId: 'asc' },
+        take: 200,
+        select: { clientId: true },
+      });
+      for (const { clientId } of page) {
+        try {
+          if (await this.syncTodayAt(clientId, today)) updated += 1;
+        } catch {
+          // The next tick tries this client again.
+        }
+      }
+      if (page.length < 200) return updated;
+      after = page[page.length - 1]?.clientId;
+    }
   }
 
   /**
