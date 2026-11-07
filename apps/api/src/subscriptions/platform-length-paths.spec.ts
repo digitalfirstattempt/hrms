@@ -78,8 +78,17 @@ describe('lapsed notice window uses the platform lengths (T-1591)', () => {
       user: {
         findMany: vi
           .fn()
-          .mockResolvedValue([{ name: 'Deepa', email: 'deepa@example.com' }]),
+          .mockResolvedValue([
+            {
+              id: 'u1',
+              role: 'BOSS',
+              name: 'Deepa',
+              email: 'deepa@example.com',
+              mutedNotificationKinds: [],
+            },
+          ]),
       },
+      notification: { createMany: vi.fn().mockResolvedValue({ count: 1 }) },
     } as unknown as PrismaService;
     const service = new SubscriptionNoticesService(
       prisma,

@@ -16894,7 +16894,9 @@
                 "FEE_REVISION_DECIDED",
                 "VENDOR_FILE_SUBMITTED",
                 "RATE_ESCALATION_DUE",
-                "PLAN_LIMIT_NOTICE"
+                "PLAN_LIMIT_NOTICE",
+                "SUBSCRIPTION_EXPIRY",
+                "SUBSCRIPTION_EXPIRY_INFO"
               ]
             }
           }
@@ -52730,7 +52732,9 @@
               "FEE_REVISION_DECIDED",
               "VENDOR_FILE_SUBMITTED",
               "RATE_ESCALATION_DUE",
-              "PLAN_LIMIT_NOTICE"
+              "PLAN_LIMIT_NOTICE",
+              "SUBSCRIPTION_EXPIRY",
+              "SUBSCRIPTION_EXPIRY_INFO"
             ]
           },
           "message": {
@@ -52878,7 +52882,9 @@
                 "FEE_REVISION_DECIDED",
                 "VENDOR_FILE_SUBMITTED",
                 "RATE_ESCALATION_DUE",
-                "PLAN_LIMIT_NOTICE"
+                "PLAN_LIMIT_NOTICE",
+                "SUBSCRIPTION_EXPIRY",
+                "SUBSCRIPTION_EXPIRY_INFO"
               ]
             }
           }
@@ -52938,7 +52944,9 @@
                 "FEE_REVISION_DECIDED",
                 "VENDOR_FILE_SUBMITTED",
                 "RATE_ESCALATION_DUE",
-                "PLAN_LIMIT_NOTICE"
+                "PLAN_LIMIT_NOTICE",
+                "SUBSCRIPTION_EXPIRY",
+                "SUBSCRIPTION_EXPIRY_INFO"
               ]
             }
           }

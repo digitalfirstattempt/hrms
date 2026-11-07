@@ -2939,6 +2939,8 @@ enum NotificationKind {
   VENDOR_FILE_SUBMITTED
   RATE_ESCALATION_DUE
   PLAN_LIMIT_NOTICE
+  SUBSCRIPTION_EXPIRY
+  SUBSCRIPTION_EXPIRY_INFO
 }
 
 /// A to-do given to one person: a task, or a call / WhatsApp follow-up due on a date.
