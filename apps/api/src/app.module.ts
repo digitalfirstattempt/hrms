@@ -11,6 +11,7 @@ import { RejectionReasonsModule } from './rejection-reasons/rejection-reasons.mo
 import { TaxModule } from './tax/tax.module.js';
 import { DeductionOverridesModule } from './deduction-overrides/deduction-overrides.module.js';
 import { ShiftsModule } from './shifts/shifts.module.js';
+import { PlatformBillingModule } from './platform-billing/platform-billing.module.js';
 import { SubscriptionsModule } from './subscriptions/subscriptions.module.js';
 import { AppSettingsModule } from './app-settings/app-settings.module.js';
 import { AttendanceModule } from './attendance/attendance.module.js';
@@ -159,6 +160,7 @@ import { VendorsModule } from './vendors/vendors.module.js';
     DataMigrationModule,
     RetentionModule,
     SubscriptionsModule,
+    PlatformBillingModule,
     IntegrationsModule,
     AutomationModule,
     PerformanceModule,

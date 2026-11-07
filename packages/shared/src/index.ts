@@ -101,3 +101,4 @@ export * from "./permissions.js";
 export * from "./record-scope.js";
 export * from "./subscription.js";
 export * from "./support-requests.js";
+export * from "./platform-billing.js";
