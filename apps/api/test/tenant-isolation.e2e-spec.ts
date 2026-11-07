@@ -34,6 +34,8 @@ describe('Tenant data isolation (e2e)', () => {
 
   const http = () => request(app.getHttpServer());
   const phone = () => String(6_000_000_000 + randomInt(0, 999_999_999));
+  /** Makes every name this file creates unique, so a search finds only its own rows however many the database holds (T-1505). */
+  const run = randomUUID().slice(0, 8);
   const clientIds: string[] = [];
   const vendorIds: string[] = [];
   const candidateIds: string[] = [];
@@ -86,7 +88,7 @@ describe('Tenant data isolation (e2e)', () => {
     });
     const requirement = await prisma.requirement.create({
       data: {
-        title: `${label} job`,
+        title: `${label} job ${run}`,
         clientId: client.id,
         createdById: boss.id,
       },
@@ -104,7 +106,7 @@ describe('Tenant data isolation (e2e)', () => {
     });
     const candidate = await prisma.candidate.create({
       data: {
-        name: `${label} Deepa`,
+        name: `${label} Deepa ${run}`,
         phone: phone(),
         ownerId: recruiter.id,
         agencyId,
@@ -244,7 +246,7 @@ describe('Tenant data isolation (e2e)', () => {
       const own = a[who];
       const listed = await get(
         own,
-        `/clients?q=${encodeURIComponent('Textiles')}&pageSize=100`,
+        `/clients?q=${encodeURIComponent(a.client.name)}&pageSize=100`,
       ).expect(200);
       const ids = (listed.body as { items: { id: string }[] }).items.map(
         (c) => c.id,
@@ -256,7 +258,10 @@ describe('Tenant data isolation (e2e)', () => {
   );
 
   it('the Owner of one agency lists, and cannot open, the other agency’s vendors, candidates and people', async () => {
-    const vendors = await get(a.boss, '/vendors?pageSize=100').expect(200);
+    const vendors = await get(
+      a.boss,
+      `/vendors?q=${encodeURIComponent(a.vendor.name)}&pageSize=100`,
+    ).expect(200);
     const vendorIdsSeen = (
       vendors.body as { items: { id: string }[] }
     ).items.map((v) => v.id);
@@ -264,9 +269,10 @@ describe('Tenant data isolation (e2e)', () => {
     expect(vendorIdsSeen).not.toContain(b.vendor.id);
     await get(a.boss, `/vendors/${b.vendor.id}`).expect(404);
 
-    const candidates = await get(a.boss, '/candidates?pageSize=100').expect(
-      200,
-    );
+    const candidates = await get(
+      a.boss,
+      `/candidates?q=${encodeURIComponent(a.candidate.name)}&pageSize=100`,
+    ).expect(200);
     const candidateIdsSeen = (
       candidates.body as { items: { id: string }[] }
     ).items.map((c) => c.id);
@@ -274,9 +280,10 @@ describe('Tenant data isolation (e2e)', () => {
     expect(candidateIdsSeen).not.toContain(b.candidate.id);
     await get(a.boss, `/candidates/${b.candidate.id}`).expect(404);
 
-    const people = await get(a.recruiter, '/employees?pageSize=100').expect(
-      200,
-    );
+    const people = await get(
+      a.recruiter,
+      `/employees?q=${encodeURIComponent(a.boss.email)}&pageSize=100`,
+    ).expect(200);
     const peopleSeen = (people.body as { items: { id: string }[] }).items.map(
       (p) => p.id,
     );
@@ -291,7 +298,10 @@ describe('Tenant data isolation (e2e)', () => {
 
   it('a job of the other agency is not found', async () => {
     await get(a.boss, `/requirements/${b.requirement.id}`).expect(404);
-    const listed = await get(a.boss, '/requirements?pageSize=100').expect(200);
+    const listed = await get(
+      a.boss,
+      `/requirements?q=${encodeURIComponent(a.requirement.title)}&pageSize=100`,
+    ).expect(200);
     const seen = (listed.body as { items: { id: string }[] }).items.map(
       (r) => r.id,
     );
@@ -735,7 +745,7 @@ describe('Tenant data isolation (e2e)', () => {
     const integration = async (owner: TestUser) => {
       const row = await prisma.integration.create({
         data: {
-          name: `Hook ${randomUUID().slice(0, 8)}`,
+          name: `Hook ${run} ${randomUUID().slice(0, 8)}`,
           targetUrl: 'https://example.test/hook',
           events: ['candidate.created'],
           secretCipher: 'x',
@@ -744,10 +754,11 @@ describe('Tenant data isolation (e2e)', () => {
         },
       });
       integrationIds.push(row.id);
-      return row.id;
+      return row;
     };
-    const hookA = await integration(a.boss);
-    const hookB = await integration(b.boss);
+    const hookARow = await integration(a.boss);
+    const hookA = hookARow.id;
+    const hookB = (await integration(b.boss)).id;
     const deliveries = app.get(WebhookDeliveryService);
     await deliveries.emit(
       'candidate.created',
@@ -762,7 +773,10 @@ describe('Tenant data isolation (e2e)', () => {
     ).toBe(0);
 
     // The integrations page of one agency does not list, open or change the other's.
-    const listed = await get(a.boss, '/integrations?pageSize=100').expect(200);
+    const listed = await get(
+      a.boss,
+      `/integrations?q=${encodeURIComponent(hookARow.name)}&pageSize=100`,
+    ).expect(200);
     const hookIds = (listed.body as { items: { id: string }[] }).items.map(
       (i) => i.id,
     );

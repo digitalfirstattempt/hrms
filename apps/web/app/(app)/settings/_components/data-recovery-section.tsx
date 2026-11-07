@@ -34,7 +34,7 @@ const rowsText = (n: number) => `${n} ${n === 1 ? "row" : "rows"}`;
  */
 export function DataRecoverySection() {
   return (
-    <section aria-labelledby="recovery-heading" className="grid gap-6">
+    <section aria-labelledby="recovery-heading" className="grid grid-cols-[minmax(0,1fr)] gap-6">
       <div>
         <h2 id="recovery-heading" className="text-xl font-semibold tracking-tight">
           Data export and recovery
@@ -71,7 +71,7 @@ function ExportCard() {
     );
 
   return (
-    <div className="grid gap-3 rounded-xl border bg-card p-4">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-3 rounded-xl border bg-card p-4">
       <h3 className="text-base font-semibold">Export data</h3>
       <div className="grid gap-1.5 sm:max-w-xs">
         <label htmlFor="export-dataset" className="text-sm font-medium">
@@ -92,7 +92,9 @@ function ExportCard() {
         <p className="text-xs text-muted-foreground">{BUILDER_DATASET_PURPOSE[dataset]}</p>
       </div>
       <div className="flex flex-wrap items-center gap-3">
-        <DateRangeFilter label="Days" fromLabel="Export from date" toLabel="Export to date" from={from} to={to} onFrom={setFrom} onTo={setTo} />
+        <div className="max-w-full min-w-0 overflow-x-auto">
+          <DateRangeFilter label="Days" fromLabel="Export from date" toLabel="Export to date" from={from} to={to} onFrom={setFrom} onTo={setTo} />
+        </div>
         <Button onClick={onExport} disabled={exportDataset.isPending}>
           <Download /> {exportDataset.isPending ? "Preparing…" : "Download CSV"}
         </Button>
