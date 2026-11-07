@@ -35,6 +35,7 @@ export class RateEscalationNoticeRunner implements OnModuleDestroy {
   private async tick(): Promise<void> {
     try {
       await this.notices.raiseDue();
+      await this.notices.raiseAgreementsDue();
     } catch (error) {
       this.logger.error(
         `Rate escalation notice tick failed: ${error instanceof Error ? error.name : 'unknown error'}`,

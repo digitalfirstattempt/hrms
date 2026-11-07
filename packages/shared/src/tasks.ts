@@ -71,6 +71,7 @@ const NOTIFICATION_KIND_DEFS = {
   FEE_REVISION_DECIDED: { label: "Fee revision decided", href: "/clients", required: "It tells you the decision on your fee revision." },
   VENDOR_FILE_SUBMITTED: { label: "Vendor file sent", href: "/vendors?filesWaiting=true" },
   RATE_ESCALATION_DUE: { label: "Rate escalation due", href: "/clients/renewals?tab=escalations&due=1" },
+  AGREEMENT_RENEWAL_DUE: { label: "Agreement renewal due", href: "/clients/renewals" },
   PLAN_LIMIT_NOTICE: { label: "Plan limit", href: "/subscription" },
   SUBSCRIPTION_EXPIRY: { label: "Plan expiry", href: "/subscription" },
   SUBSCRIPTION_EXPIRY_INFO: { label: "Plan expiry notice", href: "/dashboard" },

@@ -90,6 +90,7 @@ describe('Rate escalation due notices (e2e)', () => {
     const owned = {
       OR: [{ managerId: { in: userIds } }, { createdById: { in: userIds } }],
     };
+    await prisma.clientAgreement.deleteMany({ where: { client: owned } });
     await prisma.clientRateEscalationChange.deleteMany({
       where: { escalation: { client: owned } },
     });
@@ -268,5 +269,111 @@ describe('Rate escalation due notices (e2e)', () => {
     await run();
     expect(await noticesFor(o.boss.id, o.client.name)).toHaveLength(1);
     expect(await noticesFor(foreign.id, o.client.name)).toHaveLength(0);
+  });
+
+  // T-1490 (D-891): the renewal notice of agreements.
+  describe('agreement renewal notices', () => {
+    const agreementNotices = (userId: string, clientName: string) =>
+      prisma.notification.findMany({
+        where: {
+          userId,
+          kind: 'AGREEMENT_RENEWAL_DUE',
+          message: { contains: clientName },
+        },
+        select: { message: true, documentKey: true },
+      });
+    const agreement = (clientId: string, expiresOn: string, extra = {}) =>
+      prisma.clientAgreement.create({
+        data: {
+          clientId,
+          kind: 'MSA',
+          title: 'Deepa master agreement',
+          status: 'ACTIVE',
+          effectiveOn: new Date('2026-01-01'),
+          expiresOn: new Date(expiresOn),
+          ...extra,
+        },
+        select: { id: true },
+      });
+
+    it('tells the Manager and Owners once when the window is reached, waits before it, and tells again when the day moves', async () => {
+      const o = await org();
+      const far = await agreement(o.client.id, addDays(today, 30));
+      await run();
+      expect(await job.raiseAgreementsDue()).toBeGreaterThanOrEqual(0);
+      expect(await agreementNotices(o.manager.id, o.client.name)).toHaveLength(
+        0,
+      );
+      const soon = addDays(today, 5);
+      await prisma.clientAgreement.update({
+        where: { id: far.id },
+        data: { expiresOn: new Date(soon) },
+      });
+      await job.raiseAgreementsDue();
+      await job.raiseAgreementsDue(new Date(Date.now() + 60 * 60_000));
+      for (const person of [o.boss, o.manager]) {
+        const rows = await agreementNotices(person.id, o.client.name);
+        expect(rows).toHaveLength(1);
+        expect(rows[0]!.documentKey).toBe(`agreement:${far.id}:${soon}`);
+        expect(rows[0]!.message).toContain('Deepa master agreement');
+      }
+      for (const person of [o.other, o.tl, o.accounts]) {
+        expect(await agreementNotices(person.id, o.client.name)).toHaveLength(
+          0,
+        );
+      }
+      // A renewal moves the day (and clears nothing here): the new day is told once more.
+      const moved = addDays(today, 3);
+      await prisma.clientAgreement.update({
+        where: { id: far.id },
+        data: { expiresOn: new Date(moved) },
+      });
+      await job.raiseAgreementsDue();
+      await job.raiseAgreementsDue();
+      const keys = (await agreementNotices(o.manager.id, o.client.name))
+        .map((r) => r.documentKey)
+        .sort();
+      expect(keys).toEqual(
+        [`agreement:${far.id}:${soon}`, `agreement:${far.id}:${moved}`].sort(),
+      );
+    });
+
+    it('skips terminated, decided, archived and archived-client agreements, and an archived Manager', async () => {
+      const o = await org();
+      const day = addDays(today, 2);
+      await agreement(o.client.id, day, { status: 'TERMINATED' });
+      await agreement(o.client.id, day, { renewalStatus: 'NOT_RENEWING' });
+      await agreement(o.client.id, day, { archivedAt: new Date() });
+      const gone = await org();
+      await agreement(gone.client.id, day);
+      await prisma.user.update({
+        where: { id: gone.manager.id },
+        data: { archivedAt: new Date() },
+      });
+      await job.raiseAgreementsDue();
+      expect(await agreementNotices(o.manager.id, o.client.name)).toHaveLength(
+        0,
+      );
+      expect(await agreementNotices(o.boss.id, o.client.name)).toHaveLength(0);
+      expect(
+        await agreementNotices(gone.manager.id, gone.client.name),
+      ).toHaveLength(0);
+      expect(
+        await agreementNotices(gone.boss.id, gone.client.name),
+      ).toHaveLength(1);
+    });
+
+    it('never tells the Owner of another agency', async () => {
+      const o = await org();
+      const agency = await prisma.agency.create({
+        data: { name: 'Deepa Third Agency' },
+      });
+      agencyIds.push(agency.id);
+      const foreign = await createDeepa('BOSS', null, { agencyId: agency.id });
+      await agreement(o.client.id, addDays(today, 2));
+      await job.raiseAgreementsDue();
+      expect(await agreementNotices(o.boss.id, o.client.name)).toHaveLength(1);
+      expect(await agreementNotices(foreign.id, o.client.name)).toHaveLength(0);
+    });
   });
 });
