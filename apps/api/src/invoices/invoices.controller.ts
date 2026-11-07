@@ -38,6 +38,7 @@ import { ListInvoicesQuery } from './dto/list-invoices.query.js';
 import { ListReceivablesAgingQuery } from './dto/list-receivables-aging.query.js';
 import { ReceivablesAgingPage } from './dto/receivables-aging.response.js';
 import { VoidInvoiceDto } from './dto/void-invoice.dto.js';
+import { AgencyBrandingService } from '../agency-branding/agency-branding.service.js';
 import { invoiceFileName, invoicePdf } from './invoice-pdf.js';
 import { InvoicesService } from './invoices.service.js';
 
@@ -52,6 +53,7 @@ export class InvoicesController {
   constructor(
     private readonly invoices: InvoicesService,
     private readonly webhooks: WebhookDeliveryService,
+    private readonly branding: AgencyBrandingService,
   ) {}
 
   @Get()
@@ -144,7 +146,10 @@ export class InvoicesController {
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<StreamableFile> {
     const invoice = await this.invoices.findOne(user, id);
-    const bytes = invoicePdf(invoice);
+    const bytes = invoicePdf(
+      invoice,
+      await this.branding.invoiceBranding(user),
+    );
     return new StreamableFile(bytes, {
       type: 'application/pdf',
       length: bytes.length,

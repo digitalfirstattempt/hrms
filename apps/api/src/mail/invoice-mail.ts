@@ -1,39 +1,45 @@
+import { renderTemplate } from '@fa/shared';
+import type { InvoiceBranding } from '../agency-branding/invoice-branding.js';
 import { sentenceDay } from '../common/date-only.js';
 import { formatInr } from '../common/pdf.js';
 import type { InvoiceResponse } from '../invoices/dto/invoice.response.js';
 import { invoiceFileName, invoicePdf } from '../invoices/invoice-pdf.js';
 import type { MailMessage } from './mail.service.js';
 
-const COMPANY = 'First Attempt';
+/**
+ * The agency's wording of one mail (T-827, D-691): its name and the subject and body with their
+ * `{{placeholders}}` (`AgencyTemplatesService.wording` reads the agency's own or the shipped default).
+ */
+export type MailWording = { agencyName: string; subject: string; body: string };
 
 /** One line, so a name or code can never add a header or a blank line. */
 function oneLine(text: string): string {
   return text.replace(/\s+/g, ' ').trim();
 }
 
-/** A fixed note to the contact, signed by the company, with the invoice PDF attached. */
+/** The agency's wording filled with this invoice's values, and the invoice PDF attached. */
 function withInvoicePdf(
   invoice: InvoiceResponse,
   contact: { name: string; email: string },
-  subject: string,
-  body: string[],
+  wording: MailWording,
+  branding: InvoiceBranding | null,
 ): MailMessage {
-  const text = [
-    `Hello ${oneLine(contact.name)},`,
-    '',
-    ...body,
-    '',
-    'Thank you,',
-    COMPANY,
-  ].join('\n');
+  const values = {
+    contactName: oneLine(contact.name),
+    agencyName: oneLine(wording.agencyName),
+    invoiceNumber: invoice.number,
+    amount: formatInr(invoice.totalPaise),
+    outstanding: formatInr(invoice.outstandingPaise),
+    dueDate: sentenceDay(invoice.dueDate),
+  };
   return {
     to: contact.email,
-    subject,
-    text,
+    subject: oneLine(renderTemplate(wording.subject, values)),
+    text: renderTemplate(wording.body, values),
     attachments: [
       {
         filename: invoiceFileName(invoice),
-        content: invoicePdf(invoice),
+        content: invoicePdf(invoice, branding),
         contentType: 'application/pdf',
       },
     ],
@@ -41,38 +47,27 @@ function withInvoicePdf(
 }
 
 /**
- * The fixed mail that carries an invoice (T-511, D-099): a short note and the invoice PDF. It names
- * the invoice, the amount and the due date, and nothing about staff or candidates.
+ * The mail that carries an invoice (T-511, D-099): the agency's note and the invoice PDF. The wording may
+ * name the invoice, the amount and the due date, and nothing about staff or candidates.
  */
 export function invoiceMail(
   invoice: InvoiceResponse,
   contact: { name: string; email: string },
+  wording: MailWording,
+  branding: InvoiceBranding | null = null,
 ): MailMessage {
-  const { number } = invoice;
-  return withInvoicePdf(invoice, contact, `Invoice ${number} from ${COMPANY}`, [
-    `Please find attached invoice ${number} from ${COMPANY} for ${formatInr(invoice.totalPaise)}, due on ${sentenceDay(invoice.dueDate)}.`,
-    '',
-    'If you have a question about it, reply to this email.',
-  ]);
+  return withInvoicePdf(invoice, contact, wording, branding);
 }
 
 /**
- * The fixed reminder for an overdue invoice (T-517, D-099): the due date, what is still owed and the
- * invoice PDF again. Like the invoice mail, nothing about staff or candidates.
+ * The reminder for an overdue invoice (T-517, D-099): the agency's wording with what is still owed, and
+ * the invoice PDF again. Like the invoice mail, nothing about staff or candidates.
  */
 export function reminderMail(
   invoice: InvoiceResponse,
   contact: { name: string; email: string },
+  wording: MailWording,
+  branding: InvoiceBranding | null = null,
 ): MailMessage {
-  const { number } = invoice;
-  return withInvoicePdf(
-    invoice,
-    contact,
-    `Reminder: invoice ${number} from ${COMPANY} is overdue`,
-    [
-      `This is a reminder that invoice ${number} from ${COMPANY} was due on ${sentenceDay(invoice.dueDate)}. ${formatInr(invoice.outstandingPaise)} of ${formatInr(invoice.totalPaise)} is still to be paid.`,
-      '',
-      'The invoice is attached again. If you have paid it already, reply to this email with the payment details and we will update our records.',
-    ],
-  );
+  return withInvoicePdf(invoice, contact, wording, branding);
 }

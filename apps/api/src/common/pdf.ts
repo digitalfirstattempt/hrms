@@ -14,12 +14,47 @@ export type PdfText = {
   bold?: boolean;
   /** 0 (black) to 1 (white). Default 0. */
   gray?: number;
+  /** Red, green, blue, each 0 to 1. Wins over `gray` (T-827, the agency's accent colour). */
+  color?: readonly [number, number, number];
 };
 
 export type PdfLine = { x1: number; y1: number; x2: number; y2: number };
 
+/**
+ * An image ready to embed (T-827): a JPEG as it is (`DCTDecode`), or raw 8-bit RGB deflated with an optional
+ * deflated 8-bit alpha plane as a soft mask. `logo-image.ts` makes both from an uploaded PNG or JPEG.
+ */
+export type PdfImageData =
+  | {
+      kind: 'jpeg';
+      width: number;
+      height: number;
+      components: 1 | 3;
+      bytes: Buffer;
+    }
+  | {
+      kind: 'flate';
+      width: number;
+      height: number;
+      rgb: Buffer;
+      alpha: Buffer | null;
+    };
+
+/** An image drawn with its lower-left corner at `x`, `y`, scaled to `width` by `height` points. */
+export type PdfImage = {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  data: PdfImageData;
+};
+
 /** One A4 page. */
-export type PdfPage = { texts: PdfText[]; lines: PdfLine[] };
+export type PdfPage = {
+  texts: PdfText[];
+  lines: PdfLine[];
+  images?: PdfImage[];
+};
 
 const GROUPING = new Intl.NumberFormat('en-IN');
 
@@ -142,8 +177,16 @@ function num(value: number): string {
   return String(Math.round(value * 100) / 100);
 }
 
-function contentStream(page: PdfPage): string {
+function contentStream(
+  page: PdfPage,
+  imageNames: ReadonlyMap<PdfImageData, string>,
+): string {
   const ops: string[] = [];
+  for (const image of page.images ?? []) {
+    ops.push(
+      `q ${num(image.width)} 0 0 ${num(image.height)} ${num(image.x)} ${num(image.y)} cm /${imageNames.get(image.data)} Do Q`,
+    );
+  }
   if (page.lines.length > 0) {
     ops.push('0.8 G 0.75 w');
     for (const l of page.lines) {
@@ -151,11 +194,25 @@ function contentStream(page: PdfPage): string {
     }
   }
   for (const t of page.texts) {
+    const fill = t.color
+      ? `${num(t.color[0])} ${num(t.color[1])} ${num(t.color[2])} rg`
+      : `${num(t.gray ?? 0)} g`;
     ops.push(
-      `BT /${t.bold ? 'F2' : 'F1'} ${num(t.size)} Tf ${num(t.gray ?? 0)} g ${num(t.x)} ${num(t.y)} Td ${pdfString(t.text)} Tj ET`,
+      `BT /${t.bold ? 'F2' : 'F1'} ${num(t.size)} Tf ${fill} ${num(t.x)} ${num(t.y)} Td ${pdfString(t.text)} Tj ET`,
     );
   }
   return ops.join('\n');
+}
+
+/** One image XObject; `data` is read for its size, `bytes` is the already encoded stream. */
+function imageObject(
+  data: PdfImageData,
+  bytes: Buffer,
+  colorSpace: string,
+  filter: string,
+  extra: string,
+): string {
+  return `<< /Type /XObject /Subtype /Image /Width ${data.width} /Height ${data.height} /ColorSpace ${colorSpace} /BitsPerComponent 8 /Filter ${filter}${extra} /Length ${bytes.length} >>\nstream\n${bytes.toString('latin1')}\nendstream`;
 }
 
 /** These A4 pages (one page or several, at least one), as the bytes of a PDF 1.4 file. */
@@ -170,13 +227,50 @@ export function renderPdf(input: PdfPage | readonly PdfPage[]): Buffer {
     '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
     '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>',
   ];
+  // Each distinct image is written once, after the pages (a soft mask first, then the image itself).
+  const imageNames = new Map<PdfImageData, string>();
+  const imageObjects = new Map<PdfImageData, number>();
+  const imageBodies: string[] = [];
+  let nextObject = 5 + 2 * pages.length;
+  for (const page of pages) {
+    for (const { data } of page.images ?? []) {
+      if (imageNames.has(data)) continue;
+      imageNames.set(data, `Im${imageNames.size}`);
+      let mask = '';
+      if (data.kind === 'flate' && data.alpha) {
+        mask = ` /SMask ${nextObject} 0 R`;
+        imageBodies.push(
+          imageObject(data, data.alpha, '/DeviceGray', '/FlateDecode', ''),
+        );
+        nextObject += 1;
+      }
+      imageObjects.set(data, nextObject);
+      imageBodies.push(
+        data.kind === 'jpeg'
+          ? imageObject(
+              data,
+              data.bytes,
+              data.components === 1 ? '/DeviceGray' : '/DeviceRGB',
+              '/DCTDecode',
+              '',
+            )
+          : imageObject(data, data.rgb, '/DeviceRGB', '/FlateDecode', mask),
+      );
+      nextObject += 1;
+    }
+  }
   pages.forEach((page, i) => {
-    const content = contentStream(page);
+    const content = contentStream(page, imageNames);
+    const used = [...new Set((page.images ?? []).map((image) => image.data))];
+    const xobjects = used.length
+      ? ` /XObject << ${used.map((d) => `/${imageNames.get(d)} ${imageObjects.get(d)} 0 R`).join(' ')} >>`
+      : '';
     objects.push(
-      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${A4.width} ${A4.height}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${6 + 2 * i} 0 R >>`,
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${A4.width} ${A4.height}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >>${xobjects} >> /Contents ${6 + 2 * i} 0 R >>`,
       `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
     );
   });
+  objects.push(...imageBodies);
 
   // Every character is one Latin-1 byte, so string lengths are byte offsets.
   let out = '%PDF-1.4\n%\xe2\xe3\xcf\xd3\n';

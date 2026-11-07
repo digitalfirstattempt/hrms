@@ -1,5 +1,13 @@
 import type { InvoiceResponse } from '../invoices/dto/invoice.response.js';
-import { invoiceMail, reminderMail } from './invoice-mail.js';
+import { NOTIFICATION_TEMPLATE_DEFAULTS } from '@fa/shared';
+import { invoiceMail, reminderMail, type MailWording } from './invoice-mail.js';
+
+const WORDING = (
+  key: 'INVOICE_EMAIL' | 'INVOICE_REMINDER_EMAIL',
+): MailWording => ({
+  agencyName: 'First Attempt',
+  ...NOTIFICATION_TEMPLATE_DEFAULTS[key],
+});
 
 vi.mock('../invoices/invoice-pdf.js', () => ({
   invoiceFileName: (invoice: { number: string }) =>
@@ -18,10 +26,11 @@ const INVOICE = {
 } as unknown as InvoiceResponse;
 
 describe('invoiceMail', () => {
-  const mail = invoiceMail(INVOICE, {
-    name: 'Deepa',
-    email: 'deepa@example.test',
-  });
+  const mail = invoiceMail(
+    INVOICE,
+    { name: 'Deepa', email: 'deepa@example.test' },
+    WORDING('INVOICE_EMAIL'),
+  );
 
   it('is addressed to the contact with a fixed subject', () => {
     expect(mail.to).toBe('deepa@example.test');
@@ -48,19 +57,41 @@ describe('invoiceMail', () => {
   });
 
   it('keeps a contact name on one line', () => {
-    const odd = invoiceMail(INVOICE, {
-      name: 'Deepa\r\nBcc: x@example.test',
-      email: 'deepa@example.test',
-    });
+    const odd = invoiceMail(
+      INVOICE,
+      { name: 'Deepa\r\nBcc: x@example.test', email: 'deepa@example.test' },
+      WORDING('INVOICE_EMAIL'),
+    );
     expect(odd.text.split('\n')[0]).toBe('Hello Deepa Bcc: x@example.test,');
   });
 });
 
-describe('reminderMail', () => {
-  const mail = reminderMail(INVOICE, {
-    name: 'Deepa',
-    email: 'deepa@example.test',
+describe("an agency's own wording", () => {
+  it('fills its name and the invoice values, and keeps the subject on one line', () => {
+    const mail = invoiceMail(
+      INVOICE,
+      { name: 'Deepa', email: 'deepa@example.test' },
+      {
+        agencyName: 'Deepa Staffing\nBcc: x@example.test',
+        subject: 'Bill {{invoiceNumber}}\r\nfrom {{agencyName}}',
+        body: 'Hi {{contactName}}, pay {{amount}} by {{dueDate}}. {{unknown}}',
+      },
+    );
+    expect(mail.subject).toBe(
+      'Bill FA/26-27/0007 from Deepa Staffing Bcc: x@example.test',
+    );
+    expect(mail.text).toBe(
+      'Hi Deepa, pay INR 42,480.00 by 12 Nov 2026. {{unknown}}',
+    );
   });
+});
+
+describe('reminderMail', () => {
+  const mail = reminderMail(
+    INVOICE,
+    { name: 'Deepa', email: 'deepa@example.test' },
+    WORDING('INVOICE_REMINDER_EMAIL'),
+  );
 
   it('is addressed to the contact with a fixed subject that says it is overdue', () => {
     expect(mail.to).toBe('deepa@example.test');

@@ -21,6 +21,7 @@ import { ChatModule } from './chat/chat.module.js';
 import { ClientOnboardingModule } from './client-onboarding/client-onboarding.module.js';
 import { ClientsModule } from './clients/clients.module.js';
 import { RequestedWithMiddleware } from './common/requested-with.middleware.js';
+import { AgencyBrandingModule } from './agency-branding/agency-branding.module.js';
 import { CompanySettingsModule } from './company-settings/company-settings.module.js';
 import { LeavePolicyModule } from './leave-policy/leave-policy.module.js';
 import { DashboardModule } from './dashboard/dashboard.module.js';
@@ -119,6 +120,7 @@ import { VendorsModule } from './vendors/vendors.module.js';
     JoiningsModule,
     OfferLettersModule,
     CompanySettingsModule,
+    AgencyBrandingModule,
     LeavePolicyModule,
     AppSettingsModule,
     DeductionComponentsModule,

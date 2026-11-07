@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { isEmail } from 'class-validator';
 import { INVOICE_STANDING_LABEL } from '@fa/shared';
+import { AgencyBrandingService } from '../agency-branding/agency-branding.service.js';
 import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { invoiceScope } from '../common/data-scope.js';
@@ -89,6 +90,7 @@ export class InvoiceEmailsService {
     private readonly invoices: InvoicesService,
     private readonly mail: MailService,
     private readonly settings: AppSettingsService,
+    private readonly branding: AgencyBrandingService,
   ) {}
 
   /** The invoice's mail attempts, latest first. 404 when the invoice is out of the caller's scope. */
@@ -125,7 +127,12 @@ export class InvoiceEmailsService {
     const invoice = await this.invoices.findOne(caller, invoiceId);
     if (invoice.status !== 'ISSUED') throw new ConflictException(VOID);
     const contact = await this.recipient(invoice);
-    const message = invoiceMail(invoice, contact);
+    const message = invoiceMail(
+      invoice,
+      contact,
+      await this.branding.wording(caller, 'INVOICE_EMAIL'),
+      await this.branding.invoiceBranding(caller),
+    );
     const row = await this.attempt(
       this.prisma,
       this.attemptOf(caller, invoice, 'INVOICE', message),
@@ -155,7 +162,12 @@ export class InvoiceEmailsService {
     }
     const contact = await this.recipient(invoice);
     const minDays = await this.settings.get('invoices.reminderMinDays');
-    const message = reminderMail(invoice, contact);
+    const message = reminderMail(
+      invoice,
+      contact,
+      await this.branding.wording(caller, 'INVOICE_REMINDER_EMAIL'),
+      await this.branding.invoiceBranding(caller),
+    );
     const row = await this.prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`invoice_reminder:${invoiceId}`}))`;
       const last = await tx.invoiceEmail.findFirst({
