@@ -308,6 +308,64 @@ describe('Credit and debit notes (e2e)', () => {
       expect(await settledOf(id)).toBe(20_000);
     });
 
+    it('is unpaid until the client pays, and Owner or Accounts can mark and undo it', async () => {
+      const id = await invoice(own);
+      const note = (
+        await raise(cookies.boss, id, { kind: 'DEBIT', amountPaise: 10_000 })
+      ).body as Note & { paidAt: string | null };
+      expect(note.paidAt).toBeNull();
+      const before = (await api(cookies.boss).get(`?invoiceId=${id}`))
+        .body as List & { debitUnpaidCount: number; debitUnpaidPaise: number };
+      expect(before).toMatchObject({
+        debitUnpaidCount: 1,
+        debitUnpaidPaise: 11_800,
+      });
+
+      for (const who of ['manager', 'tl', 'recruiter'] as const) {
+        expect((await api(cookies[who]).post(`/${note.id}/paid`)).status).toBe(
+          403,
+        );
+      }
+      const paid = await api(cookies.accounts).post(`/${note.id}/paid`);
+      expect(paid.status).toBe(200);
+      expect(paid.body.paidAt).not.toBeNull();
+      expect(paid.body.paidBy).toMatchObject({ id: accounts.id });
+      expect((await api(cookies.boss).post(`/${note.id}/paid`)).status).toBe(
+        409,
+      );
+      const after = (await api(cookies.boss).get(`?invoiceId=${id}`))
+        .body as typeof before;
+      expect(after).toMatchObject({ debitUnpaidCount: 0, debitUnpaidPaise: 0 });
+      expect(await settledOf(id)).toBe(0);
+
+      const undone = await api(cookies.boss).post(`/${note.id}/unpaid`);
+      expect(undone.status).toBe(200);
+      expect(undone.body.paidAt).toBeNull();
+      expect((await api(cookies.boss).post(`/${note.id}/unpaid`)).status).toBe(
+        409,
+      );
+    });
+
+    it('is not for a credit note, and an invoice outside the scope is 404', async () => {
+      const mine = await invoice(own);
+      const credit = (
+        await raise(cookies.boss, mine, { kind: 'CREDIT', amountPaise: 1_000 })
+      ).body as Note;
+      expect((await api(cookies.boss).post(`/${credit.id}/paid`)).status).toBe(
+        400,
+      );
+      const theirs = await invoice(other);
+      const debit = (
+        await raise(cookies.boss, theirs, { kind: 'DEBIT', amountPaise: 1_000 })
+      ).body as Note;
+      expect(
+        (await api(cookies.accounts).post(`/${debit.id}/paid`)).status,
+      ).toBe(200);
+      expect((await api(cookies.boss).post('/not-a-uuid/paid')).status).toBe(
+        400,
+      );
+    });
+
     it('can only correct', async () => {
       const id = await invoice(own);
       for (const reason of ['REPLACEMENT', 'CANCELLATION']) {

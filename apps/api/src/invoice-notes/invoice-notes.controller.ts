@@ -1,4 +1,13 @@
-import { Body, Controller, Get, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+} from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiConflictResponse,
@@ -51,5 +60,33 @@ export class InvoiceNotesController {
     @Body() body: CreateInvoiceNoteDto,
   ): Promise<InvoiceNoteResponse> {
     return this.notes.raise(user, body);
+  }
+
+  @Post(':id/paid')
+  @HttpCode(200)
+  @Roles(...INVOICE_NOTE_WRITE_ROLES)
+  @ApiOkResponse({ type: InvoiceNoteResponse })
+  @ApiNotFoundResponse({ description: 'Note not found or not yours.' })
+  @ApiBadRequestResponse({ description: 'A credit note is not paid.' })
+  @ApiConflictResponse({ description: 'Already marked paid.' })
+  markPaid(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<InvoiceNoteResponse> {
+    return this.notes.setPaid(user, id, true);
+  }
+
+  @Post(':id/unpaid')
+  @HttpCode(200)
+  @Roles(...INVOICE_NOTE_WRITE_ROLES)
+  @ApiOkResponse({ type: InvoiceNoteResponse })
+  @ApiNotFoundResponse({ description: 'Note not found or not yours.' })
+  @ApiBadRequestResponse({ description: 'A credit note is not paid.' })
+  @ApiConflictResponse({ description: 'Not marked paid.' })
+  markUnpaid(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<InvoiceNoteResponse> {
+    return this.notes.setPaid(user, id, false);
   }
 }

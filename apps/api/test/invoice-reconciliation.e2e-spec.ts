@@ -24,6 +24,7 @@ type Recon = {
   voidedPaise: number;
   owedPaise: number;
   debitNotesPaise: number;
+  debitOwedPaise: number;
   disputeCount: number;
   contestedPaise: number;
   openCount: number;
@@ -45,6 +46,7 @@ type Recon = {
     kind: string;
     totalPaise: number;
     disputeId: string | null;
+    paidAt: string | null;
   }[];
   notesTotal: number;
 };
@@ -247,6 +249,7 @@ describe('Invoice reconciliation (e2e)', () => {
       voidedPaise: 0,
       owedPaise: 100_000 - 20_000 - 11_800 - 1_180,
       debitNotesPaise: 4_720,
+      debitOwedPaise: 4_720,
       disputeCount: 4,
       contestedPaise: 20_000 + 5_000 + 5_000 + 3_000,
       openCount: 1,
@@ -298,6 +301,21 @@ describe('Invoice reconciliation (e2e)', () => {
       upheldPaise: body.upheldPaise,
       openPaise: body.openPaise,
     });
+
+    // Once the client pays the debit notes, nothing is owed on them; the bridge and the total do not move (T-1465).
+    await prisma.invoiceNote.updateMany({
+      where: { invoiceId: id, kind: 'DEBIT' },
+      data: { paidAt: new Date() },
+    });
+    const paid = (await reconciliation(cookies.accounts, id)).body as Recon;
+    expect(paid).toMatchObject({
+      debitNotesPaise: 4_720,
+      debitOwedPaise: 0,
+      owedPaise: body.owedPaise,
+    });
+    expect(
+      paid.notes.filter((n) => n.kind === 'DEBIT').every((n) => n.paidAt),
+    ).toBe(true);
   });
 
   it('an invoice with no disputes owes what is left after payments', async () => {

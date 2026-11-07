@@ -78,6 +78,13 @@ export class InvoiceNoteResponse {
 
   @ApiProperty({ type: String, format: 'date-time' })
   createdAt: string;
+
+  /** When the client paid a debit note; null while unpaid and always null on a credit note (D-881). */
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  paidAt: string | null;
+
+  @ApiProperty({ type: InvoiceNotePerson, nullable: true })
+  paidBy: InvoiceNotePerson | null;
 }
 
 export class InvoiceNotePage implements Page<InvoiceNoteResponse> {
@@ -105,4 +112,11 @@ export class InvoiceNotePage implements Page<InvoiceNoteResponse> {
 
   @ApiProperty({ type: 'integer', minimum: 0 })
   debitPaise: number;
+
+  /** Debit notes the client has not paid yet, over the same search (the kind and reason are ignored). */
+  @ApiProperty({ type: 'integer', minimum: 0 })
+  debitUnpaidCount: number;
+
+  @ApiProperty({ type: 'integer', minimum: 0 })
+  debitUnpaidPaise: number;
 }

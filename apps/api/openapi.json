@@ -22762,6 +22762,84 @@
         ]
       }
     },
+    "/invoice-notes/{id}/paid": {
+      "post": {
+        "operationId": "InvoiceNotesController_markPaid",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceNoteResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A credit note is not paid."
+          },
+          "404": {
+            "description": "Note not found or not yours."
+          },
+          "409": {
+            "description": "Already marked paid."
+          }
+        },
+        "tags": [
+          "InvoiceNotes"
+        ]
+      }
+    },
+    "/invoice-notes/{id}/unpaid": {
+      "post": {
+        "operationId": "InvoiceNotesController_markUnpaid",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceNoteResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A credit note is not paid."
+          },
+          "404": {
+            "description": "Note not found or not yours."
+          },
+          "409": {
+            "description": "Not marked paid."
+          }
+        },
+        "tags": [
+          "InvoiceNotes"
+        ]
+      }
+    },
     "/client-deposits": {
       "get": {
         "operationId": "ClientDepositsController_list",
@@ -60834,6 +60912,20 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "paidAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "paidBy": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/InvoiceNotePerson"
+              }
+            ]
           }
         },
         "required": [
@@ -60855,7 +60947,9 @@
           "totalPaise",
           "outstandingPaise",
           "createdBy",
-          "createdAt"
+          "createdAt",
+          "paidAt",
+          "paidBy"
         ]
       },
       "InvoiceNotePage": {
@@ -60891,6 +60985,14 @@
           "debitPaise": {
             "type": "integer",
             "minimum": 0
+          },
+          "debitUnpaidCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "debitUnpaidPaise": {
+            "type": "integer",
+            "minimum": 0
           }
         },
         "required": [
@@ -60901,7 +61003,9 @@
           "creditCount",
           "creditPaise",
           "debitCount",
-          "debitPaise"
+          "debitPaise",
+          "debitUnpaidCount",
+          "debitUnpaidPaise"
         ]
       },
       "CreateInvoiceNoteDto": {
@@ -62217,6 +62321,11 @@
             "type": "string",
             "format": "uuid",
             "nullable": true
+          },
+          "paidAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
           }
         },
         "required": [
@@ -62227,7 +62336,8 @@
           "noteDate",
           "subtotalPaise",
           "totalPaise",
-          "disputeId"
+          "disputeId",
+          "paidAt"
         ]
       },
       "InvoiceReconciliationResponse": {
@@ -62268,6 +62378,10 @@
             "minimum": 0
           },
           "debitNotesPaise": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "debitOwedPaise": {
             "type": "integer",
             "minimum": 0
           },
@@ -62334,6 +62448,7 @@
           "voidedPaise",
           "owedPaise",
           "debitNotesPaise",
+          "debitOwedPaise",
           "disputeCount",
           "contestedPaise",
           "openCount",

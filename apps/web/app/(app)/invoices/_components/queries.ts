@@ -273,6 +273,16 @@ export function useRaiseInvoiceNote() {
   });
 }
 
+/** Marks a debit note paid or unpaid (`POST /invoice-notes/:id/paid|unpaid`, T-1465); the invoice is untouched, but the reconciliation and totals refresh. */
+export function useSetDebitNotePaid() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, paid }: { id: string; paid: boolean }) =>
+      unwrap(paid ? api.POST("/invoice-notes/{id}/paid", { params: { path: { id } } }) : api.POST("/invoice-notes/{id}/unpaid", { params: { path: { id } } })),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: [INVOICES] }),
+  });
+}
+
 /** The month's sites, how the client is billed and which invoice bills each (`GET /invoices/staffing/sites`, T-910). Waits for a client. */
 export function useStaffingSites(clientId: string | null, month: string) {
   return useQuery({

@@ -821,6 +821,7 @@ model User {
 
   writeOffsRequested                    InvoiceWriteOff[]                     @relation("WriteOffRequestedBy")
   invoiceNotesRaised                    InvoiceNote[]                         @relation("InvoiceNoteCreatedBy")
+  invoiceNotesPaid                      InvoiceNote[]                         @relation("InvoiceNotePaidBy")
   writeOffsDecided                      InvoiceWriteOff[]                     @relation("WriteOffDecidedBy")
   writeOffChangesMade                   InvoiceWriteOffChange[]               @relation("WriteOffChangeBy")
   billingDisputesRaised                 BillingDispute[]                      @relation("BillingDisputeRaisedBy")
@@ -6164,18 +6165,24 @@ model InvoiceNote {
   /// subtotal + cgst + sgst + igst (CHECK).
   totalPaise     Int
   createdById    String
+  /// When the client paid a DEBIT note (T-1465, D-881); null while unpaid, and always null on a credit note (CHECK).
+  paidAt         DateTime?
+  /// Who recorded the payment; set exactly when `paidAt` is (CHECK).
+  paidById       String?
   createdAt      DateTime          @default(now())
   updatedAt      DateTime          @updatedAt
 
   invoice   Invoice         @relation(fields: [invoiceId], references: [id])
   dispute   BillingDispute?
   createdBy User            @relation("InvoiceNoteCreatedBy", fields: [createdById], references: [id])
+  paidBy    User?           @relation("InvoiceNotePaidBy", fields: [paidById], references: [id])
 
   @@unique([agencyId, financialYear, kind, seq])
   @@unique([agencyId, number])
   @@index([invoiceId, createdAt])
   @@index([kind, createdAt])
   @@index([createdById])
+  @@index([paidById])
   @@index([createdAt])
   @@index([agencyId])
   @@map("invoice_notes")

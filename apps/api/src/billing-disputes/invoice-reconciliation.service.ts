@@ -52,6 +52,7 @@ export class InvoiceReconciliationService {
         notesTotal,
         credit,
         debit,
+        debitUnpaid,
       ] = await Promise.all([
         disputeTotals(tx, disputeBase(caller, { invoiceId })),
         tx.billingDispute.findMany({
@@ -80,6 +81,7 @@ export class InvoiceReconciliationService {
             noteDate: true,
             subtotalPaise: true,
             totalPaise: true,
+            paidAt: true,
             dispute: { select: { id: true } },
           },
           orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
@@ -88,6 +90,10 @@ export class InvoiceReconciliationService {
         tx.invoiceNote.count({ where: { invoiceId } }),
         noteTotal('CREDIT'),
         noteTotal('DEBIT'),
+        tx.invoiceNote.aggregate({
+          where: { invoiceId, kind: 'DEBIT', paidAt: null },
+          _sum: { totalPaise: true },
+        }),
       ]);
 
       return {
@@ -96,6 +102,7 @@ export class InvoiceReconciliationService {
         status: invoice.status,
         ...invoiceBridge(invoice, credit._sum.totalPaise ?? 0),
         debitNotesPaise: debit._sum.totalPaise ?? 0,
+        debitOwedPaise: debitUnpaid._sum.totalPaise ?? 0,
         disputeCount: totals.count,
         contestedPaise: totals.contestedPaise,
         openCount: totals.openCount,
@@ -110,8 +117,9 @@ export class InvoiceReconciliationService {
           noteNumber: note?.number ?? null,
         })),
         disputesTotal,
-        notes: notes.map(({ dispute, noteDate, ...rest }) => ({
+        notes: notes.map(({ dispute, noteDate, paidAt, ...rest }) => ({
           ...rest,
+          paidAt: paidAt?.toISOString() ?? null,
           noteDate: fromDbDate(noteDate),
           disputeId: dispute?.id ?? null,
         })),
