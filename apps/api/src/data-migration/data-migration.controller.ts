@@ -129,14 +129,17 @@ export class DataMigrationController {
 
   @Get('summary')
   @ApiOkResponse({ type: MigrationSummaryResponse })
-  summary(): Promise<MigrationSummaryResponse> {
-    return this.migration.summary();
+  summary(@CurrentUser() user: SessionUser): Promise<MigrationSummaryResponse> {
+    return this.migration.summary(user);
   }
 
   @Get('runs')
   @ApiOkResponse({ type: MigrationRunPage })
-  runs(@Query() query: ListMigrationRunsQuery): Promise<MigrationRunPage> {
-    return this.migration.runs(query);
+  runs(
+    @CurrentUser() user: SessionUser,
+    @Query() query: ListMigrationRunsQuery,
+  ): Promise<MigrationRunPage> {
+    return this.migration.runs(user, query);
   }
 
   @Post('runs/:id/undo')
@@ -167,9 +170,10 @@ export class DataMigrationController {
   })
   @ApiNotFoundResponse({ description: 'There is no such import.' })
   async report(
+    @CurrentUser() user: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<StreamableFile> {
-    const file = await this.migration.report(id);
+    const file = await this.migration.report(user, id);
     const bytes = Buffer.from(file.csv, 'utf8');
     return new StreamableFile(bytes, {
       type: 'text/csv; charset=utf-8',

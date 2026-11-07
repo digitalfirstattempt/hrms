@@ -7,6 +7,7 @@ import { OFFER_LETTER_DEFAULT_BODY, OFFER_LETTER_STAGE } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import {
   offerLetterScope,
+  offerLetterWriteScope,
   submissionWriteScope,
 } from '../common/data-scope.js';
 import { fromDbDate, indiaDay, toDbDate } from '../common/date-only.js';
@@ -100,12 +101,16 @@ export class OfferLettersService {
     };
   }
 
-  async findOne(caller: Caller, id: string): Promise<OfferLetterResponse> {
+  async findOne(
+    caller: Caller,
+    id: string,
+    forWrite = false,
+  ): Promise<OfferLetterResponse> {
     const row = await this.prisma.offerLetter.findFirst({
       where: {
         AND: [
           { id },
-          offerLetterScope(caller),
+          forWrite ? offerLetterWriteScope(caller) : offerLetterScope(caller),
           { submission: LIVE_SUBMISSION },
         ],
       },

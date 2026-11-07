@@ -81,7 +81,10 @@ export class SessionSecurityController {
   @Get('login-records')
   @Roles(OWNER_ROLE)
   @ApiOkResponse({ type: LoginRecordPage })
-  allRecords(@Query() query: ListLoginRecordsQuery): Promise<LoginRecordPage> {
-    return this.security.allRecords(query);
+  allRecords(
+    @CurrentUser() user: SessionUser,
+    @Query() query: ListLoginRecordsQuery,
+  ): Promise<LoginRecordPage> {
+    return this.security.allRecords(user, query);
   }
 }

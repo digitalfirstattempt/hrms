@@ -69,6 +69,7 @@ export async function notifyJoined(
             select: {
               name: true,
               managerId: true,
+              agencyId: true,
               manager: { select: { reportsTo: { select: above.select } } },
             },
           },
@@ -91,7 +92,11 @@ export async function notifyJoined(
       select: { name: true },
     }),
     tx.user.findMany({
-      where: { archivedAt: null, id: { in: [...ids] } },
+      where: {
+        archivedAt: null,
+        agencyId: client.agencyId,
+        id: { in: [...ids] },
+      },
       select: { id: true },
     }),
   ]);

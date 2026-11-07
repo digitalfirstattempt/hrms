@@ -238,7 +238,7 @@ export class DataMigrationService {
     const ids = rows
       .map((row) => row.cells.externalId)
       .filter((id) => id !== '' && id.length <= DATA_MIGRATION_EXTERNAL_ID_MAX);
-    const linked = await this.linkedIds(entity, ids);
+    const linked = await this.linkedIds(caller, entity, ids);
     const prepare = await this.preparer(caller, entity, rows, dto);
 
     const run = validateOnly
@@ -324,6 +324,7 @@ export class DataMigrationService {
                   externalId,
                   recordId,
                   runId: run.id,
+                  agencyId: caller.agencyId,
                   // After the record's last write, so a later write to it shows as after this (undo, D-501).
                   settledAt: new Date(),
                 },
@@ -339,7 +340,7 @@ export class DataMigrationService {
             record('FAILED', error.message);
           } else if (
             isUniqueViolation(error) &&
-            (await this.isLinked(entity, externalId))
+            (await this.isLinked(caller, entity, externalId))
           ) {
             // A second import of the same id won the race.
             record('SKIPPED', MIGRATION_ALREADY_IN);
@@ -377,10 +378,14 @@ export class DataMigrationService {
     };
   }
 
-  async runs(query: ListMigrationRunsQuery): Promise<MigrationRunPage> {
-    const where: Prisma.MigrationRunWhereInput = query.entity
-      ? { entity: query.entity }
-      : {};
+  async runs(
+    caller: Caller,
+    query: ListMigrationRunsQuery,
+  ): Promise<MigrationRunPage> {
+    const where: Prisma.MigrationRunWhereInput = {
+      createdBy: inAgency(caller),
+      ...(query.entity && { entity: query.entity }),
+    };
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.migrationRun.findMany({
         where,
@@ -399,10 +404,11 @@ export class DataMigrationService {
   }
 
   /** What each kind of record looks like across every import so far: imports, source rows, outcomes and ids now linked. */
-  async summary(): Promise<MigrationSummaryResponse> {
+  async summary(caller: Caller): Promise<MigrationSummaryResponse> {
     const [sums, linked] = await this.prisma.$transaction([
       this.prisma.migrationRun.groupBy({
         by: ['entity'],
+        where: { createdBy: inAgency(caller) },
         orderBy: { entity: 'asc' },
         _count: { _all: true },
         _sum: {
@@ -414,7 +420,7 @@ export class DataMigrationService {
       }),
       this.prisma.migrationRecord.groupBy({
         by: ['entity'],
-        where: { releasedAt: null },
+        where: { releasedAt: null, agencyId: caller.agencyId },
         orderBy: { entity: 'asc' },
         _count: { _all: true },
       }),
@@ -436,9 +442,12 @@ export class DataMigrationService {
   }
 
   /** The reconciliation report of one saved import as CSV text, with the file name to offer. */
-  async report(id: string): Promise<{ fileName: string; csv: string }> {
-    const run = await this.prisma.migrationRun.findUnique({
-      where: { id },
+  async report(
+    caller: Caller,
+    id: string,
+  ): Promise<{ fileName: string; csv: string }> {
+    const run = await this.prisma.migrationRun.findFirst({
+      where: { id, createdBy: inAgency(caller) },
       select: {
         entity: true,
         headers: true,
@@ -534,6 +543,7 @@ export class DataMigrationService {
     }
     if (entity === 'REQUIREMENT') {
       const clientIds = await this.linkedRecords(
+        caller,
         'CLIENT',
         rows.map((row) => row.cells.clientExternalId).filter((id) => id !== ''),
       );
@@ -611,20 +621,25 @@ export class DataMigrationService {
 
   /** Old-system ids of this kind that already became a record (one read for the whole file). */
   private async linkedIds(
+    caller: Caller,
     entity: DataMigrationEntity,
     externalIds: string[],
   ): Promise<Set<string>> {
-    return new Set((await this.linkedRecords(entity, externalIds)).keys());
+    return new Set(
+      (await this.linkedRecords(caller, entity, externalIds)).keys(),
+    );
   }
 
   /** Old-system id to record id, for the ids of this kind that are linked. */
   private async linkedRecords(
+    caller: Caller,
     entity: DataMigrationEntity,
     externalIds: string[],
   ): Promise<Map<string, string>> {
     if (externalIds.length === 0) return new Map();
     const links = await this.prisma.migrationRecord.findMany({
       where: {
+        agencyId: caller.agencyId,
         entity,
         externalId: { in: [...new Set(externalIds)] },
         releasedAt: null,
@@ -635,12 +650,18 @@ export class DataMigrationService {
   }
 
   private async isLinked(
+    caller: Caller,
     entity: DataMigrationEntity,
     externalId: string,
   ): Promise<boolean> {
     return (
       (await this.prisma.migrationRecord.count({
-        where: { entity, externalId, releasedAt: null },
+        where: {
+          agencyId: caller.agencyId,
+          entity,
+          externalId,
+          releasedAt: null,
+        },
       })) > 0
     );
   }

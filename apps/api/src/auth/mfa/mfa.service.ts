@@ -450,8 +450,12 @@ export class MfaService {
    * The Owner clears someone's second factor (lost phone, no recovery codes): their devices are
    * signed out and they enrol again at the next sign-in. 404 for an unknown or archived person.
    */
-  async reset(userId: string, actorId: string): Promise<void> {
-    await this.assertActive(userId);
+  async reset(
+    userId: string,
+    actorId: string,
+    agencyId?: string,
+  ): Promise<void> {
+    await this.assertActive(userId, agencyId);
     await this.clear(userId, actorId, 'RESET', true);
   }
 
@@ -462,12 +466,13 @@ export class MfaService {
    * does not use up a code.
    */
   async resetAs(
-    owner: { id: string; email: string },
+    owner: { id: string; email: string; agencyId: string },
     userId: string,
     code: string | undefined,
     ip: string,
   ): Promise<void> {
-    await this.assertActive(userId);
+    // The person must be in the Owner's agency: another agency's person is a 404 (T-1501, D-790).
+    await this.assertActive(userId, owner.agencyId);
     const own = await this.prisma.user.findFirst({
       where: { id: owner.id, archivedAt: null },
       select: { mfaEnabledAt: true },
@@ -483,9 +488,13 @@ export class MfaService {
     await this.clear(userId, owner.id, 'RESET', true);
   }
 
-  private async assertActive(userId: string): Promise<void> {
+  private async assertActive(userId: string, agencyId?: string): Promise<void> {
     const found = await this.prisma.user.findFirst({
-      where: { id: userId, archivedAt: null },
+      where: {
+        id: userId,
+        archivedAt: null,
+        ...(agencyId ? { agencyId } : {}),
+      },
       select: { id: true },
     });
     if (!found) throw new NotFoundException('Person not found.');

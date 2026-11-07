@@ -13,6 +13,7 @@ import { CandidatesService } from '../candidates/candidates.service.js';
 import { WebhookDeliveryService } from '../integrations/webhook-delivery.service.js';
 import type { CreateCandidateDto } from '../candidates/dto/create-candidate.dto.js';
 import { normalizePhone, PHONE_MESSAGE } from '../candidates/phone.js';
+import { inAgency } from '../common/agency.js';
 import { leadScope } from '../common/data-scope.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
 import { pageArgs } from '../common/pagination.query.js';
@@ -214,10 +215,10 @@ export class LeadsService {
 
   /** Adds a lead owned by the caller. A phone another lead has is 409. */
   async create(caller: Caller, dto: CreateLeadDto): Promise<LeadResponse> {
-    await this.assertPhoneFree(dto.phone);
+    await this.assertPhoneFree(caller, dto.phone);
     try {
       const row = await this.prisma.lead.create({
-        data: { ...dto, ownerId: caller.id },
+        data: { ...dto, ownerId: caller.id, agencyId: caller.agencyId },
         select: LEAD_SELECT,
       });
       return toResponse(row);
@@ -237,7 +238,7 @@ export class LeadsService {
   ): Promise<LeadResponse> {
     const lead = await this.findInScope(caller, id);
     if (lead.candidateId) throw new ConflictException(ALREADY_CONVERTED);
-    await this.assertPhoneFree(dto.phone, id);
+    await this.assertPhoneFree(caller, dto.phone, id);
     try {
       // Only while still open, so an edit can't land after a conversion that raced it.
       const { count } = await this.prisma.lead.updateMany({
@@ -398,7 +399,10 @@ export class LeadsService {
     }
 
     const existing = await this.prisma.lead.findMany({
-      where: { phone: { in: [...firstLineOfPhone.keys()] } },
+      where: {
+        ...inAgency(caller),
+        phone: { in: [...firstLineOfPhone.keys()] },
+      },
       select: { phone: true },
     });
     const taken = new Set(existing.map((lead) => lead.phone));
@@ -419,6 +423,7 @@ export class LeadsService {
             ...dto,
             id,
             ownerId: caller.id,
+            agencyId: caller.agencyId,
           })),
           skipDuplicates: true,
         });
@@ -546,11 +551,19 @@ export class LeadsService {
     return lead;
   }
 
-  /** 409 when another lead (any scope, archived or not) has this phone number. */
-  private async assertPhoneFree(phone: string | undefined, exceptId?: string) {
+  /** 409 when another lead of the caller's agency (any scope, archived or not) has this phone number. */
+  private async assertPhoneFree(
+    caller: Caller,
+    phone: string | undefined,
+    exceptId?: string,
+  ) {
     if (!phone) return;
     const taken = await this.prisma.lead.findFirst({
-      where: { phone, ...(exceptId ? { id: { not: exceptId } } : {}) },
+      where: {
+        ...inAgency(caller),
+        phone,
+        ...(exceptId ? { id: { not: exceptId } } : {}),
+      },
       select: { id: true },
     });
     if (taken) throw new ConflictException(LEAD_PHONE_TAKEN);

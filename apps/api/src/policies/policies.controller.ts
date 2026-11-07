@@ -124,9 +124,10 @@ export class PoliciesController {
   @ApiOkResponse({ type: PolicyChangePage })
   @ApiNotFoundResponse({ description: 'Not found.' })
   changes(
+    @CurrentUser() user: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
     @Query() query: PaginationQuery,
   ): Promise<PolicyChangePage> {
-    return this.policies.changes(id, query);
+    return this.policies.changes(user, id, query);
   }
 }

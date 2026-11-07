@@ -194,7 +194,9 @@ describe('Data migration (e2e)', () => {
 
   it('imports clients then jobs then candidates; a dry run writes nothing; a re-run skips every id', async () => {
     const cookie = await owner();
-    const before = await prisma.migrationRun.count();
+    const ownRuns = () =>
+      prisma.migrationRun.count({ where: { createdById: { in: userIds } } });
+    const before = await ownRuns();
     const clients = [
       'Id,Company,Status,GST',
       `C-${tag}-1,Deepa Textiles ${tag},On hold,`,
@@ -220,7 +222,7 @@ describe('Data migration (e2e)', () => {
       skipped: 0,
       failed: 4,
     });
-    expect(await prisma.migrationRun.count()).toBe(before);
+    expect(await ownRuns()).toBe(before);
     expect(
       await prisma.client.count({ where: { name: { contains: tag } } }),
     ).toBe(0);

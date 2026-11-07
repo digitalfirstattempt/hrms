@@ -92,7 +92,7 @@ export async function applyFilledRule(
       autoReopen: true,
       autoStatusAt: true,
       createdById: true,
-      client: { select: { name: true, managerId: true } },
+      client: { select: { name: true, managerId: true, agencyId: true } },
       assignments: { select: { userId: true } },
     },
   });
@@ -126,7 +126,11 @@ export async function applyFilledRule(
   ]);
   ids.delete(actorId);
   const people = await tx.user.findMany({
-    where: { archivedAt: null, id: { in: [...ids] } },
+    where: {
+      archivedAt: null,
+      agencyId: row.client.agencyId,
+      id: { in: [...ids] },
+    },
     select: { id: true },
   });
   const message =

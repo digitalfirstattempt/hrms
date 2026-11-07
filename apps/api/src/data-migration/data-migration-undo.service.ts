@@ -1,3 +1,4 @@
+import { inAgency } from '../common/agency.js';
 import { padded } from '../assistant/assistant-tools.js';
 import {
   ConflictException,
@@ -39,11 +40,17 @@ export class DataMigrationUndoService {
   constructor(private readonly prisma: PrismaService) {}
 
   async undo(
-    caller: Pick<SessionUser, 'id'>,
+    caller: Pick<SessionUser, 'id' | 'agencyId'>,
     runId: string,
     dto: UndoMigrationRunDto,
   ): Promise<MigrationRunResponse> {
     return this.prisma.$transaction(async (tx) => {
+      // A run of another agency is a 404 before it is locked or read (T-1501, D-790).
+      const mine = await tx.migrationRun.findFirst({
+        where: { id: runId, createdBy: inAgency(caller) },
+        select: { id: true },
+      });
+      if (!mine) throw new NotFoundException(MIGRATION_NOT_FOUND);
       const locked = await tx.$queryRaw<{ id: string }[]>`
         SELECT "id" FROM "migration_runs" WHERE "id" = ${runId} FOR UPDATE`;
       if (locked.length === 0) throw new NotFoundException(MIGRATION_NOT_FOUND);

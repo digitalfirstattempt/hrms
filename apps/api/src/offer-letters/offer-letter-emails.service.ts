@@ -105,7 +105,7 @@ export class OfferLetterEmailsService {
     caller: Caller,
     offerLetterId: string,
   ): Promise<OfferLetterEmailResponse> {
-    const letter = await this.letters.findOne(caller, offerLetterId);
+    const letter = await this.letters.findOne(caller, offerLetterId, true);
     const { submission } = await this.prisma.offerLetter.findUniqueOrThrow({
       where: { id: offerLetterId },
       select: {
