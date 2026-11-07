@@ -1388,6 +1388,7 @@ model ClientFeeRevision {
 
   @@unique([clientId], where: raw("\"status\" = 'PENDING'"))
   @@index([clientId, status, effectiveFrom])
+  @@index([status, effectiveFrom])
   @@index([requestedById])
   @@index([decidedById])
   @@index([createdAt])
