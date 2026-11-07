@@ -133,4 +133,10 @@ describe('accessOf with an overdue platform invoice (T-1594)', () => {
     });
     expect(accessOf(row, NOW).periodEnd).toEqual(addDays(NOW, -5));
   });
+
+  it('never suspends a paid-up agency (no overdue invoice, running plan)', () => {
+    const row = input({ overdueSince: null });
+    expect(hasLapsed(row, NOW)).toBe(false);
+    expect(accessOf(row, NOW)).toMatchObject({ state: 'FULL', notice: null });
+  });
 });
