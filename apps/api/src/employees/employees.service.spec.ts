@@ -527,6 +527,7 @@ describe('EmployeesService rules', () => {
     it('an archive refuses, and logs nothing, when a report arrived since the check', async () => {
       findFirst.mockResolvedValueOnce(person('TL', id(2)));
       queryRaw.mockResolvedValueOnce([{ role: 'TL', reportsToId: id(2) }]);
+      count.mockResolvedValueOnce(0); // not a platform admin
       count.mockResolvedValueOnce(1);
       await expect(service.archive(BOSS, id(5))).rejects.toThrow(
         BadRequestException,

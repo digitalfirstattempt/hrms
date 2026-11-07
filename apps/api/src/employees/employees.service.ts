@@ -111,6 +111,9 @@ type EmployeeRow = Prisma.UserGetPayload<{
  */
 export const ORG_TREE_MAX = 2000;
 
+const LAST_PLATFORM_ADMIN =
+  'This person is the last platform admin. Make another Owner a platform admin first.';
+
 /** How far up a reporting chain the loop check walks. The role ladder is 4 levels deep. */
 const MAX_CHAIN_DEPTH = 10;
 
@@ -568,6 +571,8 @@ export class EmployeesService {
     try {
       return await this.prisma.$transaction(async (tx) => {
         if (changes.length > 0) await this.lockUnchanged(tx, id, target);
+        if (roleChanged && role !== 'BOSS')
+          await this.assertNotLastPlatformAdmin(tx, id);
         if (losesOwnership) await this.assertOwnsNothing(tx, id);
         // A record scope belongs to a TL or Recruiter; a new role starts from its default, and a role with no
         // record scope drops the branch too, so no stray branch widens anyone's view (T-865, D-591).
@@ -658,6 +663,7 @@ export class EmployeesService {
     }
     return this.prisma.$transaction(async (tx) => {
       await this.lockUnchanged(tx, id, target);
+      await this.assertNotLastPlatformAdmin(tx, id);
       const reports = await tx.user.count({
         where: { reportsToId: id, archivedAt: null },
       });
@@ -673,6 +679,26 @@ export class EmployeesService {
       });
       return toResponse(row);
     });
+  }
+
+  /**
+   * 409 when the person is the last active platform admin (T-1610): archiving or demoting them would leave the platform
+   * with no operator. The admin rows are locked `FOR UPDATE` and counted in the same transaction, like `PlatformAdminsService.set`.
+   */
+  private async assertNotLastPlatformAdmin(
+    tx: Prisma.TransactionClient,
+    id: string,
+  ) {
+    const isAdmin = await tx.user.count({
+      where: { id, platformAdmin: true, archivedAt: null },
+    });
+    if (!isAdmin) return;
+    const admins = await tx.$queryRaw<{ id: string }[]>`
+      SELECT "id" FROM "users"
+      WHERE "platformAdmin" = true AND "archivedAt" IS NULL FOR UPDATE`;
+    if (admins.length <= 1) {
+      throw new ConflictException(LAST_PLATFORM_ADMIN);
+    }
   }
 
   /**
