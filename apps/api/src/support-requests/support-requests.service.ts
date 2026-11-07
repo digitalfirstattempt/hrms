@@ -10,6 +10,12 @@ import { pageArgs } from '../common/pagination.query.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { FileStorageService } from '../common/file-storage.service.js';
+import type { StoredFile } from '../common/stored-file-download.js';
+import type { UploadedDocument } from '../employees/document-file.js';
+import { LimitsService } from '../limits/limits.service.js';
+import { addSupportEvidence, openSupportEvidence } from './support-evidence.js';
+
 import type {
   ListSupportRequestsQuery,
   RaiseSupportRequestDto,
@@ -40,7 +46,11 @@ const MAX_LIVE_PER_AGENCY = 50;
  */
 @Injectable()
 export class SupportRequestsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly storage: FileStorageService,
+    private readonly limits: LimitsService,
+  ) {}
 
   /** Newest first. */
   async list(
@@ -158,6 +168,29 @@ export class SupportRequestsService {
       });
     });
     return this.read(caller, id);
+  }
+
+  /** A file from the agency on a live request it may see (T-1542, D-846); counted against its storage quota. */
+  async addEvidence(
+    caller: Caller,
+    id: string,
+    file: UploadedDocument | undefined,
+  ): Promise<SupportRequestResponse> {
+    await this.assertVisible(caller, id);
+    await addSupportEvidence(this.prisma, this.storage, this.limits, id, file, {
+      id: caller.id,
+      byAgency: true,
+    });
+    return this.read(caller, id);
+  }
+
+  async evidence(
+    caller: Caller,
+    id: string,
+    evidenceId: string,
+  ): Promise<StoredFile> {
+    await this.assertVisible(caller, id);
+    return openSupportEvidence(this.prisma, this.storage, id, evidenceId);
   }
 
   private respond(caller: Caller, row: SupportRow): SupportRequestResponse {

@@ -24,6 +24,17 @@ export const SUPPORT_SELECT = {
   agency: { select: { id: true, code: true, name: true } },
   raisedBy: PERSON,
   assignedTo: PERSON,
+  evidence: {
+    select: {
+      id: true,
+      fileName: true,
+      mimeType: true,
+      sizeBytes: true,
+      byAgency: true,
+      createdAt: true,
+    },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+  },
   changes: {
     select: {
       id: true,
@@ -87,6 +98,14 @@ export function supportResponse(
     resolutionNote: row.resolutionNote,
     resolvedAt: row.resolvedAt?.toISOString() ?? null,
     steps: row.changes.map((step) => stepResponse(step, view)),
+    evidence: row.evidence.map((item) => ({
+      id: item.id,
+      fileName: item.fileName,
+      mimeType: item.mimeType,
+      sizeBytes: item.sizeBytes,
+      uploadedAt: item.createdAt.toISOString(),
+      byAgency: item.byAgency,
+    })),
     canAct,
   };
 }

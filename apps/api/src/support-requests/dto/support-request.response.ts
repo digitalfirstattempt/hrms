@@ -62,6 +62,28 @@ export class SupportStepResponse {
   assignedTo: SupportPerson | null;
 }
 
+/** A file on a request (T-1542, D-846). Never the storage key or the uploader's name. */
+export class SupportEvidenceResponse {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty()
+  fileName: string;
+
+  @ApiProperty()
+  mimeType: string;
+
+  @ApiProperty({ type: 'integer' })
+  sizeBytes: number;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  uploadedAt: string;
+
+  /** True when the agency's own person added it, false for the platform. */
+  @ApiProperty()
+  byAgency: boolean;
+}
+
 /** A support request (T-828, D-700). */
 export class SupportRequestResponse {
   @ApiProperty({ format: 'uuid' })
@@ -107,6 +129,10 @@ export class SupportRequestResponse {
 
   @ApiProperty({ type: [SupportStepResponse] })
   steps: SupportStepResponse[];
+
+  /** Files on the request, oldest first (T-1542). */
+  @ApiProperty({ type: [SupportEvidenceResponse] })
+  evidence: SupportEvidenceResponse[];
 
   /**
    * Whether this caller may act on it now: for the agency, withdraw it (live request, the Owner or the person who raised

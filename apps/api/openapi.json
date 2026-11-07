@@ -29567,6 +29567,119 @@
         ]
       }
     },
+    "/support-requests/{id}/evidence": {
+      "post": {
+        "operationId": "SupportRequestsController_upload",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "PDF, JPG or PNG, at most 2 MB.",
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupportRequestResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No file, not a PDF/JPG/PNG, or larger than 2 MB."
+          },
+          "404": {
+            "description": "Request not found or not yours."
+          },
+          "409": {
+            "description": "Ended, or already holds five files."
+          }
+        },
+        "tags": [
+          "SupportRequests"
+        ]
+      }
+    },
+    "/support-requests/{id}/evidence/{evidenceId}": {
+      "get": {
+        "operationId": "SupportRequestsController_evidence",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "evidenceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file, as an attachment.",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such request or file."
+          }
+        },
+        "tags": [
+          "SupportRequests"
+        ]
+      }
+    },
     "/platform/support-requests/operators": {
       "get": {
         "operationId": "PlatformSupportController_operators",
@@ -29855,6 +29968,119 @@
           },
           "409": {
             "description": "Already ended."
+          }
+        },
+        "tags": [
+          "PlatformSupport"
+        ]
+      }
+    },
+    "/platform/support-requests/{id}/evidence": {
+      "post": {
+        "operationId": "PlatformSupportController_upload",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "PDF, JPG or PNG, at most 2 MB.",
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupportRequestResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No file, not a PDF/JPG/PNG, or larger than 2 MB."
+          },
+          "404": {
+            "description": "Request not found."
+          },
+          "409": {
+            "description": "Ended, or already holds five files."
+          }
+        },
+        "tags": [
+          "PlatformSupport"
+        ]
+      }
+    },
+    "/platform/support-requests/{id}/evidence/{evidenceId}": {
+      "get": {
+        "operationId": "PlatformSupportController_evidence",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "evidenceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file, as an attachment.",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such request or file."
           }
         },
         "tags": [
@@ -67480,6 +67706,39 @@
           "assignedTo"
         ]
       },
+      "SupportEvidenceResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "mimeType": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "integer"
+          },
+          "uploadedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "byAgency": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "fileName",
+          "mimeType",
+          "sizeBytes",
+          "uploadedAt",
+          "byAgency"
+        ]
+      },
       "SupportRequestResponse": {
         "type": "object",
         "properties": {
@@ -67552,6 +67811,12 @@
               "$ref": "#/components/schemas/SupportStepResponse"
             }
           },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SupportEvidenceResponse"
+            }
+          },
           "canAct": {
             "type": "boolean"
           }
@@ -67571,6 +67836,7 @@
           "resolutionNote",
           "resolvedAt",
           "steps",
+          "evidence",
           "canAct"
         ]
       },

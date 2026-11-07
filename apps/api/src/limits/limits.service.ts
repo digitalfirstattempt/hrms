@@ -254,7 +254,7 @@ export class LimitsService {
 
   /**
    * Bytes of every file the agency keeps (T-1572, D-836): its logo, employee documents (archived ones keep their file),
-   * client agreement versions, timesheet evidence, candidate resumes, vendor agreements, vendor ticket evidence, vendor
+   * client agreement versions, timesheet evidence, candidate resumes, vendor agreements, vendor ticket evidence, support request files the agency added (T-1542), vendor
    * document request files, client onboarding documents and finished backups.
    */
   private async storage(agencyId: string, db: Db): Promise<number> {
@@ -275,6 +275,9 @@ export class LimitsService {
         + COALESCE((SELECT sum(e."sizeBytes") FROM "vendor_ticket_evidence" e
             JOIN "vendor_tickets" t ON t."id" = e."ticketId"
             JOIN "vendors" v ON v."id" = t."vendorId" WHERE v."agencyId" = ${agencyId}), 0)
+        + COALESCE((SELECT sum(e."sizeBytes") FROM "support_request_evidence" e
+            JOIN "support_requests" r ON r."id" = e."requestId"
+            WHERE e."byAgency" AND r."agencyId" = ${agencyId}), 0)
         + COALESCE((SELECT sum(f."sizeBytes") FROM "vendor_document_request_files" f
             JOIN "vendor_document_requests" r ON r."id" = f."requestId"
             JOIN "vendors" v ON v."id" = r."vendorId" WHERE v."agencyId" = ${agencyId}), 0)

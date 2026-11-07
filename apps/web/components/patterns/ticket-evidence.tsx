@@ -23,8 +23,9 @@ type Upload = {
 };
 
 /**
- * The files on a vendor ticket (T-884, D-220): download each, and add one while `canAdd` (a live ticket).
- * The API checks type, size and the five-file limit again; this only gives faster feedback.
+ * The files on a vendor ticket (T-884, D-220) or a support request (T-1542, D-846): download each, and add one while
+ * `canAdd` (a live one). `byVendor` means "added by the person who raised it"; `labels` names the two sides. The API
+ * checks type, size and the file limit again; this only gives faster feedback.
  */
 export function TicketEvidence({
   evidence,
@@ -32,17 +33,27 @@ export function TicketEvidence({
   onDownload,
   downloading,
   upload,
+  max = VENDOR_TICKET_EVIDENCE_MAX,
+  noun = "ticket",
+  emptyText = "No evidence attached yet.",
+  addLabel = "Add evidence",
+  labels = { own: "vendor", other: "First Attempt" },
 }: {
   evidence: Evidence[];
   canAdd: boolean;
   onDownload: (item: Evidence) => void;
   downloading: boolean;
   upload: Upload;
+  max?: number;
+  noun?: string;
+  emptyText?: string;
+  addLabel?: string;
+  labels?: { own: string; other: string };
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const problem = file ? documentProblem(file) : null;
-  const full = evidence.length >= VENDOR_TICKET_EVIDENCE_MAX;
+  const full = evidence.length >= max;
 
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -58,7 +69,7 @@ export function TicketEvidence({
   return (
     <section aria-label="Evidence" className="grid gap-2">
       {evidence.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No evidence attached yet.</p>
+        <p className="text-sm text-muted-foreground">{emptyText}</p>
       ) : (
         <ul className="grid gap-2">
           {evidence.map((item) => (
@@ -68,7 +79,7 @@ export function TicketEvidence({
                 <div className="min-w-0">
                   <p className="truncate font-medium">{item.fileName}</p>
                   <p className="text-xs text-muted-foreground">
-                    {formatFileSize(item.sizeBytes)} · {item.byVendor ? "vendor" : "First Attempt"} · {formatDateTime(item.uploadedAt)}
+                    {formatFileSize(item.sizeBytes)} · {item.byVendor ? labels.own : labels.other} · {formatDateTime(item.uploadedAt)}
                   </p>
                 </div>
               </div>
@@ -81,10 +92,10 @@ export function TicketEvidence({
       )}
       {canAdd &&
         (full ? (
-          <p className="text-xs text-muted-foreground">A ticket holds at most {VENDOR_TICKET_EVIDENCE_MAX} files.</p>
+          <p className="text-xs text-muted-foreground">A {noun} holds at most {max} files.</p>
         ) : (
           <form onSubmit={onSubmit} className="grid gap-2 rounded-lg bg-muted/50 p-3">
-            <Label htmlFor="ticket-evidence-file">Add evidence</Label>
+            <Label htmlFor="ticket-evidence-file">{addLabel}</Label>
             <Input
               ref={input}
               id="ticket-evidence-file"

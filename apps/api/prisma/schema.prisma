@@ -812,6 +812,7 @@ model User {
   supportRequestsAssigned         SupportRequest[]                     @relation("SupportRequestAssignedTo")
   supportRequestsResolved         SupportRequest[]                     @relation("SupportRequestResolvedBy")
   supportRequestChangesMade       SupportRequestChange[]               @relation("SupportRequestChangeBy")
+  supportRequestEvidenceAdded     SupportRequestEvidence[]             @relation("SupportRequestEvidenceBy")
   supportRequestChangesFrom       SupportRequestChange[]               @relation("SupportRequestChangeFrom")
   supportRequestChangesTo         SupportRequestChange[]               @relation("SupportRequestChangeTo")
   vendorTicketEvidenceAdded       VendorTicketEvidence[]               @relation("VendorTicketEvidenceBy")
@@ -7732,6 +7733,7 @@ model SupportRequest {
   assignedTo User?                  @relation("SupportRequestAssignedTo", fields: [assignedToId], references: [id])
   resolvedBy User?                  @relation("SupportRequestResolvedBy", fields: [resolvedById], references: [id])
   changes    SupportRequestChange[]
+  evidence   SupportRequestEvidence[]
 
   @@index([agencyId, createdAt])
   @@index([status, createdAt])
@@ -7739,6 +7741,29 @@ model SupportRequest {
   @@index([assignedToId])
   @@index([resolvedById])
   @@map("support_requests")
+}
+
+/// A file attached to a support request (T-1542, D-846): a screenshot or document from the agency or the platform. The
+/// file lives under `UPLOAD_DIR` (D-023); `byAgency` is true for the agency's own people. Only the agency's own files
+/// count toward its storage quota.
+model SupportRequestEvidence {
+  id           String   @id @default(uuid())
+  requestId    String
+  key          String
+  fileName     String
+  mimeType     String
+  sizeBytes    Int
+  uploadedById String
+  byAgency     Boolean
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  request    SupportRequest @relation(fields: [requestId], references: [id])
+  uploadedBy User           @relation("SupportRequestEvidenceBy", fields: [uploadedById], references: [id])
+
+  @@index([requestId])
+  @@index([uploadedById])
+  @@map("support_request_evidence")
 }
 
 /// History: one row per step (raised, taken, assigned, resolved, withdrawn), append only (T-828, D-700).

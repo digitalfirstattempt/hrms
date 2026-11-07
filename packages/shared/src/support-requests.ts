@@ -35,6 +35,8 @@ export function isSupportRequestLive(status: SupportRequestStatus): boolean {
   return status === "OPEN" || status === "IN_PROGRESS";
 }
 
+/** Files on one request (T-1542, D-846); each is at most `EMPLOYEE_DOCUMENT_MAX_BYTES`, PDF, JPG or PNG. */
+export const SUPPORT_REQUEST_EVIDENCE_MAX = 5;
 export const SUPPORT_REQUEST_SUBJECT_MAX = 120;
 export const SUPPORT_REQUEST_DESCRIPTION_MAX = 2000;
 /** Longest note on a step and on the decision. The agency reads these notes. */

@@ -7,16 +7,29 @@ import {
   ParseUUIDPipe,
   Post,
   Query,
+  StreamableFile,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
 import {
+  ApiBadRequestResponse,
+  ApiBody,
   ApiConflictResponse,
+  ApiConsumes,
   ApiCreatedResponse,
   ApiForbiddenResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
+  ApiProduces,
 } from '@nestjs/swagger';
 import { AllowWhenLapsed } from '../subscriptions/agency-access.js';
-import { SUPPORT_REQUEST_ROLES } from '@fa/shared';
+import {
+  EMPLOYEE_DOCUMENT_MIME_TYPES,
+  SUPPORT_REQUEST_ROLES,
+} from '@fa/shared';
+import { storedFileDownload } from '../common/stored-file-download.js';
+import type { UploadedDocument } from '../employees/document-file.js';
+import { DocumentUploadInterceptor } from '../employees/document-upload.interceptor.js';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
@@ -97,6 +110,48 @@ export class SupportRequestsController {
   ): Promise<SupportRequestResponse> {
     return this.requests.withdraw(user, id, body);
   }
+
+  @Post(':id/evidence')
+  @UseInterceptors(DocumentUploadInterceptor)
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    description: 'PDF, JPG or PNG, at most 2 MB.',
+    schema: {
+      type: 'object',
+      required: ['file'],
+      properties: { file: { type: 'string', format: 'binary' } },
+    },
+  })
+  @ApiCreatedResponse({ type: SupportRequestResponse })
+  @ApiBadRequestResponse({
+    description: 'No file, not a PDF/JPG/PNG, or larger than 2 MB.',
+  })
+  @ApiNotFoundResponse({ description: 'Request not found or not yours.' })
+  @ApiConflictResponse({ description: 'Ended, or already holds five files.' })
+  upload(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @UploadedFile() file: UploadedDocument | undefined,
+  ): Promise<SupportRequestResponse> {
+    return this.requests.addEvidence(user, id, file);
+  }
+
+  @Get(':id/evidence/:evidenceId')
+  @ApiProduces(...EMPLOYEE_DOCUMENT_MIME_TYPES)
+  @ApiOkResponse({
+    description: 'The file, as an attachment.',
+    schema: { type: 'string', format: 'binary' },
+  })
+  @ApiNotFoundResponse({ description: 'No such request or file.' })
+  async evidence(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('evidenceId', ParseUUIDPipe) evidenceId: string,
+  ): Promise<StreamableFile> {
+    return storedFileDownload(
+      await this.requests.evidence(user, id, evidenceId),
+    );
+  }
 }
 
 /**
@@ -171,5 +226,47 @@ export class PlatformSupportController {
     @Body() body: ResolveSupportRequestDto,
   ): Promise<SupportRequestResponse> {
     return this.platform.resolve(user, id, body);
+  }
+
+  @Post(':id/evidence')
+  @UseInterceptors(DocumentUploadInterceptor)
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    description: 'PDF, JPG or PNG, at most 2 MB.',
+    schema: {
+      type: 'object',
+      required: ['file'],
+      properties: { file: { type: 'string', format: 'binary' } },
+    },
+  })
+  @ApiCreatedResponse({ type: SupportRequestResponse })
+  @ApiBadRequestResponse({
+    description: 'No file, not a PDF/JPG/PNG, or larger than 2 MB.',
+  })
+  @ApiNotFoundResponse({ description: 'Request not found.' })
+  @ApiConflictResponse({ description: 'Ended, or already holds five files.' })
+  upload(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @UploadedFile() file: UploadedDocument | undefined,
+  ): Promise<SupportRequestResponse> {
+    return this.platform.addEvidence(user, id, file);
+  }
+
+  @Get(':id/evidence/:evidenceId')
+  @ApiProduces(...EMPLOYEE_DOCUMENT_MIME_TYPES)
+  @ApiOkResponse({
+    description: 'The file, as an attachment.',
+    schema: { type: 'string', format: 'binary' },
+  })
+  @ApiNotFoundResponse({ description: 'No such request or file.' })
+  async evidence(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('evidenceId', ParseUUIDPipe) evidenceId: string,
+  ): Promise<StreamableFile> {
+    return storedFileDownload(
+      await this.platform.evidence(user, id, evidenceId),
+    );
   }
 }
