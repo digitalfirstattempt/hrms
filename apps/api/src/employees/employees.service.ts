@@ -47,6 +47,7 @@ import {
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { LimitsService } from '../limits/limits.service.js';
 import { PresenceService } from '../presence/presence.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { CreateEmployeeDto } from './dto/create-employee.dto.js';
@@ -251,6 +252,7 @@ export class EmployeesService {
     private readonly prisma: PrismaService,
     private readonly settings: AppSettingsService,
     private readonly presence: PresenceService,
+    private readonly limits: LimitsService,
   ) {}
 
   /**
@@ -483,16 +485,20 @@ export class EmployeesService {
     const shift = shiftData({ shiftStart, shiftEnd });
     const passwordHash = await hashPassword(password);
     try {
-      const row = await this.prisma.user.create({
-        data: {
-          ...fields,
-          ...shift,
-          agencyId: caller.agencyId,
-          reportsToId: dto.reportsToId ?? null,
-          joiningDate: toDbDate(joiningDate),
-          passwordHash,
-        },
-        select: employeeSelect(caller),
+      // The seat is counted and the person written in one transaction under the agency lock (T-824, D-732).
+      const row = await this.prisma.$transaction(async (tx) => {
+        await this.limits.assertWithin(tx, caller.agencyId, 'SEATS');
+        return tx.user.create({
+          data: {
+            ...fields,
+            ...shift,
+            agencyId: caller.agencyId,
+            reportsToId: dto.reportsToId ?? null,
+            joiningDate: toDbDate(joiningDate),
+            passwordHash,
+          },
+          select: employeeSelect(caller),
+        });
       });
       return toResponse(row);
     } catch (error) {
@@ -799,7 +805,16 @@ export class EmployeesService {
         );
       }
       // One spelling per branch: a name that matches an existing one ignoring case takes its spelling (D-591).
-      const spelled = branch ? await this.canonicalBranch(tx, branch) : null;
+      const spelled = branch
+        ? await this.canonicalBranch(tx, caller.agencyId, branch)
+        : null;
+      // A branch nobody in the agency works from yet is a new branch: it must fit the plan (T-824, D-732).
+      if (
+        spelled &&
+        !(await this.limits.branchInUse(tx, caller.agencyId, spelled))
+      ) {
+        await this.limits.assertWithin(tx, caller.agencyId, 'BRANCHES');
+      }
       const row = await tx.user.update({
         where: { id },
         data: { recordScope, branch: spelled },
@@ -824,11 +839,12 @@ export class EmployeesService {
   /** The stored spelling of a branch that equals `branch` ignoring case, else `branch` itself (D-591). */
   private async canonicalBranch(
     tx: Prisma.TransactionClient,
+    agencyId: string,
     branch: string,
   ): Promise<string> {
     const [known] = await tx.$queryRaw<{ branch: string }[]>`
       SELECT "branch" FROM "users"
-      WHERE lower("branch") = lower(${branch})
+      WHERE "agencyId" = ${agencyId} AND lower("branch") = lower(${branch})
       ORDER BY "createdAt" ASC, "id" ASC LIMIT 1`;
     return known?.branch ?? branch;
   }

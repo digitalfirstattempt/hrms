@@ -31,6 +31,7 @@ import {
   AssistantTools,
   ToolInputError,
 } from './assistant-tools.js';
+import type { LimitsService } from '../limits/limits.service.js';
 import type { AskAssistantDto } from './dto/ask-assistant.dto.js';
 
 const user = {
@@ -104,6 +105,7 @@ describe('AssistantService', () => {
       { run } as unknown as AssistantTools,
       throttle,
       { get: getSetting } as unknown as AppSettingsService,
+      { consumeForUser: vi.fn() } as unknown as LimitsService,
     );
     return { service, run, model, throttle, getSetting };
   }

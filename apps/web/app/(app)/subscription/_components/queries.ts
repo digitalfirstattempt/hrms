@@ -6,6 +6,7 @@ import type { components } from "@/lib/api/schema";
 export type Subscription = components["schemas"]["SubscriptionResponse"];
 export type SubscriptionPlan = components["schemas"]["SubscriptionPlanResponse"];
 export type SubscriptionChange = components["schemas"]["SubscriptionChangeResponse"];
+export type SubscriptionUsage = components["schemas"]["UsageResponse"];
 export type ChoosePlanBody = components["schemas"]["ChoosePlanDto"];
 
 const KEY = "subscription";
@@ -15,6 +16,14 @@ export function useSubscription() {
   return useQuery({
     queryKey: [KEY, "current"],
     queryFn: () => unwrap(api.GET("/subscription")),
+  });
+}
+
+/** The agency's usage against its plan's limits (`GET /subscription/usage`, T-824). */
+export function useSubscriptionUsage() {
+  return useQuery({
+    queryKey: [KEY, "usage"],
+    queryFn: () => unwrap(api.GET("/subscription/usage")),
   });
 }
 
@@ -42,6 +51,7 @@ function useSubscriptionWrite<TVariables>(send: (variables: TVariables) => Promi
     mutationFn: send,
     onSuccess: (data) => {
       queryClient.setQueryData([KEY, "current"], data);
+      void queryClient.invalidateQueries({ queryKey: [KEY, "usage"] });
       return queryClient.invalidateQueries({ queryKey: [KEY, "changes"] });
     },
   });

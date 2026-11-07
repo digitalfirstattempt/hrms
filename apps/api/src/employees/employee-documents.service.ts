@@ -18,6 +18,7 @@ import { storedFileName } from '../candidates/resume-file.js';
 import { FileStorageService } from '../common/file-storage.service.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { LimitsService } from '../limits/limits.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   documentType,
@@ -96,6 +97,7 @@ export class EmployeeDocumentsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: FileStorageService,
+    private readonly limits: LimitsService,
   ) {}
 
   /** The employee's live documents, newest first. `q` matches the file name. */
@@ -149,20 +151,29 @@ export class EmployeeDocumentsService {
     const key = this.storage.newKey(type.extension);
     await this.storage.write(key, file.buffer);
     try {
-      const row = await this.prisma.employeeDocument.create({
-        data: {
-          employeeId,
-          key,
-          fileName: storedFileName(
-            file.originalname,
-            type.extension,
-            'document',
-          ),
-          mimeType: type.mimeType,
-          sizeBytes: file.size,
-          uploadedById: caller.id,
-        },
-        select: DOCUMENT_SELECT,
+      // The bytes are counted and the row written in one transaction under the agency lock (T-824, D-732).
+      const row = await this.prisma.$transaction(async (tx) => {
+        await this.limits.assertWithin(
+          tx,
+          caller.agencyId,
+          'STORAGE_BYTES',
+          file.size,
+        );
+        return tx.employeeDocument.create({
+          data: {
+            employeeId,
+            key,
+            fileName: storedFileName(
+              file.originalname,
+              type.extension,
+              'document',
+            ),
+            mimeType: type.mimeType,
+            sizeBytes: file.size,
+            uploadedById: caller.id,
+          },
+          select: DOCUMENT_SELECT,
+        });
       });
       return toResponse(row);
     } catch (error) {

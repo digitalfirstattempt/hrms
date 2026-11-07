@@ -8,6 +8,7 @@ import {
 import { MAX_JOB_DESCRIPTION } from '@fa/shared';
 import type { AppSettingsService } from '../app-settings/app-settings.service.js';
 import type { AssistantModel } from './assistant-model.js';
+import type { LimitsService } from '../limits/limits.service.js';
 import { AssistantThrottle } from './assistant-throttle.js';
 import { PlainWriter } from './plain-writer.js';
 import { NOT_SET_UP } from './assistant.service.js';
@@ -43,7 +44,9 @@ function build(
     create,
     reserve,
     service: new JobDescriptionService(
-      new PlainWriter(model, throttle, settings),
+      new PlainWriter(model, throttle, settings, {
+        consumeForUser: vi.fn(),
+      } as unknown as LimitsService),
     ),
   };
 }

@@ -14,6 +14,7 @@ import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { indiaDay, monthStartOf } from '../common/date-only.js';
 import { frames } from '../common/prisma-exception.filter.js';
+import { LimitsService } from '../limits/limits.service.js';
 import { ASSISTANT_MODEL, type AssistantModel } from './assistant-model.js';
 import { AssistantThrottle } from './assistant-throttle.js';
 import {
@@ -83,6 +84,7 @@ export class AssistantService {
     private readonly tools: AssistantTools,
     private readonly throttle: AssistantThrottle,
     private readonly settings: AppSettingsService,
+    private readonly limits: LimitsService,
   ) {}
 
   status(): { enabled: boolean } {
@@ -111,6 +113,8 @@ export class AssistantService {
       await this.settings.get('assistant.questionsPer10Min'),
     );
     try {
+      // One question is one AI request of the agency's monthly quota (T-824, D-733).
+      await this.limits.consumeForUser(user.id, 'AI_CALLS', now);
       return await this.converse(
         user,
         dto,

@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import type { FileStorageService } from '../common/file-storage.service.js';
 import type { PaginationQuery } from '../common/pagination.query.js';
+import type { LimitsService } from '../limits/limits.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { EmployeeDocumentsService } from './employee-documents.service.js';
 
@@ -71,7 +72,11 @@ function setup() {
       findFirst: vi.fn().mockResolvedValue(null),
       updateMany: vi.fn().mockResolvedValue({ count: 1 }),
     },
-    $transaction: vi.fn((ops: Promise<unknown>[]) => Promise.all(ops)),
+    $transaction: vi.fn((arg: unknown) =>
+      typeof arg === 'function'
+        ? (arg as (t: unknown) => unknown)(prisma)
+        : Promise.all(arg as Promise<unknown>[]),
+    ),
   };
   const storage = {
     newKey: vi.fn().mockReturnValue('new-key.pdf'),
@@ -85,6 +90,9 @@ function setup() {
     service: new EmployeeDocumentsService(
       prisma as unknown as PrismaService,
       storage as unknown as FileStorageService,
+      {
+        assertWithin: vi.fn().mockResolvedValue(undefined),
+      } as unknown as LimitsService,
     ),
   };
 }

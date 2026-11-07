@@ -51,6 +51,7 @@ model Agency {
   branding     AgencyBranding?
   templates    AgencyNotificationTemplate[]
   supportRequests SupportRequest[]
+  usage        AgencyUsage[]
 
   @@map("agencies")
 }
@@ -7411,6 +7412,12 @@ model SubscriptionPlan {
   yearlyPaise  Int
   sortOrder    Int      @unique
   active       Boolean  @default(true)
+  /// Plan limits (T-824, F-091, D-730). Null is no cap. Storage is in whole mebibytes; AI and API calls are per month.
+  maxSeats     Int?
+  maxBranches  Int?
+  maxStorageMb Int?
+  maxAiCalls   Int?
+  maxApiCalls  Int?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
@@ -7549,4 +7556,25 @@ model SupportRequestChange {
   @@index([fromAssigneeId])
   @@index([toAssigneeId])
   @@map("support_request_changes")
+}
+
+/// Matches METERED_KINDS in @fa/shared (T-824, D-731).
+enum UsageKind {
+  AI_CALLS
+  API_CALLS
+}
+
+/// What an agency used of a metered quota in one calendar month (T-824, F-091, D-731). One row per agency, kind and month
+/// (`periodStart` is the first day, UTC), raised by one atomic upsert that checks the plan's cap in the same statement.
+model AgencyUsage {
+  id          String    @id @default(uuid())
+  agencyId    String
+  agency      Agency    @relation(fields: [agencyId], references: [id])
+  kind        UsageKind
+  periodStart DateTime  @db.Date
+  count       Int       @default(0)
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([agencyId, kind, periodStart])
+  @@map("agency_usage")
 }

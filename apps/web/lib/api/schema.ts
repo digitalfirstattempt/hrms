@@ -1156,6 +1156,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/subscription/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["LimitsController_usage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/timesheets": {
         parameters: {
             query?: never;
@@ -10313,6 +10329,35 @@ export interface components {
             deployment: components["schemas"]["DeploymentResponse"];
             settlement: components["schemas"]["SettlementResponse"] | null;
             settlementNote: string | null;
+        };
+        PlanLimitsResponse: {
+            seats: number | null;
+            branches: number | null;
+            storageBytes: number | null;
+            /** @description Per month. */
+            aiCalls: number | null;
+            /** @description Per month. */
+            apiCalls: number | null;
+        };
+        PlanUsageFigures: {
+            seats: number;
+            branches: number;
+            storageBytes: number;
+            /** @description This month. */
+            aiCalls: number;
+            /** @description This month. */
+            apiCalls: number;
+        };
+        UsageResponse: {
+            /** @example GROWTH */
+            planCode: string;
+            limits: components["schemas"]["PlanLimitsResponse"];
+            usage: components["schemas"]["PlanUsageFigures"];
+            /**
+             * Format: date
+             * @description First day of the month the AI and API counters cover.
+             */
+            periodStart: string;
         };
         TimesheetDeployment: {
             /** Format: uuid */
@@ -22030,6 +22075,32 @@ export interface operations {
             };
             /** @description Already approved. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    LimitsController_usage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageResponse"];
+                };
+            };
+            /** @description Only the Owner reads it. */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

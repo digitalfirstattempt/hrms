@@ -12,6 +12,7 @@ import { TaxModule } from './tax/tax.module.js';
 import { DeductionOverridesModule } from './deduction-overrides/deduction-overrides.module.js';
 import { ShiftsModule } from './shifts/shifts.module.js';
 import { SubscriptionsModule } from './subscriptions/subscriptions.module.js';
+import { LimitsModule } from './limits/limits.module.js';
 import { AppSettingsModule } from './app-settings/app-settings.module.js';
 import { AttendanceModule } from './attendance/attendance.module.js';
 import { AuthModule } from './auth/auth.module.js';
@@ -160,6 +161,7 @@ import { VendorsModule } from './vendors/vendors.module.js';
     DataMigrationModule,
     RetentionModule,
     SubscriptionsModule,
+    LimitsModule,
     IntegrationsModule,
     AutomationModule,
     PerformanceModule,

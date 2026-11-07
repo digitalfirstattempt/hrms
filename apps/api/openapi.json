@@ -3552,6 +3552,30 @@
         ]
       }
     },
+    "/subscription/usage": {
+      "get": {
+        "operationId": "LimitsController_usage",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner reads it."
+          }
+        },
+        "tags": [
+          "Limits"
+        ]
+      }
+    },
     "/timesheets": {
       "get": {
         "operationId": "TimesheetsController_list",
@@ -37322,6 +37346,95 @@
           "deployment",
           "settlement",
           "settlementNote"
+        ]
+      },
+      "PlanLimitsResponse": {
+        "type": "object",
+        "properties": {
+          "seats": {
+            "type": "number",
+            "nullable": true
+          },
+          "branches": {
+            "type": "number",
+            "nullable": true
+          },
+          "storageBytes": {
+            "type": "number",
+            "nullable": true
+          },
+          "aiCalls": {
+            "type": "number",
+            "nullable": true,
+            "description": "Per month."
+          },
+          "apiCalls": {
+            "type": "number",
+            "nullable": true,
+            "description": "Per month."
+          }
+        },
+        "required": [
+          "seats",
+          "branches",
+          "storageBytes",
+          "aiCalls",
+          "apiCalls"
+        ]
+      },
+      "PlanUsageFigures": {
+        "type": "object",
+        "properties": {
+          "seats": {
+            "type": "number"
+          },
+          "branches": {
+            "type": "number"
+          },
+          "storageBytes": {
+            "type": "number"
+          },
+          "aiCalls": {
+            "type": "number",
+            "description": "This month."
+          },
+          "apiCalls": {
+            "type": "number",
+            "description": "This month."
+          }
+        },
+        "required": [
+          "seats",
+          "branches",
+          "storageBytes",
+          "aiCalls",
+          "apiCalls"
+        ]
+      },
+      "UsageResponse": {
+        "type": "object",
+        "properties": {
+          "planCode": {
+            "type": "string",
+            "example": "GROWTH"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/PlanLimitsResponse"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/PlanUsageFigures"
+          },
+          "periodStart": {
+            "type": "string",
+            "format": "date",
+            "description": "First day of the month the AI and API counters cover."
+          }
+        },
+        "required": [
+          "planCode",
+          "limits",
+          "usage",
+          "periodStart"
         ]
       },
       "TimesheetDeployment": {

@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { LimitsModule } from '../limits/limits.module.js';
 import { PresenceModule } from '../presence/presence.module.js';
 import { LeavePolicyModule } from '../leave-policy/leave-policy.module.js';
 import { EmployeeDeploymentLifecycleService } from './employee-deployment-lifecycle.service.js';
@@ -14,7 +15,7 @@ import { EmployeesController } from './employees.controller.js';
 import { EmployeesService } from './employees.service.js';
 
 @Module({
-  imports: [AppSettingsModule, PresenceModule, LeavePolicyModule],
+  imports: [AppSettingsModule, LimitsModule, PresenceModule, LeavePolicyModule],
   controllers: [
     EmployeesController,
     EmployeeDocumentsController,
