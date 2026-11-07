@@ -1,6 +1,11 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
-import { BYTES_PER_MB, PLAN_LIMIT_REACHED, ROLES } from '@fa/shared';
+import {
+  BYTES_PER_MB,
+  PLAN_LIMIT_REACHED,
+  PLATFORM_AGENCY_ID,
+  ROLES,
+} from '@fa/shared';
 import request from 'supertest';
 import {
   PlanLimitException,
@@ -132,12 +137,59 @@ describe('Plan limits (e2e)', () => {
   });
 
   afterAll(async () => {
+    const vendors = { vendor: { agencyId: { in: agencyIds } } };
+    await prisma.vendorTicketEvidence.deleteMany({
+      where: { ticket: vendors },
+    });
+    await prisma.vendorTicketChange.deleteMany({ where: { ticket: vendors } });
+    await prisma.vendorTicket.deleteMany({ where: vendors });
+    await prisma.vendorDocumentRequestEvent.deleteMany({ where: vendors });
+    await prisma.vendorDocumentRequestFile.deleteMany({
+      where: { request: vendors },
+    });
+    await prisma.vendorDocumentRequest.deleteMany({ where: vendors });
+    await prisma.vendorUser.deleteMany({
+      where: { vendor: { agencyId: { in: agencyIds } } },
+    });
+    const staff = { createdBy: { agencyId: { in: agencyIds } } };
+    await prisma.clientOnboardingDocument.deleteMany({
+      where: { submission: { invite: staff } },
+    });
+    await prisma.clientOnboardingContact.deleteMany({
+      where: { submission: { invite: staff } },
+    });
+    await prisma.clientOnboardingEvent.deleteMany({
+      where: { invite: staff },
+    });
+    await prisma.clientOnboardingSubmission.deleteMany({
+      where: { invite: staff },
+    });
+    await prisma.clientOnboardingInvite.deleteMany({ where: staff });
+    const clients = { client: { agencyId: { in: agencyIds } } };
+    await prisma.clientAgreementVersion.deleteMany({
+      where: { agreement: clients },
+    });
+    await prisma.clientAgreement.deleteMany({ where: clients });
+    const sheets = { timesheet: { deployment: clients } };
+    await prisma.deploymentTimesheetEvidence.deleteMany({ where: sheets });
+    await prisma.deploymentTimesheetChange.deleteMany({ where: sheets });
+    await prisma.deploymentTimesheetDay.deleteMany({ where: sheets });
+    await prisma.deploymentTimesheet.deleteMany({
+      where: { deployment: clients },
+    });
+    await prisma.employeeDeploymentChange.deleteMany({
+      where: { deployment: clients },
+    });
+    await prisma.employeeDeployment.deleteMany({ where: clients });
+    await prisma.clientChange.deleteMany({ where: clients });
+    await prisma.client.deleteMany({ where: { agencyId: { in: agencyIds } } });
     await prisma.dataBackup.deleteMany({
       where: { agencyId: { in: agencyIds } },
     });
     await prisma.candidate.deleteMany({
       where: { agencyId: { in: agencyIds } },
     });
+    await prisma.vendor.deleteMany({ where: { agencyId: { in: agencyIds } } });
     await prisma.employeeDocument.deleteMany({
       where: { employee: { agencyId: { in: agencyIds } } },
     });
@@ -353,6 +405,389 @@ describe('Plan limits (e2e)', () => {
     });
     const usage = (await get(roomy.boss, '/subscription/usage')).body as Usage;
     expect(usage.usage.storageBytes).toBe(1334);
+  });
+
+  const pdf = (label: string) =>
+    Buffer.from(`%PDF-1.7\nDeepa ${label}\n%%EOF\n`);
+  const phone = () =>
+    `9${String(randomInt(0, 1_000_000_000)).padStart(9, '0')}`;
+
+  /** One upload path of D-836: how to make a request that stores `data` for the agency of `boss`. */
+  type Path = {
+    name: string;
+    setup: (
+      boss: TestUser,
+      agencyId: string,
+    ) => Promise<(data: Buffer) => request.Test>;
+    rows: (agencyId: string) => Promise<number>;
+  };
+
+  const authed = (t: request.Test, cookie: string) =>
+    t.set('Cookie', cookie).set('X-Requested-With', 'fetch');
+
+  async function vendorWithLogin(boss: TestUser) {
+    const vendor = await prisma.vendor.create({
+      data: {
+        agencyId: boss.agencyId,
+        name: `Deepa ${randomUUID().slice(0, 8)}`,
+        city: 'Pune',
+        contactName: 'Deepa',
+        contactPhone: phone(),
+        ownerId: boss.id,
+        createdById: boss.id,
+        payoutKind: 'FLAT',
+        payoutFlatPaise: 500_000,
+        payoutDays: 0,
+      },
+      select: { id: true },
+    });
+    const email = `deepa.${randomUUID().slice(0, 8)}@agency.test`;
+    const made = await send('post', boss, `/vendors/${vendor.id}/login`, {
+      email,
+      password: 'correct-horse-battery',
+    });
+    expect(made.status, JSON.stringify(made.body)).toBe(201);
+    const res = await http()
+      .post('/api/v1/vendor-portal/auth/login')
+      .set('X-Requested-With', 'fetch')
+      .send({ email, password: 'correct-horse-battery' })
+      .expect(200);
+    const header = res.headers['set-cookie'] as unknown as string[];
+    const vendorCookie = header
+      .find((h) => h.startsWith('fa_vendor_session='))!
+      .split(';')[0];
+    return { id: vendor.id, cookie: vendorCookie };
+  }
+
+  const ticketFor = async (boss: TestUser, vendorId: string) => {
+    const candidate = await prisma.candidate.create({
+      data: {
+        agencyId: boss.agencyId,
+        name: 'Deepa',
+        phone: phone(),
+        ownerId: boss.id,
+        vendorId,
+        vendorConsentAt: new Date(),
+      },
+      select: { id: true },
+    });
+    const ticket = await prisma.vendorTicket.create({
+      data: {
+        vendorId,
+        kind: 'SUBMISSION',
+        candidateId: candidate.id,
+        subject: 'Deepa ticket',
+        description: 'Deepa ticket',
+      },
+      select: { id: true },
+    });
+    return ticket.id;
+  };
+
+  const clientOf = (boss: TestUser) =>
+    prisma.client.create({
+      data: {
+        agencyId: boss.agencyId,
+        name: `Deepa Textiles ${randomUUID().slice(0, 8)}`,
+        managerId: boss.id,
+        createdById: boss.id,
+      },
+      select: { id: true },
+    });
+
+  const PATHS: Path[] = [
+    {
+      name: 'timesheet evidence',
+      setup: async (boss) => {
+        const client = await clientOf(boss);
+        const employee = await createDeepa('RECRUITER', boss.id, {
+          agencyId: boss.agencyId,
+        });
+        const deployment = await prisma.employeeDeployment.create({
+          data: {
+            userId: employee.id,
+            clientId: client.id,
+            site: 'Pune plant',
+            startsOn: new Date('2026-10-01T00:00:00Z'),
+            createdById: boss.id,
+          },
+          select: { id: true },
+        });
+        const sheet = await prisma.deploymentTimesheet.create({
+          data: {
+            deploymentId: deployment.id,
+            month: new Date('2026-10-01T00:00:00Z'),
+            status: 'VERIFIED',
+            verifiedAt: new Date(),
+            verifiedById: boss.id,
+            createdById: boss.id,
+          },
+          select: { id: true },
+        });
+        return (data) =>
+          authed(
+            http().post(`/api/v1/timesheets/${sheet.id}/evidence`),
+            cookies.get(boss.id) ?? '',
+          ).attach('file', data, 'sheet.pdf');
+      },
+      rows: (agencyId) =>
+        prisma.deploymentTimesheetEvidence.count({
+          where: { timesheet: { deployment: { client: { agencyId } } } },
+        }),
+    },
+    {
+      name: 'client agreement version',
+      setup: async (boss) => {
+        const client = await clientOf(boss);
+        const made = await send(
+          'post',
+          boss,
+          `/clients/${client.id}/agreements`,
+          {
+            kind: 'MSA',
+            title: 'Master services agreement',
+            effectiveOn: '2026-04-01',
+          },
+        );
+        expect(made.status, JSON.stringify(made.body)).toBe(201);
+        const id = (made.body as { id: string }).id;
+        return (data) =>
+          authed(
+            http().post(
+              `/api/v1/clients/${client.id}/agreements/${id}/versions`,
+            ),
+            cookies.get(boss.id) ?? '',
+          ).attach('file', data, 'msa.pdf');
+      },
+      rows: (agencyId) =>
+        prisma.clientAgreementVersion.count({
+          where: { agreement: { client: { agencyId } } },
+        }),
+    },
+    {
+      name: 'vendor agreement',
+      setup: async (boss) => {
+        const vendor = await prisma.vendor.create({
+          data: {
+            agencyId: boss.agencyId,
+            name: `Deepa ${randomUUID().slice(0, 8)}`,
+            city: 'Pune',
+            contactName: 'Deepa',
+            contactPhone: phone(),
+            ownerId: boss.id,
+            createdById: boss.id,
+          },
+          select: { id: true },
+        });
+        return (data) =>
+          authed(
+            http().put(`/api/v1/vendors/${vendor.id}/agreement`),
+            cookies.get(boss.id) ?? '',
+          ).attach('file', data, 'agreement.pdf');
+      },
+      rows: (agencyId) =>
+        prisma.vendor.count({
+          where: { agencyId, agreementKey: { not: null } },
+        }),
+    },
+    {
+      name: 'vendor ticket evidence (staff)',
+      setup: async (boss) => {
+        const vendor = await vendorWithLogin(boss);
+        const ticketId = await ticketFor(boss, vendor.id);
+        return (data) =>
+          authed(
+            http().post(`/api/v1/vendor-tickets/${ticketId}/evidence`),
+            cookies.get(boss.id) ?? '',
+          ).attach('file', data, 'proof.pdf');
+      },
+      rows: (agencyId) =>
+        prisma.vendorTicketEvidence.count({
+          where: { ticket: { vendor: { agencyId } } },
+        }),
+    },
+    {
+      name: 'vendor ticket evidence (portal)',
+      setup: async (boss) => {
+        const vendor = await vendorWithLogin(boss);
+        const ticketId = await ticketFor(boss, vendor.id);
+        return (data) =>
+          authed(
+            http().post(`/api/v1/vendor-portal/tickets/${ticketId}/evidence`),
+            vendor.cookie,
+          ).attach('file', data, 'proof.pdf');
+      },
+      rows: (agencyId) =>
+        prisma.vendorTicketEvidence.count({
+          where: { ticket: { vendor: { agencyId } } },
+        }),
+    },
+    {
+      name: 'vendor document request file',
+      setup: async (boss) => {
+        const vendor = await vendorWithLogin(boss);
+        const asked = await send(
+          'post',
+          boss,
+          `/vendors/${vendor.id}/document-requests`,
+          {
+            kind: 'PAN_CARD',
+            label: 'PAN card',
+          },
+        );
+        expect(asked.status, JSON.stringify(asked.body)).toBe(201);
+        const id = (asked.body as { id: string }).id;
+        return (data) =>
+          authed(
+            http().post(`/api/v1/vendor-portal/document-requests/${id}/file`),
+            vendor.cookie,
+          ).attach('file', data, 'pan.pdf');
+      },
+      rows: (agencyId) =>
+        prisma.vendorDocumentRequestFile.count({
+          where: { request: { vendor: { agencyId } } },
+        }),
+    },
+    {
+      name: 'public client onboarding document',
+      setup: async (boss) => {
+        const invite = await send('post', boss, '/client-onboarding/invites', {
+          companyHint: 'Deepa Textiles',
+        });
+        expect(invite.status, JSON.stringify(invite.body)).toBe(201);
+        const token = (invite.body as { token: string }).token;
+        await http()
+          .post(`/api/v1/client-onboarding/public/${token}`)
+          .set('X-Requested-With', 'fetch')
+          .send({
+            companyName: 'Deepa Textiles Pvt Ltd',
+            industry: 'Textiles',
+            gstin: '27AAPFU0939F1ZV',
+            address: '1 Mill Road',
+            city: 'Pune',
+            state: 'Maharashtra',
+            contacts: [
+              {
+                name: 'Deepa',
+                designation: 'HR head',
+                email: 'deepa@example.test',
+              },
+            ],
+          })
+          .expect(201);
+        // No session and no agency in the request: the link's creator decides whose quota it is.
+        return (data) =>
+          http()
+            .post(`/api/v1/client-onboarding/public/${token}/documents`)
+            .query({ kind: 'GST_CERTIFICATE' })
+            .set('X-Requested-With', 'fetch')
+            .attach('file', data, 'gst.pdf');
+      },
+      rows: (agencyId) =>
+        prisma.clientOnboardingDocument.count({
+          where: { submission: { invite: { createdBy: { agencyId } } } },
+        }),
+    },
+  ];
+
+  for (const path of PATHS) {
+    it(`storage: ${path.name} past the plan is a 402 and leaves no row (T-1572, D-836)`, async () => {
+      const { boss, agency } = await agencyOn({ maxStorageMb: 0 });
+      const upload = await path.setup(boss, agency.id);
+      const res = await upload(pdf('refused'));
+      expect(res.status, JSON.stringify(res.body)).toBe(402);
+      expect((res.body as Limit402).kind).toBe('STORAGE_BYTES');
+      expect(await path.rows(agency.id)).toBe(0);
+    });
+
+    it(`storage: ${path.name} inside the plan counts in usage (T-1572, D-836)`, async () => {
+      const { boss, agency } = await agencyOn({ maxStorageMb: 1 });
+      const upload = await path.setup(boss, agency.id);
+      const data = pdf('counted');
+      const res = await upload(data);
+      expect(res.status, JSON.stringify(res.body)).toBeLessThan(300);
+      expect(await path.rows(agency.id)).toBe(1);
+      const usage = (await get(boss, '/subscription/usage')).body as Usage;
+      expect(usage.usage.storageBytes).toBe(data.length);
+    });
+  }
+
+  it('storage: a platform backup is not agency storage; a full operator agency can still start one (T-1572)', async () => {
+    const plan = await prisma.subscriptionPlan.create({
+      data: {
+        code: `T824_${randomUUID().slice(0, 8)}`,
+        name: 'Deepa test plan',
+        description: 'Test plan',
+        monthlyPaise: 0,
+        yearlyPaise: 0,
+        sortOrder: (sortOrder += 1),
+        active: false,
+        maxStorageMb: 0,
+      },
+    });
+    planIds.push(plan.id);
+    const existing = await prisma.agencySubscription.findUnique({
+      where: { agencyId: PLATFORM_AGENCY_ID },
+      select: { id: true, planId: true },
+    });
+    const now = new Date();
+    if (existing) {
+      await prisma.agencySubscription.update({
+        where: { id: existing.id },
+        data: { planId: plan.id },
+      });
+    } else {
+      await prisma.agencySubscription.create({
+        data: {
+          agencyId: PLATFORM_AGENCY_ID,
+          planId: plan.id,
+          interval: 'MONTHLY',
+          status: 'ACTIVE',
+          pricePaise: 0,
+          currentPeriodStart: now,
+          currentPeriodEnd: new Date(now.getTime() + 30 * 86_400_000),
+        },
+      });
+    }
+    let backupId: string | undefined;
+    try {
+      const operator = await createDeepa('BOSS', null, {
+        agencyId: PLATFORM_AGENCY_ID,
+        platformAdmin: true,
+      });
+      cookies.set(operator.id, await sessionFor(operator));
+      const before = (await limits.usageOf(PLATFORM_AGENCY_ID)).STORAGE_BYTES;
+      const refused = await send(
+        'post',
+        operator,
+        '/data-recovery/agency-backups',
+      );
+      expect(refused.status).toBe(402);
+      const made = await send('post', operator, '/data-recovery/backups');
+      expect(made.status, JSON.stringify(made.body)).toBe(201);
+      backupId = (made.body as { id: string }).id;
+      const finished = await prisma.dataBackup.findUniqueOrThrow({
+        where: { id: backupId },
+        select: { status: true, scope: true },
+      });
+      expect(finished).toMatchObject({ status: 'DONE', scope: 'PLATFORM' });
+      expect((await limits.usageOf(PLATFORM_AGENCY_ID)).STORAGE_BYTES).toBe(
+        before,
+      );
+    } finally {
+      if (backupId)
+        await prisma.dataBackup.deleteMany({ where: { id: backupId } });
+      if (existing) {
+        await prisma.agencySubscription.update({
+          where: { id: existing.id },
+          data: { planId: existing.planId },
+        });
+      } else {
+        await prisma.agencySubscription.deleteMany({
+          where: { agencyId: PLATFORM_AGENCY_ID },
+        });
+      }
+    }
   });
 
   it('AI calls: counted per month, refused past the cap, never past it in parallel', async () => {

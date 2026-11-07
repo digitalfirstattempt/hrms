@@ -282,7 +282,7 @@ export class LimitsService {
             JOIN "client_onboarding_submissions" s ON s."id" = o."submissionId"
             JOIN "client_onboarding_invites" i ON i."id" = s."inviteId"
             JOIN "users" u ON u."id" = i."createdById" WHERE u."agencyId" = ${agencyId}), 0)
-        + COALESCE((SELECT sum("sizeBytes") FROM "data_backups" WHERE "agencyId" = ${agencyId}), 0)
+        + COALESCE((SELECT sum("sizeBytes") FROM "data_backups" WHERE "agencyId" = ${agencyId} AND "scope" = 'AGENCY'), 0)
         AS n`;
     return Number(row?.n ?? 0);
   }

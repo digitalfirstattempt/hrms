@@ -161,7 +161,10 @@ export class DataBackupsService {
       }
       // The size is known only once the file is written: a full agency cannot start one, and the finished size counts
       // from then on (T-1572, D-836).
-      await this.limits.assertWithin(tx, caller.agencyId, 'STORAGE_BYTES', 1);
+      // Platform backups cover every agency and are not agency storage.
+      if (scope === AGENCY) {
+        await this.limits.assertWithin(tx, caller.agencyId, 'STORAGE_BYTES', 1);
+      }
       return tx.dataBackup.create({
         data: {
           status: 'RUNNING',
