@@ -25,6 +25,7 @@ import {
   portalRequestResponse,
   REQUEST_NOT_FOUND,
 } from './request-data.js';
+import { LimitsService } from '../limits/limits.service.js';
 
 type Vendor = Pick<VendorSession, 'id' | 'verificationStatus'>;
 
@@ -39,6 +40,7 @@ export class VendorPortalDocumentRequestsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: FileStorageService,
+    private readonly limits: LimitsService,
   ) {}
 
   /** Open ones first would hide history, so: newest first. */
@@ -90,6 +92,7 @@ export class VendorPortalDocumentRequestsService {
     await addVersion(
       this.prisma,
       this.storage,
+      this.limits,
       { id, vendorId: vendor.id },
       file,
     );

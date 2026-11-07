@@ -50,6 +50,7 @@ describe('OnboardingPublicService', () => {
     txInviteFind = vi.fn().mockResolvedValue({
       revokedAt: null,
       expiresAt: open.expiresAt,
+      createdBy: { agencyId: 'agency-1' },
       submission: null,
     });
     submissionCreate = vi.fn().mockResolvedValue({ code: 7 });
@@ -80,6 +81,7 @@ describe('OnboardingPublicService', () => {
     service = new OnboardingPublicService(
       prisma,
       storage as unknown as FileStorageService,
+      { assertWithin: vi.fn().mockResolvedValue(undefined) } as never,
     );
   });
 
@@ -260,6 +262,7 @@ describe('OnboardingPublicService', () => {
       txInviteFind.mockResolvedValue({
         revokedAt: null,
         expiresAt: open.expiresAt,
+        createdBy: { agencyId: 'agency-1' },
       });
       docCreate.mockRejectedValue(new Error('db down'));
       await expect(

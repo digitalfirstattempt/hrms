@@ -62,6 +62,7 @@ describe('CandidatesService.uploadResume', () => {
     service = new CandidatesService(
       prisma as unknown as PrismaService,
       storage as unknown as FileStorageService,
+      { assertWithin: vi.fn().mockResolvedValue(undefined) } as never,
     );
   });
 
@@ -230,6 +231,7 @@ describe('CandidatesService duplicates', () => {
     service = new CandidatesService(
       prisma as unknown as PrismaService,
       {} as FileStorageService,
+      { assertWithin: vi.fn().mockResolvedValue(undefined) } as never,
     );
   });
 
@@ -586,6 +588,7 @@ describe('CandidatesService.archive', () => {
     service = new CandidatesService(
       prisma as unknown as PrismaService,
       {} as FileStorageService,
+      { assertWithin: vi.fn().mockResolvedValue(undefined) } as never,
     );
   });
 
@@ -665,6 +668,7 @@ describe('CandidatesService.list', () => {
     service = new CandidatesService(
       prisma as unknown as PrismaService,
       {} as FileStorageService,
+      { assertWithin: vi.fn().mockResolvedValue(undefined) } as never,
     );
   });
 
@@ -793,6 +797,7 @@ describe('CandidatesService.findOne', () => {
     service = new CandidatesService(
       prisma as unknown as PrismaService,
       {} as FileStorageService,
+      { assertWithin: vi.fn().mockResolvedValue(undefined) } as never,
     );
   });
 
@@ -834,6 +839,7 @@ describe('CandidatesService.downloadResume', () => {
     service = new CandidatesService(
       prisma as unknown as PrismaService,
       storage as unknown as FileStorageService,
+      { assertWithin: vi.fn().mockResolvedValue(undefined) } as never,
     );
   });
 

@@ -37,6 +37,7 @@ import type { CreateClientAgreementDto } from './dto/create-client-agreement.dto
 import type { ListClientAgreementsQuery } from './dto/list-client-agreements.query.js';
 import type { UpdateClientAgreementDto } from './dto/update-client-agreement.dto.js';
 import { CLIENT_NOT_FOUND, lockClient } from './lock-client.js';
+import { LimitsService } from '../limits/limits.service.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
 
@@ -124,6 +125,7 @@ export class ClientAgreementsService {
     private readonly prisma: PrismaService,
     private readonly storage: FileStorageService,
     private readonly settings: AppSettingsService,
+    private readonly limits: LimitsService,
   ) {}
 
   private async respond(
@@ -341,6 +343,12 @@ export class ClientAgreementsService {
       const done = await this.prisma.$transaction(async (tx) => {
         await lockClient(tx, clientId);
         const before = await this.editable(caller, clientId, id, tx);
+        await this.limits.assertWithin(
+          tx,
+          caller.agencyId,
+          'STORAGE_BYTES',
+          file.size,
+        );
         const last = await tx.clientAgreementVersion.aggregate({
           where: { agreementId: id },
           _max: { version: true },

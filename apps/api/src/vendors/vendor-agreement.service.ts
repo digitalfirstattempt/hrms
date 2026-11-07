@@ -22,6 +22,7 @@ import {
 import { VendorDocumentsService } from './vendor-documents.service.js';
 import { AGREEMENT_TOO_LARGE } from './agreement-upload.interceptor.js';
 import type { VendorAgreementResponse } from './dto/vendor.response.js';
+import { LimitsService } from '../limits/limits.service.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
@@ -52,6 +53,7 @@ export class VendorAgreementService {
     private readonly prisma: PrismaService,
     private readonly storage: FileStorageService,
     private readonly documents: VendorDocumentsService,
+    private readonly limits: LimitsService,
   ) {}
 
   /**
@@ -96,11 +98,20 @@ export class VendorAgreementService {
       oldKey = await this.prisma.$transaction(async (tx) => {
         // Row lock: Prisma can't express FOR UPDATE. Two uploads at once would otherwise both
         // read the same old key, and one new file would be left with no row.
-        const [locked] = await tx.$queryRaw<{ agreementKey: string | null }[]>`
-          SELECT "agreementKey" FROM "vendors"
+        const [locked] = await tx.$queryRaw<
+          { agreementKey: string | null; agreementSizeBytes: number | null }[]
+        >`
+          SELECT "agreementKey", "agreementSizeBytes" FROM "vendors"
           WHERE "id" = ${id} AND "archivedAt" IS NULL
           FOR UPDATE`;
         if (!locked) throw new NotFoundException(NOT_FOUND);
+        // Only the growth over the file this one replaces counts (T-1572, D-836).
+        await this.limits.assertWithin(
+          tx,
+          caller.agencyId,
+          'STORAGE_BYTES',
+          file.size - (locked.agreementSizeBytes ?? 0),
+        );
         await tx.vendor.update({ where: { id }, data: agreement });
         // A new file is a change the agreement document must be re-verified for (T-885, D-250).
         await this.documents.flagChanged(

@@ -30,6 +30,7 @@ import {
   TICKET_NOT_FOUND,
   TICKET_SELECT,
 } from './ticket-data.js';
+import { LimitsService } from '../limits/limits.service.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
@@ -44,6 +45,7 @@ export class VendorTicketsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: FileStorageService,
+    private readonly limits: LimitsService,
   ) {}
 
   /** Newest first. */
@@ -167,7 +169,14 @@ export class VendorTicketsService {
     file: UploadedDocument | undefined,
   ): Promise<VendorTicketResponse> {
     await this.assertVisible(caller, id);
-    await addEvidence(this.prisma, this.storage, id, file, caller.id);
+    await addEvidence(
+      this.prisma,
+      this.storage,
+      this.limits,
+      id,
+      file,
+      caller.id,
+    );
     return this.read(caller, id);
   }
 

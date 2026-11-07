@@ -253,8 +253,9 @@ export class LimitsService {
   }
 
   /**
-   * Bytes of the files the agency keeps: its logo, employee documents (archived ones keep their file) and client
-   * agreement versions. Other file tables join later (T-1570).
+   * Bytes of every file the agency keeps (T-1572, D-836): its logo, employee documents (archived ones keep their file),
+   * client agreement versions, timesheet evidence, candidate resumes, vendor agreements, vendor ticket evidence, vendor
+   * document request files, client onboarding documents and finished backups.
    */
   private async storage(agencyId: string, db: Db): Promise<number> {
     const [row] = await db.$queryRaw<{ n: bigint | null }[]>`
@@ -265,6 +266,23 @@ export class LimitsService {
         + COALESCE((SELECT sum(v."sizeBytes") FROM "client_agreement_versions" v
             JOIN "client_agreements" a ON a."id" = v."agreementId"
             JOIN "clients" c ON c."id" = a."clientId" WHERE c."agencyId" = ${agencyId}), 0)
+        + COALESCE((SELECT sum(e."sizeBytes") FROM "deployment_timesheet_evidence" e
+            JOIN "deployment_timesheets" t ON t."id" = e."timesheetId"
+            JOIN "employee_deployments" d ON d."id" = t."deploymentId"
+            JOIN "clients" c ON c."id" = d."clientId" WHERE c."agencyId" = ${agencyId}), 0)
+        + COALESCE((SELECT sum("resumeSizeBytes") FROM "candidates" WHERE "agencyId" = ${agencyId}), 0)
+        + COALESCE((SELECT sum("agreementSizeBytes") FROM "vendors" WHERE "agencyId" = ${agencyId}), 0)
+        + COALESCE((SELECT sum(e."sizeBytes") FROM "vendor_ticket_evidence" e
+            JOIN "vendor_tickets" t ON t."id" = e."ticketId"
+            JOIN "vendors" v ON v."id" = t."vendorId" WHERE v."agencyId" = ${agencyId}), 0)
+        + COALESCE((SELECT sum(f."sizeBytes") FROM "vendor_document_request_files" f
+            JOIN "vendor_document_requests" r ON r."id" = f."requestId"
+            JOIN "vendors" v ON v."id" = r."vendorId" WHERE v."agencyId" = ${agencyId}), 0)
+        + COALESCE((SELECT sum(o."sizeBytes") FROM "client_onboarding_documents" o
+            JOIN "client_onboarding_submissions" s ON s."id" = o."submissionId"
+            JOIN "client_onboarding_invites" i ON i."id" = s."inviteId"
+            JOIN "users" u ON u."id" = i."createdById" WHERE u."agencyId" = ${agencyId}), 0)
+        + COALESCE((SELECT sum("sizeBytes") FROM "data_backups" WHERE "agencyId" = ${agencyId} AND "scope" = 'AGENCY'), 0)
         AS n`;
     return Number(row?.n ?? 0);
   }

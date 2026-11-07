@@ -26,6 +26,7 @@ import type {
 } from './dto/onboarding.response.js';
 import type { SubmitOnboardingDto } from './dto/submit-onboarding.dto.js';
 import { LINK_NOT_AVAILABLE, hashOnboardingToken } from './onboarding-token.js';
+import { LimitsService } from '../limits/limits.service.js';
 
 const ALREADY_SENT = 'Your company details were already sent.';
 const SEND_DETAILS_FIRST = 'Send your company details before the documents.';
@@ -53,6 +54,7 @@ export class OnboardingPublicService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: FileStorageService,
+    private readonly limits: LimitsService,
   ) {}
 
   async link(
@@ -156,7 +158,11 @@ export class OnboardingPublicService {
         await tx.$queryRaw`SELECT "id" FROM "client_onboarding_invites" WHERE "id" = ${link.id} FOR UPDATE`;
         const fresh = await tx.clientOnboardingInvite.findUnique({
           where: { id: link.id },
-          select: { revokedAt: true, expiresAt: true },
+          select: {
+            revokedAt: true,
+            expiresAt: true,
+            createdBy: { select: { agencyId: true } },
+          },
         });
         if (!fresh || fresh.revokedAt || fresh.expiresAt <= now) {
           throw new NotFoundException(LINK_NOT_AVAILABLE);
@@ -176,6 +182,13 @@ export class OnboardingPublicService {
         if (count >= CLIENT_ONBOARDING_MAX_DOCUMENTS) {
           throw new BadRequestException(TOO_MANY_DOCUMENTS);
         }
+        // The link carries no session: its agency is the one of the staff member who made it.
+        await this.limits.assertWithin(
+          tx,
+          fresh.createdBy.agencyId,
+          'STORAGE_BYTES',
+          file.size,
+        );
         await tx.clientOnboardingDocument.create({
           data: {
             submissionId,

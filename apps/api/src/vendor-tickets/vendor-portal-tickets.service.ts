@@ -34,6 +34,7 @@ import {
   TICKET_NOT_FOUND,
   TICKET_SELECT,
 } from './ticket-data.js';
+import { LimitsService } from '../limits/limits.service.js';
 
 type Vendor = Pick<VendorSession, 'id' | 'agencyId' | 'name' | 'ownerId'>;
 
@@ -48,6 +49,7 @@ export class VendorPortalTicketsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: FileStorageService,
+    private readonly limits: LimitsService,
   ) {}
 
   async list(
@@ -126,7 +128,7 @@ export class VendorPortalTicketsService {
     file: UploadedDocument | undefined,
   ): Promise<PortalTicketResponse> {
     await this.assertOwn(vendor, id);
-    await addEvidence(this.prisma, this.storage, id, file, null);
+    await addEvidence(this.prisma, this.storage, this.limits, id, file, null);
     return this.read(vendor, id);
   }
 

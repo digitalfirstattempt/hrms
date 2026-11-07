@@ -51,6 +51,7 @@ import {
   summarize,
   type DayCount,
 } from './timesheet-days.js';
+import { LimitsService } from '../limits/limits.service.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
@@ -155,6 +156,7 @@ export class TimesheetsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: FileStorageService,
+    private readonly limits: LimitsService,
   ) {}
 
   async list(
@@ -409,6 +411,12 @@ export class TimesheetsService {
         if (held >= TIMESHEET_EVIDENCE_MAX_FILES) {
           throw new ConflictException(TOO_MANY_FILES);
         }
+        await this.limits.assertWithin(
+          tx,
+          caller.agencyId,
+          'STORAGE_BYTES',
+          file.size,
+        );
         return tx.deploymentTimesheetEvidence.create({
           data: {
             timesheetId: id,

@@ -40,6 +40,7 @@ import {
 } from './resume-file.js';
 import { normalizePhone } from '@fa/shared';
 import { RESUME_TOO_LARGE } from './resume-upload.interceptor.js';
+import { LimitsService } from '../limits/limits.service.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
 
@@ -211,6 +212,7 @@ export class CandidatesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: FileStorageService,
+    private readonly limits: LimitsService,
   ) {}
 
   /** Candidates in the caller's scope, newest first. Archived ones are left out. */
@@ -501,11 +503,24 @@ export class CandidatesService {
       oldKey = await this.prisma.$transaction(async (tx) => {
         // Row lock: Prisma can't express FOR UPDATE. Two uploads at once would otherwise both
         // read the same old key, and one new file would be left with no row.
-        const [locked] = await tx.$queryRaw<{ resumeKey: string | null }[]>`
-          SELECT "resumeKey" FROM "candidates"
+        const [locked] = await tx.$queryRaw<
+          {
+            resumeKey: string | null;
+            resumeSizeBytes: number | null;
+            agencyId: string;
+          }[]
+        >`
+          SELECT "resumeKey", "resumeSizeBytes", "agencyId" FROM "candidates"
           WHERE "id" = ${id} AND "archivedAt" IS NULL
           FOR UPDATE`;
         if (!locked) throw new NotFoundException(NOT_FOUND);
+        // Only the growth over the resume this one replaces counts (T-1572, D-836).
+        await this.limits.assertWithin(
+          tx,
+          locked.agencyId,
+          'STORAGE_BYTES',
+          file.size - (locked.resumeSizeBytes ?? 0),
+        );
         await tx.candidate.update({ where: { id }, data: resume });
         return locked.resumeKey;
       });

@@ -42,6 +42,7 @@ describe('CandidatesService custom fields', () => {
   const service = new CandidatesService(
     prisma as unknown as PrismaService,
     {} as FileStorageService,
+    { assertWithin: vi.fn().mockResolvedValue(undefined) } as never,
   );
 
   beforeEach(() => {

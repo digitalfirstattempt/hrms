@@ -13,8 +13,10 @@ import { VendorSeatsController } from './vendor-seats.controller.js';
 import { VendorSeatsService } from './vendor-seats.service.js';
 import { VendorsController } from './vendors.controller.js';
 import { VendorsService } from './vendors.service.js';
+import { LimitsModule } from '../limits/limits.module.js';
 
 @Module({
+  imports: [LimitsModule],
   controllers: [
     VendorDraftsController,
     VendorsController,
