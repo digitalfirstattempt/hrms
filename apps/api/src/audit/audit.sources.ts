@@ -734,6 +734,18 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     detail: `"toValue"->>'name'`,
   },
   {
+    // Agency registrations (T-1512, D-815): the decision sits on the row. The platform Owner is the actor, so the agency scope reaches it through the actor.
+    key: 'agency-registration',
+    table: 'agency_registrations',
+    area: 'ACCESS',
+    actor: '"decidedById"',
+    action: `CASE WHEN "status" = 'APPROVED' THEN 'Agency registration approved' ELSE 'Agency registration rejected' END`,
+    subject: `"agencyName" || ' (REG-' || lpad("code"::text, 4, '0') || ')'`,
+    detail: `coalesce("rejectionReason", '')`,
+    at: '"decidedAt"',
+    where: `"decidedById" IS NOT NULL AND "decidedAt" IS NOT NULL AND "status" IN ('APPROVED', 'REJECTED')`,
+  },
+  {
     key: 'platform-admin',
     table: 'platform_admin_changes',
     area: 'ACCESS',
