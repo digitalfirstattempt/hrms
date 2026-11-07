@@ -7,6 +7,7 @@ import {
   createDeepa,
   sessionFor,
   userIds,
+  deleteAgencySubscriptions,
 } from './helpers.js';
 
 // T-820 (F-087, D-720): the platform operator's dashboard across agencies. Other specs share the database, so the
@@ -38,6 +39,7 @@ describe('Platform dashboard (e2e)', () => {
   });
 
   afterAll(async () => {
+    await deleteAgencySubscriptions(prisma, agencyIds);
     await prisma.agencySubscription.deleteMany({
       where: { agencyId: { in: agencyIds } },
     });
@@ -57,6 +59,8 @@ describe('Platform dashboard (e2e)', () => {
   });
 
   it('counts agencies, subscriptions, revenue and expiring plans', async () => {
+    // The 403 call above made the agency's trial (T-826): clear it so the agency has no subscription to count.
+    await deleteAgencySubscriptions(prisma, agencyIds);
     const before = (await get(platformBoss)).body;
     expect((await get(platformBoss)).status).toBe(200);
     expect(before.revenue.collectedPaise).toBeNull();

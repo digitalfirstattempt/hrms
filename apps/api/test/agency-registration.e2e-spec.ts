@@ -19,6 +19,7 @@ import {
   createDeepa,
   sessionFor,
   userIds,
+  deleteAgencySubscriptions,
 } from './helpers.js';
 
 const MAIL_ENV = {
@@ -159,6 +160,7 @@ describe('Agency registration (e2e)', () => {
     const ids = [...userIds, ...created.map((u) => u.id)];
     await prisma.userSession.deleteMany({ where: { userId: { in: ids } } });
     await prisma.loginRecord.deleteMany({ where: { userId: { in: ids } } });
+    await deleteAgencySubscriptions(prisma, agencyIds);
     await prisma.subscriptionChange.deleteMany({
       where: { subscription: { agencyId: { in: agencyIds } } },
     });

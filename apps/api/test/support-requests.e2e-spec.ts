@@ -8,6 +8,7 @@ import {
   createDeepa,
   sessionFor,
   userIds,
+  deleteAgencySubscriptions,
 } from './helpers.js';
 
 type Step = {
@@ -125,6 +126,7 @@ describe('Support desk (e2e)', () => {
     await prisma.supportRequest.deleteMany({
       where: { agencyId: { in: agencyIds } },
     });
+    await deleteAgencySubscriptions(prisma, agencyIds);
     await prisma.subscriptionChange.deleteMany({
       where: { subscription: { agencyId: { in: agencyIds } } },
     });

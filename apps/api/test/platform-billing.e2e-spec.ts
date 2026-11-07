@@ -11,6 +11,7 @@ import {
   createDeepa,
   sessionFor,
   userIds,
+  deleteAgencySubscriptions,
 } from './helpers.js';
 
 interface Invoice {
@@ -122,6 +123,7 @@ describe('Platform billing (e2e)', () => {
       where: { agencyId: { in: agencyIds } },
       data: { status: 'CANCELLED' },
     });
+    await deleteAgencySubscriptions(prisma, agencyIds);
     await prisma.platformTransaction.deleteMany({
       where: { agencyId: { in: agencyIds } },
     });

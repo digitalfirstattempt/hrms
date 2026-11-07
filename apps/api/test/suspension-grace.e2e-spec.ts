@@ -21,6 +21,7 @@ import {
   createDeepa,
   sessionFor,
   userIds,
+  deleteAgencySubscriptions,
 } from './helpers.js';
 
 const MAIL_ENV = {
@@ -135,16 +136,7 @@ describe('Suspension and grace period (e2e)', () => {
   });
 
   afterAll(async () => {
-    const subs = await prisma.agencySubscription.findMany({
-      where: { agencyId: { in: agencyIds } },
-      select: { id: true },
-    });
-    await prisma.subscriptionChange.deleteMany({
-      where: { subscriptionId: { in: subs.map((s) => s.id) } },
-    });
-    await prisma.agencySubscription.deleteMany({
-      where: { agencyId: { in: agencyIds } },
-    });
+    await deleteAgencySubscriptions(prisma, agencyIds);
     await prisma.supportRequestChange.deleteMany({
       where: { request: { agencyId: { in: agencyIds } } },
     });

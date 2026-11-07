@@ -17,6 +17,7 @@ import {
   createDeepa,
   sessionFor,
   userIds,
+  deleteAgencySubscriptions,
 } from './helpers.js';
 
 interface Sub {
@@ -73,6 +74,7 @@ describe('Subscription lifecycle (e2e)', () => {
 
   afterAll(async () => {
     // Renewals invoice the new period (T-825), so the platform billing rows go first.
+    await deleteAgencySubscriptions(prisma, agencyIds);
     await prisma.platformTransaction.deleteMany({
       where: { agencyId: { in: agencyIds } },
     });

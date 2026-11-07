@@ -13,6 +13,7 @@ import {
   createDeepa,
   sessionFor,
   userIds,
+  deleteAgencySubscriptions,
 } from './helpers.js';
 
 interface Usage {
@@ -142,6 +143,7 @@ describe('Plan limits (e2e)', () => {
     await prisma.agencyUsage.deleteMany({
       where: { agencyId: { in: agencyIds } },
     });
+    await deleteAgencySubscriptions(prisma, agencyIds);
     await prisma.agencySubscription.deleteMany({
       where: { agencyId: { in: agencyIds } },
     });

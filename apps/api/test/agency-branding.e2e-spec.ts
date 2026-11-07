@@ -23,6 +23,7 @@ import {
   createDeepa,
   sessionFor,
   userIds,
+  deleteAgencySubscriptions,
 } from './helpers.js';
 import { solidPng } from './logo-fixture.js';
 
@@ -215,6 +216,7 @@ describe('Agency branding (e2e)', () => {
         where: { id: { in: userIds }, role, reportsToId: { not: null } },
       });
     }
+    await deleteAgencySubscriptions(prisma, agencyIds);
     await prisma.subscriptionChange.deleteMany({
       where: { subscription: { agencyId: { in: agencyIds } } },
     });

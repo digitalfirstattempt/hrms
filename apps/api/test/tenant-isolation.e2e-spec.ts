@@ -20,6 +20,7 @@ import {
   createDeepa,
   sessionFor,
   userIds,
+  deleteAgencySubscriptions,
 } from './helpers.js';
 
 /**
@@ -216,6 +217,7 @@ describe('Tenant data isolation (e2e)', () => {
         where: { id: { in: userIds }, role, reportsToId: { not: null } },
       });
     }
+    await deleteAgencySubscriptions(prisma, [otherAgencyId]);
     await prisma.subscriptionChange.deleteMany({
       where: { subscription: { agencyId: otherAgencyId } },
     });

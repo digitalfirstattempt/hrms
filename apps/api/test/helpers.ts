@@ -363,3 +363,25 @@ export function payAfterApproval<T extends { status: number }>(
     });
   };
 }
+
+/**
+ * Removes the subscription rows of agencies a spec made: the trial the access guard starts on an agency's first request
+ * (T-826), and what the runner and billing add to it (T-825, T-826): platform transactions, payments, invoices, expiry
+ * notices and subscription changes. Call it before the spec deletes its agencies.
+ */
+export async function deleteAgencySubscriptions(
+  prisma: PrismaService,
+  agencyIds: string[],
+) {
+  const where = { agencyId: { in: agencyIds } };
+  await prisma.platformTransaction.deleteMany({ where });
+  await prisma.platformPayment.deleteMany({ where });
+  await prisma.platformInvoice.deleteMany({ where });
+  await prisma.subscriptionNotice.deleteMany({
+    where: { subscription: where },
+  });
+  await prisma.subscriptionChange.deleteMany({
+    where: { subscription: where },
+  });
+  await prisma.agencySubscription.deleteMany({ where });
+}
