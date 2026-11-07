@@ -155,7 +155,19 @@ describe('Permission builder (e2e)', () => {
       action: 'create',
       effect: 'GRANT',
     }).then((res) => res);
-    await new Promise((resolve) => setTimeout(resolve, 400));
+    // Release only once Postgres shows the override request waiting on a lock: proves the FOR UPDATE is what held it.
+    const deadline = Date.now() + 15_000;
+    let waiting = 0;
+    while (waiting === 0 && Date.now() < deadline) {
+      const rows = await prisma.$queryRaw<{ n: number }[]>`
+        SELECT count(*)::int AS n FROM pg_stat_activity
+        WHERE datname = current_database() AND wait_event_type = 'Lock'
+          AND query LIKE '%FOR UPDATE%' AND query LIKE '%"users"%'
+          AND pid <> pg_backend_pid()`;
+      waiting = rows[0]?.n ?? 0;
+      if (waiting === 0) await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    expect(waiting).toBeGreaterThan(0);
     release();
     await change;
     const res = await pending;
