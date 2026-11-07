@@ -23,6 +23,7 @@ import { CandidatesModule } from './candidates/candidates.module.js';
 import { ChatModule } from './chat/chat.module.js';
 import { PlatformAdminsModule } from './platform-admins/platform-admins.module.js';
 import { PlatformDashboardModule } from './platform-dashboard/platform-dashboard.module.js';
+import { UsageAnalyticsModule } from './usage-analytics/usage-analytics.module.js';
 import { AgencyRegistrationsModule } from './agency-registrations/agency-registrations.module.js';
 import { ClientOnboardingModule } from './client-onboarding/client-onboarding.module.js';
 import { ClientsModule } from './clients/clients.module.js';
@@ -174,6 +175,7 @@ import { VendorsModule } from './vendors/vendors.module.js';
     AgencyRegistrationsModule,
     PlatformDashboardModule,
     PlatformAdminsModule,
+    UsageAnalyticsModule,
     VendorDocumentRequestsModule,
     VendorOnboardingModule,
   ],

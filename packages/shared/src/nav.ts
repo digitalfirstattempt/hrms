@@ -1,6 +1,7 @@
 import { ASSISTANT_ROLES } from "./assistant.js";
 import { AGENCY_REGISTRATION_ROLES } from "./agency-registration.js";
 import { AGENCY_BILLING_ROLES, PLATFORM_BILLING_ROLES } from "./platform-billing.js";
+import { USAGE_ANALYTICS_ROLES } from "./usage-analytics.js";
 import { AUDIT_ROLES } from "./audit.js";
 import { SALARY_ROLES } from "./employees.js";
 import { SLA_READ_ROLES } from "./sla.js";
@@ -108,6 +109,7 @@ export const NAV: NavSection[] = [
     items: [
       { slug: "reports", title: "Reports", icon: "BarChart3", purpose: "Recruitment performance and finance reports you can filter and export.", roles: LEADERSHIP_TL_ACCOUNTS },
       { slug: "audit", title: "Audit Center", icon: "ShieldCheck", purpose: "A read-only record of who changed, approved or opened what, across the app.", roles: [...AUDIT_ROLES] },
+      { slug: "usage-analytics", title: "Usage analytics", icon: "Activity", purpose: "How much of your plan you use: seats, storage, AI and API calls by month, and which modules your team used in the last 30 days.", roles: [...USAGE_ANALYTICS_ROLES] },
       { slug: "ai", title: "AI assistant", icon: "Sparkles", purpose: "Ask questions about your data, match candidates and draft messages.", roles: [...ASSISTANT_ROLES] },
     ],
   },
@@ -117,6 +119,7 @@ export const NAV: NavSection[] = [
       { slug: "platform-dashboard", title: "Platform overview", icon: "BarChart3", purpose: "Agencies, trial and subscription health, recurring revenue and plans about to expire, across every agency.", roles: [...AGENCY_REGISTRATION_ROLES] },
       { slug: "agency-registrations", title: "Agency requests", icon: "Landmark", purpose: "Staffing agencies that signed up: review each request, then approve it into a new workspace or reject it.", roles: [...AGENCY_REGISTRATION_ROLES] },
       { slug: "platform-billing", title: "Platform billing", icon: "CreditCard", purpose: "Bill agencies for their subscription period, record the payments they make and read each agency's transaction history.", roles: [...PLATFORM_BILLING_ROLES] },
+      { slug: "platform-usage", title: "Agency usage", icon: "Activity", purpose: "Seats, storage, AI and API calls and feature adoption of each agency, with a drill-down per agency.", roles: [...USAGE_ANALYTICS_ROLES] },
     ],
   },
 ];

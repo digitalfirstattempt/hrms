@@ -103,3 +103,4 @@ export * from "./subscription.js";
 export * from "./plan-limits.js";
 export * from "./support-requests.js";
 export * from "./platform-billing.js";
+export * from "./usage-analytics.js";
