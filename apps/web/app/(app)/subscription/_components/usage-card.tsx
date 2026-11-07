@@ -4,7 +4,7 @@ import { LIMIT_KIND_LABEL, type LimitKind } from "@fa/shared";
 import { LoadError } from "@/components/patterns/load-error";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { formatFileSize } from "@/lib/file-size";
+import { formatStorage } from "@/lib/file-size";
 import { useSubscriptionUsage, type SubscriptionUsage } from "./queries";
 
 type Row = { kind: LimitKind; used: number; limit: number | null };
@@ -19,7 +19,7 @@ function rowsOf({ usage, limits }: SubscriptionUsage): Row[] {
   ];
 }
 
-const amount = (kind: LimitKind, value: number) => (kind === "STORAGE_BYTES" ? formatFileSize(value) : value.toLocaleString("en-IN"));
+const amount = (kind: LimitKind, value: number) => (kind === "STORAGE_BYTES" ? formatStorage(value) : value.toLocaleString("en-IN"));
 
 /**
  * Usage against the plan's limits (T-824, F-091, D-730). Every figure is as the API sends it; a limit of null is "no
