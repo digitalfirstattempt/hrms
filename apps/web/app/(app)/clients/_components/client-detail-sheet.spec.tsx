@@ -1,0 +1,68 @@
+// @vitest-environment jsdom
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { installDomPolyfills } from "@/lib/testing/dom";
+import { ClientDetailSheet } from "./client-detail-sheet";
+
+const mocks = vi.hoisted(() => ({ perms: {} as Record<string, boolean> }));
+vi.mock("@/lib/session", () => ({ useCurrentUser: () => ({ id: "u1", role: "MANAGER" }) }));
+vi.mock("@/lib/permissions", () => ({ useCan: (m: string, a: string) => mocks.perms[`${m}.${a}`] ?? true }));
+vi.mock("./queries", () => ({
+  useClient: () => ({
+    data: {
+      id: "c1", code: 1, name: "Deepa Foods", status: "ACTIVE", approvalStatus: "PENDING", archivedAt: null, archivedBy: null,
+      manager: { id: "u1", name: "Deepa" }, industry: null, city: null, state: null, address: null, gstin: null,
+      serviceType: "PERMANENT", feePaise: null, feeModel: "PERCENT", billingDays: null, creditDays: null, targetJoinings: null,
+      contractStartsOn: null, contractEndsOn: null, contractEndsInDays: null, closingDate: null, createdAt: "2026-01-01T00:00:00.000Z",
+      approvalDecidedBy: null, approvalDecidedAt: null, approvalReason: null,
+    },
+    error: null,
+  }),
+  useArchiveClient: () => ({ mutate: vi.fn(), isPending: false }),
+}));
+vi.mock("./client-approval", () => ({
+  ClientApproval: ({ canDecide }: { canDecide: boolean }) => (canDecide ? <button type="button">Approve</button> : null),
+}));
+vi.mock("./client-commercial-terms", () => ({ ClientCommercialTerms: () => null }));
+vi.mock("./client-rate-escalations", () => ({ ClientRateEscalations: () => null }));
+vi.mock("./client-escalations", () => ({ ClientEscalations: () => null }));
+vi.mock("./client-contacts", () => ({ ClientContacts: () => null }));
+vi.mock("./client-agreements", () => ({ ClientAgreements: () => null }));
+vi.mock("./client-history", () => ({ ClientHistory: () => null }));
+
+beforeEach(() => {
+  installDomPolyfills();
+  mocks.perms = {};
+});
+afterEach(cleanup);
+
+const show = () => render(<ClientDetailSheet clientId="c1" onOpenChange={vi.fn()} onEdit={vi.fn()} />);
+
+describe("ClientDetailSheet permissions", () => {
+  it("shows Edit, Archive and Approve when all are allowed", () => {
+    show();
+    expect(screen.getByRole("button", { name: /Edit/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Archive/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Approve" })).toBeTruthy();
+  });
+
+  it("hides Edit when edit is blocked but keeps Archive", () => {
+    mocks.perms = { "clients.edit": false };
+    show();
+    expect(screen.queryByRole("button", { name: /Edit/ })).toBeNull();
+    expect(screen.getByRole("button", { name: /Archive/ })).toBeTruthy();
+  });
+
+  it("hides Archive when delete is blocked but keeps Edit", () => {
+    mocks.perms = { "clients.delete": false };
+    show();
+    expect(screen.queryByRole("button", { name: /Archive/ })).toBeNull();
+    expect(screen.getByRole("button", { name: /Edit/ })).toBeTruthy();
+  });
+
+  it("hides the approval decision when approve is blocked", () => {
+    mocks.perms = { "clients.approve": false };
+    show();
+    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+  });
+});

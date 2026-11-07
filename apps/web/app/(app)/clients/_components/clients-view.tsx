@@ -25,7 +25,8 @@ import { ClientFormSheet } from "./client-form-sheet";
 import { ClientStatusBadge } from "./client-status-badge";
 import { ContractChip } from "./contract-chip";
 import { OpenEscalations } from "./open-escalations";
-import { canSeeEscalations, canWriteClients } from "./format";
+import { useCan } from "@/lib/permissions";
+import { canSeeEscalations } from "./format";
 import { useClients, useManagerOptions, type Client } from "./queries";
 
 const ALL = "all";
@@ -47,7 +48,8 @@ export function ClientsView() {
 /** The module body, rendered only for roles that may open it, so a refused role never calls the API. */
 function ClientList({ title, purpose }: { title: string; purpose: string }) {
   const me = useCurrentUser();
-  const canWrite = canWriteClients(me.role);
+  const canCreate = useCan("clients", "create");
+  const canEdit = useCan("clients", "edit");
   const meIsOwner = isOwner(me.role);
   const { searchParams, page, setParams } = useListParams();
   const q = searchParams.get("q") ?? "";
@@ -72,7 +74,7 @@ function ClientList({ title, purpose }: { title: string; purpose: string }) {
   const addButton = (
     <div className="flex max-w-full flex-wrap items-center gap-2">
       <ClientsViewSwitch current="list" />
-      {canWrite && (
+      {canCreate && (
         <Button onClick={() => setEditing("new")}>
           <Plus /> Add client
         </Button>
@@ -172,7 +174,7 @@ function ClientList({ title, purpose }: { title: string; purpose: string }) {
             hint={
               filtered
                 ? "Try another status, approval, service, fee revision, manager or search."
-                : canWrite
+                : canCreate
                   ? "Add your first client to start creating requirements and tracking joinings."
                   : "Clients show here once the Owner or a manager adds them."
             }
@@ -252,7 +254,7 @@ function ClientList({ title, purpose }: { title: string; purpose: string }) {
           </div>
         )}
       </div>
-      {canWrite && (
+      {(canCreate || canEdit) && (
         <ClientFormSheet
           client={editing === "new" ? null : editing}
           open={editing !== null}
