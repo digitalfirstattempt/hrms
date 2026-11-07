@@ -31568,6 +31568,308 @@
         ]
       }
     },
+    "/agency-registrations/public": {
+      "post": {
+        "operationId": "AgencyRegistrationPublicController_register",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterAgencyDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicRegistrationReceiptResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid details."
+          },
+          "429": {
+            "description": "Too many requests from this address. `Retry-After` gives the wait in seconds."
+          }
+        },
+        "tags": [
+          "AgencyRegistrationPublic"
+        ]
+      }
+    },
+    "/agency-registrations/public/resend": {
+      "post": {
+        "operationId": "AgencyRegistrationPublicController_resend",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResendVerificationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicRegistrationReceiptResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests from this address. `Retry-After` gives the wait in seconds."
+          }
+        },
+        "tags": [
+          "AgencyRegistrationPublic"
+        ]
+      }
+    },
+    "/agency-registrations/public/verify": {
+      "post": {
+        "operationId": "AgencyRegistrationPublicController_verify",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyAgencyEmailDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicVerifiedResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The link is not valid or has expired."
+          },
+          "429": {
+            "description": "Too many requests from this address. `Retry-After` gives the wait in seconds."
+          }
+        },
+        "tags": [
+          "AgencyRegistrationPublic"
+        ]
+      }
+    },
+    "/agency-registrations": {
+      "get": {
+        "operationId": "AgencyRegistrationsController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PENDING_VERIFICATION",
+                "PENDING_APPROVAL",
+                "APPROVED",
+                "REJECTED"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgencyRegistrationPage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner of the platform agency reviews requests."
+          }
+        },
+        "tags": [
+          "AgencyRegistrations"
+        ]
+      }
+    },
+    "/agency-registrations/{id}": {
+      "get": {
+        "operationId": "AgencyRegistrationsController_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgencyRegistrationResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner of the platform agency reviews requests."
+          },
+          "404": {
+            "description": "Request not found."
+          }
+        },
+        "tags": [
+          "AgencyRegistrations"
+        ]
+      }
+    },
+    "/agency-registrations/{id}/approve": {
+      "post": {
+        "operationId": "AgencyRegistrationsController_approve",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgencyRegistrationResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner of the platform agency reviews requests."
+          },
+          "404": {
+            "description": "Request not found."
+          },
+          "409": {
+            "description": "Already decided, email not confirmed, or the email is in use."
+          }
+        },
+        "tags": [
+          "AgencyRegistrations"
+        ]
+      }
+    },
+    "/agency-registrations/{id}/reject": {
+      "post": {
+        "operationId": "AgencyRegistrationsController_reject",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RejectAgencyRegistrationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgencyRegistrationResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner of the platform agency reviews requests."
+          },
+          "404": {
+            "description": "Request not found."
+          },
+          "409": {
+            "description": "Already decided."
+          }
+        },
+        "tags": [
+          "AgencyRegistrations"
+        ]
+      }
+    },
     "/vendors/{vendorId}/document-requests": {
       "get": {
         "operationId": "VendorDocumentRequestsController_list",
@@ -66882,6 +67184,260 @@
           "kind",
           "fileName",
           "sizeBytes"
+        ]
+      },
+      "RegisterAgencyDto": {
+        "type": "object",
+        "properties": {
+          "agencyName": {
+            "type": "string",
+            "example": "Deepa Staffing",
+            "maxLength": 120
+          },
+          "ownerName": {
+            "type": "string",
+            "example": "Deepa",
+            "maxLength": 120
+          },
+          "email": {
+            "type": "string",
+            "example": "deepa@example.test"
+          },
+          "phone": {
+            "type": "string",
+            "nullable": true,
+            "example": "9876543210"
+          },
+          "password": {
+            "type": "string",
+            "format": "password",
+            "minLength": 8
+          }
+        },
+        "required": [
+          "agencyName",
+          "ownerName",
+          "email",
+          "password"
+        ]
+      },
+      "PublicRegistrationReceiptResponse": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ]
+      },
+      "ResendVerificationDto": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "example": "deepa@example.test"
+          }
+        },
+        "required": [
+          "email"
+        ]
+      },
+      "VerifyAgencyEmailDto": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "The secret from the link in the verification email."
+          }
+        },
+        "required": [
+          "token"
+        ]
+      },
+      "PublicVerifiedResponse": {
+        "type": "object",
+        "properties": {
+          "agencyName": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING_VERIFICATION",
+              "PENDING_APPROVAL",
+              "APPROVED",
+              "REJECTED"
+            ]
+          }
+        },
+        "required": [
+          "agencyName",
+          "status"
+        ]
+      },
+      "RegistrationPerson": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "RegistrationAgency": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name"
+        ]
+      },
+      "AgencyRegistrationResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "number"
+          },
+          "agencyName": {
+            "type": "string"
+          },
+          "ownerName": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING_VERIFICATION",
+              "PENDING_APPROVAL",
+              "APPROVED",
+              "REJECTED"
+            ]
+          },
+          "verifiedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "decidedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "decidedBy": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RegistrationPerson"
+              }
+            ]
+          },
+          "rejectionReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "agency": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RegistrationAgency"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "agencyName",
+          "ownerName",
+          "email",
+          "phone",
+          "status",
+          "verifiedAt",
+          "decidedAt",
+          "decidedBy",
+          "rejectionReason",
+          "agency",
+          "createdAt"
+        ]
+      },
+      "AgencyRegistrationPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgencyRegistrationResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          },
+          "waitingCount": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize",
+          "waitingCount"
+        ]
+      },
+      "RejectAgencyRegistrationDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "reason"
         ]
       },
       "VendorDocRequestFileResponse": {

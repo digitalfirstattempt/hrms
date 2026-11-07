@@ -20,6 +20,7 @@ import {
   VENDOR_VISIBILITY_MODES,
   CLIENT_ONBOARDING_DOCUMENT_KINDS,
   CLIENT_ONBOARDING_EVENT_KINDS,
+  AGENCY_REGISTRATION_STATUSES,
   CLIENT_ONBOARDING_STATUSES,
   VENDOR_DOCUMENT_EVENT_KINDS,
   VENDOR_DOCUMENT_KINDS,
@@ -139,6 +140,7 @@ import {
   VendorVisibilityMode,
   ClientOnboardingDocumentKind,
   ClientOnboardingEventKind,
+  AgencyRegistrationStatus,
   ClientOnboardingStatus,
   VendorDocumentKind,
   VendorDocRequestEventKind,
@@ -279,6 +281,11 @@ describe('Prisma enums match @fa/shared', () => {
     ],
     ['VendorBroadcastKind', VendorBroadcastKind, VENDOR_BROADCAST_KINDS],
     ['VendorVisibilityMode', VendorVisibilityMode, VENDOR_VISIBILITY_MODES],
+    [
+      'AgencyRegistrationStatus',
+      AgencyRegistrationStatus,
+      AGENCY_REGISTRATION_STATUSES,
+    ],
     [
       'ClientOnboardingStatus',
       ClientOnboardingStatus,

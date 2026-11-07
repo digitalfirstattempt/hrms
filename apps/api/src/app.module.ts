@@ -18,6 +18,7 @@ import { CandidateImportModule } from './candidate-import/candidate-import.modul
 import { CandidatePrivacyModule } from './candidate-privacy/candidate-privacy.module.js';
 import { CandidatesModule } from './candidates/candidates.module.js';
 import { ChatModule } from './chat/chat.module.js';
+import { AgencyRegistrationsModule } from './agency-registrations/agency-registrations.module.js';
 import { ClientOnboardingModule } from './client-onboarding/client-onboarding.module.js';
 import { ClientsModule } from './clients/clients.module.js';
 import { RequestedWithMiddleware } from './common/requested-with.middleware.js';
@@ -158,6 +159,7 @@ import { VendorsModule } from './vendors/vendors.module.js';
     DailyCountsModule,
     AssistantModule,
     ClientOnboardingModule,
+    AgencyRegistrationsModule,
     VendorDocumentRequestsModule,
     VendorOnboardingModule,
   ],

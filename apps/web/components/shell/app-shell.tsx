@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { canAccess, findNavItem, navForRole, type NavItem, type NavSection } from "@fa/shared";
+import { PLATFORM_AGENCY_ID, canAccess, findNavItem, navForRole, type NavItem, type NavSection } from "@fa/shared";
 import { AttendanceAutopilot } from "@/components/shell/attendance-autopilot";
 import { AppSidebar } from "@/components/shell/app-sidebar";
 import { Topbar } from "@/components/shell/topbar";
@@ -19,12 +19,25 @@ function withoutMyPayslips<T extends { sections: NavSection[]; footer: NavItem[]
   return { ...nav, sections };
 }
 
+const PLATFORM_ITEMS = ["agency-registrations"];
+
+/** The nav without the platform items (T-821, D-670) for anyone outside the platform agency: it only hides the link, the API answers 403. */
+function withoutPlatform<T extends { sections: NavSection[]; footer: NavItem[] }>(nav: T): T {
+  const sections = nav.sections
+    .map((s) => ({ ...s, items: s.items.filter((i) => !PLATFORM_ITEMS.includes(i.slug)) }))
+    .filter((s) => s.items.length > 0);
+  return { ...nav, sections };
+}
+
 /** Staff shell. Sidebar, topbar and ⌘K follow the session user's role (D-011). Render inside `SessionGate`. */
 export function AppShell({ defaultOpen, children }: { defaultOpen: boolean; children: React.ReactNode }) {
-  const { role } = useCurrentUser();
+  const { role, agencyId } = useCurrentUser();
   const item = findNavItem(MY_PAYSLIPS);
   const open = useMyPayslipsOpen(Boolean(item && canAccess(role, item))).data?.enabled === true;
-  const nav = useMemo(() => (open ? navForRole(role) : withoutMyPayslips(navForRole(role))), [role, open]);
+  const nav = useMemo(() => {
+    const base = open ? navForRole(role) : withoutMyPayslips(navForRole(role));
+    return agencyId === PLATFORM_AGENCY_ID ? base : withoutPlatform(base);
+  }, [role, open, agencyId]);
   return (
     <SidebarProvider defaultOpen={defaultOpen} data-role={role}>
       <AttendanceAutopilot />
