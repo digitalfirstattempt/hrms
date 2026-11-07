@@ -920,7 +920,9 @@ export class StaffingInvoicesService {
           ON t."deploymentId" = m."id" AND t."month" = ${first}::date AND t."status" = 'CLIENT_APPROVED'
         WHERE m."clientId" = ${clientId}
       )
-      SELECT MIN("site") AS "site",
+      -- The shown spelling of a site written two ways is the lowest in byte order, not the database's
+      -- collation, so every database shows the same one ("Pune" before "pune").
+      SELECT MIN("site" COLLATE "C") AS "site",
         (COUNT(*) FILTER (WHERE "billable"))::int AS "headcount",
         (COUNT(*) FILTER (WHERE NOT "billable"))::int AS "excluded",
         COALESCE(array_agg("userId"::text), '{}')::text[] AS "userIds",
