@@ -72,6 +72,13 @@ export class CandidateImportResponse {
   @ApiProperty()
   validateOnly: boolean;
 
+  @ApiProperty({
+    format: 'uuid',
+    description:
+      'Names this run in the `import.completed` webhook event; a fresh value every call, not stored.',
+  })
+  runId: string;
+
   @ApiProperty({ example: 120 })
   total: number;
 

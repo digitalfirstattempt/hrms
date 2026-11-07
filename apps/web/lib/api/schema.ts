@@ -12794,7 +12794,7 @@ export interface components {
             name: string;
             /** @description The https address events are sent to. */
             targetUrl: string;
-            events: ("candidate.created" | "submission.stage_changed" | "joining.scheduled" | "invoice.issued")[];
+            events: ("candidate.created" | "submission.stage_changed" | "joining.scheduled" | "invoice.issued" | "import.completed")[];
             /** @description The last four characters of the signing secret, to tell secrets apart. */
             secretHint: string;
             /** @description False while paused: nothing is sent and deliveries wait. */
@@ -12819,7 +12819,7 @@ export interface components {
             name: string;
             /** @example https://example.com/hooks/fa */
             targetUrl: string;
-            events: ("candidate.created" | "submission.stage_changed" | "joining.scheduled" | "invoice.issued")[];
+            events: ("candidate.created" | "submission.stage_changed" | "joining.scheduled" | "invoice.issued" | "import.completed")[];
         };
         IntegrationSecretResponse: {
             /** Format: uuid */
@@ -12827,7 +12827,7 @@ export interface components {
             name: string;
             /** @description The https address events are sent to. */
             targetUrl: string;
-            events: ("candidate.created" | "submission.stage_changed" | "joining.scheduled" | "invoice.issued")[];
+            events: ("candidate.created" | "submission.stage_changed" | "joining.scheduled" | "invoice.issued" | "import.completed")[];
             /** @description The last four characters of the signing secret, to tell secrets apart. */
             secretHint: string;
             /** @description False while paused: nothing is sent and deliveries wait. */
@@ -12848,7 +12848,7 @@ export interface components {
             name?: string;
             /** @example https://example.com/hooks/fa */
             targetUrl?: string;
-            events?: ("candidate.created" | "submission.stage_changed" | "joining.scheduled" | "invoice.issued")[];
+            events?: ("candidate.created" | "submission.stage_changed" | "joining.scheduled" | "invoice.issued" | "import.completed")[];
         };
         WebhookDeliveryResponse: {
             /** Format: uuid */
@@ -12924,6 +12924,11 @@ export interface components {
         };
         CandidateImportResponse: {
             validateOnly: boolean;
+            /**
+             * Format: uuid
+             * @description Names this run in the `import.completed` webhook event; a fresh value every call, not stored.
+             */
+            runId: string;
             /** @example 120 */
             total: number;
             /** @example 118 */

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   CANDIDATE_IMPORT_FIELD_KEYS,
   CANDIDATE_IMPORT_FIELDS,
@@ -197,6 +198,7 @@ export class CandidateImportService {
     }
     return {
       validateOnly,
+      runId: randomUUID(),
       total: read.rows.length,
       imported,
       valid,

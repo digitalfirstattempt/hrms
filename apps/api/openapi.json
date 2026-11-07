@@ -45815,7 +45815,8 @@
                 "candidate.created",
                 "submission.stage_changed",
                 "joining.scheduled",
-                "invoice.issued"
+                "invoice.issued",
+                "import.completed"
               ]
             }
           },
@@ -45908,7 +45909,8 @@
                 "candidate.created",
                 "submission.stage_changed",
                 "joining.scheduled",
-                "invoice.issued"
+                "invoice.issued",
+                "import.completed"
               ]
             }
           }
@@ -45941,7 +45943,8 @@
                 "candidate.created",
                 "submission.stage_changed",
                 "joining.scheduled",
-                "invoice.issued"
+                "invoice.issued",
+                "import.completed"
               ]
             }
           },
@@ -46013,7 +46016,8 @@
                 "candidate.created",
                 "submission.stage_changed",
                 "joining.scheduled",
-                "invoice.issued"
+                "invoice.issued",
+                "import.completed"
               ]
             }
           }
@@ -46262,6 +46266,11 @@
           "validateOnly": {
             "type": "boolean"
           },
+          "runId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Names this run in the `import.completed` webhook event; a fresh value every call, not stored."
+          },
           "total": {
             "type": "number",
             "example": 120
@@ -46287,6 +46296,7 @@
         },
         "required": [
           "validateOnly",
+          "runId",
           "total",
           "imported",
           "valid",

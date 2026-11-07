@@ -1,10 +1,11 @@
 import { Module } from '@nestjs/common';
+import { IntegrationsModule } from '../integrations/integrations.module.js';
 import { CandidatesModule } from '../candidates/candidates.module.js';
 import { CandidateImportController } from './candidate-import.controller.js';
 import { CandidateImportService } from './candidate-import.service.js';
 
 @Module({
-  imports: [CandidatesModule],
+  imports: [CandidatesModule, IntegrationsModule],
   controllers: [CandidateImportController],
   providers: [CandidateImportService],
 })
