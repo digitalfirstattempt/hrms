@@ -2,6 +2,7 @@
 
 import { useMemo } from "react";
 import { PLATFORM_AGENCY_ID, canAccess, findNavItem, navForRole, type NavItem, type NavSection } from "@fa/shared";
+import { AgencyAccessGate } from "@/components/shell/agency-access-gate";
 import { AttendanceAutopilot } from "@/components/shell/attendance-autopilot";
 import { AppSidebar } from "@/components/shell/app-sidebar";
 import { Topbar } from "@/components/shell/topbar";
@@ -44,7 +45,9 @@ export function AppShell({ defaultOpen, children }: { defaultOpen: boolean; chil
       <AppSidebar sections={nav.sections} footer={nav.footer} />
       <SidebarInset>
         <Topbar sections={nav.sections} footer={nav.footer} />
-        <div className="mx-auto w-full max-w-7xl flex-1 p-4 md:p-6">{children}</div>
+        <div className="mx-auto w-full max-w-7xl flex-1 p-4 md:p-6">
+          <AgencyAccessGate>{children}</AgencyAccessGate>
+        </div>
       </SidebarInset>
     </SidebarProvider>
   );

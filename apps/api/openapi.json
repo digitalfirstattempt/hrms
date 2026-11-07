@@ -786,6 +786,1256 @@
         ]
       }
     },
+    "/subscription/access": {
+      "get": {
+        "operationId": "SubscriptionsController_accessState",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgencyAccessResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Subscriptions"
+        ]
+      }
+    },
+    "/subscription": {
+      "get": {
+        "operationId": "SubscriptionsController_current",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner reads it."
+          }
+        },
+        "tags": [
+          "Subscriptions"
+        ]
+      }
+    },
+    "/subscription/plans": {
+      "get": {
+        "operationId": "SubscriptionsController_plans",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionPlanList"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner reads them."
+          }
+        },
+        "tags": [
+          "Subscriptions"
+        ]
+      }
+    },
+    "/subscription/changes": {
+      "get": {
+        "operationId": "SubscriptionsController_changes",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionChangePage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner reads them."
+          }
+        },
+        "tags": [
+          "Subscriptions"
+        ]
+      }
+    },
+    "/subscription/subscribe": {
+      "post": {
+        "operationId": "SubscriptionsController_subscribe",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChoosePlanDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or unknown plan."
+          },
+          "403": {
+            "description": "Only the Owner subscribes."
+          },
+          "409": {
+            "description": "Already subscribed."
+          }
+        },
+        "tags": [
+          "Subscriptions"
+        ]
+      }
+    },
+    "/subscription/change": {
+      "post": {
+        "operationId": "SubscriptionsController_change",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChoosePlanDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or unknown plan."
+          },
+          "403": {
+            "description": "Only the Owner changes the plan."
+          },
+          "409": {
+            "description": "No active subscription, or nothing would change."
+          }
+        },
+        "tags": [
+          "Subscriptions"
+        ]
+      }
+    },
+    "/subscription/cancel": {
+      "post": {
+        "operationId": "SubscriptionsController_cancel",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner cancels."
+          },
+          "409": {
+            "description": "Nothing to cancel."
+          }
+        },
+        "tags": [
+          "Subscriptions"
+        ]
+      }
+    },
+    "/subscription/resume": {
+      "post": {
+        "operationId": "SubscriptionsController_resume",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner resumes."
+          },
+          "409": {
+            "description": "No cancellation to withdraw."
+          }
+        },
+        "tags": [
+          "Subscriptions"
+        ]
+      }
+    },
+    "/subscription/renew": {
+      "post": {
+        "operationId": "SubscriptionsController_renew",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner renews."
+          },
+          "409": {
+            "description": "Not active, cancelling, or too early to renew."
+          }
+        },
+        "tags": [
+          "Subscriptions"
+        ]
+      }
+    },
+    "/platform/subscriptions": {
+      "get": {
+        "operationId": "PlatformSubscriptionsController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformSubscriptionPage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the platform owner."
+          }
+        },
+        "tags": [
+          "PlatformSubscriptions"
+        ]
+      }
+    },
+    "/platform/subscriptions/{agencyId}/suspend": {
+      "post": {
+        "operationId": "PlatformSubscriptionsController_suspend",
+        "parameters": [
+          {
+            "name": "agencyId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SuspendAgencyDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "The agency is suspended."
+          },
+          "403": {
+            "description": "Only the platform owner."
+          },
+          "404": {
+            "description": "Agency not found."
+          },
+          "409": {
+            "description": "Already suspended."
+          }
+        },
+        "tags": [
+          "PlatformSubscriptions"
+        ]
+      }
+    },
+    "/platform/subscriptions/{agencyId}/reactivate": {
+      "post": {
+        "operationId": "PlatformSubscriptionsController_reactivate",
+        "parameters": [
+          {
+            "name": "agencyId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReactivateAgencyDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "The agency is reactivated."
+          },
+          "403": {
+            "description": "Only the platform owner."
+          },
+          "404": {
+            "description": "Agency not found."
+          },
+          "409": {
+            "description": "Nothing to reactivate."
+          }
+        },
+        "tags": [
+          "PlatformSubscriptions"
+        ]
+      }
+    },
+    "/subscription-billing/summary": {
+      "get": {
+        "operationId": "SubscriptionBillingController_summary",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingSummaryResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "SubscriptionBilling"
+        ]
+      }
+    },
+    "/subscription-billing/details": {
+      "get": {
+        "operationId": "SubscriptionBillingController_details",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingDetailsResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "SubscriptionBilling"
+        ]
+      },
+      "put": {
+        "operationId": "SubscriptionBillingController_updateDetails",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateBillingDetailsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingDetailsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid GSTIN or text."
+          }
+        },
+        "tags": [
+          "SubscriptionBilling"
+        ]
+      }
+    },
+    "/subscription-billing/invoices": {
+      "get": {
+        "operationId": "SubscriptionBillingController_invoices",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ISSUED",
+                "VOID"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformInvoicePage"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "SubscriptionBilling"
+        ]
+      }
+    },
+    "/subscription-billing/invoices/{id}": {
+      "get": {
+        "operationId": "SubscriptionBillingController_invoice",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformInvoiceResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Invoice not found or not yours."
+          }
+        },
+        "tags": [
+          "SubscriptionBilling"
+        ]
+      }
+    },
+    "/subscription-billing/invoices/{id}/pdf": {
+      "get": {
+        "operationId": "SubscriptionBillingController_pdf",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The invoice as a tax-invoice PDF, as an attachment.",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Invoice not found or not yours."
+          }
+        },
+        "tags": [
+          "SubscriptionBilling"
+        ]
+      }
+    },
+    "/subscription-billing/payments": {
+      "get": {
+        "operationId": "SubscriptionBillingController_payments",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformPaymentPage"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "SubscriptionBilling"
+        ]
+      }
+    },
+    "/subscription-billing/transactions": {
+      "get": {
+        "operationId": "SubscriptionBillingController_transactions",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformTransactionPage"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "SubscriptionBilling"
+        ]
+      }
+    },
+    "/platform/billing/agencies": {
+      "get": {
+        "operationId": "PlatformBillingController_agencies",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformBillingAgencyPage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a platform operator."
+          }
+        },
+        "tags": [
+          "PlatformBilling"
+        ]
+      }
+    },
+    "/platform/billing/invoices": {
+      "get": {
+        "operationId": "PlatformBillingController_invoices",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ISSUED",
+                "VOID"
+              ]
+            }
+          },
+          {
+            "name": "agencyId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformInvoicePage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a platform operator."
+          }
+        },
+        "tags": [
+          "PlatformBilling"
+        ]
+      },
+      "post": {
+        "operationId": "PlatformBillingController_issue",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IssuePlatformInvoiceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssuedPlatformInvoiceResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a platform operator."
+          },
+          "404": {
+            "description": "No such agency or subscription."
+          },
+          "409": {
+            "description": "Nothing to bill for this period."
+          }
+        },
+        "tags": [
+          "PlatformBilling"
+        ]
+      }
+    },
+    "/platform/billing/invoices/{id}": {
+      "get": {
+        "operationId": "PlatformBillingController_invoice",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformInvoiceResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a platform operator."
+          },
+          "404": {
+            "description": "No such invoice."
+          }
+        },
+        "tags": [
+          "PlatformBilling"
+        ]
+      }
+    },
+    "/platform/billing/invoices/{id}/pdf": {
+      "get": {
+        "operationId": "PlatformBillingController_pdf",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The invoice as a tax-invoice PDF, as an attachment.",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a platform operator."
+          }
+        },
+        "tags": [
+          "PlatformBilling"
+        ]
+      }
+    },
+    "/platform/billing/invoices/{id}/void": {
+      "post": {
+        "operationId": "PlatformBillingController_voidInvoice",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VoidPlatformInvoiceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformInvoiceResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a platform operator."
+          },
+          "409": {
+            "description": "Already void, or it has payments."
+          }
+        },
+        "tags": [
+          "PlatformBilling"
+        ]
+      }
+    },
+    "/platform/billing/invoices/{id}/payments": {
+      "post": {
+        "operationId": "PlatformBillingController_recordPayment",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordPlatformPaymentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformPaymentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "More than is owed, or a bad date."
+          },
+          "403": {
+            "description": "Not a platform operator."
+          },
+          "409": {
+            "description": "The invoice is void."
+          }
+        },
+        "tags": [
+          "PlatformBilling"
+        ]
+      }
+    },
+    "/platform/billing/payments": {
+      "get": {
+        "operationId": "PlatformBillingController_payments",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "agencyId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformPaymentPage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a platform operator."
+          }
+        },
+        "tags": [
+          "PlatformBilling"
+        ]
+      }
+    },
+    "/platform/billing/payments/{id}/reverse": {
+      "post": {
+        "operationId": "PlatformBillingController_reversePayment",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReversePlatformPaymentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformPaymentResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a platform operator."
+          },
+          "409": {
+            "description": "Already reversed."
+          }
+        },
+        "tags": [
+          "PlatformBilling"
+        ]
+      }
+    },
+    "/platform/billing/transactions": {
+      "get": {
+        "operationId": "PlatformBillingController_transactions",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "agencyId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformTransactionPage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a platform operator."
+          }
+        },
+        "tags": [
+          "PlatformBilling"
+        ]
+      }
+    },
     "/settings/app": {
       "get": {
         "operationId": "AppSettingsController_getAll",
@@ -30434,1095 +31684,6 @@
         ]
       }
     },
-    "/subscription": {
-      "get": {
-        "operationId": "SubscriptionsController_current",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SubscriptionResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Only the Owner reads it."
-          }
-        },
-        "tags": [
-          "Subscriptions"
-        ]
-      }
-    },
-    "/subscription/plans": {
-      "get": {
-        "operationId": "SubscriptionsController_plans",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SubscriptionPlanList"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Only the Owner reads them."
-          }
-        },
-        "tags": [
-          "Subscriptions"
-        ]
-      }
-    },
-    "/subscription/changes": {
-      "get": {
-        "operationId": "SubscriptionsController_changes",
-        "parameters": [
-          {
-            "name": "page",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "maximum": 10000,
-              "default": 1,
-              "type": "number"
-            }
-          },
-          {
-            "name": "pageSize",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "maximum": 100,
-              "default": 20,
-              "type": "number"
-            }
-          },
-          {
-            "name": "q",
-            "required": false,
-            "in": "query",
-            "description": "Search text.",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SubscriptionChangePage"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Only the Owner reads them."
-          }
-        },
-        "tags": [
-          "Subscriptions"
-        ]
-      }
-    },
-    "/subscription/subscribe": {
-      "post": {
-        "operationId": "SubscriptionsController_subscribe",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ChoosePlanDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SubscriptionResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid input or unknown plan."
-          },
-          "403": {
-            "description": "Only the Owner subscribes."
-          },
-          "409": {
-            "description": "Already subscribed."
-          }
-        },
-        "tags": [
-          "Subscriptions"
-        ]
-      }
-    },
-    "/subscription/change": {
-      "post": {
-        "operationId": "SubscriptionsController_change",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ChoosePlanDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SubscriptionResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid input or unknown plan."
-          },
-          "403": {
-            "description": "Only the Owner changes the plan."
-          },
-          "409": {
-            "description": "No active subscription, or nothing would change."
-          }
-        },
-        "tags": [
-          "Subscriptions"
-        ]
-      }
-    },
-    "/subscription/cancel": {
-      "post": {
-        "operationId": "SubscriptionsController_cancel",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SubscriptionResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Only the Owner cancels."
-          },
-          "409": {
-            "description": "Nothing to cancel."
-          }
-        },
-        "tags": [
-          "Subscriptions"
-        ]
-      }
-    },
-    "/subscription/resume": {
-      "post": {
-        "operationId": "SubscriptionsController_resume",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SubscriptionResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Only the Owner resumes."
-          },
-          "409": {
-            "description": "No cancellation to withdraw."
-          }
-        },
-        "tags": [
-          "Subscriptions"
-        ]
-      }
-    },
-    "/subscription/renew": {
-      "post": {
-        "operationId": "SubscriptionsController_renew",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SubscriptionResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Only the Owner renews."
-          },
-          "409": {
-            "description": "Not active, cancelling, or too early to renew."
-          }
-        },
-        "tags": [
-          "Subscriptions"
-        ]
-      }
-    },
-    "/subscription-billing/summary": {
-      "get": {
-        "operationId": "SubscriptionBillingController_summary",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BillingSummaryResponse"
-                }
-              }
-            }
-          }
-        },
-        "tags": [
-          "SubscriptionBilling"
-        ]
-      }
-    },
-    "/subscription-billing/details": {
-      "get": {
-        "operationId": "SubscriptionBillingController_details",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BillingDetailsResponse"
-                }
-              }
-            }
-          }
-        },
-        "tags": [
-          "SubscriptionBilling"
-        ]
-      },
-      "put": {
-        "operationId": "SubscriptionBillingController_updateDetails",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateBillingDetailsDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BillingDetailsResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid GSTIN or text."
-          }
-        },
-        "tags": [
-          "SubscriptionBilling"
-        ]
-      }
-    },
-    "/subscription-billing/invoices": {
-      "get": {
-        "operationId": "SubscriptionBillingController_invoices",
-        "parameters": [
-          {
-            "name": "page",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "maximum": 10000,
-              "default": 1,
-              "type": "number"
-            }
-          },
-          {
-            "name": "pageSize",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "maximum": 100,
-              "default": 20,
-              "type": "number"
-            }
-          },
-          {
-            "name": "q",
-            "required": false,
-            "in": "query",
-            "description": "Search text.",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "status",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "ISSUED",
-                "VOID"
-              ]
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PlatformInvoicePage"
-                }
-              }
-            }
-          }
-        },
-        "tags": [
-          "SubscriptionBilling"
-        ]
-      }
-    },
-    "/subscription-billing/invoices/{id}": {
-      "get": {
-        "operationId": "SubscriptionBillingController_invoice",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PlatformInvoiceResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Invoice not found or not yours."
-          }
-        },
-        "tags": [
-          "SubscriptionBilling"
-        ]
-      }
-    },
-    "/subscription-billing/invoices/{id}/pdf": {
-      "get": {
-        "operationId": "SubscriptionBillingController_pdf",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The invoice as a tax-invoice PDF, as an attachment.",
-            "content": {
-              "application/pdf": {
-                "schema": {
-                  "type": "string",
-                  "format": "binary"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Invoice not found or not yours."
-          }
-        },
-        "tags": [
-          "SubscriptionBilling"
-        ]
-      }
-    },
-    "/subscription-billing/payments": {
-      "get": {
-        "operationId": "SubscriptionBillingController_payments",
-        "parameters": [
-          {
-            "name": "page",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "maximum": 10000,
-              "default": 1,
-              "type": "number"
-            }
-          },
-          {
-            "name": "pageSize",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "maximum": 100,
-              "default": 20,
-              "type": "number"
-            }
-          },
-          {
-            "name": "q",
-            "required": false,
-            "in": "query",
-            "description": "Search text.",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PlatformPaymentPage"
-                }
-              }
-            }
-          }
-        },
-        "tags": [
-          "SubscriptionBilling"
-        ]
-      }
-    },
-    "/subscription-billing/transactions": {
-      "get": {
-        "operationId": "SubscriptionBillingController_transactions",
-        "parameters": [
-          {
-            "name": "page",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "maximum": 10000,
-              "default": 1,
-              "type": "number"
-            }
-          },
-          {
-            "name": "pageSize",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "maximum": 100,
-              "default": 20,
-              "type": "number"
-            }
-          },
-          {
-            "name": "q",
-            "required": false,
-            "in": "query",
-            "description": "Search text.",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PlatformTransactionPage"
-                }
-              }
-            }
-          }
-        },
-        "tags": [
-          "SubscriptionBilling"
-        ]
-      }
-    },
-    "/platform/billing/agencies": {
-      "get": {
-        "operationId": "PlatformBillingController_agencies",
-        "parameters": [
-          {
-            "name": "page",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "maximum": 10000,
-              "default": 1,
-              "type": "number"
-            }
-          },
-          {
-            "name": "pageSize",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "maximum": 100,
-              "default": 20,
-              "type": "number"
-            }
-          },
-          {
-            "name": "q",
-            "required": false,
-            "in": "query",
-            "description": "Search text.",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PlatformBillingAgencyPage"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Not a platform operator."
-          }
-        },
-        "tags": [
-          "PlatformBilling"
-        ]
-      }
-    },
-    "/platform/billing/invoices": {
-      "get": {
-        "operationId": "PlatformBillingController_invoices",
-        "parameters": [
-          {
-            "name": "page",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "maximum": 10000,
-              "default": 1,
-              "type": "number"
-            }
-          },
-          {
-            "name": "pageSize",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "maximum": 100,
-              "default": 20,
-              "type": "number"
-            }
-          },
-          {
-            "name": "q",
-            "required": false,
-            "in": "query",
-            "description": "Search text.",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "status",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "ISSUED",
-                "VOID"
-              ]
-            }
-          },
-          {
-            "name": "agencyId",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PlatformInvoicePage"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Not a platform operator."
-          }
-        },
-        "tags": [
-          "PlatformBilling"
-        ]
-      },
-      "post": {
-        "operationId": "PlatformBillingController_issue",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/IssuePlatformInvoiceDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/IssuedPlatformInvoiceResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Not a platform operator."
-          },
-          "404": {
-            "description": "No such agency or subscription."
-          },
-          "409": {
-            "description": "Nothing to bill for this period."
-          }
-        },
-        "tags": [
-          "PlatformBilling"
-        ]
-      }
-    },
-    "/platform/billing/invoices/{id}": {
-      "get": {
-        "operationId": "PlatformBillingController_invoice",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PlatformInvoiceResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Not a platform operator."
-          },
-          "404": {
-            "description": "No such invoice."
-          }
-        },
-        "tags": [
-          "PlatformBilling"
-        ]
-      }
-    },
-    "/platform/billing/invoices/{id}/pdf": {
-      "get": {
-        "operationId": "PlatformBillingController_pdf",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The invoice as a tax-invoice PDF, as an attachment.",
-            "content": {
-              "application/pdf": {
-                "schema": {
-                  "type": "string",
-                  "format": "binary"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Not a platform operator."
-          }
-        },
-        "tags": [
-          "PlatformBilling"
-        ]
-      }
-    },
-    "/platform/billing/invoices/{id}/void": {
-      "post": {
-        "operationId": "PlatformBillingController_voidInvoice",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/VoidPlatformInvoiceDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PlatformInvoiceResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Not a platform operator."
-          },
-          "409": {
-            "description": "Already void, or it has payments."
-          }
-        },
-        "tags": [
-          "PlatformBilling"
-        ]
-      }
-    },
-    "/platform/billing/invoices/{id}/payments": {
-      "post": {
-        "operationId": "PlatformBillingController_recordPayment",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RecordPlatformPaymentDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PlatformPaymentResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "More than is owed, or a bad date."
-          },
-          "403": {
-            "description": "Not a platform operator."
-          },
-          "409": {
-            "description": "The invoice is void."
-          }
-        },
-        "tags": [
-          "PlatformBilling"
-        ]
-      }
-    },
-    "/platform/billing/payments": {
-      "get": {
-        "operationId": "PlatformBillingController_payments",
-        "parameters": [
-          {
-            "name": "page",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "maximum": 10000,
-              "default": 1,
-              "type": "number"
-            }
-          },
-          {
-            "name": "pageSize",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "maximum": 100,
-              "default": 20,
-              "type": "number"
-            }
-          },
-          {
-            "name": "q",
-            "required": false,
-            "in": "query",
-            "description": "Search text.",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "agencyId",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PlatformPaymentPage"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Not a platform operator."
-          }
-        },
-        "tags": [
-          "PlatformBilling"
-        ]
-      }
-    },
-    "/platform/billing/payments/{id}/reverse": {
-      "post": {
-        "operationId": "PlatformBillingController_reversePayment",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ReversePlatformPaymentDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PlatformPaymentResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Not a platform operator."
-          },
-          "409": {
-            "description": "Already reversed."
-          }
-        },
-        "tags": [
-          "PlatformBilling"
-        ]
-      }
-    },
-    "/platform/billing/transactions": {
-      "get": {
-        "operationId": "PlatformBillingController_transactions",
-        "parameters": [
-          {
-            "name": "page",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "maximum": 10000,
-              "default": 1,
-              "type": "number"
-            }
-          },
-          {
-            "name": "pageSize",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "maximum": 100,
-              "default": 20,
-              "type": "number"
-            }
-          },
-          {
-            "name": "q",
-            "required": false,
-            "in": "query",
-            "description": "Search text.",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "agencyId",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PlatformTransactionPage"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Not a platform operator."
-          }
-        },
-        "tags": [
-          "PlatformBilling"
-        ]
-      }
-    },
     "/automation-rules": {
       "get": {
         "operationId": "AutomationRulesController_list",
@@ -35076,6 +35237,1062 @@
           "contactName",
           "email",
           "isMain"
+        ]
+      },
+      "AgencyAccessResponse": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "FULL",
+              "GRACE",
+              "RESTRICTED",
+              "SUSPENDED"
+            ]
+          },
+          "notice": {
+            "type": "string",
+            "enum": [
+              "TRIAL_ENDING",
+              "PLAN_ENDING",
+              "LAPSED",
+              "SUSPENDED_BY_PLATFORM"
+            ],
+            "nullable": true
+          },
+          "periodEnd": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "The end of the trial or paid period the notice is about."
+          },
+          "nextStateAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "When the state gets stricter."
+          },
+          "nextState": {
+            "type": "string",
+            "enum": [
+              "FULL",
+              "GRACE",
+              "RESTRICTED",
+              "SUSPENDED"
+            ],
+            "nullable": true
+          },
+          "canManageSubscription": {
+            "type": "boolean",
+            "description": "True for the agency Owner."
+          }
+        },
+        "required": [
+          "state",
+          "notice",
+          "periodEnd",
+          "nextStateAt",
+          "nextState",
+          "canManageSubscription"
+        ]
+      },
+      "SubscriptionPlanResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string",
+            "example": "GROWTH"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "monthlyPaise": {
+            "type": "number",
+            "description": "Price for one month, in paise."
+          },
+          "yearlyPaise": {
+            "type": "number",
+            "description": "Price for one year, in paise."
+          },
+          "sortOrder": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "description",
+          "monthlyPaise",
+          "yearlyPaise",
+          "sortOrder"
+        ]
+      },
+      "PendingPlanChange": {
+        "type": "object",
+        "properties": {
+          "plan": {
+            "$ref": "#/components/schemas/SubscriptionPlanResponse"
+          },
+          "interval": {
+            "type": "string",
+            "enum": [
+              "MONTHLY",
+              "YEARLY"
+            ]
+          }
+        },
+        "required": [
+          "plan",
+          "interval"
+        ]
+      },
+      "SubscriptionResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "TRIALING",
+              "ACTIVE",
+              "CANCELLED",
+              "EXPIRED"
+            ]
+          },
+          "plan": {
+            "$ref": "#/components/schemas/SubscriptionPlanResponse"
+          },
+          "interval": {
+            "type": "string",
+            "enum": [
+              "MONTHLY",
+              "YEARLY"
+            ]
+          },
+          "pricePaise": {
+            "type": "number"
+          },
+          "trialEndsAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "currentPeriodStart": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "currentPeriodEnd": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "cancelAtPeriodEnd": {
+            "type": "boolean"
+          },
+          "cancelledAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "pendingChange": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PendingPlanChange"
+              }
+            ]
+          },
+          "nextRenewalPaise": {
+            "type": "number",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "plan",
+          "interval",
+          "pricePaise",
+          "trialEndsAt",
+          "currentPeriodStart",
+          "currentPeriodEnd",
+          "cancelAtPeriodEnd",
+          "cancelledAt",
+          "pendingChange",
+          "nextRenewalPaise"
+        ]
+      },
+      "SubscriptionPlanList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SubscriptionPlanResponse"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "SubscriptionChangeResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "TRIAL_STARTED",
+              "SUBSCRIBED",
+              "UPGRADED",
+              "DOWNGRADE_SCHEDULED",
+              "CHANGE_UNSCHEDULED",
+              "CANCEL_SCHEDULED",
+              "RESUMED",
+              "RENEWED",
+              "CANCELLED",
+              "TRIAL_EXPIRED",
+              "SUSPENDED",
+              "REACTIVATED"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "changedByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "action",
+          "detail",
+          "changedByName",
+          "createdAt"
+        ]
+      },
+      "SubscriptionChangePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SubscriptionChangeResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "ChoosePlanDto": {
+        "type": "object",
+        "properties": {
+          "planCode": {
+            "type": "string",
+            "example": "GROWTH",
+            "description": "A plan `code`."
+          },
+          "interval": {
+            "type": "string",
+            "enum": [
+              "MONTHLY",
+              "YEARLY"
+            ]
+          }
+        },
+        "required": [
+          "planCode",
+          "interval"
+        ]
+      },
+      "PlatformSubscriptionResponse": {
+        "type": "object",
+        "properties": {
+          "agencyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "agencyName": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "TRIALING",
+              "ACTIVE",
+              "CANCELLED",
+              "EXPIRED"
+            ]
+          },
+          "planName": {
+            "type": "string"
+          },
+          "interval": {
+            "type": "string",
+            "enum": [
+              "MONTHLY",
+              "YEARLY"
+            ]
+          },
+          "currentPeriodEnd": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "access": {
+            "type": "string",
+            "enum": [
+              "FULL",
+              "GRACE",
+              "RESTRICTED",
+              "SUSPENDED"
+            ]
+          },
+          "suspendedByPlatform": {
+            "type": "boolean",
+            "description": "The platform suspended this agency."
+          }
+        },
+        "required": [
+          "agencyId",
+          "agencyName",
+          "status",
+          "planName",
+          "interval",
+          "currentPeriodEnd",
+          "access",
+          "suspendedByPlatform"
+        ]
+      },
+      "PlatformSubscriptionPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlatformSubscriptionResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "SuspendAgencyDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "description": "Why the agency is suspended."
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "ReactivateAgencyDto": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "BillingSummaryResponse": {
+        "type": "object",
+        "properties": {
+          "outstandingPaise": {
+            "type": "number"
+          },
+          "overduePaise": {
+            "type": "number"
+          },
+          "openInvoices": {
+            "type": "number"
+          },
+          "paidPaise": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "outstandingPaise",
+          "overduePaise",
+          "openInvoices",
+          "paidPaise"
+        ]
+      },
+      "BillingDetailsResponse": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "gstin": {
+            "type": "string",
+            "nullable": true
+          },
+          "address": {
+            "type": "string",
+            "nullable": true
+          },
+          "placeOfSupply": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "name",
+          "gstin",
+          "address",
+          "placeOfSupply"
+        ]
+      },
+      "UpdateBillingDetailsDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 120
+          },
+          "gstin": {
+            "type": "string",
+            "nullable": true,
+            "example": "29AABCU9603R1ZX"
+          },
+          "address": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 300
+          }
+        }
+      },
+      "PlatformInvoiceResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "number"
+          },
+          "number": {
+            "type": "string"
+          },
+          "agencyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "agencyName": {
+            "type": "string"
+          },
+          "planName": {
+            "type": "string"
+          },
+          "interval": {
+            "type": "string",
+            "enum": [
+              "MONTHLY",
+              "YEARLY"
+            ]
+          },
+          "periodStart": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "periodEnd": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "invoiceDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "dueDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "sellerName": {
+            "type": "string"
+          },
+          "sellerGstin": {
+            "type": "string"
+          },
+          "sellerAddress": {
+            "type": "string",
+            "nullable": true
+          },
+          "sellerPan": {
+            "type": "string",
+            "nullable": true
+          },
+          "sacCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "placeOfSupply": {
+            "type": "string",
+            "example": "Karnataka (29)"
+          },
+          "buyerName": {
+            "type": "string"
+          },
+          "buyerGstin": {
+            "type": "string",
+            "nullable": true
+          },
+          "buyerAddress": {
+            "type": "string",
+            "nullable": true
+          },
+          "interState": {
+            "type": "boolean"
+          },
+          "subtotalPaise": {
+            "type": "number"
+          },
+          "gstRatePercent": {
+            "type": "number"
+          },
+          "cgstPaise": {
+            "type": "number"
+          },
+          "sgstPaise": {
+            "type": "number"
+          },
+          "igstPaise": {
+            "type": "number"
+          },
+          "totalPaise": {
+            "type": "number"
+          },
+          "totalInWords": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ISSUED",
+              "VOID"
+            ]
+          },
+          "standing": {
+            "type": "string",
+            "enum": [
+              "OPEN",
+              "PART_PAID",
+              "PAID",
+              "OVERDUE",
+              "VOID"
+            ]
+          },
+          "paidPaise": {
+            "type": "number"
+          },
+          "outstandingPaise": {
+            "type": "number"
+          },
+          "voidedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "voidReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "issuedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "issuedByName": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "number",
+          "agencyId",
+          "agencyName",
+          "planName",
+          "interval",
+          "periodStart",
+          "periodEnd",
+          "invoiceDate",
+          "dueDate",
+          "sellerName",
+          "sellerGstin",
+          "sellerAddress",
+          "sellerPan",
+          "sacCode",
+          "placeOfSupply",
+          "buyerName",
+          "buyerGstin",
+          "buyerAddress",
+          "interState",
+          "subtotalPaise",
+          "gstRatePercent",
+          "cgstPaise",
+          "sgstPaise",
+          "igstPaise",
+          "totalPaise",
+          "totalInWords",
+          "status",
+          "standing",
+          "paidPaise",
+          "outstandingPaise",
+          "voidedAt",
+          "voidReason",
+          "issuedAt",
+          "issuedByName"
+        ]
+      },
+      "PlatformInvoicePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlatformInvoiceResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "PlatformPaymentResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "number"
+          },
+          "invoiceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "invoiceNumber": {
+            "type": "string"
+          },
+          "agencyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "agencyName": {
+            "type": "string"
+          },
+          "amountPaise": {
+            "type": "number"
+          },
+          "receivedOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "BANK_TRANSFER",
+              "UPI",
+              "CHEQUE",
+              "CASH",
+              "OTHER"
+            ]
+          },
+          "reference": {
+            "type": "string",
+            "nullable": true
+          },
+          "notes": {
+            "type": "string",
+            "nullable": true
+          },
+          "recordedByName": {
+            "type": "string"
+          },
+          "reversedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "reversalReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "invoiceId",
+          "invoiceNumber",
+          "agencyId",
+          "agencyName",
+          "amountPaise",
+          "receivedOn",
+          "method",
+          "reference",
+          "notes",
+          "recordedByName",
+          "reversedAt",
+          "reversalReason",
+          "createdAt"
+        ]
+      },
+      "PlatformPaymentPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlatformPaymentResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "PlatformTransactionResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "INVOICE_ISSUED",
+              "INVOICE_VOIDED",
+              "PAYMENT_RECORDED",
+              "PAYMENT_REVERSED"
+            ]
+          },
+          "agencyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "agencyName": {
+            "type": "string"
+          },
+          "invoiceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "invoiceNumber": {
+            "type": "string"
+          },
+          "paymentCode": {
+            "type": "number",
+            "nullable": true
+          },
+          "amountPaise": {
+            "type": "number"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "actorName": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "agencyId",
+          "agencyName",
+          "invoiceId",
+          "invoiceNumber",
+          "paymentCode",
+          "amountPaise",
+          "note",
+          "actorName",
+          "createdAt"
+        ]
+      },
+      "PlatformTransactionPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlatformTransactionResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "PlatformBillingAgencyResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "planName": {
+            "type": "string",
+            "nullable": true
+          },
+          "subscriptionStatus": {
+            "type": "string",
+            "enum": [
+              "TRIALING",
+              "ACTIVE",
+              "CANCELLED",
+              "EXPIRED"
+            ],
+            "nullable": true
+          },
+          "pricePaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "currentPeriodEnd": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "currentPeriodInvoiced": {
+            "type": "boolean"
+          },
+          "outstandingPaise": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "planName",
+          "subscriptionStatus",
+          "pricePaise",
+          "currentPeriodEnd",
+          "currentPeriodInvoiced",
+          "outstandingPaise"
+        ]
+      },
+      "PlatformBillingAgencyPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlatformBillingAgencyResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "IssuePlatformInvoiceDto": {
+        "type": "object",
+        "properties": {
+          "agencyId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "agencyId"
+        ]
+      },
+      "IssuedPlatformInvoiceResponse": {
+        "type": "object",
+        "properties": {
+          "invoice": {
+            "$ref": "#/components/schemas/PlatformInvoiceResponse"
+          },
+          "created": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "invoice",
+          "created"
+        ]
+      },
+      "VoidPlatformInvoiceDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "RecordPlatformPaymentDto": {
+        "type": "object",
+        "properties": {
+          "amountPaise": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 2147483647,
+            "example": 1180000
+          },
+          "receivedOn": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-11-11"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "BANK_TRANSFER",
+              "UPI",
+              "CHEQUE",
+              "CASH",
+              "OTHER"
+            ]
+          },
+          "reference": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 100
+          },
+          "notes": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "amountPaise",
+          "receivedOn",
+          "method"
+        ]
+      },
+      "ReversePlatformPaymentDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "reason"
         ]
       },
       "AppSettingUpdatedBy": {
@@ -67415,897 +68632,6 @@
         "required": [
           "dataClass",
           "deleted"
-        ]
-      },
-      "SubscriptionPlanResponse": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "code": {
-            "type": "string",
-            "example": "GROWTH"
-          },
-          "name": {
-            "type": "string"
-          },
-          "description": {
-            "type": "string"
-          },
-          "monthlyPaise": {
-            "type": "number",
-            "description": "Price for one month, in paise."
-          },
-          "yearlyPaise": {
-            "type": "number",
-            "description": "Price for one year, in paise."
-          },
-          "sortOrder": {
-            "type": "number"
-          }
-        },
-        "required": [
-          "id",
-          "code",
-          "name",
-          "description",
-          "monthlyPaise",
-          "yearlyPaise",
-          "sortOrder"
-        ]
-      },
-      "PendingPlanChange": {
-        "type": "object",
-        "properties": {
-          "plan": {
-            "$ref": "#/components/schemas/SubscriptionPlanResponse"
-          },
-          "interval": {
-            "type": "string",
-            "enum": [
-              "MONTHLY",
-              "YEARLY"
-            ]
-          }
-        },
-        "required": [
-          "plan",
-          "interval"
-        ]
-      },
-      "SubscriptionResponse": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "TRIALING",
-              "ACTIVE",
-              "CANCELLED",
-              "EXPIRED"
-            ]
-          },
-          "plan": {
-            "$ref": "#/components/schemas/SubscriptionPlanResponse"
-          },
-          "interval": {
-            "type": "string",
-            "enum": [
-              "MONTHLY",
-              "YEARLY"
-            ]
-          },
-          "pricePaise": {
-            "type": "number"
-          },
-          "trialEndsAt": {
-            "type": "string",
-            "format": "date-time",
-            "nullable": true
-          },
-          "currentPeriodStart": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "currentPeriodEnd": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "cancelAtPeriodEnd": {
-            "type": "boolean"
-          },
-          "cancelledAt": {
-            "type": "string",
-            "format": "date-time",
-            "nullable": true
-          },
-          "pendingChange": {
-            "nullable": true,
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/PendingPlanChange"
-              }
-            ]
-          },
-          "nextRenewalPaise": {
-            "type": "number",
-            "nullable": true
-          }
-        },
-        "required": [
-          "id",
-          "status",
-          "plan",
-          "interval",
-          "pricePaise",
-          "trialEndsAt",
-          "currentPeriodStart",
-          "currentPeriodEnd",
-          "cancelAtPeriodEnd",
-          "cancelledAt",
-          "pendingChange",
-          "nextRenewalPaise"
-        ]
-      },
-      "SubscriptionPlanList": {
-        "type": "object",
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/SubscriptionPlanResponse"
-            }
-          }
-        },
-        "required": [
-          "items"
-        ]
-      },
-      "SubscriptionChangeResponse": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "action": {
-            "type": "string",
-            "enum": [
-              "TRIAL_STARTED",
-              "SUBSCRIBED",
-              "UPGRADED",
-              "DOWNGRADE_SCHEDULED",
-              "CHANGE_UNSCHEDULED",
-              "CANCEL_SCHEDULED",
-              "RESUMED",
-              "RENEWED",
-              "CANCELLED",
-              "TRIAL_EXPIRED"
-            ]
-          },
-          "detail": {
-            "type": "string"
-          },
-          "changedByName": {
-            "type": "string",
-            "nullable": true
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time"
-          }
-        },
-        "required": [
-          "id",
-          "action",
-          "detail",
-          "changedByName",
-          "createdAt"
-        ]
-      },
-      "SubscriptionChangePage": {
-        "type": "object",
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/SubscriptionChangeResponse"
-            }
-          },
-          "total": {
-            "type": "number"
-          },
-          "page": {
-            "type": "number"
-          },
-          "pageSize": {
-            "type": "number"
-          }
-        },
-        "required": [
-          "items",
-          "total",
-          "page",
-          "pageSize"
-        ]
-      },
-      "ChoosePlanDto": {
-        "type": "object",
-        "properties": {
-          "planCode": {
-            "type": "string",
-            "example": "GROWTH",
-            "description": "A plan `code`."
-          },
-          "interval": {
-            "type": "string",
-            "enum": [
-              "MONTHLY",
-              "YEARLY"
-            ]
-          }
-        },
-        "required": [
-          "planCode",
-          "interval"
-        ]
-      },
-      "BillingSummaryResponse": {
-        "type": "object",
-        "properties": {
-          "outstandingPaise": {
-            "type": "number"
-          },
-          "overduePaise": {
-            "type": "number"
-          },
-          "openInvoices": {
-            "type": "number"
-          },
-          "paidPaise": {
-            "type": "number"
-          }
-        },
-        "required": [
-          "outstandingPaise",
-          "overduePaise",
-          "openInvoices",
-          "paidPaise"
-        ]
-      },
-      "BillingDetailsResponse": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string"
-          },
-          "gstin": {
-            "type": "string",
-            "nullable": true
-          },
-          "address": {
-            "type": "string",
-            "nullable": true
-          },
-          "placeOfSupply": {
-            "type": "string",
-            "nullable": true
-          }
-        },
-        "required": [
-          "name",
-          "gstin",
-          "address",
-          "placeOfSupply"
-        ]
-      },
-      "UpdateBillingDetailsDto": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 120
-          },
-          "gstin": {
-            "type": "string",
-            "nullable": true,
-            "example": "29AABCU9603R1ZX"
-          },
-          "address": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 300
-          }
-        }
-      },
-      "PlatformInvoiceResponse": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "code": {
-            "type": "number"
-          },
-          "number": {
-            "type": "string"
-          },
-          "agencyId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "agencyName": {
-            "type": "string"
-          },
-          "planName": {
-            "type": "string"
-          },
-          "interval": {
-            "type": "string",
-            "enum": [
-              "MONTHLY",
-              "YEARLY"
-            ]
-          },
-          "periodStart": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "periodEnd": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "invoiceDate": {
-            "type": "string",
-            "format": "date"
-          },
-          "dueDate": {
-            "type": "string",
-            "format": "date"
-          },
-          "sellerName": {
-            "type": "string"
-          },
-          "sellerGstin": {
-            "type": "string"
-          },
-          "sellerAddress": {
-            "type": "string",
-            "nullable": true
-          },
-          "sellerPan": {
-            "type": "string",
-            "nullable": true
-          },
-          "sacCode": {
-            "type": "string",
-            "nullable": true
-          },
-          "placeOfSupply": {
-            "type": "string",
-            "example": "Karnataka (29)"
-          },
-          "buyerName": {
-            "type": "string"
-          },
-          "buyerGstin": {
-            "type": "string",
-            "nullable": true
-          },
-          "buyerAddress": {
-            "type": "string",
-            "nullable": true
-          },
-          "interState": {
-            "type": "boolean"
-          },
-          "subtotalPaise": {
-            "type": "number"
-          },
-          "gstRatePercent": {
-            "type": "number"
-          },
-          "cgstPaise": {
-            "type": "number"
-          },
-          "sgstPaise": {
-            "type": "number"
-          },
-          "igstPaise": {
-            "type": "number"
-          },
-          "totalPaise": {
-            "type": "number"
-          },
-          "totalInWords": {
-            "type": "string"
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "ISSUED",
-              "VOID"
-            ]
-          },
-          "standing": {
-            "type": "string",
-            "enum": [
-              "OPEN",
-              "PART_PAID",
-              "PAID",
-              "OVERDUE",
-              "VOID"
-            ]
-          },
-          "paidPaise": {
-            "type": "number"
-          },
-          "outstandingPaise": {
-            "type": "number"
-          },
-          "voidedAt": {
-            "type": "string",
-            "format": "date-time",
-            "nullable": true
-          },
-          "voidReason": {
-            "type": "string",
-            "nullable": true
-          },
-          "issuedAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "issuedByName": {
-            "type": "string",
-            "nullable": true
-          }
-        },
-        "required": [
-          "id",
-          "code",
-          "number",
-          "agencyId",
-          "agencyName",
-          "planName",
-          "interval",
-          "periodStart",
-          "periodEnd",
-          "invoiceDate",
-          "dueDate",
-          "sellerName",
-          "sellerGstin",
-          "sellerAddress",
-          "sellerPan",
-          "sacCode",
-          "placeOfSupply",
-          "buyerName",
-          "buyerGstin",
-          "buyerAddress",
-          "interState",
-          "subtotalPaise",
-          "gstRatePercent",
-          "cgstPaise",
-          "sgstPaise",
-          "igstPaise",
-          "totalPaise",
-          "totalInWords",
-          "status",
-          "standing",
-          "paidPaise",
-          "outstandingPaise",
-          "voidedAt",
-          "voidReason",
-          "issuedAt",
-          "issuedByName"
-        ]
-      },
-      "PlatformInvoicePage": {
-        "type": "object",
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PlatformInvoiceResponse"
-            }
-          },
-          "total": {
-            "type": "number"
-          },
-          "page": {
-            "type": "number"
-          },
-          "pageSize": {
-            "type": "number"
-          }
-        },
-        "required": [
-          "items",
-          "total",
-          "page",
-          "pageSize"
-        ]
-      },
-      "PlatformPaymentResponse": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "code": {
-            "type": "number"
-          },
-          "invoiceId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "invoiceNumber": {
-            "type": "string"
-          },
-          "agencyId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "agencyName": {
-            "type": "string"
-          },
-          "amountPaise": {
-            "type": "number"
-          },
-          "receivedOn": {
-            "type": "string",
-            "format": "date"
-          },
-          "method": {
-            "type": "string",
-            "enum": [
-              "BANK_TRANSFER",
-              "UPI",
-              "CHEQUE",
-              "CASH",
-              "OTHER"
-            ]
-          },
-          "reference": {
-            "type": "string",
-            "nullable": true
-          },
-          "notes": {
-            "type": "string",
-            "nullable": true
-          },
-          "recordedByName": {
-            "type": "string"
-          },
-          "reversedAt": {
-            "type": "string",
-            "format": "date-time",
-            "nullable": true
-          },
-          "reversalReason": {
-            "type": "string",
-            "nullable": true
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time"
-          }
-        },
-        "required": [
-          "id",
-          "code",
-          "invoiceId",
-          "invoiceNumber",
-          "agencyId",
-          "agencyName",
-          "amountPaise",
-          "receivedOn",
-          "method",
-          "reference",
-          "notes",
-          "recordedByName",
-          "reversedAt",
-          "reversalReason",
-          "createdAt"
-        ]
-      },
-      "PlatformPaymentPage": {
-        "type": "object",
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PlatformPaymentResponse"
-            }
-          },
-          "total": {
-            "type": "number"
-          },
-          "page": {
-            "type": "number"
-          },
-          "pageSize": {
-            "type": "number"
-          }
-        },
-        "required": [
-          "items",
-          "total",
-          "page",
-          "pageSize"
-        ]
-      },
-      "PlatformTransactionResponse": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "kind": {
-            "type": "string",
-            "enum": [
-              "INVOICE_ISSUED",
-              "INVOICE_VOIDED",
-              "PAYMENT_RECORDED",
-              "PAYMENT_REVERSED"
-            ]
-          },
-          "agencyId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "agencyName": {
-            "type": "string"
-          },
-          "invoiceId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "invoiceNumber": {
-            "type": "string"
-          },
-          "paymentCode": {
-            "type": "number",
-            "nullable": true
-          },
-          "amountPaise": {
-            "type": "number"
-          },
-          "note": {
-            "type": "string",
-            "nullable": true
-          },
-          "actorName": {
-            "type": "string",
-            "nullable": true
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time"
-          }
-        },
-        "required": [
-          "id",
-          "kind",
-          "agencyId",
-          "agencyName",
-          "invoiceId",
-          "invoiceNumber",
-          "paymentCode",
-          "amountPaise",
-          "note",
-          "actorName",
-          "createdAt"
-        ]
-      },
-      "PlatformTransactionPage": {
-        "type": "object",
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PlatformTransactionResponse"
-            }
-          },
-          "total": {
-            "type": "number"
-          },
-          "page": {
-            "type": "number"
-          },
-          "pageSize": {
-            "type": "number"
-          }
-        },
-        "required": [
-          "items",
-          "total",
-          "page",
-          "pageSize"
-        ]
-      },
-      "PlatformBillingAgencyResponse": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "code": {
-            "type": "number"
-          },
-          "name": {
-            "type": "string"
-          },
-          "planName": {
-            "type": "string",
-            "nullable": true
-          },
-          "subscriptionStatus": {
-            "type": "string",
-            "enum": [
-              "TRIALING",
-              "ACTIVE",
-              "CANCELLED",
-              "EXPIRED"
-            ],
-            "nullable": true
-          },
-          "pricePaise": {
-            "type": "number",
-            "nullable": true
-          },
-          "currentPeriodEnd": {
-            "type": "string",
-            "format": "date-time",
-            "nullable": true
-          },
-          "currentPeriodInvoiced": {
-            "type": "boolean"
-          },
-          "outstandingPaise": {
-            "type": "number"
-          }
-        },
-        "required": [
-          "id",
-          "code",
-          "name",
-          "planName",
-          "subscriptionStatus",
-          "pricePaise",
-          "currentPeriodEnd",
-          "currentPeriodInvoiced",
-          "outstandingPaise"
-        ]
-      },
-      "PlatformBillingAgencyPage": {
-        "type": "object",
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PlatformBillingAgencyResponse"
-            }
-          },
-          "total": {
-            "type": "number"
-          },
-          "page": {
-            "type": "number"
-          },
-          "pageSize": {
-            "type": "number"
-          }
-        },
-        "required": [
-          "items",
-          "total",
-          "page",
-          "pageSize"
-        ]
-      },
-      "IssuePlatformInvoiceDto": {
-        "type": "object",
-        "properties": {
-          "agencyId": {
-            "type": "string",
-            "format": "uuid"
-          }
-        },
-        "required": [
-          "agencyId"
-        ]
-      },
-      "IssuedPlatformInvoiceResponse": {
-        "type": "object",
-        "properties": {
-          "invoice": {
-            "$ref": "#/components/schemas/PlatformInvoiceResponse"
-          },
-          "created": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "invoice",
-          "created"
-        ]
-      },
-      "VoidPlatformInvoiceDto": {
-        "type": "object",
-        "properties": {
-          "reason": {
-            "type": "string",
-            "maxLength": 500
-          }
-        },
-        "required": [
-          "reason"
-        ]
-      },
-      "RecordPlatformPaymentDto": {
-        "type": "object",
-        "properties": {
-          "amountPaise": {
-            "type": "number",
-            "minimum": 1,
-            "maximum": 2147483647,
-            "example": 1180000
-          },
-          "receivedOn": {
-            "type": "string",
-            "format": "date",
-            "example": "2026-11-11"
-          },
-          "method": {
-            "type": "string",
-            "enum": [
-              "BANK_TRANSFER",
-              "UPI",
-              "CHEQUE",
-              "CASH",
-              "OTHER"
-            ]
-          },
-          "reference": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 100
-          },
-          "notes": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 500
-          }
-        },
-        "required": [
-          "amountPaise",
-          "receivedOn",
-          "method"
-        ]
-      },
-      "ReversePlatformPaymentDto": {
-        "type": "object",
-        "properties": {
-          "reason": {
-            "type": "string",
-            "maxLength": 500
-          }
-        },
-        "required": [
-          "reason"
         ]
       },
       "AutomationConditionResponse": {

@@ -7413,6 +7413,15 @@ enum SubscriptionChangeAction {
   RENEWED
   CANCELLED
   TRIAL_EXPIRED
+  SUSPENDED
+  REACTIVATED
+}
+
+/// Which expiry notice a mail was (T-826, F-093, D-750).
+enum SubscriptionNoticeKind {
+  EXPIRING_7
+  EXPIRING_1
+  LAPSED
 }
 
 /// A plan an agency can subscribe to (T-823, F-090, D-680). Platform-wide catalogue, seeded by the migration. `sortOrder`
@@ -7460,6 +7469,8 @@ model AgencySubscription {
   cancelledAt        DateTime?
   pendingPlanId      String?
   pendingInterval    BillingInterval?
+  /// After a lapse the agency keeps full access until here (set when the platform reactivates it, T-826, D-750).
+  graceUntil         DateTime?
   createdAt          DateTime           @default(now())
   updatedAt          DateTime           @updatedAt
 
@@ -7468,6 +7479,7 @@ model AgencySubscription {
   pendingPlan SubscriptionPlan?    @relation("SubscriptionPendingPlan", fields: [pendingPlanId], references: [id])
   changes     SubscriptionChange[]
   invoices    PlatformInvoice[]
+  notices     SubscriptionNotice[]
 
   @@index([status, currentPeriodEnd])
   @@index([planId])
@@ -7739,4 +7751,19 @@ model PlatformTransaction {
   @@index([paymentId])
   @@index([actorId])
   @@map("platform_transactions")
+}
+
+/// One expiry notice mailed for one period end (T-826, F-093, D-750). The unique key makes each notice go out once per
+/// period: a runner tick inserts the row first and only the instance that inserted it sends.
+model SubscriptionNotice {
+  id             String                 @id @default(uuid())
+  subscriptionId String
+  kind           SubscriptionNoticeKind
+  periodEnd      DateTime
+  sentAt         DateTime               @default(now())
+
+  subscription AgencySubscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+
+  @@unique([subscriptionId, kind, periodEnd])
+  @@map("subscription_notices")
 }

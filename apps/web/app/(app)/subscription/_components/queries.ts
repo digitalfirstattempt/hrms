@@ -1,4 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { AGENCY_ACCESS_KEY } from "@/lib/agency-access";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import type { components } from "@/lib/api/schema";
@@ -52,6 +53,8 @@ function useSubscriptionWrite<TVariables>(send: (variables: TVariables) => Promi
     onSuccess: (data) => {
       queryClient.setQueryData([KEY, "current"], data);
       void queryClient.invalidateQueries({ queryKey: [KEY, "usage"] });
+      // A renewal or a new plan changes what the agency may do: the banner re-reads the access state (T-826).
+      void queryClient.invalidateQueries({ queryKey: AGENCY_ACCESS_KEY });
       return queryClient.invalidateQueries({ queryKey: [KEY, "changes"] });
     },
   });
@@ -75,4 +78,31 @@ export function useResumeSubscription() {
 
 export function useRenewSubscription() {
   return useSubscriptionWrite<void>(() => unwrap(api.POST("/subscription/renew")));
+}
+
+export type PlatformSubscription = components["schemas"]["PlatformSubscriptionResponse"];
+
+/** Every agency's access state (`GET /platform/subscriptions`), for the platform operator (T-826, D-750). */
+export function usePlatformSubscriptions(page: number, q: string) {
+  return useQuery({
+    queryKey: [KEY, "platform", page, q],
+    queryFn: () => unwrap(api.GET("/platform/subscriptions", { params: { query: { page, q: q || undefined } } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Suspend (reason required) or reactivate (note optional) an agency; the platform operator only. */
+export function usePlatformAccessStep() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: { agencyId: string; step: "suspend" | "reactivate"; text: string }) => {
+      const params = { path: { agencyId: input.agencyId } };
+      if (input.step === "suspend") {
+        await unwrap(api.POST("/platform/subscriptions/{agencyId}/suspend", { params, body: { reason: input.text } }));
+      } else {
+        await unwrap(api.POST("/platform/subscriptions/{agencyId}/reactivate", { params, body: { note: input.text || null } }));
+      }
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [KEY, "platform"] }),
+  });
 }

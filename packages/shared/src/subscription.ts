@@ -45,6 +45,8 @@ export const SUBSCRIPTION_CHANGE_ACTIONS = [
   "RENEWED",
   "CANCELLED",
   "TRIAL_EXPIRED",
+  "SUSPENDED",
+  "REACTIVATED",
 ] as const;
 export type SubscriptionChangeAction = (typeof SUBSCRIPTION_CHANGE_ACTIONS)[number];
 
@@ -59,6 +61,8 @@ export const SUBSCRIPTION_CHANGE_LABEL: Record<SubscriptionChangeAction, string>
   RENEWED: "Renewed",
   CANCELLED: "Cancelled",
   TRIAL_EXPIRED: "Trial ended",
+  SUSPENDED: "Suspended by the platform",
+  REACTIVATED: "Reactivated by the platform",
 };
 
 /** Length of the free trial every new agency gets, in days. */
@@ -69,3 +73,33 @@ export const SUBSCRIPTION_TRIAL_PLAN_CODE = "GROWTH";
 
 /** "Renew now" is open this many days before the period ends. */
 export const SUBSCRIPTION_RENEW_WINDOW_DAYS = 30;
+
+/**
+ * Suspension and grace period (T-826, F-093, D-750). What an agency may do follows its subscription: `FULL` while it
+ * is paid or trialling; after it lapses `GRACE` (everything works, a banner says so), then `RESTRICTED` (read only),
+ * then `SUSPENDED` (only the Subscription page, Support and sign-out). The platform can also suspend an agency.
+ */
+export const AGENCY_ACCESS_STATES = ["FULL", "GRACE", "RESTRICTED", "SUSPENDED"] as const;
+export type AgencyAccessState = (typeof AGENCY_ACCESS_STATES)[number];
+
+export const AGENCY_ACCESS_STATE_LABEL: Record<AgencyAccessState, string> = {
+  FULL: "Full access",
+  GRACE: "Grace period",
+  RESTRICTED: "Read only",
+  SUSPENDED: "Suspended",
+};
+
+/** Why the shell shows a notice; null in the response when there is nothing to say. */
+export const AGENCY_ACCESS_NOTICES = ["TRIAL_ENDING", "PLAN_ENDING", "LAPSED", "SUSPENDED_BY_PLATFORM"] as const;
+export type AgencyAccessNotice = (typeof AGENCY_ACCESS_NOTICES)[number];
+
+/** Full access continues this many days after a lapse. */
+export const AGENCY_GRACE_DAYS = 7;
+/** Then the agency is read only for this many more days before it is suspended. */
+export const AGENCY_RESTRICTED_DAYS = 23;
+/** The "ending soon" banner and the first mails start this many days before the period ends. */
+export const SUBSCRIPTION_NOTICE_DAYS = [7, 1] as const;
+
+/** Error `code` of a 403 for a write in the read-only state, and for any call in the suspended state. */
+export const AGENCY_RESTRICTED = "AGENCY_RESTRICTED";
+export const AGENCY_SUSPENDED = "AGENCY_SUSPENDED";

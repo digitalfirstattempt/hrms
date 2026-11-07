@@ -216,6 +216,12 @@ describe('Tenant data isolation (e2e)', () => {
         where: { id: { in: userIds }, role, reportsToId: { not: null } },
       });
     }
+    await prisma.subscriptionChange.deleteMany({
+      where: { subscription: { agencyId: otherAgencyId } },
+    });
+    await prisma.agencySubscription.deleteMany({
+      where: { agencyId: otherAgencyId },
+    });
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
     await prisma.agency.delete({ where: { id: otherAgencyId } });
     await app.close();

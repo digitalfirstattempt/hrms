@@ -1,0 +1,207 @@
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { AGENCY_GRACE_DAYS, PLATFORM_AGENCY_ID } from '@fa/shared';
+import type { SessionUser } from '../auth/dto/session-user.response.js';
+import { isPlatformOperator } from '../common/agency.js';
+import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
+import { Prisma } from '../generated/prisma/client.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import { accessOf, hasLapsed } from './access-rules.js';
+import type {
+  PlatformSubscriptionPage,
+  ReactivateAgencyDto,
+  SuspendAgencyDto,
+} from './dto/agency-access.dto.js';
+import { addDays } from './subscription-rules.js';
+
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
+
+const NOT_PLATFORM = 'Only the platform owner can do this.';
+const NO_AGENCY = 'Agency not found.';
+
+/**
+ * Platform side of suspension (T-826, F-093, D-750). It reads and writes across agencies on purpose, so every method
+ * starts with `assertPlatform` (Owner of the bootstrap agency, `isPlatformOperator`): anyone else is 403 and no query
+ * runs. Suspend and reactivate lock the agency's subscription row, check the state under the lock, write the agency
+ * status (and the grace date) and one `subscription_changes` row with the person and the reason, in one transaction.
+ */
+@Injectable()
+export class PlatformSubscriptionsService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async list(
+    caller: Caller,
+    query: PaginationQuery,
+    now: Date = new Date(),
+  ): Promise<PlatformSubscriptionPage> {
+    assertPlatform(caller);
+    const where: Prisma.AgencySubscriptionWhereInput = {
+      agencyId: { not: PLATFORM_AGENCY_ID },
+      ...(query.q && {
+        agency: { name: { contains: query.q, mode: 'insensitive' } },
+      }),
+    };
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.agencySubscription.findMany({
+        where,
+        select: {
+          agencyId: true,
+          status: true,
+          interval: true,
+          currentPeriodEnd: true,
+          cancelAtPeriodEnd: true,
+          graceUntil: true,
+          plan: { select: { name: true } },
+          agency: { select: { name: true, status: true } },
+        },
+        orderBy: [{ agency: { name: 'asc' } }, { agencyId: 'asc' }],
+        ...pageArgs(query),
+      }),
+      this.prisma.agencySubscription.count({ where }),
+    ]);
+    return {
+      items: rows.map((r) => {
+        const suspended = r.agency.status === 'SUSPENDED';
+        return {
+          agencyId: r.agencyId,
+          agencyName: r.agency.name,
+          status: r.status,
+          planName: r.plan.name,
+          interval: r.interval,
+          currentPeriodEnd: r.currentPeriodEnd.toISOString(),
+          access: accessOf(
+            {
+              status: r.status,
+              currentPeriodEnd: r.currentPeriodEnd,
+              cancelAtPeriodEnd: r.cancelAtPeriodEnd,
+              graceUntil: r.graceUntil,
+              agencySuspended: suspended,
+            },
+            now,
+          ).state,
+          suspendedByPlatform: suspended,
+        };
+      }),
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+    };
+  }
+
+  async suspend(
+    caller: Caller,
+    agencyId: string,
+    dto: SuspendAgencyDto,
+  ): Promise<void> {
+    assertPlatform(caller);
+    if (agencyId === PLATFORM_AGENCY_ID) {
+      throw new BadRequestException('The platform agency cannot be suspended.');
+    }
+    await this.prisma.$transaction(async (tx) => {
+      const sub = await this.lock(tx, agencyId);
+      if (sub.agency.status === 'SUSPENDED') {
+        throw new ConflictException('This agency is already suspended.');
+      }
+      await tx.agency.update({
+        where: { id: agencyId },
+        data: { status: 'SUSPENDED' },
+      });
+      await this.log(tx, sub, 'SUSPENDED', caller.id, {
+        status: sub.status,
+        reason: dto.reason,
+      });
+    });
+  }
+
+  async reactivate(
+    caller: Caller,
+    agencyId: string,
+    dto: ReactivateAgencyDto,
+    now: Date = new Date(),
+  ): Promise<void> {
+    assertPlatform(caller);
+    await this.prisma.$transaction(async (tx) => {
+      const sub = await this.lock(tx, agencyId);
+      const suspended = sub.agency.status === 'SUSPENDED';
+      const input = {
+        status: sub.status,
+        currentPeriodEnd: sub.currentPeriodEnd,
+        cancelAtPeriodEnd: sub.cancelAtPeriodEnd,
+        graceUntil: sub.graceUntil,
+        agencySuspended: false,
+      };
+      const state = accessOf(input, now).state;
+      if (!suspended && (state === 'FULL' || state === 'GRACE')) {
+        throw new ConflictException(
+          'This agency has full access. There is nothing to reactivate.',
+        );
+      }
+      if (suspended) {
+        await tx.agency.update({
+          where: { id: agencyId },
+          data: { status: 'ACTIVE' },
+        });
+      }
+      const grace = hasLapsed(input, now)
+        ? addDays(now, AGENCY_GRACE_DAYS)
+        : null;
+      if (grace) {
+        await tx.agencySubscription.update({
+          where: { id: sub.id },
+          data: { graceUntil: grace },
+        });
+      }
+      await this.log(tx, sub, 'REACTIVATED', caller.id, {
+        status: sub.status,
+        ...(dto.note ? { reason: dto.note } : {}),
+        ...(grace ? { graceUntil: grace.toISOString() } : {}),
+      });
+    });
+  }
+
+  private async lock(tx: Prisma.TransactionClient, agencyId: string) {
+    await tx.$queryRaw`SELECT "id" FROM "agency_subscriptions" WHERE "agencyId" = ${agencyId} FOR UPDATE`;
+    const sub = await tx.agencySubscription.findUnique({
+      where: { agencyId },
+      select: {
+        id: true,
+        status: true,
+        currentPeriodEnd: true,
+        cancelAtPeriodEnd: true,
+        graceUntil: true,
+        interval: true,
+        plan: { select: { name: true } },
+        agency: { select: { status: true } },
+      },
+    });
+    if (!sub) throw new NotFoundException(NO_AGENCY);
+    return sub;
+  }
+
+  private async log(
+    tx: Prisma.TransactionClient,
+    sub: { id: string; interval: string; plan: { name: string } },
+    action: 'SUSPENDED' | 'REACTIVATED',
+    changedById: string,
+    to: Prisma.InputJsonObject,
+  ): Promise<void> {
+    await tx.subscriptionChange.create({
+      data: {
+        subscriptionId: sub.id,
+        action,
+        fromValue: Prisma.DbNull,
+        toValue: { plan: sub.plan.name, interval: sub.interval, ...to },
+        changedById,
+      },
+    });
+  }
+}
+
+function assertPlatform(caller: Caller): void {
+  if (!isPlatformOperator(caller)) throw new ForbiddenException(NOT_PLATFORM);
+}

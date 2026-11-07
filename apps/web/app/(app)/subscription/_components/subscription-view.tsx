@@ -4,6 +4,7 @@ import { useState } from "react";
 import {
   BILLING_INTERVALS,
   BILLING_INTERVAL_LABEL,
+  PLATFORM_AGENCY_ID,
   ROLE_LABEL,
   SUBSCRIPTION_CHANGE_LABEL,
   SUBSCRIPTION_STATUS_LABEL,
@@ -28,6 +29,7 @@ import { formatBusinessDate, formatDateTimeWithYear, kolkataDay } from "@/lib/da
 import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
+import { PlatformAgencies } from "./platform-agencies";
 import {
   useCancelSubscription,
   useChangePlan,
@@ -68,6 +70,7 @@ export function SubscriptionView() {
 function Subscriptions({ description }: { description: string }) {
   const { data, error, refetch } = useSubscription();
   const plans = useSubscriptionPlans();
+  const platform = useCurrentUser().agencyId === PLATFORM_AGENCY_ID;
   return (
     <>
       <PageHeader title="Subscription" description={description} />
@@ -78,6 +81,7 @@ function Subscriptions({ description }: { description: string }) {
           {data ? <CurrentPlan subscription={data} plans={plans.data?.items ?? []} /> : <Skeleton className="h-40" />}
           <UsageCard />
           <History />
+          {platform && <PlatformAgencies />}
         </div>
       )}
     </>

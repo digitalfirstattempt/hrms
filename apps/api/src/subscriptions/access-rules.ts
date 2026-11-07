@@ -1,0 +1,104 @@
+import {
+  AGENCY_GRACE_DAYS,
+  AGENCY_RESTRICTED_DAYS,
+  SUBSCRIPTION_NOTICE_DAYS,
+  type AgencyAccessNotice,
+  type AgencyAccessState,
+  type SubscriptionStatus,
+} from '@fa/shared';
+import { addDays } from './subscription-rules.js';
+
+/** What the access rules read of an agency: its subscription row and the agency's own status. */
+export interface AccessInput {
+  status: SubscriptionStatus;
+  currentPeriodEnd: Date;
+  cancelAtPeriodEnd: boolean;
+  graceUntil: Date | null;
+  /** `agencies.status`: SUSPENDED is the platform's explicit suspension. */
+  agencySuspended: boolean;
+}
+
+export interface AgencyAccess {
+  state: AgencyAccessState;
+  notice: AgencyAccessNotice | null;
+  /** The end of the paid or trial period the notice is about; null for none. */
+  periodEnd: Date | null;
+  /** When the state gets stricter (grace to restricted, restricted to suspended); null when it does not. */
+  nextStateAt: Date | null;
+  nextState: AgencyAccessState | null;
+}
+
+const FULL_QUIET: AgencyAccess = {
+  state: 'FULL',
+  notice: null,
+  periodEnd: null,
+  nextStateAt: null,
+  nextState: null,
+};
+
+/** True when the subscription has run out: ended, or past its end and not going to renew by itself. */
+export function hasLapsed(input: AccessInput, now: Date): boolean {
+  if (input.status === 'EXPIRED' || input.status === 'CANCELLED') return true;
+  if (input.currentPeriodEnd.getTime() > now.getTime()) return false;
+  return input.status === 'TRIALING' || input.cancelAtPeriodEnd;
+}
+
+/**
+ * The agency's access state at `now` (T-826, F-093, D-750). Pure. The platform's suspension wins. A running period is
+ * `FULL` (with a notice in its last `SUBSCRIPTION_NOTICE_DAYS[0]` days when it will not renew). A lapsed one is `GRACE`
+ * for `AGENCY_GRACE_DAYS`, `RESTRICTED` for the next `AGENCY_RESTRICTED_DAYS`, then `SUSPENDED`. `graceUntil` (set when
+ * the platform reactivates) keeps the agency in grace until that moment at least.
+ */
+export function accessOf(input: AccessInput, now: Date): AgencyAccess {
+  if (input.agencySuspended) {
+    return {
+      ...FULL_QUIET,
+      state: 'SUSPENDED',
+      notice: 'SUSPENDED_BY_PLATFORM',
+    };
+  }
+  const end = input.currentPeriodEnd;
+  if (!hasLapsed(input, now)) {
+    const ending = input.status === 'TRIALING' || input.cancelAtPeriodEnd;
+    const soon =
+      end.getTime() - now.getTime() <=
+      addDays(new Date(0), SUBSCRIPTION_NOTICE_DAYS[0]).getTime();
+    if (!ending || !soon) return FULL_QUIET;
+    return {
+      ...FULL_QUIET,
+      notice: input.status === 'TRIALING' ? 'TRIAL_ENDING' : 'PLAN_ENDING',
+      periodEnd: end,
+    };
+  }
+  const natural = addDays(end, AGENCY_GRACE_DAYS);
+  const graceEnd =
+    input.graceUntil && input.graceUntil.getTime() > natural.getTime()
+      ? input.graceUntil
+      : natural;
+  const restrictedEnd = addDays(graceEnd, AGENCY_RESTRICTED_DAYS);
+  if (now.getTime() < graceEnd.getTime()) {
+    return {
+      state: 'GRACE',
+      notice: 'LAPSED',
+      periodEnd: end,
+      nextStateAt: graceEnd,
+      nextState: 'RESTRICTED',
+    };
+  }
+  if (now.getTime() < restrictedEnd.getTime()) {
+    return {
+      state: 'RESTRICTED',
+      notice: 'LAPSED',
+      periodEnd: end,
+      nextStateAt: restrictedEnd,
+      nextState: 'SUSPENDED',
+    };
+  }
+  return {
+    state: 'SUSPENDED',
+    notice: 'LAPSED',
+    periodEnd: end,
+    nextStateAt: null,
+    nextState: null,
+  };
+}
