@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
@@ -34,6 +35,7 @@ describe('Statutory returns export (e2e)', () => {
     ) =>
       prisma.employerContributionComponent.create({
         data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
           name: `${name} ${tag}`,
           kind: 'PERCENT_OF_GROSS',
           value: 100,
@@ -174,6 +176,7 @@ describe('Statutory returns export (e2e)', () => {
     const person = await createDeepa('RECRUITER', tl.id);
     const component = await prisma.employerContributionComponent.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `PF ${randomUUID().slice(0, 8)}`,
         kind: 'PERCENT_OF_GROSS',
         value: 100,

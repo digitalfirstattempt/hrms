@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomInt, randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES, type VendorCommissionEligibility } from '@fa/shared';
@@ -145,6 +146,7 @@ describe('Vendor commission gating (e2e)', () => {
   async function build(c: Case): Promise<string> {
     const candidate = await prisma.candidate.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa ${run} ${randomUUID().slice(0, 6)}`,
         phone: randomPhone(),
         ownerId: manager.id,
@@ -280,6 +282,7 @@ describe('Vendor commission gating (e2e)', () => {
         const id = await make(true);
         await prisma.invoiceNote.create({
           data: {
+            agencyId: BOOTSTRAP_AGENCY_ID,
             ...invoiceNumbering(TODAY),
             invoiceId: id,
             kind: 'CREDIT',
@@ -326,6 +329,7 @@ describe('Vendor commission gating (e2e)', () => {
     clientId = (
       await prisma.client.create({
         data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
           name: `Deepa ${run} Textiles`,
           managerId: manager.id,
           createdById: boss.id,
@@ -342,6 +346,7 @@ describe('Vendor commission gating (e2e)', () => {
     vendorId = (
       await prisma.vendor.create({
         data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
           name: `Deepa ${run} agency`,
           city: 'Pune',
           contactName: 'Deepa',

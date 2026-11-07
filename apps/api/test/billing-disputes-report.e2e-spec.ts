@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
@@ -72,6 +73,7 @@ describe('Billing disputes report and export (e2e)', () => {
   async function client(label: string, managerId: string, prefix = '') {
     const row = await prisma.client.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `${prefix}Deepa Disputes ${run} ${label}`,
         managerId,
         createdById: boss.id,
@@ -85,6 +87,7 @@ describe('Billing disputes report and export (e2e)', () => {
   async function invoice(owner: { id: string; name: string }) {
     const row = await prisma.invoice.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         ...invoiceNumbering(addDays(today, -40)),
         clientId: owner.id,
         clientName: owner.name,
@@ -342,6 +345,7 @@ describe('Billing disputes report and export (e2e)', () => {
       const tag = randomUUID().slice(0, 8);
       const edge = await prisma.client.create({
         data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
           name: `Deepa Edge ${tag}`,
           managerId: manager.id,
           createdById: boss.id,

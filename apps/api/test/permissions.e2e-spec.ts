@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { INestApplication } from '@nestjs/common';
 import { ROLES, type Role } from '@fa/shared';
 import request from 'supertest';
@@ -322,6 +323,7 @@ describe('Permission builder (e2e)', () => {
     const tl = await person('TL', manager.user.id);
     const client = await prisma.client.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: 'Deepa Mills',
         managerId: manager.user.id,
         createdById: manager.user.id,
@@ -333,6 +335,7 @@ describe('Permission builder (e2e)', () => {
       for (const action of ['delete', 'approve', 'edit']) {
         await prisma.permissionOverride.create({
           data: {
+            agencyId: BOOTSTRAP_AGENCY_ID,
             userId: who.user.id,
             module: 'clients',
             action,
@@ -427,6 +430,7 @@ describe('Permission builder (e2e)', () => {
     await expect(
       prisma.permissionOverride.create({
         data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
           role: 'BOSS',
           module: 'clients',
           action: 'view',
@@ -437,6 +441,7 @@ describe('Permission builder (e2e)', () => {
     ).rejects.toThrow();
     await prisma.permissionOverride.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         userId: owner.user.id,
         module: 'clients',
         action: 'view',

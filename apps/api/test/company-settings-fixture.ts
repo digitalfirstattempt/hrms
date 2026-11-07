@@ -42,6 +42,7 @@ async function fixtureUserId(prisma: PrismaService): Promise<string> {
   try {
     const created = await prisma.user.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: 'Deepa',
         email: FIXTURE_EMAIL,
         passwordHash: await hashPassword(randomUUID()),
@@ -73,6 +74,7 @@ export async function ensureCompanySettings(
       agencyId_singleton: { agencyId: BOOTSTRAP_AGENCY_ID, singleton: true },
     },
     create: {
+      agencyId: BOOTSTRAP_AGENCY_ID,
       singleton: true,
       gstin: COMPANY_GSTIN,
       state: COMPANY_STATE,

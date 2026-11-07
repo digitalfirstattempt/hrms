@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
@@ -60,6 +61,7 @@ describe('Payroll staffing fee models (e2e)', () => {
   async function seedClient(manager: TestUser) {
     return prisma.client.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa Staffing ${randomUUID().slice(0, 8)}`,
         serviceType: 'PAYROLL_STAFFING',
         managerId: manager.id,

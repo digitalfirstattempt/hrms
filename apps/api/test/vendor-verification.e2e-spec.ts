@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomInt, randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
@@ -593,7 +594,12 @@ describe('Vendor onboarding and verification (e2e)', () => {
   describe('only an approved vendor can be given a job', () => {
     async function job(): Promise<string> {
       const client = await prisma.client.create({
-        data: { name: `Deepa ${run} Textiles`, managerId, createdById: bossId },
+        data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
+          name: `Deepa ${run} Textiles`,
+          managerId,
+          createdById: bossId,
+        },
         select: { id: true },
       });
       clientIds.push(client.id);
@@ -707,7 +713,12 @@ describe('Vendor onboarding and verification (e2e)', () => {
 
     async function publishedJob(): Promise<string> {
       const client = await prisma.client.create({
-        data: { name: `Deepa ${run} Mills`, managerId, createdById: bossId },
+        data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
+          name: `Deepa ${run} Mills`,
+          managerId,
+          createdById: bossId,
+        },
         select: { id: true },
       });
       clientIds.push(client.id);
@@ -869,6 +880,7 @@ describe('Vendor onboarding and verification (e2e)', () => {
   it('a vendor from before the review existed stays approved', async () => {
     const row = await prisma.vendor.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa Legacy ${run}`,
         city: 'Pune',
         contactName: 'Deepa',

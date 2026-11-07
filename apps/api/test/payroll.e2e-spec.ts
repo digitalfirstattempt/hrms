@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
@@ -1055,10 +1056,18 @@ describe('Payroll (e2e)', () => {
         ),
       );
       const unpaid = await prisma.leaveType.create({
-        data: { name: `${UNPAID_PREFIX}${randomUUID()}`, paid: false },
+        data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
+          name: `${UNPAID_PREFIX}${randomUUID()}`,
+          paid: false,
+        },
       });
       const paid = await prisma.leaveType.create({
-        data: { name: `${UNPAID_PREFIX}${randomUUID()}`, paid: true },
+        data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
+          name: `${UNPAID_PREFIX}${randomUUID()}`,
+          paid: true,
+        },
       });
       const leave = (
         userId: string,
@@ -2286,10 +2295,18 @@ describe('Payroll (e2e)', () => {
         weeklyPerson(),
       ]);
       const unpaid = await prisma.leaveType.create({
-        data: { name: `${UNPAID_PREFIX}${randomUUID()}`, paid: false },
+        data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
+          name: `${UNPAID_PREFIX}${randomUUID()}`,
+          paid: false,
+        },
       });
       const paid = await prisma.leaveType.create({
-        data: { name: `${UNPAID_PREFIX}${randomUUID()}`, paid: true },
+        data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
+          name: `${UNPAID_PREFIX}${randomUUID()}`,
+          paid: true,
+        },
       });
       const leave = (userId: string, leaveTypeId: string) =>
         prisma.leaveRequest.create({

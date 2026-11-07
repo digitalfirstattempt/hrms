@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomInt, randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
@@ -44,6 +45,7 @@ describe('Rejection reasons (e2e)', () => {
     const otherManager = await createDeepa('MANAGER', boss.id);
     const client = await prisma.client.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa Textiles ${randomUUID().slice(0, 8)}`,
         managerId: manager.id,
         createdById: boss.id,
@@ -60,6 +62,7 @@ describe('Rejection reasons (e2e)', () => {
     const email = `vendor+${randomUUID()}@agency.test`;
     const vendor = await prisma.vendor.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa Staffing ${randomUUID().slice(0, 8)}`,
         city: 'Pune',
         contactName: 'Deepa',
@@ -79,6 +82,7 @@ describe('Rejection reasons (e2e)', () => {
     vendorIds.push(vendor.id);
     const candidate = await prisma.candidate.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: 'Deepa',
         phone: `9${String(randomInt(0, 1_000_000_000)).padStart(9, '0')}`,
         ownerId: manager.id,

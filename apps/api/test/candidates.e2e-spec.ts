@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomInt, randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
@@ -518,7 +519,12 @@ describe('Candidates (e2e)', () => {
     async function insert(phone: string) {
       const owner = await createDeepa('RECRUITER');
       return prisma.candidate.create({
-        data: { name: 'Deepa', phone, ownerId: owner.id },
+        data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
+          name: 'Deepa',
+          phone,
+          ownerId: owner.id,
+        },
         select: { id: true },
       });
     }

@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES, type Role } from '@fa/shared';
@@ -125,6 +126,7 @@ describe('Incentives (e2e)', () => {
     requirementIds.push(requirement.id);
     const candidate = await prisma.candidate.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa ${run} candidate`,
         phone: `9${Math.floor(Math.random() * 1e9)
           .toString()
@@ -179,6 +181,7 @@ describe('Incentives (e2e)', () => {
     const makeClient = (name: string, extra: object) =>
       prisma.client.create({
         data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
           name: `Deepa ${run} ${name}`,
           managerId: manager.id,
           createdById: boss.id,
@@ -343,6 +346,7 @@ describe('Incentives (e2e)', () => {
       // A Manager may only name a client they can read; another Manager's client is a 400.
       const stranger = await prisma.client.create({
         data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
           name: `Deepa ${run} Stranger`,
           managerId: manager2.id,
           createdById: boss.id,

@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomInt, randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES, type Stage } from '@fa/shared';
@@ -108,6 +109,7 @@ describe('Lead assign (e2e)', () => {
     const accounts = await createDeepa('ACCOUNTS', manager.id);
     const client = await prisma.client.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `${uniqueName()} Textiles`,
         managerId: manager.id,
         createdById: boss.id,
@@ -116,6 +118,7 @@ describe('Lead assign (e2e)', () => {
     });
     const otherClient = await prisma.client.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `${uniqueName()} Traders`,
         managerId: otherManager.id,
         createdById: boss.id,
@@ -362,6 +365,7 @@ describe('Lead assign (e2e)', () => {
       const { manager, managerCookie, bossCookie, requirement } = await org();
       const archivedClient = await prisma.client.create({
         data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
           name: `${uniqueName()} Mills`,
           managerId: manager.id,
           createdById: manager.id,

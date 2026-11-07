@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomInt, randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import { ROLES, STAGES, type Stage } from '@fa/shared';
@@ -41,6 +42,7 @@ describe('GET /requirements/:id/pipeline (e2e)', () => {
     const accounts = await createDeepa('ACCOUNTS', manager.id);
     const client = await prisma.client.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa ${randomUUID().slice(0, 8)} Textiles`,
         managerId: manager.id,
         createdById: boss.id,
@@ -91,6 +93,7 @@ describe('GET /requirements/:id/pipeline (e2e)', () => {
   ) {
     const candidate = await prisma.candidate.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa ${randomUUID().slice(0, 8)}`,
         phone: `9${String(randomInt(0, 1_000_000_000)).padStart(9, '0')}`,
         ownerId,
@@ -261,6 +264,7 @@ describe('GET /requirements/:id/pipeline (e2e)', () => {
     });
     const invoice = await prisma.invoice.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         ...invoiceNumbering(addDays(today, -1)),
         clientId: b.client.id,
         clientName: 'Deepa Textiles',

@@ -243,6 +243,7 @@ describe('Data scope role matrix (e2e)', () => {
     // Clients and contacts: A is Manager A's, B is Manager B's.
     const clientA = await prisma.client.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa client A ${TAG}`,
         managerId: mgrA.id,
         createdById: boss.id,
@@ -250,6 +251,7 @@ describe('Data scope role matrix (e2e)', () => {
     });
     const clientB = await prisma.client.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa client B ${TAG}`,
         managerId: mgrB.id,
         createdById: boss.id,
@@ -295,6 +297,7 @@ describe('Data scope role matrix (e2e)', () => {
     // Candidates and submissions. candM is Manager A's own, with no submission.
     const candA = await prisma.candidate.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa candidate A ${TAG}`,
         phone: randomPhone(),
         ownerId: recA.id,
@@ -302,6 +305,7 @@ describe('Data scope role matrix (e2e)', () => {
     });
     const candB = await prisma.candidate.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa candidate B ${TAG}`,
         phone: randomPhone(),
         ownerId: recB.id,
@@ -309,6 +313,7 @@ describe('Data scope role matrix (e2e)', () => {
     });
     const candM = await prisma.candidate.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa candidate M ${TAG}`,
         phone: randomPhone(),
         ownerId: mgrA.id,
@@ -431,6 +436,7 @@ describe('Data scope role matrix (e2e)', () => {
       (
         await prisma.invoice.create({
           data: {
+            agencyId: BOOTSTRAP_AGENCY_ID,
             ...invoiceNumbering(DAY_DATE),
             clientId: client.id,
             clientName: client.name,
@@ -469,6 +475,7 @@ describe('Data scope role matrix (e2e)', () => {
     ) => {
       const invoice = await prisma.invoice.create({
         data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
           ...invoiceNumbering(DAY_DATE),
           clientId: client.id,
           clientName: client.name,
@@ -518,6 +525,7 @@ describe('Data scope role matrix (e2e)', () => {
     f.leadA = (
       await prisma.lead.create({
         data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
           name: `Deepa lead A ${TAG}`,
           phone: randomPhone(),
           source: 'NAUKRI',
@@ -528,6 +536,7 @@ describe('Data scope role matrix (e2e)', () => {
     f.leadB = (
       await prisma.lead.create({
         data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
           name: `Deepa lead B ${TAG}`,
           phone: randomPhone(),
           source: 'NAUKRI',
@@ -540,6 +549,7 @@ describe('Data scope role matrix (e2e)', () => {
     // submitted (labels `vendCandA` / `vendCandB`, not `cand…`, so the candidate scope cases ignore them).
     const vendorA = await prisma.vendor.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa vendor A ${TAG}`,
         city: 'Pune',
         contactName: 'Deepa',
@@ -550,6 +560,7 @@ describe('Data scope role matrix (e2e)', () => {
     });
     const vendorB = await prisma.vendor.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa vendor B ${TAG}`,
         city: 'Pune',
         contactName: 'Deepa',
@@ -563,6 +574,7 @@ describe('Data scope role matrix (e2e)', () => {
     f.vendCandA = (
       await prisma.candidate.create({
         data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
           name: 'Deepa vendor candidate A',
           phone: randomPhone(),
           ownerId: mgrA.id,
@@ -574,6 +586,7 @@ describe('Data scope role matrix (e2e)', () => {
     f.vendCandB = (
       await prisma.candidate.create({
         data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
           name: 'Deepa vendor candidate B',
           phone: randomPhone(),
           ownerId: mgrB.id,
@@ -693,6 +706,7 @@ describe('Data scope role matrix (e2e)', () => {
       (
         await prisma.incentiveRule.create({
           data: {
+            agencyId: BOOTSTRAP_AGENCY_ID,
             name: `Deepa ${label} ${TAG}`,
             roleScope: 'RECRUITER',
             kind: 'PER_JOINING',
@@ -2271,6 +2285,7 @@ describe('Data scope role matrix (e2e)', () => {
       const ids = fixtureIdsOf('vendCand');
       const staffOwned = await prisma.candidate.create({
         data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
           name: 'Deepa staff candidate',
           phone: randomPhone(),
           ownerId: users.mgrA.id,

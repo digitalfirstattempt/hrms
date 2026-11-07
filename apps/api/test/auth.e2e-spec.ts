@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
@@ -78,6 +79,7 @@ describe('Auth (e2e)', () => {
     await expect(
       prisma.user.create({
         data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
           name: 'Deepa',
           email: `Deepa+${randomUUID()}@example.test`,
           passwordHash: await testPasswordHash(),

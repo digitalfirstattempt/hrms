@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomInt, randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
@@ -41,6 +42,7 @@ describe('Staff view of vendor recruiter seats (e2e)', () => {
     const mainEmail = `main+${randomUUID()}@agency.test`;
     const vendor = await prisma.vendor.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa Staffing ${randomUUID().slice(0, 8)}`,
         city: 'Pune',
         contactName: 'Deepa',

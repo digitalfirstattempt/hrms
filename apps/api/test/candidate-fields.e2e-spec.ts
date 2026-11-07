@@ -205,7 +205,11 @@ describe('Custom candidate fields (e2e)', () => {
       try {
         for (let i = live; i < 30; i += 1) {
           const row = await prisma.candidateField.create({
-            data: { label: `Filler ${tag} ${i}`, type: 'TEXT' },
+            data: {
+              agencyId: BOOTSTRAP_AGENCY_ID,
+              label: `Filler ${tag} ${i}`,
+              type: 'TEXT',
+            },
           });
           made.push(row.id);
         }

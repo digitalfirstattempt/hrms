@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomInt, randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
@@ -51,6 +52,7 @@ describe('Candidate history and interviews (e2e)', () => {
     const accounts = await createDeepa('ACCOUNTS', manager.id);
     const client = await prisma.client.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa Textiles ${randomUUID().slice(0, 8)}`,
         managerId: manager.id,
         createdById: boss.id,
@@ -69,7 +71,12 @@ describe('Candidate history and interviews (e2e)', () => {
       );
     }
     const candidate = await prisma.candidate.create({
-      data: { name: 'Deepa', phone: randomPhone(), ownerId: rec.id },
+      data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
+        name: 'Deepa',
+        phone: randomPhone(),
+        ownerId: rec.id,
+      },
     });
     return {
       boss,
@@ -269,7 +276,12 @@ describe('Candidate history and interviews (e2e)', () => {
       const mine = await submit(rec, candidate.id, requirements[0].id);
       const second = await submit(rec, candidate.id, requirements[1].id);
       const elsewhere = await prisma.candidate.create({
-        data: { name: 'Deepa', phone: randomPhone(), ownerId: rec.id },
+        data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
+          name: 'Deepa',
+          phone: randomPhone(),
+          ownerId: rec.id,
+        },
       });
       const other = await submit(rec, elsewhere.id, requirements[0].id);
       const at = (hours: number) => new Date(Date.now() + hours * 3_600_000);

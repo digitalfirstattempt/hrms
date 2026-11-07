@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomInt, randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES, WEBHOOK_EVENTS, type WebhookEvent } from '@fa/shared';
@@ -143,6 +144,7 @@ describe('Webhook events (e2e)', () => {
   async function submissionAt(stage: 'INTERESTED' | 'SELECTED' | 'JOINED') {
     const candidate = await prisma.candidate.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa ${randomUUID().slice(0, 8)}`,
         phone: randomPhone(),
         ownerId: recruiter.id,
@@ -212,6 +214,7 @@ describe('Webhook events (e2e)', () => {
     };
     client = await prisma.client.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa Textiles ${randomUUID().slice(0, 8)}`,
         gstin: '27BBBBB1111B1Z5',
         address: '7 Sample Lane, Pune, Maharashtra 411002',
@@ -242,6 +245,7 @@ describe('Webhook events (e2e)', () => {
       id: (
         await prisma.vendor.create({
           data: {
+            agencyId: BOOTSTRAP_AGENCY_ID,
             name: `Deepa Staffing ${randomUUID().slice(0, 8)}`,
             city: 'Pune',
             contactName: 'Deepa',
@@ -584,6 +588,7 @@ describe('Webhook events (e2e)', () => {
     it('a staffing raise queues one delivery; the preview queues none', async () => {
       const staffing = await prisma.client.create({
         data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
           name: `Deepa Staffing ${randomUUID().slice(0, 8)}`,
           serviceType: 'PAYROLL_STAFFING',
           gstin: '27BBBBB1111B1Z5',

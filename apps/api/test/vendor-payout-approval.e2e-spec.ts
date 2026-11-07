@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomInt, randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
@@ -77,6 +78,7 @@ describe('Vendor payout approval (e2e)', () => {
   ): Promise<PayoutBody> {
     const candidate = await prisma.candidate.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa ${run} ${randomUUID().slice(0, 6)}`,
         phone: randomPhone(),
         ownerId: manager.id,
@@ -184,6 +186,7 @@ describe('Vendor payout approval (e2e)', () => {
     clientId = (
       await prisma.client.create({
         data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
           name: `Deepa ${run} Textiles`,
           managerId: manager.id,
           createdById: boss.id,
@@ -204,6 +207,7 @@ describe('Vendor payout approval (e2e)', () => {
     vendorId = (
       await prisma.vendor.create({
         data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
           name: `Deepa ${run} agency`,
           city: 'Pune',
           contactName: 'Deepa',
@@ -221,6 +225,7 @@ describe('Vendor payout approval (e2e)', () => {
     laterVendorId = (
       await prisma.vendor.create({
         data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
           name: `Deepa ${run} later agency`,
           city: 'Pune',
           contactName: 'Deepa',

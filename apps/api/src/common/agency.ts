@@ -6,7 +6,7 @@
 
 import { PLATFORM_AGENCY_ID, isPlatformAdmin } from '@fa/shared';
 
-/** The agency the migration creates for the existing data. The column default is this id too. It is also the platform agency (T-821, D-670), so the id lives in `@fa/shared`. */
+/** The agency the migration creates for the existing data. It is also the platform agency (T-821, D-670), so the id lives in `@fa/shared`. */
 export const BOOTSTRAP_AGENCY_ID = PLATFORM_AGENCY_ID;
 
 /** Anyone with a session: the agency comes from the database row, never from the request. */

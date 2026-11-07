@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomInt, randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
@@ -36,6 +37,7 @@ describe('Candidate merge (e2e)', () => {
     const accounts = await createDeepa('ACCOUNTS', manager.id);
     const client = await prisma.client.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa Textiles ${randomUUID().slice(0, 8)}`,
         managerId: manager.id,
         createdById: boss.id,
@@ -74,7 +76,13 @@ describe('Candidate merge (e2e)', () => {
 
   const candidate = (ownerId: string, extra: object = {}) =>
     prisma.candidate.create({
-      data: { name: 'Deepa', phone: randomPhone(), ownerId, ...extra },
+      data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
+        name: 'Deepa',
+        phone: randomPhone(),
+        ownerId,
+        ...extra,
+      },
     });
 
   const submit = (
@@ -96,6 +104,7 @@ describe('Candidate merge (e2e)', () => {
   async function vendor(ownerId: string, createdById: string) {
     const row = await prisma.vendor.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa ${randomUUID().slice(0, 8)}`,
         city: 'Pune',
         contactName: 'Deepa',
@@ -380,6 +389,7 @@ describe('Candidate merge (e2e)', () => {
     const email = `vendor+${randomUUID()}@agency.test`;
     const row = await prisma.vendor.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa ${randomUUID().slice(0, 8)}`,
         city: 'Pune',
         contactName: 'Deepa',

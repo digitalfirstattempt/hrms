@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import {
@@ -118,6 +119,7 @@ describe('Points and badges (e2e, T-813)', () => {
   ) {
     const candidate = await prisma.candidate.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa ${run} candidate`,
         phone: `9${Math.floor(Math.random() * 1e9)
           .toString()
@@ -258,6 +260,7 @@ describe('Points and badges (e2e, T-813)', () => {
     fx = await fixture();
     const client = await prisma.client.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa ${run} Textiles`,
         managerId: fx.manager.id,
         createdById: fx.boss.id,

@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomInt, randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -80,6 +81,7 @@ describe('Vendor submits against a requirement, and Download all JDs (e2e)', () 
   async function vendor(label: string, ownerId = manager.id) {
     const row = await prisma.vendor.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa ${run} ${label}`,
         city: 'Pune',
         contactName: 'Deepa',
@@ -182,6 +184,7 @@ describe('Vendor submits against a requirement, and Download all JDs (e2e)', () 
     const client = async (name: string, managerId: string) => {
       const row = await prisma.client.create({
         data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
           name: `Deepa ${run} ${name}`,
           managerId,
           createdById: boss.id,
@@ -456,6 +459,7 @@ describe('Vendor submits against a requirement, and Download all JDs (e2e)', () 
       const v = await vendor('ArchivedClient');
       const archivedClient = await prisma.client.create({
         data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
           name: `Deepa ${run} Archived`,
           managerId: manager.id,
           createdById: boss.id,

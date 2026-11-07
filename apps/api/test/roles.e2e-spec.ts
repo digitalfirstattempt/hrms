@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomInt } from 'node:crypto';
 import { Controller, Get, INestApplication } from '@nestjs/common';
 import type { Role } from '@fa/shared';
@@ -99,6 +100,7 @@ describe('Roles and data scope (e2e)', () => {
 
       const ownClient = await prisma.client.create({
         data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
           name: 'Deepa Client A',
           managerId: manager.id,
           createdById: boss.id,
@@ -106,6 +108,7 @@ describe('Roles and data scope (e2e)', () => {
       });
       const otherClient = await prisma.client.create({
         data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
           name: 'Deepa Client B',
           managerId: otherManager.id,
           createdById: boss.id,
@@ -140,6 +143,7 @@ describe('Roles and data scope (e2e)', () => {
       ) {
         const candidate = await prisma.candidate.create({
           data: {
+            agencyId: BOOTSTRAP_AGENCY_ID,
             name: 'Deepa',
             phone: randomPhone(),
             ownerId,

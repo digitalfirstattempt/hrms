@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomInt, randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
@@ -46,6 +47,7 @@ describe('Vendor broadcasts (e2e)', () => {
   async function vendor(label: string, owner = manager, status = 'ACTIVE') {
     const row = await prisma.vendor.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa ${run} ${label}`,
         city: 'Pune',
         contactName: 'Deepa',
@@ -118,6 +120,7 @@ describe('Vendor broadcasts (e2e)', () => {
     const client = async (name: string, managerId: string) => {
       const row = await prisma.client.create({
         data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
           name: `Deepa ${run} ${name}`,
           managerId,
           createdById: boss.id,
@@ -282,6 +285,7 @@ describe('Vendor broadcasts (e2e)', () => {
     const v = await vendor('Archived');
     const archivedClient = await prisma.client.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa ${run} Archived`,
         managerId: manager.id,
         createdById: boss.id,

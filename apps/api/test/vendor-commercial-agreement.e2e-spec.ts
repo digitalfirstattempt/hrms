@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomInt, randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
@@ -78,6 +79,7 @@ describe('Vendor commercial agreement (e2e)', () => {
   ): Promise<string> {
     const vendor = await prisma.vendor.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa ${run} agency ${vendorIds.length}`,
         city: 'Pune',
         contactName: 'Deepa',
@@ -103,6 +105,7 @@ describe('Vendor commercial agreement (e2e)', () => {
   ): Promise<string> {
     const candidate = await prisma.candidate.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa ${run} ${randomUUID().slice(0, 6)}`,
         phone: randomPhone(),
         ownerId: manager.id,
@@ -164,6 +167,7 @@ describe('Vendor commercial agreement (e2e)', () => {
     clientId = (
       await prisma.client.create({
         data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
           name: `Deepa ${run} Textiles`,
           managerId: manager.id,
           createdById: boss.id,

@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomInt, randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { DEFAULT_PAGE_SIZE, ROLES, type Role } from '@fa/shared';
@@ -227,6 +228,7 @@ describe('Employees (e2e)', () => {
     async function vendorLoginWith(ownerId: string, email: string) {
       const vendor = await prisma.vendor.create({
         data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
           name: `Deepa Staffing ${randomUUID().slice(0, 8)}`,
           city: 'Pune',
           contactName: 'Deepa',
@@ -413,6 +415,7 @@ describe('Employees (e2e)', () => {
     async function seedClient(manager: TestUser, archived = false) {
       const client = await prisma.client.create({
         data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
           name: `Deepa Textiles ${randomUUID().slice(0, 8)}`,
           managerId: manager.id,
           createdById: manager.id,
@@ -428,6 +431,7 @@ describe('Employees (e2e)', () => {
     async function seedVendor(owner: TestUser, archived = false) {
       const vendor = await prisma.vendor.create({
         data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
           name: `Deepa Staffing ${randomUUID().slice(0, 8)}`,
           city: 'Pune',
           contactName: 'Deepa',

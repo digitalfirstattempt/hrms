@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
@@ -52,6 +53,7 @@ describe('Overdue invoice notices (e2e)', () => {
     const numbering = invoiceNumbering(date);
     const row = await prisma.invoice.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         ...numbering,
         clientId: owner.id,
         clientName: owner.name,
@@ -92,6 +94,7 @@ describe('Overdue invoice notices (e2e)', () => {
     const make = async (managerId: string) => {
       const row = await prisma.client.create({
         data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
           name: `Deepa Traders ${randomUUID().slice(0, 8)}`,
           managerId,
           createdById: boss.id,

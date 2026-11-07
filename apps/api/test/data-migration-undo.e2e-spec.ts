@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomInt, randomUUID } from 'node:crypto';
 import { ROLES } from '@fa/shared';
 import { INestApplication } from '@nestjs/common';
@@ -181,6 +182,7 @@ describe('Data migration undo (e2e)', () => {
     );
     const manual = await prisma.client.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa Manual ${tag}`,
         managerId: ownerId,
         createdById: ownerId,
@@ -350,7 +352,12 @@ describe('Data migration undo (e2e)', () => {
     const p = phone();
     phones.push(p);
     const cand = await prisma.candidate.create({
-      data: { name: 'Deepa Applicant', phone: p, ownerId },
+      data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
+        name: 'Deepa Applicant',
+        phone: p,
+        ownerId,
+      },
       select: { id: true },
     });
     const sub = await prisma.submission.create({
@@ -513,6 +520,7 @@ describe('Data migration undo (e2e)', () => {
         name: `Deepa Bulk ${i}`,
         phone: `6${String(start + i).padStart(9, '0')}`,
         ownerId,
+        agencyId: BOOTSTRAP_AGENCY_ID,
       })),
       select: { id: true },
     });
@@ -523,6 +531,7 @@ describe('Data migration undo (e2e)', () => {
         recordId: c.id,
         runId: run.id,
         settledAt: new Date(),
+        agencyId: BOOTSTRAP_AGENCY_ID,
       })),
     });
     const res = await undo(run.id);

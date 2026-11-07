@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomInt, randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
@@ -565,6 +566,7 @@ describe('Vendors (e2e)', () => {
       const vendor = await addVendor(managerCookie);
       const submitted = await prisma.candidate.create({
         data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
           name: 'Deepa',
           phone: randomPhone(),
           ownerId: manager.id,
@@ -603,6 +605,7 @@ describe('Vendors (e2e)', () => {
       const vendor = await addVendor(managerCookie);
       const submitted = await prisma.candidate.create({
         data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
           name: 'Deepa',
           phone: randomPhone(),
           ownerId: manager.id,

@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomInt } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { LEAD_IMPORT_MAX_BYTES, ROLES } from '@fa/shared';
@@ -85,7 +86,13 @@ describe('Lead import (e2e)', () => {
       randomPhone(),
     ];
     await prisma.lead.create({
-      data: { name: 'Deepa', phone: taken, source: 'NAUKRI', ownerId: tl.id },
+      data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
+        name: 'Deepa',
+        phone: taken,
+        source: 'NAUKRI',
+        ownerId: tl.id,
+      },
     });
     const res = await importCsv(
       tlCookie,
@@ -189,6 +196,7 @@ describe('Lead import (e2e)', () => {
     const phone = randomPhone();
     await prisma.lead.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: 'Deepa',
         phone,
         source: 'NAUKRI',

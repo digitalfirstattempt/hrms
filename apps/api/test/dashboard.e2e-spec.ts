@@ -137,6 +137,7 @@ describe('Dashboard (e2e, T-601)', () => {
   ) {
     const candidate = await prisma.candidate.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: 'Deepa',
         phone: `9${Math.floor(Math.random() * 1e9)
           .toString()
@@ -175,6 +176,7 @@ describe('Dashboard (e2e, T-601)', () => {
 
     const client = await prisma.client.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa Textiles ${randomUUID().slice(0, 8)}`,
         managerId: manager.id,
         createdById: boss.id,
@@ -336,6 +338,7 @@ describe('Dashboard (e2e, T-601)', () => {
       const invoiceDate = addDays(periods.today, -40);
       await prisma.invoice.create({
         data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
           ...invoiceNumbering(invoiceDate),
           clientId: client.id,
           clientName: 'Deepa Textiles',
@@ -556,6 +559,7 @@ describe('Dashboard (e2e, T-601)', () => {
     ) => {
       const row = await prisma.client.create({
         data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
           name: `Deepa Contract ${randomUUID().slice(0, 8)}`,
           managerId: manager.id,
           createdById: fx.boss.id,
@@ -1134,6 +1138,7 @@ describe('Dashboard (e2e, T-601)', () => {
       const otherManager = await createDeepa('MANAGER', fx.boss.id);
       const otherClient = await prisma.client.create({
         data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
           name: `Deepa Textiles ${randomUUID().slice(0, 8)}`,
           managerId: otherManager.id,
           createdById: fx.boss.id,
@@ -1251,6 +1256,7 @@ describe('Dashboard (e2e, T-601)', () => {
       const client = async (managerId: string) => {
         const row = await prisma.client.create({
           data: {
+            agencyId: BOOTSTRAP_AGENCY_ID,
             name: `Deepa Mills ${randomUUID().slice(0, 8)}`,
             managerId,
             createdById: fx.boss.id,
@@ -1360,6 +1366,7 @@ describe('Dashboard (e2e, T-601)', () => {
       const client = async (managerId: string) => {
         const row = await prisma.client.create({
           data: {
+            agencyId: BOOTSTRAP_AGENCY_ID,
             name: `Deepa Mills ${randomUUID().slice(0, 8)}`,
             managerId,
             createdById: fx.boss.id,
@@ -1437,6 +1444,7 @@ describe('Dashboard (e2e, T-601)', () => {
       const client = async (managerId: string) => {
         const row = await prisma.client.create({
           data: {
+            agencyId: BOOTSTRAP_AGENCY_ID,
             name: `Deepa ${tag} ${randomUUID().slice(0, 4)}`,
             managerId,
             createdById: fx.boss.id,

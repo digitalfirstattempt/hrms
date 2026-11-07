@@ -351,6 +351,7 @@ describe('Tenant leak audit (e2e)', () => {
       }
       const client = await prisma.client.create({
         data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
           name: `Deepa Textiles ${randomUUID()}`,
           managerId: manager.id,
           createdById: boss.id,

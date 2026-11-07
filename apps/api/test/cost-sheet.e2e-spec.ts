@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
@@ -44,6 +45,7 @@ describe('Monthly payroll cost sheet (e2e)', () => {
   const client = (manager: TestUser) =>
     prisma.client.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa Cost ${randomUUID().slice(0, 8)}`,
         serviceType: 'PAYROLL_STAFFING',
         managerId: manager.id,
@@ -117,6 +119,7 @@ describe('Monthly payroll cost sheet (e2e)', () => {
 
     const component = await prisma.earningComponent.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa conveyance ${randomUUID().slice(0, 8)}`,
         kind: 'FLAT_PAISE',
         value: 50_000,

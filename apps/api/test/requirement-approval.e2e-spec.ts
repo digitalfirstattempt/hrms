@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomInt, randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
@@ -67,6 +68,7 @@ describe('Requirement approval (e2e)', () => {
     c.tl = await sessionFor(tl);
     const client = await prisma.client.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa ${run} Textiles`,
         managerId: manager.id,
         createdById: boss.id,
@@ -115,7 +117,12 @@ describe('Requirement approval (e2e)', () => {
       published: true,
     }).expect(409);
     const candidate = await prisma.candidate.create({
-      data: { name: 'Deepa', phone: randomPhone(), ownerId: boss.id },
+      data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
+        name: 'Deepa',
+        phone: randomPhone(),
+        ownerId: boss.id,
+      },
       select: { id: true },
     });
     candidateIds.push(candidate.id);
@@ -173,7 +180,12 @@ describe('Requirement approval (e2e)', () => {
       published: false,
     }).expect(200);
     const candidate = await prisma.candidate.create({
-      data: { name: 'Deepa', phone: randomPhone(), ownerId: boss.id },
+      data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
+        name: 'Deepa',
+        phone: randomPhone(),
+        ownerId: boss.id,
+      },
       select: { id: true },
     });
     candidateIds.push(candidate.id);

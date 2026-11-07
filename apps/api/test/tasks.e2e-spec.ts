@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomInt, randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
@@ -70,6 +71,7 @@ describe('Tasks, meetings and notifications (e2e)', () => {
   async function candidateOf(owner: TestUser) {
     const candidate = await prisma.candidate.create({
       data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
         name: 'Deepa',
         phone: `9${String(randomInt(0, 1_000_000_000)).padStart(9, '0')}`,
         ownerId: owner.id,

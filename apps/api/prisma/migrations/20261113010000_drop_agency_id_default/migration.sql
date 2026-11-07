@@ -1,0 +1,31 @@
+-- T-1620: drop the bootstrap-agency column DEFAULT so a create without agencyId fails at the database.
+
+ALTER TABLE "app_settings" ALTER COLUMN "agencyId" DROP DEFAULT;
+ALTER TABLE "candidate_fields" ALTER COLUMN "agencyId" DROP DEFAULT;
+ALTER TABLE "candidates" ALTER COLUMN "agencyId" DROP DEFAULT;
+ALTER TABLE "clients" ALTER COLUMN "agencyId" DROP DEFAULT;
+ALTER TABLE "company_settings" ALTER COLUMN "agencyId" DROP DEFAULT;
+ALTER TABLE "data_backups" ALTER COLUMN "agencyId" DROP DEFAULT;
+ALTER TABLE "deduction_components" ALTER COLUMN "agencyId" DROP DEFAULT;
+ALTER TABLE "earning_components" ALTER COLUMN "agencyId" DROP DEFAULT;
+ALTER TABLE "employer_contribution_components" ALTER COLUMN "agencyId" DROP DEFAULT;
+ALTER TABLE "holidays" ALTER COLUMN "agencyId" DROP DEFAULT;
+ALTER TABLE "incentive_rules" ALTER COLUMN "agencyId" DROP DEFAULT;
+ALTER TABLE "invoice_note_series" ALTER COLUMN "agencyId" DROP DEFAULT;
+ALTER TABLE "invoice_notes" ALTER COLUMN "agencyId" DROP DEFAULT;
+ALTER TABLE "invoice_series" ALTER COLUMN "agencyId" DROP DEFAULT;
+ALTER TABLE "invoices" ALTER COLUMN "agencyId" DROP DEFAULT;
+ALTER TABLE "leads" ALTER COLUMN "agencyId" DROP DEFAULT;
+ALTER TABLE "leave_policy" ALTER COLUMN "agencyId" DROP DEFAULT;
+ALTER TABLE "leave_types" ALTER COLUMN "agencyId" DROP DEFAULT;
+ALTER TABLE "migration_records" ALTER COLUMN "agencyId" DROP DEFAULT;
+ALTER TABLE "permission_overrides" ALTER COLUMN "agencyId" DROP DEFAULT;
+ALTER TABLE "pipeline_stage_rules" ALTER COLUMN "agencyId" DROP DEFAULT;
+ALTER TABLE "rejection_reasons" ALTER COLUMN "agencyId" DROP DEFAULT;
+ALTER TABLE "retention_policies" ALTER COLUMN "agencyId" DROP DEFAULT;
+ALTER TABLE "retention_runs" ALTER COLUMN "agencyId" DROP DEFAULT;
+ALTER TABLE "scheduled_reports" ALTER COLUMN "agencyId" DROP DEFAULT;
+ALTER TABLE "shifts" ALTER COLUMN "agencyId" DROP DEFAULT;
+ALTER TABLE "tax_regime_configs" ALTER COLUMN "agencyId" DROP DEFAULT;
+ALTER TABLE "users" ALTER COLUMN "agencyId" DROP DEFAULT;
+ALTER TABLE "vendors" ALTER COLUMN "agencyId" DROP DEFAULT;
