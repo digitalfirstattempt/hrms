@@ -82,6 +82,13 @@ export const SUBSCRIPTION_RENEW_WINDOW_DAYS = 30;
 export const AGENCY_ACCESS_STATES = ["FULL", "GRACE", "RESTRICTED", "SUSPENDED"] as const;
 export type AgencyAccessState = (typeof AGENCY_ACCESS_STATES)[number];
 
+export const AGENCY_ACCESS_STATE_LABEL: Record<AgencyAccessState, string> = {
+  FULL: "Full access",
+  GRACE: "Grace period",
+  RESTRICTED: "Read only",
+  SUSPENDED: "Suspended",
+};
+
 /** Why the shell shows a notice; null in the response when there is nothing to say. */
 export const AGENCY_ACCESS_NOTICES = ["TRIAL_ENDING", "PLAN_ENDING", "LAPSED", "SUSPENDED_BY_PLATFORM"] as const;
 export type AgencyAccessNotice = (typeof AGENCY_ACCESS_NOTICES)[number];

@@ -59,7 +59,7 @@ export class SuspendAgencyDto {
 }
 
 export class ReactivateAgencyDto {
-  @ApiPropertyOptional({ nullable: true })
+  @ApiPropertyOptional({ type: String, nullable: true })
   @IsOptional()
   @Transform(trimOrNull)
   @IsString()

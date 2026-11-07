@@ -34767,7 +34767,7 @@
         "type": "object",
         "properties": {
           "note": {
-            "type": "object",
+            "type": "string",
             "nullable": true
           }
         }

@@ -9599,7 +9599,7 @@ export interface components {
             reason: string;
         };
         ReactivateAgencyDto: {
-            note?: Record<string, never> | null;
+            note?: string | null;
         };
         AppSettingUpdatedBy: {
             /** Format: uuid */

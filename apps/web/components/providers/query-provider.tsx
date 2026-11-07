@@ -2,7 +2,8 @@
 
 import { MutationCache, QueryCache, QueryClient, QueryClientProvider, type QueryKey } from "@tanstack/react-query";
 import { useState } from "react";
-import { ApiError, isOutsideShift } from "@/lib/api/errors";
+import { AGENCY_ACCESS_KEY } from "@/lib/agency-access";
+import { ApiError, isAgencyBlocked, isOutsideShift } from "@/lib/api/errors";
 import { DASHBOARD_KEY } from "@/lib/query-keys";
 import { SESSION_KEY } from "@/lib/session";
 import { VENDOR_PORTAL, VENDOR_SESSION_KEY } from "@/lib/vendor-session";
@@ -20,6 +21,11 @@ function shouldRetry(failureCount: number, error: unknown) {
 // VendorGate sends the vendor to /vendor/login. A mutation has no key, so it re-checks both; only
 // the session query that is on screen refetches.
 function endSessionOn401(queryClient: QueryClient, error: unknown, queryKey?: QueryKey) {
+  // A plan that ran out (T-826, D-750): the banner or full-screen message re-reads the access state; the session stays.
+  if (isAgencyBlocked(error)) {
+    void queryClient.invalidateQueries({ queryKey: AGENCY_ACCESS_KEY });
+    return;
+  }
   const ended = (error instanceof ApiError && error.status === 401) || isOutsideShift(error);
   if (!ended) return;
   const slug = queryKey?.[0];
