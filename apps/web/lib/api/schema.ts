@@ -25547,7 +25547,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        /** @description A UTF-8 CSV (preferred) or .xlsx bank statement, at most 2 MB and 500 lines, with Reference, Date, Amount and Narration columns; the narration names the payslip (PAY-0001). */
+        /** @description A UTF-8 CSV (preferred) or .xlsx bank statement, at most 2 MB and 5000 lines, with Reference, Date, Amount and Narration columns; the narration names the payslip (PAY-0001). */
         requestBody: {
             content: {
                 "multipart/form-data": {
@@ -25582,7 +25582,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        /** @description A UTF-8 CSV (preferred) or .xlsx bank statement, at most 2 MB and 500 lines, with Reference, Date, Amount and Narration columns; the narration names the payslip (PAY-0001). */
+        /** @description A UTF-8 CSV (preferred) or .xlsx bank statement, at most 2 MB and 5000 lines, with Reference, Date, Amount and Narration columns; the narration names the payslip (PAY-0001). */
         requestBody: {
             content: {
                 "multipart/form-data": {

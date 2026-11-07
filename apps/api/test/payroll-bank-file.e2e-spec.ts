@@ -508,4 +508,29 @@ describe('Bank file and statement import (e2e)', () => {
     expect(tooBig.status).toBe(400);
     expect(tooBig.body.message).toContain('MB');
   });
+
+  it('imports a statement over 500 lines with one report, and refuses one over 5,000 (T-1222)', async () => {
+    const slip = await payslip();
+    const rows = [{ ref: ref(), amount: '10000', code: slip.code }];
+    for (let n = 0; n < 749; n += 1) {
+      rows.push({ ref: ref(), amount: '10000', code: 99999990 });
+    }
+    const file = statement(rows);
+    const res = await upload(accounts, IMPORT, file);
+    expect(res.status).toBe(200);
+    expect(res.body.lines).toHaveLength(750);
+    expect(res.body.matchedCount).toBe(1);
+    expect(res.body.errorCount).toBe(749);
+    expect(await count(slip.id)).toBe(1);
+    const huge = statement(
+      Array.from({ length: 5001 }, () => ({
+        ref: ref(),
+        amount: '1',
+        code: 99999990,
+      })),
+    );
+    const refused = await upload(accounts, PREVIEW, huge);
+    expect(refused.status).toBe(400);
+    expect(refused.body.message).toContain('5000');
+  });
 });

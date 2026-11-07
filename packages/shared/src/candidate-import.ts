@@ -3,6 +3,8 @@ export const CANDIDATE_IMPORT_MAX_BYTES = 2 * 1024 * 1024;
 /** `CANDIDATE_IMPORT_MAX_BYTES` in whole megabytes, for sentences such as "must be 2 MB or smaller". */
 export const CANDIDATE_IMPORT_MAX_MB = CANDIDATE_IMPORT_MAX_BYTES / (1024 * 1024);
 export const CANDIDATE_IMPORT_MAX_ROWS = 500;
+/** A bank statement is read line by line and each line is its own transaction, so it may be longer than a candidate file (T-1222, D-894). */
+export const STATEMENT_IMPORT_MAX_ROWS = 5000;
 /** Rows the mapping step shows so the person can check what each column holds. */
 export const CANDIDATE_IMPORT_SAMPLE_ROWS = 3;
 

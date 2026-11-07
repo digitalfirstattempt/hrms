@@ -1,4 +1,7 @@
-import { CANDIDATE_IMPORT_MAX_ROWS } from '@fa/shared';
+import {
+  CANDIDATE_IMPORT_MAX_ROWS,
+  STATEMENT_IMPORT_MAX_ROWS,
+} from '@fa/shared';
 import { crc32 } from 'node:zlib';
 import { reportXlsx } from '../reports/report-xlsx.js';
 import {
@@ -79,6 +82,25 @@ describe('readImportFile', () => {
         csv(`name\n${'Deepa\n'.repeat(CANDIDATE_IMPORT_MAX_ROWS)}`),
       ).rows,
     ).toHaveLength(CANDIDATE_IMPORT_MAX_ROWS);
+  });
+
+  it('takes a larger row limit from the caller (bank statements, T-1222)', () => {
+    const rows = CANDIDATE_IMPORT_MAX_ROWS * 4;
+    const file = readImportFile(
+      csv(`name\n${'Deepa\n'.repeat(rows)}`),
+      'statement lines',
+      STATEMENT_IMPORT_MAX_ROWS,
+    );
+    expect(file.rows).toHaveLength(rows);
+    expect(() =>
+      readImportFile(
+        csv(`name\n${'Deepa\n'.repeat(STATEMENT_IMPORT_MAX_ROWS + 1)}`),
+        'statement lines',
+        STATEMENT_IMPORT_MAX_ROWS,
+      ),
+    ).toThrow(
+      `Import at most ${STATEMENT_IMPORT_MAX_ROWS} statement lines at a time.`,
+    );
   });
 
   /** A stored (uncompressed) zip with path-like names, which `buildZip` refuses to write. */
