@@ -77,7 +77,7 @@ const NOTIFICATION_KIND_DEFS = {
   PLATFORM_INVOICE_ISSUED: { label: "Plan invoice issued", href: "/plan-billing", required: "It tells you a subscription invoice was issued to your agency." },
   AGENCY_REQUEST_PENDING: { label: "Agency request", href: "/agency-registrations?status=PENDING_APPROVAL", required: "A new agency confirmed its email and waits for your approval." },
   PLATFORM_INVOICE_OVERDUE: { label: "Plan invoice overdue", href: "/plan-billing", required: "An unpaid subscription invoice can restrict your workspace." },
-  SUPPORT_REQUEST_RAISED: { label: "Support request raised", href: "/support", required: "An agency asked the platform for help." },
+  SUPPORT_REQUEST_RAISED: { label: "Support request raised", href: "/support?view=platform", required: "An agency asked the platform for help." },
   SUPPORT_REQUEST_UPDATED: { label: "Support request update", href: "/support", required: "It tells you the platform took or ended your support request." },
 } as const satisfies Record<string, NotificationKindDef>;
 export type NotificationKind = keyof typeof NOTIFICATION_KIND_DEFS;

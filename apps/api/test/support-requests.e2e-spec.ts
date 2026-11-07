@@ -3,6 +3,7 @@ import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { INestApplication } from '@nestjs/common';
+import { notificationKindHref } from '@fa/shared';
 import request from 'supertest';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import {
@@ -673,6 +674,11 @@ describe('Support desk (e2e)', () => {
       ids(operator, operator2),
     );
     expect(await notices('SUPPORT_REQUEST_UPDATED', raised.id)).toEqual([]);
+    // The raise notice opens the platform inbox, the update notice the agency list.
+    expect(notificationKindHref('SUPPORT_REQUEST_RAISED')).toBe(
+      '/support?view=platform',
+    );
+    expect(notificationKindHref('SUPPORT_REQUEST_UPDATED')).toBe('/support');
 
     await post(
       c.operator,
