@@ -305,7 +305,7 @@ describe('Invoice reconciliation (e2e)', () => {
     // Once the client pays the debit notes, nothing is owed on them; the bridge and the total do not move (T-1465).
     await prisma.invoiceNote.updateMany({
       where: { invoiceId: id, kind: 'DEBIT' },
-      data: { paidAt: new Date() },
+      data: { paidAt: new Date(), paidById: accounts.id },
     });
     const paid = (await reconciliation(cookies.accounts, id)).body as Recon;
     expect(paid).toMatchObject({

@@ -203,6 +203,14 @@ export class InvoiceNotesService {
             : `${note.number} is not marked paid.`,
         );
       }
+      await tx.invoiceNotePaidChange.create({
+        data: {
+          noteId: id,
+          fromPaid: !paid,
+          toPaid: paid,
+          changedById: caller.id,
+        },
+      });
     });
     const row = await this.prisma.invoiceNote.findUniqueOrThrow({
       where: { id },

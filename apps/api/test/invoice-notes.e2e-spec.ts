@@ -166,6 +166,9 @@ describe('Credit and debit notes (e2e)', () => {
   });
 
   afterAll(async () => {
+    await prisma.invoiceNotePaidChange.deleteMany({
+      where: { note: { invoiceId: { in: invoiceIds } } },
+    });
     await prisma.invoiceNote.deleteMany({
       where: { invoiceId: { in: invoiceIds } },
     });
@@ -344,9 +347,41 @@ describe('Credit and debit notes (e2e)', () => {
       expect((await api(cookies.boss).post(`/${note.id}/unpaid`)).status).toBe(
         409,
       );
+
+      await api(cookies.boss).post(`/${note.id}/paid`);
+      const trail = await prisma.invoiceNotePaidChange.findMany({
+        where: { noteId: note.id },
+        orderBy: [{ createdAt: 'asc' }],
+        select: { fromPaid: true, toPaid: true, changedById: true },
+      });
+      expect(trail.map((r) => [r.fromPaid, r.toPaid])).toEqual([
+        [false, true],
+        [true, false],
+        [false, true],
+      ]);
+      expect(trail[0]?.changedById).toBe(accounts.id);
     });
 
-    it('is not for a credit note, and an invoice outside the scope is 404', async () => {
+    it('the database keeps paidAt and paidById together', async () => {
+      const id = await invoice(own);
+      const note = (
+        await raise(cookies.boss, id, { kind: 'DEBIT', amountPaise: 10_000 })
+      ).body as Note;
+      await expect(
+        prisma.invoiceNote.update({
+          where: { id: note.id },
+          data: { paidAt: new Date() },
+        }),
+      ).rejects.toThrow();
+      await expect(
+        prisma.invoiceNote.update({
+          where: { id: note.id },
+          data: { paidById: accounts.id },
+        }),
+      ).rejects.toThrow();
+    });
+
+    it('is not for a credit note, and an unknown note is 404', async () => {
       const mine = await invoice(own);
       const credit = (
         await raise(cookies.boss, mine, { kind: 'CREDIT', amountPaise: 1_000 })
@@ -361,6 +396,13 @@ describe('Credit and debit notes (e2e)', () => {
       expect(
         (await api(cookies.accounts).post(`/${debit.id}/paid`)).status,
       ).toBe(200);
+      // Owner and Accounts reach every invoice, so no role can see a note and
+      // be refused; a note nobody can read (here an unknown id) is 404.
+      for (const action of ['paid', 'unpaid']) {
+        expect(
+          (await api(cookies.boss).post(`/${randomUUID()}/${action}`)).status,
+        ).toBe(404);
+      }
       expect((await api(cookies.boss).post('/not-a-uuid/paid')).status).toBe(
         400,
       );
