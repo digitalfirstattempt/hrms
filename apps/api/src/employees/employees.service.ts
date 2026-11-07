@@ -27,7 +27,9 @@ import {
 import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import {
+  EMAIL_HELD_TOO_WIDELY,
   STAFF_EMAIL_IS_VENDOR_LOGIN,
+  emailHoldersFull,
   isVendorLoginEmail,
 } from '../auth/login-identity.js';
 import { hashPassword } from '../auth/password.js';
@@ -900,6 +902,9 @@ export class EmployeesService {
       select: { id: true },
     });
     if (taken) throw new ConflictException(EMAIL_TAKEN);
+    if (await emailHoldersFull(this.prisma, email, exceptId)) {
+      throw new ConflictException(EMAIL_HELD_TOO_WIDELY);
+    }
     if (await isVendorLoginEmail(this.prisma, email)) {
       throw new ConflictException(STAFF_EMAIL_IS_VENDOR_LOGIN);
     }

@@ -11,7 +11,6 @@ import { ConfigService } from '@nestjs/config';
 import { AttendanceService } from '../attendance/attendance.service.js';
 import {
   AGENCY_REQUIRED,
-  agencyCode,
   parseAgencyCode,
   type LoginResult,
 } from '@fa/shared';
@@ -19,6 +18,7 @@ import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { SessionUser } from './dto/session-user.response.js';
 import { normalizeEmail } from './email.js';
+import { MAX_SAME_EMAIL_HOLDERS } from './login-identity.js';
 import { LoginThrottle } from './login-throttle.js';
 import {
   PASSWORD_CHANGED_ELSEWHERE,
@@ -50,9 +50,6 @@ const SESSION_USER_SELECT = {
 
 /** Read with the session user to apply the shift window (D-028); not part of `SessionUser`. */
 const SHIFT_SELECT = { shiftStartMinute: true, shiftEndMinute: true } as const;
-
-/** Most people one email can name at sign-in; the check reads no more. */
-const MAX_SAME_EMAIL = 10;
 
 const BAD_LOGIN = 'Email or password is incorrect.';
 
@@ -152,7 +149,7 @@ export class AuthService {
               : {}),
         },
         orderBy: { createdAt: 'asc' },
-        take: MAX_SAME_EMAIL,
+        take: MAX_SAME_EMAIL_HOLDERS,
         select: {
           ...SESSION_USER_SELECT,
           ...SHIFT_SELECT,
@@ -162,20 +159,21 @@ export class AuthService {
           agency: { select: { code: true, name: true } },
         },
       });
-      // Every candidate's hash is checked, so the time does not tell how many agencies hold the email.
-      const matches: typeof candidates = [];
-      for (const candidate of candidates) {
-        if (await verifyPassword(candidate.passwordHash, password)) {
-          matches.push(candidate);
-        }
-      }
-      if (candidates.length === 0) {
-        await verifyPassword(await this.dummyHash, password);
-      }
+      // Always the same number of hash checks (dummy hashes fill the gaps), so the time does not
+      // tell how many agencies hold the email. A typed agency names at most one person.
+      const slots = agency ? 1 : MAX_SAME_EMAIL_HOLDERS;
+      const dummy = await this.dummyHash;
+      const results = await Promise.all(
+        Array.from({ length: slots }, (_, i) =>
+          verifyPassword(candidates[i]?.passwordHash ?? dummy, password),
+        ),
+      );
+      const matches = candidates.filter((_, i) => results[i]);
       if (matches.length === 0) {
         attempt.fail();
+        // With several holders no one agency is the target: no person, like an unknown email.
         await this.record(
-          candidates[0]?.id ?? null,
+          candidates.length === 1 ? candidates[0].id : null,
           key,
           'WRONG_PASSWORD',
           client,
@@ -183,16 +181,14 @@ export class AuthService {
         throw new UnauthorizedException(BAD_LOGIN);
       }
       if (matches.length > 1) {
-        // The password is proven for each of these, so naming them leaks nothing.
-        attempt.fail();
-        const named = matches
-          .map((m) => `${m.agency.name} (${agencyCode(m.agency.code)})`)
-          .join(', ');
+        // The password was right, so this is not a failure: nothing is counted (the slot is freed
+        // in `finally`). The body names no agency; the person enters the code they already know.
         throw new ConflictException({
           statusCode: 409,
           error: 'Conflict',
           code: AGENCY_REQUIRED,
-          message: `This email is used in more than one agency: ${named}. Enter your agency code and sign in again.`,
+          message:
+            'This email is used in more than one agency. Enter your agency code and sign in again.',
         });
       }
       const {

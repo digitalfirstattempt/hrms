@@ -200,7 +200,7 @@ describe('Agency registration (e2e)', () => {
       expect(mails[0]!.text).not.toContain(PASSWORD);
     });
 
-    it('gives the same answer for a staff email elsewhere, a pending request and a new email', async () => {
+    it('gives the same answer for a known sign-in, a pending request and a new email', async () => {
       const fresh = await pub('', details(newEmail())).expect(202);
       const asStaff = await pub('', details(platformBoss.email)).expect(202);
       const pendingEmail = newEmail();
@@ -208,12 +208,13 @@ describe('Agency registration (e2e)', () => {
       const again = await pub('', details(pendingEmail)).expect(202);
       expect(asStaff.body).toEqual(fresh.body);
       expect(again.body).toEqual(fresh.body);
-      // A staff email in another agency is no obstacle: emails are unique per agency (T-1502, D-800).
+      // A staff email gets no request and no mail, in any agency (T-1502).
       expect(
         await prisma.agencyRegistration.count({
           where: { email: platformBoss.email },
         }),
-      ).toBe(1);
+      ).toBe(0);
+      expect(mailsTo(platformBoss.email)).toHaveLength(0);
       // A repeat keeps one open row (the cooldown holds the second mail back).
       expect(
         await prisma.agencyRegistration.count({

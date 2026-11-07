@@ -5,7 +5,7 @@ import {
   AGENCY_VERIFICATION_RESEND_SECONDS,
 } from '@fa/shared';
 import { hashPassword } from '../auth/password.js';
-import { isVendorLoginEmail } from '../auth/login-identity.js';
+import { isStaffEmail, isVendorLoginEmail } from '../auth/login-identity.js';
 import {
   hashOnboardingToken,
   newOnboardingToken,
@@ -69,8 +69,11 @@ export class AgencyRegistrationPublicService {
       }
       return { message: RECEIPT_MESSAGE };
     }
-    // A staff email in another agency is fine: emails are unique per agency (T-1502, D-800).
-    if (await isVendorLoginEmail(this.prisma, dto.email)) {
+    // A staff email in any agency gets the receipt and no mail, so nobody can be mailed by a stranger (T-1502).
+    if (
+      (await isStaffEmail(this.prisma, dto.email)) ||
+      (await isVendorLoginEmail(this.prisma, dto.email))
+    ) {
       return { message: RECEIPT_MESSAGE };
     }
     const token = newOnboardingToken();

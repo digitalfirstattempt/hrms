@@ -255,7 +255,7 @@ describe('EmployeesService rules', () => {
       $queryRaw: queryRaw,
     };
     const prisma = {
-      user: { findFirst, create, update },
+      user: { findFirst, create, update, count },
       vendorUser: { findUnique: vendorLoginFind },
       $transaction: (fn: (t: typeof tx) => unknown) => fn(tx),
     } as unknown as PrismaService;

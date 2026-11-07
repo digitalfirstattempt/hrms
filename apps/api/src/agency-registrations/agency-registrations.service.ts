@@ -8,6 +8,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { canManageAgencyRegistrations } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
+import { emailHoldersFull } from '../auth/login-identity.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -160,7 +161,7 @@ export class AgencyRegistrationsService {
           where: { email: reg.email },
           select: { id: true },
         });
-        if (vendorLogin) {
+        if (vendorLogin || (await emailHoldersFull(tx, reg.email))) {
           throw new ConflictException(EMAIL_IN_USE);
         }
         const agency = await tx.agency.create({

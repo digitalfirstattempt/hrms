@@ -17,7 +17,7 @@ const AUDITED: Record<string, number> = {
   'attendance/leaves.service.ts': 3,
   'audit/audit.service.ts': 1,
   'auth/auth.service.ts': 5,
-  'auth/login-identity.ts': 1,
+  'auth/login-identity.ts': 2,
   'auth/mfa/mfa.service.ts': 10,
   'automation/automation-rules.service.ts': 2,
   'automation/automation-runner.service.ts': 1,
