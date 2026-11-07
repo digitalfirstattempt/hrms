@@ -7,6 +7,7 @@ import { ChevronsUpDown, LogOut, UserRound } from "lucide-react";
 import { NAV_ICONS } from "@/components/nav-icons";
 import { Logo } from "@/components/shell/logo";
 import { useChatUnread } from "@/lib/chat-unread";
+import { useAgencyShell } from "@/lib/agency-shell";
 import { useCurrentUser, useLogout } from "@/lib/session";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
@@ -53,6 +54,7 @@ export function AppSidebar({ sections, footer }: { sections: NavSection[]; foote
   const pathname = usePathname();
   const user = useCurrentUser();
   const logout = useLogout();
+  const shell = useAgencyShell();
   const { isMobile } = useSidebar();
   const isActive = (slug: string) => pathname === `/${slug}` || pathname.startsWith(`/${slug}/`);
 
@@ -63,7 +65,7 @@ export function AppSidebar({ sections, footer }: { sections: NavSection[]; foote
           <SidebarMenuItem>
             <SidebarMenuButton size="lg" asChild>
               <Link href="/dashboard" aria-label="First Attempt HRMS home">
-                <Logo />
+                <Logo brand={{ name: shell.agencyName, logoUrl: shell.logoUrl }} />
               </Link>
             </SidebarMenuButton>
           </SidebarMenuItem>

@@ -1,3 +1,4 @@
+import { AgencyBrandingService } from '../agency-branding/agency-branding.service.js';
 import {
   Body,
   Controller,
@@ -37,7 +38,10 @@ import { OfferLettersService } from './offer-letters.service.js';
 @Controller('offer-letters')
 @Roles(...OFFER_LETTER_ROLES)
 export class OfferLettersController {
-  constructor(private readonly letters: OfferLettersService) {}
+  constructor(
+    private readonly letters: OfferLettersService,
+    private readonly branding: AgencyBrandingService,
+  ) {}
 
   @Get()
   @ApiOkResponse({ type: OfferLetterPage })
@@ -70,7 +74,10 @@ export class OfferLettersController {
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<StreamableFile> {
     const letter = await this.letters.findOne(user, id);
-    const bytes = offerLetterPdf(letter);
+    const bytes = offerLetterPdf(
+      letter,
+      await this.branding.invoiceBranding(user),
+    );
     return new StreamableFile(bytes, {
       type: 'application/pdf',
       length: bytes.length,

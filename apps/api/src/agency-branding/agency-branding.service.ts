@@ -31,6 +31,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import type { MailWording } from '../mail/invoice-mail.js';
 import type {
   AgencyBrandingResponse,
+  ShellBrandingResponse,
   NotificationTemplateList,
   NotificationTemplateResponse,
 } from './dto/agency-branding.response.js';
@@ -84,6 +85,21 @@ export class AgencyBrandingService {
       }),
     ]);
     return this.toResponse(agency, row);
+  }
+
+  /** The agency name and logo version for the staff shell; every signed-in person of the agency may read it (T-1531). */
+  async shell(caller: Caller): Promise<ShellBrandingResponse> {
+    const [agencyName, row] = await Promise.all([
+      this.agencyName(caller),
+      this.prisma.agencyBranding.findUnique({
+        where: { agencyId: caller.agencyId },
+        select: { logoKey: true, updatedAt: true },
+      }),
+    ]);
+    return {
+      agencyName,
+      logoVersion: row?.logoKey ? row.updatedAt.toISOString() : null,
+    };
   }
 
   /** Saves the colour, tagline and footer line the body names; the row is made on the first save. */

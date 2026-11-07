@@ -1,3 +1,4 @@
+import { AgencyBrandingModule } from '../agency-branding/agency-branding.module.js';
 import { Module } from '@nestjs/common';
 import { AppSettingsModule } from '../app-settings/app-settings.module.js';
 import { MailModule } from '../mail/mail.module.js';
@@ -7,7 +8,7 @@ import { OfferLettersController } from './offer-letters.controller.js';
 import { OfferLettersService } from './offer-letters.service.js';
 
 @Module({
-  imports: [AppSettingsModule, MailModule],
+  imports: [AgencyBrandingModule, AppSettingsModule, MailModule],
   controllers: [OfferLettersController, OfferLetterEmailsController],
   providers: [OfferLettersService, OfferLetterEmailsService],
 })

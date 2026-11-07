@@ -40,6 +40,7 @@ import {
   AgencyBrandingResponse,
   NotificationTemplateList,
   NotificationTemplateResponse,
+  ShellBrandingResponse,
 } from './dto/agency-branding.response.js';
 import { UpdateAgencyBrandingDto } from './dto/update-agency-branding.dto.js';
 import { UpdateNotificationTemplateDto } from './dto/update-notification-template.dto.js';
@@ -67,6 +68,23 @@ export class AgencyBrandingController {
   @ApiForbiddenResponse({ description: 'Only the Owner and Accounts read it.' })
   get(@CurrentUser() user: SessionUser): Promise<AgencyBrandingResponse> {
     return this.branding.get(user);
+  }
+
+  @Get('shell')
+  @ApiOkResponse({ type: ShellBrandingResponse })
+  shell(@CurrentUser() user: SessionUser): Promise<ShellBrandingResponse> {
+    return this.branding.shell(user);
+  }
+
+  @Get('shell/logo')
+  @ApiProduces(...LOGO_MIME_TYPES)
+  @ApiOkResponse({
+    description: 'The agency logo, for the staff shell.',
+    schema: { type: 'string', format: 'binary' },
+  })
+  @ApiNotFoundResponse({ description: 'No logo has been uploaded.' })
+  async shellLogo(@CurrentUser() user: SessionUser): Promise<StreamableFile> {
+    return storedFileDownload(await this.branding.readLogo(user));
   }
 
   @Put()

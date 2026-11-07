@@ -1,3 +1,4 @@
+import { AgencyBrandingService } from '../agency-branding/agency-branding.service.js';
 import {
   Controller,
   Get,
@@ -28,7 +29,10 @@ import { payslipFileName, payslipPdf } from './payslip-pdf.js';
  */
 @Controller('my-payslips')
 export class MyPayslipsController {
-  constructor(private readonly payroll: PayrollService) {}
+  constructor(
+    private readonly payroll: PayrollService,
+    private readonly branding: AgencyBrandingService,
+  ) {}
 
   @Get('status')
   @ApiOkResponse({ type: MyPayslipsStatusResponse })
@@ -61,7 +65,10 @@ export class MyPayslipsController {
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<StreamableFile> {
     const payslip = await this.payroll.findOwn(user, id);
-    const bytes = payslipPdf(payslip);
+    const bytes = payslipPdf(
+      payslip,
+      await this.branding.invoiceBranding(user),
+    );
     return new StreamableFile(bytes, {
       type: 'application/pdf',
       length: bytes.length,
