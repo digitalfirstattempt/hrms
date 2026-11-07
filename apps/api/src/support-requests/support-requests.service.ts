@@ -25,6 +25,7 @@ import type {
   SupportRequestPage,
   SupportRequestResponse,
 } from './dto/support-request.response.js';
+import { notifyPlatformOfRaise } from './support-notices.js';
 import {
   lockSupportRequest,
   SUPPORT_NOT_FOUND,
@@ -126,6 +127,7 @@ export class SupportRequestsService {
           byAgency: true,
         },
       });
+      await notifyPlatformOfRaise(tx, created.id);
       return created.id;
     });
     return this.read(caller, id);

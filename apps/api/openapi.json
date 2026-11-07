@@ -17374,7 +17374,9 @@
                 "SUBSCRIPTION_EXPIRY_INFO",
                 "PLATFORM_INVOICE_ISSUED",
                 "AGENCY_REQUEST_PENDING",
-                "PLATFORM_INVOICE_OVERDUE"
+                "PLATFORM_INVOICE_OVERDUE",
+                "SUPPORT_REQUEST_RAISED",
+                "SUPPORT_REQUEST_UPDATED"
               ]
             }
           }
@@ -53465,7 +53467,9 @@
               "SUBSCRIPTION_EXPIRY_INFO",
               "PLATFORM_INVOICE_ISSUED",
               "AGENCY_REQUEST_PENDING",
-              "PLATFORM_INVOICE_OVERDUE"
+              "PLATFORM_INVOICE_OVERDUE",
+              "SUPPORT_REQUEST_RAISED",
+              "SUPPORT_REQUEST_UPDATED"
             ]
           },
           "message": {
@@ -53618,7 +53622,9 @@
                 "SUBSCRIPTION_EXPIRY_INFO",
                 "PLATFORM_INVOICE_ISSUED",
                 "AGENCY_REQUEST_PENDING",
-                "PLATFORM_INVOICE_OVERDUE"
+                "PLATFORM_INVOICE_OVERDUE",
+                "SUPPORT_REQUEST_RAISED",
+                "SUPPORT_REQUEST_UPDATED"
               ]
             }
           }
@@ -53683,7 +53689,9 @@
                 "SUBSCRIPTION_EXPIRY_INFO",
                 "PLATFORM_INVOICE_ISSUED",
                 "AGENCY_REQUEST_PENDING",
-                "PLATFORM_INVOICE_OVERDUE"
+                "PLATFORM_INVOICE_OVERDUE",
+                "SUPPORT_REQUEST_RAISED",
+                "SUPPORT_REQUEST_UPDATED"
               ]
             }
           }

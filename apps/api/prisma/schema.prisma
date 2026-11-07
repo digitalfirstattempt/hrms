@@ -2949,6 +2949,8 @@ enum NotificationKind {
   PLATFORM_INVOICE_ISSUED
   AGENCY_REQUEST_PENDING
   PLATFORM_INVOICE_OVERDUE
+  SUPPORT_REQUEST_RAISED
+  SUPPORT_REQUEST_UPDATED
 }
 
 /// A to-do given to one person: a task, or a call / WhatsApp follow-up due on a date.
@@ -3043,7 +3045,7 @@ model Notification {
   month          String?
   /// What an `SLA_BREACHED` notice is about: `<level>:<clock>:<interview or submission id>:<clock start>` (T-889, D-199). With `userId` it is unique, so a person hears of each breach once per level. Null on every other kind.
   slaKey         String?
-  /// What a `VENDOR_DOCUMENT_DUE` notice is about: `<vendor document id>:<review day>` (T-885, D-251). With `userId` it is unique, so a person hears of each document once per due period. Null on every other kind. A `RATE_ESCALATION_DUE` notice (T-1121, D-641) uses it too: `<rate escalation id>:<next day>`, so it is told once per schedule and occurrence. A `PLAN_LIMIT_NOTICE` (T-1574, D-814) uses it too: `limit:<kind>:<80 or 100>:<YYYY-MM>`, so the Owner is told once per limit, level and month. A `PLATFORM_INVOICE_ISSUED` or `PLATFORM_INVOICE_OVERDUE` notice (T-1581, D-845) uses it too: `platform-invoice:<ISSUED or OVERDUE>:<platform invoice id>`, so the Owner is told once per invoice and kind. An `AGENCY_REQUEST_PENDING` notice (T-1511, D-860) uses it too: `agency-request:<registration id>`, so each platform admin is told once per confirmed request.
+  /// What a `VENDOR_DOCUMENT_DUE` notice is about: `<vendor document id>:<review day>` (T-885, D-251). With `userId` it is unique, so a person hears of each document once per due period. Null on every other kind. A `RATE_ESCALATION_DUE` notice (T-1121, D-641) uses it too: `<rate escalation id>:<next day>`, so it is told once per schedule and occurrence. A `PLAN_LIMIT_NOTICE` (T-1574, D-814) uses it too: `limit:<kind>:<80 or 100>:<YYYY-MM>`, so the Owner is told once per limit, level and month. A `PLATFORM_INVOICE_ISSUED` or `PLATFORM_INVOICE_OVERDUE` notice (T-1581, D-845) uses it too: `platform-invoice:<ISSUED or OVERDUE>:<platform invoice id>`, so the Owner is told once per invoice and kind. An `AGENCY_REQUEST_PENDING` notice (T-1511, D-860) uses it too: `agency-request:<registration id>`, so each platform admin is told once per confirmed request. A `SUPPORT_REQUEST_RAISED` or `SUPPORT_REQUEST_UPDATED` notice (T-1541, D-880) uses it too: `support-request:<request id>:<raised, taken or ended>`.
   documentKey    String?
   /// The payment a `DISBURSEMENT_FAILED` or `DISBURSEMENT_REVERSED` notice is about; with `userId` and `kind` it is unique, so a person hears of each failure and each reversal once (T-1024, D-417). Null on every other kind.
   disbursementId String?

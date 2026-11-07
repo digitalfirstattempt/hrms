@@ -101,6 +101,7 @@ const AUDITED: Record<string, number> = {
   'submissions/submissions.service.ts': 1,
   'subscriptions/subscription-notices.service.ts': 1,
   'support-requests/platform-support.service.ts': 2,
+  'support-requests/support-notices.ts': 2,
   'tasks/tasks.service.ts': 5,
   'tax/tax.service.ts': 4,
   'vendor-broadcasts/vendor-broadcasts.service.ts': 1,
