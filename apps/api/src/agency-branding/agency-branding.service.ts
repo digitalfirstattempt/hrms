@@ -192,11 +192,15 @@ export class AgencyBrandingService {
       throw new ForbiddenException(NOT_PLATFORM);
     }
     await this.agencyName({ agencyId });
-    await this.dropLogo(agencyId, operator.id);
+    await this.dropLogo(agencyId, operator.id, true);
     return this.get({ id: operator.id, agencyId });
   }
 
-  private async dropLogo(agencyId: string, actorId: string): Promise<void> {
+  private async dropLogo(
+    agencyId: string,
+    actorId: string,
+    byPlatform = false,
+  ): Promise<void> {
     const oldKey = await this.prisma.$transaction(async (tx) => {
       const [locked] = await tx.$queryRaw<{ logoKey: string | null }[]>`
         SELECT "logoKey" FROM "agency_brandings"
@@ -216,6 +220,19 @@ export class AgencyBrandingService {
         },
         select: { id: true },
       });
+      // The platform acting on another agency leaves a row that agency's Audit Center shows (D-812).
+      if (byPlatform) {
+        await tx.appSettingChange.create({
+          data: {
+            agencyId,
+            settingKey: 'branding.logo',
+            fromValue: { logo: true },
+            toValue: { logo: false },
+            changedById: actorId,
+          },
+          select: { id: true },
+        });
+      }
       return locked.logoKey;
     });
     await this.storage.remove(oldKey);

@@ -51,6 +51,9 @@ describe('Platform branding (e2e)', () => {
   });
 
   afterAll(async () => {
+    await prisma.appSettingChange.deleteMany({
+      where: { agencyId: { in: agencyIds } },
+    });
     await prisma.agencyBranding.deleteMany({
       where: { agencyId: { in: agencyIds } },
     });
@@ -85,6 +88,17 @@ describe('Platform branding (e2e)', () => {
     expect(res.body.logo).toBeNull();
     expect((await limits.usageOf(agencyId)).STORAGE_BYTES).toBe(0);
     expect(await readdir(uploadDir)).toHaveLength(0);
+
+    // The removal leaves an audit row in the agency's own trail: who, which agency, from and to.
+    const audit = await prisma.appSettingChange.findMany({
+      where: { agencyId, settingKey: 'branding.logo' },
+    });
+    expect(audit).toHaveLength(1);
+    expect(audit[0]).toMatchObject({
+      changedById: admin.id,
+      fromValue: { logo: true },
+      toValue: { logo: false },
+    });
 
     // Nothing left to remove, and an unknown agency.
     await removal(adminCookie, agencyId).expect(404);
