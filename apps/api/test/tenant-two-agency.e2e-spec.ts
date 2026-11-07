@@ -192,9 +192,17 @@ describe('Two-agency list, detail, export and write cases (e2e)', () => {
       where: { createdById: { in: userIds } },
     });
     await prisma.payslipEmployerContribution.deleteMany({
-      where: { payslip: { userId: { in: userIds } } },
+      where: {
+        payslip: {
+          OR: [{ userId: { in: userIds } }, { generatedById: { in: userIds } }],
+        },
+      },
     });
-    await prisma.payslip.deleteMany({ where: { userId: { in: userIds } } });
+    await prisma.payslip.deleteMany({
+      where: {
+        OR: [{ userId: { in: userIds } }, { generatedById: { in: userIds } }],
+      },
+    });
     await prisma.employerContributionComponentChange.deleteMany({
       where: { componentId: { in: componentIds } },
     });

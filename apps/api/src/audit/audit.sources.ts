@@ -724,6 +724,16 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     detail: `"toValue"->>'plan'`,
   },
   {
+    // Platform-wide catalogue (T-1520, D-803): no `agencyId`, so the Audit Center reaches it through the actor like `platform_admin_changes`.
+    key: 'subscription-plan',
+    table: 'subscription_plan_changes',
+    area: 'SETTINGS',
+    actor: ACTOR,
+    action: `'Subscription plan: ' || lower(replace("action"::text, '_', ' '))`,
+    subject: lookup('subscription_plans', 'planId', 'name'),
+    detail: `"toValue"->>'name'`,
+  },
+  {
     key: 'platform-admin',
     table: 'platform_admin_changes',
     area: 'ACCESS',
