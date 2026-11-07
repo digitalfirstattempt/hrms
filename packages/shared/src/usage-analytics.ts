@@ -14,6 +14,9 @@ export const USAGE_ADOPTION_DAYS = 30;
 /** Months of AI and API calls shown, this month included. */
 export const USAGE_HISTORY_MONTHS = 6;
 
+/** Months of seats and per-module adoption shown, this month included (T-1600, D-847). */
+export const USAGE_TREND_MONTHS = 12;
+
 /** The modules whose use is counted (each by the records it created in the window), in display order. */
 export const ADOPTION_MODULES = [
   "CLIENTS",
