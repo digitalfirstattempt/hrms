@@ -69,8 +69,11 @@ const OWNER_SECTIONS: readonly Section[] = [
   { id: "elsewhere", label: "Managed elsewhere", node: <ManagedElsewhereSection /> },
 ];
 
-/** What Accounts reads without changing (T-900, D-357): the employer costs, with their dated versions and the preview. */
-const ACCOUNTS_SECTIONS: readonly Section[] = [{ id: "contributions", label: "Employer contributions", node: <EmployerContributionsSection /> }];
+/** What Accounts reads without changing (T-900, D-357; T-1532): the agency branding and the employer costs, with their dated versions and the preview. */
+const ACCOUNTS_SECTIONS: readonly Section[] = [
+  { id: "branding", label: "Agency branding", node: <BrandingSection /> },
+  { id: "contributions", label: "Employer contributions", node: <EmployerContributionsSection /> },
+];
 
 /** The Settings page. Everyone gets their profile and password first; the Owner's agency settings follow. The API enforces the Owner's, so this only hides them. */
 export function SettingsView() {
@@ -82,7 +85,7 @@ export function SettingsView() {
     <>
       <PageHeader
         title="Settings"
-        description={owner ? "Your own profile, password and notifications, then the choices that set how the agency's rules work. A change applies at once and is logged." : readsCosts ? "See your profile, change your password and choose your notifications. You can read the employer costs but not change them." : "See your profile, change your password and choose your notifications."}
+        description={owner ? "Your own profile, password and notifications, then the choices that set how the agency's rules work. A change applies at once and is logged." : readsCosts ? "See your profile, change your password and choose your notifications. You can read the agency branding and employer costs but not change them." : "See your profile, change your password and choose your notifications."}
       />
       <nav aria-label="On this page" className="mb-6 flex flex-wrap gap-2">
         {sections.map(({ id, label }) => (
