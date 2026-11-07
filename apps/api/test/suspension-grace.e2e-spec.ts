@@ -96,7 +96,10 @@ describe('Suspension and grace period (e2e)', () => {
     const managerCookie = await sessionFor(manager);
     // The trial starts when the Owner first reads the subscription.
     await get(cookie, '/subscription').expect(200);
-    return { id: created.id, owner, cookie, managerCookie };
+    const accounts = await createDeepa('ACCOUNTS', manager.id, {
+      agencyId: created.id,
+    });
+    return { id: created.id, owner, manager, accounts, cookie, managerCookie };
   }
 
   /** Puts the agency's subscription in the given state. */
@@ -375,6 +378,61 @@ describe('Suspension and grace period (e2e)', () => {
     await setSub(a.id, { status: 'ACTIVE', end: addDays(now, 5) });
     await service.sendDue(addDays(now, 0));
     expect(mailsTo()).toHaveLength(4);
+  });
+
+  it('puts each expiry notice in the bell once per period for the Owner, Manager and Accounts', async () => {
+    const a = await agency('Bell');
+    const service = app.get(SubscriptionNoticesService);
+    const now = new Date();
+    const bell = (userId: string, kind: string) =>
+      prisma.notification.findMany({
+        where: { userId, kind: kind as 'SUBSCRIPTION_EXPIRY' },
+        select: { message: true },
+      });
+
+    await setSub(a.id, { status: 'TRIALING', end: addDays(now, 6) });
+    await service.sendDue(now);
+    await service.sendDue(now);
+    const owner = await bell(a.owner.id, 'SUBSCRIPTION_EXPIRY');
+    expect(owner).toHaveLength(1);
+    expect(owner[0].message).toContain('Choose a plan');
+    for (const person of [a.manager, a.accounts]) {
+      const got = await bell(person.id, 'SUBSCRIPTION_EXPIRY_INFO');
+      expect(got).toHaveLength(1);
+      expect(got[0].message).toContain('Ask the Owner');
+      expect(await bell(person.id, 'SUBSCRIPTION_EXPIRY')).toHaveLength(0);
+    }
+    // The Owner sees it in their own unread count.
+    const count = await get(a.cookie, '/notifications/unread-count').expect(200);
+    expect((count.body as { count: number }).count).toBeGreaterThanOrEqual(1);
+
+    // The next notice, and a new period, each tell again.
+    await setSub(a.id, {
+      status: 'TRIALING',
+      end: new Date(now.getTime() + 12 * 3_600_000),
+    });
+    await service.sendDue(now);
+    expect(await bell(a.owner.id, 'SUBSCRIPTION_EXPIRY')).toHaveLength(2);
+    expect(await bell(a.manager.id, 'SUBSCRIPTION_EXPIRY_INFO')).toHaveLength(2);
+  });
+
+  it('writes the bell notice even while mail is not set up, once', async () => {
+    const a = await agency('Bell no mail');
+    const service = app.get(SubscriptionNoticesService);
+    const now = new Date();
+    await setSub(a.id, { status: 'TRIALING', end: addDays(now, 3) });
+    delete process.env.SMTP_HOST;
+    try {
+      await service.sendDue(now);
+      await service.sendDue(now);
+    } finally {
+      process.env.SMTP_HOST = MAIL_ENV.SMTP_HOST;
+    }
+    expect(
+      await prisma.notification.count({
+        where: { userId: a.owner.id, kind: 'SUBSCRIPTION_EXPIRY' },
+      }),
+    ).toBe(1);
   });
 
   it('keeps a notice open for a retry while mail is not set up', async () => {

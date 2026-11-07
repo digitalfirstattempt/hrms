@@ -6,6 +6,8 @@ import {
   type SubscriptionStatus,
 } from '@fa/shared';
 import type { SubscriptionNoticeKind } from '../generated/prisma/client.js';
+import { createNotifications } from '../common/create-notifications.js';
+import { indiaDay, sentenceDay } from '../common/date-only.js';
 import { MailService } from '../mail/mail.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { PlatformAccessSettingsService } from './platform-access-settings.service.js';
@@ -26,12 +28,38 @@ export function expiringKind(
   return null;
 }
 
+/** The bell sentence of an expiry notice. It names the agency and the day only; `owner` says whether the reader may act on it. */
+export function subscriptionNoticeMessage(
+  kind: SubscriptionNoticeKind,
+  trial: boolean,
+  periodEnd: Date,
+  owner: boolean,
+): string {
+  const what = trial ? 'trial' : 'plan';
+  const day = sentenceDay(indiaDay(periodEnd));
+  const ask = owner ? '' : ' Ask the Owner to choose a plan.';
+  if (kind === 'LAPSED') {
+    return `The ${what} of your agency ended on ${day}.${owner ? ' Choose a plan to keep the workspace open.' : ask}`;
+  }
+  const left = kind === 'EXPIRING_1' ? 'tomorrow' : 'in a week';
+  return `The ${what} of your agency ends ${left}, on ${day}.${owner ? ' Choose a plan so the workspace stays fully available.' : ask}`;
+}
+
+/** What makes the bell notice once per period: kind and period end, so a new period is told again (D-833). */
+export function subscriptionNoticeKey(
+  kind: SubscriptionNoticeKind,
+  periodEnd: Date,
+): string {
+  return `subscription:${kind}:${periodEnd.toISOString()}`;
+}
+
 /**
  * Expiry notices by mail (T-826, F-093, D-750): a week and a day before a trial or a cancelled plan ends, and once when
  * it has ended, to the agency's Owners. Each notice is sent once per period end: the `subscription_notices` row is
  * inserted first (unique on subscription, kind and period end) and only the run that inserted it sends. A notice no
  * Owner could be mailed is taken back, so the next tick tries again (mail may not be set up yet). The platform agency is
- * never mailed. Run by `SubscriptionsRunner` after `processDue`.
+ * never mailed. The bell (D-833) tells the Owners, Managers and Accounts of the agency once per kind and period end
+ * (unique `(userId, documentKey)`), whether or not mail is set up. Run by `SubscriptionsRunner` after `processDue`.
  */
 @Injectable()
 export class SubscriptionNoticesService {
@@ -103,6 +131,33 @@ export class SubscriptionNoticesService {
     kind: SubscriptionNoticeKind,
     graceDays: number = 0,
   ): Promise<number> {
+    const people = await this.prisma.user.findMany({
+      where: {
+        agencyId: row.agencyId,
+        role: { in: ['BOSS', 'MANAGER', 'ACCOUNTS'] },
+        archivedAt: null,
+      },
+      select: { id: true, role: true, name: true, email: true },
+    });
+    const trial = row.status === 'TRIALING' || row.status === 'EXPIRED';
+    await createNotifications(
+      this.prisma,
+      people.map((p) => ({
+        userId: p.id,
+        kind:
+          p.role === 'BOSS'
+            ? ('SUBSCRIPTION_EXPIRY' as const)
+            : ('SUBSCRIPTION_EXPIRY_INFO' as const),
+        documentKey: subscriptionNoticeKey(kind, row.currentPeriodEnd),
+        message: subscriptionNoticeMessage(
+          kind,
+          trial,
+          row.currentPeriodEnd,
+          p.role === 'BOSS',
+        ),
+      })),
+      { skipDuplicates: true },
+    );
     const claimed = await this.prisma.subscriptionNotice.createMany({
       data: [
         {
@@ -114,10 +169,7 @@ export class SubscriptionNoticesService {
       skipDuplicates: true,
     });
     if (claimed.count === 0) return 0;
-    const owners = await this.prisma.user.findMany({
-      where: { agencyId: row.agencyId, role: 'BOSS', archivedAt: null },
-      select: { name: true, email: true },
-    });
+    const owners = people.filter((p) => p.role === 'BOSS');
     const link = `${this.config.getOrThrow<string>('WEB_ORIGIN')}/subscription`;
     let delivered = 0;
     for (const owner of owners) {
@@ -129,7 +181,7 @@ export class SubscriptionNoticesService {
             ownerName: owner.name,
             agencyName: row.agency.name,
             periodEnd: row.currentPeriodEnd,
-            trial: row.status === 'TRIALING' || row.status === 'EXPIRED',
+            trial,
             link,
             graceDays,
           }),
