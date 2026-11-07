@@ -92,7 +92,7 @@ export class UsageAnalyticsService {
   }
 
   async platformOne(
-    caller: Pick<SessionUser, 'role' | 'agencyId'>,
+    caller: Pick<SessionUser, 'role' | 'agencyId' | 'platformAdmin'>,
     agencyId: string,
   ): Promise<UsageAnalyticsResponse> {
     if (!isPlatformOperator(caller)) throw new ForbiddenException(NOT_PLATFORM);
@@ -101,7 +101,7 @@ export class UsageAnalyticsService {
 
   /** One page of customer agencies (the platform's own is not a customer) with their headline figures. */
   async platformList(
-    caller: Pick<SessionUser, 'role' | 'agencyId'>,
+    caller: Pick<SessionUser, 'role' | 'agencyId' | 'platformAdmin'>,
     query: PaginationQuery,
     now: Date = new Date(),
   ): Promise<PlatformUsagePage> {

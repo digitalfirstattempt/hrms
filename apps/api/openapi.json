@@ -34019,6 +34019,122 @@
         ]
       }
     },
+    "/usage-analytics": {
+      "get": {
+        "operationId": "UsageAnalyticsController_own",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageAnalyticsResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner reads it."
+          }
+        },
+        "tags": [
+          "UsageAnalytics"
+        ]
+      }
+    },
+    "/platform/usage": {
+      "get": {
+        "operationId": "PlatformUsageController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformUsagePage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a platform operator."
+          }
+        },
+        "tags": [
+          "PlatformUsage"
+        ]
+      }
+    },
+    "/platform/usage/{agencyId}": {
+      "get": {
+        "operationId": "PlatformUsageController_one",
+        "parameters": [
+          {
+            "name": "agencyId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageAnalyticsResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a platform operator."
+          },
+          "404": {
+            "description": "No such agency."
+          }
+        },
+        "tags": [
+          "PlatformUsage"
+        ]
+      }
+    },
     "/vendors/{vendorId}/document-requests": {
       "get": {
         "operationId": "VendorDocumentRequestsController_list",
@@ -71583,6 +71699,216 @@
         },
         "required": [
           "platformAdmin"
+        ]
+      },
+      "UsageMonthResponse": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string",
+            "example": "2026-11"
+          },
+          "aiCalls": {
+            "type": "number"
+          },
+          "apiCalls": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "month",
+          "aiCalls",
+          "apiCalls"
+        ]
+      },
+      "PeopleUsageResponse": {
+        "type": "object",
+        "properties": {
+          "seats": {
+            "type": "number",
+            "description": "Live people of the agency (seats used)."
+          },
+          "activeInWindow": {
+            "type": "number",
+            "description": "People seen signed in during the window."
+          }
+        },
+        "required": [
+          "seats",
+          "activeInWindow"
+        ]
+      },
+      "AdoptionRowResponse": {
+        "type": "object",
+        "properties": {
+          "module": {
+            "type": "string",
+            "enum": [
+              "CLIENTS",
+              "REQUIREMENTS",
+              "CANDIDATES",
+              "SUBMISSIONS",
+              "INTERVIEWS",
+              "JOININGS",
+              "INVOICES",
+              "ATTENDANCE",
+              "PAYROLL",
+              "TASKS",
+              "LEADS",
+              "EXPENSES",
+              "VENDORS",
+              "SUPPORT"
+            ]
+          },
+          "count": {
+            "type": "number",
+            "description": "Records created in the window."
+          }
+        },
+        "required": [
+          "module",
+          "count"
+        ]
+      },
+      "AdoptionResponse": {
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": "number",
+            "description": "Length of the window in days."
+          },
+          "modules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdoptionRowResponse"
+            }
+          },
+          "modulesInUse": {
+            "type": "number",
+            "description": "Modules with at least one record."
+          },
+          "modulesTotal": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "days",
+          "modules",
+          "modulesInUse",
+          "modulesTotal"
+        ]
+      },
+      "UsageAnalyticsResponse": {
+        "type": "object",
+        "properties": {
+          "agencyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "agencyName": {
+            "type": "string"
+          },
+          "agencyCode": {
+            "type": "string",
+            "example": "AGY-0001"
+          },
+          "planCode": {
+            "type": "string",
+            "description": "Empty when the agency has no subscription."
+          },
+          "limits": {
+            "$ref": "#/components/schemas/PlanLimitsResponse"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/PlanUsageFigures"
+          },
+          "history": {
+            "description": "Oldest first.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UsageMonthResponse"
+            }
+          },
+          "people": {
+            "$ref": "#/components/schemas/PeopleUsageResponse"
+          },
+          "adoption": {
+            "$ref": "#/components/schemas/AdoptionResponse"
+          }
+        },
+        "required": [
+          "agencyId",
+          "agencyName",
+          "agencyCode",
+          "planCode",
+          "limits",
+          "usage",
+          "history",
+          "people",
+          "adoption"
+        ]
+      },
+      "PlatformUsageRowResponse": {
+        "type": "object",
+        "properties": {
+          "agencyId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "agencyName": {
+            "type": "string"
+          },
+          "agencyCode": {
+            "type": "string",
+            "example": "AGY-0001"
+          },
+          "planCode": {
+            "type": "string"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/PlanLimitsResponse"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/PlanUsageFigures"
+          },
+          "activeInWindow": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "agencyId",
+          "agencyName",
+          "agencyCode",
+          "planCode",
+          "limits",
+          "usage",
+          "activeInWindow"
+        ]
+      },
+      "PlatformUsagePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlatformUsageRowResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
         ]
       },
       "VendorDocRequestFileResponse": {

@@ -27,8 +27,8 @@ const exportMutate = vi.fn();
 
 beforeEach(() => {
   installDomPolyfills();
-  // The platform operator: the Owner of the first agency.
-  session.useCurrentUser.mockReturnValue({ role: "BOSS", agencyId: PLATFORM_AGENCY_ID });
+  // The platform operator: a flagged Owner of the platform agency (D-770).
+  session.useCurrentUser.mockReturnValue({ role: "BOSS", agencyId: PLATFORM_AGENCY_ID, platformAdmin: true });
   hooks.useDataExports.mockReturnValue(page([]));
   hooks.useDataBackups.mockReturnValue(page([backup]));
   hooks.useRestoreTests.mockReturnValue(page([{ id: "t1", backupId: "b1", backupCreatedAt: backup.createdAt, result: "FAILED", tablesChecked: 60, rowsRestored: 10, problems: ["users: the rows came back with different values."], byName: "Deepa", createdAt: backup.createdAt }]));

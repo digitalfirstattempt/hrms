@@ -9444,6 +9444,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/usage-analytics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["UsageAnalyticsController_own"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/platform/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PlatformUsageController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/platform/usage/{agencyId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PlatformUsageController_one"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/vendors/{vendorId}/document-requests": {
         parameters: {
             query?: never;
@@ -19586,6 +19634,64 @@ export interface components {
             /** @description true grants platform admin, false takes it away. */
             platformAdmin: boolean;
             note?: string | null;
+        };
+        UsageMonthResponse: {
+            /** @example 2026-11 */
+            month: string;
+            aiCalls: number;
+            apiCalls: number;
+        };
+        PeopleUsageResponse: {
+            /** @description Live people of the agency (seats used). */
+            seats: number;
+            /** @description People seen signed in during the window. */
+            activeInWindow: number;
+        };
+        AdoptionRowResponse: {
+            /** @enum {string} */
+            module: "CLIENTS" | "REQUIREMENTS" | "CANDIDATES" | "SUBMISSIONS" | "INTERVIEWS" | "JOININGS" | "INVOICES" | "ATTENDANCE" | "PAYROLL" | "TASKS" | "LEADS" | "EXPENSES" | "VENDORS" | "SUPPORT";
+            /** @description Records created in the window. */
+            count: number;
+        };
+        AdoptionResponse: {
+            /** @description Length of the window in days. */
+            days: number;
+            modules: components["schemas"]["AdoptionRowResponse"][];
+            /** @description Modules with at least one record. */
+            modulesInUse: number;
+            modulesTotal: number;
+        };
+        UsageAnalyticsResponse: {
+            /** Format: uuid */
+            agencyId: string;
+            agencyName: string;
+            /** @example AGY-0001 */
+            agencyCode: string;
+            /** @description Empty when the agency has no subscription. */
+            planCode: string;
+            limits: components["schemas"]["PlanLimitsResponse"];
+            usage: components["schemas"]["PlanUsageFigures"];
+            /** @description Oldest first. */
+            history: components["schemas"]["UsageMonthResponse"][];
+            people: components["schemas"]["PeopleUsageResponse"];
+            adoption: components["schemas"]["AdoptionResponse"];
+        };
+        PlatformUsageRowResponse: {
+            /** Format: uuid */
+            agencyId: string;
+            agencyName: string;
+            /** @example AGY-0001 */
+            agencyCode: string;
+            planCode: string;
+            limits: components["schemas"]["PlanLimitsResponse"];
+            usage: components["schemas"]["PlanUsageFigures"];
+            activeInWindow: number;
+        };
+        PlatformUsagePage: {
+            items: components["schemas"]["PlatformUsageRowResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
         };
         VendorDocRequestFileResponse: {
             /** Format: uuid */
@@ -44690,6 +44796,98 @@ export interface operations {
             };
             /** @description Not an Owner, no change, or the last platform admin. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    UsageAnalyticsController_own: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageAnalyticsResponse"];
+                };
+            };
+            /** @description Only the Owner reads it. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PlatformUsageController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformUsagePage"];
+                };
+            };
+            /** @description Not a platform operator. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PlatformUsageController_one: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agencyId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageAnalyticsResponse"];
+                };
+            };
+            /** @description Not a platform operator. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such agency. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
