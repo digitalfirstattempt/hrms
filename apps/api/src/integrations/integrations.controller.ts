@@ -49,8 +49,11 @@ export class IntegrationsController {
 
   @Get()
   @ApiOkResponse({ type: IntegrationPage })
-  list(@Query() query: ListIntegrationsQuery): Promise<IntegrationPage> {
-    return this.integrations.list(query);
+  list(
+    @CurrentUser() user: SessionUser,
+    @Query() query: ListIntegrationsQuery,
+  ): Promise<IntegrationPage> {
+    return this.integrations.list(user, query);
   }
 
   /** The reply holds the signing secret. It is not shown again. */
@@ -136,19 +139,21 @@ export class IntegrationsController {
   @ApiNotFoundResponse({ description: NOT_FOUND })
   @ApiConflictResponse({ description: 'The integration is paused.' })
   sendTest(
+    @CurrentUser() user: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<WebhookDeliveryResponse> {
-    return this.integrations.sendTest(id);
+    return this.integrations.sendTest(user, id);
   }
 
   @Get(':id/deliveries')
   @ApiOkResponse({ type: WebhookDeliveryPage })
   @ApiNotFoundResponse({ description: NOT_FOUND })
   deliveries(
+    @CurrentUser() user: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
     @Query() query: ListDeliveriesQuery,
   ): Promise<WebhookDeliveryPage> {
-    return this.integrations.listDeliveries(id, query);
+    return this.integrations.listDeliveries(user, id, query);
   }
 
   @Post(':id/deliveries/:deliveryId/retry')
@@ -159,19 +164,21 @@ export class IntegrationsController {
     description: 'Only a failed delivery can be retried.',
   })
   retry(
+    @CurrentUser() user: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
     @Param('deliveryId', ParseUUIDPipe) deliveryId: string,
   ): Promise<WebhookDeliveryResponse> {
-    return this.integrations.retryDelivery(id, deliveryId);
+    return this.integrations.retryDelivery(user, id, deliveryId);
   }
 
   @Get(':id/changes')
   @ApiOkResponse({ type: IntegrationChangePage })
   @ApiNotFoundResponse({ description: NOT_FOUND })
   changes(
+    @CurrentUser() user: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
     @Query() query: PaginationQuery,
   ): Promise<IntegrationChangePage> {
-    return this.integrations.listChanges(id, query);
+    return this.integrations.listChanges(user, id, query);
   }
 }

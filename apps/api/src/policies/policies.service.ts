@@ -131,11 +131,7 @@ export class PoliciesService {
     author: Author,
     message: string,
   ): Promise<void> {
-    const recipients = await audienceIds(
-      tx,
-      author.id,
-      reportingAudience(author),
-    );
+    const recipients = await audienceIds(tx, author, reportingAudience(author));
     await createNotifications(
       tx,
       recipients.map((userId) => ({

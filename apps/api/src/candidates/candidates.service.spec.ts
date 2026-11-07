@@ -328,7 +328,13 @@ describe('CandidatesService duplicates', () => {
     await expect(service.update(caller, id, { phone })).rejects.toThrow('stop');
     expect(prisma.candidate.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { AND: [{ OR: [{ phone }] }, { id: { not: id } }] },
+        where: {
+          AND: [
+            { OR: [{ phone }] },
+            { agencyId: caller.agencyId },
+            { id: { not: id } },
+          ],
+        },
       }),
     );
   });

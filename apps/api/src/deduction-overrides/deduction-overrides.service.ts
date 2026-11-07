@@ -1,3 +1,4 @@
+import { inAgency } from '../common/agency.js';
 import {
   BadRequestException,
   ConflictException,
@@ -182,7 +183,7 @@ export class DeductionOverridesService {
       const row = await this.prisma.$transaction(async (tx) => {
         const [person, component] = await Promise.all([
           tx.user.findFirst({
-            where: { id: dto.userId, archivedAt: null },
+            where: { id: dto.userId, ...inAgency(caller), archivedAt: null },
             select: { id: true },
           }),
           tx.deductionComponent.findFirst({

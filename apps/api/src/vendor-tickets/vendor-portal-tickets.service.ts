@@ -1,3 +1,4 @@
+import { inAgency } from '../common/agency.js';
 import {
   BadRequestException,
   ConflictException,
@@ -34,7 +35,7 @@ import {
   TICKET_SELECT,
 } from './ticket-data.js';
 
-type Vendor = Pick<VendorSession, 'id' | 'name' | 'ownerId'>;
+type Vendor = Pick<VendorSession, 'id' | 'agencyId' | 'name' | 'ownerId'>;
 
 /**
  * The signed-in vendor's own tickets (T-884, D-219 to D-221), all through `vendorTicketPortalScope`
@@ -228,6 +229,7 @@ export class VendorPortalTicketsService {
   ) {
     const people = await tx.user.findMany({
       where: {
+        ...inAgency(vendor),
         archivedAt: null,
         OR: [
           { role: 'BOSS' },

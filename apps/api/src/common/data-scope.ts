@@ -471,8 +471,12 @@ export function chatMessageScope(
   user: Caller,
   peerId: string | null,
 ): Prisma.ChatMessageWhereInput {
-  if (peerId === null) return { recipientId: null };
+  // The channel has no root of its own: a message belongs to the agency of its sender, so one agency's channel is
+  // never read, written or counted by another (T-822, D-600). `ChatService` repeats this in SQL.
+  if (peerId === null) return { recipientId: null, sender: inAgency(user) };
   return {
+    sender: inAgency(user),
+    recipient: inAgency(user),
     OR: [
       { senderId: user.id, recipientId: peerId },
       { senderId: peerId, recipientId: user.id },
@@ -879,13 +883,20 @@ export function vendorWideCandidateScope(
  * never from the request. A vendor sees a requirement only through this builder; compose it with
  * `{ archivedAt: null, status: 'OPEN' }` as the portal service does.
  */
-export function vendorRequirementScope(
-  vendorId: string,
-): Prisma.RequirementWhereInput {
+export function vendorRequirementScope(vendor: {
+  id: string;
+  agencyId: string;
+}): Prisma.RequirementWhereInput {
+  // A job published to every vendor is published to the vendors of its own agency only (T-822, D-600).
   return {
-    OR: [
-      { vendorAssignments: { some: { vendorId } } },
-      { publishedToVendors: true },
+    AND: [
+      { client: inAgency(vendor) },
+      {
+        OR: [
+          { vendorAssignments: { some: { vendorId: vendor.id } } },
+          { publishedToVendors: true },
+        ],
+      },
     ],
   };
 }

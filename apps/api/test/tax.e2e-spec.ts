@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
@@ -56,7 +57,9 @@ describe('TDS on salary (e2e)', () => {
 
   const readOld = () =>
     prisma.taxRegimeConfig.findUnique({
-      where: { regime: 'OLD' },
+      where: {
+        agencyId_regime: { agencyId: BOOTSTRAP_AGENCY_ID, regime: 'OLD' },
+      },
       select: {
         standardDeductionPaise: true,
         rebateLimitPaise: true,
@@ -316,7 +319,9 @@ describe('TDS on salary (e2e)', () => {
 
     it('the database refuses a malformed rule written around the API', async () => {
       const config = await prisma.taxRegimeConfig.findUniqueOrThrow({
-        where: { regime: 'OLD' },
+        where: {
+          agencyId_regime: { agencyId: BOOTSTRAP_AGENCY_ID, regime: 'OLD' },
+        },
         select: { id: true },
       });
       await expect(
@@ -326,7 +331,9 @@ describe('TDS on salary (e2e)', () => {
       ).rejects.toThrow();
       await expect(
         prisma.taxRegimeConfig.update({
-          where: { regime: 'OLD' },
+          where: {
+            agencyId_regime: { agencyId: BOOTSTRAP_AGENCY_ID, regime: 'OLD' },
+          },
           data: { rebateLimitPaise: 100, rebateMaxPaise: 0 },
         }),
       ).rejects.toThrow();

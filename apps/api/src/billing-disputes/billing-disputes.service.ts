@@ -1,3 +1,4 @@
+import { inAgency } from '../common/agency.js';
 import {
   BadRequestException,
   ConflictException,
@@ -466,6 +467,7 @@ export class BillingDisputesService {
     });
     const people = await tx.user.findMany({
       where: {
+        ...inAgency(caller),
         archivedAt: null,
         OR: [{ role: 'BOSS' }, { id: invoice.client.managerId }],
       },

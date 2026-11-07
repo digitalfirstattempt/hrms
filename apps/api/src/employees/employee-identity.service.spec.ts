@@ -68,7 +68,7 @@ function setup(stored: Record<string, unknown> | null = null) {
     },
   };
   const prisma = {
-    user: { findUnique: vi.fn().mockResolvedValue({ id: EMP }) },
+    user: { findFirst: vi.fn().mockResolvedValue({ id: EMP }) },
     employeeIdentity: tx.employeeIdentity,
     $transaction: vi.fn((fn: (t: typeof tx) => unknown) => fn(tx)),
   };
@@ -146,16 +146,16 @@ describe('EmployeeIdentityService', () => {
     it('lets a person read their own and 403s others before any lookup', async () => {
       const { service, prisma } = setup(row());
       await expect(service.read(self, EMP)).resolves.toBeDefined();
-      prisma.user.findUnique.mockClear();
+      prisma.user.findFirst.mockClear();
       await expect(service.read(manager, EMP)).rejects.toThrow(
         ForbiddenException,
       );
-      expect(prisma.user.findUnique).not.toHaveBeenCalled();
+      expect(prisma.user.findFirst).not.toHaveBeenCalled();
     });
 
     it('404s an unknown person for an allowed caller', async () => {
       const { service, prisma } = setup(row());
-      prisma.user.findUnique.mockResolvedValue(null);
+      prisma.user.findFirst.mockResolvedValue(null);
       await expect(service.read(owner, EMP)).rejects.toThrow(NotFoundException);
     });
 
@@ -406,7 +406,7 @@ describe('EmployeeIdentityService', () => {
       await expect(service.reveal(manager, EMP, 'PAN')).rejects.toThrow(
         ForbiddenException,
       );
-      expect(prisma.user.findUnique).not.toHaveBeenCalled();
+      expect(prisma.user.findFirst).not.toHaveBeenCalled();
       expect(prisma.$transaction).not.toHaveBeenCalled();
     });
   });

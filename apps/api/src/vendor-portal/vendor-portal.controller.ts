@@ -85,7 +85,11 @@ export class VendorPortalController {
   ): Promise<VendorSubmissionResponse> {
     const saved = await this.portal.submit(vendor, body);
     // The response id is the new candidate's (T-989): announced after the add committed, like `POST /candidates`.
-    await this.webhooks.emit('candidate.created', { candidateId: saved.id });
+    await this.webhooks.emit(
+      'candidate.created',
+      { candidateId: saved.id },
+      vendor.agencyId,
+    );
     return saved;
   }
 

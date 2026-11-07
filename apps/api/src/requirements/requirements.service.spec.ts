@@ -26,7 +26,9 @@ const staff = { role: { in: ['TL', 'RECRUITER'] } };
 
 describe('assignableScope', () => {
   it('the Owner may assign any team lead or recruiter', () => {
-    expect(assignableScope(caller('BOSS'))).toEqual(staff);
+    expect(assignableScope(caller('BOSS'))).toEqual({
+      AND: [staff, { agencyId: '00000000-0000-4000-8000-000000000001' }],
+    });
   });
 
   it('a Manager only those in their own chain', () => {

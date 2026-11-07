@@ -25,12 +25,12 @@ export type VendorAccess = { cutoff: Date | null };
  * is held back (D-360, D-361).
  */
 export function sharedAndOpen(
-  vendor: Pick<VendorSession, 'id' | 'verificationStatus'>,
+  vendor: Pick<VendorSession, 'id' | 'agencyId' | 'verificationStatus'>,
 ): Prisma.RequirementWhereInput {
   if (!isVendorApproved(vendor.verificationStatus)) return { id: { in: [] } };
   return {
     AND: [
-      vendorRequirementScope(vendor.id),
+      vendorRequirementScope(vendor),
       { archivedAt: null },
       { status: 'OPEN' },
       { approvalStatus: 'APPROVED' },
@@ -40,7 +40,7 @@ export function sharedAndOpen(
 }
 
 export function visibleTo(
-  vendor: Pick<VendorSession, 'id' | 'verificationStatus'>,
+  vendor: Pick<VendorSession, 'id' | 'agencyId' | 'verificationStatus'>,
   access: VendorAccess,
 ): Prisma.RequirementWhereInput {
   if (!isVendorApproved(vendor.verificationStatus)) return { id: { in: [] } };
@@ -83,7 +83,7 @@ export function visibleTo(
   };
   return {
     AND: [
-      vendorRequirementScope(vendor.id),
+      vendorRequirementScope(vendor),
       {
         OR: [
           { vendorAssignments: { some: { vendorId: vendor.id } } },

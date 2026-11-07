@@ -65,7 +65,7 @@ describe('ShiftsService', () => {
   });
 
   it('lists shifts with HH:MM times', async () => {
-    const page = await service.list({ page: 1, pageSize: 20 });
+    const page = await service.list(caller, { page: 1, pageSize: 20 });
     expect(page.items).toEqual([
       { id: ID, name: 'Morning', shiftStart: '09:30', shiftEnd: '18:30' },
     ]);

@@ -105,7 +105,7 @@ describe('CandidateImportService', () => {
   });
 
   it('blames a repeat on the row that is in, not on a row that was refused', async () => {
-    const { service } = setup(undefined, (phone) => {
+    const { service } = setup(undefined, (_agencyId, phone) => {
       if (phone === '9876543210') throw new ConflictException(PHONE_TAKEN);
     });
     const result = await service.run(

@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomInt, randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES, type Role } from '@fa/shared';
@@ -2312,7 +2313,13 @@ describe('Data scope role matrix (e2e)', () => {
         (
           await prisma.requirement.findMany({
             where: {
-              AND: [vendorRequirementScope(vendorId), { id: { in: all } }],
+              AND: [
+                vendorRequirementScope({
+                  id: vendorId,
+                  agencyId: BOOTSTRAP_AGENCY_ID,
+                }),
+                { id: { in: all } },
+              ],
             },
             select: { id: true },
           })

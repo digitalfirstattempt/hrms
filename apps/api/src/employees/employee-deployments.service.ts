@@ -1,3 +1,4 @@
+import { inAgency } from '../common/agency.js';
 import {
   BadRequestException,
   ConflictException,
@@ -145,7 +146,7 @@ export class EmployeeDeploymentsService {
         await lockClient(tx, dto.clientId);
         await this.visibleClient(caller, dto.clientId, tx);
         const employee = await tx.user.findFirst({
-          where: { id: dto.userId, archivedAt: null },
+          where: { id: dto.userId, ...inAgency(caller), archivedAt: null },
           select: { id: true },
         });
         if (!employee) throw new NotFoundException(EMPLOYEE_NOT_FOUND);

@@ -75,10 +75,14 @@ export class StaffingInvoicesController {
     @Body() body: StaffingInvoiceDto,
   ): Promise<InvoiceResponse> {
     const raised = await this.staffing.raise(user, body);
-    await this.webhooks.emit('invoice.issued', {
-      invoiceId: raised.id,
-      clientId: raised.client.id,
-    });
+    await this.webhooks.emit(
+      'invoice.issued',
+      {
+        invoiceId: raised.id,
+        clientId: raised.client.id,
+      },
+      user.agencyId,
+    );
     return raised;
   }
 }

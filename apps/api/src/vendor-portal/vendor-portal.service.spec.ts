@@ -20,6 +20,7 @@ import {
 
 const vendor: VendorSession = {
   id: 'vendor-1',
+  agencyId: '00000000-0000-4000-8000-000000000001',
   code: 7,
   name: 'Deepa Staffing',
   contactName: 'Deepa',

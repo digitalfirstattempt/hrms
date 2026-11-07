@@ -67,9 +67,10 @@ export class EmployerContributionComponentsController {
   @ApiNotFoundResponse({ description: 'This person was not found.' })
   @ApiUnprocessableEntityResponse({ description: 'The person has no salary.' })
   preview(
+    @CurrentUser() user: SessionUser,
     @Query() query: PreviewEmployerCostQuery,
   ): Promise<EmployerCostPreviewResponse> {
-    return this.components.preview(query);
+    return this.components.preview(user, query);
   }
 
   @Get('changes')

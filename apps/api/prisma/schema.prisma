@@ -44,6 +44,8 @@ model Agency {
   clients    Client[]
   vendors    Vendor[]
   candidates Candidate[]
+  shifts     Shift[]
+  taxConfigs TaxRegimeConfig[]
 
   @@map("agencies")
 }
@@ -1989,10 +1991,11 @@ model Candidate {
   /// Human code, shown as CAND-0001.
   code    Int     @unique @default(autoincrement())
   name    String
-  phone   String  @unique
+  /// Unique inside the agency (`@@unique([agencyId, phone])`), not across agencies (T-822, D-600): one phone can be a candidate of two agencies.
+  phone   String
   /// Stored lower-case via normalizeEmail, so a case-only duplicate hits the unique index.
   /// CHECK candidates_email_lowercase enforces it (D-009, T-110).
-  email   String? @unique
+  email   String?
   /// Recruiter in charge. Recruiter data scope filters on it.
   ownerId String
 
@@ -2070,6 +2073,8 @@ model Candidate {
   @@index([noticePeriodDays])
   @@index([vendorId])
   @@index([submittedByVendorUserId])
+  @@unique([agencyId, phone])
+  @@unique([agencyId, email])
   @@map("candidates")
   @@index([agencyId])
 }
@@ -4819,6 +4824,9 @@ model VendorBroadcastRecipient {
 /// Asia/Kolkata; end before start = overnight. Archived, never deleted.
 model Shift {
   id          String    @id @default(uuid())
+  /// The agency (tenant) whose shift this is (T-822, D-600): listed, assigned and archived by that agency's Owner only.
+  agencyId    String    @default("00000000-0000-4000-8000-000000000001")
+  agency      Agency    @relation(fields: [agencyId], references: [id])
   name        String
   startMinute Int
   endMinute   Int
@@ -4828,7 +4836,7 @@ model Shift {
 
   changes ShiftChange[]
 
-  @@unique([name], where: raw("\"archivedAt\" IS NULL"))
+  @@unique([agencyId, name], where: raw("\"archivedAt\" IS NULL"))
   @@map("shifts")
 }
 
@@ -5336,7 +5344,10 @@ enum TaxChangeKind {
 /// row per regime and none ships, so with no row nobody on that regime has TDS. The slabs hang off it.
 model TaxRegimeConfig {
   id                     String    @id @default(uuid())
-  regime                 TaxRegime @unique
+  /// The agency (tenant) whose rules these are (T-822, D-600): one row per regime per agency.
+  agencyId               String    @default("00000000-0000-4000-8000-000000000001")
+  agency                 Agency    @relation(fields: [agencyId], references: [id])
+  regime                 TaxRegime
   /// Taken off the projected yearly income before the slabs, integer paise.
   standardDeductionPaise Int
   /// Rebate (section 87A) applies when the taxable income is at most this, integer paise; 0 with `rebateMaxPaise` 0 = none.
@@ -5350,6 +5361,7 @@ model TaxRegimeConfig {
 
   slabs TaxSlab[]
 
+  @@unique([agencyId, regime])
   @@map("tax_regime_configs")
 }
 

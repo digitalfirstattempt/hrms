@@ -117,10 +117,14 @@ export class SubmissionsController {
     @Body() body: MoveSubmissionDto,
   ): Promise<SubmissionResponse> {
     const moved = await this.submissions.move(user, id, body);
-    await this.webhooks.emit('submission.stage_changed', {
-      submissionId: moved.id,
-      stage: moved.stage,
-    });
+    await this.webhooks.emit(
+      'submission.stage_changed',
+      {
+        submissionId: moved.id,
+        stage: moved.stage,
+      },
+      user.agencyId,
+    );
     return moved;
   }
 }

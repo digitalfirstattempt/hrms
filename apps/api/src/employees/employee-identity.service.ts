@@ -1,3 +1,4 @@
+import { inAgency } from '../common/agency.js';
 import {
   ForbiddenException,
   Injectable,
@@ -190,7 +191,8 @@ export class EmployeeIdentityService {
     return this.prisma.$transaction(async (tx) => {
       const [person] = await tx.$queryRaw<{ id: string }[]>`
         SELECT "id" FROM "users"
-        WHERE "id" = ${employeeId} AND "archivedAt" IS NULL
+        WHERE "id" = ${employeeId} AND "agencyId" = ${caller.agencyId}
+          AND "archivedAt" IS NULL
         FOR UPDATE`;
       if (!person) throw new NotFoundException(NOT_FOUND_PERSON);
       const existing = await tx.employeeIdentity.findUnique({
@@ -514,8 +516,9 @@ export class EmployeeIdentityService {
     if (!canReadEmployeeIdentity(caller, employeeId)) {
       throw new ForbiddenException(NO_ACCESS);
     }
-    const person = await this.prisma.user.findUnique({
-      where: { id: employeeId },
+    // Inside the caller's agency only (T-822, D-600): another agency's person is a 404 here too.
+    const person = await this.prisma.user.findFirst({
+      where: { id: employeeId, ...inAgency(caller) },
       select: { id: true },
     });
     if (!person) throw new NotFoundException(NOT_FOUND_PERSON);

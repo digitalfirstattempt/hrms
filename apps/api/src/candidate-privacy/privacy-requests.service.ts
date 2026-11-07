@@ -1,3 +1,4 @@
+import { inAgency } from '../common/agency.js';
 import {
   BadRequestException,
   ConflictException,
@@ -109,8 +110,19 @@ export class PrivacyRequestsService {
     return this.page({ candidateId }, query);
   }
 
-  async listAll(query: ListPrivacyRequestsQuery): Promise<PrivacyRequestPage> {
-    return this.page(query.status ? { status: query.status } : {}, query, true);
+  async listAll(
+    caller: Caller,
+    query: ListPrivacyRequestsQuery,
+  ): Promise<PrivacyRequestPage> {
+    // The queue of the caller's agency: a request reaches its agency through its candidate (T-822, D-600).
+    return this.page(
+      {
+        candidate: inAgency(caller),
+        ...(query.status ? { status: query.status } : {}),
+      },
+      query,
+      true,
+    );
   }
 
   private async page(
@@ -173,9 +185,12 @@ export class PrivacyRequestsService {
   }
 
   /** The Owner's copy of everything held about the candidate, for an open or finished access request. */
-  async exportData(requestId: string): Promise<CandidateDataExportResponse> {
-    const request = await this.prisma.candidatePrivacyRequest.findUnique({
-      where: { id: requestId },
+  async exportData(
+    caller: Caller,
+    requestId: string,
+  ): Promise<CandidateDataExportResponse> {
+    const request = await this.prisma.candidatePrivacyRequest.findFirst({
+      where: { id: requestId, candidate: inAgency(caller) },
       select: { kind: true, candidateId: true },
     });
     if (!request) throw new NotFoundException(NO_REQUEST);
@@ -285,7 +300,7 @@ export class PrivacyRequestsService {
         );
       });
     }
-    return this.one(requestId);
+    return this.one(caller, requestId);
   }
 
   async reject(
@@ -295,12 +310,15 @@ export class PrivacyRequestsService {
   ): Promise<PrivacyRequestResponse> {
     if (!dto.note) throw new BadRequestException(REJECT_NEEDS_REASON);
     await this.resolve(caller, requestId, 'REJECTED', dto);
-    return this.one(requestId);
+    return this.one(caller, requestId);
   }
 
-  private async one(requestId: string): Promise<PrivacyRequestResponse> {
-    const row = await this.prisma.candidatePrivacyRequest.findUniqueOrThrow({
-      where: { id: requestId },
+  private async one(
+    caller: Caller,
+    requestId: string,
+  ): Promise<PrivacyRequestResponse> {
+    const row = await this.prisma.candidatePrivacyRequest.findFirstOrThrow({
+      where: { id: requestId, candidate: inAgency(caller) },
       select: REQUEST_SELECT,
     });
     return toResponse(row);
@@ -314,8 +332,8 @@ export class PrivacyRequestsService {
     dto: ResolvePrivacyRequestDto,
   ): Promise<string | null> {
     return this.prisma.$transaction(async (tx) => {
-      const request = await tx.candidatePrivacyRequest.findUnique({
-        where: { id: requestId },
+      const request = await tx.candidatePrivacyRequest.findFirst({
+        where: { id: requestId, candidate: inAgency(caller) },
         select: { kind: true, candidateId: true },
       });
       if (!request) throw new NotFoundException(NO_REQUEST);
@@ -336,10 +354,14 @@ export class PrivacyRequestsService {
   }
 
   /** Active candidates nobody touched for the review period; the Owner opens one and logs an erasure if it is due. */
-  async reviewList(query: PaginationQuery): Promise<PrivacyReviewPage> {
+  async reviewList(
+    caller: Caller,
+    query: PaginationQuery,
+  ): Promise<PrivacyReviewPage> {
     const days = await this.settings.get('privacy.candidateRetentionDays');
     const cutoff = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
     const where: Prisma.CandidateWhereInput = {
+      ...inAgency(caller),
       archivedAt: null,
       erasedAt: null,
       updatedAt: { lt: cutoff },

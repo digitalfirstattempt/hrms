@@ -176,9 +176,11 @@ describe('LeadsService', () => {
       );
       expect(res.candidate).toEqual({ id: candidateId, code: 12 });
       expect(res.convertedAt).toBe('2026-10-10T10:00:00.000Z');
-      expect(webhooks.emit).toHaveBeenCalledWith('candidate.created', {
-        candidateId,
-      });
+      expect(webhooks.emit).toHaveBeenCalledWith(
+        'candidate.created',
+        { candidateId },
+        '00000000-0000-4000-8000-000000000001',
+      );
     });
 
     it('announces the candidate only after the transaction committed', async () => {
@@ -244,9 +246,11 @@ describe('LeadsService', () => {
       );
       expect(res.submission).toEqual({ id: 'submission-1' });
       expect(res.lead.candidate).toEqual({ id: candidateId, code: 12 });
-      expect(webhooks.emit).toHaveBeenCalledWith('candidate.created', {
-        candidateId,
-      });
+      expect(webhooks.emit).toHaveBeenCalledWith(
+        'candidate.created',
+        { candidateId },
+        '00000000-0000-4000-8000-000000000001',
+      );
     });
 
     it('uses the existing candidate of a lead converted earlier, without creating another', async () => {

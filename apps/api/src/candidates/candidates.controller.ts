@@ -95,7 +95,11 @@ export class CandidatesController {
     @Body() body: CreateCandidateDto,
   ): Promise<CandidateResponse> {
     const created = await this.candidates.create(user, body);
-    await this.webhooks.emit('candidate.created', { candidateId: created.id });
+    await this.webhooks.emit(
+      'candidate.created',
+      { candidateId: created.id },
+      user.agencyId,
+    );
     return created;
   }
 

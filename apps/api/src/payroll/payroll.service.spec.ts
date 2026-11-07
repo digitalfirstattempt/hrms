@@ -488,6 +488,7 @@ describe('PayrollService', () => {
       expect(prisma.user.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
           where: {
+            agencyId: as('ACCOUNTS').agencyId,
             archivedAt: null,
             paymentFrequency: 'MONTHLY',
             OR: [
@@ -1827,6 +1828,7 @@ describe('PayrollService', () => {
       expect(prisma.user.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
           where: {
+            agencyId: as('ACCOUNTS').agencyId,
             archivedAt: null,
             paymentFrequency: 'WEEKLY',
             OR: [

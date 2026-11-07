@@ -1,3 +1,4 @@
+import { inAgency } from '../common/agency.js';
 import {
   canSeeRequirementFee,
   type RequirementApprovalStatus,
@@ -146,7 +147,7 @@ export function assignableScope(caller: Caller): Prisma.UserWhereInput {
   };
   switch (caller.role) {
     case 'BOSS':
-      return staff;
+      return { AND: [staff, inAgency(caller)] };
     case 'MANAGER':
       return { AND: [staff, userEditScope(caller)] };
     case 'TL':
@@ -430,6 +431,7 @@ export class RequirementsService {
       );
       const people = await tx.user.findMany({
         where: {
+          ...inAgency(caller),
           archivedAt: null,
           OR: [{ role: 'BOSS' }, { id: row.managerId }],
         },

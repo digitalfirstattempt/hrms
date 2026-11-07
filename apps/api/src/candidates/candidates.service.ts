@@ -268,7 +268,11 @@ export class CandidatesService {
     caller: Caller,
     query: CheckDuplicatesQuery,
   ): Promise<CandidateDuplicatesResponse> {
-    const taken = await this.duplicates(query.phone, query.email);
+    const taken = await this.duplicates(
+      caller.agencyId,
+      query.phone,
+      query.email,
+    );
     const matches = taken.length
       ? await this.prisma.candidate.findMany({
           where: {
@@ -304,7 +308,13 @@ export class CandidatesService {
     db: Prisma.TransactionClient = this.prisma,
     vendor?: VendorOrigin,
   ): Promise<CandidateResponse> {
-    await this.assertUnique(dto.phone, dto.email, undefined, db);
+    await this.assertUnique(
+      owner.agencyId,
+      dto.phone,
+      dto.email,
+      undefined,
+      db,
+    );
     const { customFields, ...columns } = dto;
     const changes = customFields
       ? await this.customChanges(db, customFields)
@@ -322,7 +332,12 @@ export class CandidatesService {
       });
       return toResponse(row);
     } catch (error) {
-      await this.explainUniqueViolation(error, dto.phone, dto.email);
+      await this.explainUniqueViolation(
+        owner.agencyId,
+        error,
+        dto.phone,
+        dto.email,
+      );
       throw error;
     }
   }
@@ -346,7 +361,7 @@ export class CandidatesService {
         throw new BadRequestException(NOT_A_VENDOR_CANDIDATE);
       }
     }
-    await this.assertUnique(dto.phone, dto.email, id);
+    await this.assertUnique(caller.agencyId, dto.phone, dto.email, id);
     const { customFields, ...columns } = dto;
     const changes = customFields
       ? await this.customChanges(this.prisma, customFields)
@@ -364,7 +379,13 @@ export class CandidatesService {
         if (count === 0) throw new NotFoundException(NOT_FOUND);
       }
     } catch (error) {
-      await this.explainUniqueViolation(error, dto.phone, dto.email, id);
+      await this.explainUniqueViolation(
+        caller.agencyId,
+        error,
+        dto.phone,
+        dto.email,
+        id,
+      );
       throw error;
     }
     const row = await this.prisma.candidate.findUniqueOrThrow({
@@ -535,10 +556,12 @@ export class CandidatesService {
   }
 
   /**
-   * Candidates other than `exceptId` that have this phone number or this email, in any scope
-   * and archived or not: the unique indexes cover them all. At most one per field.
+   * Candidates of the agency other than `exceptId` that have this phone number or this email, in any scope
+   * and archived or not: the per-agency unique indexes cover them all (D-600). At most one per field. Another
+   * agency's candidate with the same phone is no duplicate, and is never looked at.
    */
   private duplicates(
+    agencyId: string,
     phone: string | undefined,
     email: string | null | undefined,
     exceptId?: string,
@@ -548,7 +571,7 @@ export class CandidatesService {
     if (phone) or.push({ phone });
     if (email) or.push({ email });
     if (or.length === 0) return Promise.resolve([]);
-    const filters: Prisma.CandidateWhereInput[] = [{ OR: or }];
+    const filters: Prisma.CandidateWhereInput[] = [{ OR: or }, { agencyId }];
     if (exceptId) filters.push({ id: { not: exceptId } });
     return db.candidate.findMany({
       where: { AND: filters },
@@ -564,12 +587,13 @@ export class CandidatesService {
    * pooled connection while the transaction holds one.
    */
   async assertUnique(
+    agencyId: string,
     phone: string | undefined,
     email: string | null | undefined,
     exceptId?: string,
     db: Pick<Prisma.TransactionClient, 'candidate'> = this.prisma,
   ) {
-    const taken = await this.duplicates(phone, email, exceptId, db);
+    const taken = await this.duplicates(agencyId, phone, email, exceptId, db);
     if (phone && taken.some((c) => c.phone === phone)) {
       throw new ConflictException(PHONE_TAKEN);
     }
@@ -585,13 +609,14 @@ export class CandidatesService {
    * and can run nothing more.
    */
   private async explainUniqueViolation(
+    agencyId: string,
     error: unknown,
     phone: string | undefined,
     email: string | null | undefined,
     exceptId?: string,
   ) {
     if (isUniqueViolation(error)) {
-      await this.assertUnique(phone, email, exceptId);
+      await this.assertUnique(agencyId, phone, email, exceptId);
     }
   }
 

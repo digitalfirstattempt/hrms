@@ -42,7 +42,7 @@ describe('automation cap locks', () => {
     // The people check reads users; this case is about the lock and the cap only.
     Object.assign(service, { assertPeople: () => Promise.resolve() });
     await expect(
-      service.create({ id: 'u1' }, {
+      service.create({ id: 'u1', agencyId: 'a1' }, {
         name: 'Deepa rule',
         event: 'submission.stage_changed',
         conditions: [],

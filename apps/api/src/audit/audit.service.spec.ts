@@ -7,6 +7,8 @@ import { AUDIT_SOURCES, AUDIT_UNION } from './audit.sources.js';
 // 2026-11-03 10:00 in India.
 const now = new Date('2026-11-03T04:30:00.000Z');
 
+const owner = { agencyId: 'agency-1' };
+
 describe('auditWindow', () => {
   it('defaults to the last 30 days ending today in India', () => {
     expect(auditWindow({}, now)).toEqual({
@@ -114,7 +116,7 @@ describe('AuditService.list', () => {
       25,
       [actor],
     );
-    const page = await service.list(query as never, now);
+    const page = await service.list(owner, query as never, now);
     expect(page).toMatchObject({
       total: 12,
       page: 2,
@@ -128,13 +130,16 @@ describe('AuditService.list', () => {
     });
     expect(page.items[1].actor).toBeNull();
     expect(findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { id: { in: ['u1'] } } }),
+      expect.objectContaining({
+        where: { id: { in: ['u1'] }, agencyId: owner.agencyId },
+      }),
     );
   });
 
   it('puts the filters and the page in the query as parameters', async () => {
     const { service, queryRaw } = setup([], 0);
     await service.list(
+      owner,
       {
         ...query,
         area: 'FINANCE' as const,
@@ -171,7 +176,7 @@ describe('AuditService.list totals', () => {
       $transaction: (fn: (d: typeof db) => unknown) => fn(db),
     } as unknown as PrismaService;
     return new AuditService(prisma)
-      .list(query as never, now)
+      .list(owner, query as never, now)
       .then((page) => ({ page, calls: queryRaw.mock.calls.length }));
   }
   const row = {

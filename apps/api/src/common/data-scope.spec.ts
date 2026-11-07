@@ -671,18 +671,30 @@ describe('data scope', () => {
   describe('vendor portal scopes take the vendor id from the session, not a role', () => {
     const VENDOR = '9d8c7b6a-5f4e-4d3c-8b2a-1f0e9d8c7b6a';
     const main = (id: string) => ({ id, userId: 'login', isMain: true });
+    const vendor = (id: string) => ({ id, agencyId: AGENCY });
 
     it('vendorCandidateScope is the vendor id and nothing else', () => {
       expect(vendorCandidateScope(main(VENDOR))).toEqual({ vendorId: VENDOR });
     });
 
     it('vendorRequirementScope is the requirements shared with that vendor or published to all', () => {
-      expect(vendorRequirementScope(VENDOR)).toEqual({
-        OR: [
-          { vendorAssignments: { some: { vendorId: VENDOR } } },
-          { publishedToVendors: true },
+      expect(vendorRequirementScope(vendor(VENDOR))).toEqual({
+        AND: [
+          { client: { agencyId: AGENCY } },
+          {
+            OR: [
+              { vendorAssignments: { some: { vendorId: VENDOR } } },
+              { publishedToVendors: true },
+            ],
+          },
         ],
       });
+    });
+
+    it('a job published to every vendor reaches the vendors of its own agency only (T-822, D-600)', () => {
+      expect(
+        vendorRequirementScope({ id: VENDOR, agencyId: 'agency-b' }),
+      ).toMatchObject({ AND: [{ client: { agencyId: 'agency-b' } }, {}] });
     });
 
     it('a recruiter seat is limited to what it submitted itself', () => {
@@ -696,8 +708,8 @@ describe('data scope', () => {
       expect(vendorCandidateScope(main(VENDOR))).not.toEqual(
         vendorCandidateScope(main(OTHER)),
       );
-      expect(vendorRequirementScope(VENDOR)).not.toEqual(
-        vendorRequirementScope(OTHER),
+      expect(vendorRequirementScope(vendor(VENDOR))).not.toEqual(
+        vendorRequirementScope(vendor(OTHER)),
       );
     });
 
@@ -705,7 +717,9 @@ describe('data scope', () => {
       expect(Object.keys(vendorCandidateScope(main(VENDOR)))).not.toHaveLength(
         0,
       );
-      expect(Object.keys(vendorRequirementScope(VENDOR))).not.toHaveLength(0);
+      expect(
+        Object.keys(vendorRequirementScope(vendor(VENDOR))),
+      ).not.toHaveLength(0);
     });
   });
 

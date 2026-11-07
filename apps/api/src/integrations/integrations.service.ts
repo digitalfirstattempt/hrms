@@ -1,3 +1,4 @@
+import { inAgency } from '../common/agency.js';
 import { randomUUID } from 'node:crypto';
 import {
   BadRequestException,
@@ -32,7 +33,7 @@ import { IntegrationSecret } from './integration-secret.js';
 import { WebhookDeliveryService } from './webhook-delivery.service.js';
 import { parseTargetUrl } from './webhook-target.js';
 
-type Caller = Pick<SessionUser, 'id'>;
+type Caller = Pick<SessionUser, 'id' | 'agencyId'>;
 
 const NOT_FOUND = 'Integration not found.';
 const DELIVERY_NOT_FOUND = 'Delivery not found.';
@@ -75,8 +76,13 @@ export class IntegrationsService {
     private readonly deliveries: WebhookDeliveryService,
   ) {}
 
-  async list(query: ListIntegrationsQuery): Promise<IntegrationPage> {
+  async list(
+    caller: Caller,
+    query: ListIntegrationsQuery,
+  ): Promise<IntegrationPage> {
+    // An integration belongs to the agency of the Owner who made it (T-822, D-600).
     const where: Prisma.IntegrationWhereInput = {
+      createdBy: inAgency(caller),
       archivedAt: query.archived ? { not: null } : null,
       ...(query.q ? { name: { contains: query.q, mode: 'insensitive' } } : {}),
     };
@@ -119,7 +125,9 @@ export class IntegrationsService {
     const secret = this.secrets.generate();
     const sealed = this.secrets.seal(id, secret);
     const row = await this.prisma.$transaction(async (tx) => {
-      const live = await tx.integration.count({ where: { archivedAt: null } });
+      const live = await tx.integration.count({
+        where: { archivedAt: null, createdBy: inAgency(caller) },
+      });
       if (live >= INTEGRATIONS_MAX) {
         throw new UnprocessableEntityException(
           `You can have at most ${INTEGRATIONS_MAX} integrations. Archive one you no longer use first.`,
@@ -151,7 +159,7 @@ export class IntegrationsService {
     if (dto.targetUrl !== undefined) this.assertTarget(dto.targetUrl);
     await this.prisma.$transaction(async (tx) => {
       const { count } = await tx.integration.updateMany({
-        where: { id, archivedAt: null },
+        where: { id, archivedAt: null, createdBy: inAgency(caller) },
         data: {
           ...(dto.name !== undefined ? { name: dto.name } : {}),
           ...(dto.targetUrl !== undefined ? { targetUrl: dto.targetUrl } : {}),
@@ -161,7 +169,7 @@ export class IntegrationsService {
       if (count === 0) throw new NotFoundException(NOT_FOUND);
       await this.log(tx, id, 'UPDATED', caller);
     });
-    return this.read(id);
+    return this.read(caller, id);
   }
 
   /** Pauses (`active` false) or resumes. A step that changes nothing writes nothing. */
@@ -172,12 +180,17 @@ export class IntegrationsService {
   ): Promise<IntegrationResponse> {
     await this.prisma.$transaction(async (tx) => {
       const { count } = await tx.integration.updateMany({
-        where: { id, archivedAt: null, active: !active },
+        where: {
+          id,
+          archivedAt: null,
+          active: !active,
+          createdBy: inAgency(caller),
+        },
         data: { active },
       });
       if (count === 0) {
         const exists = await tx.integration.findFirst({
-          where: { id, archivedAt: null },
+          where: { id, archivedAt: null, createdBy: inAgency(caller) },
           select: { id: true },
         });
         if (!exists) throw new NotFoundException(NOT_FOUND);
@@ -185,14 +198,14 @@ export class IntegrationsService {
       }
       await this.log(tx, id, active ? 'RESUMED' : 'PAUSED', caller);
     });
-    return this.read(id);
+    return this.read(caller, id);
   }
 
   /** Archives it and ends what was waiting: those deliveries are FAILED with a sentence, so nothing waits on a closed integration. */
   async archive(caller: Caller, id: string): Promise<IntegrationResponse> {
     await this.prisma.$transaction(async (tx) => {
       const { count } = await tx.integration.updateMany({
-        where: { id, archivedAt: null },
+        where: { id, archivedAt: null, createdBy: inAgency(caller) },
         data: { active: false, archivedAt: new Date() },
       });
       if (count === 0) throw new NotFoundException(NOT_FOUND);
@@ -202,7 +215,7 @@ export class IntegrationsService {
       });
       await this.log(tx, id, 'ARCHIVED', caller);
     });
-    return this.read(id);
+    return this.read(caller, id);
   }
 
   /** A new secret; the old one stops working at once. Shown once, in this reply. */
@@ -214,19 +227,19 @@ export class IntegrationsService {
     const sealed = this.secrets.seal(id, secret);
     await this.prisma.$transaction(async (tx) => {
       const { count } = await tx.integration.updateMany({
-        where: { id, archivedAt: null },
+        where: { id, archivedAt: null, createdBy: inAgency(caller) },
         data: { secretCipher: sealed.cipher, secretHint: sealed.hint },
       });
       if (count === 0) throw new NotFoundException(NOT_FOUND);
       await this.log(tx, id, 'SECRET_ROTATED', caller);
     });
-    return { ...(await this.read(id)), secret };
+    return { ...(await this.read(caller, id)), secret };
   }
 
   /** Sends a `webhook.ping` now and answers with its outcome. 409 while paused. */
-  async sendTest(id: string): Promise<WebhookDeliveryResponse> {
+  async sendTest(caller: Caller, id: string): Promise<WebhookDeliveryResponse> {
     const integration = await this.prisma.integration.findFirst({
-      where: { id, archivedAt: null },
+      where: { id, archivedAt: null, createdBy: inAgency(caller) },
       select: { active: true },
     });
     if (!integration) throw new NotFoundException(NOT_FOUND);
@@ -251,10 +264,11 @@ export class IntegrationsService {
   }
 
   async listDeliveries(
+    caller: Caller,
     id: string,
     query: ListDeliveriesQuery,
   ): Promise<WebhookDeliveryPage> {
-    await this.read(id);
+    await this.read(caller, id);
     const where: Prisma.WebhookDeliveryWhereInput = {
       integrationId: id,
       ...(query.status ? { status: query.status } : {}),
@@ -278,6 +292,7 @@ export class IntegrationsService {
 
   /** Puts a FAILED delivery back in the queue with a fresh set of tries. 409 for any other status. */
   async retryDelivery(
+    caller: Caller,
     id: string,
     deliveryId: string,
   ): Promise<WebhookDeliveryResponse> {
@@ -286,7 +301,7 @@ export class IntegrationsService {
         id: deliveryId,
         integrationId: id,
         status: 'FAILED',
-        integration: { archivedAt: null },
+        integration: { archivedAt: null, createdBy: inAgency(caller) },
       },
       data: {
         status: 'PENDING',
@@ -297,7 +312,11 @@ export class IntegrationsService {
     });
     if (count === 0) {
       const found = await this.prisma.webhookDelivery.findFirst({
-        where: { id: deliveryId, integrationId: id },
+        where: {
+          id: deliveryId,
+          integrationId: id,
+          integration: { createdBy: inAgency(caller) },
+        },
         select: { id: true },
       });
       if (!found) throw new NotFoundException(DELIVERY_NOT_FOUND);
@@ -309,10 +328,11 @@ export class IntegrationsService {
   }
 
   async listChanges(
+    caller: Caller,
     id: string,
     query: PaginationQuery,
   ): Promise<IntegrationChangePage> {
-    await this.read(id);
+    await this.read(caller, id);
     const where = { integrationId: id };
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.integrationChange.findMany({
@@ -347,9 +367,9 @@ export class IntegrationsService {
   }
 
   /** One integration, archived ones too; 404 when unknown. */
-  private async read(id: string): Promise<IntegrationResponse> {
-    const row = await this.prisma.integration.findUnique({
-      where: { id },
+  private async read(caller: Caller, id: string): Promise<IntegrationResponse> {
+    const row = await this.prisma.integration.findFirst({
+      where: { id, createdBy: inAgency(caller) },
       select: SELECT,
     });
     if (!row) throw new NotFoundException(NOT_FOUND);

@@ -98,10 +98,14 @@ export class JoiningsController {
   ): Promise<JoiningResponse> {
     const created = await this.joinings.create(user, body);
     // Only a new date announces itself, after it committed; moving it later (PATCH) is not a new joining (T-989).
-    await this.webhooks.emit('joining.scheduled', {
-      joiningId: created.id,
-      submissionId: created.submission.id,
-    });
+    await this.webhooks.emit(
+      'joining.scheduled',
+      {
+        joiningId: created.id,
+        submissionId: created.submission.id,
+      },
+      user.agencyId,
+    );
     return created;
   }
 

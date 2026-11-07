@@ -107,7 +107,13 @@ export class VendorBroadcastsService {
           { archivedAt: null },
         ],
       },
-      select: { id: true, name: true, status: true, verificationStatus: true },
+      select: {
+        id: true,
+        agencyId: true,
+        name: true,
+        status: true,
+        verificationStatus: true,
+      },
     });
     if (vendors.length !== dto.vendorIds.length) {
       throw new NotFoundException('A chosen vendor was not found.');

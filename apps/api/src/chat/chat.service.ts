@@ -1,3 +1,4 @@
+import { inAgency } from '../common/agency.js';
 import {
   BadRequestException,
   Injectable,
@@ -95,6 +96,8 @@ export class ChatService {
         SELECT t."peerId", t."body", t."senderId", t."createdAt" FROM (
           SELECT DISTINCT ON (peer."peerId") peer."peerId", m."body", m."senderId", m."createdAt", m."id"
           FROM "chat_messages" m
+          JOIN "users" ms ON ms."id" = m."senderId" AND ms."agencyId" = ${user.agencyId}
+          JOIN "users" mr ON mr."id" = m."recipientId" AND mr."agencyId" = ${user.agencyId}
           CROSS JOIN LATERAL (
             SELECT CASE WHEN m."senderId" = ${me} THEN m."recipientId" ELSE m."senderId" END AS "peerId"
           ) peer
@@ -107,9 +110,11 @@ export class ChatService {
       this.prisma.$queryRaw<{ total: number }[]>`
         SELECT COUNT(DISTINCT CASE WHEN m."senderId" = ${me} THEN m."recipientId" ELSE m."senderId" END)::int AS "total"
         FROM "chat_messages" m
+        JOIN "users" ms ON ms."id" = m."senderId" AND ms."agencyId" = ${user.agencyId}
+        JOIN "users" mr ON mr."id" = m."recipientId" AND mr."agencyId" = ${user.agencyId}
         WHERE m."recipientId" IS NOT NULL AND m."archivedAt" IS NULL
           AND (m."senderId" = ${me} OR m."recipientId" = ${me})`,
-      this.unreadRows(me),
+      this.unreadRows(user),
       this.prisma.chatMessage.findFirst({
         where: { AND: [chatMessageScope(user, null), { archivedAt: null }] },
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -122,7 +127,7 @@ export class ChatService {
       }),
     ]);
     const people = await this.prisma.user.findMany({
-      where: { id: { in: lasts.map((row) => row.peerId) } },
+      where: { id: { in: lasts.map((row) => row.peerId) }, ...inAgency(user) },
       select: { ...PERSON_SELECT, archivedAt: true },
     });
     const byId = new Map(people.map((person) => [person.id, person]));
@@ -281,7 +286,7 @@ export class ChatService {
   }
 
   async unread(user: Caller): Promise<ChatUnread> {
-    const rows = await this.unreadRows(user.id);
+    const rows = await this.unreadRows(user);
     const company = rows.find((row) => row.peerId === null)?.unread ?? 0;
     const direct = rows.reduce(
       (sum, row) => (row.peerId === null ? sum : sum + row.unread),
@@ -295,11 +300,13 @@ export class ChatService {
    * to the caller, newer than the conversation's read marker. Without a marker everything since the person joined
    * counts, so a new hire does not start with the whole history unread. The SQL twin of `chatMessageScope`.
    */
-  private unreadRows(me: string): Promise<UnreadRow[]> {
+  private unreadRows(user: Caller): Promise<UnreadRow[]> {
+    const me = user.id;
     return this.prisma.$queryRaw<UnreadRow[]>`
       SELECT c."peerId", COUNT(*)::int AS "unread"
       FROM "chat_messages" m
       JOIN "users" u ON u."id" = ${me}
+      JOIN "users" ms ON ms."id" = m."senderId" AND ms."agencyId" = u."agencyId"
       CROSS JOIN LATERAL (
         SELECT CASE WHEN m."recipientId" IS NULL THEN NULL ELSE m."senderId" END AS "peerId"
       ) c
@@ -325,7 +332,11 @@ export class ChatService {
       throw new BadRequestException('You cannot message yourself.');
     }
     const person = await this.prisma.user.findFirst({
-      where: { id: peerId, ...(allowArchived ? {} : { archivedAt: null }) },
+      where: {
+        id: peerId,
+        ...inAgency(user),
+        ...(allowArchived ? {} : { archivedAt: null }),
+      },
       select: { id: true },
     });
     if (!person) throw new NotFoundException(NO_PERSON);

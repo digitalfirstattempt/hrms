@@ -548,7 +548,7 @@ export class DataMigrationService {
         return {
           check: async () => {
             const client = await this.prisma.client.findFirst({
-              where: { id: clientId, archivedAt: null },
+              where: { id: clientId, ...inAgency(caller), archivedAt: null },
               select: { id: true },
             });
             if (!client) {
@@ -573,7 +573,11 @@ export class DataMigrationService {
       const { dto: candidate, consent } = converted;
       return {
         check: () =>
-          this.candidates.assertUnique(candidate.phone, candidate.email),
+          this.candidates.assertUnique(
+            caller.agencyId,
+            candidate.phone,
+            candidate.email,
+          ),
         create: async (tx) => {
           const saved = await this.candidates.create(
             { id: owner.id ?? caller.id, agencyId: caller.agencyId },

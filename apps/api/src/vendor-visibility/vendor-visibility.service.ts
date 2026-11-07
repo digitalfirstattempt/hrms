@@ -104,7 +104,7 @@ export class VendorVisibilityService {
 
   /** The `where` of the jobs this vendor may see right now (`visibleTo` with its access). */
   async visibleWhere(
-    vendor: Pick<VendorSession, 'id' | 'verificationStatus'>,
+    vendor: Pick<VendorSession, 'id' | 'agencyId' | 'verificationStatus'>,
   ): Promise<Prisma.RequirementWhereInput> {
     return visibleTo(vendor, await this.accessFor(vendor));
   }
@@ -117,6 +117,7 @@ export class VendorVisibilityService {
     requirementId: string,
     vendors: {
       id: string;
+      agencyId: string;
       verificationStatus: VendorSession['verificationStatus'];
     }[],
   ): Promise<Set<string>> {
@@ -147,7 +148,7 @@ export class VendorVisibilityService {
    * hides from it now (a hold, or the head start). A closed or withdrawn job is not "held": its notice may still show.
    */
   async heldJobIds(
-    vendor: Pick<VendorSession, 'id' | 'verificationStatus'>,
+    vendor: Pick<VendorSession, 'id' | 'agencyId' | 'verificationStatus'>,
     jobIds: string[],
   ): Promise<Set<string>> {
     if (jobIds.length === 0) return new Set();

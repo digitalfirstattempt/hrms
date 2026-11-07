@@ -1,3 +1,4 @@
+import { inAgency } from '../common/agency.js';
 import {
   BadRequestException,
   ConflictException,
@@ -505,6 +506,7 @@ export class PayrollDisbursementsService {
       });
       const people = await this.prisma.user.findMany({
         where: {
+          ...inAgency(caller),
           role: { in: [...DISBURSEMENT_ROLES] },
           archivedAt: null,
           id: { not: caller.id },

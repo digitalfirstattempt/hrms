@@ -41,8 +41,11 @@ export class PrivacyAdminController {
 
   @Get('requests')
   @ApiOkResponse({ type: PrivacyRequestPage })
-  list(@Query() query: ListPrivacyRequestsQuery): Promise<PrivacyRequestPage> {
-    return this.requests.listAll(query);
+  list(
+    @CurrentUser() user: SessionUser,
+    @Query() query: ListPrivacyRequestsQuery,
+  ): Promise<PrivacyRequestPage> {
+    return this.requests.listAll(user, query);
   }
 
   @Get('requests/:id/export')
@@ -51,9 +54,10 @@ export class PrivacyAdminController {
   @ApiNotFoundResponse({ description: 'No such request.' })
   @ApiConflictResponse({ description: 'The candidate was erased.' })
   exportData(
+    @CurrentUser() user: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<CandidateDataExportResponse> {
-    return this.requests.exportData(id);
+    return this.requests.exportData(user, id);
   }
 
   @Post('requests/:id/complete')
@@ -85,7 +89,10 @@ export class PrivacyAdminController {
 
   @Get('review')
   @ApiOkResponse({ type: PrivacyReviewPage })
-  review(@Query() query: PaginationQuery): Promise<PrivacyReviewPage> {
-    return this.requests.reviewList(query);
+  review(
+    @CurrentUser() user: SessionUser,
+    @Query() query: PaginationQuery,
+  ): Promise<PrivacyReviewPage> {
+    return this.requests.reviewList(user, query);
   }
 }

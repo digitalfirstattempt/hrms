@@ -63,7 +63,7 @@ const query = (extra: Partial<PaginationQuery> = {}) =>
 
 function setup() {
   const prisma = {
-    user: { findUnique: vi.fn().mockResolvedValue({ id: EMP }) },
+    user: { findFirst: vi.fn().mockResolvedValue({ id: EMP }) },
     employeeDocument: {
       findMany: vi.fn().mockResolvedValue([]),
       count: vi.fn().mockResolvedValue(0),
@@ -156,13 +156,13 @@ describe('EmployeeDocumentsService.list', () => {
         ForbiddenException,
       );
     }
-    expect(prisma.user.findUnique).not.toHaveBeenCalled();
+    expect(prisma.user.findFirst).not.toHaveBeenCalled();
     expect(prisma.employeeDocument.findMany).not.toHaveBeenCalled();
   });
 
   it('answers 404 for a person who does not exist', async () => {
     const { prisma, service } = setup();
-    prisma.user.findUnique.mockResolvedValue(null);
+    prisma.user.findFirst.mockResolvedValue(null);
     await expect(service.list(owner, EMP, query())).rejects.toBeInstanceOf(
       NotFoundException,
     );
@@ -238,13 +238,13 @@ describe('EmployeeDocumentsService.upload', () => {
         service.upload(caller, EMP, upload()),
       ).rejects.toBeInstanceOf(ForbiddenException);
     }
-    expect(prisma.user.findUnique).not.toHaveBeenCalled();
+    expect(prisma.user.findFirst).not.toHaveBeenCalled();
     expect(storage.write).not.toHaveBeenCalled();
   });
 
   it('checks the person before the file', async () => {
     const { prisma, service } = setup();
-    prisma.user.findUnique.mockResolvedValue(null);
+    prisma.user.findFirst.mockResolvedValue(null);
     await expect(service.upload(owner, EMP, undefined)).rejects.toBeInstanceOf(
       NotFoundException,
     );
@@ -342,7 +342,7 @@ describe('EmployeeDocumentsService.download', () => {
     await expect(service.download(self, OTHER, DOC)).rejects.toBeInstanceOf(
       ForbiddenException,
     );
-    expect(prisma.user.findUnique).not.toHaveBeenCalled();
+    expect(prisma.user.findFirst).not.toHaveBeenCalled();
     expect(prisma.employeeDocument.findFirst).not.toHaveBeenCalled();
   });
 
@@ -411,13 +411,13 @@ describe('EmployeeDocumentsService.archive', () => {
         ForbiddenException,
       );
     }
-    expect(prisma.user.findUnique).not.toHaveBeenCalled();
+    expect(prisma.user.findFirst).not.toHaveBeenCalled();
     expect(prisma.employeeDocument.updateMany).not.toHaveBeenCalled();
   });
 
   it('answers 404 for a person who does not exist', async () => {
     const { prisma, service } = setup();
-    prisma.user.findUnique.mockResolvedValue(null);
+    prisma.user.findFirst.mockResolvedValue(null);
     await expect(service.archive(owner, EMP, DOC)).rejects.toThrow(
       'This person was not found.',
     );

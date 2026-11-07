@@ -93,7 +93,11 @@ describe('PoliciesService rules', () => {
                   { reportsTo: { reportsTo: { reportsToId: OWNER.id } } },
                 ],
               },
-              { archivedAt: null, id: { not: OWNER.id } },
+              {
+                agencyId: OWNER.agencyId,
+                archivedAt: null,
+                id: { not: OWNER.id },
+              },
             ],
           },
         }),

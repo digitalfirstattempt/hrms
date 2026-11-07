@@ -90,10 +90,14 @@ export class StageRequestsController {
       body.note ?? null,
     );
     // An approval is the move (it runs `changeStage`), so it announces it like `POST /submissions/:id/move` (T-872).
-    await this.webhooks.emit('submission.stage_changed', {
-      submissionId: decided.submission.id,
-      stage: decided.toStage,
-    });
+    await this.webhooks.emit(
+      'submission.stage_changed',
+      {
+        submissionId: decided.submission.id,
+        stage: decided.toStage,
+      },
+      user.agencyId,
+    );
     return decided;
   }
 

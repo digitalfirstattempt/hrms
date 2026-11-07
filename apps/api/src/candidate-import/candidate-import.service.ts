@@ -150,7 +150,11 @@ export class CandidateImportService {
       }
       try {
         if (validateOnly) {
-          await this.candidates.assertUnique(candidate.phone, candidate.email);
+          await this.candidates.assertUnique(
+            caller.agencyId,
+            candidate.phone,
+            candidate.email,
+          );
         } else {
           // One transaction per row: the candidate and its consent record land together or not at all.
           await this.prisma.$transaction(async (tx) => {

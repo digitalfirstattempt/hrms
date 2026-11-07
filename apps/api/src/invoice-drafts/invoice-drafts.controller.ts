@@ -186,10 +186,14 @@ export class InvoiceDraftsController {
   ): Promise<InvoiceResponse> {
     const raised = await this.drafts.issue(user, id, body);
     // Approving a draft issues nothing; this is the moment the invoice exists (T-989).
-    await this.webhooks.emit('invoice.issued', {
-      invoiceId: raised.id,
-      clientId: raised.client.id,
-    });
+    await this.webhooks.emit(
+      'invoice.issued',
+      {
+        invoiceId: raised.id,
+        clientId: raised.client.id,
+      },
+      user.agencyId,
+    );
     return raised;
   }
 }

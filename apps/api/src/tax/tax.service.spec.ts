@@ -78,7 +78,7 @@ describe('TaxService', () => {
 
   describe('config', () => {
     it('answers both regimes, the new one first, as not configured until the Owner enters them', async () => {
-      const { regimes } = await service.config();
+      const { regimes } = await service.config(caller);
       expect(regimes.map((r) => [r.regime, r.configured, r.slabs])).toEqual([
         ['NEW', false, []],
         ['OLD', false, []],
@@ -87,7 +87,7 @@ describe('TaxService', () => {
 
     it('answers a regime the Owner entered with its rules', async () => {
       prisma.taxRegimeConfig.findMany.mockResolvedValue([ROW]);
-      const { regimes } = await service.config();
+      const { regimes } = await service.config(caller);
       expect(regimes[0]).toEqual({ ...ROW, configured: true });
       expect(regimes[1]?.configured).toBe(false);
     });
@@ -98,9 +98,12 @@ describe('TaxService', () => {
       const result = await service.setConfig(caller, 'NEW', DTO);
       expect(prisma.$executeRaw).toHaveBeenCalledTimes(1);
       expect(prisma.taxRegimeConfig.upsert).toHaveBeenCalledWith({
-        where: { regime: 'NEW' },
+        where: {
+          agencyId_regime: { agencyId: caller.agencyId, regime: 'NEW' },
+        },
         create: {
           regime: 'NEW',
+          agencyId: caller.agencyId,
           standardDeductionPaise: 5_000_000,
           rebateLimitPaise: 50_000_000,
           rebateMaxPaise: 1_250_000,
@@ -179,13 +182,14 @@ describe('TaxService', () => {
     it('pages active people by name with their regime, filtered by search and regime', async () => {
       prisma.user.findMany.mockResolvedValue([{ id: PERSON, name: 'Deepa' }]);
       prisma.user.count.mockResolvedValue(1);
-      const page = await service.people({
+      const page = await service.people(caller, {
         page: 2,
         pageSize: 5,
         q: 'dee',
         regime: 'OLD',
       });
       const where = {
+        agencyId: caller.agencyId,
         archivedAt: null,
         taxRegime: 'OLD',
         OR: [
@@ -275,7 +279,7 @@ describe('TaxService', () => {
         },
       ]);
       prisma.taxChange.count.mockResolvedValue(2);
-      const page = await service.changes({ page: 1, pageSize: 20 });
+      const page = await service.changes(caller, { page: 1, pageSize: 20 });
       expect(page.items).toEqual([
         {
           id: 'c1',

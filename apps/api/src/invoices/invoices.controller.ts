@@ -191,10 +191,14 @@ export class InvoicesController {
     @Body() body: CreateInvoiceDto,
   ): Promise<InvoiceResponse> {
     const raised = await this.invoices.raise(user, body);
-    await this.webhooks.emit('invoice.issued', {
-      invoiceId: raised.id,
-      clientId: raised.client.id,
-    });
+    await this.webhooks.emit(
+      'invoice.issued',
+      {
+        invoiceId: raised.id,
+        clientId: raised.client.id,
+      },
+      user.agencyId,
+    );
     return raised;
   }
 

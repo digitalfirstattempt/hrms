@@ -158,11 +158,7 @@ export class AnnouncementsService {
         data,
         select: announcementSelect(user),
       });
-      const recipients = await audienceIds(
-        tx,
-        user.id,
-        reportingAudience(user),
-      );
+      const recipients = await audienceIds(tx, user, reportingAudience(user));
       await createNotifications(
         tx,
         recipients.map((userId) => ({

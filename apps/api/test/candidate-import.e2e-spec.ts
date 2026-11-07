@@ -1,3 +1,4 @@
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomInt } from 'node:crypto';
 import { CANDIDATE_IMPORT_MAX_BYTES, ROLES } from '@fa/shared';
 import { INestApplication } from '@nestjs/common';
@@ -216,7 +217,7 @@ describe('Candidate import (e2e)', () => {
     );
 
     const first = await prisma.candidate.findUniqueOrThrow({
-      where: { phone: a },
+      where: { agencyId_phone: { agencyId: BOOTSTRAP_AGENCY_ID, phone: a } },
     });
     expect(first).toMatchObject({
       name: 'Deepa',
@@ -236,7 +237,7 @@ describe('Candidate import (e2e)', () => {
       recordedById: rec.id,
     });
     const second = await prisma.candidate.findUniqueOrThrow({
-      where: { phone: b },
+      where: { agencyId_phone: { agencyId: BOOTSTRAP_AGENCY_ID, phone: b } },
     });
     expect(
       await prisma.candidateConsentEvent.count({
@@ -299,7 +300,11 @@ describe('Candidate import (e2e)', () => {
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     expect(res.body).toMatchObject({ imported: 1, rejected: [] });
     expect(
-      await prisma.candidate.findUniqueOrThrow({ where: { phone: mobile } }),
+      await prisma.candidate.findUniqueOrThrow({
+        where: {
+          agencyId_phone: { agencyId: BOOTSTRAP_AGENCY_ID, phone: mobile },
+        },
+      }),
     ).toMatchObject({
       name: 'Deepa & Co',
       ownerId: rec.id,
@@ -324,7 +329,9 @@ describe('Candidate import (e2e)', () => {
     );
     expect(res.status).toBe(200);
     const row = await prisma.candidate.findUniqueOrThrow({
-      where: { phone: mobile },
+      where: {
+        agencyId_phone: { agencyId: BOOTSTRAP_AGENCY_ID, phone: mobile },
+      },
     });
     const read = (cookie: string) =>
       request(app.getHttpServer())

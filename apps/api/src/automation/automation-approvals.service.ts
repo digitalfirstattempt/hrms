@@ -1,3 +1,4 @@
+import { inAgency } from '../common/agency.js';
 import {
   ConflictException,
   Injectable,
@@ -61,7 +62,10 @@ export class AutomationApprovalsService {
     query: ListAutomationApprovalsQuery,
   ): Promise<AutomationApprovalPage> {
     const where: Prisma.AutomationApprovalWhereInput = {
-      ...(isOwner(caller.role) ? {} : { approverId: caller.id }),
+      // Owner: every approval of the rules of their agency; anyone else: the ones asked of them.
+      ...(isOwner(caller.role)
+        ? { rule: { createdBy: inAgency(caller) } }
+        : { approverId: caller.id }),
       ...(query.status ? { status: query.status } : {}),
     };
     const [rows, total] = await this.prisma.$transaction([

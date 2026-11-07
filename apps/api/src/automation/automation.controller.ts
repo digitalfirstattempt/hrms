@@ -50,8 +50,11 @@ export class AutomationRulesController {
 
   @Get()
   @ApiOkResponse({ type: AutomationRulePage })
-  list(@Query() query: ListAutomationRulesQuery): Promise<AutomationRulePage> {
-    return this.rules.list(query);
+  list(
+    @CurrentUser() user: SessionUser,
+    @Query() query: ListAutomationRulesQuery,
+  ): Promise<AutomationRulePage> {
+    return this.rules.list(user, query);
   }
 
   @Post()
@@ -125,8 +128,11 @@ export class AutomationRunsController {
 
   @Get()
   @ApiOkResponse({ type: AutomationRunPage })
-  list(@Query() query: ListAutomationRunsQuery): Promise<AutomationRunPage> {
-    return this.rules.runs(query);
+  list(
+    @CurrentUser() user: SessionUser,
+    @Query() query: ListAutomationRunsQuery,
+  ): Promise<AutomationRunPage> {
+    return this.rules.runs(user, query);
   }
 }
 

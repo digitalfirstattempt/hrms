@@ -1,5 +1,7 @@
 import { AUDIT_DEFAULT_DAYS, AUDIT_MAX_DAYS, type AuditArea } from '@fa/shared';
 import { BadRequestException, Injectable } from '@nestjs/common';
+import type { SessionUser } from '../auth/dto/session-user.response.js';
+import { inAgency } from '../common/agency.js';
 import {
   addDays,
   daysBetween,
@@ -64,9 +66,17 @@ export function auditWindow(
 export class AuditService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async list(query: ListAuditQuery, now = new Date()): Promise<AuditEventPage> {
+  async list(
+    caller: Pick<SessionUser, 'agencyId'>,
+    query: ListAuditQuery,
+    now = new Date(),
+  ): Promise<AuditEventPage> {
     const { from, to } = auditWindow(query, now);
+    // Tenant (T-822, D-600): the sources have no common root, so a row belongs to the agency of the person who did it. A row
+    // with no known actor is not listed, except a sign-in attempt for an unknown email (`ACCESS`): it belongs to no agency, shows
+    // the address it came from and never the email typed, and the Owner reads it to spot guessing.
     const conditions = [
+      Prisma.sql`("actorId" IN (SELECT "id" FROM "users" WHERE "agencyId" = ${caller.agencyId}) OR ("actorId" IS NULL AND "area" = 'ACCESS'))`,
       Prisma.sql`"at" >= ${indiaDayStart(from)}`,
       Prisma.sql`"at" < ${indiaDayStart(addDays(to, 1))}`,
     ];
@@ -108,7 +118,7 @@ export class AuditService {
           ...new Set(rows.flatMap((r) => (r.actorId ? [r.actorId] : []))),
         ];
         const people = await db.user.findMany({
-          where: { id: { in: actorIds } },
+          where: { id: { in: actorIds }, ...inAgency(caller) },
           select: PERSON_SELECT,
         });
         return { rows, total, people };
