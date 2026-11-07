@@ -19,6 +19,10 @@ export type DataBackupStatus = (typeof DATA_BACKUP_STATUSES)[number];
 export const DATA_BACKUP_STATUS_LABEL: Record<DataBackupStatus, string> = { RUNNING: "Running", DONE: "Done", FAILED: "Failed" };
 export const DATA_BACKUP_STALE_MINUTES = 30;
 
+/** What a backup holds. Prisma enum `DataBackupScope`: every agency (the platform operator's) or one agency's own rows (T-1621, D-821). */
+export const DATA_BACKUP_SCOPES = ["PLATFORM", "AGENCY"] as const;
+export type DataBackupScope = (typeof DATA_BACKUP_SCOPES)[number];
+
 /** The result of a restore test. Prisma enum `RestoreTestResult`. */
 export const RESTORE_TEST_RESULTS = ["PASSED", "FAILED"] as const;
 export type RestoreTestResult = (typeof RESTORE_TEST_RESULTS)[number];

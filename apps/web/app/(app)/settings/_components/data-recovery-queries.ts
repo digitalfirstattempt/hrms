@@ -19,18 +19,26 @@ export function useDataExports(page: number, pageSize: number) {
   });
 }
 
-export function useDataBackups(page: number, pageSize: number) {
+export type BackupScope = "PLATFORM" | "AGENCY";
+
+export function useDataBackups(scope: BackupScope, page: number, pageSize: number) {
   return useQuery({
-    queryKey: [RECOVERY, "backups", page, pageSize],
-    queryFn: () => unwrap(api.GET("/data-recovery/backups", { params: { query: { page, pageSize } } })),
+    queryKey: [RECOVERY, "backups", scope, page, pageSize],
+    queryFn: () =>
+      scope === "AGENCY"
+        ? unwrap(api.GET("/data-recovery/agency-backups", { params: { query: { page, pageSize } } }))
+        : unwrap(api.GET("/data-recovery/backups", { params: { query: { page, pageSize } } })),
     placeholderData: keepPreviousData,
   });
 }
 
-export function useRestoreTests(page: number, pageSize: number) {
+export function useRestoreTests(scope: BackupScope, page: number, pageSize: number) {
   return useQuery({
-    queryKey: [RECOVERY, "restore-tests", page, pageSize],
-    queryFn: () => unwrap(api.GET("/data-recovery/restore-tests", { params: { query: { page, pageSize } } })),
+    queryKey: [RECOVERY, "restore-tests", scope, page, pageSize],
+    queryFn: () =>
+      scope === "AGENCY"
+        ? unwrap(api.GET("/data-recovery/agency-restore-tests", { params: { query: { page, pageSize } } }))
+        : unwrap(api.GET("/data-recovery/restore-tests", { params: { query: { page, pageSize } } })),
     placeholderData: keepPreviousData,
   });
 }
@@ -45,18 +53,23 @@ export function useExportDataset() {
   });
 }
 
-export function useRunBackup() {
+export function useRunBackup(scope: BackupScope) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: () => unwrap(api.POST("/data-recovery/backups")),
+    mutationFn: () => unwrap(scope === "AGENCY" ? api.POST("/data-recovery/agency-backups") : api.POST("/data-recovery/backups")),
     onSettled: () => queryClient.invalidateQueries({ queryKey: [RECOVERY] }),
   });
 }
 
-export function useRunRestoreTest() {
+export function useRunRestoreTest(scope: BackupScope) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (backupId: string) => unwrap(api.POST("/data-recovery/backups/{id}/restore-tests", { params: { path: { id: backupId } } })),
+    mutationFn: (backupId: string) =>
+      unwrap(
+        scope === "AGENCY"
+          ? api.POST("/data-recovery/agency-backups/{id}/restore-tests", { params: { path: { id: backupId } } })
+          : api.POST("/data-recovery/backups/{id}/restore-tests", { params: { path: { id: backupId } } }),
+      ),
     onSettled: () => queryClient.invalidateQueries({ queryKey: [RECOVERY] }),
   });
 }

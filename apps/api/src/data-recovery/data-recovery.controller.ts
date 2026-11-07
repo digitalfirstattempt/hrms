@@ -128,4 +128,45 @@ export class DataRecoveryController {
   ): Promise<RestoreTestResponse> {
     return this.backups.test(user, id);
   }
+
+  /** Agency-scoped backups (T-1621, D-821): the Owner's own agency only, never another's rows. */
+  @Get('agency-backups')
+  @ApiOkResponse({ type: DataBackupPage })
+  agencyBackupList(
+    @CurrentUser() user: SessionUser,
+    @Query() query: PaginationQuery,
+  ): Promise<DataBackupPage> {
+    return this.backups.list(user, query, 'AGENCY');
+  }
+
+  @Post('agency-backups')
+  @ApiCreatedResponse({ type: DataBackupResponse })
+  @ApiConflictResponse({
+    description: 'A backup of this agency is already running.',
+  })
+  runAgencyBackup(
+    @CurrentUser() user: SessionUser,
+  ): Promise<DataBackupResponse> {
+    return this.backups.run(user, 'AGENCY');
+  }
+
+  @Get('agency-restore-tests')
+  @ApiOkResponse({ type: RestoreTestPage })
+  agencyTestList(
+    @CurrentUser() user: SessionUser,
+    @Query() query: PaginationQuery,
+  ): Promise<RestoreTestPage> {
+    return this.backups.tests(user, query, 'AGENCY');
+  }
+
+  @Post('agency-backups/:id/restore-tests')
+  @ApiCreatedResponse({ type: RestoreTestResponse })
+  @ApiNotFoundResponse({ description: 'There is no such backup.' })
+  @ApiConflictResponse({ description: 'The backup is not finished.' })
+  runAgencyTest(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<RestoreTestResponse> {
+    return this.backups.test(user, id, 'AGENCY');
+  }
 }

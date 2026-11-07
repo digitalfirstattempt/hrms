@@ -6419,6 +6419,12 @@ enum DataBackupStatus {
   FAILED
 }
 
+/// What a backup holds (T-1621, D-821): every agency (platform operator) or one agency's rows.
+enum DataBackupScope {
+  PLATFORM
+  AGENCY
+}
+
 enum RestoreTestResult {
   PASSED
   FAILED
@@ -6432,6 +6438,8 @@ model DataBackup {
   /// The agency (tenant) whose row this is (T-1500, D-780): read and written through the caller's agency only.
   agencyId    String
   agency      Agency           @relation(fields: [agencyId], references: [id])
+  /// PLATFORM = every table of every agency (the operator's); AGENCY = only the rows that reach `agencyId` (T-1621, D-821).
+  scope       DataBackupScope  @default(PLATFORM)
   status      DataBackupStatus
   /// The file name inside `BACKUP_DIR`; null until the file is written.
   fileName    String?
@@ -6452,7 +6460,7 @@ model DataBackup {
 
   @@index([createdAt])
   @@index([createdById])
-  @@index([agencyId])
+  @@index([agencyId, scope])
   @@map("data_backups")
 }
 
