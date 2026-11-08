@@ -5,7 +5,8 @@ import {
   quarterTrueUpPaise,
   type BillingMinimum,
   type MinimumResult,
-  staffingFee,
+  staffingFeeParts,
+  type StaffingFeePart,
   type CommercialTerms,
   type InvoiceLineKind,
   STAFFING_EXTRA_KIND_LABEL,
@@ -14,7 +15,12 @@ import {
   type StaffingExtraTreatment,
   STAFFING_FEE_BASE_LABEL,
 } from '@fa/shared';
-import { monthLabel } from '../common/date-only.js';
+import {
+  daysBetween,
+  monthEndOf,
+  monthLabel,
+  sentenceDay,
+} from '../common/date-only.js';
 import { formatRupees } from '../payments/rupees.js';
 
 /** One cost-sheet group that counts: the people at a site with a client-approved timesheet and a payslip for the month. */
@@ -136,6 +142,19 @@ function feeDescription(
   terms: CommercialTerms,
   month: string,
   headcount: number,
+  parts: StaffingFeePart[] = [],
+): string {
+  const text = feeText(terms, month, headcount);
+  const later = parts.slice(1).map((p) => sentenceDay(p.from));
+  return later.length === 0
+    ? text
+    : `${text}; rate changed from ${later.join(', ')}, priced by days`;
+}
+
+function feeText(
+  terms: CommercialTerms,
+  month: string,
+  headcount: number,
 ): string {
   const label = monthLabel(month);
   switch (terms.model) {
@@ -171,8 +190,19 @@ export function planStaffingLines(
   extras: StaffingExtraInput[] = [],
   split: SiteSplit | null = null,
   quarter: QuarterCommitment | null = null,
+  rateParts: StaffingFeePart[] = [],
 ): StaffingPlan | null {
   if (!isStaffingFeeModel(terms.model)) return null;
+  // A revision that starts inside the month splits it: each stretch is priced on its own terms (T-1017, D-1141).
+  const monthDays = daysBetween(`${month}-01`, monthEndOf(`${month}-01`)) + 1;
+  const parts: StaffingFeePart[] =
+    rateParts.length > 1
+      ? rateParts
+      : [{ terms, days: monthDays, from: `${month}-01` }];
+  const priceOf = (
+    headcount: number,
+    costs: { grossPaise: number; employerContributionsPaise: number },
+  ) => staffingFeeParts(parts, monthDays, headcount, costs);
   const lines: StaffingLine[] = [];
   let basePaise = 0;
   let serviceFeePaise = 0;
@@ -188,14 +218,14 @@ export function planStaffingLines(
   );
   const label = monthLabel(month);
   if (terms.model === 'RETAINER') {
-    const quote = staffingFee(terms, totals.headcount, totals);
+    const quote = priceOf(totals.headcount, totals);
     if (!quote) return null;
     serviceFeePaise = quote.feePaise;
     if (quote.feePaise > 0) {
       lines.push({
         lineKind: 'STAFFING_FEE',
         title: 'Staffing services',
-        description: feeDescription(terms, month, totals.headcount),
+        description: feeDescription(terms, month, totals.headcount, parts),
         site: null,
         headcount: totals.headcount,
         amountPaise: quote.feePaise,
@@ -203,7 +233,7 @@ export function planStaffingLines(
     }
   } else {
     for (const g of groups) {
-      const quote = staffingFee(terms, g.headcount, g);
+      const quote = priceOf(g.headcount, g);
       if (!quote) return null;
       basePaise += quote.basePaise;
       serviceFeePaise += quote.feePaise;
@@ -222,7 +252,7 @@ export function planStaffingLines(
         lines.push({
           lineKind: 'STAFFING_FEE',
           title: g.site,
-          description: feeDescription(terms, month, g.headcount),
+          description: feeDescription(terms, month, g.headcount, parts),
           site: g.site,
           headcount: g.headcount,
           amountPaise: quote.feePaise,

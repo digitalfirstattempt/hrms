@@ -9,7 +9,7 @@ import {
   ignoredMinimumNote,
   isStaffingFeeModel,
   quoteFee,
-  staffingFee,
+  staffingFeeParts,
   type CommercialTerms,
 } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
@@ -199,16 +199,15 @@ export class ClientCommercialService {
     await this.get(caller, clientId);
     const monthFirst = `${month}-01`;
     const monthLast = monthEndOf(monthFirst);
-    const inForce =
-      (await this.revisions.inForce(clientId, monthFirst)) ??
-      (await this.revisions.inForce(clientId, monthLast));
-    if (!inForce) {
+    const priced = await this.revisions.partsOf(clientId, month);
+    if (!priced) {
       throw new BadRequestException(
         'No fee terms were in force in that month.',
       );
     }
+    const inForce = priced.first;
     const { terms } = inForce;
-    if (!isStaffingFeeModel(terms.model)) {
+    if (!priced.parts.every((p) => isStaffingFeeModel(p.terms.model))) {
       throw new BadRequestException('Set a payroll staffing fee model first.');
     }
     const first = toDbDate(monthFirst);
@@ -311,17 +310,24 @@ export class ClientCommercialService {
     const costs = { grossPaise, employerContributionsPaise };
     const payslipCount = payslipUsers.size;
     const deployed = shares;
-    // PER_HEAD prices the days: one head at the rate pro-rated, so a whole month is a whole head.
-    const feeTerms =
-      terms.model === 'PER_HEAD' && terms.feePaise !== null
-        ? {
-            ...terms,
-            feePaise: Math.round((terms.feePaise * personDays) / monthDays),
-          }
-        : terms;
-    const quote = staffingFee(
-      feeTerms,
-      terms.model === 'PER_HEAD' ? 1 : deployed.length,
+    // PER_HEAD prices the days: one head at the rate pro-rated, so a whole month is a whole head. A revision inside the
+    // month prices each stretch on its own terms (T-1017, D-1141).
+    const perHead = terms.model === 'PER_HEAD';
+    const quote = staffingFeeParts(
+      priced.parts.map((p) => ({
+        ...p,
+        terms:
+          perHead && p.terms.feePaise !== null
+            ? {
+                ...p.terms,
+                feePaise: Math.round(
+                  (p.terms.feePaise * personDays) / monthDays,
+                ),
+              }
+            : p.terms,
+      })),
+      monthDays,
+      perHead ? 1 : deployed.length,
       costs,
     );
     if (!quote) {

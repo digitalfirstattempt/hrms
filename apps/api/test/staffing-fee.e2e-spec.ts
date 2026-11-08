@@ -122,6 +122,7 @@ describe('Payroll staffing fee models (e2e)', () => {
       where: { client: owned },
     });
     await prisma.clientChange.deleteMany({ where: { client: owned } });
+    await prisma.clientFeeRevision.deleteMany({ where: { client: owned } });
     await prisma.client.deleteMany({ where: owned });
     for (const role of [...ROLES].reverse()) {
       await prisma.user.deleteMany({
@@ -312,6 +313,39 @@ describe('Payroll staffing fee models (e2e)', () => {
       r.expect(200),
     );
     expect(res.body).toMatchObject({ headcount: 0, payslipCount: 0 });
+  });
+
+  it('prices the first half on the old terms and the rest on the new when a revision starts on the 16th (T-1017)', async () => {
+    const { boss, manager } = await org();
+    const client = await seedClient(manager);
+    const revision = (effectiveFrom: string, feePaise: number) =>
+      prisma.clientFeeRevision.create({
+        data: {
+          clientId: client.id,
+          effectiveFrom: day(effectiveFrom),
+          model: 'RETAINER',
+          feePaise,
+          status: 'APPROVED',
+          reason: 'Deepa test',
+          requestedById: boss.id,
+          decidedById: boss.id,
+          decidedAt: new Date(),
+        },
+      });
+    await revision('2031-01-01', 3_100_000);
+    const path = `/clients/${client.id}/commercial-terms/staffing-quote?month=${MONTH}`;
+    let res = await get(manager, path).then((r) => r.expect(200));
+    expect(res.body.feePaise).toBe(3_100_000);
+    // March has 31 days: 15 on the old retainer, 16 on the new one; a month the revision starts on the 1st is whole.
+    await revision('2031-03-16', 6_200_000);
+    res = await get(manager, path).then((r) => r.expect(200));
+    expect(res.body.feePaise).toBe(100_000 * 15 + 200_000 * 16);
+    expect(res.body.revisionId).not.toBeNull();
+    res = await get(
+      manager,
+      `/clients/${client.id}/commercial-terms/staffing-quote?month=2031-04`,
+    ).then((r) => r.expect(200));
+    expect(res.body.feePaise).toBe(6_200_000);
   });
 
   it('splits a person moved between clients by days and reads the hold from the log (T-997)', async () => {

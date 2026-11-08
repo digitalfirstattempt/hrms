@@ -31,7 +31,6 @@ import { lockClient } from '../clients/lock-client.js';
 import { FeeRevisionsService } from '../clients/fee-revisions.service.js';
 import {
   indiaDay,
-  monthEndOf,
   monthLabel,
   sentenceDay,
   toDbDate,
@@ -477,23 +476,20 @@ export class StaffingInvoicesService {
     );
 
     const monthFirst = `${dto.month}-01`;
-    const atFirst = await this.revisions.inForce(client.id, monthFirst);
-    const atLast = await this.revisions.inForce(
-      client.id,
-      monthEndOf(monthFirst),
-    );
-    const found = atFirst ?? atLast;
-    if (!found) {
+    const priced = await this.revisions.partsOf(client.id, dto.month);
+    if (!priced) {
       throw new BadRequestException(
         'No fee terms were in force in that month.',
       );
     }
-    const { terms } = found;
-    if (!isStaffingFeeModel(terms.model)) {
+    const found = priced.first;
+    const rateParts = priced.parts.map((p) => ({ ...p }));
+    if (!rateParts.every((p) => isStaffingFeeModel(p.terms.model))) {
       throw new BadRequestException(
         `Set a payroll staffing fee model for ${client.name} first.`,
       );
     }
+    const { terms } = found;
 
     const {
       groups: monthGroups,
@@ -558,6 +554,7 @@ export class StaffingInvoicesService {
       billedExtras,
       split.siteSplit,
       quarter,
+      rateParts,
     );
     if (!plan) {
       throw new BadRequestException('These terms cannot price this month.');
@@ -648,7 +645,7 @@ export class StaffingInvoicesService {
             },
       warning:
         [
-          this.revisionWarning(atFirst, atLast),
+          this.revisionWarning(rateParts),
           ignoredMinimumNote(terms.model, minimum.standing),
           plan.minimumDeferred
             ? `The client's minimum billing is charged on the invoice that completes the month, once every site with people deployed is invoiced (${split.context.sitesLeft} site${split.context.sitesLeft === 1 ? '' : 's'} left).`
@@ -752,14 +749,11 @@ export class StaffingInvoicesService {
 
   /** The whole month is priced on the first day's terms (D-349, T-1017): say so when a revision starts inside the month. */
   private revisionWarning(
-    atFirst: { revisionId: string | null; effectiveFrom: string | null } | null,
-    atLast: { revisionId: string | null; effectiveFrom: string | null } | null,
+    parts: { from: string; days: number }[],
   ): string | null {
-    if (!atFirst || !atLast || atFirst.revisionId === atLast.revisionId) {
-      return null;
-    }
-    const day = (d: string | null) => (d ? sentenceDay(d) : 'the start');
-    return `The fee terms changed during this month (in force from ${day(atFirst.effectiveFrom)}, then from ${day(atLast.effectiveFrom)}). The whole month is priced on the first set.`;
+    if (parts.length < 2) return null;
+    const later = parts.slice(1).map((p) => sentenceDay(p.from));
+    return `The fee terms changed during this month. Each part of the month is priced on the terms in force on its days; the new terms start ${later.join(', ')}.`;
   }
 
   /**

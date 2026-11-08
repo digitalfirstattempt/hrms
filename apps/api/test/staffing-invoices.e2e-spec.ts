@@ -389,7 +389,7 @@ describe('Payroll staffing invoice (e2e)', () => {
     });
   });
 
-  it('warns when fee terms change inside the month, and prices on the first set', async () => {
+  it('splits the month at a rate change inside it and prices each part on its terms (T-1017)', async () => {
     const client = await twoSites();
     const revision = (effectiveFrom: string, feePaise: number) =>
       prisma.clientFeeRevision.create({
@@ -417,9 +417,12 @@ describe('Payroll staffing invoice (e2e)', () => {
       month: MONTH,
     });
     expect(res.status, JSON.stringify(res.body)).toBe(200);
-    expect(res.body.warning).toContain('1 Jan 2026');
     expect(res.body.warning).toContain('16 Aug 2026');
-    expect(res.body.subtotalPaise).toBe(400_000);
+    // August has 31 days: 15 on 2,000 and 16 on 3,000 per head, two sites of one head each.
+    expect(
+      res.body.lines.map((l: { amountPaise: number }) => l.amountPaise),
+    ).toEqual([251_613, 251_613]);
+    expect(res.body.subtotalPaise).toBe(503_226);
   });
 
   it('validates the body', async () => {
