@@ -73181,6 +73181,10 @@
             "type": "string",
             "format": "uuid",
             "description": "Who runs the new client. Owner only: a Manager always runs it themselves."
+          },
+          "copyAgreement": {
+            "type": "boolean",
+            "description": "Copy the submission's AGREEMENT documents (PDF only) into a new draft agreement of the client, the first as version 1."
           }
         }
       },

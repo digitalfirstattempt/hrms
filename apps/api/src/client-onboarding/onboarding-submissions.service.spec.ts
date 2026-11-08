@@ -1,6 +1,7 @@
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import type { ClientsService } from '../clients/clients.service.js';
 import type { FileStorageService } from '../common/file-storage.service.js';
+import type { LimitsService } from '../limits/limits.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { OnboardingSubmissionsService } from './onboarding-submissions.service.js';
 
@@ -128,6 +129,7 @@ describe('OnboardingSubmissionsService', () => {
       prisma,
       { create: clientsCreate } as unknown as ClientsService,
       { read: storageRead } as unknown as FileStorageService,
+      {} as unknown as LimitsService,
     );
   });
 

@@ -219,9 +219,11 @@ function Decision({ submission, meIsOwner }: { submission: OnboardingSubmission;
   const managers = useManagerOptions(meIsOwner);
   const [rejecting, setRejecting] = useState(false);
   const [managerId, setManagerId] = useState("");
+  const [copyAgreement, setCopyAgreement] = useState(false);
+  const hasAgreementPdf = submission.documents.some((d) => d.kind === "AGREEMENT" && d.mimeType === "application/pdf");
 
   const onApprove = () =>
-    approve.mutate({ managerId: managerId || undefined });
+    approve.mutate({ managerId: managerId || undefined, copyAgreement: hasAgreementPdf && copyAgreement ? true : undefined });
 
   const onReject = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -252,6 +254,15 @@ function Decision({ submission, meIsOwner }: { submission: OnboardingSubmission;
                 </SelectContent>
               </Select>
             </Field>
+          )}
+          {hasAgreementPdf && (
+            <label className="flex cursor-pointer items-start gap-2 text-sm">
+              <input type="checkbox" className="mt-0.5 size-4 accent-primary" checked={copyAgreement} onChange={(e) => setCopyAgreement(e.target.checked)} />
+              <span>
+                Copy the agreement PDF into the client&apos;s agreements
+                <span className="block text-xs text-muted-foreground">Adds a draft agreement with the PDF as version 1. The submission keeps its copy.</span>
+              </span>
+            </label>
           )}
           <div className="flex flex-wrap gap-2">
             <Button type="button" size="sm" disabled={approve.isPending} onClick={onApprove}>

@@ -8,6 +8,7 @@ import {
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
+  IsBoolean,
   IsEmail,
   IsIn,
   IsInt,
@@ -91,6 +92,14 @@ export class ApproveOnboardingDto {
   @IsOptional()
   @IsUUID('all', { message: 'Choose the manager who runs this client.' })
   managerId?: string;
+
+  @ApiPropertyOptional({
+    description:
+      "Copy the submission's AGREEMENT documents (PDF only) into a new draft agreement of the client, the first as version 1.",
+  })
+  @IsOptional()
+  @IsBoolean({ message: 'Say yes or no to copying the agreement.' })
+  copyAgreement?: boolean;
 }
 
 export class RejectOnboardingDto {
