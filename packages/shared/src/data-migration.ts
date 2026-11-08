@@ -22,11 +22,12 @@ export const DATA_MIGRATION_ENTITY_LABEL: Record<DataMigrationEntity, string> = 
 };
 
 /** What happened to one source row. */
-export const DATA_MIGRATION_OUTCOMES = ["CREATED", "SKIPPED", "FAILED"] as const;
+export const DATA_MIGRATION_OUTCOMES = ["CREATED", "UPDATED", "SKIPPED", "FAILED"] as const;
 export type DataMigrationOutcome = (typeof DATA_MIGRATION_OUTCOMES)[number];
 
 export const DATA_MIGRATION_OUTCOME_LABEL: Record<DataMigrationOutcome, string> = {
   CREATED: "Created",
+  UPDATED: "Updated",
   SKIPPED: "Skipped",
   FAILED: "Failed",
 };

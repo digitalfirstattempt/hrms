@@ -42,7 +42,8 @@ const rows = (n: number) => `${n} ${n === 1 ? "row" : "rows"}`;
 /** What happened, in one line, for the toast and the result. */
 function summaryText(result: MigrationResult) {
   const lead = result.validateOnly ? `${rows(result.created)} ready to import` : `${rows(result.created)} added`;
-  return `${lead}, ${result.skipped} skipped, ${result.failed} failed.`;
+  const updated = result.updated > 0 ? `, ${result.updated} ${result.validateOnly ? "to fill" : "filled"}` : "";
+  return `${lead}${updated}, ${result.skipped} skipped, ${result.failed} failed.`;
 }
 
 /**
@@ -76,6 +77,8 @@ function ImportCard() {
   const [read, setRead] = useState<MigrationPreview | null>(null);
   const [mapping, setMapping] = useState<Record<string, string>>({});
   const [consentSource, setConsentSource] = useState("");
+  // Update mode (T-1032, D-931): fill the blanks of records imported before. Clients and jobs only.
+  const [updateExisting, setUpdateExisting] = useState(false);
   const [fileError, setFileError] = useState<string | null>(null);
   const [mappingError, setMappingError] = useState<string | null>(null);
   const [result, setResult] = useState<MigrationResult | null>(null);
@@ -90,6 +93,7 @@ function ImportCard() {
     setMapping({});
     setResult(null);
     setMappingError(null);
+    setUpdateExisting(false);
     setRound((n) => n + 1);
     preview.reset();
     run.reset();
@@ -132,7 +136,7 @@ function ImportCard() {
     }
     setMappingError(null);
     run.mutate(
-      { entity, file, mapping, consentSource: mapped("consent") ? consentSource : undefined, validateOnly },
+      { entity, file, mapping, consentSource: mapped("consent") ? consentSource : undefined, validateOnly, updateExisting: entity !== "CANDIDATE" && updateExisting },
       {
         onSuccess: (data) => {
           setResult(data);
@@ -262,6 +266,29 @@ function ImportCard() {
               </Field>
             </div>
           )}
+          {entity !== "CANDIDATE" && (
+            <div className="sm:max-w-xl">
+              <label className="flex cursor-pointer items-start gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  name="updateExisting"
+                  className="mt-0.5 size-4 accent-primary"
+                  checked={updateExisting}
+                  disabled={imported}
+                  onChange={(event) => {
+                    setUpdateExisting(event.target.checked);
+                    setResult(null);
+                  }}
+                />
+                <span>
+                  Fill blanks of records imported before
+                  <span className="block text-xs text-muted-foreground">
+                    For an id you sent earlier, only empty fields are filled from this file. A field that already has a value is never changed, and an empty cell clears nothing. Left off, such rows are skipped.
+                  </span>
+                </span>
+              </label>
+            </div>
+          )}
           {mappingError && (
             <p role="alert" className="text-sm text-danger">
               {mappingError}
@@ -294,15 +321,16 @@ function ImportCard() {
   );
 }
 
-const OUTCOME_STYLE = { CREATED: "text-success", SKIPPED: "text-muted-foreground", FAILED: "text-danger" } as const;
+const OUTCOME_STYLE = { CREATED: "text-success", UPDATED: "text-success", SKIPPED: "text-muted-foreground", FAILED: "text-danger" } as const;
 /** Failed rows first, so a long file never hides one behind the created rows. */
-const OUTCOME_ORDER = { FAILED: 0, SKIPPED: 1, CREATED: 2 } as const;
-const OUTCOME_WORD = { CREATED: "Created", SKIPPED: "Skipped", FAILED: "Failed" } as const;
+const OUTCOME_ORDER = { FAILED: 0, SKIPPED: 1, UPDATED: 2, CREATED: 3 } as const;
+const OUTCOME_WORD = { CREATED: "Created", UPDATED: "Updated", SKIPPED: "Skipped", FAILED: "Failed" } as const;
 
 function ResultView({ result, headers, onReport, reporting }: { result: MigrationResult; headers: string[]; onReport: (id: string) => void; reporting: boolean }) {
   // With an owner column mapped, every row is listed so the Owner sees who each record would start with (T-1029); otherwise only the rows that were not added.
   const hasPerson = result.rows.some((row) => row.person !== "");
   const listed = hasPerson ? [...result.rows].sort((a, b) => OUTCOME_ORDER[a.outcome] - OUTCOME_ORDER[b.outcome]) : result.rows.filter((row) => row.outcome !== "CREATED");
+  const showUpdated = result.updated > 0 || result.rows.some((row) => row.outcome === "UPDATED");
   const shown = listed.slice(0, ROWS_SHOWN);
   const failed = result.rows.filter((row) => row.outcome === "FAILED");
   return (
@@ -311,6 +339,7 @@ function ResultView({ result, headers, onReport, reporting }: { result: Migratio
       <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <Tile label="Source rows" value={result.total} />
         <Tile label={result.validateOnly ? "Would be added" : "Added"} value={result.created} />
+        {showUpdated && <Tile label={result.validateOnly ? "Blanks to fill" : "Blanks filled"} value={result.updated} />}
         <Tile label="Skipped" value={result.skipped} />
         <Tile label="Failed" value={result.failed} />
       </dl>
@@ -322,7 +351,7 @@ function ResultView({ result, headers, onReport, reporting }: { result: Migratio
         </ul>
       )}
       <p className="text-xs text-muted-foreground">
-        {result.created} + {result.skipped} + {result.failed} = {result.total}. A skipped row was imported before.
+        {result.created} + {showUpdated ? `${result.updated} + ` : ""}{result.skipped} + {result.failed} = {result.total}. A skipped row was imported before{showUpdated ? " and had nothing blank to fill" : ""}.
       </p>
       <div className="flex flex-wrap gap-2">
         {result.runId ? (

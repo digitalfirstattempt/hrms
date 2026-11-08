@@ -56,7 +56,7 @@ const AUDITED: Record<string, number> = {
   'dashboard/dashboard.service.ts': 1,
   'dashboard/team-performers.service.ts': 1,
   'data-migration/data-migration-undo.service.ts': 3,
-  'data-migration/data-migration.service.ts': 2,
+  'data-migration/data-migration.service.ts': 4,
   'deduction-overrides/deduction-overrides.service.ts': 1,
   'employees/employee-deployment-lifecycle.service.ts': 1,
   'employees/employee-deployments.service.ts': 2,

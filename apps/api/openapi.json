@@ -32609,6 +32609,13 @@
                       "true",
                       "false"
                     ]
+                  },
+                  "updateExisting": {
+                    "type": "string",
+                    "enum": [
+                      "true",
+                      "false"
+                    ]
                   }
                 }
               }
@@ -70546,6 +70553,7 @@
             "type": "string",
             "enum": [
               "CREATED",
+              "UPDATED",
               "SKIPPED",
               "FAILED"
             ]
@@ -70601,6 +70609,10 @@
             "type": "number",
             "example": 100
           },
+          "updated": {
+            "type": "number",
+            "example": 3
+          },
           "skipped": {
             "type": "number",
             "example": 15
@@ -70628,6 +70640,7 @@
           "runId",
           "total",
           "created",
+          "updated",
           "skipped",
           "failed",
           "warnings",
@@ -70714,6 +70727,9 @@
           "created": {
             "type": "number"
           },
+          "updated": {
+            "type": "number"
+          },
           "skipped": {
             "type": "number"
           },
@@ -70770,6 +70786,7 @@
           "fileName",
           "sourceRows",
           "created",
+          "updated",
           "skipped",
           "failed",
           "incomplete",
