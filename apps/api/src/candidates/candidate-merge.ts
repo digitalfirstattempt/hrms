@@ -164,6 +164,7 @@ export async function planMerge(
   db: Prisma.TransactionClient,
   survivorId: string,
   loserId: string,
+  hidden: ReadonlySet<string> = new Set(),
 ): Promise<MergePlan> {
   const pick = {
     id: true,
@@ -304,9 +305,10 @@ export async function planMerge(
             submittedByVendorUserId: loser.submittedByVendorUserId,
           }
         : null,
-    customFields: adoptedCustomValues(
-      survivor.customFields,
-      loser.customFields,
+    customFields: Object.fromEntries(
+      Object.entries(
+        adoptedCustomValues(survivor.customFields, loser.customFields),
+      ).filter(([id]) => !hidden.has(id)),
     ),
     blockers,
   };

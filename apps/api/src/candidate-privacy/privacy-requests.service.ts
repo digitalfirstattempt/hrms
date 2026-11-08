@@ -10,6 +10,7 @@ import { PRIVACY_REQUEST_DUE_DAYS } from '@fa/shared';
 import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { readCustomValues } from '../candidates/candidate-fields.js';
+import { hiddenFieldIds } from '../candidates/candidate-fields.service.js';
 import { assertCandidateVisible } from '../candidates/candidate-visible.js';
 import { FileStorageService } from '../common/file-storage.service.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
@@ -250,7 +251,12 @@ export class PrivacyRequestsService {
       agencyId,
       ...rest
     } = c;
-    const values = readCustomValues(customFields);
+    const hidden = await hiddenFieldIds(this.prisma, agencyId, caller.role);
+    const values = Object.fromEntries(
+      Object.entries(readCustomValues(customFields)).filter(
+        ([id]) => !hidden.has(id),
+      ),
+    );
     // Archived fields are read too: the person is owed everything held about them.
     const defs = await this.prisma.candidateField.findMany({
       where: { id: { in: Object.keys(values) }, agencyId },

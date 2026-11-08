@@ -232,6 +232,19 @@ describe('planMerge custom fields (T-845)', () => {
     expect(plan.customFields).toEqual({ b: 2, c: false });
   });
 
+  it('does not adopt a value of a field hidden from the caller (T-990)', async () => {
+    const plan = await planMerge(
+      fakeDb({
+        survivor: { customFields: {} },
+        loser: { customFields: { b: 2, secret: 'x' } },
+      }),
+      'S',
+      'L',
+      new Set(['secret']),
+    );
+    expect(plan.customFields).toEqual({ b: 2 });
+  });
+
   it('adopts nothing when neither record has values', async () => {
     const plan = await planMerge(fakeDb(), 'S', 'L');
     expect(plan.customFields).toEqual({});
