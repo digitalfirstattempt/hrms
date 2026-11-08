@@ -1,4 +1,3 @@
-import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomInt, randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { APP_SETTINGS, ROLES } from '@fa/shared';
@@ -6,11 +5,16 @@ import request from 'supertest';
 import { AppSettingsService } from './../src/app-settings/app-settings.service.js';
 import { addDays, indiaDay, toDbDate } from './../src/common/date-only.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
-import { ensureCompanySettings } from './company-settings-fixture.js';
+import {
+  COMPANY_GSTIN,
+  COMPANY_STATE,
+  COMPANY_STATUTORY,
+} from './company-settings-fixture.js';
 import {
   type TestUser,
   bootApp,
   createDeepa,
+  deleteAgencySubscriptions,
   sessionFor,
   userIds,
 } from './helpers.js';
@@ -35,6 +39,9 @@ describe('Invoice approval workflow (e2e)', () => {
   let gated: INestApplication;
   let prisma: PrismaService;
   const clientIds: string[] = [];
+  // A private agency (T-968): the approvers' notices go to the agency's Owners, so in the shared agency a person another
+  // spec deletes mid-request broke the notice insert (a foreign-key 409) on submit.
+  let agencyId: string;
 
   let boss: TestUser;
   let manager: TestUser;
@@ -68,7 +75,7 @@ describe('Invoice approval workflow (e2e)', () => {
   async function makeClient(managerId: string) {
     const row = await prisma.client.create({
       data: {
-        agencyId: BOOTSTRAP_AGENCY_ID,
+        agencyId,
         name: `Deepa Textiles ${randomUUID().slice(0, 8)}`,
         gstin: '27BBBBB1111B1Z5',
         address: '7 Sample Lane, Pune, Maharashtra 411002',
@@ -87,7 +94,7 @@ describe('Invoice approval workflow (e2e)', () => {
   async function placement(owner: { id: string }) {
     const candidate = await prisma.candidate.create({
       data: {
-        agencyId: BOOTSTRAP_AGENCY_ID,
+        agencyId,
         name: `Deepa ${randomUUID().slice(0, 8)}`,
         phone: randomPhone(),
         ownerId: recruiter.id,
@@ -146,12 +153,18 @@ describe('Invoice approval workflow (e2e)', () => {
 
   beforeAll(async () => {
     ({ app, prisma } = await bootApp());
-    boss = await createDeepa('BOSS');
-    manager = await createDeepa('MANAGER', boss.id);
-    otherManager = await createDeepa('MANAGER', boss.id);
-    accounts = await createDeepa('ACCOUNTS', manager.id);
-    tl = await createDeepa('TL', manager.id);
-    recruiter = await createDeepa('RECRUITER', tl.id);
+    agencyId = (
+      await prisma.agency.create({
+        data: { name: `Deepa Drafts ${randomUUID().slice(0, 8)}` },
+      })
+    ).id;
+    const here = { agencyId };
+    boss = await createDeepa('BOSS', null, here);
+    manager = await createDeepa('MANAGER', boss.id, here);
+    otherManager = await createDeepa('MANAGER', boss.id, here);
+    accounts = await createDeepa('ACCOUNTS', manager.id, here);
+    tl = await createDeepa('TL', manager.id, here);
+    recruiter = await createDeepa('RECRUITER', tl.id, here);
     cookies = {
       boss: await sessionFor(boss),
       manager: await sessionFor(manager),
@@ -160,7 +173,15 @@ describe('Invoice approval workflow (e2e)', () => {
       tl: await sessionFor(tl),
       recruiter: await sessionFor(recruiter),
     };
-    await ensureCompanySettings(prisma);
+    await prisma.companySettings.create({
+      data: {
+        agencyId,
+        gstin: COMPANY_GSTIN,
+        state: COMPANY_STATE,
+        ...COMPANY_STATUTORY,
+        updatedById: boss.id,
+      },
+    });
     client = await makeClient(manager.id);
     // The Owner setting is one row every spec file shares, so the gate is tested on an app with its own.
     ({ app: gated } = await bootApp({
@@ -198,7 +219,11 @@ describe('Invoice approval workflow (e2e)', () => {
         where: { id: { in: userIds }, role, reportsToId: { not: null } },
       });
     }
+    await prisma.companySettings.deleteMany({ where: { agencyId } });
+    await prisma.invoiceSeries.deleteMany({ where: { agencyId } });
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    await deleteAgencySubscriptions(prisma, [agencyId]);
+    await prisma.agency.deleteMany({ where: { id: agencyId } });
     await gated.close();
     await app.close();
   });
