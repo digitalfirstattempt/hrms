@@ -152,16 +152,13 @@ export function settlementAmounts(input: SettlementInput): SettlementAmounts {
     left -= amount;
   }
   const deductionsPaise = pay - left;
-  const tdsWanted = input.tax
-    ? Math.max(
-        0,
-        annualTax(
-          input.tax.rule,
-          input.tax.paidThisYearPaise + pay,
-        ) - input.tax.tdsThisYearPaise,
-      )
+  // True-up against the year's tax so far: positive = tax still owed (held to the pay left), negative = TDS the payslips
+  // over-withheld, refunded in full (T-1090, D-1131).
+  const tdsTrueUp = input.tax
+    ? annualTax(input.tax.rule, input.tax.paidThisYearPaise + pay) -
+      input.tax.tdsThisYearPaise
     : 0;
-  const tdsPaise = Math.min(left, tdsWanted);
+  const tdsPaise = Math.min(left, tdsTrueUp);
   left -= tdsPaise;
   const notice = noticeShortfall({
     monthlySalaryPaise: salary,

@@ -140,6 +140,7 @@ function SettlementBody({ settlement: s, busy, onCalculate, onApprove }: { settl
           <Row key={line.name} label={line.name} value={`− ${formatPaise(line.amountPaise)}`} />
         ))}
         {s.tdsPaise > 0 && <Row label="TDS" value={`− ${formatPaise(s.tdsPaise)}`} />}
+        {s.tdsPaise < 0 && <Row label="TDS refund" value={`+ ${formatPaise(-s.tdsPaise)}`} />}
         {s.noticeShortDays > 0 && (
           <Row
             label={`Notice shortfall (${s.noticeShortDays} days short of ${s.noticePeriodDays} x ${formatPaise(s.dailySalaryPaise)} a day)`}

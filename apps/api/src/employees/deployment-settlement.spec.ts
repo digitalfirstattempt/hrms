@@ -201,4 +201,24 @@ describe('settlementAmounts (D-355)', () => {
     expect(r.tdsPaise).toBe(100_000);
     expect(r.netPaise).toBe(1_500_000 - 100_000);
   });
+
+  it('refunds TDS the payslips over-withheld', () => {
+    const rule = {
+      standardDeductionPaise: 0,
+      rebateLimitPaise: 0,
+      rebateMaxPaise: 0,
+      cessBasisPoints: 0,
+      slabs: [
+        { fromPaise: 0, rateBasisPoints: 0 },
+        { fromPaise: 10_000_000, rateBasisPoints: 1000 },
+      ],
+    };
+    const r = settlementAmounts({
+      ...base,
+      tax: { rule, paidThisYearPaise: 10_000_000, tdsThisYearPaise: 400_000 },
+    });
+    // tax on the year so far is 150,000; 400,000 was taken, so 250,000 comes back
+    expect(r.tdsPaise).toBe(-250_000);
+    expect(r.netPaise).toBe(1_500_000 + 250_000);
+  });
 });

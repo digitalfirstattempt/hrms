@@ -154,7 +154,7 @@ export class SettlementResponse {
   @ApiProperty()
   incentivesPaise: number;
 
-  /** TDS true-up on the year's income, paise. */
+  /** TDS true-up on the year's income, paise. Negative = TDS the payslips over-withheld, refunded. */
   @ApiProperty()
   tdsPaise: number;
 

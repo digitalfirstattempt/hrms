@@ -1765,6 +1765,7 @@ model DeploymentSettlement {
   earningLines         Json             @default("[]")
   incentivesPaise      Int              @default(0)
   incentiveIds         Json             @default("[]")
+  /// Signed: negative is a refund of TDS the payslips over-withheld.
   tdsPaise             Int              @default(0)
   tdsRegime            TaxRegime?
   netPaise             Int

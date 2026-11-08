@@ -926,7 +926,7 @@ export class EmployeeDeploymentLifecycleService {
       incentivesPaise: amounts.incentivesPaise,
       incentiveIds: incentives.ids,
       tdsPaise: amounts.tdsPaise,
-      tdsRegime: amounts.tdsPaise > 0 ? person.taxRegime : null,
+      tdsRegime: amounts.tdsPaise !== 0 ? person.taxRegime : null,
       netPaise: amounts.netPaise,
       computedAt: new Date(),
     };
