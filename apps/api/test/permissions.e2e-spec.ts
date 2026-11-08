@@ -256,6 +256,43 @@ describe('Permission builder (e2e)', () => {
     ).expect(403);
   });
 
+  it('T-864g: reports and the report builder follow the permission: a Recruiter is refused, a deny closes a Manager, a grant outside the roles is refused', async () => {
+    const owner = await person('BOSS');
+    const manager = await person('MANAGER');
+    const recruiter = await person('RECRUITER');
+    const tl = await person('TL');
+    await send('get', '/reports/workload', recruiter.cookie).expect(403);
+    await send('get', '/reports/dropouts', recruiter.cookie).expect(403);
+    await send('get', '/report-builder/CANDIDATES?columns=name', tl.cookie).expect(403);
+    await send('get', '/report-builder/CANDIDATES?columns=name', manager.cookie).expect(200);
+    await setPermission(owner.cookie, {
+      userId: recruiter.user.id,
+      module: 'reports',
+      action: 'view',
+      effect: 'GRANT',
+    }).expect(400);
+    await setPermission(owner.cookie, {
+      userId: tl.user.id,
+      module: 'report_builder',
+      action: 'view',
+      effect: 'GRANT',
+    }).expect(400);
+    await setPermission(owner.cookie, {
+      userId: manager.user.id,
+      module: 'reports',
+      action: 'view',
+      effect: 'DENY',
+    }).expect(200);
+    await send('get', '/reports/workload', manager.cookie).expect(403);
+    await setPermission(owner.cookie, {
+      userId: manager.user.id,
+      module: 'report_builder',
+      action: 'view',
+      effect: 'DENY',
+    }).expect(200);
+    await send('get', '/report-builder/CANDIDATES?columns=name', manager.cookie).expect(403);
+  });
+
   it('a person override beats the role override; the role override applies to the whole role', async () => {
     const owner = await person('BOSS');
     const tl = await person('TL');

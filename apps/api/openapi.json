@@ -38957,6 +38957,8 @@
               "payments",
               "payroll",
               "payroll_disbursements",
+              "reports",
+              "report_builder",
               "accounting"
             ]
           },
@@ -39035,6 +39037,8 @@
               "payments",
               "payroll",
               "payroll_disbursements",
+              "reports",
+              "report_builder",
               "accounting"
             ]
           },
@@ -39142,6 +39146,8 @@
               "payments",
               "payroll",
               "payroll_disbursements",
+              "reports",
+              "report_builder",
               "accounting"
             ]
           },
@@ -39250,6 +39256,8 @@
               "payments",
               "payroll",
               "payroll_disbursements",
+              "reports",
+              "report_builder",
               "accounting"
             ]
           },

@@ -3,6 +3,7 @@ import { ACCOUNTING_EXPORT_ROLES } from "./accounting-export.js";
 import { SALARY_ROLES } from "./employees.js";
 import { INVOICE_WRITE_ROLES } from "./invoices.js";
 import { DISBURSEMENT_ROLES } from "./payroll-disbursement.js";
+import { BUILDER_ROLES } from "./report-builder.js";
 import { REQUIREMENT_APPROVE_ROLES, REQUIREMENT_FEE_ROLES } from "./requirements.js";
 import { VENDOR_PAYOUT_READ_ROLES, VENDOR_WRITE_ROLES } from "./vendors.js";
 
@@ -42,6 +43,9 @@ export const PERMISSION_EFFECT_LABEL: Record<PermissionEffect, string> = {
   GRANT: "Allowed",
   DENY: "Blocked",
 };
+
+/** The roles of the Reports `NavItem` (Owner, Manager, TL, Accounts). */
+const REPORT_AREA_ROLES = ["BOSS", "MANAGER", "TL", "ACCOUNTS"] as const satisfies readonly Role[];
 
 type ModuleDefinition = {
   label: string;
@@ -197,6 +201,29 @@ export const PERMISSION_MODULES = {
       approve: DISBURSEMENT_ROLES,
       delete: DISBURSEMENT_ROLES,
       export: DISBURSEMENT_ROLES,
+    },
+  },
+  reports: {
+    label: "Reports",
+    defaults: {
+      view: REPORT_AREA_ROLES,
+      export: REPORT_AREA_ROLES,
+    },
+    // Which roles open which report stays `REPORT_ROLES` in the service; a grant never goes beyond the Reports page roles.
+    grantable: {
+      view: REPORT_AREA_ROLES,
+      export: REPORT_AREA_ROLES,
+    },
+  },
+  report_builder: {
+    label: "Report builder",
+    defaults: {
+      view: BUILDER_ROLES,
+      export: BUILDER_ROLES,
+    },
+    grantable: {
+      view: BUILDER_ROLES,
+      export: BUILDER_ROLES,
     },
   },
   accounting: {
