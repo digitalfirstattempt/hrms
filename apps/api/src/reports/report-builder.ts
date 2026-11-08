@@ -82,7 +82,14 @@ export async function offeredColumns(
   const fixed = builderColumnsFor(user.role, dataset);
   if (dataset !== 'CANDIDATES') return fixed;
   const fields = await db.candidateField.findMany({
-    where: { agencyId: user.agencyId, archivedAt: null },
+    where: {
+      agencyId: user.agencyId,
+      archivedAt: null,
+      // A field hidden from the caller's role is not offered as a column (T-990, D-945).
+      ...(user.role === 'BOSS'
+        ? {}
+        : { NOT: { hiddenFromRoles: { has: user.role } } }),
+    },
     select: { id: true, label: true },
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     take: CANDIDATE_FIELDS_MAX,

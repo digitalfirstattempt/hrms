@@ -1,6 +1,6 @@
 "use client";
 
-import { CANDIDATE_FIELDS_MAX, CANDIDATE_FIELD_TYPE_LABEL } from "@fa/shared";
+import { CANDIDATE_FIELDS_MAX, CANDIDATE_FIELD_TYPE_LABEL, ROLE_LABEL } from "@fa/shared";
 import { Archive, ListPlus, Pencil, Plus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -44,7 +44,7 @@ export function CandidateFieldsSection() {
             Candidate fields
           </h2>
           <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-            Extra details the agency keeps on every candidate, such as a preferred shift. They show on the candidate form and sheet and are never required. Archiving a field hides it; candidates keep what was entered.
+            Extra details the agency keeps on every candidate, such as a preferred shift. They show on the candidate form and sheet. A field can be hidden from some roles or required before a candidate is submitted. Archiving a field hides it; candidates keep what was entered.
           </p>
         </div>
         <Button onClick={() => setEditing({ field: null })} disabled={full} title={full ? `At most ${CANDIDATE_FIELDS_MAX} fields` : undefined}>
@@ -71,6 +71,13 @@ export function CandidateFieldsSection() {
                   {field.options.length > 0 && ` · ${field.options.join(", ")}`}
                 </p>
                 {field.hint && <p className="text-xs text-muted-foreground">{field.hint}</p>}
+                {(field.requiredAtSubmission || field.hiddenFromRoles.length > 0) && (
+                  <p className="text-xs text-muted-foreground">
+                    {field.requiredAtSubmission && "Required before submitting"}
+                    {field.requiredAtSubmission && field.hiddenFromRoles.length > 0 && " · "}
+                    {field.hiddenFromRoles.length > 0 && `Hidden from ${field.hiddenFromRoles.map((r) => ROLE_LABEL[r]).join(", ")}`}
+                  </p>
+                )}
               </div>
               <div className="flex flex-wrap gap-2">
                 <Button variant="outline" size="sm" onClick={() => setEditing({ field })} aria-label={`Edit ${field.label}`}>

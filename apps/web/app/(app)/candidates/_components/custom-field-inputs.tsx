@@ -33,7 +33,7 @@ export function CustomFieldInputs({
         const value = texts[field.id] ?? "";
         const invalid = errors[field.id] ? { "aria-invalid": true as const, "aria-describedby": `${id}-error` } : {};
         return (
-          <Field key={field.id} id={id} name={`customFields.${field.id}`} label={field.label} hint={field.hint ?? undefined} error={errors[field.id]}>
+          <Field key={field.id} id={id} name={`customFields.${field.id}`} label={field.label} hint={[field.hint, field.requiredAtSubmission ? "Needed before this candidate can be submitted." : null].filter(Boolean).join(" ") || undefined} error={errors[field.id]}>
             {field.type === "SELECT" || field.type === "BOOLEAN" ? (
               <select id={id} value={value} onChange={(e) => onChange(field.id, e.target.value)} className={NATIVE_SELECT} {...invalid}>
                 <option value="">Not set</option>

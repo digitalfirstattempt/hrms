@@ -6898,6 +6898,10 @@ model CandidateField {
   type       CandidateFieldType
   options    String[]
   hint       String?
+  /// Roles that neither see nor fill in this field (T-990, D-945). Never holds BOSS (the API refuses it).
+  hiddenFromRoles Role[]        @default([])
+  /// A submission is refused until the candidate has a value for this field (T-990, D-945).
+  requiredAtSubmission Boolean  @default(false)
   archivedAt DateTime?
   createdAt  DateTime           @default(now())
   updatedAt  DateTime           @updatedAt

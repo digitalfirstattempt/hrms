@@ -82,6 +82,7 @@ describe('SubmissionsService', () => {
       ReturnType<typeof vi.fn>
     >;
     candidate: { findFirst: ReturnType<typeof vi.fn> };
+    candidateField: { findMany: ReturnType<typeof vi.fn> };
     joining: { findUnique: ReturnType<typeof vi.fn> };
     requirement: { findFirst: ReturnType<typeof vi.fn> };
     $transaction: ReturnType<typeof vi.fn>;
@@ -148,6 +149,7 @@ describe('SubmissionsService', () => {
         count: vi.fn().mockResolvedValue(0),
       },
       candidate: { findFirst: vi.fn().mockResolvedValue({ id: CANDIDATE }) },
+      candidateField: { findMany: vi.fn().mockResolvedValue([]) },
       joining: {
         findUnique: vi.fn().mockResolvedValue({ id: 'joining-1' }),
       },
@@ -263,6 +265,7 @@ describe('SubmissionsService', () => {
     it('works inside the caller’s transaction and writes the note on the first log row', async () => {
       const own = {
         candidate: { findFirst: vi.fn().mockResolvedValue({ id: CANDIDATE }) },
+        candidateField: { findMany: vi.fn().mockResolvedValue([]) },
         requirement: {
           findFirst: vi.fn().mockResolvedValue({
             id: REQUIREMENT,

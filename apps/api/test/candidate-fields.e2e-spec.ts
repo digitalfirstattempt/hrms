@@ -90,6 +90,17 @@ describe('Custom candidate fields (e2e)', () => {
       where: { candidate: { ownerId: { in: userIds } } },
     });
     await prisma.candidatePrivacyRequest.deleteMany({ where: mine });
+    await prisma.submissionStageChange.deleteMany({
+      where: { submission: mine },
+    });
+    await prisma.submission.deleteMany({ where: mine });
+    await prisma.requirementAssignment.deleteMany({
+      where: { userId: { in: userIds } },
+    });
+    await prisma.requirement.deleteMany({
+      where: { createdById: { in: userIds } },
+    });
+    await prisma.client.deleteMany({ where: { managerId: { in: userIds } } });
     await prisma.candidate.deleteMany({ where: { ownerId: { in: userIds } } });
     await prisma.candidateField.deleteMany({ where: { id: { in: fieldIds } } });
     // Lowest rung first: reportsToId restricts deletes.
@@ -507,6 +518,155 @@ describe('Custom candidate fields (e2e)', () => {
         select: { customFields: true },
       });
       expect(row.customFields).toEqual({});
+    });
+  });
+
+  // T-990 (F-112, D-945): per-role visibility and required-at-submission.
+  describe('visibility and required at submission', () => {
+    it('hides a field from a role: not listed, value stripped, writes refused, not offered as a report column', async () => {
+      const t = await team();
+      const id = await field(t.cookie.boss, 'Salary slip seen', 'BOOLEAN', {
+        hiddenFromRoles: ['RECRUITER'],
+      });
+      const created = await newCandidate(t.cookie.boss, {
+        customFields: { [id]: true },
+      }).expect(201);
+      expect(created.body.customFields[id]).toBe(true);
+      const owner = await get(
+        t.cookie.boss,
+        '/candidate-fields?pageSize=100',
+      ).expect(200);
+      expect(
+        owner.body.items.find((f: { id: string }) => f.id === id)
+          .hiddenFromRoles,
+      ).toEqual(['RECRUITER']);
+      // The Recruiter's own list omits it; the Manager still sees it.
+      const rec = await get(
+        t.cookie.rec,
+        '/candidate-fields?pageSize=100',
+      ).expect(200);
+      expect(rec.body.items.some((f: { id: string }) => f.id === id)).toBe(
+        false,
+      );
+      const mgr = await get(
+        t.cookie.manager,
+        '/candidate-fields?pageSize=100',
+      ).expect(200);
+      const seen = mgr.body.items.find((f: { id: string }) => f.id === id);
+      expect(seen.hiddenFromRoles).toEqual([]);
+      // A candidate the Recruiter owns: the value is stripped for them, kept for the Owner.
+      const recCand = await newCandidate(t.cookie.rec).expect(201);
+      await prisma.candidate.update({
+        where: { id: recCand.body.id },
+        data: { customFields: { [id]: true } },
+      });
+      const one = await get(
+        t.cookie.rec,
+        `/candidates/${recCand.body.id}`,
+      ).expect(200);
+      expect(one.body.customFields).toEqual({});
+      const list = await get(t.cookie.rec, '/candidates').expect(200);
+      for (const c of list.body.items)
+        expect(c.customFields[id]).toBeUndefined();
+      const asBoss = await get(
+        t.cookie.boss,
+        `/candidates/${recCand.body.id}`,
+      ).expect(200);
+      expect(asBoss.body.customFields[id]).toBe(true);
+      // The Recruiter cannot write it, filter or sort by it.
+      await patch(t.cookie.rec, `/candidates/${recCand.body.id}`, {
+        customFields: { [id]: false },
+      }).expect(400);
+      await get(
+        t.cookie.rec,
+        `/candidates?customField=${id}&customValue=true`,
+      ).expect(400);
+      await get(t.cookie.rec, `/candidates?sortField=${id}`).expect(400);
+      const row = await prisma.candidate.findUniqueOrThrow({
+        where: { id: recCand.body.id },
+        select: { customFields: true },
+      });
+      expect(row.customFields).toEqual({ [id]: true });
+      // Showing it again returns it to the Recruiter.
+      await patch(t.cookie.boss, `/candidate-fields/${id}`, {
+        hiddenFromRoles: [],
+      }).expect(200);
+      const back = await get(
+        t.cookie.rec,
+        `/candidates/${recCand.body.id}`,
+      ).expect(200);
+      expect(back.body.customFields[id]).toBe(true);
+    });
+
+    it('refuses an unknown role, Owner as a hidden role, and hiding a required field', async () => {
+      const t = await team();
+      await post(t.cookie.boss, '/candidate-fields', {
+        label: `Bad ${tag}`,
+        type: 'TEXT',
+        hiddenFromRoles: ['BOSS'],
+      }).expect(400);
+      await post(t.cookie.boss, '/candidate-fields', {
+        label: `Bad2 ${tag}`,
+        type: 'TEXT',
+        hiddenFromRoles: ['RECRUITER'],
+        requiredAtSubmission: true,
+      }).expect(400);
+      const id = await field(t.cookie.boss, 'Plain', 'TEXT', {
+        hiddenFromRoles: ['TL'],
+      });
+      const res = await patch(t.cookie.boss, `/candidate-fields/${id}`, {
+        requiredAtSubmission: true,
+      }).expect(400);
+      expect(res.body.message).toBe(
+        'A field that is required at submission cannot be hidden from anyone.',
+      );
+    });
+
+    it('blocks a submission until a required field is filled, with the API sentence', async () => {
+      const t = await team();
+      const client = await prisma.client.create({
+        data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
+          name: `Deepa Textiles ${randomUUID().slice(0, 8)}`,
+          managerId: t.manager.id,
+          createdById: t.boss.id,
+        },
+        select: { id: true },
+      });
+      const requirement = await prisma.requirement.create({
+        data: {
+          clientId: client.id,
+          title: `Telecaller ${randomUUID().slice(0, 8)}`,
+          createdById: t.manager.id,
+          assignments: {
+            create: { userId: t.rec.id, assignedById: t.manager.id },
+          },
+        },
+        select: { id: true },
+      });
+      const cand = await newCandidate(t.cookie.rec).expect(201);
+      const id = await field(t.cookie.boss, 'Notice reason', 'TEXT', {
+        requiredAtSubmission: true,
+      });
+      const body = { candidateId: cand.body.id, requirementId: requirement.id };
+      try {
+        const blocked = await post(t.cookie.rec, '/submissions', body).expect(
+          400,
+        );
+        expect(blocked.body.message).toBe(
+          `Fill in Notice reason ${tag} on the candidate before submitting.`,
+        );
+        await patch(t.cookie.rec, `/candidates/${cand.body.id}`, {
+          customFields: { [id]: 'Relocating' },
+        }).expect(200);
+        await post(t.cookie.rec, '/submissions', body).expect(201);
+      } finally {
+        // Never leave a required field behind: it would block other specs' submissions.
+        await prisma.candidateField.update({
+          where: { id },
+          data: { archivedAt: new Date() },
+        });
+      }
     });
   });
 });
