@@ -83,8 +83,8 @@ export const VENDOR_VERIFICATION_EVENT_LABEL: Record<VendorVerificationEventKind
 export const MAX_VENDOR_VERIFICATION_NOTE = 500;
 
 /**
- * The fields of a vendor's identity and bank details (T-846, D-294). Aadhaar, PAN, company PAN and the bank account
- * number are secret: the API keeps them encrypted, shows them masked and logs every reveal. The rest is plain text.
+ * The fields of a vendor's identity and bank details (T-846, D-294). Aadhaar, PAN, company PAN, the bank account
+ * number and an agency's GSTIN are secret: the API keeps them encrypted, shows them masked and logs every reveal. The rest is plain text.
  * Mirrors the Prisma enum `VendorIdentityField`.
  */
 export const VENDOR_IDENTITY_FIELDS = [
@@ -92,6 +92,7 @@ export const VENDOR_IDENTITY_FIELDS = [
   "PAN",
   "COMPANY_PAN",
   "BANK_ACCOUNT",
+  "GSTIN",
   "BANK_NAME",
   "IFSC",
   "ACCOUNT_HOLDER_NAME",
@@ -104,6 +105,7 @@ export const VENDOR_IDENTITY_FIELD_LABEL: Record<VendorIdentityField, string> = 
   PAN: "PAN",
   COMPANY_PAN: "Company PAN",
   BANK_ACCOUNT: "Bank account number",
+  GSTIN: "GSTIN",
   BANK_NAME: "Bank name",
   IFSC: "IFSC code",
   ACCOUNT_HOLDER_NAME: "Account holder name",
@@ -116,6 +118,7 @@ export const VENDOR_IDENTITY_SECRET_FIELDS = [
   "PAN",
   "COMPANY_PAN",
   "BANK_ACCOUNT",
+  "GSTIN",
 ] as const satisfies readonly VendorIdentityField[];
 export type VendorIdentitySecretField = (typeof VENDOR_IDENTITY_SECRET_FIELDS)[number];
 
@@ -158,6 +161,15 @@ export const VENDOR_STEP_FIELDS: Record<VendorType, Record<VendorVerificationSte
   },
 };
 
+/**
+ * Fields a step shows and re-checks when they change but never requires (T-846e, D-923): an agency's GSTIN is part of
+ * its tax step, yet an agency without GST registration has none.
+ */
+export const VENDOR_STEP_OPTIONAL_FIELDS: Record<VendorType, Partial<Record<VendorVerificationStep, readonly VendorIdentityField[]>>> = {
+  FREELANCER: {},
+  AGENCY: { TAX: ["GSTIN"] },
+};
+
 /** The fields of `step` that are not on file yet, given the fields that are. */
 export function missingStepFields(
   type: VendorType,
@@ -169,7 +181,9 @@ export function missingStepFields(
 
 /** The steps a change to `field` puts back to Not checked: the ones that list it. */
 export function stepsUsingField(type: VendorType, field: VendorIdentityField): VendorVerificationStep[] {
-  return VENDOR_VERIFICATION_STEPS.filter((step) => VENDOR_STEP_FIELDS[type][step].includes(field));
+  return VENDOR_VERIFICATION_STEPS.filter(
+    (step) => VENDOR_STEP_FIELDS[type][step].includes(field) || (VENDOR_STEP_OPTIONAL_FIELDS[type][step] ?? []).includes(field),
+  );
 }
 
 /** Only an approved vendor may be given a job or put candidates forward (D-295). */

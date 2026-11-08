@@ -17792,6 +17792,7 @@ export interface components {
             pan: string | null;
             companyPan: string | null;
             bankAccount: string | null;
+            gstin: string | null;
             authorizedPersonName: string | null;
             bankName: string | null;
             ifsc: string | null;
@@ -17803,6 +17804,7 @@ export interface components {
             aadhaar?: string | null;
             pan?: string | null;
             companyPan?: string | null;
+            gstin?: string | null;
             bankAccount?: string | null;
             authorizedPersonName?: string | null;
             bankName?: string | null;
@@ -17811,11 +17813,11 @@ export interface components {
         };
         RevealVendorIdentityDto: {
             /** @enum {string} */
-            field: "AADHAAR" | "PAN" | "COMPANY_PAN" | "BANK_ACCOUNT";
+            field: "AADHAAR" | "PAN" | "COMPANY_PAN" | "BANK_ACCOUNT" | "GSTIN";
         };
         RevealedVendorIdentityResponse: {
             /** @enum {string} */
-            field: "AADHAAR" | "PAN" | "COMPANY_PAN" | "BANK_ACCOUNT";
+            field: "AADHAAR" | "PAN" | "COMPANY_PAN" | "BANK_ACCOUNT" | "GSTIN";
             value: string;
         };
         VendorAgreementVersionResponse: {
@@ -17875,7 +17877,7 @@ export interface components {
             decidedBy: components["schemas"]["PersonSummary"] | null;
             /** Format: date-time */
             decidedAt: string | null;
-            missing: ("AADHAAR" | "PAN" | "COMPANY_PAN" | "BANK_ACCOUNT" | "BANK_NAME" | "IFSC" | "ACCOUNT_HOLDER_NAME" | "AUTHORIZED_PERSON_NAME")[];
+            missing: ("AADHAAR" | "PAN" | "COMPANY_PAN" | "BANK_ACCOUNT" | "GSTIN" | "BANK_NAME" | "IFSC" | "ACCOUNT_HOLDER_NAME" | "AUTHORIZED_PERSON_NAME")[];
         };
         VendorVerificationResponse: {
             /** @enum {string} */

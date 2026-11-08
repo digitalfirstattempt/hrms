@@ -437,6 +437,7 @@ enum VendorIdentityField {
   PAN
   COMPANY_PAN
   BANK_ACCOUNT
+  GSTIN
   BANK_NAME
   IFSC
   ACCOUNT_HOLDER_NAME
@@ -4593,6 +4594,8 @@ model VendorIdentity {
   panCipher            String?
   companyPanCipher     String?
   bankAccountCipher    String?
+  /// An agency's optional GSTIN, encrypted like the others (T-846e, D-923). Part of its tax step, never required.
+  gstinCipher          String?
   authorizedPersonName String?
   bankName             String?
   ifsc                 String?
