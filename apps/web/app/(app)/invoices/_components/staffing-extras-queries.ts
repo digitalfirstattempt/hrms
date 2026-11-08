@@ -5,6 +5,8 @@ import type { components } from "@/lib/api/schema";
 
 export type StaffingExtra = components["schemas"]["StaffingExtraResponse"];
 export type RecordExtraBody = components["schemas"]["RecordStaffingExtraDto"];
+export type ExtraDefault = components["schemas"]["ExtraDefaultResponse"];
+export type SetExtraDefaultBody = components["schemas"]["SetExtraDefaultDto"];
 export type ApproveExtraBody = components["schemas"]["ApproveStaffingExtraDto"];
 
 /** Under the invoices slug: a billed or released amount moves the invoice module too (queries.ts). */
@@ -17,6 +19,34 @@ export function useStaffingExtras(clientId: string, month: string, page: number)
     queryKey: [...KEY, clientId, month, page],
     queryFn: () => unwrap(api.GET("/clients/{clientId}/staffing-extras", { params: { path: { clientId }, query: { month, page, pageSize: PAGE_SIZE } } })),
     placeholderData: keepPreviousData,
+  });
+}
+
+const DEFAULTS_KEY = ["invoices", "staffing-extra-defaults"] as const;
+
+/** The client's standing treatment per kind: where the record form starts (T-1201, D-964). */
+export function useExtraDefaults(clientId: string) {
+  return useQuery({
+    queryKey: [...DEFAULTS_KEY, clientId],
+    queryFn: () => unwrap(api.GET("/clients/{clientId}/staffing-extra-defaults", { params: { path: { clientId } } })),
+  });
+}
+
+export function useSaveExtraDefault(clientId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: SetExtraDefaultBody) =>
+      unwrap(api.PUT("/clients/{clientId}/staffing-extra-defaults", { params: { path: { clientId } }, body })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [...DEFAULTS_KEY, clientId] }),
+  });
+}
+
+export function useClearExtraDefault(clientId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (kind: ExtraDefault["kind"]) =>
+      unwrap(api.DELETE("/clients/{clientId}/staffing-extra-defaults/{kind}", { params: { path: { clientId, kind } } })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [...DEFAULTS_KEY, clientId] }),
   });
 }
 

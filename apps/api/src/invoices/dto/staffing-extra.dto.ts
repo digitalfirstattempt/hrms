@@ -140,3 +140,30 @@ export class ListStaffingExtrasQuery extends PaginationQuery {
   @IsIn(STAFFING_EXTRA_STATUSES)
   status?: StaffingExtraStatus;
 }
+
+/** `PUT /clients/:clientId/staffing-extra-defaults` (T-1201, D-964): the treatment the form starts from for one kind. */
+export class SetExtraDefaultDto {
+  @ApiProperty({ enum: STAFFING_EXTRA_KINDS })
+  @IsIn(STAFFING_EXTRA_KINDS, { message: 'Choose what is being billed.' })
+  kind: StaffingExtraKind;
+
+  @ApiProperty({ enum: STAFFING_EXTRA_TREATMENTS })
+  @IsIn(STAFFING_EXTRA_TREATMENTS, { message: 'Choose how it is billed.' })
+  treatment: StaffingExtraTreatment;
+
+  @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    minimum: 1,
+    maximum: STAFFING_EXTRA_MARKUP_MAX_BASIS_POINTS,
+    description:
+      'Basis points on the cost. Required for MARKUP, not allowed for PASS_THROUGH.',
+  })
+  @IsOptional()
+  @IsInt({ message: 'Enter the markup in whole basis points.' })
+  @Min(1, { message: 'Enter the markup between 0.01% and 100%.' })
+  @Max(STAFFING_EXTRA_MARKUP_MAX_BASIS_POINTS, {
+    message: 'Enter the markup between 0.01% and 100%.',
+  })
+  markupBasisPoints?: number | null;
+}

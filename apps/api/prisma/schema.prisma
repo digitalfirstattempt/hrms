@@ -1319,6 +1319,7 @@ model Client {
   billingSites             ClientBillingSite[]
   siteBillingChanges       ClientSiteBillingChange[]
   staffingExtras           StaffingExtra[]
+  extraDefaults            ClientExtraDefault[]
   staffingExtraChanges     StaffingExtraChange[]
   escalations              ClientEscalation[]
   deployments              EmployeeDeployment[]
@@ -7407,6 +7408,23 @@ model StaffingExtra {
   @@index([approvedById])
   @@index([cancelledById])
   @@map("staffing_extras")
+}
+
+/// A client's standing treatment for one kind of staffing extra (T-1201, D-964): what the record form starts from. Never read to
+/// price anything: an amount stores its own treatment (D-388). One row per client and kind; MARKUP needs basis points (CHECK).
+model ClientExtraDefault {
+  id                String                 @id @default(uuid())
+  clientId          String
+  kind              StaffingExtraKind
+  treatment         StaffingExtraTreatment
+  markupBasisPoints Int?
+  createdAt         DateTime               @default(now())
+  updatedAt         DateTime               @updatedAt
+
+  client Client @relation(fields: [clientId], references: [id])
+
+  @@unique([clientId, kind])
+  @@map("client_extra_defaults")
 }
 
 /// Audit log: one row per step of a staffing extra (T-906, D-389). Append only, written with the step.

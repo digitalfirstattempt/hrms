@@ -189,6 +189,7 @@ describe('Overtime, incentive and reimbursement billing (e2e)', () => {
     await prisma.clientBillingMinimumChange.deleteMany({ where: mine });
     await prisma.clientBillingMinimumException.deleteMany({ where: mine });
     await prisma.clientBillingMinimum.deleteMany({ where: mine });
+    await prisma.clientExtraDefault.deleteMany({ where: mine });
     await prisma.staffingExtraChange.deleteMany({ where: mine });
     await prisma.staffingExtra.deleteMany({ where: mine });
     await prisma.invoiceVoid.deleteMany({ where: { invoice: mine } });
@@ -720,6 +721,94 @@ describe('Overtime, incentive and reimbursement billing (e2e)', () => {
       costPaise: 1,
       markupBasisPoints: 5000,
     });
+  });
+
+  it("a client's default treatment per kind: set, read, scoped, validated, cleared, and it never changes an amount", async () => {
+    const client = await makeClient();
+    const path = `/clients/${client.id}/staffing-extra-defaults`;
+    const put = (cookie: string, body: object, p = path) =>
+      http()
+        .put(`/api/v1${p}`)
+        .set('Cookie', cookie)
+        .set('X-Requested-With', 'e2e')
+        .send(body);
+    const del = (cookie: string, kind: string) =>
+      http()
+        .delete(`/api/v1${path}/${kind}`)
+        .set('Cookie', cookie)
+        .set('X-Requested-With', 'e2e');
+
+    expect((await get(cookies.accounts, path)).body).toEqual({ items: [] });
+    const set = await put(cookies.accounts, {
+      kind: 'OVERTIME',
+      treatment: 'MARKUP',
+      markupBasisPoints: 1250,
+    });
+    expect(set.status).toBe(200);
+    expect(set.body).toEqual({
+      kind: 'OVERTIME',
+      treatment: 'MARKUP',
+      markupBasisPoints: 1250,
+    });
+    // A second kind, and a replace of the first.
+    await put(cookies.boss, {
+      kind: 'INCENTIVE',
+      treatment: 'MARKUP',
+      markupBasisPoints: 500,
+    });
+    await put(cookies.boss, { kind: 'OVERTIME', treatment: 'PASS_THROUGH' });
+    const list = await get(cookies.manager, path);
+    expect(list.status).toBe(200);
+    expect(list.body.items).toEqual([
+      { kind: 'OVERTIME', treatment: 'PASS_THROUGH', markupBasisPoints: null },
+      { kind: 'INCENTIVE', treatment: 'MARKUP', markupBasisPoints: 500 },
+    ]);
+
+    // Validation, roles and scope.
+    const bad = async (body: object) =>
+      expect((await put(cookies.accounts, body)).status).toBe(400);
+    await bad({ kind: 'OVERTIME', treatment: 'MARKUP' });
+    await bad({ kind: 'OVERTIME', treatment: 'MARKUP', markupBasisPoints: 0 });
+    await bad({
+      kind: 'OVERTIME',
+      treatment: 'MARKUP',
+      markupBasisPoints: 10_001,
+    });
+    await bad({
+      kind: 'OVERTIME',
+      treatment: 'PASS_THROUGH',
+      markupBasisPoints: 100,
+    });
+    await bad({ kind: 'BONUS', treatment: 'MARKUP', markupBasisPoints: 100 });
+    const body = { kind: 'OVERTIME', treatment: 'PASS_THROUGH' };
+    expect((await put(cookies.manager, body)).status).toBe(403);
+    expect((await put(cookies.tl, body)).status).toBe(403);
+    expect((await get(cookies.tl, path)).status).toBe(403);
+    expect((await get(cookies.otherManager, path)).status).toBe(404);
+    expect((await put(cookies.otherManager, body)).status).toBe(403);
+    expect((await del(cookies.manager, 'OVERTIME')).status).toBe(403);
+    expect((await del(cookies.accounts, 'BONUS')).status).toBe(400);
+
+    // An amount keeps the treatment it is recorded with, whatever the default says.
+    const made = await record(client.id, {
+      treatment: 'MARKUP',
+      markupBasisPoints: 2000,
+    });
+    expect(made.status).toBe(201);
+    await put(cookies.boss, {
+      kind: 'OVERTIME',
+      treatment: 'MARKUP',
+      markupBasisPoints: 300,
+    });
+    const after = await get(cookies.boss, extras(client.id));
+    expect(after.body.items[0]).toMatchObject({
+      treatment: 'MARKUP',
+      markupBasisPoints: 2000,
+    });
+
+    expect((await del(cookies.accounts, 'OVERTIME')).status).toBe(204);
+    expect((await del(cookies.accounts, 'OVERTIME')).status).toBe(204);
+    expect((await get(cookies.accounts, path)).body.items).toHaveLength(1);
   });
 
   it('the Audit Center reads the extras log', async () => {

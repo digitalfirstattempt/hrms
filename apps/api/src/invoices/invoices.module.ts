@@ -8,6 +8,7 @@ import { InvoiceEmailsController } from './invoice-emails.controller.js';
 import { InvoiceEmailsService } from './invoice-emails.service.js';
 import { InvoicesController } from './invoices.controller.js';
 import { InvoicesService } from './invoices.service.js';
+import { StaffingExtraDefaultsController } from './staffing-extra-defaults.controller.js';
 import { StaffingExtrasController } from './staffing-extras.controller.js';
 import { StaffingExtrasService } from './staffing-extras.service.js';
 import { StaffingInvoicesController } from './staffing-invoices.controller.js';
@@ -26,6 +27,7 @@ import { StaffingInvoicesService } from './staffing-invoices.service.js';
     InvoiceEmailsController,
     StaffingInvoicesController,
     StaffingExtrasController,
+    StaffingExtraDefaultsController,
   ],
   providers: [
     InvoicesService,
