@@ -48,6 +48,7 @@ const SELECT = {
   costPaise: true,
   treatment: true,
   markupBasisPoints: true,
+  pureAgent: true,
   status: true,
   approverName: true,
   approvedOn: true,
@@ -212,6 +213,13 @@ export class StaffingExtrasService {
       markupBasisPoints,
     });
     if (error) throw new BadRequestException(error);
+    // A pure agent passes on what it paid, so only a reimbursement at cost can be one (D-1135).
+    const pureAgent = dto.pureAgent ?? false;
+    if (pureAgent && (dto.kind !== 'REIMBURSEMENT' || dto.treatment !== 'PASS_THROUGH')) {
+      throw new BadRequestException(
+        'Only a reimbursement billed at cost can be billed as a pure agent, without GST.',
+      );
+    }
     if (dto.month > indiaDay(now).slice(0, 7)) {
       throw new BadRequestException(
         "A month that has not started can't be billed.",
@@ -241,6 +249,7 @@ export class StaffingExtrasService {
           costPaise: dto.costPaise,
           treatment: dto.treatment,
           markupBasisPoints,
+          pureAgent,
           createdById: caller.id,
         },
         select: { id: true },
@@ -406,6 +415,7 @@ export class StaffingExtrasService {
         costPaise: true,
         treatment: true,
         markupBasisPoints: true,
+        pureAgent: true,
         employeeId: true,
         employee: { select: { name: true } },
       },

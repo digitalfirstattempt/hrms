@@ -298,7 +298,8 @@ export function invoicePdf(
 
   // The totals stay together, on one page.
   const taxRows = untaxed || invoice.interState ? 1 : 2;
-  const totalsHeight = 16 * (1 + taxRows) + 8 + 28;
+  const totalsHeight =
+    16 * (1 + taxRows + (invoice.exemptPaise > 0 ? 2 : 0)) + 8 + 28;
   y -= 10;
   if (y - totalsHeight < BOTTOM) continuePage(false);
   const labelX = 340;
@@ -309,6 +310,10 @@ export function invoicePdf(
   };
   const rate = invoice.gstRatePercent;
   amount('Subtotal', invoice.subtotalPaise);
+  if (invoice.exemptPaise > 0) {
+    amount('Pure-agent reimbursement, no GST', invoice.exemptPaise);
+    amount('Taxable value', invoice.subtotalPaise - invoice.exemptPaise);
+  }
   if (untaxed) {
     amount('GST 0%', 0);
   } else if (invoice.interState) {

@@ -192,6 +192,7 @@ describe('Overtime, incentive and reimbursement billing (e2e)', () => {
     await prisma.clientExtraDefault.deleteMany({ where: mine });
     await prisma.staffingExtraChange.deleteMany({ where: mine });
     await prisma.staffingExtra.deleteMany({ where: mine });
+    await prisma.invoiceNote.deleteMany({ where: { invoice: mine } });
     await prisma.invoiceVoid.deleteMany({ where: { invoice: mine } });
     await prisma.invoiceLine.deleteMany({ where: { invoice: mine } });
     await prisma.invoice.deleteMany({ where: mine });
@@ -362,6 +363,86 @@ describe('Overtime, incentive and reimbursement billing (e2e)', () => {
       where: { clientId: client.id, action: 'BILLED' },
     });
     expect(log).toBe(2);
+  });
+
+  it('a pure-agent reimbursement is listed without GST, the invoice adds up, and notes keep it untaxed (D-1135)', async () => {
+    const { client } = await setup();
+    // Only a reimbursement billed at cost can be a pure agent's.
+    const overtime = await record(client.id, { pureAgent: true });
+    expect(overtime.status).toBe(400);
+    const markedUp = await record(client.id, {
+      kind: 'REIMBURSEMENT',
+      pureAgent: true,
+    });
+    expect(markedUp.status).toBe(400);
+    const pure = await recordApproved(client.id, {
+      kind: 'REIMBURSEMENT',
+      description: 'Uniforms bought for the client',
+      costPaise: 100_000,
+      treatment: 'PASS_THROUGH',
+      markupBasisPoints: null,
+      pureAgent: true,
+    });
+    const pre = await preview(cookies.accounts, {
+      clientId: client.id,
+      month: MONTH,
+    });
+    expect(pre.status).toBe(200);
+    expect(pre.body.exemptPaise).toBe(100_000);
+    expect(pre.body.availableExtras[0].pureAgent).toBe(true);
+    const res = await raise(cookies.accounts, {
+      clientId: client.id,
+      month: MONTH,
+      extraIds: [pure.id],
+    });
+    expect(res.status).toBe(201);
+    const body = res.body;
+    expect(body.exemptPaise).toBe(100_000);
+    const line = body.lines.find(
+      (l: { lineKind: string }) => l.lineKind === 'STAFFING_EXTRA',
+    );
+    expect(line).toMatchObject({ feePaise: 100_000, pureAgent: true });
+    // GST is on the rest of the subtotal; the total adds up.
+    const tax = body.cgstPaise + body.sgstPaise + body.igstPaise;
+    const taxable = body.subtotalPaise - body.exemptPaise;
+    expect(Math.abs(tax - (taxable * body.gstRatePercent) / 100)).toBeLessThan(
+      2,
+    );
+    expect(body.totalPaise).toBe(body.subtotalPaise + tax);
+    expect(pre.body.totalPaise).toBe(body.totalPaise);
+    const pdf = await get(cookies.accounts, `/invoices/${body.id}/pdf`);
+    expect(pdf.status).toBe(200);
+
+    // A partial credit note taxes only its non-exempt part and can not pass what was billed without GST.
+    const note = (amountPaise: number, exemptPaise?: number) =>
+      post(cookies.accounts, '/invoice-notes', {
+        invoiceId: body.id,
+        kind: 'CREDIT',
+        reason: 'CORRECTION',
+        amountPaise,
+        exemptPaise,
+        description: 'Part of the uniforms returned',
+      });
+    const tooMuch = await note(150_000, 120_000);
+    expect(tooMuch.status).toBe(400);
+    const beyondAmount = await note(50_000, 60_000);
+    expect(beyondAmount.status).toBe(400);
+    const ok = await note(100_000, 100_000);
+    expect(ok.status).toBe(201);
+    expect(ok.body).toMatchObject({
+      exemptPaise: 100_000,
+      subtotalPaise: 100_000,
+      cgstPaise: 0,
+      sgstPaise: 0,
+      igstPaise: 0,
+      totalPaise: 100_000,
+    });
+    const again = await note(10_000, 10_000);
+    expect(again.status).toBe(400);
+    const plain = await note(10_000);
+    expect(plain.status).toBe(201);
+    expect(plain.body.exemptPaise).toBe(0);
+    expect(plain.body.totalPaise).toBeGreaterThan(10_000);
   });
 
   it('a raised invoice keeps its treatment when nothing else may change it', async () => {
@@ -624,6 +705,7 @@ describe('Overtime, incentive and reimbursement billing (e2e)', () => {
         costPaise: true,
         treatment: true,
         markupBasisPoints: true,
+        pureAgent: true,
         employeeId: true,
         employee: { select: { name: true } },
       },

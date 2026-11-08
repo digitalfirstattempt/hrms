@@ -60806,6 +60806,9 @@
           "subtotalPaise": {
             "type": "number"
           },
+          "exemptPaise": {
+            "type": "number"
+          },
           "cgstPaise": {
             "type": "number"
           },
@@ -60900,6 +60903,7 @@
           "invoiceDate",
           "dueDate",
           "subtotalPaise",
+          "exemptPaise",
           "cgstPaise",
           "sgstPaise",
           "igstPaise",
@@ -61609,6 +61613,9 @@
           "markupBasisPoints": {
             "type": "number",
             "nullable": true
+          },
+          "pureAgent": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -61624,7 +61631,8 @@
           "site",
           "headcount",
           "costPaise",
-          "markupBasisPoints"
+          "markupBasisPoints",
+          "pureAgent"
         ]
       },
       "InvoiceVoidResponse": {
@@ -61714,6 +61722,9 @@
             "format": "date"
           },
           "subtotalPaise": {
+            "type": "number"
+          },
+          "exemptPaise": {
             "type": "number"
           },
           "cgstPaise": {
@@ -61880,6 +61891,7 @@
           "invoiceDate",
           "dueDate",
           "subtotalPaise",
+          "exemptPaise",
           "cgstPaise",
           "sgstPaise",
           "igstPaise",
@@ -62589,6 +62601,9 @@
           },
           "markupBasisPoints": {
             "type": "number"
+          },
+          "pureAgent": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -62636,6 +62651,9 @@
             "type": "number",
             "nullable": true
           },
+          "pureAgent": {
+            "type": "boolean"
+          },
           "billedPaise": {
             "type": "number"
           },
@@ -62651,6 +62669,7 @@
           "costPaise",
           "treatment",
           "markupBasisPoints",
+          "pureAgent",
           "billedPaise",
           "included"
         ]
@@ -62750,6 +62769,9 @@
           "subtotalPaise": {
             "type": "number"
           },
+          "exemptPaise": {
+            "type": "number"
+          },
           "gstRatePercent": {
             "type": "number"
           },
@@ -62809,6 +62831,7 @@
           "lines",
           "availableExtras",
           "subtotalPaise",
+          "exemptPaise",
           "gstRatePercent",
           "interState",
           "cgstPaise",
@@ -62882,6 +62905,9 @@
             "type": "number",
             "nullable": true
           },
+          "pureAgent": {
+            "type": "boolean"
+          },
           "markupPaise": {
             "type": "number"
           },
@@ -62944,6 +62970,7 @@
           "costPaise",
           "treatment",
           "markupBasisPoints",
+          "pureAgent",
           "markupPaise",
           "billedPaise",
           "status",
@@ -63096,6 +63123,10 @@
             "minimum": 1,
             "maximum": 10000,
             "description": "Basis points on the cost. Required for MARKUP, not allowed for PASS_THROUGH."
+          },
+          "pureAgent": {
+            "type": "boolean",
+            "description": "A reimbursement billed at cost as a pure agent: outside GST value (D-1135). Only for REIMBURSEMENT at PASS_THROUGH; default false."
           }
         },
         "required": [
@@ -64331,6 +64362,10 @@
             "type": "integer",
             "minimum": 1
           },
+          "exemptPaise": {
+            "type": "integer",
+            "minimum": 0
+          },
           "gstRatePercent": {
             "type": "integer",
             "minimum": 0
@@ -64401,6 +64436,7 @@
           "noteDate",
           "description",
           "subtotalPaise",
+          "exemptPaise",
           "gstRatePercent",
           "cgstPaise",
           "sgstPaise",
@@ -64502,6 +64538,12 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 2147483647
+          },
+          "exemptPaise": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 2147483647,
+            "description": "Part of the amount that is a pure-agent reimbursement: carries no GST."
           },
           "excessMode": {
             "type": "string",

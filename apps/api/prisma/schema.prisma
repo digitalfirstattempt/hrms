@@ -4264,6 +4264,9 @@ model Invoice {
   dueDate           DateTime         @db.Date
   /// Sum of the lines' fees.
   subtotalPaise     Int
+  /// The part of `subtotalPaise` that is a pure-agent reimbursement, outside GST value (T-1200, D-1135): GST is worked out
+  /// on `subtotalPaise - exemptPaise`. 0 on every invoice without one. CHECK 0 <= exempt <= subtotal.
+  exemptPaise       Int              @default(0)
   gstRatePercent    Int
   cgstPaise         Int
   sgstPaise         Int
@@ -4381,6 +4384,8 @@ model InvoiceLine {
   /// markup, 0 basis points = billed at cost). Null on every other line.
   costPaise         Int?
   markupBasisPoints Int?
+  /// A STAFFING_EXTRA line billed at cost as a pure agent (T-1200, D-1135): outside GST value, counted in `invoices.exemptPaise`.
+  pureAgent         Boolean          @default(false)
   archivedAt        DateTime?
   createdAt         DateTime         @default(now())
   updatedAt         DateTime         @updatedAt
@@ -6369,6 +6374,8 @@ model InvoiceNote {
   description    String
   /// Taxable value, 1 or more paise (CHECK).
   subtotalPaise  Int
+  /// The part of `subtotalPaise` that is a pure-agent reimbursement, outside GST value (T-1200, D-1135). CHECK 0 <= exempt <= subtotal.
+  exemptPaise    Int                    @default(0)
   gstRatePercent Int
   cgstPaise      Int
   sgstPaise      Int
@@ -7670,6 +7677,8 @@ model StaffingExtra {
   treatment         StaffingExtraTreatment
   /// Set exactly for MARKUP, 1 to 10000 (CHECK).
   markupBasisPoints Int?
+  /// A REIMBURSEMENT billed at cost as a pure agent: outside GST value (T-1200, D-1135). CHECK only REIMBURSEMENT + PASS_THROUGH.
+  pureAgent         Boolean                @default(false)
   status            StaffingExtraStatus    @default(PENDING)
   approverName      String?
   approvedOn        DateTime?              @db.Date

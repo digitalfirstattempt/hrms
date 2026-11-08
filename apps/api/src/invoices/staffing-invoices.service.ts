@@ -237,6 +237,7 @@ export class StaffingInvoicesService {
           headcount: line.headcount,
           costPaise: line.costPaise ?? null,
           markupBasisPoints: line.markupBasisPoints ?? null,
+          pureAgent: line.pureAgent ?? false,
         })),
         extra: {
           kind: 'STAFFING',
@@ -522,7 +523,12 @@ export class StaffingInvoicesService {
     // The tax place is the site's own GSTIN when it has one, else the client's (D-407).
     const taxGstin = split.context.client.gstin ?? client.gstin;
     const interState = isInterState(company.gstin, taxGstin);
-    const gst = gstSplit(plan.subtotalPaise, gstRatePercent, interState);
+    const gst = gstSplit(
+      plan.subtotalPaise,
+      gstRatePercent,
+      interState,
+      plan.exemptPaise,
+    );
     const existing = split.context.state.blocking && {
       id: split.context.state.blocking.id,
       number: split.context.state.blocking.number,
@@ -550,6 +556,7 @@ export class StaffingInvoicesService {
         included: includedIds.has(e.id),
       })),
       subtotalPaise: plan.subtotalPaise,
+      exemptPaise: plan.exemptPaise,
       gstRatePercent,
       interState,
       cgstPaise: gst.cgstPaise,
@@ -628,6 +635,7 @@ export class StaffingInvoicesService {
       costPaise: r.costPaise,
       treatment: r.treatment,
       markupBasisPoints: r.markupBasisPoints,
+      pureAgent: r.pureAgent,
       billedPaise: 0,
       included: false,
     });

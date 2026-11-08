@@ -35,6 +35,8 @@ export type SalesRow = {
   /** How the invoice was taxed (D-1115). */
   taxTreatment: SiteTaxTreatment;
   subtotalPaise: number;
+  /** The part of the subtotal that is a pure-agent reimbursement, outside GST value (D-1135). */
+  exemptPaise: number;
   cgstPaise: number;
   sgstPaise: number;
   igstPaise: number;
@@ -87,6 +89,7 @@ export type NoteRow = {
   clientName: string;
   invoiceNumber: string;
   subtotalPaise: number;
+  exemptPaise: number;
   cgstPaise: number;
   sgstPaise: number;
   igstPaise: number;
@@ -114,7 +117,8 @@ const SALES: Layout<SalesRow> = {
     ['Place of Supply', (r) => text(r.placeOfSupply)],
     ['Sales Ledger', () => 'Placement Fees'],
     ['SAC', (r) => text(r.sacCode)],
-    ['Taxable Value', (r) => rupeesText(r.subtotalPaise)],
+    ['Taxable Value', (r) => rupeesText(r.subtotalPaise - r.exemptPaise)],
+    ['Non-GST Value', (r) => rupeesText(r.exemptPaise)],
     ['CGST', (r) => rupeesText(r.cgstPaise)],
     ['SGST', (r) => rupeesText(r.sgstPaise)],
     ['IGST', (r) => rupeesText(r.igstPaise)],
@@ -133,7 +137,8 @@ const SALES: Layout<SalesRow> = {
     ['Place of Supply', (r) => text(r.placeOfSupply)],
     ['Item Name', () => 'Placement Fees'],
     ['HSN/SAC', (r) => text(r.sacCode)],
-    ['Item Price', (r) => rupeesText(r.subtotalPaise)],
+    ['Item Price', (r) => rupeesText(r.subtotalPaise - r.exemptPaise)],
+    ['Non-GST Item Price', (r) => rupeesText(r.exemptPaise)],
     ['CGST', (r) => rupeesText(r.cgstPaise)],
     ['SGST', (r) => rupeesText(r.sgstPaise)],
     ['IGST', (r) => rupeesText(r.igstPaise)],
@@ -226,7 +231,8 @@ const NOTES: Layout<NoteRow> = {
     ['Party Ledger Name', (r) => r.clientName],
     ['Against Invoice', (r) => r.invoiceNumber],
     ['Sales Ledger', () => 'Placement Fees'],
-    ['Taxable Value', (r) => rupeesText(r.subtotalPaise)],
+    ['Taxable Value', (r) => rupeesText(r.subtotalPaise - r.exemptPaise)],
+    ['Non-GST Value', (r) => rupeesText(r.exemptPaise)],
     ['CGST', (r) => rupeesText(r.cgstPaise)],
     ['SGST', (r) => rupeesText(r.sgstPaise)],
     ['IGST', (r) => rupeesText(r.igstPaise)],
@@ -239,7 +245,8 @@ const NOTES: Layout<NoteRow> = {
     ['Customer Name', (r) => r.clientName],
     ['Invoice Number', (r) => r.invoiceNumber],
     ['Item Name', () => 'Placement Fees'],
-    ['Item Price', (r) => rupeesText(r.subtotalPaise)],
+    ['Item Price', (r) => rupeesText(r.subtotalPaise - r.exemptPaise)],
+    ['Non-GST Item Price', (r) => rupeesText(r.exemptPaise)],
     ['CGST', (r) => rupeesText(r.cgstPaise)],
     ['SGST', (r) => rupeesText(r.sgstPaise)],
     ['IGST', (r) => rupeesText(r.igstPaise)],
@@ -261,6 +268,7 @@ const cancelled = (row: SalesRow): SalesRow =>
     ? {
         ...row,
         subtotalPaise: 0,
+        exemptPaise: 0,
         cgstPaise: 0,
         sgstPaise: 0,
         igstPaise: 0,

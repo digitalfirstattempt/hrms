@@ -18,6 +18,7 @@ const sale: SalesRow = {
   costCentre: 'CC-Pune, Plant',
   taxTreatment: 'STANDARD',
   subtotalPaise: 1_000_005,
+  exemptPaise: 0,
   cgstPaise: 90_000,
   sgstPaise: 90_000,
   igstPaise: 0,
@@ -56,11 +57,24 @@ describe('accountingCsv', () => {
   it('writes a Tally sales voucher: DD-MM-YYYY dates, rupees by integer maths, escaped party name', () => {
     const [head, row] = accountingCsv('SALES', 'TALLY', [sale]).split('\r\n');
     expect(head).toBe(
-      '﻿Voucher Date,Voucher Type Name,Voucher Number,Reference No,Party Ledger Name,Party GSTIN,Place of Supply,Sales Ledger,SAC,Taxable Value,CGST,SGST,IGST,Invoice Amount,Due Date,Voucher Status,Cost Centre,Tax Treatment',
+      '﻿Voucher Date,Voucher Type Name,Voucher Number,Reference No,Party Ledger Name,Party GSTIN,Place of Supply,Sales Ledger,SAC,Taxable Value,Non-GST Value,CGST,SGST,IGST,Invoice Amount,Due Date,Voucher Status,Cost Centre,Tax Treatment',
     );
     expect(row).toBe(
-      `05-04-2026,Sales,FA/26-27/0007,INV-0007,"'=Deepa, ""Textiles""",27BBBBB1111B1Z5,Maharashtra (27),Placement Fees,998512,10000.05,900.00,900.00,0.00,11800.05,05-05-2026,Active,"CC-Pune, Plant",Taxable at the standard rate`,
+      `05-04-2026,Sales,FA/26-27/0007,INV-0007,"'=Deepa, ""Textiles""",27BBBBB1111B1Z5,Maharashtra (27),Placement Fees,998512,10000.05,0.00,900.00,900.00,0.00,11800.05,05-05-2026,Active,"CC-Pune, Plant",Taxable at the standard rate`,
     );
+  });
+
+  it('splits a pure-agent reimbursement out of the taxable value (D-1135)', () => {
+    const mixed = { ...sale, subtotalPaise: 1_000_000, exemptPaise: 200_000 };
+    const [, tally] = accountingCsv('SALES', 'TALLY', [mixed]).split('\r\n');
+    expect(tally).toContain(',998512,8000.00,2000.00,');
+    const [zohoHead, zoho] = accountingCsv('SALES', 'ZOHO', [mixed]).split('\r\n');
+    expect(zohoHead).toContain('Item Price,Non-GST Item Price');
+    expect(zoho).toContain(',8000.00,2000.00,');
+    const [, voided] = accountingCsv('SALES', 'TALLY', [
+      { ...mixed, void: true },
+    ]).split('\r\n');
+    expect(voided).toContain(',998512,0.00,0.00,');
   });
 
   it('leaves the cost centre empty for an invoice with none, in Tally and Zoho', () => {
@@ -142,6 +156,7 @@ describe('accountingCsv', () => {
       clientName: 'Deepa Textiles',
       invoiceNumber: 'FA/26-27/0007',
       subtotalPaise: 10_000,
+      exemptPaise: 0,
       cgstPaise: 900,
       sgstPaise: 900,
       igstPaise: 0,
@@ -158,7 +173,7 @@ describe('accountingCsv', () => {
     ]).split('\r\n');
     expect(head).toContain('Voucher Type Name,Voucher Number');
     expect(cn).toBe(
-      '03-11-2026,Credit Note,CN/26-27/0001,Deepa Textiles,FA/26-27/0007,Placement Fees,100.00,9.00,9.00,0.00,118.00',
+      '03-11-2026,Credit Note,CN/26-27/0001,Deepa Textiles,FA/26-27/0007,Placement Fees,100.00,0.00,9.00,9.00,0.00,118.00',
     );
     expect(dn).toContain(',Debit Note,DN/26-27/0001,');
     const [, zoho] = accountingCsv('NOTES', 'ZOHO', [credit]).split('\r\n');

@@ -56,6 +56,10 @@ export class InvoiceNoteResponse {
   @ApiProperty({ type: 'integer', minimum: 1 })
   subtotalPaise: number;
 
+  /** The part of the amount that is a pure-agent reimbursement, outside GST value (T-1200, D-1135). */
+  @ApiProperty({ type: 'integer', minimum: 0 })
+  exemptPaise: number;
+
   @ApiProperty({ type: 'integer', minimum: 0 })
   gstRatePercent: number;
 

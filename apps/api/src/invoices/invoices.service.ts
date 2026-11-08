@@ -118,6 +118,7 @@ const SUMMARY_SELECT = {
   invoiceDate: true,
   dueDate: true,
   subtotalPaise: true,
+  exemptPaise: true,
   cgstPaise: true,
   sgstPaise: true,
   igstPaise: true,
@@ -179,6 +180,7 @@ const DETAIL_SELECT = {
       headcount: true,
       costPaise: true,
       markupBasisPoints: true,
+      pureAgent: true,
     },
   },
   feeRevisionId: true,
@@ -220,6 +222,7 @@ function toSummary(row: SummaryRow, today: string): InvoiceSummary {
     invoiceDate,
     dueDate,
     subtotalPaise: row.subtotalPaise,
+    exemptPaise: row.exemptPaise,
     cgstPaise: row.cgstPaise,
     sgstPaise: row.sgstPaise,
     igstPaise: row.igstPaise,
@@ -843,6 +846,7 @@ export class InvoicesService {
           costCentre: true,
           taxTreatment: true,
           subtotalPaise: true,
+          exemptPaise: true,
           cgstPaise: true,
           sgstPaise: true,
           igstPaise: true,
@@ -952,6 +956,7 @@ export class InvoicesService {
           kind: true,
           noteDate: true,
           subtotalPaise: true,
+          exemptPaise: true,
           cgstPaise: true,
           sgstPaise: true,
           igstPaise: true,
@@ -1407,6 +1412,11 @@ export class InvoicesService {
       );
     }
     const subtotalPaise = lines.reduce((sum, line) => sum + line.feePaise, 0);
+    // Pure-agent reimbursements are outside GST value (D-1135): tax is on the rest of the subtotal.
+    const exemptPaise = lines.reduce(
+      (sum, line) => sum + (line.pureAgent ? line.feePaise : 0),
+      0,
+    );
     const interState = isInterState(company.gstin, client.gstin);
     const gstRatePercent = taxRateFor(
       input.extra?.taxTreatment ?? 'STANDARD',
@@ -1418,7 +1428,12 @@ export class InvoicesService {
       'invoices.numberPrefix',
       caller.agencyId,
     );
-    const gst = gstSplit(subtotalPaise, gstRatePercent, interState);
+    const gst = gstSplit(
+      subtotalPaise,
+      gstRatePercent,
+      interState,
+      exemptPaise,
+    );
     if (gst.totalPaise > MAX_INVOICE_PAISE) {
       throw new BadRequestException(
         'This invoice would be over ₹2.14 crore. Split the candidates over two invoices.',
@@ -1460,6 +1475,7 @@ export class InvoicesService {
             invoiceDate: toDbDate(invoiceDate),
             dueDate: toDbDate(dueDate),
             subtotalPaise,
+            exemptPaise,
             gstRatePercent,
             cgstPaise: gst.cgstPaise,
             sgstPaise: gst.sgstPaise,

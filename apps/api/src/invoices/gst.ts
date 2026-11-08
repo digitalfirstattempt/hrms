@@ -17,13 +17,18 @@ export type GstSplit = {
  * together, so the tax is the same either way, and it is always an even number of paise. That can
  * differ from rounding the full 18% once by at most 1 paisa, which is the price of keeping CGST and
  * SGST equal (D-038). Integer maths only: no float ever touches money.
+ *
+ * `exemptPaise` is the part of the subtotal outside GST value, a pure-agent reimbursement (T-1200, D-1135): tax is worked out
+ * on the rest, and the total still adds the whole subtotal to the tax.
  */
 export function gstSplit(
   subtotalPaise: number,
   ratePercent: number,
   interState: boolean,
+  exemptPaise = 0,
 ): GstSplit {
-  const half = Math.floor((subtotalPaise * ratePercent + 100) / 200);
+  const taxablePaise = subtotalPaise - exemptPaise;
+  const half = Math.floor((taxablePaise * ratePercent + 100) / 200);
   return {
     cgstPaise: interState ? 0 : half,
     sgstPaise: interState ? 0 : half,

@@ -47,6 +47,10 @@ export class StaffingExtraResponse {
   @ApiProperty({ type: Number, nullable: true })
   markupBasisPoints: number | null;
 
+  /** Billed at cost as a pure agent, outside GST value (T-1200, D-1135). */
+  @ApiProperty()
+  pureAgent: boolean;
+
   /** The markup on the cost, 0 at cost. */
   @ApiProperty()
   markupPaise: number;

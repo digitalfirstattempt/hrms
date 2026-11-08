@@ -164,6 +164,10 @@ export class InvoiceSummary {
   @ApiProperty()
   subtotalPaise: number;
 
+  /** The part of the subtotal that is a pure-agent reimbursement, outside GST value (T-1200, D-1135); GST is on the rest. */
+  @ApiProperty()
+  exemptPaise: number;
+
   @ApiProperty()
   cgstPaise: number;
 
@@ -276,6 +280,10 @@ export class InvoiceLineResponse {
   /** The same line's markup in basis points, 0 when billed at cost. Null on every other line. */
   @ApiProperty({ type: Number, nullable: true })
   markupBasisPoints: number | null;
+
+  /** A pure-agent reimbursement line (T-1200, D-1135): billed at cost and outside GST value. False on every other line. */
+  @ApiProperty()
+  pureAgent: boolean;
 }
 
 /** Why and by whom an invoice was voided. */
