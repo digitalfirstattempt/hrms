@@ -494,7 +494,9 @@ describe('Payroll staffing invoice (e2e)', () => {
     expect(before.body.feeRevisionId).toBe(first.id);
     expect(before.body.staffingBasis.ratePaise).toBe(200_000);
 
-    const today = new Date().toISOString().slice(0, 10);
+    const today = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Kolkata',
+    }).format(new Date());
     const asked = await post(
       cookies.boss,
       `/clients/${client.id}/fee-revisions`,
@@ -512,6 +514,14 @@ describe('Payroll staffing invoice (e2e)', () => {
       {},
     );
     expect(approved.status, JSON.stringify(approved.body)).toBe(200);
+
+    const live = await get(
+      cookies.accounts,
+      `/clients/${client.id}/fee-revisions/in-force?on=${today}`,
+    );
+    expect(live.status, JSON.stringify(live.body)).toBe(200);
+    expect(live.body.revisionId).toBe(asked.body.id);
+    expect(live.body.terms.feePaise).toBe(900_000);
 
     const after = await get(cookies.accounts, `/invoices/${res.body.id}`);
     expect(after.status).toBe(200);
