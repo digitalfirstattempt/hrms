@@ -4,10 +4,11 @@ import { Form, FormErrorNote } from "@/components/patterns/form";
 import { Field } from "@/components/patterns/field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { QrCode } from "@/components/patterns/qr-code";
 
 /**
- * Steps to add the account to an authenticator app and the field for its first code (T-866). The app takes the key typed in
- * (every authenticator app has "enter a setup key"), or the `otpauth://` link on a phone that has the app installed.
+ * Steps to add the account to an authenticator app and the field for its first code (T-866). The app scans the QR code (drawn in the browser, D-920),
+ * takes the key typed in (every authenticator app has "enter a setup key"), or opens the `otpauth://` link on a phone that has the app installed.
  */
 export function AuthenticatorSetup({
   secret,
@@ -35,11 +36,12 @@ export function AuthenticatorSetup({
     >
       <ol className="grid list-decimal gap-2 pl-5 text-sm text-muted-foreground">
         <li>Open an authenticator app (Google Authenticator, Microsoft Authenticator, Authy or 1Password).</li>
-        <li>Add an account and choose to enter a setup key.</li>
-        <li>Type this key, then enter the 6-digit code the app shows.</li>
+        <li>Add an account and scan the QR code, or choose to enter a setup key.</li>
+        <li>Then enter the 6-digit code the app shows.</li>
       </ol>
+      <QrCode value={otpauthUrl} label="QR code for your authenticator app" className="size-44 max-w-full justify-self-center rounded-md border" />
       <div className="grid gap-1">
-        <span className="text-sm font-medium">Setup key</span>
+        <span className="text-sm font-medium">Or type this setup key</span>
         <code data-testid="mfa-secret" className="rounded-md border bg-muted px-3 py-2 font-mono text-sm break-all select-all">
           {secret}
         </code>
