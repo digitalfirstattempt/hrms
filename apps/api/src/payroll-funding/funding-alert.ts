@@ -45,41 +45,40 @@ export function alertMonths(ctx: FundingAlertContext): string[] {
  * Clients with a shortage that no promise due by the payout day covers, for each month inside its alert window.
  * It is the funding report's `uncoveredPaise > 0` rows (`payrollFundingCtes`), so the alert's count equals the
  * report's list under "only clients with a shortage" for a month that is not covered by a promise. `limit` lists the
- * first few, soonest payout first; without it only the count is wanted.
+ * first few, soonest payout first. One query per month returns the month's count (`COUNT(*) OVER ()`) and its first
+ * rows, so the funding CTE runs once per month. `limit` is at least 1.
  */
 export async function fundingShortages(
   db: Db,
   caller: Caller,
   ctx: FundingAlertContext,
-  limit?: number,
+  limit = 1,
 ): Promise<{ total: number; items: FundingShortage[] }> {
   let total = 0;
   const items: FundingShortage[] = [];
   for (const month of alertMonths(ctx)) {
-    const base = payrollFundingCtes(caller, {
-      month,
-      today: ctx.today,
-      payoutDay: ctx.payoutDay,
-    });
-    const [count] = await db.$queryRaw<{ total: number }[]>(Prisma.sql`
-      ${base}
-      SELECT COUNT(*)::int AS "total" FROM grouped WHERE "uncoveredPaise" > 0`);
-    total += count?.total ?? 0;
-    if (limit !== undefined && items.length < limit && (count?.total ?? 0) > 0) {
-      const rows = await db.$queryRaw<{ clientId: string; clientName: string }[]>(
-        Prisma.sql`
-          ${base}
-          SELECT "clientId", "clientName" FROM grouped WHERE "uncoveredPaise" > 0
-          ORDER BY "uncoveredPaise" DESC, "clientName", "clientId"
-          LIMIT ${limit - items.length}`,
-      );
-      for (const row of rows) {
-        items.push({
-          ...row,
+    const rows = await db.$queryRaw<
+      { clientId: string; clientName: string; total: number }[]
+    >(
+      Prisma.sql`
+        ${payrollFundingCtes(caller, {
           month,
-          payoutOn: fundingPayoutDay(month, ctx.payoutDay),
-        });
-      }
+          today: ctx.today,
+          payoutDay: ctx.payoutDay,
+        })}
+        SELECT "clientId", "clientName", (COUNT(*) OVER ())::int AS "total" FROM grouped
+        WHERE "uncoveredPaise" > 0
+        ORDER BY "uncoveredPaise" DESC, "clientName", "clientId"
+        LIMIT ${Math.max(limit, 1)}`,
+    );
+    total += rows[0]?.total ?? 0;
+    for (const { total: _t, ...row } of rows) {
+      if (items.length >= limit) break;
+      items.push({
+        ...row,
+        month,
+        payoutOn: fundingPayoutDay(month, ctx.payoutDay),
+      });
     }
   }
   return { total, items };

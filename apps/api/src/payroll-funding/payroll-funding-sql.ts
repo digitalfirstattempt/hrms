@@ -24,7 +24,7 @@ export interface FundingSqlQuery {
  * per client in the caller's scope that has a deployed person, an advance balance or an issued invoice in the month.
  * A client with funds and no payroll shows a surplus. Shared by the report and the dashboard alert, so the alert's
  * count is the report's `uncoveredPaise > 0` rows, never a second rule. A promise counts as expected only while it is
- * live, not lapsed (dated today or later) and due by the payout day, and never for more than the shortage.
+ * live, not lapsed (dated today or later) and due by the payout day, never for more than the shortage, and net of the staffing cash and deposit offsets received after the earliest live promise was made.
  */
 export function payrollFundingCtes(
   caller: Caller,
@@ -87,15 +87,28 @@ export function payrollFundingCtes(
         LEFT JOIN applied ON applied."clientId" = c."id"
         WHERE cash."clientId" IS NOT NULL OR applied."clientId" IS NOT NULL
       ),
-      prom AS (
+      prom0 AS (
         SELECT fp."clientId",
           SUM(fp."amountPaise")::bigint AS "promisedPaise",
-          COALESCE(SUM(fp."amountPaise") FILTER (WHERE fp."expectedOn" >= ${today}::date AND fp."expectedOn" <= ${payoutOn}::date), 0)::bigint AS "inTimePaise",
+          COALESCE(SUM(fp."amountPaise") FILTER (WHERE fp."expectedOn" >= ${today}::date AND fp."expectedOn" <= ${payoutOn}::date), 0)::bigint AS "inTimeGrossPaise",
+          MIN(fp."createdAt") FILTER (WHERE fp."expectedOn" >= ${today}::date AND fp."expectedOn" <= ${payoutOn}::date) AS "sinceAt",
           MIN(fp."expectedOn") FILTER (WHERE fp."expectedOn" >= ${today}::date) AS "nextPromiseOn"
         FROM "client_funding_promises" fp
         JOIN "clients" c ON c."id" = fp."clientId"
         WHERE fp."month" = ${first}::date AND fp."archivedAt" IS NULL ${scope}
         GROUP BY fp."clientId"
+      ),
+      prom AS (
+        SELECT p0."clientId", p0."promisedPaise", p0."nextPromiseOn",
+          GREATEST(p0."inTimeGrossPaise" - (
+            COALESCE((SELECT SUM(p."amountPaise") FROM staffing s
+              JOIN "payments" p ON p."invoiceId" = s."id" AND p."archivedAt" IS NULL AND p."createdAt" > p0."sinceAt"
+              WHERE s."clientId" = p0."clientId"), 0)
+            + COALESCE((SELECT -SUM(e."deltaPaise") FROM staffing s
+              JOIN "client_deposit_entries" e ON e."invoiceId" = s."id" AND e."kind" IN ('OFFSET', 'REVERSAL') AND e."createdAt" > p0."sinceAt"
+              WHERE s."clientId" = p0."clientId"), 0)
+          ), 0)::bigint AS "inTimePaise"
+        FROM prom0 p0
       ),
       merged AS (
         SELECT c."id" AS "clientId", c."name" AS "clientName", c."code" AS "clientCode",

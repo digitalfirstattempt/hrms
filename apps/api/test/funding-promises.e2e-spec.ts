@@ -3,15 +3,18 @@ import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
 import request from 'supertest';
+import { toDbDate } from './../src/common/date-only.js';
 import { fundingShortages } from './../src/payroll-funding/funding-alert.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import {
   type TestUser,
   bootApp,
   createDeepa,
+  createPaymentRow,
   sessionFor,
   userIds,
 } from './helpers.js';
+import { invoiceNumbering } from './invoice-fixture.js';
 
 // Payroll of 2032-09 is paid out on 2032-10-07 (the Owner's payout day, 7 by default).
 const MONTH = '2032-09';
@@ -124,6 +127,9 @@ describe('Funding promises and the shortage alert (T-1162, e2e)', () => {
       OR: [{ managerId: { in: userIds } }, { createdById: { in: userIds } }],
     };
     await prisma.clientFundingPromise.deleteMany({ where: { client: owned } });
+    await prisma.payment.deleteMany({ where: { invoice: { client: owned } } });
+    await prisma.receipt.deleteMany({ where: { client: owned } });
+    await prisma.invoice.deleteMany({ where: { client: owned } });
     await prisma.payslip.deleteMany({ where: { userId: { in: userIds } } });
     await prisma.employeeDeploymentChange.deleteMany({
       where: { deployment: { client: owned } },
@@ -285,6 +291,64 @@ describe('Funding promises and the shortage alert (T-1162, e2e)', () => {
     });
     found = await shortages(manager);
     expect(found.total).toBe(0);
+  });
+
+  it('nets a promise against money received since it was made, so the rest still alerts', async () => {
+    const { boss, manager, client } = await build();
+    await prisma.clientFundingPromise.create({
+      data: {
+        clientId: client.id,
+        month: MONTH_DATE,
+        amountPaise: 600_000,
+        expectedOn: day('2032-10-05'),
+        createdById: boss.id,
+      },
+    });
+    expect((await row(manager, client.id)).items[0]).toMatchObject({
+      expectedPaise: 600_000,
+    });
+    const gst = Math.round((600_000 * 18) / 118);
+    const invoice = await prisma.invoice.create({
+      data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
+        ...invoiceNumbering('2032-09-10'),
+        clientId: client.id,
+        clientName: 'Deepa client',
+        clientGstin: '27BBBBB1111B1Z5',
+        companyGstin: '27AAPFU0939F1ZV',
+        interState: true,
+        invoiceDate: toDbDate('2032-09-10'),
+        dueDate: toDbDate('2032-09-30'),
+        subtotalPaise: 600_000 - gst,
+        gstRatePercent: 18,
+        cgstPaise: 0,
+        sgstPaise: 0,
+        igstPaise: gst,
+        totalPaise: 600_000,
+        status: 'ISSUED',
+        kind: 'STAFFING',
+        billingMonth: MONTH_DATE,
+        createdById: boss.id,
+      },
+      select: { id: true },
+    });
+    await createPaymentRow(prisma, {
+      data: {
+        invoiceId: invoice.id,
+        amountPaise: 600_000,
+        receivedOn: day('2032-09-20'),
+        method: 'BANK_TRANSFER',
+        recordedById: boss.id,
+      },
+    });
+    const report = await row(manager, client.id);
+    expect(report.items[0]).toMatchObject({
+      shortagePaise: NEED - 600_000,
+      promisedPaise: 600_000,
+      expectedPaise: 0,
+      uncoveredPaise: NEED - 600_000,
+    });
+    expect((await shortages(manager)).total).toBe(1);
   });
 
   it('does not alert before the lead time opens or after the payout day', async () => {

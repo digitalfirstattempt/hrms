@@ -136,7 +136,7 @@ const COUNTS: Record<
 
   // The funding report's clients with a shortage no promise covers, for months whose payout day is near (T-1162).
   FUNDING_SHORTAGES: async (db, user, ctx) =>
-    (await fundingShortages(db, user, fundingContext(ctx))).total,
+    (await fundingFor(db, user, ctx)).total,
 
   // The PENDING fee revisions the caller may decide, on the clients in their scope (T-1370).
   FEE_REVISIONS_PENDING: (db, user) =>
@@ -155,6 +155,20 @@ const COUNTS: Record<
     return row?.total ?? 0;
   },
 };
+
+/** The funding alert's count and first rows, computed once per request (the transaction client) and shared by COUNTS and ITEMS. */
+const fundingByRequest = new WeakMap<
+  Db,
+  ReturnType<typeof fundingShortages>
+>();
+function fundingFor(db: Db, user: Caller, ctx: AlertContext) {
+  let found = fundingByRequest.get(db);
+  if (!found) {
+    found = fundingShortages(db, user, fundingContext(ctx), ALERT_ITEMS_MAX);
+    fundingByRequest.set(db, found);
+  }
+  return found;
+}
 
 function fundingContext(ctx: AlertContext) {
   return {
@@ -202,12 +216,7 @@ const ITEMS: Partial<
 > = {
   // No amount on the dashboard: the line names the payout day and opens the month's short clients.
   FUNDING_SHORTAGES: async (db, user, ctx) => {
-    const { items } = await fundingShortages(
-      db,
-      user,
-      fundingContext(ctx),
-      ALERT_ITEMS_MAX,
-    );
+    const { items } = await fundingFor(db, user, ctx);
     return items.map((row) => ({
       id: `${row.clientId}:${row.month}`,
       label: row.clientName,
