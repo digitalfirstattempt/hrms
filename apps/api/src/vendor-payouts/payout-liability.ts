@@ -24,6 +24,7 @@ export const LIABILITY_SELECT = {
   recoveredAt: true,
   recoveredBy: { select: PERSON_SELECT },
   recoveryNote: true,
+  nettedAdjustment: { select: { payout: { select: { code: true } } } },
 } satisfies Prisma.VendorPayoutLiabilitySelect;
 
 type LiabilityRow = Prisma.VendorPayoutLiabilityGetPayload<{
@@ -33,9 +34,17 @@ type LiabilityRow = Prisma.VendorPayoutLiabilityGetPayload<{
 export function liabilityResponse(
   row: LiabilityRow,
 ): VendorPayoutLiabilityResponse {
-  const { droppedOn, createdAt, decidedAt, recoveredAt, ...rest } = row;
+  const {
+    droppedOn,
+    createdAt,
+    decidedAt,
+    recoveredAt,
+    nettedAdjustment,
+    ...rest
+  } = row;
   return {
     ...rest,
+    nettedIntoPayoutCode: nettedAdjustment?.payout.code ?? null,
     droppedOn: fromDbDate(droppedOn) as string,
     recordedAt: createdAt.toISOString(),
     decidedAt: decidedAt?.toISOString() ?? null,

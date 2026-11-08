@@ -44,6 +44,7 @@ import {
 import { PayoutLiabilityService } from './payout-liability.service.js';
 import {
   LiabilityNoteDto,
+  NetClawbackDto,
   RecordLiabilityDto,
   RejectLiabilityDto,
 } from './dto/record-liability.dto.js';
@@ -220,6 +221,28 @@ export class VendorPayoutsController {
     @Body() body: LiabilityNoteDto,
   ): Promise<VendorPayoutLiabilityResponse> {
     return this.liabilities.recover(user, id, body);
+  }
+
+  @Post('liabilities/:id/net')
+  @Roles(...VENDOR_LIABILITY_RECORD_ROLES)
+  @HttpCode(200)
+  @ApiOkResponse({ type: VendorPayoutLiabilityResponse })
+  @ApiNotFoundResponse({
+    description: 'The liability or payout was not found.',
+  })
+  @ApiBadRequestResponse({
+    description: 'The payout is not another payout of the same vendor.',
+  })
+  @ApiConflictResponse({
+    description:
+      'There is no open claw-back, or the payout is not due or owes too little.',
+  })
+  netLiability(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: NetClawbackDto,
+  ): Promise<VendorPayoutLiabilityResponse> {
+    return this.liabilities.net(user, id, body);
   }
 
   @Post(':id/adjust')

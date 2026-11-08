@@ -7908,6 +7908,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/vendor-payouts/liabilities/{id}/net": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["VendorPayoutsController_netLiability"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/vendor-payouts/{id}/adjust": {
         parameters: {
             query?: never;
@@ -18449,6 +18465,7 @@ export interface components {
             recoveredAt: string | null;
             recoveredBy: components["schemas"]["PersonSummary"] | null;
             recoveryNote: string | null;
+            nettedIntoPayoutCode: number | null;
         };
         VendorPayoutPaymentResponse: {
             /** Format: uuid */
@@ -18505,6 +18522,11 @@ export interface components {
         };
         RejectLiabilityDto: {
             note: string;
+        };
+        NetClawbackDto: {
+            /** Format: uuid */
+            payoutId: string;
+            note?: string | null;
         };
         AdjustPayoutDto: {
             /** @example -50000 */
@@ -41672,6 +41694,52 @@ export interface operations {
                 content?: never;
             };
             /** @description There is no open claw-back. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorPayoutsController_netLiability: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NetClawbackDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorPayoutLiabilityResponse"];
+                };
+            };
+            /** @description The payout is not another payout of the same vendor. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The liability or payout was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description There is no open claw-back, or the payout is not due or owes too little. */
             409: {
                 headers: {
                     [name: string]: unknown;

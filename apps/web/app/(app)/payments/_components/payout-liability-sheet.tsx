@@ -22,7 +22,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { vendorPayoutCode } from "@/lib/codes";
 import { formatBusinessDate, kolkataDay, todayInIndia } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
-import { useLiabilityStep, usePayoutLedger, useRecordLiability, type PayoutLiability, type VendorPayout } from "./queries";
+import { useLiabilityStep, useNetClawback, usePayoutLedger, useRecordLiability, useVendorPayoutList, type PayoutLiability, type VendorPayout } from "./queries";
 
 const TONE: Record<PayoutLiability["status"], Tone> = { PROPOSED: "warning", APPROVED: "danger", REJECTED: "neutral" };
 
@@ -66,7 +66,7 @@ function Body({ payout, canRecord, canDecide }: { payout: VendorPayout; canRecor
           {data.liabilities.length === 0 && <p className="text-sm text-muted-foreground">No liability recorded.</p>}
           <ul className="grid gap-3">
             {data.liabilities.map((l) => (
-              <LiabilityCard key={l.id} liability={l} canRecord={canRecord} canDecide={canDecide} />
+              <LiabilityCard key={l.id} liability={l} payout={payout} canRecord={canRecord} canDecide={canDecide} />
             ))}
           </ul>
           {canRecord && !live && payout.status !== "CANCELLED" && <RecordForm payout={payout} />}
@@ -76,7 +76,7 @@ function Body({ payout, canRecord, canDecide }: { payout: VendorPayout; canRecor
   );
 }
 
-function LiabilityCard({ liability: l, canRecord, canDecide }: { liability: PayoutLiability; canRecord: boolean; canDecide: boolean }) {
+function LiabilityCard({ liability: l, payout, canRecord, canDecide }: { liability: PayoutLiability; payout: VendorPayout; canRecord: boolean; canDecide: boolean }) {
   const step = useLiabilityStep();
   const [note, setNote] = useState("");
   const run = (which: "approve" | "reject" | "recover") => {
@@ -109,8 +109,10 @@ function LiabilityCard({ liability: l, canRecord, canDecide }: { liability: Payo
         <span className="text-xs text-muted-foreground tabular">
           {formatPaise(l.reducedPaise ?? 0)} held back from what was owed · {formatPaise(l.clawbackPaise ?? 0)} to take back
           {l.recoveredAt && ` · recovered ${formatBusinessDate(kolkataDay(l.recoveredAt))} by ${l.recoveredBy?.name ?? "someone"}`}
+          {l.nettedIntoPayoutCode !== null && ` · netted into ${vendorPayoutCode(l.nettedIntoPayoutCode)}`}
         </span>
       )}
+      {canRecord && l.status === "APPROVED" && (l.clawbackPaise ?? 0) > 0 && !l.recoveredAt && <NetForm liability={l} payout={payout} />}
       {((canDecide && l.status === "PROPOSED") || (canRecord && l.status === "APPROVED" && (l.clawbackPaise ?? 0) > 0 && !l.recoveredAt)) && (
         <div className="grid gap-2">
           <Input value={note} onChange={(e) => setNote(e.target.value)} maxLength={MAX_LIABILITY_NOTE} placeholder={l.status === "PROPOSED" ? "Note (required to reject)" : "Note, for example the refund reference"} aria-label="Note" autoComplete="off" />
@@ -177,5 +179,41 @@ function RecordForm({ payout }: { payout: VendorPayout }) {
         {record.isPending ? "Saving…" : "Record liability"}
       </Button>
     </Form>
+  );
+}
+
+/** Picks one of the vendor's other due payouts to take an open claw-back off, whole (T-1080, D-932). The API checks the rest. */
+function NetForm({ liability: l, payout }: { liability: PayoutLiability; payout: VendorPayout }) {
+  const net = useNetClawback();
+  const [target, setTarget] = useState("");
+  const due = useVendorPayoutList({ vendorId: payout.vendor.id, status: "DUE", pageSize: 50 });
+  const options = (due.data?.items ?? []).filter((p) => p.id !== payout.id && p.outstandingPaise > (l.clawbackPaise ?? 0));
+  return (
+    <div className="grid gap-2 rounded-md border bg-primary-soft p-2">
+      <span className="text-xs text-muted-foreground">Or take it off a later payout of this vendor, once, as an adjustment.</span>
+      <div className="flex flex-wrap items-center gap-2">
+        <Select value={target} onValueChange={setTarget}>
+          <SelectTrigger className="min-w-0 flex-1" aria-label="Payout to net against">
+            <SelectValue placeholder={options.length === 0 ? "No due payout owes enough" : "Choose a due payout"} />
+          </SelectTrigger>
+          <SelectContent>
+            {options.map((p) => (
+              <SelectItem key={p.id} value={p.id}>
+                {vendorPayoutCode(p.code)} · owes {formatPaise(p.outstandingPaise)}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={!target || net.isPending}
+          onClick={() => net.mutate({ id: l.id, payoutId: target }, { onSuccess: () => toast.success("Claw-back netted into the payout."), onError: (e) => toast.error(e.message) })}
+        >
+          Net into payout
+        </Button>
+      </div>
+    </div>
   );
 }

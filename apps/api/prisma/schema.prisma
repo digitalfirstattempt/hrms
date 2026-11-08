@@ -5270,7 +5270,8 @@ model VendorPayoutAdjustment {
   payout VendorPayout @relation(fields: [payoutId], references: [id])
   by     User         @relation("VendorPayoutAdjustmentBy", fields: [byId], references: [id])
 
-  liability VendorPayoutLiability?
+  liability       VendorPayoutLiability? @relation("LiabilitySettledBy")
+  nettedLiability VendorPayoutLiability? @relation("LiabilityNettedBy")
 
   @@index([payoutId, createdAt])
   @@index([byId])
@@ -5305,11 +5306,14 @@ model VendorPayoutLiability {
   recoveredAt   DateTime?
   recoveredById String?
   recoveryNote  String?
+  /// Set when the open claw-back was netted into a later payout of the same vendor (T-1080, D-932): the negative adjustment on that payout. `recoveredAt` is set in the same step.
+  nettedAdjustmentId String?          @unique
   createdAt     DateTime              @default(now())
   updatedAt     DateTime              @updatedAt
 
   payout      VendorPayout            @relation(fields: [payoutId], references: [id])
-  adjustment  VendorPayoutAdjustment? @relation(fields: [adjustmentId], references: [id])
+  adjustment  VendorPayoutAdjustment? @relation("LiabilitySettledBy", fields: [adjustmentId], references: [id])
+  nettedAdjustment VendorPayoutAdjustment? @relation("LiabilityNettedBy", fields: [nettedAdjustmentId], references: [id])
   recordedBy  User                    @relation("VendorLiabilityRecordedBy", fields: [recordedById], references: [id])
   decidedBy   User?                   @relation("VendorLiabilityDecidedBy", fields: [decidedById], references: [id])
   recoveredBy User?                   @relation("VendorLiabilityRecoveredBy", fields: [recoveredById], references: [id])

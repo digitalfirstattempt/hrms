@@ -246,6 +246,15 @@ export function useRecordLiability() {
   });
 }
 
+/** Nets an open claw-back into another due payout of the same vendor (T-1080, D-932). */
+export function useNetClawback() {
+  const refresh = useRefreshPayouts();
+  return useMutation({
+    mutationFn: ({ id, payoutId, note }: { id: string; payoutId: string; note?: string }) => unwrap(api.POST("/vendor-payouts/liabilities/{id}/net", { params: { path: { id } }, body: { payoutId, note: note ?? null } })),
+    onSuccess: refresh,
+  });
+}
+
 /** Approve, reject (note required) or mark the claw-back recovered on a liability (T-851). */
 export type LiabilityStep = "approve" | "reject" | "recover";
 
