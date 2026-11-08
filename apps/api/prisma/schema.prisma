@@ -832,6 +832,7 @@ model User {
   billingDisputesProposed               BillingDispute[]                      @relation("BillingDisputeProposedBy")
   billingDisputesDecided                BillingDispute[]                      @relation("BillingDisputeDecidedBy")
   billingDisputeChangesMade             BillingDisputeChange[]                @relation("BillingDisputeChangeBy")
+  billingDisputeAttachmentsMade         BillingDisputeAttachment[]            @relation("BillingDisputeAttachmentBy")
   feeRevisionsRequested                 ClientFeeRevision[]                   @relation("FeeRevisionRequestedBy")
   feeRevisionsDecided                   ClientFeeRevision[]                   @relation("FeeRevisionDecidedBy")
   feeRevisionChangesMade                ClientFeeRevisionChange[]             @relation("FeeRevisionChangeBy")
@@ -6307,7 +6308,8 @@ model BillingDispute {
   proposedBy User?                  @relation("BillingDisputeProposedBy", fields: [proposedById], references: [id])
   decidedBy  User?                  @relation("BillingDisputeDecidedBy", fields: [decidedById], references: [id])
   note       InvoiceNote?           @relation(fields: [noteId], references: [id])
-  changes    BillingDisputeChange[]
+  changes     BillingDisputeChange[]
+  attachments BillingDisputeAttachment[]
 
   @@index([invoiceId, createdAt])
   @@index([status, createdAt])
@@ -6336,6 +6338,27 @@ model BillingDisputeChange {
   @@index([changedById])
   @@index([createdAt])
   @@map("billing_dispute_changes")
+}
+
+/// A file the recorder attached to a dispute: the client email or deduction statement (T-1172, D-951). The file lives
+/// under `UPLOAD_DIR` (D-023); the dispute's invoice carries the agency scope. Never deleted.
+model BillingDisputeAttachment {
+  id           String   @id @default(uuid())
+  disputeId    String
+  key          String
+  fileName     String
+  mimeType     String
+  sizeBytes    Int
+  uploadedById String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  dispute    BillingDispute @relation(fields: [disputeId], references: [id])
+  uploadedBy User           @relation("BillingDisputeAttachmentBy", fields: [uploadedById], references: [id])
+
+  @@index([disputeId])
+  @@index([uploadedById])
+  @@map("billing_dispute_attachments")
 }
 
 /// What a candidate agrees to (T-839, D-261). Mirrors `CONSENT_PURPOSES` in `@fa/shared`.

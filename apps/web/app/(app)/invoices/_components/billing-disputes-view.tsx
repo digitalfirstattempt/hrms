@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import {
+  BILLING_DISPUTE_ATTACHMENT_MAX,
   BILLING_DISPUTE_KINDS,
   BILLING_DISPUTE_KIND_LABEL,
   BILLING_DISPUTE_OUTCOMES,
@@ -10,6 +11,7 @@ import {
   BILLING_DISPUTE_REASON_LABEL,
   BILLING_DISPUTE_STATUSES,
   BILLING_DISPUTE_STATUS_LABEL,
+  BILLING_DISPUTE_LIVE_STATUSES,
   BILLING_DISPUTE_TEXT_MAX,
   DEFAULT_PAGE_SIZE,
   ROLE_LABEL,
@@ -25,6 +27,7 @@ import {
 } from "@fa/shared";
 import { Lock, Scale } from "lucide-react";
 import { toast } from "sonner";
+import { TicketEvidence } from "@/components/patterns/ticket-evidence";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { Field } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
@@ -41,6 +44,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
+import { errorMessage } from "@/lib/api/errors";
+import { saveBlob } from "@/lib/save-blob";
 import { formatDateTimeWithYear } from "@/lib/datetime";
 import { useListParams } from "@/lib/list-params";
 import { formatPaise, paiseToRupeeInput, rupeeInputToPaise } from "@/lib/money";
@@ -48,6 +53,8 @@ import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
 import {
   useApproveBillingDispute,
+  useAttachBillingDisputeFile,
+  useDownloadBillingDisputeFile,
   useBillingDispute,
   useBillingDisputes,
   useDeclineBillingDispute,
@@ -551,10 +558,14 @@ function DecisionForm({ row, kind, onDone }: { row: BillingDispute; kind: "appro
 
 function Trail({ row, onDone }: { row: BillingDispute; onDone: () => void }) {
   const { data, isPending, error } = useBillingDispute(row.id);
+  const me = useCurrentUser();
+  const download = useDownloadBillingDisputeFile();
+  const attach = useAttachBillingDisputeFile();
+  const live = BILLING_DISPUTE_LIVE_STATUSES.some((s) => s === (data?.status ?? row.status));
   return (
     <>
       <DialogHeader>
-        <DialogTitle>History of the dispute</DialogTitle>
+        <DialogTitle>History and files of the dispute</DialogTitle>
         <DialogDescription>
           {row.number} ({row.clientName}), {formatPaise(row.amountPaise)} contested before tax.
         </DialogDescription>
@@ -578,6 +589,39 @@ function Trail({ row, onDone }: { row: BillingDispute; onDone: () => void }) {
             </li>
           ))}
         </ol>
+      )}
+      {data && (
+        <section aria-labelledby="dispute-files" className="grid gap-2">
+          <h3 id="dispute-files" className="text-overline text-muted-foreground uppercase">
+            Files
+          </h3>
+          <TicketEvidence
+            evidence={data.attachments.map((a) => ({ id: a.id, fileName: a.fileName, sizeBytes: a.sizeBytes, uploadedAt: a.createdAt, byVendor: a.uploadedBy.id === me.id }))}
+            canAdd={live && canWriteBillingDispute(me.role)}
+            max={BILLING_DISPUTE_ATTACHMENT_MAX}
+            noun="dispute"
+            emptyText="No client email or statement attached."
+            addLabel="Attach the client email or statement"
+            labels={{ own: "you", other: "a teammate" }}
+            downloading={download.isPending}
+            onDownload={(item) => download.mutate({ id: row.id, attachmentId: item.id }, { onSuccess: (blob) => saveBlob(blob, item.fileName), onError: (e) => toast.error(errorMessage(e)) })}
+            upload={{
+              mutate: (file, options) =>
+                attach.mutate(
+                  { id: row.id, file },
+                  {
+                    onSuccess: () => {
+                      toast.success("File added.");
+                      options.onSuccess();
+                    },
+                  },
+                ),
+              isPending: attach.isPending,
+              error: attach.error,
+              reset: attach.reset,
+            }}
+          />
+        </section>
       )}
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>

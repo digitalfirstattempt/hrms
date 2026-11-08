@@ -73,3 +73,6 @@ export function canWriteBillingDispute(role: Role): boolean {
 export function canDecideBillingDispute(role: Role): boolean {
   return BILLING_DISPUTE_DECIDE_ROLES.some((r) => r === role);
 }
+
+/** Most files one dispute holds: the client's email, a deduction statement and a few more (T-1172, D-951). */
+export const BILLING_DISPUTE_ATTACHMENT_MAX = 5;

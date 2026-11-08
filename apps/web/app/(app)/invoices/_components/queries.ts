@@ -596,3 +596,31 @@ export function useWithdrawBillingDispute() {
     onSettled: refresh,
   });
 }
+
+/** Attaches the client's email or deduction statement to a live dispute (`POST /billing-disputes/:id/attachments`, multipart, T-1172). */
+export function useAttachBillingDisputeFile() {
+  const refresh = useRefreshAfterDispute();
+  return useMutation({
+    mutationFn: ({ id, file }: { id: string; file: File }) =>
+      unwrap(
+        api.POST("/billing-disputes/{id}/attachments", {
+          params: { path: { id } },
+          // The generated type says `string` (binary); the real body is the file, sent as multipart.
+          body: { file: "" },
+          bodySerializer: () => {
+            const form = new FormData();
+            form.append("file", file);
+            return form;
+          },
+        }),
+      ),
+    onSettled: refresh,
+  });
+}
+
+/** A dispute's file as a blob (`GET /billing-disputes/:id/attachments/:attachmentId`), for a download. */
+export function useDownloadBillingDisputeFile() {
+  return useMutation({
+    mutationFn: ({ id, attachmentId }: { id: string; attachmentId: string }) => unwrap(api.GET("/billing-disputes/{id}/attachments/{attachmentId}", { params: { path: { id, attachmentId } }, parseAs: "blob" as const })),
+  });
+}

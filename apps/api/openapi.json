@@ -23870,6 +23870,119 @@
         ]
       }
     },
+    "/billing-disputes/{id}/attachments": {
+      "post": {
+        "operationId": "BillingDisputesController_attach",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The client email or deduction statement: PDF, JPG or PNG, at most 2 MB.",
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingDisputeAttachmentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No file, not a PDF/JPG/PNG, or larger than 2 MB."
+          },
+          "404": {
+            "description": "Dispute not found or not yours."
+          },
+          "409": {
+            "description": "Decided, or already holds five files."
+          }
+        },
+        "tags": [
+          "BillingDisputes"
+        ]
+      }
+    },
+    "/billing-disputes/{id}/attachments/{attachmentId}": {
+      "get": {
+        "operationId": "BillingDisputesController_attachment",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "attachmentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file, as an attachment.",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such dispute or file, or not yours."
+          }
+        },
+        "tags": [
+          "BillingDisputes"
+        ]
+      }
+    },
     "/invoices/{id}/reconciliation": {
       "get": {
         "operationId": "InvoiceReconciliationController_get",
@@ -62299,6 +62412,39 @@
           "createdAt"
         ]
       },
+      "BillingDisputeAttachmentResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "mimeType": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "integer"
+          },
+          "uploadedBy": {
+            "$ref": "#/components/schemas/BillingDisputePerson"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "fileName",
+          "mimeType",
+          "sizeBytes",
+          "uploadedBy",
+          "createdAt"
+        ]
+      },
       "BillingDisputeDetailResponse": {
         "type": "object",
         "properties": {
@@ -62445,6 +62591,12 @@
             "items": {
               "$ref": "#/components/schemas/BillingDisputeChangeResponse"
             }
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BillingDisputeAttachmentResponse"
+            }
           }
         },
         "required": [
@@ -62474,7 +62626,8 @@
           "noteKind",
           "noteSubtotalPaise",
           "noteTotalPaise",
-          "trail"
+          "trail",
+          "attachments"
         ]
       },
       "CreateBillingDisputeDto": {
