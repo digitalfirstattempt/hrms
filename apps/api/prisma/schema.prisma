@@ -762,6 +762,9 @@ model User {
   deploymentEvents    EmployeeDeploymentEvent[]  @relation("DeploymentEventBy")
   settlementsMade     DeploymentSettlement[]     @relation("SettlementCreatedBy")
   settlementsApproved DeploymentSettlement[]     @relation("SettlementApprovedBy")
+  settlementDisbursementsRecorded SettlementDisbursement[] @relation("SettlementDisbursementRecordedBy")
+  settlementDisbursementsReversed SettlementDisbursement[] @relation("SettlementDisbursementReversedBy")
+  settlementDisbursementEvents SettlementDisbursementEvent[] @relation("SettlementDisbursementEventBy")
   settlements         DeploymentSettlement[]     @relation("SettlementEmployee")
 
   // Approved attendance and timesheets (T-898, D-309).
@@ -1729,6 +1732,7 @@ model DeploymentSettlement {
   user       User               @relation("SettlementEmployee", fields: [userId], references: [id])
   createdBy  User               @relation("SettlementCreatedBy", fields: [createdById], references: [id])
   approvedBy User?              @relation("SettlementApprovedBy", fields: [approvedById], references: [id])
+  disbursements SettlementDisbursement[]
 
   @@index([userId])
   @@index([status])
@@ -8288,4 +8292,54 @@ model PlatformCreditNote {
   @@index([subscriptionId])
   @@index([createdById])
   @@map("platform_credit_notes")
+}
+
+/// A bank payment of an approved final settlement (T-1092, D-1105), the settlement twin of `PayslipDisbursement`: PAID,
+/// FAILED (the bank refused it) or REVERSED (a PAID one the bank took back). The amount is always the settlement's net.
+/// A partial unique index in the migration lets one settlement hold at most one PAID row, so it is paid once.
+model SettlementDisbursement {
+  id            String             @id @default(uuid())
+  settlementId  String
+  status        DisbursementStatus
+  amountPaise   Int
+  reference     String
+  paidOn        DateTime           @db.Date
+  failureReason String?
+  reversedAt    DateTime?
+  reversedById  String?
+  reverseReason String?
+  recordedById  String
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+
+  settlement DeploymentSettlement          @relation(fields: [settlementId], references: [id])
+  recordedBy User                          @relation("SettlementDisbursementRecordedBy", fields: [recordedById], references: [id])
+  reversedBy User?                         @relation("SettlementDisbursementReversedBy", fields: [reversedById], references: [id])
+  events     SettlementDisbursementEvent[]
+
+  @@unique([settlementId], where: raw("\"status\" = 'PAID'"), map: "settlement_disbursements_one_paid")
+  @@index([settlementId])
+  @@index([recordedById])
+  @@index([reversedById])
+  @@index([reference])
+  @@map("settlement_disbursements")
+}
+
+/// Audit log of a settlement payment (T-1092, D-1105): one row when recorded (PAID or FAILED) and one when reversed. Append only.
+model SettlementDisbursementEvent {
+  id             String             @id @default(uuid())
+  disbursementId String
+  toStatus       DisbursementStatus
+  note           String?
+  byId           String
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  disbursement SettlementDisbursement @relation(fields: [disbursementId], references: [id])
+  by           User                   @relation("SettlementDisbursementEventBy", fields: [byId], references: [id])
+
+  @@index([disbursementId])
+  @@index([byId])
+  @@index([createdAt])
+  @@map("settlement_disbursement_events")
 }

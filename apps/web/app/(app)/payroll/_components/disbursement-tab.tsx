@@ -28,6 +28,7 @@ import { errorMessage } from "@/lib/api/errors";
 import { useApprovePayslips, useDownloadReconciliation, useReconciliation, type ReconciliationRow } from "./disbursement-queries";
 import { payslipCode, payslipPeriod } from "./format";
 import { RecordDisbursementDialog } from "./record-disbursement-dialog";
+import { SettlementPayments } from "./settlement-payments";
 
 const ALL = "all";
 
@@ -214,6 +215,7 @@ export function DisbursementTab() {
           </div>
         </div>
       )}
+      <SettlementPayments key={month} month={month} q={q} />
       <BankFileDialog month={month} open={bankFile} onOpenChange={setBankFile} />
       <StatementImportDialog open={importing} onOpenChange={setImporting} />
       <RecordDisbursementDialog row={recording} onOpenChange={(open) => !open && setRecording(null)} />

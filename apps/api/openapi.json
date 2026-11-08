@@ -6785,6 +6785,171 @@
         ]
       }
     },
+    "/settlement-payments": {
+      "get": {
+        "operationId": "SettlementPaymentsController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "month",
+            "required": true,
+            "in": "query",
+            "description": "YYYY-MM, the exit month.",
+            "schema": {
+              "example": "2026-11",
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "UNPAID",
+                "PAID"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettlementPaymentPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A bad month or filter."
+          }
+        },
+        "tags": [
+          "SettlementPayments"
+        ]
+      },
+      "post": {
+        "operationId": "SettlementPaymentsController_pay",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaySettlementDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettlementPaymentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A bad field, a future date, or no reason on a failure."
+          },
+          "404": {
+            "description": "This settlement was not found."
+          },
+          "409": {
+            "description": "The settlement is not approved, is already paid, or the reference is already recorded."
+          }
+        },
+        "tags": [
+          "SettlementPayments"
+        ]
+      }
+    },
+    "/settlement-payments/{id}/reverse": {
+      "post": {
+        "operationId": "SettlementPaymentsController_reverse",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReverseDisbursementDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettlementPaymentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No reason given."
+          },
+          "404": {
+            "description": "This payment was not found."
+          },
+          "409": {
+            "description": "Only a paid payment can be reversed."
+          }
+        },
+        "tags": [
+          "SettlementPayments"
+        ]
+      }
+    },
     "/assets": {
       "get": {
         "operationId": "AssetsController_list",
@@ -43645,6 +43810,240 @@
         },
         "required": [
           "reason"
+        ]
+      },
+      "SettlementPaymentResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "settlementId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PAID",
+              "FAILED",
+              "REVERSED"
+            ]
+          },
+          "amountPaise": {
+            "type": "number",
+            "description": "Integer paise; the settlement net."
+          },
+          "reference": {
+            "type": "string"
+          },
+          "paidOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "failureReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "reverseReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "reversedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "recordedBy": {
+            "$ref": "#/components/schemas/DisbursementPerson"
+          },
+          "reversedBy": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DisbursementPerson"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "settlementId",
+          "status",
+          "amountPaise",
+          "reference",
+          "paidOn",
+          "failureReason",
+          "reverseReason",
+          "reversedAt",
+          "recordedBy",
+          "reversedBy",
+          "createdAt"
+        ]
+      },
+      "SettlementPaymentRow": {
+        "type": "object",
+        "properties": {
+          "settlementId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "deploymentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "employee": {
+            "$ref": "#/components/schemas/DisbursementPerson"
+          },
+          "month": {
+            "type": "string",
+            "example": "2026-11"
+          },
+          "lastWorkingDay": {
+            "type": "string",
+            "format": "date"
+          },
+          "netPaise": {
+            "type": "number",
+            "description": "Integer paise."
+          },
+          "approvedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "UNPAID",
+              "PAID"
+            ]
+          },
+          "failedCount": {
+            "type": "number",
+            "description": "Payments the bank refused."
+          },
+          "reversedCount": {
+            "type": "number",
+            "description": "Payments the bank took back."
+          },
+          "payments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SettlementPaymentResponse"
+            }
+          }
+        },
+        "required": [
+          "settlementId",
+          "deploymentId",
+          "employee",
+          "month",
+          "lastWorkingDay",
+          "netPaise",
+          "approvedAt",
+          "state",
+          "failedCount",
+          "reversedCount",
+          "payments"
+        ]
+      },
+      "SettlementPaymentTotals": {
+        "type": "object",
+        "properties": {
+          "approvedPaise": {
+            "type": "number",
+            "description": "Net of every approved settlement matched."
+          },
+          "paidPaise": {
+            "type": "number"
+          },
+          "unpaidPaise": {
+            "type": "number"
+          },
+          "unpaidCount": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "approvedPaise",
+          "paidPaise",
+          "unpaidPaise",
+          "unpaidCount"
+        ]
+      },
+      "SettlementPaymentPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SettlementPaymentRow"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/SettlementPaymentTotals"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize",
+          "totals"
+        ]
+      },
+      "PaySettlementDto": {
+        "type": "object",
+        "properties": {
+          "reference": {
+            "type": "string",
+            "example": "UTR2026110512345",
+            "maxLength": 64
+          },
+          "paidOn": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-11-05"
+          },
+          "settlementId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "PAID",
+              "FAILED"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500,
+            "description": "The bank's reason; required when the outcome is failed."
+          }
+        },
+        "required": [
+          "reference",
+          "paidOn",
+          "settlementId",
+          "outcome"
         ]
       },
       "AssetHolder": {
