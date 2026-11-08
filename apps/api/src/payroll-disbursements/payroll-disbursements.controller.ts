@@ -27,10 +27,9 @@ import { attachmentDisposition } from '../common/content-disposition.js';
 import { PayrollCostReportQuery } from '../payroll/dto/payroll-cost-report.query.js';
 import { BankFilePreviewResponse } from './dto/bank-file.response.js';
 import { StatementImportResponse } from './dto/statement-import.response.js';
-import { DISBURSEMENT_ROLES } from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
-import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { ApprovePayslipsDto } from './dto/approve-payslips.dto.js';
 import { BatchDisbursementDto } from './dto/batch-disbursement.dto.js';
 import { ExportReconciliationQuery } from './dto/export-reconciliation.query.js';
@@ -59,11 +58,11 @@ const STATEMENT_BODY = {
  * (Owner, Accounts: the `payroll` NavItem's roles) read and write; rows follow `payslipScope`.
  */
 @Controller('payroll-disbursements')
-@Roles(...DISBURSEMENT_ROLES)
 export class PayrollDisbursementsController {
   constructor(private readonly disbursements: PayrollDisbursementsService) {}
 
   @Get('reconciliation')
+  @RequirePermission('payroll_disbursements', 'view')
   @ApiOkResponse({ type: ReconciliationPage })
   @ApiBadRequestResponse({ description: 'A bad month or filter.' })
   reconciliation(
@@ -75,6 +74,7 @@ export class PayrollDisbursementsController {
 
   /** Declared before `:id/reverse` and next to the screen's read: it uses the same query (T-1024, D-417). */
   @Get('reconciliation/export')
+  @RequirePermission('payroll_disbursements', 'export')
   @ApiProduces('text/csv')
   @ApiOkResponse({
     description:
@@ -98,6 +98,7 @@ export class PayrollDisbursementsController {
   }
 
   @Get()
+  @RequirePermission('payroll_disbursements', 'view')
   @ApiOkResponse({ type: DisbursementPage })
   @ApiNotFoundResponse({ description: 'This payslip was not found.' })
   list(
@@ -109,6 +110,7 @@ export class PayrollDisbursementsController {
 
   /** Declared before `:id/reverse`; the file reveals account numbers, each logged as an identity reveal (D-393). */
   @Get('bank-file/preview')
+  @RequirePermission('payroll_disbursements', 'view')
   @ApiOkResponse({ type: BankFilePreviewResponse })
   @ApiBadRequestResponse({ description: 'A bad month, or too many payslips.' })
   bankFilePreview(
@@ -119,6 +121,7 @@ export class PayrollDisbursementsController {
   }
 
   @Get('bank-file')
+  @RequirePermission('payroll_disbursements', 'export')
   @ApiProduces('text/csv')
   @ApiOkResponse({
     description:
@@ -141,6 +144,7 @@ export class PayrollDisbursementsController {
   }
 
   @Post('statement/preview')
+  @RequirePermission('payroll_disbursements', 'view')
   @HttpCode(200)
   @UseInterceptors(StatementImportInterceptor)
   @ApiConsumes('multipart/form-data')
@@ -160,6 +164,7 @@ export class PayrollDisbursementsController {
   }
 
   @Post('statement')
+  @RequirePermission('payroll_disbursements', 'create')
   @HttpCode(200)
   @UseInterceptors(StatementImportInterceptor)
   @ApiConsumes('multipart/form-data')
@@ -179,6 +184,7 @@ export class PayrollDisbursementsController {
   }
 
   @Post('approve')
+  @RequirePermission('payroll_disbursements', 'approve')
   @HttpCode(200)
   @ApiOkResponse({ type: ApprovePayslipsResponse })
   @ApiBadRequestResponse({ description: 'A bad month.' })
@@ -190,6 +196,7 @@ export class PayrollDisbursementsController {
   }
 
   @Post()
+  @RequirePermission('payroll_disbursements', 'create')
   @ApiOkResponse({ type: DisbursementResponse })
   @ApiBadRequestResponse({
     description: 'A bad field, a future date, or no reason on a failure.',
@@ -207,6 +214,7 @@ export class PayrollDisbursementsController {
   }
 
   @Post('batch')
+  @RequirePermission('payroll_disbursements', 'create')
   @HttpCode(200)
   @ApiOkResponse({ type: BatchDisbursementResponse })
   @ApiBadRequestResponse({ description: 'A bad field or a future date.' })
@@ -222,6 +230,7 @@ export class PayrollDisbursementsController {
   }
 
   @Post(':id/reverse')
+  @RequirePermission('payroll_disbursements', 'delete')
   @HttpCode(200)
   @ApiOkResponse({ type: DisbursementResponse })
   @ApiBadRequestResponse({ description: 'No reason given.' })

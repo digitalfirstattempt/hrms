@@ -4,6 +4,7 @@ import { BadRequestException, StreamableFile } from '@nestjs/common';
 import { SALARY_ROLES } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { ROLES_KEY } from '../auth/roles.decorator.js';
+import { PERMISSION_KEY } from '../permissions/require-permission.decorator.js';
 import { MyPayslipsController } from './my-payslips.controller.js';
 import { PayrollController } from './payroll.controller.js';
 import type { PayrollService } from './payroll.service.js';
@@ -81,26 +82,27 @@ describe('PayrollController (T-506)', () => {
     );
   });
 
-  it('is closed to every role but the Owner and Accounts', () => {
-    expect(Reflect.getMetadata(ROLES_KEY, PayrollController)).toEqual([
-      ...SALARY_ROLES,
-    ]);
+  it('is closed to every role but the Owner and Accounts, through the permission builder', () => {
     expect([...SALARY_ROLES].sort()).toEqual(['ACCOUNTS', 'BOSS']);
-    // No route widens it with a list of its own.
-    for (const name of [
-      'run',
-      'list',
-      'pdf',
-      'void',
-      'findOne',
-      'costReport',
-    ]) {
-      expect(
-        Reflect.getMetadata(
-          ROLES_KEY,
-          PayrollController.prototype[name as keyof PayrollController],
-        ),
-      ).toBeUndefined();
+    // No `@Roles` anywhere: every route names its module and action.
+    expect(Reflect.getMetadata(ROLES_KEY, PayrollController)).toBeUndefined();
+    const expected: Record<string, string> = {
+      list: 'view',
+      costReport: 'view',
+      findOne: 'view',
+      pdf: 'view',
+      statutoryExport: 'export',
+      run: 'create',
+      void: 'delete',
+    };
+    for (const [name, action] of Object.entries(expected)) {
+      const handler =
+        PayrollController.prototype[name as keyof PayrollController];
+      expect(Reflect.getMetadata(ROLES_KEY, handler)).toBeUndefined();
+      expect(Reflect.getMetadata(PERMISSION_KEY, handler)).toMatchObject({
+        module: 'payroll',
+        action,
+      });
     }
   });
 

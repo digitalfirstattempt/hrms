@@ -18,10 +18,9 @@ import {
   ApiOkResponse,
   ApiProduces,
 } from '@nestjs/swagger';
-import { SALARY_ROLES } from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
-import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { attachmentDisposition } from '../common/content-disposition.js';
 import { ListPayslipsQuery } from './dto/list-payslips.query.js';
 import {
@@ -42,7 +41,6 @@ import { payslipFileName, payslipPdf } from './payslip-pdf.js';
  * `SALARY_ROLES` (Owner, Accounts; the `payroll` NavItem) may call these routes, and rows follow `payslipScope`.
  */
 @Controller('payslips')
-@Roles(...SALARY_ROLES)
 export class PayrollController {
   constructor(
     private readonly payroll: PayrollService,
@@ -50,6 +48,7 @@ export class PayrollController {
   ) {}
 
   @Get()
+  @RequirePermission('payroll', 'view')
   @ApiOkResponse({ type: PayslipPage })
   list(
     @CurrentUser() user: SessionUser,
@@ -59,6 +58,7 @@ export class PayrollController {
   }
 
   @Get('cost-report')
+  @RequirePermission('payroll', 'view')
   @ApiOkResponse({ type: PayrollCostReportResponse })
   @ApiBadRequestResponse({ description: 'A bad month.' })
   costReport(
@@ -70,6 +70,7 @@ export class PayrollController {
 
   /** The month's employer PF and ESIC per person as a CSV attachment (T-1102, D-381). Declared before `:id`. */
   @Get('cost-report/statutory-export')
+  @RequirePermission('payroll', 'export')
   @ApiProduces('text/csv')
   @ApiOkResponse({
     description: 'Employer PF and ESIC per person for the month, as a CSV.',
@@ -92,6 +93,7 @@ export class PayrollController {
   }
 
   @Post('run')
+  @RequirePermission('payroll', 'create')
   @HttpCode(200)
   @ApiOkResponse({ type: PayrollRunResponse })
   @ApiBadRequestResponse({
@@ -111,6 +113,7 @@ export class PayrollController {
   }
 
   @Post(':id/void')
+  @RequirePermission('payroll', 'delete')
   @HttpCode(200)
   @ApiOkResponse({ type: PayslipVoidResponse })
   @ApiBadRequestResponse({ description: 'No reason given.' })
@@ -125,6 +128,7 @@ export class PayrollController {
   }
 
   @Get(':id')
+  @RequirePermission('payroll', 'view')
   @ApiOkResponse({ type: PayslipResponse })
   @ApiNotFoundResponse({ description: 'This payslip was not found.' })
   findOne(
@@ -135,6 +139,7 @@ export class PayrollController {
   }
 
   @Get(':id/pdf')
+  @RequirePermission('payroll', 'view')
   @ApiProduces('application/pdf')
   @ApiOkResponse({
     description: 'The payslip as a PDF, as an attachment.',
