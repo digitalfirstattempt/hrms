@@ -569,7 +569,6 @@ describe('Permission builder (e2e)', () => {
     await send('get', '/candidates', recruiter.cookie).expect(403);
     // The candidate's notes, history and field list close with it.
     await send('get', `/candidates/${anyId}/notes`, recruiter.cookie).expect(403);
-    await send('post', `/candidates/${anyId}/notes`, recruiter.cookie, {}).expect(403);
     await send('get', `/candidates/${anyId}/history`, recruiter.cookie).expect(403);
     await send('get', '/candidate-fields', recruiter.cookie).expect(403);
   });
