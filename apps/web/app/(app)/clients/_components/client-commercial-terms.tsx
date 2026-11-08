@@ -63,7 +63,8 @@ function TryMonth({ clientId }: { clientId: string }) {
           <dt className="text-muted-foreground">People deployed</dt>
           <dd>
             {data.headcount}
-            {data.headcount > data.payslipCount && <span className="text-muted-foreground"> ({data.payslipCount} with a payslip)</span>}
+            {data.headcountEquivalent !== data.headcount && <span className="text-muted-foreground"> ({data.headcountEquivalent} full-month by days)</span>}
+            {data.headcount > data.payslipCount &&<span className="text-muted-foreground"> ({data.payslipCount} with a payslip)</span>}
           </dd>
           {data.basePaise > 0 && (
             <>

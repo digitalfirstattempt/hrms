@@ -153,6 +153,10 @@ export class ClientStaffingQuoteResponse {
   @ApiProperty()
   headcount: number;
 
+  /** Person-days at the client over the days of the month: a person moved mid-month counts for part (T-997). */
+  @ApiProperty({ type: Number })
+  headcountEquivalent: number;
+
   /** Of those, how many have a payslip for the month. Costs cover only these. */
   @ApiProperty()
   payslipCount: number;
