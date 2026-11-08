@@ -1,6 +1,8 @@
 import type { Role } from "./roles.js";
 import { ACCOUNTING_EXPORT_ROLES } from "./accounting-export.js";
+import { SALARY_ROLES } from "./employees.js";
 import { INVOICE_WRITE_ROLES } from "./invoices.js";
+import { DISBURSEMENT_ROLES } from "./payroll-disbursement.js";
 import { REQUIREMENT_APPROVE_ROLES, REQUIREMENT_FEE_ROLES } from "./requirements.js";
 import { VENDOR_PAYOUT_READ_ROLES, VENDOR_WRITE_ROLES } from "./vendors.js";
 
@@ -161,6 +163,40 @@ export const PERMISSION_MODULES = {
       view: VENDOR_PAYOUT_READ_ROLES,
       create: INVOICE_WRITE_ROLES,
       delete: INVOICE_WRITE_ROLES,
+    },
+  },
+  payroll: {
+    label: "Payroll",
+    defaults: {
+      view: SALARY_ROLES,
+      create: SALARY_ROLES,
+      delete: SALARY_ROLES,
+      export: SALARY_ROLES,
+    },
+    // Reachable only by the Owner and Accounts (rows follow `payslipScope`), so a grant to another role could never succeed.
+    grantable: {
+      view: SALARY_ROLES,
+      create: SALARY_ROLES,
+      delete: SALARY_ROLES,
+      export: SALARY_ROLES,
+    },
+  },
+  payroll_disbursements: {
+    label: "Salary disbursements",
+    defaults: {
+      view: DISBURSEMENT_ROLES,
+      create: DISBURSEMENT_ROLES,
+      approve: DISBURSEMENT_ROLES,
+      delete: DISBURSEMENT_ROLES,
+      export: DISBURSEMENT_ROLES,
+    },
+    // Reachable only by the Owner and Accounts (rows follow `payslipScope`), so a grant to another role could never succeed.
+    grantable: {
+      view: DISBURSEMENT_ROLES,
+      create: DISBURSEMENT_ROLES,
+      approve: DISBURSEMENT_ROLES,
+      delete: DISBURSEMENT_ROLES,
+      export: DISBURSEMENT_ROLES,
     },
   },
   accounting: {

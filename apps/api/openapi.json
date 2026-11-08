@@ -38955,6 +38955,8 @@
               "vendors",
               "invoices",
               "payments",
+              "payroll",
+              "payroll_disbursements",
               "accounting"
             ]
           },
@@ -39031,6 +39033,8 @@
               "vendors",
               "invoices",
               "payments",
+              "payroll",
+              "payroll_disbursements",
               "accounting"
             ]
           },
@@ -39136,6 +39140,8 @@
               "vendors",
               "invoices",
               "payments",
+              "payroll",
+              "payroll_disbursements",
               "accounting"
             ]
           },
@@ -39242,6 +39248,8 @@
               "vendors",
               "invoices",
               "payments",
+              "payroll",
+              "payroll_disbursements",
               "accounting"
             ]
           },

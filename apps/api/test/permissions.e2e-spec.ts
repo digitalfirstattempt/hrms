@@ -205,6 +205,57 @@ describe('Permission builder (e2e)', () => {
     await send('get', path, accounts.cookie).expect(403);
   });
 
+  it('payroll routes follow the permission: Accounts by default, a Manager and a Recruiter are refused, a deny closes it', async () => {
+    const owner = await person('BOSS');
+    const manager = await person('MANAGER');
+    const recruiter = await person('RECRUITER');
+    const accounts = await person('ACCOUNTS');
+    for (const path of [
+      '/payslips',
+      '/payroll-disbursements/reconciliation?month=2026-01',
+    ]) {
+      await send('get', path, manager.cookie).expect(403);
+      await send('get', path, recruiter.cookie).expect(403);
+      await send('get', path, accounts.cookie).expect(200);
+    }
+    await send('post', '/payslips/run', manager.cookie, {
+      month: '2026-01',
+    }).expect(403);
+    await send('post', '/payroll-disbursements/approve', manager.cookie, {
+      payslipIds: [],
+    }).expect(403);
+    // A grant to a role that cannot reach payslips could never work.
+    await setPermission(owner.cookie, {
+      userId: manager.user.id,
+      module: 'payroll',
+      action: 'view',
+      effect: 'GRANT',
+    }).expect(400);
+    await setPermission(owner.cookie, {
+      userId: accounts.user.id,
+      module: 'payroll',
+      action: 'view',
+      effect: 'DENY',
+    }).expect(200);
+    await send('get', '/payslips', accounts.cookie).expect(403);
+    await send(
+      'get',
+      '/payroll-disbursements/reconciliation?month=2026-01',
+      accounts.cookie,
+    ).expect(200);
+    await setPermission(owner.cookie, {
+      userId: accounts.user.id,
+      module: 'payroll_disbursements',
+      action: 'view',
+      effect: 'DENY',
+    }).expect(200);
+    await send(
+      'get',
+      '/payroll-disbursements/reconciliation?month=2026-01',
+      accounts.cookie,
+    ).expect(403);
+  });
+
   it('a person override beats the role override; the role override applies to the whole role', async () => {
     const owner = await person('BOSS');
     const tl = await person('TL');
@@ -557,8 +608,15 @@ describe('Permission builder (e2e)', () => {
     const anyId = '00000000-0000-4000-8000-000000000001';
     await send('get', '/candidates', accounts.cookie).expect(403);
     await send('post', '/candidates', accounts.cookie, {}).expect(403);
-    await send('patch', `/candidates/${anyId}`, accounts.cookie, {}).expect(403);
-    await send('post', `/candidates/${anyId}/archive`, accounts.cookie, {}).expect(403);
+    await send('patch', `/candidates/${anyId}`, accounts.cookie, {}).expect(
+      403,
+    );
+    await send(
+      'post',
+      `/candidates/${anyId}/archive`,
+      accounts.cookie,
+      {},
+    ).expect(403);
     await send('get', '/candidates', recruiter.cookie).expect(200);
     await setPermission(owner.cookie, {
       userId: recruiter.user.id,
@@ -568,8 +626,12 @@ describe('Permission builder (e2e)', () => {
     }).expect(200);
     await send('get', '/candidates', recruiter.cookie).expect(403);
     // The candidate's notes, history and field list close with it.
-    await send('get', `/candidates/${anyId}/notes`, recruiter.cookie).expect(403);
-    await send('get', `/candidates/${anyId}/history`, recruiter.cookie).expect(403);
+    await send('get', `/candidates/${anyId}/notes`, recruiter.cookie).expect(
+      403,
+    );
+    await send('get', `/candidates/${anyId}/history`, recruiter.cookie).expect(
+      403,
+    );
     await send('get', '/candidate-fields', recruiter.cookie).expect(403);
   });
   it('T-864b: a view block also closes the secret reveal, the requirement history and the invoice reconciliation', async () => {
@@ -592,7 +654,11 @@ describe('Permission builder (e2e)', () => {
       `/requirements/${anyId}/assignment-changes`,
       manager.cookie,
     ).expect(404);
-    await send('get', `/invoices/${anyId}/reconciliation`, manager.cookie).expect(404);
+    await send(
+      'get',
+      `/invoices/${anyId}/reconciliation`,
+      manager.cookie,
+    ).expect(404);
     await block('vendors');
     await send('post', `/vendors/${anyId}/identity/reveal`, manager.cookie, {
       field: 'PAN',
@@ -603,8 +669,14 @@ describe('Permission builder (e2e)', () => {
       `/requirements/${anyId}/assignment-changes`,
       manager.cookie,
     ).expect(403);
-    await send('get', `/requirements/${anyId}/changes`, manager.cookie).expect(403);
+    await send('get', `/requirements/${anyId}/changes`, manager.cookie).expect(
+      403,
+    );
     await block('invoices');
-    await send('get', `/invoices/${anyId}/reconciliation`, manager.cookie).expect(403);
+    await send(
+      'get',
+      `/invoices/${anyId}/reconciliation`,
+      manager.cookie,
+    ).expect(403);
   });
 });
