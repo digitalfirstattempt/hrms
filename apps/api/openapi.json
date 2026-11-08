@@ -38949,6 +38949,11 @@
             "type": "string",
             "enum": [
               "clients",
+              "requirements",
+              "requirement_history",
+              "vendors",
+              "invoices",
+              "payments",
               "accounting"
             ]
           },
@@ -39019,6 +39024,11 @@
             "type": "string",
             "enum": [
               "clients",
+              "requirements",
+              "requirement_history",
+              "vendors",
+              "invoices",
+              "payments",
               "accounting"
             ]
           },
@@ -39118,6 +39128,11 @@
             "type": "string",
             "enum": [
               "clients",
+              "requirements",
+              "requirement_history",
+              "vendors",
+              "invoices",
+              "payments",
               "accounting"
             ]
           },
@@ -39218,6 +39233,11 @@
             "type": "string",
             "enum": [
               "clients",
+              "requirements",
+              "requirement_history",
+              "vendors",
+              "invoices",
+              "payments",
               "accounting"
             ]
           },

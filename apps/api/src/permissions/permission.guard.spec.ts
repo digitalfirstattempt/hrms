@@ -13,6 +13,9 @@ class Probe {
   @RequirePermission('clients', 'edit')
   guarded() {}
 
+  @RequirePermission('vendors', 'export', { module: 'vendors', action: 'view' })
+  stacked() {}
+
   plain() {}
 
   @Public()
@@ -73,6 +76,17 @@ describe('PermissionGuard', () => {
     expect(roles.canActivate(contextFor(probe.guarded, 'TL'))).toBe(true);
     expect(() => roles.canActivate(contextFor(probe.plain, 'TL'))).toThrow(
       ForbiddenException,
+    );
+  });
+
+  it('needs every stacked permission', async () => {
+    can.mockImplementation((_u, _m, action: string) => Promise.resolve(action === "export"));
+    await expect(
+      guard.canActivate(contextFor(probe.stacked)),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    can.mockResolvedValue(true);
+    await expect(guard.canActivate(contextFor(probe.stacked))).resolves.toBe(
+      true,
     );
   });
 });

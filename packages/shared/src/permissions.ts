@@ -1,5 +1,8 @@
 import type { Role } from "./roles.js";
 import { ACCOUNTING_EXPORT_ROLES } from "./accounting-export.js";
+import { INVOICE_WRITE_ROLES } from "./invoices.js";
+import { REQUIREMENT_APPROVE_ROLES, REQUIREMENT_FEE_ROLES } from "./requirements.js";
+import { VENDOR_PAYOUT_READ_ROLES, VENDOR_WRITE_ROLES } from "./vendors.js";
 
 /**
  * Granular permission builder (T-864, F-131, D-661). A route says which module and action it is
@@ -71,6 +74,77 @@ export const PERMISSION_MODULES = {
       edit: ["BOSS", "MANAGER"],
       delete: ["BOSS", "MANAGER"],
       approve: ["BOSS", "MANAGER"],
+    },
+  },
+  requirements: {
+    label: "Requirements",
+    defaults: {
+      view: ["BOSS", "MANAGER", "TL", "RECRUITER"],
+      create: VENDOR_WRITE_ROLES,
+      edit: VENDOR_WRITE_ROLES,
+      delete: VENDOR_WRITE_ROLES,
+      approve: REQUIREMENT_APPROVE_ROLES,
+      assign: REQUIREMENT_FEE_ROLES,
+    },
+    // Writes follow the requirement's own manager scope in the service, so a grant to another role could never succeed.
+    grantable: {
+      create: VENDOR_WRITE_ROLES,
+      edit: VENDOR_WRITE_ROLES,
+      delete: VENDOR_WRITE_ROLES,
+      approve: REQUIREMENT_APPROVE_ROLES,
+      assign: REQUIREMENT_FEE_ROLES,
+    },
+  },
+  requirement_history: {
+    label: "Requirement change history",
+    defaults: { view: REQUIREMENT_FEE_ROLES },
+    grantable: { view: REQUIREMENT_FEE_ROLES },
+  },
+  vendors: {
+    label: "Vendors",
+    defaults: {
+      view: VENDOR_PAYOUT_READ_ROLES,
+      create: VENDOR_WRITE_ROLES,
+      edit: VENDOR_WRITE_ROLES,
+      delete: VENDOR_WRITE_ROLES,
+      approve: VENDOR_WRITE_ROLES,
+      assign: VENDOR_WRITE_ROLES,
+      export: VENDOR_PAYOUT_READ_ROLES,
+    },
+    grantable: {
+      view: VENDOR_PAYOUT_READ_ROLES,
+      create: VENDOR_WRITE_ROLES,
+      edit: VENDOR_WRITE_ROLES,
+      delete: VENDOR_WRITE_ROLES,
+      approve: VENDOR_WRITE_ROLES,
+      assign: VENDOR_WRITE_ROLES,
+      export: VENDOR_PAYOUT_READ_ROLES,
+    },
+  },
+  invoices: {
+    label: "Invoices",
+    defaults: {
+      view: VENDOR_PAYOUT_READ_ROLES,
+      create: INVOICE_WRITE_ROLES,
+      delete: INVOICE_WRITE_ROLES,
+    },
+    grantable: {
+      view: VENDOR_PAYOUT_READ_ROLES,
+      create: INVOICE_WRITE_ROLES,
+      delete: INVOICE_WRITE_ROLES,
+    },
+  },
+  payments: {
+    label: "Payments",
+    defaults: {
+      view: VENDOR_PAYOUT_READ_ROLES,
+      create: INVOICE_WRITE_ROLES,
+      delete: INVOICE_WRITE_ROLES,
+    },
+    grantable: {
+      view: VENDOR_PAYOUT_READ_ROLES,
+      create: INVOICE_WRITE_ROLES,
+      delete: INVOICE_WRITE_ROLES,
     },
   },
   accounting: {

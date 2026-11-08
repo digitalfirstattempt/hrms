@@ -18,13 +18,13 @@ import {
 import { INVOICE_WRITE_ROLES } from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
-import { Roles } from '../auth/roles.decorator.js';
 import { PaymentOverviewResponse } from './dto/payment-overview.response.js';
 import { ListPaymentsQuery } from './dto/list-payments.query.js';
 import { PaymentPage, PaymentResponse } from './dto/payment.response.js';
 import { RecordPaymentDto } from './dto/record-payment.dto.js';
 import { ReversePaymentDto } from './dto/reverse-payment.dto.js';
 import { PaymentsService } from './payments.service.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 
 /**
  * Client payments against invoices (T-502, D-039). The Owner, Accounts and Managers read (the
@@ -32,11 +32,11 @@ import { PaymentsService } from './payments.service.js';
  * Accounts record and reverse. Out of scope = 404.
  */
 @Controller('payments')
-@Roles('BOSS', 'MANAGER', 'ACCOUNTS')
 export class PaymentsController {
   constructor(private readonly payments: PaymentsService) {}
 
   @Get()
+  @RequirePermission('payments', 'view')
   @ApiOkResponse({ type: PaymentPage })
   list(
     @CurrentUser() user: SessionUser,
@@ -47,12 +47,14 @@ export class PaymentsController {
 
   /** Declared before `:id`, so `overview` is never read as an id. */
   @Get('overview')
+  @RequirePermission('payments', 'view')
   @ApiOkResponse({ type: PaymentOverviewResponse })
   overview(@CurrentUser() user: SessionUser): Promise<PaymentOverviewResponse> {
     return this.payments.overview(user);
   }
 
   @Get(':id')
+  @RequirePermission('payments', 'view')
   @ApiOkResponse({ type: PaymentResponse })
   @ApiNotFoundResponse({ description: 'This payment was not found.' })
   findOne(
@@ -63,7 +65,7 @@ export class PaymentsController {
   }
 
   @Post()
-  @Roles(...INVOICE_WRITE_ROLES)
+  @RequirePermission('payments', 'create')
   @ApiCreatedResponse({ type: PaymentResponse })
   @ApiBadRequestResponse({
     description:
@@ -79,7 +81,7 @@ export class PaymentsController {
   }
 
   @Post(':id/reverse')
-  @Roles(...INVOICE_WRITE_ROLES)
+  @RequirePermission('payments', 'delete')
   @HttpCode(200)
   @ApiOkResponse({ type: PaymentResponse })
   @ApiBadRequestResponse({ description: 'No reason given.' })

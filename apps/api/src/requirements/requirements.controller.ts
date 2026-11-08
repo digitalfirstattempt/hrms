@@ -19,7 +19,6 @@ import {
 } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
-import { Roles } from '../auth/roles.decorator.js';
 import { PaginationQuery } from '../common/pagination.query.js';
 import { AssignmentChangePage } from './dto/assignment-change.response.js';
 import { AssignRequirementDto } from './dto/assign-requirement.dto.js';
@@ -46,6 +45,7 @@ import { RequirementPipelineService } from './requirement-pipeline.service.js';
 import { RequirementVendorResponsesService } from './requirement-vendor-responses.service.js';
 import { RequirementsService } from './requirements.service.js';
 import { VacancyInventoryService } from './vacancy-inventory.service.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 
 /**
  * Requirements (job openings) and who works on them (T-204, D-015). Reads follow the
@@ -54,7 +54,6 @@ import { VacancyInventoryService } from './vacancy-inventory.service.js';
  * `feePaise` is in responses for the Owner, Managers and TLs only (T-206, D-022).
  */
 @Controller('requirements')
-@Roles('BOSS', 'MANAGER', 'TL', 'RECRUITER')
 export class RequirementsController {
   constructor(
     private readonly requirements: RequirementsService,
@@ -64,6 +63,7 @@ export class RequirementsController {
   ) {}
 
   @Get()
+  @RequirePermission('requirements', 'view')
   @ApiOkResponse({ type: RequirementPage })
   list(
     @CurrentUser() user: SessionUser,
@@ -77,6 +77,7 @@ export class RequirementsController {
    * `requirementScope`. Declared before `:id` so `inventory` is not read as an id.
    */
   @Get('inventory')
+  @RequirePermission('requirements', 'view')
   @ApiOkResponse({ type: VacancyInventoryPage })
   vacancyInventory(
     @CurrentUser() user: SessionUser,
@@ -86,6 +87,7 @@ export class RequirementsController {
   }
 
   @Get(':id')
+  @RequirePermission('requirements', 'view')
   @ApiOkResponse({ type: RequirementResponse })
   @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
   findOne(
@@ -101,6 +103,7 @@ export class RequirementsController {
    * still answers. Read-only.
    */
   @Get(':id/pipeline')
+  @RequirePermission('requirements', 'view')
   @ApiOkResponse({ type: RequirementPipelinePage })
   @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
   pipelineOf(
@@ -113,7 +116,10 @@ export class RequirementsController {
 
   /** Who was put on and taken off the requirement, and by whom (T-208, D-062). */
   @Get(':id/assignment-changes')
-  @Roles('BOSS', 'MANAGER', 'TL')
+  @RequirePermission('requirement_history', 'view', {
+    module: 'requirements',
+    action: 'view',
+  })
   @ApiOkResponse({ type: AssignmentChangePage })
   @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
   assignmentChanges(
@@ -129,7 +135,10 @@ export class RequirementsController {
    * roles are the ones that see the fee (`REQUIREMENT_FEE_ROLES`, D-022).
    */
   @Get(':id/changes')
-  @Roles('BOSS', 'MANAGER', 'TL')
+  @RequirePermission('requirement_history', 'view', {
+    module: 'requirements',
+    action: 'view',
+  })
   @ApiOkResponse({ type: RequirementChangePage })
   @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
   changes(
@@ -141,7 +150,7 @@ export class RequirementsController {
   }
 
   @Post()
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('requirements', 'create')
   @ApiCreatedResponse({ type: RequirementResponse })
   @ApiBadRequestResponse({ description: 'Invalid input or client.' })
   create(
@@ -152,7 +161,7 @@ export class RequirementsController {
   }
 
   @Patch(':id')
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('requirements', 'edit')
   @ApiOkResponse({ type: RequirementResponse })
   @ApiBadRequestResponse({ description: 'Invalid input.' })
   @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
@@ -165,7 +174,7 @@ export class RequirementsController {
   }
 
   @Post(':id/archive')
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('requirements', 'delete')
   @HttpCode(200)
   @ApiOkResponse({ type: RequirementResponse })
   @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
@@ -178,6 +187,7 @@ export class RequirementsController {
 
   /** What vendors answered on this job: accepted, interested, declined (T-879, D-259). Rows follow `requirementScope`. */
   @Get(':id/vendor-responses')
+  @RequirePermission('requirements', 'view')
   @ApiOkResponse({ type: RequirementVendorResponsePage })
   @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
   vendorResponsesOf(
@@ -190,7 +200,7 @@ export class RequirementsController {
 
   /** Publish to every active vendor, or withdraw (T-848, D-210). Owner and Manager, like editing. */
   @Post(':id/vendor-publication')
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('requirements', 'edit')
   @HttpCode(200)
   @ApiOkResponse({ type: RequirementResponse })
   @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
@@ -205,7 +215,7 @@ export class RequirementsController {
 
   /** Ask for approval before release (T-837, D-234). Owner and Manager, like editing. */
   @Post(':id/submit-for-approval')
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('requirements', 'edit')
   @HttpCode(200)
   @ApiOkResponse({ type: RequirementResponse })
   @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
@@ -219,7 +229,7 @@ export class RequirementsController {
 
   /** Approve a requirement waiting for it: the Owner or the client's Manager, not the submitter (D-235). */
   @Post(':id/approve')
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('requirements', 'approve')
   @HttpCode(200)
   @ApiOkResponse({ type: RequirementResponse })
   @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
@@ -233,7 +243,7 @@ export class RequirementsController {
 
   /** Reject it with a reason (D-235). */
   @Post(':id/reject')
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('requirements', 'approve')
   @HttpCode(200)
   @ApiOkResponse({ type: RequirementResponse })
   @ApiBadRequestResponse({ description: 'A reason is required.' })
@@ -248,7 +258,7 @@ export class RequirementsController {
   }
 
   @Post(':id/assignments')
-  @Roles('BOSS', 'MANAGER', 'TL')
+  @RequirePermission('requirements', 'assign')
   @ApiCreatedResponse({ type: RequirementResponse })
   @ApiBadRequestResponse({ description: 'Not someone you can assign.' })
   @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
@@ -262,7 +272,7 @@ export class RequirementsController {
   }
 
   @Delete(':id/assignments/:userId')
-  @Roles('BOSS', 'MANAGER', 'TL')
+  @RequirePermission('requirements', 'assign')
   @ApiOkResponse({ type: RequirementResponse })
   @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
   unassign(

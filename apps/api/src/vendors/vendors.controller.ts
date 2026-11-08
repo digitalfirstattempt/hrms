@@ -35,7 +35,6 @@ import {
 } from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
-import { Roles } from '../auth/roles.decorator.js';
 import type { UploadedResume } from '../candidates/resume-file.js';
 import { storedFileDownload } from '../common/stored-file-download.js';
 import { AGREEMENT_MIME_TYPES } from './agreement-file.js';
@@ -77,6 +76,7 @@ import { VendorRequirementsService } from './vendor-requirements.service.js';
 import { VendorPerformanceService } from './vendor-performance.service.js';
 import { VendorCapsResponse } from './dto/vendor-caps.response.js';
 import { VendorsService } from './vendors.service.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import {
   RevealVendorIdentityDto,
   UpdateVendorIdentityDto,
@@ -126,7 +126,7 @@ export class VendorsController {
   ) {}
 
   @Get()
-  @Roles('BOSS', 'MANAGER', 'ACCOUNTS')
+  @RequirePermission('vendors', 'view')
   @ApiOkResponse({ type: VendorPage })
   list(
     @CurrentUser() user: SessionUser,
@@ -142,7 +142,7 @@ export class VendorsController {
    * not read as an id.
    */
   @Get('performance')
-  @Roles('BOSS', 'MANAGER', 'ACCOUNTS')
+  @RequirePermission('vendors', 'view')
   @ApiOkResponse({ type: VendorPerformancePage })
   @ApiBadRequestResponse({
     description: 'A sort, date or filter is not valid.',
@@ -155,7 +155,7 @@ export class VendorsController {
   }
 
   @Get(':id')
-  @Roles('BOSS', 'MANAGER', 'ACCOUNTS')
+  @RequirePermission('vendors', 'view')
   @ApiOkResponse({ type: VendorResponse })
   @ApiNotFoundResponse({ description: 'Not found or outside your vendors.' })
   findOne(
@@ -167,7 +167,7 @@ export class VendorsController {
 
   /** The vendor's submission caps and what it holds against them (T-880, D-246). */
   @Get(':id/caps')
-  @Roles('BOSS', 'MANAGER', 'ACCOUNTS')
+  @RequirePermission('vendors', 'view')
   @ApiOkResponse({ type: VendorCapsResponse })
   @ApiNotFoundResponse({ description: 'Not found or outside your vendors.' })
   caps(
@@ -178,7 +178,7 @@ export class VendorsController {
   }
 
   @Post()
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('vendors', 'create')
   @ApiCreatedResponse({ type: VendorResponse })
   @ApiBadRequestResponse({ description: 'Invalid input or manager.' })
   @ApiForbiddenResponse({ description: 'A Manager named another manager.' })
@@ -190,7 +190,7 @@ export class VendorsController {
   }
 
   @Patch(':id')
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('vendors', 'edit')
   @ApiOkResponse({ type: VendorResponse })
   @ApiBadRequestResponse({ description: 'Invalid input or manager.' })
   @ApiForbiddenResponse({ description: 'A Manager named another manager.' })
@@ -204,7 +204,7 @@ export class VendorsController {
   }
 
   @Post(':id/archive')
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('vendors', 'delete')
   @HttpCode(200)
   @ApiOkResponse({ type: VendorResponse })
   @ApiNotFoundResponse({ description: 'Not found or outside your vendors.' })
@@ -220,7 +220,7 @@ export class VendorsController {
    * working at once; its submissions stay. Owner and Manager, within their scope.
    */
   @Post(':id/suspend')
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('vendors', 'edit')
   @HttpCode(200)
   @ApiOkResponse({ type: VendorResponse })
   @ApiBadRequestResponse({
@@ -238,7 +238,7 @@ export class VendorsController {
 
   /** Lifts a suspension with a reason; the vendor goes back to the status it had before (D-168). */
   @Post(':id/reinstate')
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('vendors', 'edit')
   @HttpCode(200)
   @ApiOkResponse({ type: VendorResponse })
   @ApiBadRequestResponse({
@@ -256,7 +256,7 @@ export class VendorsController {
 
   /** The vendor's suspend and reinstate log, latest first. */
   @Get(':id/status-changes')
-  @Roles('BOSS', 'MANAGER', 'ACCOUNTS')
+  @RequirePermission('vendors', 'view')
   @ApiOkResponse({ type: VendorStatusChangePage })
   @ApiNotFoundResponse({ description: 'Not found or outside your vendors.' })
   statusChanges(
@@ -269,7 +269,7 @@ export class VendorsController {
 
   /** The vendor's bank, GST, PAN and agreement documents with their review state (T-885, D-249). */
   @Get(':id/documents')
-  @Roles('BOSS', 'MANAGER', 'ACCOUNTS')
+  @RequirePermission('vendors', 'view')
   @ApiOkResponse({ type: [VendorDocumentResponse] })
   @ApiNotFoundResponse({ description: 'Not found or outside your vendors.' })
   listDocuments(
@@ -281,7 +281,7 @@ export class VendorsController {
 
   /** The log of re-verifications, reported changes and schedule changes of the vendor's documents, latest first. */
   @Get(':id/documents/events')
-  @Roles('BOSS', 'MANAGER', 'ACCOUNTS')
+  @RequirePermission('vendors', 'view')
   @ApiOkResponse({ type: VendorDocumentEventPage })
   @ApiNotFoundResponse({ description: 'Not found or outside your vendors.' })
   documentEvents(
@@ -294,7 +294,7 @@ export class VendorsController {
 
   /** Marks the document re-verified today: its review clock restarts and a waiting change clears. */
   @Post(':id/documents/:kind/verify')
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('vendors', 'edit')
   @HttpCode(200)
   @ApiOkResponse({ type: VendorDocumentResponse })
   @ApiConflictResponse({ description: 'The document has expired.' })
@@ -313,7 +313,7 @@ export class VendorsController {
 
   /** Records that the document's detail changed (a new bank account): it is due for review today. */
   @Post(':id/documents/:kind/change')
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('vendors', 'edit')
   @HttpCode(200)
   @ApiOkResponse({ type: VendorDocumentResponse })
   @ApiNotFoundResponse({
@@ -331,7 +331,7 @@ export class VendorsController {
 
   /** Sets the document's review interval and/or expiry day. */
   @Put(':id/documents/:kind/schedule')
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('vendors', 'edit')
   @ApiOkResponse({ type: VendorDocumentResponse })
   @ApiBadRequestResponse({ description: 'Neither field was given.' })
   @ApiNotFoundResponse({
@@ -349,7 +349,7 @@ export class VendorsController {
 
   /** Uploads the signed agreement (T-704, D-050), replacing the current one. */
   @Put(':id/agreement')
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('vendors', 'edit')
   @UseInterceptors(AgreementUploadInterceptor)
   @ApiConsumes('multipart/form-data')
   @ApiBody({
@@ -377,7 +377,7 @@ export class VendorsController {
 
   /** The signed agreement as an attachment: Owner, Manager and Accounts who may see the vendor. */
   @Get(':id/agreement')
-  @Roles('BOSS', 'MANAGER', 'ACCOUNTS')
+  @RequirePermission('vendors', 'view')
   @ApiProduces(...AGREEMENT_MIME_TYPES)
   @ApiOkResponse({
     description: 'The agreement file, as an attachment.',
@@ -396,7 +396,7 @@ export class VendorsController {
 
   /** The requirements shared with the vendor (T-705, D-051): Owner and Manager, within their scope. */
   @Get(':id/requirements')
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('vendors', 'assign')
   @ApiOkResponse({ type: VendorRequirementPage })
   @ApiNotFoundResponse({ description: 'Not found or outside your vendors.' })
   listRequirements(
@@ -409,7 +409,7 @@ export class VendorsController {
 
   /** Shares a requirement with the vendor, so the portal lists it and lets the vendor download its JD. */
   @Post(':id/requirements')
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('vendors', 'assign')
   @ApiCreatedResponse({ type: VendorRequirementResponse })
   @ApiBadRequestResponse({ description: 'Invalid requirement id.' })
   @ApiNotFoundResponse({
@@ -426,7 +426,7 @@ export class VendorsController {
 
   /** Stops sharing a requirement with the vendor. */
   @Delete(':id/requirements/:requirementId')
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('vendors', 'assign')
   @ApiOkResponse({ type: VendorRequirementResponse })
   @ApiNotFoundResponse({
     description: 'Not found, or not shared with this vendor.',
@@ -441,7 +441,7 @@ export class VendorsController {
 
   /** Gives the vendor its portal login (T-701). One per vendor. */
   @Post(':id/login')
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('vendors', 'edit')
   @ApiCreatedResponse({ type: VendorResponse })
   @ApiBadRequestResponse({ description: 'Invalid email or password.' })
   @ApiNotFoundResponse({ description: 'Not found or outside your vendors.' })
@@ -458,7 +458,7 @@ export class VendorsController {
 
   /** Sets a new password on the vendor's login; its open sessions stop working. */
   @Post(':id/login/reset')
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('vendors', 'edit')
   @HttpCode(200)
   @ApiOkResponse({ type: VendorResponse })
   @ApiBadRequestResponse({ description: 'Invalid password.' })
@@ -478,7 +478,7 @@ export class VendorsController {
    * only ever in `reveal`. Never cached.
    */
   @Get(':id/identity')
-  @Roles('BOSS', 'MANAGER', 'ACCOUNTS')
+  @RequirePermission('vendors', 'view')
   @Header('Cache-Control', 'no-store')
   @ApiOkResponse({ type: VendorIdentityResponse })
   @ApiNotFoundResponse({ description: 'Not found or outside your vendors.' })
@@ -490,7 +490,7 @@ export class VendorsController {
   }
 
   @Patch(':id/identity')
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('vendors', 'edit')
   @Header('Cache-Control', 'no-store')
   @ApiOkResponse({ type: VendorIdentityResponse })
   @ApiBadRequestResponse({ description: 'A value is not in the right format.' })
@@ -506,7 +506,7 @@ export class VendorsController {
 
   /** One secret value in plain text; the reveal is logged. */
   @Post(':id/identity/reveal')
-  @Roles('BOSS', 'MANAGER', 'ACCOUNTS')
+  @RequirePermission('vendors', 'export', { module: 'vendors', action: 'view' })
   @HttpCode(200)
   @Header('Cache-Control', 'no-store')
   @ApiOkResponse({ type: RevealedVendorIdentityResponse })
@@ -523,7 +523,7 @@ export class VendorsController {
 
   /** Commercial agreement versions (T-847, D-330): the terms by start day, latest first. */
   @Get(':id/agreements')
-  @Roles(...VENDOR_AGREEMENT_READ_ROLES)
+  @RequirePermission('vendors', 'view')
   @ApiOkResponse({ type: VendorAgreementVersionPage })
   @ApiNotFoundResponse({ description: 'Not found or outside your vendors.' })
   agreementVersions(
@@ -535,7 +535,7 @@ export class VendorsController {
   }
 
   @Post(':id/agreements')
-  @Roles(...VENDOR_AGREEMENT_WRITE_ROLES)
+  @RequirePermission('vendors', 'edit')
   @ApiCreatedResponse({ type: VendorAgreementVersionResponse })
   @ApiBadRequestResponse({
     description:
@@ -552,7 +552,7 @@ export class VendorsController {
 
   /** Attaches (or replaces) the signed PDF of one version (T-1006, D-961). */
   @Put(':id/agreements/:agreementId/file')
-  @Roles(...VENDOR_AGREEMENT_WRITE_ROLES)
+  @RequirePermission('vendors', 'edit')
   @UseInterceptors(AgreementUploadInterceptor)
   @ApiConsumes('multipart/form-data')
   @ApiBody({
@@ -579,7 +579,7 @@ export class VendorsController {
 
   /** The signed PDF of one version as an attachment (T-1006). */
   @Get(':id/agreements/:agreementId/file')
-  @Roles(...VENDOR_AGREEMENT_READ_ROLES)
+  @RequirePermission('vendors', 'view')
   @ApiProduces(...AGREEMENT_MIME_TYPES)
   @ApiOkResponse({
     description: 'The signed PDF, as an attachment.',
@@ -599,7 +599,7 @@ export class VendorsController {
   }
 
   @Post(':id/agreements/:agreementId/void')
-  @Roles(...VENDOR_AGREEMENT_WRITE_ROLES)
+  @RequirePermission('vendors', 'edit')
   @HttpCode(200)
   @ApiOkResponse({ type: VendorAgreementVersionResponse })
   @ApiConflictResponse({
@@ -618,7 +618,7 @@ export class VendorsController {
 
   /** The onboarding review (T-846, D-295): stage and the three steps. */
   @Get(':id/verification')
-  @Roles('BOSS', 'MANAGER', 'ACCOUNTS')
+  @RequirePermission('vendors', 'view')
   @ApiOkResponse({ type: VendorVerificationResponse })
   @ApiNotFoundResponse({ description: 'Not found or outside your vendors.' })
   readVerification(
@@ -629,7 +629,7 @@ export class VendorsController {
   }
 
   @Get(':id/verification/events')
-  @Roles('BOSS', 'MANAGER', 'ACCOUNTS')
+  @RequirePermission('vendors', 'view')
   @ApiOkResponse({ type: VendorVerificationEventPage })
   @ApiNotFoundResponse({ description: 'Not found or outside your vendors.' })
   verificationEvents(
@@ -641,7 +641,7 @@ export class VendorsController {
   }
 
   @Post(':id/verification/steps')
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('vendors', 'edit')
   @HttpCode(200)
   @ApiOkResponse({ type: VendorVerificationResponse })
   @ApiBadRequestResponse({
@@ -657,7 +657,7 @@ export class VendorsController {
   }
 
   @Post(':id/verification/approve')
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('vendors', 'approve')
   @HttpCode(200)
   @ApiOkResponse({ type: VendorVerificationResponse })
   @ApiConflictResponse({
@@ -672,7 +672,7 @@ export class VendorsController {
   }
 
   @Post(':id/verification/reject')
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('vendors', 'approve')
   @HttpCode(200)
   @ApiOkResponse({ type: VendorVerificationResponse })
   @ApiConflictResponse({ description: 'Already decided.' })
@@ -685,7 +685,7 @@ export class VendorsController {
   }
 
   @Post(':id/verification/reopen')
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('vendors', 'edit')
   @HttpCode(200)
   @ApiOkResponse({ type: VendorVerificationResponse })
   @ApiConflictResponse({

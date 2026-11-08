@@ -39,8 +39,10 @@ export class PermissionGuard implements CanActivate {
     if (!required) return true;
 
     const { user } = context.switchToHttp().getRequest<SessionRequest>();
-    if (!(await this.permissions.can(user, required.module, required.action))) {
-      throw new ForbiddenException('You do not have permission to do this.');
+    for (const { module, action } of [required, ...(required.also ?? [])]) {
+      if (!(await this.permissions.can(user, module, action))) {
+        throw new ForbiddenException('You do not have permission to do this.');
+      }
     }
     return true;
   }
