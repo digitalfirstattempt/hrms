@@ -77,6 +77,7 @@ export class CandidateImportController {
       properties: {
         file: { type: 'string', format: 'binary' },
         mapping: { type: 'string' },
+        customMapping: { type: 'string' },
         consentSource: { type: 'string' },
         validateOnly: { type: 'string', enum: ['true', 'false'] },
         vendorId: { type: 'string', format: 'uuid' },

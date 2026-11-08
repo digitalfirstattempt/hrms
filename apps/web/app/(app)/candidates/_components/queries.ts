@@ -345,6 +345,8 @@ export function useUndoMerge() {
 export type CandidateImportInput = {
   file: File;
   mapping: Record<string, string>;
+  /** Custom candidate field id to the file's column (T-987). */
+  customMapping?: Record<string, string>;
   consentSource?: string;
   validateOnly: boolean;
   /** One vendor for every row, with the confirmation that the candidates agreed to be represented (T-985). */
@@ -375,7 +377,7 @@ export function usePreviewCandidateImport() {
 export function useImportCandidates() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ file, mapping, consentSource, validateOnly, vendorId, requirementId }: CandidateImportInput) =>
+    mutationFn: ({ file, mapping, customMapping, consentSource, validateOnly, vendorId, requirementId }: CandidateImportInput) =>
       unwrap(
         api.POST("/candidates/import", {
           body: { file: "", mapping: "" },
@@ -383,6 +385,7 @@ export function useImportCandidates() {
             const form = new FormData();
             form.append("file", file);
             form.append("mapping", JSON.stringify(mapping));
+            if (customMapping && Object.keys(customMapping).length > 0) form.append("customMapping", JSON.stringify(customMapping));
             if (consentSource) form.append("consentSource", consentSource);
             form.append("validateOnly", String(validateOnly));
             if (vendorId) {

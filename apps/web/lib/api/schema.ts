@@ -28227,6 +28227,7 @@ export interface operations {
                     /** Format: binary */
                     file: string;
                     mapping: string;
+                    customMapping?: string;
                     consentSource?: string;
                     /** @enum {string} */
                     validateOnly?: "true" | "false";

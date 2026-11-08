@@ -46,6 +46,7 @@ describe('Candidate import (e2e)', () => {
   let prisma: PrismaService;
   const phones: string[] = [];
   const vendorIds: string[] = [];
+  const fieldIds: string[] = [];
 
   const phone = () => {
     const value = randomPhone();
@@ -124,6 +125,7 @@ describe('Candidate import (e2e)', () => {
     });
     await prisma.client.deleteMany({ where: { managerId: { in: userIds } } });
     await prisma.vendor.deleteMany({ where: { id: { in: vendorIds } } });
+    await prisma.candidateField.deleteMany({ where: { id: { in: fieldIds } } });
     // Lowest rung first: reportsToId restricts deletes.
     for (const role of [...ROLES].reverse()) {
       await prisma.user.deleteMany({
@@ -478,7 +480,9 @@ describe('Candidate import (e2e)', () => {
         agencyId: BOOTSTRAP_AGENCY_ID,
         name: 'Deepa',
         phone: dup,
-        ownerId: (await prisma.user.findFirstOrThrow({ where: { id: { in: userIds } } })).id,
+        ownerId: (
+          await prisma.user.findFirstOrThrow({ where: { id: { in: userIds } } })
+        ).id,
       },
     });
     const csv = `Full Name,Mobile,Email,Experience,CTC,Consent\nDeepa,${a},,,,\nDeepa,${b},,,,\nDeepa,${dup},,,,`;
@@ -539,12 +543,18 @@ describe('Candidate import (e2e)', () => {
     ) => {
       const res = await run(cookie, csv, fields);
       expect(res.status, JSON.stringify(fields)).toBe(status);
-      expect(await prisma.candidate.count({ where: { phone: mobile } })).toBe(0);
+      expect(await prisma.candidate.count({ where: { phone: mobile } })).toBe(
+        0,
+      );
     };
     // Vendor without the consent confirmation.
     await refused(managerCookie, { vendorId: vendor.id }, 400);
     // A Recruiter has no vendor scope.
-    await refused(recCookie, { vendorId: vendor.id, vendorConsent: 'true' }, 404);
+    await refused(
+      recCookie,
+      { vendorId: vendor.id, vendorConsent: 'true' },
+      404,
+    );
     await refused(managerCookie, { vendorId: 'nope' }, 400);
     await refused(managerCookie, { requirementId: randomUUID() }, 400);
     // A requirement the recruiter does not work on is outside their scope; the Owner sees it.
@@ -555,5 +565,65 @@ describe('Candidate import (e2e)', () => {
       data: { status: 'ON_HOLD' },
     });
     await refused(bossCookie, { requirementId: requirement.id }, 400);
+  });
+
+  // T-987: a sheet column fills a custom field; a wrong value rejects only its row, with the form's sentence.
+  it('maps columns to custom fields, rejects only a wrong row, and refuses a bad custom mapping', async () => {
+    const { rec, recCookie } = await org();
+    const tag = randomInt(1e9);
+    const mk = async (
+      label: string,
+      type: 'NUMBER' | 'SELECT',
+      options: string[],
+    ) => {
+      const row = await prisma.candidateField.create({
+        data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
+          label: `${label} ${tag}`,
+          type,
+          options,
+        },
+      });
+      fieldIds.push(row.id);
+      return row;
+    };
+    const hours = await mk('Shift hours', 'NUMBER', []);
+    const grade = await mk('Grade', 'SELECT', ['A', 'B']);
+    const [a, b, c] = [phone(), phone(), phone()];
+    const csv = [
+      'Full Name,Mobile,Hours,Grade',
+      `Deepa,${a},8.5,A`,
+      `Deepa,${b},lots,B`,
+      `Deepa,${c},,Z`,
+    ].join('\n');
+    const customMapping = JSON.stringify({
+      [hours.id]: 'Hours',
+      [grade.id]: 'Grade',
+    });
+    const mapping = JSON.stringify({ name: 'Full Name', phone: 'Mobile' });
+    const res = await post('', recCookie, csv, { mapping, customMapping });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    const body = res.body as Result;
+    expect(body.imported).toBe(1);
+    expect(body.rejected.map((r) => [r.row, r.reason])).toEqual([
+      [3, `Enter a number for ${hours.label}.`],
+      [4, `Choose one of the listed options for ${grade.label}.`],
+    ]);
+    const saved = await prisma.candidate.findFirstOrThrow({
+      where: { phone: a, ownerId: rec.id },
+    });
+    expect(saved.customFields).toEqual({ [hours.id]: 8.5, [grade.id]: 'A' });
+    // Not a live field, or a column used twice: refused before any row.
+    for (const bad of [
+      JSON.stringify({ [randomUUID()]: 'Hours' }),
+      JSON.stringify({ [hours.id]: 'Mobile' }),
+      JSON.stringify({ [hours.id]: 'Nope' }),
+    ]) {
+      const refused = await post('', recCookie, csv, {
+        mapping,
+        customMapping: bad,
+      });
+      expect(refused.status).toBe(400);
+    }
   });
 });

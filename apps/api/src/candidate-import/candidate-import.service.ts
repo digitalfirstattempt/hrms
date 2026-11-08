@@ -17,6 +17,7 @@ import { SessionUser } from '../auth/dto/session-user.response.js';
 import {
   CandidatesService,
   EMAIL_TAKEN,
+  fieldsFor,
 } from '../candidates/candidates.service.js';
 import { requirementScope } from '../common/data-scope.js';
 import {
@@ -29,6 +30,7 @@ import {
 import { findVendorInScope } from '../vendors/vendor-access.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
+  convertCustomCells,
   convertRow,
   type ImportCells,
   type ImportRejectCode,
@@ -109,6 +111,29 @@ export class CandidateImportService {
       CANDIDATE_IMPORT_FIELDS,
       IMPORT_NEEDS_REQUIRED,
     );
+    const defs = dto.customMapping
+      ? await this.prisma.candidateField.findMany({
+          where: fieldsFor(caller.agencyId, caller.role),
+          select: { id: true, label: true, type: true, options: true },
+        })
+      : [];
+    const customMapping = dto.customMapping
+      ? parseImportMapping(
+          dto.customMapping,
+          read.headers,
+          defs.map((d) => ({ key: d.id, required: false })),
+          IMPORT_BAD_MAPPING,
+        )
+      : {};
+    const taken = new Set(Object.values(mapping));
+    for (const header of Object.values(customMapping)) {
+      if (taken.has(header)) {
+        throw new BadRequestException(
+          `The column "${header}" is chosen for more than one field.`,
+        );
+      }
+    }
+    const customIds = Object.keys(customMapping);
     if (mapping.consent && !dto.consentSource) {
       throw new BadRequestException(IMPORT_NEEDS_CONSENT_SOURCE);
     }
@@ -147,6 +172,18 @@ export class CandidateImportService {
         continue;
       }
       const { dto: candidate, consent } = converted;
+      if (customIds.length > 0) {
+        const custom = convertCustomCells(
+          defs,
+          cellsOf(row.fields, customMapping, read.headers, customIds),
+        );
+        if ('reason' in custom) {
+          reject(custom.reason, 'INVALID');
+          continue;
+        }
+        if (Object.keys(custom.values).length > 0)
+          candidate.customFields = custom.values;
+      }
       const phoneAt = phoneRow.get(candidate.phone);
       if (phoneAt !== undefined) {
         reject(
