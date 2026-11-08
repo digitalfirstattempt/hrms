@@ -185,7 +185,7 @@ export function ClientCommercialTerms({ clientId, canWrite }: { clientId: string
             role === "BOSS" || role === "MANAGER" || role === "ACCOUNTS" ? (
               <>
                 <TryMonth clientId={clientId} />
-                <BillingMinimum clientId={clientId} model={data.model} isOwner={role === "BOSS" && canWrite} />
+                <BillingMinimum clientId={clientId} model={data.model} isOwner={role === "BOSS" && canWrite} canRequest={role === "MANAGER" && canWrite} />
                 {data.model !== "RETAINER" && <SiteBillingSection clientId={clientId} isOwner={role === "BOSS" && canWrite} />}
               </>
             ) : null

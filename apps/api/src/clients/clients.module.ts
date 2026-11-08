@@ -19,6 +19,7 @@ import { RateEscalationNoticeRunner } from './rate-escalation-notice-runner.js';
 import { RateEscalationNoticesService } from './rate-escalation-notices.service.js';
 import { ClientBillingMinimumController } from './client-billing-minimum.controller.js';
 import { ClientBillingMinimumService } from './client-billing-minimum.service.js';
+import { ClientMinimumRequestsService } from './client-minimum-requests.service.js';
 import { ClientSiteBillingController } from './client-site-billing.controller.js';
 import { ClientSiteBillingService } from './client-site-billing.service.js';
 import { ClientCommercialController } from './client-commercial.controller.js';
@@ -54,6 +55,7 @@ import { LimitsModule } from '../limits/limits.module.js';
     ClientsService,
     ClientCommercialService,
     ClientBillingMinimumService,
+    ClientMinimumRequestsService,
     ClientSiteBillingService,
     FeeRevisionsService,
     ClientContactsService,

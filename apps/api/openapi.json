@@ -13361,6 +13361,283 @@
         ]
       }
     },
+    "/clients/{clientId}/billing-minimum/requests": {
+      "get": {
+        "operationId": "ClientBillingMinimumController_listRequests",
+        "parameters": [
+          {
+            "name": "clientId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PENDING",
+                "APPROVED",
+                "REJECTED",
+                "WITHDRAWN"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MinimumRequestPage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your clients."
+          }
+        },
+        "tags": [
+          "ClientBillingMinimum"
+        ]
+      },
+      "post": {
+        "operationId": "ClientBillingMinimumController_request",
+        "parameters": [
+          {
+            "name": "clientId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestMinimumExceptionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MinimumRequestResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not add up."
+          },
+          "404": {
+            "description": "Not found or outside your clients."
+          },
+          "409": {
+            "description": "The month has an exception or a request waiting."
+          }
+        },
+        "tags": [
+          "ClientBillingMinimum"
+        ]
+      }
+    },
+    "/clients/{clientId}/billing-minimum/requests/{id}/approve": {
+      "post": {
+        "operationId": "ClientBillingMinimumController_approveRequest",
+        "parameters": [
+          {
+            "name": "clientId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveMinimumRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MinimumRequestResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your clients."
+          },
+          "409": {
+            "description": "Decided already, or the month can no longer take it."
+          }
+        },
+        "tags": [
+          "ClientBillingMinimum"
+        ]
+      }
+    },
+    "/clients/{clientId}/billing-minimum/requests/{id}/reject": {
+      "post": {
+        "operationId": "ClientBillingMinimumController_rejectRequest",
+        "parameters": [
+          {
+            "name": "clientId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RejectMinimumRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MinimumRequestResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your clients."
+          },
+          "409": {
+            "description": "Decided already."
+          }
+        },
+        "tags": [
+          "ClientBillingMinimum"
+        ]
+      }
+    },
+    "/clients/{clientId}/billing-minimum/requests/{id}/withdraw": {
+      "post": {
+        "operationId": "ClientBillingMinimumController_withdrawRequest",
+        "parameters": [
+          {
+            "name": "clientId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MinimumRequestResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your clients."
+          },
+          "409": {
+            "description": "Decided already."
+          }
+        },
+        "tags": [
+          "ClientBillingMinimum"
+        ]
+      }
+    },
     "/clients/{clientId}/site-billing": {
       "get": {
         "operationId": "ClientSiteBillingController_get",
@@ -51764,7 +52041,10 @@
             "enum": [
               "TERMS_SET",
               "EXCEPTION_ADDED",
-              "EXCEPTION_CANCELLED"
+              "EXCEPTION_CANCELLED",
+              "REQUEST_SUBMITTED",
+              "REQUEST_REJECTED",
+              "REQUEST_WITHDRAWN"
             ]
           },
           "month": {
@@ -51837,6 +52117,170 @@
           "total",
           "page",
           "pageSize"
+        ]
+      },
+      "MinimumRequestResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "month": {
+            "type": "string",
+            "format": "date"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "WAIVED",
+              "OVERRIDE"
+            ]
+          },
+          "minMonthlyPaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "minHeadcount": {
+            "type": "number",
+            "nullable": true
+          },
+          "reason": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "APPROVED",
+              "REJECTED",
+              "WITHDRAWN"
+            ]
+          },
+          "requestedBy": {
+            "$ref": "#/components/schemas/ClientManager"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decidedBy": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ClientManager"
+              }
+            ]
+          },
+          "decidedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "decisionNote": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "month",
+          "kind",
+          "minMonthlyPaise",
+          "minHeadcount",
+          "reason",
+          "status",
+          "requestedBy",
+          "createdAt",
+          "decidedBy",
+          "decidedAt",
+          "decisionNote"
+        ]
+      },
+      "MinimumRequestPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MinimumRequestResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "RequestMinimumExceptionDto": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string",
+            "example": "2026-10"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "WAIVED",
+              "OVERRIDE"
+            ]
+          },
+          "minMonthlyPaise": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 2000000000
+          },
+          "minHeadcount": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 100000
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 300
+          }
+        },
+        "required": [
+          "month",
+          "kind",
+          "reason"
+        ]
+      },
+      "ApproveMinimumRequestDto": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 300
+          }
+        }
+      },
+      "RejectMinimumRequestDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 300
+          }
+        },
+        "required": [
+          "reason"
         ]
       },
       "BillingSiteResponse": {

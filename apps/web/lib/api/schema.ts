@@ -3732,6 +3732,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/clients/{clientId}/billing-minimum/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientBillingMinimumController_listRequests"];
+        put?: never;
+        post: operations["ClientBillingMinimumController_request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/billing-minimum/requests/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ClientBillingMinimumController_approveRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/billing-minimum/requests/{id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ClientBillingMinimumController_rejectRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/billing-minimum/requests/{id}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ClientBillingMinimumController_withdrawRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/clients/{clientId}/site-billing": {
         parameters: {
             query?: never;
@@ -14382,7 +14446,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            action: "TERMS_SET" | "EXCEPTION_ADDED" | "EXCEPTION_CANCELLED";
+            action: "TERMS_SET" | "EXCEPTION_ADDED" | "EXCEPTION_CANCELLED" | "REQUEST_SUBMITTED" | "REQUEST_REJECTED" | "REQUEST_WITHDRAWN";
             /** Format: date */
             month: string | null;
             fromMinMonthlyPaise: number | null;
@@ -14399,6 +14463,47 @@ export interface components {
             total: number;
             page: number;
             pageSize: number;
+        };
+        MinimumRequestResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date */
+            month: string;
+            /** @enum {string} */
+            kind: "WAIVED" | "OVERRIDE";
+            minMonthlyPaise: number | null;
+            minHeadcount: number | null;
+            reason: string;
+            /** @enum {string} */
+            status: "PENDING" | "APPROVED" | "REJECTED" | "WITHDRAWN";
+            requestedBy: components["schemas"]["ClientManager"];
+            /** Format: date-time */
+            createdAt: string;
+            decidedBy: components["schemas"]["ClientManager"] | null;
+            /** Format: date-time */
+            decidedAt: string | null;
+            decisionNote: string | null;
+        };
+        MinimumRequestPage: {
+            items: components["schemas"]["MinimumRequestResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        RequestMinimumExceptionDto: {
+            /** @example 2026-10 */
+            month: string;
+            /** @enum {string} */
+            kind: "WAIVED" | "OVERRIDE";
+            minMonthlyPaise?: number | null;
+            minHeadcount?: number | null;
+            reason: string;
+        };
+        ApproveMinimumRequestDto: {
+            note?: string | null;
+        };
+        RejectMinimumRequestDto: {
+            reason: string;
         };
         BillingSiteResponse: {
             site: string;
@@ -31300,6 +31405,202 @@ export interface operations {
             };
             /** @description Not found or outside your clients. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientBillingMinimumController_listRequests: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                status?: "PENDING" | "APPROVED" | "REJECTED" | "WITHDRAWN";
+            };
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MinimumRequestPage"];
+                };
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientBillingMinimumController_request: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestMinimumExceptionDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MinimumRequestResponse"];
+                };
+            };
+            /** @description The request does not add up. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The month has an exception or a request waiting. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientBillingMinimumController_approveRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApproveMinimumRequestDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MinimumRequestResponse"];
+                };
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Decided already, or the month can no longer take it. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientBillingMinimumController_rejectRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RejectMinimumRequestDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MinimumRequestResponse"];
+                };
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Decided already. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientBillingMinimumController_withdrawRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MinimumRequestResponse"];
+                };
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Decided already. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -1,8 +1,10 @@
 import {
   MINIMUM_CHANGE_ACTIONS,
   MINIMUM_EXCEPTION_KINDS,
+  MINIMUM_REQUEST_STATUSES,
   type MinimumChangeAction,
   type MinimumExceptionKind,
+  type MinimumRequestStatus,
   type Page,
 } from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
@@ -126,6 +128,60 @@ export class MinimumChangeResponse {
 
   @ApiProperty({ type: String, format: 'date-time' })
   createdAt: string;
+}
+
+/** A Manager's request for a month exception, waiting for the Owner (T-1152, D-1126). */
+export class MinimumRequestResponse {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  /** `YYYY-MM-01`. */
+  @ApiProperty({ type: String, format: 'date' })
+  month: string;
+
+  @ApiProperty({ enum: MINIMUM_EXCEPTION_KINDS })
+  kind: MinimumExceptionKind;
+
+  @ApiProperty({ type: Number, nullable: true })
+  minMonthlyPaise: number | null;
+
+  @ApiProperty({ type: Number, nullable: true })
+  minHeadcount: number | null;
+
+  @ApiProperty()
+  reason: string;
+
+  @ApiProperty({ enum: MINIMUM_REQUEST_STATUSES })
+  status: MinimumRequestStatus;
+
+  @ApiProperty({ type: ClientManager })
+  requestedBy: ClientManager;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  createdAt: string;
+
+  @ApiProperty({ type: ClientManager, nullable: true })
+  decidedBy: ClientManager | null;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  decidedAt: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  decisionNote: string | null;
+}
+
+export class MinimumRequestPage implements Page<MinimumRequestResponse> {
+  @ApiProperty({ type: [MinimumRequestResponse] })
+  items: MinimumRequestResponse[];
+
+  @ApiProperty()
+  total: number;
+
+  @ApiProperty()
+  page: number;
+
+  @ApiProperty()
+  pageSize: number;
 }
 
 export class MinimumChangePage implements Page<MinimumChangeResponse> {

@@ -107,5 +107,15 @@ export function applyBillingMinimum(
 }
 
 /** Steps in the audit log. Prisma enum `BillingMinimumAction`. */
-export const MINIMUM_CHANGE_ACTIONS = ["TERMS_SET", "EXCEPTION_ADDED", "EXCEPTION_CANCELLED"] as const;
+export const MINIMUM_CHANGE_ACTIONS = ["TERMS_SET", "EXCEPTION_ADDED", "EXCEPTION_CANCELLED", "REQUEST_SUBMITTED", "REQUEST_REJECTED", "REQUEST_WITHDRAWN"] as const;
 export type MinimumChangeAction = (typeof MINIMUM_CHANGE_ACTIONS)[number];
+
+/** A Manager's request for a month exception (T-1152, D-1126). Prisma enum `BillingMinimumRequestStatus`. */
+export const MINIMUM_REQUEST_STATUSES = ["PENDING", "APPROVED", "REJECTED", "WITHDRAWN"] as const;
+export type MinimumRequestStatus = (typeof MINIMUM_REQUEST_STATUSES)[number];
+export const MINIMUM_REQUEST_STATUS_LABEL: Record<MinimumRequestStatus, string> = {
+  PENDING: "Waiting for the Owner",
+  APPROVED: "Approved",
+  REJECTED: "Rejected",
+  WITHDRAWN: "Withdrawn",
+};
