@@ -74,6 +74,10 @@ export class PayrollProfitabilityRow extends PayrollProfitabilityFigures {
 
   @ApiProperty()
   siteCount: number;
+
+  /** Set only when listed by site (T-1035): the site's name, `No site` for people deployed with none, and '' for revenue that no site line carries (minimum top-ups, adjustments, a retainer). Null per client. */
+  @ApiProperty({ type: String, nullable: true })
+  site: string | null;
 }
 
 /** One page of client rows, plus the totals over every client the filters match. */

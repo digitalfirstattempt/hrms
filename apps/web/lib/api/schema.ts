@@ -12415,6 +12415,7 @@ export interface components {
             clientCode: number;
             sites: string;
             siteCount: number;
+            site: string | null;
         };
         PayrollProfitabilityFigures: {
             headcount: number;
@@ -26598,6 +26599,8 @@ export interface operations {
                 /** @description YYYY-MM. */
                 month: string;
                 clientId?: string;
+                /** @description true lists one row per client and site (T-1035): revenue follows the invoice's site, or its lines' sites on an invoice for every site. */
+                bySite?: boolean;
             };
             header?: never;
             path?: never;

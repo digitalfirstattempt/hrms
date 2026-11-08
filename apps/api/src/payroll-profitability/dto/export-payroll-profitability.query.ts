@@ -9,7 +9,7 @@ import { ListPayrollProfitabilityQuery } from './list-payroll-profitability.quer
 /** The report's filters without a page, and the file format: a download holds every match (T-1034, D-490). */
 export class ExportPayrollProfitabilityQuery extends OmitType(
   ListPayrollProfitabilityQuery,
-  ['page', 'pageSize'] as const,
+  ['page', 'pageSize', 'bySite'] as const,
 ) {
   @ApiProperty({ enum: COST_SHEET_EXPORT_FORMATS })
   @IsIn(COST_SHEET_EXPORT_FORMATS, { message: 'Choose CSV or Excel.' })

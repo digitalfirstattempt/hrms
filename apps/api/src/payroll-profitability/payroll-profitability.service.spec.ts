@@ -152,6 +152,7 @@ describe('PayrollProfitabilityService', () => {
       clientCode: 7,
       sites: 'Pune',
       siteCount: 1,
+      site: null,
       feeMarginPaise: -4_240_000,
     });
     expect(page.totals.revenuePaise).toBe(1_400_000);

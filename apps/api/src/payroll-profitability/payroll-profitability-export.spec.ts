@@ -35,6 +35,7 @@ const row = (
   clientCode: 7,
   sites: 'Nashik, Pune',
   siteCount: 2,
+  site: null,
   ...figures(),
   ...over,
 });

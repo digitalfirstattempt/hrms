@@ -79,7 +79,8 @@ function Profitability() {
   const monthParam = searchParams.get("month") ?? "";
   const month = isMonth(monthParam) ? monthParam : currentMonthInIndia();
   const q = searchParams.get("q") ?? "";
-  const { data, isPending, error, isFetching } = usePayrollProfitability({ month, q: q || undefined, page, pageSize: DEFAULT_PAGE_SIZE });
+  const bySite = searchParams.get("bySite") === "1";
+  const { data, isPending, error, isFetching } = usePayrollProfitability({ month, q: q || undefined, bySite: bySite || undefined, page, pageSize: DEFAULT_PAGE_SIZE });
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
   const download = useDownloadPayrollProfitability();
 
@@ -94,6 +95,14 @@ function Profitability() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <MonthSwitch month={month} onChange={(next) => setParams({ month: next === currentMonthInIndia() ? null : next, page: null })} />
           <div className="flex flex-wrap gap-2">
+            <div className="flex rounded-lg border" role="group" aria-label="Group rows by">
+              <Button variant={bySite ? "ghost" : "secondary"} aria-pressed={!bySite} onClick={() => setParams({ bySite: null, page: null })}>
+                By client
+              </Button>
+              <Button variant={bySite ? "secondary" : "ghost"} aria-pressed={bySite} onClick={() => setParams({ bySite: "1", page: null })}>
+                By site
+              </Button>
+            </div>
             {COST_SHEET_EXPORT_FORMATS.map((format) => (
               <Button
                 key={format}
@@ -141,7 +150,7 @@ function Profitability() {
             <Table aria-busy={isFetching}>
               <TableHeader>
                 <TableRow>
-                  <TableHead className="text-overline uppercase">Client</TableHead>
+                  <TableHead className="text-overline uppercase">{bySite ? "Client and site" : "Client"}</TableHead>
                   <TableHead className="text-right text-overline uppercase" title="Staffing invoices for this billing month, before GST, less approved write-offs, plus debit notes and less credit notes">Revenue by billing month</TableHead>
                   <TableHead className="hidden text-right text-overline uppercase md:table-cell" title="The fee the terms in force on the month promised, as priced on the staffing invoice (service fee, committed head count and minimum top-up)">Expected fee</TableHead>
                   <TableHead className="hidden text-right text-overline uppercase md:table-cell">Payroll</TableHead>
@@ -153,13 +162,17 @@ function Profitability() {
               </TableHeader>
               <TableBody>
                 {data.items.map((row) => (
-                  <TableRow key={row.clientId}>
+                  <TableRow key={`${row.clientId}|${row.site ?? ""}`}>
                     <TableCell className="whitespace-normal">
                       <p className="font-medium">
                         {row.clientName} <span className="font-mono text-xs text-muted-foreground">{clientCode(row.clientCode)}</span>
                       </p>
                       <p className="text-xs text-muted-foreground">
-                        {row.headcount === 0 ? "Nobody deployed" : `${row.headcount} deployed · ${row.sites}`}
+                        {bySite
+                          ? `${row.site === "" ? "Not site-specific (minimum, adjustments, retainer)" : row.site} · ${row.headcount === 0 ? "nobody deployed" : `${row.headcount} deployed`}`
+                          : row.headcount === 0
+                            ? "Nobody deployed"
+                            : `${row.headcount} deployed · ${row.sites}`}
                         {row.payslipCount < row.headcount && <span className="text-warning"> · {row.headcount - row.payslipCount} without a payslip</span>}
                       </p>
                     </TableCell>
@@ -169,7 +182,7 @@ function Profitability() {
               </TableBody>
               <TableFooter>
                 <TableRow>
-                  <TableCell className="font-medium">All {data.total} clients</TableCell>
+                  <TableCell className="font-medium">{bySite ? `All ${data.total} client sites` : `All ${data.total} clients`}</TableCell>
                   <Figures figures={data.totals} />
                 </TableRow>
               </TableFooter>
@@ -179,7 +192,7 @@ function Profitability() {
             </div>
             <p className="border-t px-4 py-3 text-xs text-muted-foreground">
               Revenue is the issued staffing invoices for the billing month (placement invoices are not counted) before GST, plus debit notes less credit notes, less approved write-offs; expected fee is what the fee terms in force on the month promised on the invoice; outstanding is what is still owed today on those invoices. Payroll is salary, benefits and adjustments; employer is the
-              statutory share; extras are the cost of overtime, incentives and reimbursements billed on those invoices (their billed amount is in revenue, so only the markup adds margin). Invoices do not record a site, so the figures are per client.
+              statutory share; extras are the cost of overtime, incentives and reimbursements billed on those invoices (their billed amount is in revenue, so only the markup adds margin). By site, revenue follows the site on the invoice, or the sites on the lines of an invoice for every site; a minimum top-up or adjustment with no site is its own row, and invoice-level amounts (outstanding, write-offs, notes, expected fee) are shared by each site&apos;s part of the subtotal, so the sites add up to the client.
             </p>
           </div>
         )}
