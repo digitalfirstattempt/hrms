@@ -46,6 +46,14 @@ export class CreatedOnboardingInviteResponse extends OnboardingInviteResponse {
   /** The secret part of the link: `<web origin>/onboard/<token>`. Shown once. */
   @ApiProperty()
   token: string;
+
+  /** The address the link was emailed to; null when none was asked for or the send failed. */
+  @ApiProperty({ type: String, nullable: true })
+  emailedTo: string | null;
+
+  /** Why the email did not go out (the link itself was still made); null otherwise. */
+  @ApiProperty({ type: String, nullable: true })
+  emailError: string | null;
 }
 
 export class OnboardingInvitePage implements Page<OnboardingInviteResponse> {

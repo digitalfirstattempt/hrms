@@ -241,7 +241,8 @@ export class PermissionsService {
           ? body.effect
           : null;
 
-    const subjectRole: Role | null = body.userId != null ? null : (body.role ?? null);
+    const subjectRole: Role | null =
+      body.userId != null ? null : (body.role ?? null);
     if (body.userId == null && subjectRole === null) {
       throw new BadRequestException('Choose either a role or one person.');
     }

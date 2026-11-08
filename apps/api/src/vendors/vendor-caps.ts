@@ -52,9 +52,13 @@ export async function assertWithinSeatCap(
     select: { maxOpenSubmissions: true },
   });
   if (!seat || seat.maxOpenSubmissions === null) return;
-  const open = await tx.submission.count({ where: openOfSeat(vendorId, seatId) });
+  const open = await tx.submission.count({
+    where: openOfSeat(vendorId, seatId),
+  });
   if (open >= seat.maxOpenSubmissions) {
-    throw new ConflictException(SEAT_CAP_REACHED(open, seat.maxOpenSubmissions));
+    throw new ConflictException(
+      SEAT_CAP_REACHED(open, seat.maxOpenSubmissions),
+    );
   }
 }
 

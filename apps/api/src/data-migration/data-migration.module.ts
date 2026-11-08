@@ -9,7 +9,12 @@ import { DataMigrationUndoService } from './data-migration-undo.service.js';
 
 /** Agency data migration (T-870, F-137): the Owner's import of an old CRM or ATS export, with its reconciliation. */
 @Module({
-  imports: [ClientsModule, RequirementsModule, CandidatesModule, IntegrationsModule],
+  imports: [
+    ClientsModule,
+    RequirementsModule,
+    CandidatesModule,
+    IntegrationsModule,
+  ],
   controllers: [DataMigrationController],
   providers: [DataMigrationService, DataMigrationUndoService],
 })

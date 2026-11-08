@@ -78,6 +78,11 @@ export class MailService {
     private readonly transportFactory: MailTransportFactory,
   ) {}
 
+  /** Whether every required setting is present, so a caller can refuse before it changes anything. */
+  isSetUp(): boolean {
+    return this.settings() !== null;
+  }
+
   async send(message: MailMessage): Promise<MailReceipt> {
     const settings = this.settings();
     if (!settings) throw new ConflictException(MAIL_NOT_SET_UP);

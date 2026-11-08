@@ -37,7 +37,7 @@ export const CLIENT_ONBOARDING_DOCUMENT_KIND_LABEL: Record<ClientOnboardingDocum
 };
 
 /** What the audit trail records (staff actions only; the public submit is the submission's own created time). */
-export const CLIENT_ONBOARDING_EVENT_KINDS = ["INVITED", "REVOKED", "APPROVED", "REJECTED"] as const;
+export const CLIENT_ONBOARDING_EVENT_KINDS = ["INVITED", "REVOKED", "APPROVED", "REJECTED", "EMAILED"] as const;
 export type ClientOnboardingEventKind = (typeof CLIENT_ONBOARDING_EVENT_KINDS)[number];
 
 /** Roles that issue links and review submissions: the ones that write clients (Owner, Manager). */
