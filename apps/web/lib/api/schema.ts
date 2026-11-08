@@ -16871,6 +16871,7 @@ export interface components {
             kind: "PLACEMENT" | "STAFFING";
             /** Format: date */
             billingMonth: string | null;
+            supplementary: boolean;
             site: string | null;
             costCentre: string | null;
             /** @enum {string} */
@@ -17101,6 +17102,7 @@ export interface components {
             kind: "PLACEMENT" | "STAFFING";
             /** Format: date */
             billingMonth: string | null;
+            supplementary: boolean;
             site: string | null;
             costCentre: string | null;
             /** @enum {string} */
@@ -17296,6 +17298,8 @@ export interface components {
             adjustments?: components["schemas"]["StaffingAdjustmentDto"][];
             /** @description The client-approved overtime, incentives and reimbursements of the month to bill (T-906, D-387). A preview leaves it out to tick every available one. A raise must send it (the previewed ones; an empty list bills none) when any are available, else 400. */
             extraIds?: string[];
+            /** @description Raise a supplementary invoice (T-1203, D-1143): only client-approved amounts not yet billed, for a month that already has a live staffing invoice. No fee, no minimum, no site, no adjustments. A month may carry several. */
+            supplementary?: boolean;
         };
         StaffingPreviewLine: {
             /** @enum {string} */

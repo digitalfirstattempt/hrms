@@ -4307,6 +4307,9 @@ model Invoice {
   site              String?
   siteKey           String           @default("")
   costCentre        String?
+  /// STAFFING only, T-1203 (D-1143): a supplementary invoice bills only amounts approved after the month was invoiced. It sits
+  /// outside the one-live-invoice-per-month index, carries no fee and no minimum, and a month may have several.
+  supplementary     Boolean          @default(false)
   /// How the invoice was taxed when raised (T-1270, D-1115): STANDARD, or a treatment that charges no GST and prints its wording.
   taxTreatment      SiteTaxTreatment @default(STANDARD)
   createdById       String
@@ -4336,7 +4339,7 @@ model Invoice {
 
   @@unique([agencyId, financialYear, seq])
   @@unique([agencyId, number])
-  @@unique([clientId, billingMonth, siteKey], where: raw("\"kind\" = 'STAFFING' AND \"status\" = 'ISSUED'"))
+  @@unique([clientId, billingMonth, siteKey], where: raw("\"kind\" = 'STAFFING' AND \"status\" = 'ISSUED' AND NOT \"supplementary\""))
   @@index([clientId])
   @@index([createdById])
   @@index([invoiceDate])

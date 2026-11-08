@@ -171,6 +171,7 @@ export function planStaffingLines(
   extras: StaffingExtraInput[] = [],
   split: SiteSplit | null = null,
   quarter: QuarterCommitment | null = null,
+  supplementary = false,
 ): StaffingPlan | null {
   if (!isStaffingFeeModel(terms.model)) return null;
   const lines: StaffingLine[] = [];
@@ -187,7 +188,8 @@ export function planStaffingLines(
     { headcount: 0, grossPaise: 0, employerContributionsPaise: 0 },
   );
   const label = monthLabel(month);
-  if (terms.model === 'RETAINER') {
+  // A supplementary invoice (T-1203) carries only extras: no groups, so no fee, and no retainer line.
+  if (terms.model === 'RETAINER' && !supplementary) {
     const quote = staffingFee(terms, totals.headcount, totals);
     if (!quote) return null;
     serviceFeePaise = quote.feePaise;

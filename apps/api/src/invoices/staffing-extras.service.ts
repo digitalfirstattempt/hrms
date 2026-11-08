@@ -31,7 +31,6 @@ import type {
   StaffingExtraPage,
   StaffingExtraResponse,
 } from './dto/staffing-extra.response.js';
-import { closingInvoice, personSiteInvoice } from './month-invoiced.js';
 import { PaginationQuery } from '../common/pagination.query.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
@@ -286,34 +285,7 @@ export class StaffingExtrasService {
           `The client can not have approved it before ${monthFirst.slice(0, 7)}, the month it is for.`,
         );
       }
-      // A month fully invoiced takes no new amount: it could only be billed by voiding an invoice (D-387). While another
-      // site is still to be invoiced the amount waits for it (T-1271).
-      const invoiced = await closingInvoice(
-        tx,
-        clientId,
-        row.month,
-        monthFirst.slice(0, 7),
-      );
-      if (invoiced) {
-        throw new ConflictException(
-          `Staffing invoice ${invoiced.number} covers that month, and every site is invoiced. Void it first to bill this amount with the rest.`,
-        );
-      }
-      // A person's amount can only be billed on their own site's invoice (D-406): once that site has one, it is stranded.
-      const siteInvoice = row.employeeId
-        ? await personSiteInvoice(
-            tx,
-            clientId,
-            row.month,
-            monthFirst.slice(0, 7),
-            row.employeeId,
-          )
-        : null;
-      if (siteInvoice) {
-        throw new ConflictException(
-          `Staffing invoice ${siteInvoice.number} already bills that person's site for the month. Void it first to bill this amount with the rest.`,
-        );
-      }
+      // An amount approved after its month was invoiced is billed on a supplementary invoice (T-1203, D-1143).
       const done = await tx.staffingExtra.updateMany({
         where: { id, clientId, status: 'PENDING' },
         data: {

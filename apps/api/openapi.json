@@ -61004,6 +61004,9 @@
             "format": "date",
             "nullable": true
           },
+          "supplementary": {
+            "type": "boolean"
+          },
           "site": {
             "type": "string",
             "nullable": true
@@ -61071,6 +61074,7 @@
           "status",
           "kind",
           "billingMonth",
+          "supplementary",
           "site",
           "costCentre",
           "taxTreatment",
@@ -61926,6 +61930,9 @@
             "format": "date",
             "nullable": true
           },
+          "supplementary": {
+            "type": "boolean"
+          },
           "site": {
             "type": "string",
             "nullable": true
@@ -62063,6 +62070,7 @@
           "status",
           "kind",
           "billingMonth",
+          "supplementary",
           "site",
           "costCentre",
           "taxTreatment",
@@ -62721,6 +62729,10 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          "supplementary": {
+            "type": "boolean",
+            "description": "Raise a supplementary invoice (T-1203, D-1143): only client-approved amounts not yet billed, for a month that already has a live staffing invoice. No fee, no minimum, no site, no adjustments. A month may carry several."
           }
         },
         "required": [

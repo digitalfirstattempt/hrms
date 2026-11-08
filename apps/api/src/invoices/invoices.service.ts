@@ -127,6 +127,7 @@ const SUMMARY_SELECT = {
   status: true,
   kind: true,
   billingMonth: true,
+  supplementary: true,
   site: true,
   costCentre: true,
   taxTreatment: true,
@@ -232,6 +233,7 @@ function toSummary(row: SummaryRow, today: string): InvoiceSummary {
     status: row.status,
     kind: row.kind,
     billingMonth: fromDbDate(row.billingMonth),
+    supplementary: row.supplementary,
     site: row.site,
     costCentre: row.costCentre,
     taxTreatment: row.taxTreatment,
@@ -1397,6 +1399,7 @@ export class InvoicesService {
         | 'site'
         | 'siteKey'
         | 'costCentre'
+        | 'supplementary'
         | 'taxTreatment'
       >;
     },
