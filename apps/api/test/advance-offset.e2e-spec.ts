@@ -239,6 +239,29 @@ describe('Advance retainer offset against staffing invoices (e2e)', () => {
     expect(await balance(newest.body.id)).toBe(264_000);
   });
 
+  it('uses the advance received earliest first, even when it was entered later (backdated)', async () => {
+    const id = await client();
+    await staff(id, ['2026-09']);
+    const recent = await advance(id, {
+      title: 'Recent',
+      amountPaise: 300_000,
+      receivedOn: '2026-08-20',
+    });
+    const backdated = await advance(id, {
+      title: 'Backdated',
+      amountPaise: 100_000,
+      receivedOn: '2026-08-02',
+    });
+    expect(recent.status).toBe(201);
+    expect(backdated.status).toBe(201);
+    expect((await raise(id, '2026-09')).status).toBe(201);
+    const balance = async (depositId: string) =>
+      (await get(bossCookie, `/client-deposits/${depositId}`)).body
+        .balancePaise;
+    expect(await balance(backdated.body.id)).toBe(0);
+    expect(await balance(recent.body.id)).toBe(164_000);
+  });
+
   it('refuses an offset option on a security deposit and an expiry before receipt', async () => {
     const id = await client();
     const deposit = await advance(id, { kind: 'SECURITY_DEPOSIT' });

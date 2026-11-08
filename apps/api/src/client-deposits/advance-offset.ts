@@ -1,7 +1,7 @@
 import type { Prisma } from '../generated/prisma/client.js';
 import { formatRupees } from '../payments/rupees.js';
 
-/** One advance that may be offset: its balance now and the day it was received (oldest is used first). */
+/** One advance that may be offset: its balance now and the day it was received (the opening RECEIVED entry's `occurredOn`; the oldest is used first). */
 export type OffsetAdvance = { id: string; balancePaise: number };
 
 /**
@@ -28,7 +28,7 @@ export function planAdvanceOffset(
  * Inside the raise transaction of a staffing invoice: offsets the client's open ADVANCE deposits that have
  * `autoOffset` on and have not expired on the invoice date against what the invoice owes, writing an OFFSET ledger row
  * per advance and adding the total to `invoices.settledPaise` (the one writer of a deposit offset, D-313, shared by
- * the manual `record`). Returns the amount offset. Locks the deposits in id order, then reads the invoice this
+ * the manual `record`). Returns the amount offset. Locks the deposits in received-date order (then creation, then id), then reads the invoice this
  * transaction just wrote.
  */
 export async function offsetAdvancesAgainstInvoice(
@@ -44,7 +44,10 @@ export async function offsetAdvancesAgainstInvoice(
     SELECT "id" FROM "client_deposits"
     WHERE "clientId" = ${args.clientId} AND "kind" = 'ADVANCE' AND "status" = 'OPEN' AND "autoOffset" = true
       AND ("expiresOn" IS NULL OR "expiresOn" >= ${args.invoiceDay}::date)
-    ORDER BY "createdAt", "id" FOR UPDATE`;
+    ORDER BY (
+      SELECT MIN(e."occurredOn") FROM "client_deposit_entries" e
+      WHERE e."depositId" = "client_deposits"."id" AND e."kind" = 'RECEIVED'
+    ), "createdAt", "id" FOR UPDATE`;
   if (locked.length === 0) return 0;
   const invoice = await tx.invoice.findUniqueOrThrow({
     where: { id: args.invoiceId },
