@@ -5474,6 +5474,81 @@
         ]
       }
     },
+    "/timesheets/missing": {
+      "get": {
+        "operationId": "TimesheetsController_missing",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "month",
+            "required": true,
+            "in": "query",
+            "description": "YYYY-MM, not a future month.",
+            "schema": {
+              "example": "2026-10",
+              "type": "string"
+            }
+          },
+          {
+            "name": "clientId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MissingTimesheetPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The month has not begun."
+          }
+        },
+        "tags": [
+          "Timesheets"
+        ]
+      }
+    },
     "/timesheets/{id}": {
       "get": {
         "operationId": "TimesheetsController_get",
@@ -42556,6 +42631,66 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/TimesheetSummaryRow"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "MissingTimesheetRow": {
+        "type": "object",
+        "properties": {
+          "employee": {
+            "$ref": "#/components/schemas/DeploymentEmployee"
+          },
+          "client": {
+            "$ref": "#/components/schemas/ClientEscalationClient"
+          },
+          "deployment": {
+            "$ref": "#/components/schemas/TimesheetDeployment"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "NONE",
+              "DRAFT",
+              "VERIFIED"
+            ]
+          },
+          "timesheetId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          }
+        },
+        "required": [
+          "employee",
+          "client",
+          "deployment",
+          "state",
+          "timesheetId"
+        ]
+      },
+      "MissingTimesheetPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MissingTimesheetRow"
             }
           },
           "total": {

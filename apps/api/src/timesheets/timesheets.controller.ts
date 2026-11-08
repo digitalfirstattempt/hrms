@@ -31,12 +31,14 @@ import { DocumentUploadInterceptor } from '../employees/document-upload.intercep
 import { ApproveTimesheetDto } from './dto/approve-timesheet.dto.js';
 import { CreateTimesheetDto } from './dto/create-timesheet.dto.js';
 import { ListTimesheetsQuery } from './dto/list-timesheets.query.js';
+import { MissingTimesheetsQuery } from './dto/missing-timesheets.query.js';
 import { SaveTimesheetDaysDto } from './dto/save-timesheet-days.dto.js';
 import {
   ReopenTimesheetDto,
   VerifyTimesheetDto,
 } from './dto/timesheet-step.dto.js';
 import {
+  MissingTimesheetPage,
   TimesheetEvidenceFile,
   TimesheetPage,
   TimesheetResponse,
@@ -60,6 +62,18 @@ export class TimesheetsController {
     @Query() query: ListTimesheetsQuery,
   ): Promise<TimesheetPage> {
     return this.timesheets.list(user, query);
+  }
+
+  /** Deployed staff with no approved timesheet for a month (T-982). Owner and Manager only. */
+  @Get('missing')
+  @Roles('BOSS', 'MANAGER')
+  @ApiOkResponse({ type: MissingTimesheetPage })
+  @ApiBadRequestResponse({ description: 'The month has not begun.' })
+  missing(
+    @CurrentUser() user: SessionUser,
+    @Query() query: MissingTimesheetsQuery,
+  ): Promise<MissingTimesheetPage> {
+    return this.timesheets.missing(user, query);
   }
 
   @Get(':id')

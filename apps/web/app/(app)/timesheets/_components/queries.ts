@@ -13,8 +13,9 @@ export type TimesheetListParams = NonNullable<operations["TimesheetsController_l
 const TIMESHEETS = "timesheets";
 
 /** One page of timesheets (`GET /timesheets`). The previous page stays on screen while the next loads. */
-export function useTimesheets(params: TimesheetListParams) {
+export function useTimesheets(params: TimesheetListParams, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: [TIMESHEETS, "list", params],
     queryFn: () => unwrap(api.GET("/timesheets", { params: { query: params } })),
     placeholderData: keepPreviousData,
@@ -35,6 +36,18 @@ export function useTimesheetDeployments(q: string) {
   return useQuery({
     queryKey: [TIMESHEETS, "deployments", q],
     queryFn: () => unwrap(api.GET("/deployments", { params: { query: { q: q || undefined, pageSize: 8 } } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export type MissingTimesheetRow = components["schemas"]["MissingTimesheetRow"];
+export type MissingTimesheetParams = NonNullable<operations["TimesheetsController_missing"]["parameters"]["query"]>;
+
+/** Deployed staff with no client-approved timesheet for a month (`GET /timesheets/missing`, Owner and Manager). */
+export function useMissingTimesheets(params: MissingTimesheetParams) {
+  return useQuery({
+    queryKey: [TIMESHEETS, "missing", params],
+    queryFn: () => unwrap(api.GET("/timesheets/missing", { params: { query: params } })),
     placeholderData: keepPreviousData,
   });
 }

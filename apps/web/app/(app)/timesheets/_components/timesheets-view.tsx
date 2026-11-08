@@ -29,6 +29,7 @@ import { useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
 import { STATUS_TONE, minutesLabel } from "./format";
+import { MissingTimesheets } from "./missing-timesheets";
 import { NewTimesheetSheet } from "./new-timesheet-sheet";
 import { TimesheetSheet } from "./timesheet-sheet";
 import { useTimesheets, type TimesheetRow } from "./queries";
@@ -57,10 +58,11 @@ function TimesheetList({ description, mayWrite }: { description: string; mayWrit
   const month = isMonth(monthParam) ? monthParam : currentMonthInIndia();
   const status = TIMESHEET_STATUSES.find((s) => s === searchParams.get("status"));
   const q = searchParams.get("q") ?? "";
+  const missingView = mayWrite && searchParams.get("view") === "missing";
   const [openId, setOpenId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
 
-  const { data, isPending, error, isFetching } = useTimesheets({ month, status, q: q || undefined, page, pageSize: DEFAULT_PAGE_SIZE });
+  const { data, isPending, error, isFetching } = useTimesheets({ month, status, q: q || undefined, page, pageSize: DEFAULT_PAGE_SIZE }, !missingView);
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
   const filtered = Boolean(q || status);
 
@@ -79,6 +81,20 @@ function TimesheetList({ description, mayWrite }: { description: string; mayWrit
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <MonthSwitch month={month} onChange={(next) => setParams({ month: next === currentMonthInIndia() ? null : next, page: null })} />
+        {mayWrite && (
+          <div className="flex gap-2" role="group" aria-label="Timesheet view">
+            <Button type="button" size="sm" variant={missingView ? "outline" : "default"} aria-pressed={!missingView} onClick={() => setParams({ view: null, page: null, q: null })}>
+              All timesheets
+            </Button>
+            <Button type="button" size="sm" variant={missingView ? "default" : "outline"} aria-pressed={missingView} onClick={() => setParams({ view: "missing", page: null, q: null, status: null })}>
+              Missing approval
+            </Button>
+          </div>
+        )}
+        {missingView ? (
+          <MissingTimesheets month={month} q={q} page={page} onSearch={(value) => setParams({ q: value, page: null })} onPage={(p) => setParams({ page: p > 1 ? String(p) : null })} onOpen={setOpenId} />
+        ) : (
+        <>
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-start">
           <SearchBox value={q} onSearch={(value) => setParams({ q: value, page: null })} placeholder="Search employee or site" label="Search timesheets" />
           <Select value={status ?? ALL} onValueChange={(v) => setParams({ status: v === ALL ? null : v, page: null })}>
@@ -131,6 +147,8 @@ function TimesheetList({ description, mayWrite }: { description: string; mayWrit
               <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={(p) => setParams({ page: p > 1 ? String(p) : null })} />
             </div>
           </div>
+        )}
+        </>
         )}
       </div>
       <TimesheetSheet id={openId} mayWrite={mayWrite} onOpenChange={(open) => !open && setOpenId(null)} />

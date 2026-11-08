@@ -192,3 +192,40 @@ export class TimesheetPage implements Page<TimesheetSummaryRow> {
   @ApiProperty()
   pageSize: number;
 }
+
+/** NONE: no timesheet for the month. DRAFT and VERIFIED: one exists but the client has not approved it. */
+export const MISSING_TIMESHEET_STATES = ['NONE', 'DRAFT', 'VERIFIED'] as const;
+export type MissingTimesheetState = (typeof MISSING_TIMESHEET_STATES)[number];
+
+/** A deployed person with no client-approved timesheet for the month (T-982). */
+export class MissingTimesheetRow {
+  @ApiProperty({ type: DeploymentEmployee })
+  employee: DeploymentEmployee;
+
+  @ApiProperty({ type: ClientEscalationClient })
+  client: ClientEscalationClient;
+
+  @ApiProperty({ type: TimesheetDeployment })
+  deployment: TimesheetDeployment;
+
+  @ApiProperty({ enum: MISSING_TIMESHEET_STATES })
+  state: MissingTimesheetState;
+
+  /** The month's draft or verified timesheet, null when none exists yet. */
+  @ApiProperty({ type: String, format: 'uuid', nullable: true })
+  timesheetId: string | null;
+}
+
+export class MissingTimesheetPage implements Page<MissingTimesheetRow> {
+  @ApiProperty({ type: [MissingTimesheetRow] })
+  items: MissingTimesheetRow[];
+
+  @ApiProperty()
+  total: number;
+
+  @ApiProperty()
+  page: number;
+
+  @ApiProperty()
+  pageSize: number;
+}
