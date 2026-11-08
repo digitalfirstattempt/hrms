@@ -9,6 +9,7 @@ import { LimitsService } from '../limits/limits.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   AgencyAccessService,
+  AgencyRestrictedException,
   AgencySuspendedException,
 } from '../subscriptions/agency-access.js';
 import { hashApiKey } from './api-keys.service.js';
@@ -18,11 +19,12 @@ export type PublicApiRequest = Request & {
 };
 
 const BEARER = /^Bearer\s+(\S+)$/i;
+const LAST_USED_WINDOW_MS = 5 * 60_000;
 const REFUSED = 'Send a live API key as `Authorization: Bearer <key>`.';
 
 /**
  * Guards every public API route (T-1571, D-1100). The routes are `@Public()` (no session); this guard takes the key from
- * `Authorization: Bearer` (or `X-API-Key`), finds its live row by hash, refuses a suspended agency, then counts the
+ * `Authorization: Bearer` (or `X-API-Key`), finds its live row by hash, refuses a suspended agency (and any write while read only), then counts the
  * call: `LimitsService.consume(agencyId, 'API_CALLS')` raises the month's counter and throws the 402 past the plan's
  * quota. A call with no or a wrong key is not counted. The agency on `request.apiAgencyId` is the key's, never a request value.
  */
@@ -40,18 +42,38 @@ export class ApiKeyGuard implements CanActivate {
     if (!key) throw new UnauthorizedException(REFUSED);
     const row = await this.prisma.apiKey.findUnique({
       where: { keyHash: hashApiKey(key) },
-      select: { id: true, agencyId: true, revokedAt: true },
+      select: { id: true, agencyId: true, revokedAt: true, lastUsedAt: true },
     });
     if (!row || row.revokedAt) throw new UnauthorizedException(REFUSED);
     const { state, notice } = await this.access.of(row.agencyId);
     if (state === 'SUSPENDED') {
       throw new AgencySuspendedException(notice === 'SUSPENDED_BY_PLATFORM');
     }
+    if (
+      state === 'RESTRICTED' &&
+      request.method !== 'GET' &&
+      request.method !== 'HEAD'
+    ) {
+      throw new AgencyRestrictedException();
+    }
     await this.limits.consume(row.agencyId, 'API_CALLS');
-    await this.prisma.apiKey.update({
-      where: { id: row.id },
-      data: { lastUsedAt: new Date() },
-    });
+    const now = new Date();
+    if (
+      !row.lastUsedAt ||
+      row.lastUsedAt.getTime() < now.getTime() - LAST_USED_WINDOW_MS
+    ) {
+      // Throttled: a busy key writes at most once per window; the where clause also keeps racing calls to one write.
+      await this.prisma.apiKey.updateMany({
+        where: {
+          id: row.id,
+          OR: [
+            { lastUsedAt: null },
+            { lastUsedAt: { lt: new Date(now.getTime() - LAST_USED_WINDOW_MS) } },
+          ],
+        },
+        data: { lastUsedAt: now },
+      });
+    }
     request.apiAgencyId = row.agencyId;
     return true;
   }

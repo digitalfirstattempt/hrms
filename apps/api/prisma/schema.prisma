@@ -734,6 +734,7 @@ model User {
   permissionChangesAbout         PermissionChange[]           @relation("PermissionChangeAbout")
   integrationsCreated            Integration[]                @relation("IntegrationCreatedBy")
   apiKeysCreated                 ApiKey[]                     @relation("ApiKeyCreatedBy")
+  apiKeyChanges                  ApiKeyChange[]               @relation("ApiKeyChangedBy")
   integrationChanges             IntegrationChange[]          @relation("IntegrationChangedBy")
   automationRulesCreated         AutomationRule[]             @relation("AutomationRuleCreatedBy")
   automationRuleChanges          AutomationRuleChange[]       @relation("AutomationRuleChangedBy")
@@ -6806,12 +6807,34 @@ model ApiKey {
   revokedAt   DateTime?
   createdAt   DateTime  @default(now())
 
-  agency    Agency @relation(fields: [agencyId], references: [id])
-  createdBy User   @relation("ApiKeyCreatedBy", fields: [createdById], references: [id])
+  agency    Agency         @relation(fields: [agencyId], references: [id])
+  createdBy User           @relation("ApiKeyCreatedBy", fields: [createdById], references: [id])
+  changes   ApiKeyChange[]
 
   @@index([agencyId, createdAt])
   @@index([createdById])
   @@map("api_keys")
+}
+
+enum ApiKeyChangeKind {
+  CREATED
+  REVOKED
+}
+
+/// One row per step of an API key's life, written in the same transaction as the step. Never the key or its hash.
+model ApiKeyChange {
+  id          String           @id @default(uuid())
+  apiKeyId    String
+  kind        ApiKeyChangeKind
+  changedById String
+  createdAt   DateTime         @default(now())
+
+  apiKey    ApiKey @relation(fields: [apiKeyId], references: [id])
+  changedBy User   @relation("ApiKeyChangedBy", fields: [changedById], references: [id])
+
+  @@index([apiKeyId, createdAt])
+  @@index([changedById])
+  @@map("api_key_changes")
 }
 
 enum IntegrationChangeKind {

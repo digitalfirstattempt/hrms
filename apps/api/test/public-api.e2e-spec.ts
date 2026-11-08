@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { INestApplication } from '@nestjs/common';
+import { ExecutionContext, INestApplication } from '@nestjs/common';
 import { PLAN_LIMIT_REACHED } from '@fa/shared';
 import request from 'supertest';
+import { ApiKeyGuard } from './../src/public-api/api-key.guard.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import {
   type TestUser,
@@ -79,6 +80,9 @@ describe('Public API metering (e2e, T-1571)', () => {
   });
 
   afterAll(async () => {
+    await prisma.apiKeyChange.deleteMany({
+      where: { apiKey: { agencyId: { in: agencyIds } } },
+    });
     await prisma.apiKey.deleteMany({ where: { agencyId: { in: agencyIds } } });
     await prisma.agencyUsage.deleteMany({
       where: { agencyId: { in: agencyIds } },
@@ -158,5 +162,82 @@ describe('Public API metering (e2e, T-1571)', () => {
       .get('/api/v1/api-keys')
       .set('Cookie', await sessionFor(manager));
     expect(denied.status).toBe(403);
+  });
+
+  it('refuses a suspended agency without counting, and holds a read-only agency to reads', async () => {
+    const { agency, boss, cookie } = await agencyOn(null);
+    const key = (await makeKey(boss, cookie)).body.key as string;
+
+    await prisma.agency.update({
+      where: { id: agency.id },
+      data: { status: 'SUSPENDED' },
+    });
+    const suspended = await ping(key);
+    expect(suspended.status).toBe(403);
+    expect(suspended.body.code).toBe('AGENCY_SUSPENDED');
+    expect(await used(agency.id)).toBe(0);
+
+    await prisma.agency.update({
+      where: { id: agency.id },
+      data: { status: 'ACTIVE' },
+    });
+    await prisma.agencySubscription.update({
+      where: { agencyId: agency.id },
+      data: {
+        status: 'EXPIRED',
+        currentPeriodStart: new Date(Date.now() - 40 * 86_400_000),
+        currentPeriodEnd: new Date(Date.now() - 10 * 86_400_000),
+      },
+    });
+    expect((await ping(key)).status).toBe(200);
+    expect(await used(agency.id)).toBe(1);
+
+    // No keyed write route exists yet, so call the guard the way one would reach it.
+    const guard = app.get(ApiKeyGuard);
+    const post = {
+      switchToHttp: () => ({
+        getRequest: () => ({
+          method: 'POST',
+          headers: { authorization: `Bearer ${key}` },
+        }),
+      }),
+    } as unknown as ExecutionContext;
+    await expect(guard.canActivate(post)).rejects.toMatchObject({
+      response: { code: 'AGENCY_RESTRICTED' },
+    });
+    expect(await used(agency.id)).toBe(1);
+  });
+
+  it('writes a change row for a created and a revoked key, and touches lastUsedAt once per window', async () => {
+    const { boss, cookie } = await agencyOn(null);
+    const made = await makeKey(boss, cookie);
+    const key = made.body.key as string;
+    await http()
+      .post(`/api/v1/api-keys/${made.body.id}/revoke`)
+      .set('Cookie', cookie)
+      .set('X-Requested-With', 'fetch')
+      .expect(200);
+    const changes = await prisma.apiKeyChange.findMany({
+      where: { apiKeyId: made.body.id },
+      orderBy: { createdAt: 'asc' },
+    });
+    expect(changes.map((c) => [c.kind, c.changedById])).toEqual([
+      ['CREATED', boss.id],
+      ['REVOKED', boss.id],
+    ]);
+    expect(JSON.stringify(changes)).not.toContain(key);
+
+    const second = await makeKey(boss, cookie, 'Second');
+    const k2 = second.body.key as string;
+    await ping(k2).expect(200);
+    const first = await prisma.apiKey.findUniqueOrThrow({
+      where: { id: second.body.id },
+    });
+    expect(first.lastUsedAt).not.toBeNull();
+    await ping(k2).expect(200);
+    const again = await prisma.apiKey.findUniqueOrThrow({
+      where: { id: second.body.id },
+    });
+    expect(again.lastUsedAt?.getTime()).toBe(first.lastUsedAt?.getTime());
   });
 });

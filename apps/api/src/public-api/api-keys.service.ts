@@ -87,7 +87,7 @@ export class ApiKeysService {
           `You can have at most ${API_KEYS_MAX} live API keys. Revoke one you no longer use first.`,
         );
       }
-      return tx.apiKey.create({
+      const created = await tx.apiKey.create({
         data: {
           id: randomUUID(),
           agencyId: caller.agencyId,
@@ -98,20 +98,29 @@ export class ApiKeysService {
         },
         select: SELECT,
       });
+      await tx.apiKeyChange.create({
+        data: { apiKeyId: created.id, kind: 'CREATED', changedById: caller.id },
+      });
+      return created;
     });
     return { ...toResponse(row), key };
   }
 
   /** Revokes a live key of the caller's agency. A key already revoked answers the same as one that is not there. */
   async revoke(caller: Caller, id: string): Promise<ApiKeyResponse> {
-    const { count } = await this.prisma.apiKey.updateMany({
-      where: { id, agencyId: caller.agencyId, revokedAt: null },
-      data: { revokedAt: new Date() },
-    });
-    if (count === 0) throw new NotFoundException('API key not found.');
-    const row = await this.prisma.apiKey.findFirstOrThrow({
-      where: { id, agencyId: caller.agencyId },
-      select: SELECT,
+    const row = await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.apiKey.updateMany({
+        where: { id, agencyId: caller.agencyId, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+      if (count === 0) throw new NotFoundException('API key not found.');
+      await tx.apiKeyChange.create({
+        data: { apiKeyId: id, kind: 'REVOKED', changedById: caller.id },
+      });
+      return tx.apiKey.findFirstOrThrow({
+        where: { id, agencyId: caller.agencyId },
+        select: SELECT,
+      });
     });
     return toResponse(row);
   }
