@@ -44,6 +44,10 @@ export class StaffingPreviewLine {
   /** An overtime, incentive or reimbursement line: the markup, basis points; 0 = at cost. Absent on other lines. */
   @ApiPropertyOptional()
   markupBasisPoints?: number;
+
+  /** A pure-agent reimbursement line (T-1200, D-1135): outside GST value. Absent on other lines. */
+  @ApiPropertyOptional()
+  pureAgent?: boolean;
 }
 
 /** An approved amount the month could bill, and whether this preview includes it. */
@@ -68,6 +72,10 @@ export class StaffingPreviewExtra {
 
   @ApiProperty({ type: Number, nullable: true })
   markupBasisPoints: number | null;
+
+  /** Billed at cost as a pure agent, outside GST value (T-1200, D-1135). */
+  @ApiProperty()
+  pureAgent: boolean;
 
   @ApiProperty()
   billedPaise: number;
@@ -184,6 +192,10 @@ export class StaffingInvoicePreview {
 
   @ApiProperty()
   subtotalPaise: number;
+
+  /** The part of the subtotal outside GST value, pure-agent reimbursements (T-1200, D-1135). */
+  @ApiProperty()
+  exemptPaise: number;
 
   @ApiProperty()
   gstRatePercent: number;

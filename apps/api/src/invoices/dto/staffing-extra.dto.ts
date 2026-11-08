@@ -14,6 +14,7 @@ import {
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
+  IsBoolean,
   IsIn,
   IsInt,
   IsISO8601,
@@ -88,6 +89,14 @@ export class RecordStaffingExtraDto {
     message: 'Enter the markup between 0.01% and 100%.',
   })
   markupBasisPoints?: number | null;
+
+  @ApiPropertyOptional({
+    description:
+      'A reimbursement billed at cost as a pure agent: outside GST value (D-1135). Only for REIMBURSEMENT at PASS_THROUGH; default false.',
+  })
+  @IsOptional()
+  @IsBoolean({ message: 'Say whether it is billed as a pure agent.' })
+  pureAgent?: boolean;
 }
 
 /** The client's approval, evidence as for a timesheet (D-310): who, which day, and a note on how it came. */

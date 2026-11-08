@@ -25,6 +25,7 @@ function line(i: number) {
     headcount: null,
     costPaise: null,
     markupBasisPoints: null,
+    pureAgent: false,
   };
 }
 
@@ -81,6 +82,7 @@ function invoice(overrides: Partial<InvoiceResponse> = {}): InvoiceResponse {
     invoiceDate: '2026-10-13',
     dueDate: '2026-11-12',
     subtotalPaise: 3_600_000,
+    exemptPaise: 0,
     cgstPaise: 324_000,
     sgstPaise: 324_000,
     igstPaise: 0,

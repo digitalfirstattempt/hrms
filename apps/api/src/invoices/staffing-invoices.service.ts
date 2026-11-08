@@ -285,6 +285,7 @@ export class StaffingInvoicesService {
           headcount: line.headcount,
           costPaise: line.costPaise ?? null,
           markupBasisPoints: line.markupBasisPoints ?? null,
+          pureAgent: line.pureAgent ?? false,
         })),
         extra: {
           kind: 'STAFFING',
@@ -572,6 +573,12 @@ export class StaffingInvoicesService {
       );
     }
 
+    if (plan.subtotalPaise < plan.exemptPaise) {
+      throw new BadRequestException(
+        'The adjustments take the invoice below its pure-agent reimbursement. Reduce the negative adjustment.',
+      );
+    }
+
     // A site's tax treatment other than STANDARD charges no GST (D-1115); the one invoice for every site is always STANDARD.
     const taxTreatment = split.context.details?.taxTreatment ?? 'STANDARD';
     const gstRatePercent = taxRateFor(
@@ -583,7 +590,12 @@ export class StaffingInvoicesService {
     // The tax place is the site's own GSTIN when it has one, else the client's (D-407).
     const taxGstin = split.context.client.gstin ?? client.gstin;
     const interState = isInterState(company.gstin, taxGstin);
-    const gst = gstSplit(plan.subtotalPaise, gstRatePercent, interState);
+    const gst = gstSplit(
+      plan.subtotalPaise,
+      gstRatePercent,
+      interState,
+      plan.exemptPaise,
+    );
     const existing = split.context.state.blocking && {
       id: split.context.state.blocking.id,
       number: split.context.state.blocking.number,
@@ -611,6 +623,7 @@ export class StaffingInvoicesService {
         included: includedIds.has(e.id),
       })),
       subtotalPaise: plan.subtotalPaise,
+      exemptPaise: plan.exemptPaise,
       gstRatePercent,
       interState,
       cgstPaise: gst.cgstPaise,
@@ -690,6 +703,7 @@ export class StaffingInvoicesService {
       costPaise: r.costPaise,
       treatment: r.treatment,
       markupBasisPoints: r.markupBasisPoints,
+      pureAgent: r.pureAgent,
       billedPaise: 0,
       included: false,
     });

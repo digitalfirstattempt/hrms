@@ -467,6 +467,14 @@ function StaffingInvoiceForm() {
               <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 rounded-md bg-muted px-3 py-2 text-sm">
                 <dt className="text-muted-foreground">Subtotal</dt>
                 <dd className="tabular text-right">{formatPaise(result.subtotalPaise)}</dd>
+                {result.exemptPaise > 0 && (
+                  <>
+                    <dt className="text-muted-foreground">Pure-agent reimbursement, no GST</dt>
+                    <dd className="tabular text-right">{formatPaise(result.exemptPaise)}</dd>
+                    <dt className="text-muted-foreground">Taxable value</dt>
+                    <dd className="tabular text-right">{formatPaise(result.subtotalPaise - result.exemptPaise)}</dd>
+                  </>
+                )}
                 {result.interState ? (
                   <>
                     <dt className="text-muted-foreground">IGST {result.gstRatePercent}%</dt>

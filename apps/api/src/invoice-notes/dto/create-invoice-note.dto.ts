@@ -52,6 +52,19 @@ export class CreateInvoiceNoteDto {
   @Max(MAX_INVOICE_PAISE, { message: 'That amount is too large.' })
   amountPaise?: number;
 
+  /** The part of `amountPaise` that is a pure-agent reimbursement, outside GST value (T-1200, D-1135). Needs an invoice that has one. */
+  @ApiPropertyOptional({
+    minimum: 1,
+    maximum: MAX_INVOICE_PAISE,
+    description:
+      'Part of the amount that is a pure-agent reimbursement: carries no GST.',
+  })
+  @IsOptional()
+  @IsInt({ message: 'Enter the part without GST in whole paise.' })
+  @Min(1, { message: 'The part without GST must be more than zero.' })
+  @Max(MAX_INVOICE_PAISE, { message: 'That amount is too large.' })
+  exemptPaise?: number;
+
   /** Required when a credit is more than the invoice still owes (D-981): keep the rest as client credit or refund it. */
   @ApiPropertyOptional({ enum: INVOICE_NOTE_EXCESS_MODES })
   @IsOptional()

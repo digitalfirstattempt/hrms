@@ -131,3 +131,22 @@ describe('standingOf', () => {
     ).toBe('PAID');
   });
 });
+
+describe('gstSplit with a pure-agent part (D-1135)', () => {
+  it('taxes only the part outside the pure-agent reimbursement and adds the whole subtotal to the total', () => {
+    const g = gstSplit(1_000_000, 18, false, 200_000);
+    expect(g.cgstPaise).toBe(72_000);
+    expect(g.sgstPaise).toBe(72_000);
+    expect(g.totalPaise).toBe(1_000_000 + 144_000);
+  });
+
+  it('charges no tax when everything is the reimbursement', () => {
+    const g = gstSplit(500_000, 18, true, 500_000);
+    expect(g.igstPaise).toBe(0);
+    expect(g.totalPaise).toBe(500_000);
+  });
+
+  it('is the plain split with no exempt part', () => {
+    expect(gstSplit(123_457, 18, false, 0)).toEqual(gstSplit(123_457, 18, false));
+  });
+});

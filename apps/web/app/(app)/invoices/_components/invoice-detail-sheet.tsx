@@ -101,6 +101,14 @@ function InvoiceBody({ invoice, canWrite, onVoid }: { invoice: Invoice; canWrite
           <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1">
             <dt className="text-muted-foreground">Subtotal</dt>
             <dd className="tabular text-right">{formatPaise(invoice.subtotalPaise)}</dd>
+            {invoice.exemptPaise > 0 && (
+              <>
+                <dt className="text-muted-foreground">Pure-agent reimbursement, no GST</dt>
+                <dd className="tabular text-right">{formatPaise(invoice.exemptPaise)}</dd>
+                <dt className="text-muted-foreground">Taxable value</dt>
+                <dd className="tabular text-right">{formatPaise(invoice.subtotalPaise - invoice.exemptPaise)}</dd>
+              </>
+            )}
             {invoice.interState ? (
               <>
                 <dt className="text-muted-foreground">IGST {invoice.gstRatePercent}%</dt>

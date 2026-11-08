@@ -226,7 +226,7 @@ function PaidToggle({ id, number, paid }: { id: string; number: string; paid: bo
 function RaiseForm({ onDone }: { onDone: () => void }) {
   const raise = useRaiseInvoiceNote();
   const [search, setSearch] = useState("");
-  const [picked, setPicked] = useState<{ id: string; number: string; client: string; outstandingPaise: number } | null>(null);
+  const [picked, setPicked] = useState<{ id: string; number: string; client: string; outstandingPaise: number; exemptPaise: number } | null>(null);
   const [kind, setKind] = useState<InvoiceNoteKind>("CREDIT");
   const [reason, setReason] = useState<InvoiceNoteReason>("CORRECTION");
   const [excessMode, setExcessMode] = useState<InvoiceNoteExcessMode | "none">("none");
@@ -254,9 +254,20 @@ function RaiseForm({ onDone }: { onDone: () => void }) {
       }
       amountPaise = parsed;
     }
+    // The part of the amount that is a pure-agent reimbursement carries no GST (D-1135); only an invoice that has one offers it.
+    let exemptPaise: number | undefined;
+    const exemptText = String(data.get("exempt") ?? "").trim();
+    if (!whole && picked.exemptPaise > 0 && exemptText) {
+      const parsed = rupeeInputToPaise(exemptText);
+      if (!parsed || parsed > (amountPaise ?? 0)) {
+        setAmountError("Enter the part without GST in rupees, above zero and not more than the amount.");
+        return;
+      }
+      exemptPaise = parsed;
+    }
     setAmountError(null);
     raise.mutate(
-      { invoiceId: picked.id, kind, reason, amountPaise, excessMode: kind === "CREDIT" && !whole && excessMode !== "none" ? excessMode : undefined, description: String(data.get("description") ?? "") },
+      { invoiceId: picked.id, kind, reason, amountPaise, exemptPaise, excessMode: kind === "CREDIT" && !whole && excessMode !== "none" ? excessMode : undefined, description: String(data.get("description") ?? "") },
       {
         onSuccess: (note) => {
           toast.success(`${INVOICE_NOTE_KIND_LABEL[note.kind]} ${note.number} raised.`);
@@ -301,7 +312,7 @@ function RaiseForm({ onDone }: { onDone: () => void }) {
                       <button
                         type="button"
                         className="flex w-full items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-sm hover:bg-muted"
-                        onClick={() => setPicked({ id: invoice.id, number: invoice.number, client: invoice.client.name, outstandingPaise: invoice.outstandingPaise })}
+                        onClick={() => setPicked({ id: invoice.id, number: invoice.number, client: invoice.client.name, outstandingPaise: invoice.outstandingPaise, exemptPaise: invoice.exemptPaise })}
                       >
                         <span>
                           <span className="block font-medium">{invoice.client.name}</span>
@@ -353,6 +364,16 @@ function RaiseForm({ onDone }: { onDone: () => void }) {
             ) : (
               <Field id="amount" name="amountPaise" label="Amount before tax (₹)" required error={amountError}>
                 <Input id="amount" name="amount" inputMode="decimal" required />
+              </Field>
+            )}
+            {!whole && picked.exemptPaise > 0 && (
+              <Field
+                id="exempt"
+                name="exempt"
+                label="Part without GST (₹)"
+                hint={`Optional. This invoice has ${formatPaise(picked.exemptPaise)} of pure-agent reimbursement; that part carries no GST.`}
+              >
+                <Input id="exempt" name="exempt" inputMode="decimal" />
               </Field>
             )}
             {kind === "CREDIT" && !whole && (

@@ -16858,6 +16858,7 @@ export interface components {
             /** Format: date */
             dueDate: string;
             subtotalPaise: number;
+            exemptPaise: number;
             cgstPaise: number;
             sgstPaise: number;
             igstPaise: number;
@@ -17057,6 +17058,7 @@ export interface components {
             headcount: number | null;
             costPaise: number | null;
             markupBasisPoints: number | null;
+            pureAgent: boolean;
         };
         InvoiceVoidResponse: {
             reason: string;
@@ -17086,6 +17088,7 @@ export interface components {
             /** Format: date */
             dueDate: string;
             subtotalPaise: number;
+            exemptPaise: number;
             cgstPaise: number;
             sgstPaise: number;
             igstPaise: number;
@@ -17304,6 +17307,7 @@ export interface components {
             amountPaise: number;
             costPaise?: number;
             markupBasisPoints?: number;
+            pureAgent?: boolean;
         };
         StaffingPreviewExtra: {
             /** Format: uuid */
@@ -17316,6 +17320,7 @@ export interface components {
             /** @enum {string} */
             treatment: "PASS_THROUGH" | "MARKUP";
             markupBasisPoints: number | null;
+            pureAgent: boolean;
             billedPaise: number;
             included: boolean;
         };
@@ -17345,6 +17350,7 @@ export interface components {
             lines: components["schemas"]["StaffingPreviewLine"][];
             availableExtras: components["schemas"]["StaffingPreviewExtra"][];
             subtotalPaise: number;
+            exemptPaise: number;
             gstRatePercent: number;
             interState: boolean;
             cgstPaise: number;
@@ -17374,6 +17380,7 @@ export interface components {
             /** @enum {string} */
             treatment: "PASS_THROUGH" | "MARKUP";
             markupBasisPoints: number | null;
+            pureAgent: boolean;
             markupPaise: number;
             billedPaise: number;
             /** @enum {string} */
@@ -17434,6 +17441,8 @@ export interface components {
             treatment: "PASS_THROUGH" | "MARKUP";
             /** @description Basis points on the cost. Required for MARKUP, not allowed for PASS_THROUGH. */
             markupBasisPoints?: number | null;
+            /** @description A reimbursement billed at cost as a pure agent: outside GST value (D-1135). Only for REIMBURSEMENT at PASS_THROUGH; default false. */
+            pureAgent?: boolean;
         };
         ApproveStaffingExtraDto: {
             approverName: string;
@@ -17782,6 +17791,7 @@ export interface components {
             noteDate: string;
             description: string;
             subtotalPaise: number;
+            exemptPaise: number;
             gstRatePercent: number;
             cgstPaise: number;
             sgstPaise: number;
@@ -17819,6 +17829,8 @@ export interface components {
             /** @enum {string} */
             reason: "CORRECTION" | "REPLACEMENT" | "CANCELLATION";
             amountPaise?: number;
+            /** @description Part of the amount that is a pure-agent reimbursement: carries no GST. */
+            exemptPaise?: number;
             /** @enum {string} */
             excessMode?: "HELD" | "REFUNDED";
             /** @example Fee billed at 8.33% of CTC; the agreed rate is 8%. */

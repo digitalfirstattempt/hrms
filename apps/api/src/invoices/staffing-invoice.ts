@@ -34,6 +34,8 @@ export interface StaffingExtraInput {
   costPaise: number;
   treatment: StaffingExtraTreatment;
   markupBasisPoints: number | null;
+  /** Billed at cost as a pure agent: outside GST value (D-1135). */
+  pureAgent: boolean;
 }
 
 /**
@@ -75,6 +77,8 @@ export interface StaffingLine {
   /** STAFFING_EXTRA only: the cost and the markup (basis points, 0 at cost) that made `amountPaise`. */
   costPaise?: number;
   markupBasisPoints?: number;
+  /** STAFFING_EXTRA only: a pure-agent reimbursement, outside GST value (D-1135). */
+  pureAgent?: boolean;
 }
 
 export interface StaffingPlan {
@@ -99,6 +103,8 @@ export interface StaffingPlan {
   /** A site's invoice that is not the last of its month: the minimum waits for the invoice that completes it (D-406). */
   minimumDeferred: boolean;
   subtotalPaise: number;
+  /** The part of `subtotalPaise` outside GST value: the pure-agent reimbursements (D-1135). */
+  exemptPaise: number;
 }
 
 /** 1250 basis points → "12.5%", 500 → "5%". */
@@ -120,7 +126,9 @@ function extraDescription(
   const how =
     e.treatment === 'MARKUP' && e.markupBasisPoints !== null
       ? `cost ${inr(e.costPaise)} plus ${percentText(e.markupBasisPoints)} markup ${inr(markupPaise)}`
-      : 'at cost';
+      : e.pureAgent
+        ? 'at cost, as a pure agent, no GST'
+        : 'at cost';
   return `${label}: ${e.description}${who}, ${how}`;
 }
 
@@ -302,6 +310,7 @@ export function planStaffingLines(
   // Overtime, incentives and reimbursements follow the minimum: they are never part of the service fee it compares (D-388).
   let extrasCostPaise = 0;
   let extrasMarkupPaise = 0;
+  let exemptPaise = 0;
   for (const e of extras) {
     const markupPaise = staffingExtraMarkup(e.costPaise, e);
     extrasCostPaise += e.costPaise;
@@ -315,7 +324,9 @@ export function planStaffingLines(
       amountPaise: e.costPaise + markupPaise,
       costPaise: e.costPaise,
       markupBasisPoints: e.markupBasisPoints ?? 0,
+      pureAgent: e.pureAgent,
     });
+    if (e.pureAgent) exemptPaise += e.costPaise;
   }
   let adjustmentsPaise = 0;
   for (const a of adjustments) {
@@ -358,5 +369,6 @@ export function planStaffingLines(
         : applied,
     minimumDeferred: deferred,
     subtotalPaise,
+    exemptPaise,
   };
 }

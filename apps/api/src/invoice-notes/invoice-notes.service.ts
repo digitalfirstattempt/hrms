@@ -41,6 +41,7 @@ const SELECT = {
   noteDate: true,
   description: true,
   subtotalPaise: true,
+  exemptPaise: true,
   gstRatePercent: true,
   cgstPaise: true,
   sgstPaise: true,
@@ -72,6 +73,7 @@ type LockedInvoice = {
   clientName: string;
   status: 'ISSUED' | 'VOID';
   subtotalPaise: number;
+  exemptPaise: number;
   gstRatePercent: number;
   interState: boolean;
   cgstPaise: number;
@@ -258,6 +260,7 @@ export class InvoiceNotesService {
     if (locked.status !== 'ISSUED') {
       throw new ConflictException(`${locked.number} is void.`);
     }
+    await this.assertExempt(tx, locked, dto);
     const tax = this.taxFor(locked, dto);
     let settle = 0;
     let excess = 0;
@@ -304,6 +307,7 @@ export class InvoiceNotesService {
         noteDate: toDbDate(noteDate),
         description: dto.description,
         subtotalPaise: tax.subtotalPaise,
+        exemptPaise: tax.exemptPaise,
         gstRatePercent: locked.gstRatePercent,
         cgstPaise: tax.cgstPaise,
         sgstPaise: tax.sgstPaise,
@@ -348,10 +352,11 @@ export class InvoiceNotesService {
   private taxFor(
     invoice: LockedInvoice,
     dto: CreateInvoiceNoteDto,
-  ): GstSplit & { subtotalPaise: number } {
+  ): GstSplit & { subtotalPaise: number; exemptPaise: number } {
     if (dto.reason === 'CANCELLATION') {
       return {
         subtotalPaise: invoice.subtotalPaise,
+        exemptPaise: invoice.exemptPaise,
         cgstPaise: invoice.cgstPaise,
         sgstPaise: invoice.sgstPaise,
         igstPaise: invoice.igstPaise,
@@ -359,10 +364,56 @@ export class InvoiceNotesService {
       };
     }
     const subtotalPaise = dto.amountPaise ?? 0;
+    const exemptPaise = dto.exemptPaise ?? 0;
     return {
       subtotalPaise,
-      ...gstSplit(subtotalPaise, invoice.gstRatePercent, invoice.interState),
+      exemptPaise,
+      ...gstSplit(
+        subtotalPaise,
+        invoice.gstRatePercent,
+        invoice.interState,
+        exemptPaise,
+      ),
     };
+  }
+
+  /**
+   * The part of a note's amount that is a pure-agent reimbursement carries no GST (T-1200, D-1135): it needs an invoice that
+   * has one, can not pass the amount, and all credit notes of an invoice together can not credit more of it than it billed.
+   */
+  private async assertExempt(
+    tx: Prisma.TransactionClient,
+    invoice: LockedInvoice,
+    dto: CreateInvoiceNoteDto,
+  ): Promise<void> {
+    const exempt = dto.exemptPaise ?? 0;
+    if (exempt === 0) return;
+    if (dto.reason === 'CANCELLATION') {
+      throw new BadRequestException(
+        'A cancellation credits the whole invoice, pure-agent part included; leave it out.',
+      );
+    }
+    if (invoice.exemptPaise === 0) {
+      throw new BadRequestException(
+        `${invoice.number} has no pure-agent reimbursement without GST.`,
+      );
+    }
+    if (exempt > (dto.amountPaise ?? 0)) {
+      throw new BadRequestException(
+        'The part without GST can not be more than the amount.',
+      );
+    }
+    if (dto.kind === 'CREDIT') {
+      const done = await tx.invoiceNote.aggregate({
+        where: { invoiceId: dto.invoiceId, kind: 'CREDIT' },
+        _sum: { exemptPaise: true },
+      });
+      if (exempt + (done._sum.exemptPaise ?? 0) > invoice.exemptPaise) {
+        throw new BadRequestException(
+          `Credit notes can not credit more than the ${formatRupees(invoice.exemptPaise)} of pure-agent reimbursement ${invoice.number} billed.`,
+        );
+      }
+    }
   }
 
   /**
@@ -454,7 +505,7 @@ export class InvoiceNotesService {
     invoiceId: string,
   ): Promise<LockedInvoice> {
     const [locked] = await tx.$queryRaw<LockedInvoice[]>`
-      SELECT "number", "clientName", "status", "subtotalPaise", "gstRatePercent", "interState",
+      SELECT "number", "clientName", "status", "subtotalPaise", "exemptPaise", "gstRatePercent", "interState",
              "cgstPaise", "sgstPaise", "igstPaise", "totalPaise", "settledPaise"
       FROM "invoices" WHERE "id" = ${invoiceId} FOR UPDATE`;
     if (!locked) throw new NotFoundException(INVOICE_NOT_FOUND);

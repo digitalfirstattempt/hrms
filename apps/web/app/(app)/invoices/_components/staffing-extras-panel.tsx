@@ -57,6 +57,7 @@ function RecordForm({ clientId, month, onDone }: { clientId: string; month: stri
   const [edited, setEdited] = useState<{ kind: StaffingExtraKind; treatment: StaffingExtraTreatment; markup: string } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [saveAsDefault, setSaveAsDefault] = useState(false);
+  const [pureAgentTicked, setPureAgentTicked] = useState(false);
   const rows = defaults.data?.items ?? [];
   const saved = rows.find((d) => d.kind === kind) ?? null;
   const start = staffingExtraStart(kind, rows);
@@ -64,6 +65,9 @@ function RecordForm({ clientId, month, onDone }: { clientId: string; month: stri
   const own = edited?.kind === kind ? edited : null;
   const treatment = own?.treatment ?? start.treatment;
   const markup = own?.markup ?? startMarkup;
+  // Only a reimbursement billed at cost can be a pure agent's, outside GST value (D-1135).
+  const canBePureAgent = kind === "REIMBURSEMENT" && treatment === "PASS_THROUGH";
+  const pureAgent = canBePureAgent && pureAgentTicked;
   const change = (patch: { treatment?: StaffingExtraTreatment; markup?: string }) =>
     setEdited({ kind, treatment: patch.treatment ?? treatment, markup: patch.markup ?? markup });
 
@@ -77,7 +81,7 @@ function RecordForm({ clientId, month, onDone }: { clientId: string; month: stri
     if (error) return setProblem(error);
     setProblem(null);
     record.mutate(
-      { month, kind, description: String(data.get("description") ?? "").trim(), costPaise: cost, treatment, markupBasisPoints },
+      { month, kind, description: String(data.get("description") ?? "").trim(), costPaise: cost, treatment, markupBasisPoints, pureAgent },
       {
         onSuccess: () => {
           if (saveAsDefault) {
@@ -154,6 +158,22 @@ function RecordForm({ clientId, month, onDone }: { clientId: string; month: stri
           </Field>
         )}
       </div>
+      {canBePureAgent && (
+        <label className="flex items-start gap-2 text-sm">
+          <input
+            type="checkbox"
+            className="mt-0.5 size-4 accent-primary"
+            checked={pureAgentTicked}
+            onChange={(e) => setPureAgentTicked(e.target.checked)}
+          />
+          <span>
+            Billed as a pure agent, without GST
+            <span className="block text-xs text-muted-foreground">
+              Tick only when we paid this for the client, in their name, and bill exactly what we paid. It is listed on the invoice without GST.
+            </span>
+          </span>
+        </label>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
         <label className="flex items-center gap-2">
           <input type="checkbox" className="size-4 accent-primary" checked={saveAsDefault} onChange={(e) => setSaveAsDefault(e.target.checked)} />
@@ -179,7 +199,7 @@ function RecordForm({ clientId, month, onDone }: { clientId: string; month: stri
         )}
       </div>
       <p className="text-xs text-muted-foreground">
-        The treatment is kept on the invoice line and does not change later. GST applies to the whole line, the same as the rest of the invoice.
+        The treatment is kept on the invoice line and does not change later. GST applies to the whole line, the same as the rest of the invoice, unless it is billed as a pure agent.
       </p>
       {problem && (
         <p role="alert" className="text-sm text-danger">
@@ -293,6 +313,7 @@ function Row({ clientId, extra }: { clientId: string; extra: StaffingExtra }) {
       <p className="break-words">{extra.description}</p>
       <p className="tabular text-muted-foreground">
         Cost {formatPaise(extra.costPaise)} · {treatmentText(extra)}
+        {extra.pureAgent && " · pure agent, no GST"}
         {extra.markupPaise > 0 && ` (${formatPaise(extra.markupPaise)})`} · bills {formatPaise(extra.billedPaise)}
       </p>
       {extra.approverName && extra.approvedOn && (

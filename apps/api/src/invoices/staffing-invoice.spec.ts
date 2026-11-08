@@ -221,7 +221,32 @@ describe('planStaffingLines extras (T-906, D-388)', () => {
     costPaise: 100_001,
     treatment: 'MARKUP',
     markupBasisPoints: 1250,
+    pureAgent: false,
     ...over,
+  });
+
+  it('a pure-agent reimbursement is listed at cost, outside GST value, and adds up with the rest (D-1135)', () => {
+    const plan = planStaffingLines(BASE, '2026-10', GROUPS, [], undefined, [
+      extra(),
+      extra({
+        id: 'e2',
+        kind: 'REIMBURSEMENT',
+        description: 'Uniforms',
+        costPaise: 250_000,
+        treatment: 'PASS_THROUGH',
+        markupBasisPoints: null,
+        pureAgent: true,
+      }),
+    ]);
+    const line = plan?.lines.find((l) => l.pureAgent);
+    expect(line?.amountPaise).toBe(250_000);
+    expect(line?.description).toContain('pure agent, no GST');
+    expect(plan?.exemptPaise).toBe(250_000);
+    const withoutIt = planStaffingLines(BASE, '2026-10', GROUPS, [], undefined, [
+      extra(),
+    ]);
+    expect(plan?.subtotalPaise).toBe((withoutIt?.subtotalPaise ?? 0) + 250_000);
+    expect(withoutIt?.exemptPaise).toBe(0);
   });
 
   it('a markup extra bills cost plus the rounded markup and keeps both on the line', () => {
