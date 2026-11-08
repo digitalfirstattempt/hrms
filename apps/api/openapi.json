@@ -28751,6 +28751,55 @@
         ]
       }
     },
+    "/vendor-payouts/liabilities/{id}/net": {
+      "post": {
+        "operationId": "VendorPayoutsController_netLiability",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NetClawbackDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorPayoutLiabilityResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The payout is not another payout of the same vendor."
+          },
+          "404": {
+            "description": "The liability or payout was not found."
+          },
+          "409": {
+            "description": "There is no open claw-back, or the payout is not due or owes too little."
+          }
+        },
+        "tags": [
+          "VendorPayouts"
+        ]
+      }
+    },
     "/vendor-payouts/{id}/adjust": {
       "post": {
         "operationId": "VendorPayoutsController_adjust",
@@ -67097,6 +67146,10 @@
           "recoveryNote": {
             "type": "string",
             "nullable": true
+          },
+          "nettedIntoPayoutCode": {
+            "type": "integer",
+            "nullable": true
           }
         },
         "required": [
@@ -67118,7 +67171,8 @@
           "clawbackPaise",
           "recoveredAt",
           "recoveredBy",
-          "recoveryNote"
+          "recoveryNote",
+          "nettedIntoPayoutCode"
         ]
       },
       "VendorPayoutPaymentResponse": {
@@ -67323,6 +67377,23 @@
         },
         "required": [
           "note"
+        ]
+      },
+      "NetClawbackDto": {
+        "type": "object",
+        "properties": {
+          "payoutId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "payoutId"
         ]
       },
       "AdjustPayoutDto": {

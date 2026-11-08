@@ -6,6 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  MAX_LIABILITY_NOTE,
   VENDOR_LIABILITY_REASON_LABEL,
   isOwner,
   liabilityAmountPaise,
@@ -28,6 +29,7 @@ import { formatRupees } from '../payments/rupees.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type {
   LiabilityNoteDto,
+  NetClawbackDto,
   RecordLiabilityDto,
   RejectLiabilityDto,
 } from './dto/record-liability.dto.js';
@@ -411,6 +413,138 @@ export class PayoutLiabilityService {
     return this.read(id);
   }
 
+  /**
+   * Nets the open claw-back of an approved liability against a due payout of the same vendor (T-1080, D-932), once: the
+   * claw-back comes off what that payout still owes as a negative adjustment (the one adjustment mechanism: payout row
+   * locked, `adjustmentPaise` in step, approval taken back) and is marked recovered in the same transaction. Whole or
+   * nothing: the target must still owe more than the claw-back after what is paid, so no payout invariant is touched.
+   */
+  async net(
+    caller: Caller,
+    id: string,
+    dto: NetClawbackDto,
+    now: Date = new Date(),
+  ): Promise<VendorPayoutLiabilityResponse> {
+    const found = await this.find(caller, id);
+    const source = await this.prisma.vendorPayout.findUniqueOrThrow({
+      where: { id: found.payoutId },
+      select: { vendorId: true, code: true, status: true },
+    });
+    const target = await this.prisma.vendorPayout.findFirst({
+      where: { AND: [{ id: dto.payoutId }, vendorPayoutScope(caller)] },
+      select: { id: true, vendorId: true, code: true },
+    });
+    if (!target) throw new NotFoundException(NOT_FOUND);
+    if (target.vendorId !== source.vendorId || target.id === found.payoutId) {
+      throw new BadRequestException(
+        'A claw-back is netted against another payout of the same vendor.',
+      );
+    }
+    const sourceCode = vpyCode(source.code);
+    const targetCode = vpyCode(target.code);
+    await this.prisma.$transaction(async (tx) => {
+      const locked = await lockPayout(tx, target.id);
+      if (locked.status !== 'DUE') {
+        throw new ConflictException(
+          'Only a payout that is still due can take the claw-back.',
+        );
+      }
+      const liability = await tx.vendorPayoutLiability.findUnique({
+        where: { id },
+        select: { status: true, clawbackPaise: true, recoveredAt: true },
+      });
+      const clawbackPaise = liability?.clawbackPaise ?? 0;
+      if (
+        liability?.status !== 'APPROVED' ||
+        liability.recoveredAt ||
+        clawbackPaise <= 0
+      ) {
+        throw new ConflictException(
+          'There is no open claw-back on this liability.',
+        );
+      }
+      const owes = locked.amountPaise + locked.adjustmentPaise;
+      if (owes - clawbackPaise <= locked.paidPaise) {
+        throw new ConflictException(
+          `This payout still owes ${formatRupees(Math.max(owes - locked.paidPaise, 0))}, which does not cover the ${formatRupees(clawbackPaise)} claw-back. Pick a larger payout or mark it recovered by hand.`,
+        );
+      }
+      const adjustment = await tx.vendorPayoutAdjustment.create({
+        data: {
+          payoutId: target.id,
+          amountPaise: -clawbackPaise,
+          reason: `Claw-back netted from ${sourceCode}.`,
+          byId: caller.id,
+        },
+        select: { id: true },
+      });
+      const claimed = await tx.vendorPayoutLiability.updateMany({
+        where: {
+          id,
+          status: 'APPROVED',
+          recoveredAt: null,
+          clawbackPaise: { gt: 0 },
+        },
+        data: {
+          recoveredAt: now,
+          recoveredById: caller.id,
+          recoveryNote:
+            `Netted against ${targetCode}${dto.note ? `. ${dto.note}` : ''}`.slice(
+              0,
+              MAX_LIABILITY_NOTE,
+            ),
+          nettedAdjustmentId: adjustment.id,
+        },
+      });
+      if (claimed.count === 0) throw new ConflictException(LIABILITY_CHANGED);
+      await tx.vendorPayout.update({
+        where: { id: target.id },
+        data: {
+          adjustmentPaise: locked.adjustmentPaise - clawbackPaise,
+          approvedAt: null,
+          approvedById: null,
+        },
+        select: { id: true },
+      });
+      if (locked.approvedAt) {
+        await tx.vendorPayoutEvent.create({
+          data: {
+            payoutId: target.id,
+            kind: 'APPROVAL_REVOKED',
+            fromStatus: 'DUE',
+            toStatus: 'DUE',
+            note: 'The amount owed changed by a netted claw-back.',
+            byId: caller.id,
+          },
+          select: { id: true },
+        });
+      }
+      await tx.vendorPayoutEvent.create({
+        data: {
+          payoutId: target.id,
+          kind: 'ADJUSTED',
+          fromStatus: 'DUE',
+          toStatus: 'DUE',
+          note: `-${formatRupees(clawbackPaise)}: claw-back netted from ${sourceCode}`,
+          byId: caller.id,
+        },
+        select: { id: true },
+      });
+      await tx.vendorPayoutEvent.create({
+        data: {
+          payoutId: found.payoutId,
+          kind: 'CLAWBACK_RECOVERED',
+          fromStatus: source.status,
+          toStatus: source.status,
+          note: `Netted against ${targetCode}${dto.note ? `. ${dto.note}` : ''}`,
+          byId: caller.id,
+        },
+        select: { id: true },
+      });
+    });
+    return this.read(id);
+  }
+
   /** The liability in the caller's payout scope (404 outside it). */
   private async find(
     caller: Caller,
@@ -431,6 +565,10 @@ export class PayoutLiabilityService {
     });
     return liabilityResponse(row);
   }
+}
+
+function vpyCode(code: number): string {
+  return `VPY-${String(code).padStart(4, '0')}`;
 }
 
 const ALREADY_LIVE =

@@ -148,6 +148,10 @@ export class VendorPayoutLiabilityResponse {
 
   @ApiProperty({ type: String, nullable: true })
   recoveryNote: string | null;
+
+  /** The VPY number of the payout the claw-back was netted into; null when recovered by hand or still open (T-1080). */
+  @ApiProperty({ type: 'integer', nullable: true })
+  nettedIntoPayoutCode: number | null;
 }
 
 /** The live liability of a payout on the payments list: its state and the claw-back still to recover. */

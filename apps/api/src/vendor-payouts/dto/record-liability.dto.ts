@@ -11,6 +11,7 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
+  IsUUID,
   Matches,
   MaxLength,
 } from 'class-validator';
@@ -58,6 +59,26 @@ export class RecordLiabilityDto {
 
 /** Approving or recovering: an optional note. */
 export class LiabilityNoteDto {
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    maxLength: MAX_LIABILITY_NOTE,
+  })
+  @Transform(trimOrNull)
+  @IsOptional()
+  @IsString()
+  @MaxLength(MAX_LIABILITY_NOTE, {
+    message: `The note can be at most ${MAX_LIABILITY_NOTE} characters.`,
+  })
+  note?: string | null;
+}
+
+/** `POST /vendor-payouts/liabilities/:id/net` (T-1080, D-932): the due payout of the same vendor to take the claw-back from. */
+export class NetClawbackDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID('all', { message: 'Choose the payout to net it against.' })
+  payoutId: string;
+
   @ApiPropertyOptional({
     type: String,
     nullable: true,
