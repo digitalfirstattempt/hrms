@@ -1347,7 +1347,7 @@ model Client {
   feeRevisions             ClientFeeRevision[]
   notifications            Notification[]
   rateEscalations          ClientRateEscalation[]
-  billingMinimum           ClientBillingMinimum?
+  billingMinimums          ClientBillingMinimum[]
   billingMinimumExceptions ClientBillingMinimumException[]
   billingMinimumChanges    ClientBillingMinimumChange[]
   siteBilling              ClientSiteBilling?
@@ -7429,7 +7429,9 @@ model VendorAgreementEvent {
 /// figures it used, so a later change never moves a raised invoice (D-374).
 model ClientBillingMinimum {
   id              String   @id @default(uuid())
-  clientId        String   @unique
+  clientId        String
+  /// First day of the month these figures start to apply (T-1151, D-1106). 1970-01-01 = no date: applies to every month before the first dated step.
+  effectiveFrom   DateTime @default("1970-01-01T00:00:00.000Z") @db.Date
   minMonthlyPaise Int?
   minHeadcount    Int?
   updatedById     String
@@ -7439,6 +7441,7 @@ model ClientBillingMinimum {
   client    Client @relation(fields: [clientId], references: [id])
   updatedBy User   @relation("BillingMinimumSetBy", fields: [updatedById], references: [id])
 
+  @@unique([clientId, effectiveFrom])
   @@index([updatedById])
   @@map("client_billing_minimums")
 }

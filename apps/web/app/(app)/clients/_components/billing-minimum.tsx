@@ -52,6 +52,7 @@ function StandingForm({ clientId, model, current, onDone }: { clientId: string; 
   const set = useSetMinimum(clientId);
   const [month, setMonth] = useState(current.minMonthlyPaise === null ? "" : paiseToRupeeInput(current.minMonthlyPaise));
   const [heads, setHeads] = useState(current.minHeadcount === null ? "" : String(current.minHeadcount));
+  const [from, setFrom] = useState(currentMonthInIndia());
   const [problem, setProblem] = useState<string | null>(null);
   const retainer = model === "RETAINER";
   const perHead = model === "PER_HEAD";
@@ -64,7 +65,7 @@ function StandingForm({ clientId, model, current, onDone }: { clientId: string; 
     const message = billingMinimumError(model, next);
     setProblem(message);
     if (message) return;
-    set.mutate(next, {
+    set.mutate({ ...next, effectiveFrom: from }, {
       onSuccess: () => {
         toast.success("Minimum billing saved.");
         onDone();
@@ -74,6 +75,11 @@ function StandingForm({ clientId, model, current, onDone }: { clientId: string; 
 
   return (
     <Form error={set.error} onSubmit={onSubmit} aria-label="Minimum billing" className="grid grid-cols-[minmax(0,1fr)] gap-3 rounded-xl border bg-muted/40 p-3">
+      {!retainer && (
+        <Field id="effectiveFrom" label="Applies from" hint="Months before this one keep the figures they had, so an invoice for an earlier month is not changed.">
+          <MonthSwitch month={from} onChange={setFrom} />
+        </Field>
+      )}
       {retainer ? (
         <p className="text-sm text-muted-foreground">A retainer is already a fixed monthly amount, so it takes no minimum.</p>
       ) : (
@@ -270,7 +276,8 @@ function Changes({ clientId }: { clientId: string }) {
           <li key={c.id} className="grid gap-0.5 rounded-md border px-3 py-2 text-xs">
             <span className="font-medium">
               {ACTION_LABEL[c.action]}
-              {c.month && ` · ${formatMonth(c.month.slice(0, 7))}`}
+              {c.month && c.action === "TERMS_SET" && ` · from ${formatMonth(c.month.slice(0, 7))}`}
+              {c.month && c.action !== "TERMS_SET" && ` · ${formatMonth(c.month.slice(0, 7))}`}
             </span>
             {c.action !== "EXCEPTION_ADDED" && c.action !== "EXCEPTION_CANCELLED" && (
               <span className="tabular text-muted-foreground">
@@ -321,7 +328,15 @@ export function BillingMinimum({ clientId, model, isOwner }: { clientId: string;
         <StandingForm clientId={clientId} model={model} current={data} onDone={() => setEditing(false)} />
       ) : (
         <>
-          <p className="tabular text-sm">{none ? "No minimum." : figures(data)}</p>
+          <p className="tabular text-sm">
+            {none ? "No minimum." : figures(data)}
+            {data.effectiveFrom && ` · from ${formatMonth(data.effectiveFrom.slice(0, 7))}`}
+          </p>
+          {data.later.map((l) => (
+            <p key={l.effectiveFrom} className="tabular text-xs text-muted-foreground">
+              From {formatMonth(l.effectiveFrom.slice(0, 7))}: {figures(l)}
+            </p>
+          ))}
           {data.warning && (
             <p role="status" className="rounded-lg border border-warning/40 bg-warning/10 p-2 text-xs">
               {data.warning}

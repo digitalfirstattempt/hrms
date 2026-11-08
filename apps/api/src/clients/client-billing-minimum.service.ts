@@ -43,6 +43,9 @@ type Db = Pick<
   'clientBillingMinimum' | 'clientBillingMinimumException'
 >;
 
+/** The date of figures with no start month: they apply to every month before the first dated step (D-1106). */
+const UNDATED = '1970-01-01';
+
 const WHO = { select: { id: true, name: true } } as const;
 const EXCEPTION_NOT_FOUND =
   'This exception was not found, or it was already cancelled.';
@@ -75,30 +78,65 @@ export class ClientBillingMinimumService {
     now: Date = new Date(),
   ): Promise<BillingMinimumResponse> {
     await this.visible(caller, clientId);
-    const row = await this.prisma.clientBillingMinimum.findUnique({
-      where: { clientId },
-      select: {
-        minMonthlyPaise: true,
-        minHeadcount: true,
-        updatedAt: true,
-        updatedBy: WHO,
-      },
-    });
+    const today = indiaDay(now);
+    const monthFirst = `${today.slice(0, 7)}-01`;
+    const select = {
+      minMonthlyPaise: true,
+      minHeadcount: true,
+      effectiveFrom: true,
+      updatedAt: true,
+      updatedBy: WHO,
+    } as const;
+    const [row, later] = await Promise.all([
+      this.prisma.clientBillingMinimum.findFirst({
+        where: { clientId, effectiveFrom: { lte: toDbDate(monthFirst) } },
+        orderBy: { effectiveFrom: 'desc' },
+        select,
+      }),
+      this.prisma.clientBillingMinimum.findMany({
+        where: { clientId, effectiveFrom: { gt: toDbDate(monthFirst) } },
+        orderBy: { effectiveFrom: 'asc' },
+        take: 12,
+        select: {
+          effectiveFrom: true,
+          minMonthlyPaise: true,
+          minHeadcount: true,
+        },
+      }),
+    ]);
     const standing = row ?? NO_BILLING_MINIMUM;
     // The model may have changed since the figures were saved; say so rather than show figures that do nothing (D-374).
-    const terms = await this.revisions.inForce(clientId, indiaDay(now));
+    const terms = await this.revisions.inForce(clientId, today);
     const warning = terms
       ? ignoredMinimumNote(terms.terms.model, standing)
       : null;
+    const scheduled = later.map((l) => ({
+      effectiveFrom: fromDbDate(l.effectiveFrom),
+      minMonthlyPaise: l.minMonthlyPaise,
+      minHeadcount: l.minHeadcount,
+    }));
     if (!row) {
       return {
         ...NO_BILLING_MINIMUM,
+        effectiveFrom: null,
         updatedAt: null,
         updatedBy: null,
         warning,
+        later: scheduled,
       };
     }
-    return { ...row, updatedAt: row.updatedAt.toISOString(), warning };
+    return {
+      minMonthlyPaise: row.minMonthlyPaise,
+      minHeadcount: row.minHeadcount,
+      effectiveFrom:
+        fromDbDate(row.effectiveFrom) === UNDATED
+          ? null
+          : fromDbDate(row.effectiveFrom),
+      updatedAt: row.updatedAt.toISOString(),
+      updatedBy: row.updatedBy,
+      warning,
+      later: scheduled,
+    };
   }
 
   async set(
@@ -111,14 +149,33 @@ export class ClientBillingMinimumService {
       minMonthlyPaise: dto.minMonthlyPaise ?? null,
       minHeadcount: dto.minHeadcount ?? null,
     };
+    const today = indiaDay(now);
     await this.prisma.$transaction(async (tx) => {
       await lockClient(tx, clientId);
       await this.assertInScope(caller, clientId, tx);
-      const terms = await this.revisions.inForce(clientId, indiaDay(now), tx);
+      // No start month: undated while the client has no dated step; once one exists the figures start this India month,
+      // so they are never hidden behind a dated step already in force (D-1106).
+      let from: string;
+      if (dto.effectiveFrom) {
+        from = `${dto.effectiveFrom}-01`;
+      } else {
+        const dated = await tx.clientBillingMinimum.findFirst({
+          where: { clientId, effectiveFrom: { gt: toDbDate(UNDATED) } },
+          select: { id: true },
+        });
+        from = dated ? `${today.slice(0, 7)}-01` : UNDATED;
+      }
+      const terms = await this.revisions.inForce(
+        clientId,
+        from === UNDATED || from < today ? today : from,
+        tx,
+      );
       const error = billingMinimumError(terms?.terms.model ?? null, next);
       if (error) throw new BadRequestException(error);
-      const before = await tx.clientBillingMinimum.findUnique({
-        where: { clientId },
+      // What applies from that month today, so a step equal to it writes nothing.
+      const before = await tx.clientBillingMinimum.findFirst({
+        where: { clientId, effectiveFrom: { lte: toDbDate(from) } },
+        orderBy: { effectiveFrom: 'desc' },
         select: { minMonthlyPaise: true, minHeadcount: true },
       });
       const was = before ?? NO_BILLING_MINIMUM;
@@ -128,15 +185,41 @@ export class ClientBillingMinimumService {
       ) {
         return;
       }
+      if (from !== UNDATED) {
+        // A step reaching into an invoiced month would make quotes differ from the invoice, which keeps its copied basis.
+        const billed = await tx.invoice.findFirst({
+          where: {
+            clientId,
+            kind: 'STAFFING',
+            status: 'ISSUED',
+            billingMonth: { gte: toDbDate(from) },
+          },
+          orderBy: { billingMonth: 'desc' },
+          select: { number: true, billingMonth: true },
+        });
+        if (billed?.billingMonth) {
+          throw new ConflictException(
+            `${monthLabel(fromDbDate(billed.billingMonth).slice(0, 7))} is already invoiced (${billed.number}). Start the figures after the last invoiced month, or void that invoice first.`,
+          );
+        }
+      }
       await tx.clientBillingMinimum.upsert({
-        where: { clientId },
-        create: { clientId, ...next, updatedById: caller.id },
+        where: {
+          clientId_effectiveFrom: { clientId, effectiveFrom: toDbDate(from) },
+        },
+        create: {
+          clientId,
+          effectiveFrom: toDbDate(from),
+          ...next,
+          updatedById: caller.id,
+        },
         update: { ...next, updatedById: caller.id },
       });
       await tx.clientBillingMinimumChange.create({
         data: {
           clientId,
           action: 'TERMS_SET',
+          month: from === UNDATED ? null : toDbDate(from),
           fromMinMonthlyPaise: was.minMonthlyPaise,
           toMinMonthlyPaise: next.minMonthlyPaise,
           fromMinHeadcount: was.minHeadcount,
@@ -155,8 +238,10 @@ export class ClientBillingMinimumService {
     db: Db = this.prisma,
   ): Promise<MinimumForMonth> {
     const [row, ex] = await Promise.all([
-      db.clientBillingMinimum.findUnique({
-        where: { clientId },
+      // The figures in force that month: the latest step starting on or before it (T-1151, D-1106).
+      db.clientBillingMinimum.findFirst({
+        where: { clientId, effectiveFrom: { lte: toDbDate(`${month}-01`) } },
+        orderBy: { effectiveFrom: 'desc' },
         select: { minMonthlyPaise: true, minHeadcount: true },
       }),
       db.clientBillingMinimumException.findFirst({

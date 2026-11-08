@@ -8,7 +8,20 @@ import {
 import { ApiProperty } from '@nestjs/swagger';
 import { ClientManager } from './client.response.js';
 
-/** The client's standing minimum billing. Both figures null = none. */
+/** Figures that start to apply in a later month (T-1151). */
+export class ScheduledMinimum {
+  /** `YYYY-MM-01`. */
+  @ApiProperty({ type: String, format: 'date' })
+  effectiveFrom: string;
+
+  @ApiProperty({ type: Number, nullable: true })
+  minMonthlyPaise: number | null;
+
+  @ApiProperty({ type: Number, nullable: true })
+  minHeadcount: number | null;
+}
+
+/** The client's standing minimum billing in force this month. Both figures null = none. */
 export class BillingMinimumResponse {
   @ApiProperty({ type: Number, nullable: true })
   minMonthlyPaise: number | null;
@@ -16,11 +29,19 @@ export class BillingMinimumResponse {
   @ApiProperty({ type: Number, nullable: true })
   minHeadcount: number | null;
 
+  /** `YYYY-MM-01` the figures in force started; null = no start month. */
+  @ApiProperty({ type: String, format: 'date', nullable: true })
+  effectiveFrom: string | null;
+
   @ApiProperty({ type: String, format: 'date-time', nullable: true })
   updatedAt: string | null;
 
   @ApiProperty({ type: ClientManager, nullable: true })
   updatedBy: ClientManager | null;
+
+  /** Steps that start in a later month, soonest first. */
+  @ApiProperty({ type: ScheduledMinimum, isArray: true })
+  later: ScheduledMinimum[];
 
   /** Set when the saved figures cannot apply under the fee model in force today (the model changed after they were saved). */
   @ApiProperty({ type: String, nullable: true })
