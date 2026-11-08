@@ -771,6 +771,58 @@ describe('Multi-site payroll billing (e2e)', () => {
       );
     });
 
+    it('takes an approval for a split month until every site is invoiced, and bills it on the next site', async () => {
+      const client = await makeClient();
+      const pune = await person(client.id, 'Pune');
+      const nashik = await person(client.id, 'Nashik');
+      await setSites(client.id, 'PER_SITE', [
+        { site: 'Pune', costCentre: 'CC-P' },
+        { site: 'Nashik', costCentre: 'CC-N' },
+      ]);
+      const record = async (userId: string) => {
+        const made = await post(
+          cookies.accounts,
+          `/clients/${client.id}/staffing-extras`,
+          {
+            month: MONTH,
+            kind: 'OVERTIME',
+            description: 'Late shift',
+            employeeId: userId,
+            costPaise: 40_000,
+            treatment: 'PASS_THROUGH',
+          },
+        );
+        expect(made.status, JSON.stringify(made.body)).toBe(201);
+        return made.body.id as string;
+      };
+      const approve = (id: string) =>
+        post(
+          cookies.accounts,
+          `/clients/${client.id}/staffing-extras/${id}/approve`,
+          {
+            approverName: 'Deepa client',
+            approvedOn: '2026-08-31',
+            note: 'Email from the client',
+          },
+        );
+      const forNashik = await record(nashik.id);
+      const forPune = await record(pune.id);
+      const punes = await raise(site(client.id, 'Pune', { extraIds: [] }));
+      expect(punes.status, JSON.stringify(punes.body)).toBe(201);
+      // One site is invoiced, the month is still open: the approval is taken.
+      const ok = await approve(forNashik);
+      expect(ok.status, JSON.stringify(ok.body)).toBe(200);
+      const nashiks = await raise(
+        site(client.id, 'Nashik', { extraIds: [forNashik] }),
+      );
+      expect(nashiks.status, JSON.stringify(nashiks.body)).toBe(201);
+      expect(nashiks.body.subtotalPaise).toBe(200_000 + 40_000);
+      // Every site is invoiced: now it is refused.
+      const closed = await approve(forPune);
+      expect(closed.status).toBe(409);
+      expect(closed.body.message).toContain('every site is invoiced');
+    });
+
     it('keeps the commitment open while a site has people nobody approved yet, then bills it once, for the whole month', async () => {
       const client = await makeClient();
       await minimum(client.id, { minHeadcount: 10 });
