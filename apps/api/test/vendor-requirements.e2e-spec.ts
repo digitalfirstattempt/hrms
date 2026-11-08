@@ -378,7 +378,7 @@ describe('Vendor requirements (e2e)', () => {
       void unshared;
 
       const cookie = await vendorCookie(a);
-      const list = await get(cookie, '/vendor-portal/requirements').expect(200);
+      const list = await get(cookie, `/vendor-portal/requirements?q=${run}`).expect(200);
       expect(list.body).toEqual({
         items: [
           {
@@ -441,15 +441,16 @@ describe('Vendor requirements (e2e)', () => {
         }).expect(201);
       }
       const cookie = await vendorCookie(v);
-      const before = await get(cookie, '/vendor-portal/requirements').expect(
-        200,
-      );
+      const before = await get(
+        cookie,
+        `/vendor-portal/requirements?q=${run}`,
+      ).expect(200);
       expect(before.body.items.map((i: { id: string }) => i.id).sort()).toEqual(
         [keep, gone].sort(),
       );
       await post(c.boss, `/clients/${row.id}/archive`).expect(200);
       // The job itself is still open and not archived; only its client is.
-      const list = await get(cookie, '/vendor-portal/requirements').expect(200);
+      const list = await get(cookie, `/vendor-portal/requirements?q=${run}`).expect(200);
       expect(list.body.items.map((i: { id: string }) => i.id)).toEqual([keep]);
       expect(list.body.total).toBe(1);
       await get(cookie, `/vendor-portal/requirements/${gone}`).expect(404);
@@ -555,12 +556,15 @@ describe('Vendor requirements (e2e)', () => {
         cookie,
         '/vendor-portal/requirements?q=mumbai',
       ).expect(200);
-      expect((byLocation.body.items as PortalJob[]).map((i) => i.id)).toEqual([
-        ids[1],
-      ]);
+      // Jobs other specs publish to every vendor of the agency can match 'mumbai' too: keep this run's.
+      expect(
+        (byLocation.body.items as PortalJob[])
+          .map((i) => i.id)
+          .filter((id) => ids.includes(id)),
+      ).toEqual([ids[1]]);
       const paged = await get(
         cookie,
-        '/vendor-portal/requirements?pageSize=2',
+        `/vendor-portal/requirements?q=${run}&pageSize=2`,
       ).expect(200);
       expect(paged.body).toMatchObject({ total: 3, page: 1, pageSize: 2 });
       expect(paged.body.items).toHaveLength(2);
@@ -568,9 +572,10 @@ describe('Vendor requirements (e2e)', () => {
 
       await del(c.boss, `/vendors/${v}/requirements/${ids[0]}`).expect(200);
       await get(cookie, `/vendor-portal/requirements/${ids[0]}`).expect(404);
-      const after = await get(cookie, '/vendor-portal/requirements').expect(
-        200,
-      );
+      const after = await get(
+        cookie,
+        `/vendor-portal/requirements?q=${run}`,
+      ).expect(200);
       expect(after.body.total).toBe(2);
     });
 
@@ -601,7 +606,7 @@ describe('Vendor requirements (e2e)', () => {
         requirementId: r,
       }).expect(201);
       const cookie = await vendorCookie(v);
-      await get(cookie, '/vendor-portal/requirements').expect(200);
+      await get(cookie, `/vendor-portal/requirements?q=${run}`).expect(200);
       await prisma.vendor.update({
         where: { id: v },
         data: { status: 'ON_HOLD' },
