@@ -16446,6 +16446,7 @@ export interface components {
             createdAt: string;
             receivedPaise: number;
             tdsPaise: number;
+            debitOwedPaise: number;
             clientGstin: string;
             companyGstin: string;
             interState: boolean;
@@ -16769,6 +16770,7 @@ export interface components {
             daysOverdue: number;
             totalPaise: number;
             outstandingPaise: number;
+            debitOwedPaise: number;
             reminders: components["schemas"]["ReminderSummary"];
             commitment: components["schemas"]["OpenCommitment"] | null;
             disputed: boolean;

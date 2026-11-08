@@ -235,6 +235,24 @@ export class CollectionsService {
           }),
         ],
       );
+      const debitOwed = await tx.invoiceNote.groupBy({
+        by: ['invoiceId'],
+        where: {
+          invoiceId: { in: rows.map((r) => r.id) },
+          kind: 'DEBIT',
+          paidAt: null,
+          invoice: { status: 'ISSUED' },
+        },
+        _sum: { totalPaise: true },
+      });
+      const debitOverdue = await tx.invoiceNote.aggregate({
+        where: {
+          kind: 'DEBIT',
+          paidAt: null,
+          invoice: { AND: [base, overdue] },
+        },
+        _sum: { totalPaise: true },
+      });
       const reminders = await tx.invoiceEmail.groupBy({
         by: ['invoiceId'],
         where: {
@@ -245,9 +263,21 @@ export class CollectionsService {
         _count: { _all: true },
         _max: { createdAt: true },
       });
-      return { rows, total, sum, missedCount, escalatedCount, reminders };
+      return {
+        rows,
+        total,
+        sum,
+        missedCount,
+        escalatedCount,
+        reminders,
+        debitOwed,
+        debitOverdue,
+      };
     }, READ_TRANSACTION);
 
+    const debitOf = new Map(
+      found.debitOwed.map((d) => [d.invoiceId, d._sum.totalPaise ?? 0]),
+    );
     const reminderOf = new Map(found.reminders.map((r) => [r.invoiceId, r]));
     const items: CollectionRow[] = found.rows.map((row) => {
       const dueDate = fromDbDate(row.dueDate);
@@ -265,6 +295,7 @@ export class CollectionsService {
         daysOverdue: Math.max(0, daysBetween(dueDate, today)),
         totalPaise: row.totalPaise,
         outstandingPaise: outstandingOf(row),
+        debitOwedPaise: debitOf.get(row.id) ?? 0,
         reminders: {
           count: reminder?._count._all ?? 0,
           lastAt: reminder?._max.createdAt?.toISOString() ?? null,
@@ -294,7 +325,9 @@ export class CollectionsService {
       pageSize: query.pageSize,
       overdueCount: found.sum._count._all,
       overduePaise:
-        (found.sum._sum.totalPaise ?? 0) - (found.sum._sum.settledPaise ?? 0),
+        (found.sum._sum.totalPaise ?? 0) -
+        (found.sum._sum.settledPaise ?? 0) +
+        (found.debitOverdue._sum.totalPaise ?? 0),
       missedCount: found.missedCount,
       escalatedCount: found.escalatedCount,
     };

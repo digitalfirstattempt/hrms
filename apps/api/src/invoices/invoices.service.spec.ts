@@ -1294,6 +1294,9 @@ describe('InvoicesService.void', () => {
           .fn()
           .mockResolvedValue({ _sum: { amountPaise: null, tdsPaise: null } }),
       },
+      invoiceNote: {
+        aggregate: vi.fn().mockResolvedValue({ _sum: { totalPaise: null } }),
+      },
       $transaction: vi
         .fn()
         .mockImplementation(async (fn: (t: typeof tx) => Promise<unknown>) =>
@@ -1716,6 +1719,9 @@ describe('InvoicesService.findOne', () => {
     prisma = {
       invoice: { findFirst },
       payment: { aggregate: paymentAggregate },
+      invoiceNote: {
+        aggregate: vi.fn().mockResolvedValue({ _sum: { totalPaise: 25_000 } }),
+      },
     } as unknown as PrismaService;
     service = new InvoicesService(prisma, settings, noRevisions);
   });
@@ -1727,6 +1733,7 @@ describe('InvoicesService.findOne', () => {
       code: 42,
       receivedPaise: 400_000,
       tdsPaise: 100_000,
+      debitOwedPaise: 25_000,
       voided: null,
       lines: [
         expect.objectContaining({
@@ -1751,6 +1758,7 @@ describe('InvoicesService.findOne', () => {
 
     const result = await service.findOne(ACCOUNTS, id(100), NOW);
     expect(result.status).toBe('VOID');
+    expect(result.debitOwedPaise).toBe(0);
     expect(result.voided).toEqual({
       reason: 'Wrong fee',
       voidedBy: { id: ME, name: 'Deepa' },

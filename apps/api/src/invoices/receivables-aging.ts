@@ -18,7 +18,7 @@ export type ReceivablesAgingQuery = {
   today: string;
 };
 
-/** The issued invoices that still owe money, over the caller's clients (`invoiceClientSql`), as `i` with its age in days. */
+/** The issued invoices that still owe money, an unpaid debit note included (D-972), over the caller's clients (`invoiceClientSql`), as `i` with its age in days. */
 function unpaid(caller: Caller, query: ReceivablesAgingQuery): Prisma.Sql {
   const client = query.clientId
     ? Prisma.sql`AND i."clientId" = ${query.clientId}`
@@ -28,12 +28,19 @@ function unpaid(caller: Caller, query: ReceivablesAgingQuery): Prisma.Sql {
     : Prisma.empty;
   return Prisma.sql`
     SELECT i."clientId", i."clientName", i."invoiceDate",
-      (i."totalPaise" - i."settledPaise")::bigint AS "owed",
+      (i."totalPaise" - i."settledPaise" + COALESCE(d."owed", 0))::bigint AS "owed",
       (${query.today}::date - i."invoiceDate") AS "age"
     FROM "invoices" i
     JOIN "clients" c ON c."id" = i."clientId"
+    LEFT JOIN LATERAL (
+      SELECT SUM(n."totalPaise")::bigint AS "owed"
+      FROM "invoice_notes" n
+      WHERE n."invoiceId" = i."id" AND n."agencyId" = ${caller.agencyId}
+        AND n."kind" = 'DEBIT' AND n."paidAt" IS NULL
+    ) d ON TRUE
     WHERE ${invoiceClientSql(caller)}
-      AND i."status" = 'ISSUED' AND i."settledPaise" < i."totalPaise"
+      AND i."status" = 'ISSUED'
+      AND (i."settledPaise" < i."totalPaise" OR COALESCE(d."owed", 0) > 0)
       ${client} ${search}`;
 }
 

@@ -59471,6 +59471,10 @@
           "tdsPaise": {
             "type": "number"
           },
+          "debitOwedPaise": {
+            "type": "integer",
+            "minimum": 0
+          },
           "clientGstin": {
             "type": "string"
           },
@@ -59557,6 +59561,7 @@
           "createdAt",
           "receivedPaise",
           "tdsPaise",
+          "debitOwedPaise",
           "clientGstin",
           "companyGstin",
           "interState",
@@ -60743,6 +60748,10 @@
             "type": "integer",
             "minimum": 0
           },
+          "debitOwedPaise": {
+            "type": "integer",
+            "minimum": 0
+          },
           "reminders": {
             "$ref": "#/components/schemas/ReminderSummary"
           },
@@ -60778,6 +60787,7 @@
           "daysOverdue",
           "totalPaise",
           "outstandingPaise",
+          "debitOwedPaise",
           "reminders",
           "commitment",
           "disputed",

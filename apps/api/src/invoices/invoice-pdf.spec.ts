@@ -96,6 +96,7 @@ function invoice(overrides: Partial<InvoiceResponse> = {}): InvoiceResponse {
     firstLine: { candidateName: 'Deepa 1', requirementTitle: 'Telecaller' },
     createdAt: '2026-10-13T08:00:00.000Z',
     receivedPaise: 0,
+    debitOwedPaise: 0,
     tdsPaise: 0,
     clientGstin: '27BBBBB1111B1Z5',
     companyGstin: '27AAPFU0939F1ZV',

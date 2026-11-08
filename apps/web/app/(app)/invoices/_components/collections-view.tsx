@@ -157,7 +157,7 @@ function FollowUpRow({ row, onOpen }: { row: CollectionRow; onOpen: () => void }
         <span className="block font-medium whitespace-normal">{row.clientName}</span>
         <span className="block font-mono text-xs text-muted-foreground">{row.number}</span>
         <span className="block text-xs text-muted-foreground sm:hidden">
-          {overdue ? `${formatPaise(row.outstandingPaise)} · ${days} overdue` : <InvoiceStandingBadge standing={row.standing} />}
+          {overdue ? `${formatPaise(row.outstandingPaise + row.debitOwedPaise)} · ${days} overdue` : <InvoiceStandingBadge standing={row.standing} />}
         </span>
         <Button type="button" variant="outline" size="sm" className="mt-2 sm:hidden" onClick={onOpen} aria-label={`Follow up ${row.number}`}>
           Follow up
@@ -167,7 +167,10 @@ function FollowUpRow({ row, onOpen }: { row: CollectionRow; onOpen: () => void }
         {overdue ? <span className="block font-medium text-danger tabular">{days}</span> : <InvoiceStandingBadge standing={row.standing} />}
         <span className="block text-xs text-muted-foreground">due {formatBusinessDate(row.dueDate)}</span>
       </TableCell>
-      <TableCell className="hidden text-right font-medium whitespace-nowrap tabular sm:table-cell">{formatPaise(row.outstandingPaise)}</TableCell>
+      <TableCell className="hidden text-right font-medium whitespace-nowrap tabular sm:table-cell">
+        {formatPaise(row.outstandingPaise + row.debitOwedPaise)}
+        {row.debitOwedPaise > 0 ? <span className="block text-xs font-normal text-muted-foreground">incl. {formatPaise(row.debitOwedPaise)} debit note</span> : null}
+      </TableCell>
       <TableCell className="hidden whitespace-nowrap lg:table-cell">
         {reminders.count === 0 ? (
           <span className="text-muted-foreground">None sent</span>

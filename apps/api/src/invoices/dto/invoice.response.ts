@@ -384,6 +384,10 @@ export class InvoiceResponse extends InvoiceSummary {
   @ApiProperty()
   tdsPaise: number;
 
+  /** Unpaid debit notes on this invoice (D-972), integer paise: owed on top of `outstandingPaise`; 0 on a void invoice. */
+  @ApiProperty({ type: 'integer', minimum: 0 })
+  debitOwedPaise: number;
+
   /** The client's GSTIN when the invoice was raised. */
   @ApiProperty()
   clientGstin: string;

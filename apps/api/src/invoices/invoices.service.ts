@@ -199,8 +199,12 @@ const DETAIL_SELECT = {
 
 type DetailRow = Prisma.InvoiceGetPayload<{ select: typeof DETAIL_SELECT }>;
 
-/** Cash received and TDS withheld over an invoice's live payments. */
-export type PaymentTotals = { receivedPaise: number; tdsPaise: number };
+/** Cash received and TDS withheld over an invoice's live payments, and the unpaid debit notes on it (D-972). */
+export type PaymentTotals = {
+  receivedPaise: number;
+  tdsPaise: number;
+  debitOwedPaise: number;
+};
 
 function toSummary(row: SummaryRow, today: string): InvoiceSummary {
   const invoiceDate = fromDbDate(row.invoiceDate) as string;
@@ -239,6 +243,7 @@ function toResponse(
   return {
     ...toSummary(row, today),
     ...totals,
+    debitOwedPaise: row.status === 'ISSUED' ? totals.debitOwedPaise : 0,
     clientGstin: row.clientGstin,
     companyGstin: row.companyGstin,
     interState: row.interState,
@@ -506,13 +511,20 @@ export class InvoicesService {
 
   /** Cash received and TDS withheld over an invoice's live payments. */
   private async paymentTotals(invoiceId: string): Promise<PaymentTotals> {
-    const sum = await this.prisma.payment.aggregate({
-      where: { invoiceId, archivedAt: null },
-      _sum: { amountPaise: true, tdsPaise: true },
-    });
+    const [sum, debit] = await Promise.all([
+      this.prisma.payment.aggregate({
+        where: { invoiceId, archivedAt: null },
+        _sum: { amountPaise: true, tdsPaise: true },
+      }),
+      this.prisma.invoiceNote.aggregate({
+        where: { invoiceId, kind: 'DEBIT', paidAt: null },
+        _sum: { totalPaise: true },
+      }),
+    ]);
     return {
       receivedPaise: sum._sum.amountPaise ?? 0,
       tdsPaise: sum._sum.tdsPaise ?? 0,
+      debitOwedPaise: debit._sum.totalPaise ?? 0,
     };
   }
 
@@ -1463,7 +1475,11 @@ export class InvoicesService {
         await fromDraft?.(tx, created.id);
         return created;
       });
-      return toResponse(row, today, { receivedPaise: 0, tdsPaise: 0 });
+      return toResponse(row, today, {
+        receivedPaise: 0,
+        tdsPaise: 0,
+        debitOwedPaise: 0,
+      });
     } catch (error) {
       if (isUniqueViolation(error)) {
         throw new ConflictException(
