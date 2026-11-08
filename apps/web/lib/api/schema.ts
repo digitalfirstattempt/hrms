@@ -17034,6 +17034,9 @@ export interface components {
             sgstPaise: number;
             igstPaise: number;
             totalPaise: number;
+            excessPaise: number;
+            /** @enum {string|null} */
+            excessMode: "HELD" | "REFUNDED" | null;
             outstandingPaise: number;
             createdBy: components["schemas"]["InvoiceNotePerson"];
             /** Format: date-time */
@@ -17053,6 +17056,7 @@ export interface components {
             debitPaise: number;
             debitUnpaidCount: number;
             debitUnpaidPaise: number;
+            heldCreditPaise: number;
         };
         CreateInvoiceNoteDto: {
             /** Format: uuid */
@@ -17062,6 +17066,8 @@ export interface components {
             /** @enum {string} */
             reason: "CORRECTION" | "REPLACEMENT" | "CANCELLATION";
             amountPaise?: number;
+            /** @enum {string} */
+            excessMode?: "HELD" | "REFUNDED";
             /** @example Fee billed at 8.33% of CTC; the agreed rate is 8%. */
             description: string;
         };

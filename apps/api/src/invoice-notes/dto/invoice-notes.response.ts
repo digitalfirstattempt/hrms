@@ -1,6 +1,8 @@
 import {
+  INVOICE_NOTE_EXCESS_MODES,
   INVOICE_NOTE_KINDS,
   INVOICE_NOTE_REASONS,
+  type InvoiceNoteExcessMode,
   type InvoiceNoteKind,
   type InvoiceNoteReason,
   type Page,
@@ -69,6 +71,13 @@ export class InvoiceNoteResponse {
   @ApiProperty({ type: 'integer', minimum: 1 })
   totalPaise: number;
 
+  /** The part of this credit above what the invoice owed, which did not settle on it (D-981); 0 when it all did. */
+  @ApiProperty({ type: 'integer', minimum: 0 })
+  excessPaise: number;
+
+  @ApiProperty({ enum: INVOICE_NOTE_EXCESS_MODES, nullable: true })
+  excessMode: InvoiceNoteExcessMode | null;
+
   /** What the invoice owes now (0 once paid, credited or void). */
   @ApiProperty({ type: 'integer', minimum: 0 })
   outstandingPaise: number;
@@ -119,4 +128,8 @@ export class InvoiceNotePage implements Page<InvoiceNoteResponse> {
 
   @ApiProperty({ type: 'integer', minimum: 0 })
   debitUnpaidPaise: number;
+
+  /** Client credit held over the same search: HELD excess on credit notes (D-981). */
+  @ApiProperty({ type: 'integer', minimum: 0 })
+  heldCreditPaise: number;
 }

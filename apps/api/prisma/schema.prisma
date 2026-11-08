@@ -6223,6 +6223,12 @@ enum InvoiceNoteKind {
   DEBIT
 }
 
+/// Mirrors `INVOICE_NOTE_EXCESS_MODES` in `@fa/shared` (T-9860, D-981).
+enum InvoiceNoteExcessMode {
+  HELD
+  REFUNDED
+}
+
 /// Mirrors `INVOICE_NOTE_REASONS` in `@fa/shared`.
 enum InvoiceNoteReason {
   CORRECTION
@@ -6256,6 +6262,10 @@ model InvoiceNote {
   igstPaise      Int
   /// subtotal + cgst + sgst + igst (CHECK).
   totalPaise     Int
+  /// The part of a credit note's total above what the invoice still owed, which could not settle on it (T-9860, D-981).
+  /// 0 on a debit note and on a credit that fits. CHECK 0 <= excess <= total, and `excessMode` is set exactly when it is above 0.
+  excessPaise    Int               @default(0)
+  excessMode     InvoiceNoteExcessMode?
   createdById    String
   /// When the client paid a DEBIT note (T-1465, D-881); null while unpaid, and always null on a credit note (CHECK).
   paidAt         DateTime?

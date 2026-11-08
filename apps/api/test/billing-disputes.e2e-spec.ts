@@ -453,6 +453,7 @@ describe('Billing disputes (e2e)', () => {
       });
       const res = await api(cookies.boss).post(`/${id}/approve`);
       expect(res.status).toBe(409);
+      expect(JSON.stringify(res.body)).toContain('is paid in full.');
       const d = (await api(cookies.boss).get(`/${id}`)).body as Dispute;
       expect(d.status).toBe('PENDING_APPROVAL');
       expect(await prisma.invoiceNote.count({ where: { invoiceId } })).toBe(0);
@@ -613,9 +614,11 @@ describe('Billing disputes (e2e)', () => {
       });
       const res = await api(cookies.boss).post(`/${id}/approve`);
       expect(res.status).toBe(400);
+      expect(JSON.stringify(res.body)).toContain('can not be more than');
       expect(JSON.stringify(res.body)).toContain('still owes');
       const d = (await api(cookies.boss).get(`/${id}`)).body as Dispute;
       expect(d.status).toBe('PENDING_APPROVAL');
+      expect(await prisma.invoiceNote.count({ where: { invoiceId } })).toBe(0);
     });
   });
 

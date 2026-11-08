@@ -3,6 +3,8 @@
 import { useState } from "react";
 import {
   DEFAULT_PAGE_SIZE,
+  INVOICE_NOTE_EXCESS_MODES,
+  INVOICE_NOTE_EXCESS_MODE_LABEL,
   INVOICE_NOTE_KINDS,
   INVOICE_NOTE_KIND_LABEL,
   INVOICE_NOTE_REASONS,
@@ -13,6 +15,7 @@ import {
   canWriteInvoiceNote,
   findNavItem,
   reasonsForKind,
+  type InvoiceNoteExcessMode,
   type InvoiceNoteKind,
   type InvoiceNoteReason,
 } from "@fa/shared";
@@ -78,12 +81,13 @@ function InvoiceNotesList() {
         actions={<InvoicesViewSwitch current="notes" />}
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
           <StatCard label="Credit notes" value={data ? String(data.creditCount) : undefined} error={Boolean(error)} />
           <StatCard label="Credited" value={data ? formatPaise(data.creditPaise) : undefined} error={Boolean(error)} />
           <StatCard label="Debit notes" value={data ? String(data.debitCount) : undefined} error={Boolean(error)} />
           <StatCard label="Debited" value={data ? formatPaise(data.debitPaise) : undefined} error={Boolean(error)} />
           <StatCard label="Debit notes unpaid" value={data ? `${formatPaise(data.debitUnpaidPaise)} (${data.debitUnpaidCount})` : undefined} error={Boolean(error)} />
+          <StatCard label="Client credit held" value={data ? formatPaise(data.heldCreditPaise) : undefined} error={Boolean(error)} />
         </div>
 
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
@@ -154,6 +158,7 @@ function InvoiceNotesList() {
                       <span className="mt-1 flex flex-wrap gap-1">
                         <StatusBadge tone={row.kind === "CREDIT" ? "success" : "warning"}>{INVOICE_NOTE_KIND_LABEL[row.kind]}</StatusBadge>
                         <StatusBadge>{INVOICE_NOTE_REASON_LABEL[row.reason]}</StatusBadge>
+                        {row.excessMode && <StatusBadge tone="warning">{INVOICE_NOTE_EXCESS_MODE_LABEL[row.excessMode]}</StatusBadge>}
                         {row.kind === "DEBIT" && <StatusBadge tone={row.paidAt ? "success" : "warning"}>{row.paidAt ? "Paid" : "Unpaid"}</StatusBadge>}
                       </span>
                       <span className="mt-1 block text-xs whitespace-normal break-words text-muted-foreground md:hidden">{row.description}</span>
@@ -167,6 +172,7 @@ function InvoiceNotesList() {
                     <TableCell className="text-right whitespace-nowrap tabular">
                       <span className="block font-medium">{formatPaise(row.totalPaise)}</span>
                       <span className="block text-xs text-muted-foreground">{formatPaise(row.subtotalPaise)} + tax</span>
+                      {row.excessPaise > 0 && <span className="block text-xs text-muted-foreground">{formatPaise(row.excessPaise)} above what was owed</span>}
                     </TableCell>
                     <TableCell className="hidden max-w-72 md:table-cell">
                       <span className="block break-words whitespace-pre-line">{row.description}</span>
@@ -223,6 +229,7 @@ function RaiseForm({ onDone }: { onDone: () => void }) {
   const [picked, setPicked] = useState<{ id: string; number: string; client: string; outstandingPaise: number } | null>(null);
   const [kind, setKind] = useState<InvoiceNoteKind>("CREDIT");
   const [reason, setReason] = useState<InvoiceNoteReason>("CORRECTION");
+  const [excessMode, setExcessMode] = useState<InvoiceNoteExcessMode | "none">("none");
   const [amountError, setAmountError] = useState<string | null>(null);
   const term = search.trim();
   const found = useInvoices({ q: term, page: 1, pageSize: 5 });
@@ -249,7 +256,7 @@ function RaiseForm({ onDone }: { onDone: () => void }) {
     }
     setAmountError(null);
     raise.mutate(
-      { invoiceId: picked.id, kind, reason, amountPaise, description: String(data.get("description") ?? "") },
+      { invoiceId: picked.id, kind, reason, amountPaise, excessMode: kind === "CREDIT" && !whole && excessMode !== "none" ? excessMode : undefined, description: String(data.get("description") ?? "") },
       {
         onSuccess: (note) => {
           toast.success(`${INVOICE_NOTE_KIND_LABEL[note.kind]} ${note.number} raised.`);
@@ -346,6 +353,23 @@ function RaiseForm({ onDone }: { onDone: () => void }) {
             ) : (
               <Field id="amount" name="amountPaise" label="Amount before tax (₹)" required error={amountError}>
                 <Input id="amount" name="amount" inputMode="decimal" required />
+              </Field>
+            )}
+            {kind === "CREDIT" && !whole && (
+              <Field id="excess" label="If it is more than the invoice owes">
+                <Select value={excessMode} onValueChange={(v) => setExcessMode(v as InvoiceNoteExcessMode | "none")}>
+                  <SelectTrigger id="excess" className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">Not needed, it fits what is owed</SelectItem>
+                    {INVOICE_NOTE_EXCESS_MODES.map((m) => (
+                      <SelectItem key={m} value={m}>
+                        {INVOICE_NOTE_EXCESS_MODE_LABEL[m]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </Field>
             )}
             <Field id="description" label="What it corrects" required>
