@@ -62,12 +62,23 @@ describe('Collections follow-up (e2e)', () => {
       request(app.getHttpServer())
         .get(`/api/v1/collections${path}`)
         .set('Cookie', cookie),
-    post: (path: string, body: object) =>
-      request(app.getHttpServer())
-        .post(`/api/v1/collections${path}`)
-        .set('Cookie', cookie)
-        .set('X-Requested-With', 'fetch')
-        .send(body),
+    // Raising notifies every Owner of the agency, and other specs delete their Owners in afterAll while
+    // this runs: the notification insert can then hit a user that just went (a 409 "still in use").
+    // Retry that one answer; any other answer is returned as it is.
+    post: async (path: string, body: object) => {
+      let res: request.Response;
+      for (let attempt = 0; ; attempt++) {
+        res = await request(app.getHttpServer())
+          .post(`/api/v1/collections${path}`)
+          .set('Cookie', cookie)
+          .set('X-Requested-With', 'fetch')
+          .send(body);
+        const raceLost =
+          res.status === 409 &&
+          JSON.stringify(res.body).includes('is still in use');
+        if (!raceLost || attempt >= 5) return res;
+      }
+    },
   });
 
   async function client(managerId: string) {
