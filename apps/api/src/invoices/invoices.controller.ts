@@ -21,7 +21,6 @@ import {
 import { INVOICE_WRITE_ROLES } from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
-import { Roles } from '../auth/roles.decorator.js';
 import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { attachmentDisposition } from '../common/content-disposition.js';
 import { WebhookDeliveryService } from '../integrations/webhook-delivery.service.js';
@@ -48,7 +47,6 @@ import { InvoicesService } from './invoices.service.js';
  * Accounts raise and void. Out of scope = 404.
  */
 @Controller('invoices')
-@Roles('BOSS', 'MANAGER', 'ACCOUNTS')
 export class InvoicesController {
   constructor(
     private readonly invoices: InvoicesService,
@@ -57,6 +55,7 @@ export class InvoicesController {
   ) {}
 
   @Get()
+  @RequirePermission('invoices', 'view')
   @ApiOkResponse({ type: InvoicePage })
   list(
     @CurrentUser() user: SessionUser,
@@ -67,6 +66,7 @@ export class InvoicesController {
 
   // Declared before `:id`, which would otherwise take the path as an id.
   @Get('billable-joinings')
+  @RequirePermission('invoices', 'view')
   @ApiOkResponse({ type: BillableJoiningPage })
   billable(
     @CurrentUser() user: SessionUser,
@@ -77,6 +77,7 @@ export class InvoicesController {
 
   /** Placements still to bill and when each matures (T-802). Declared before `:id`. */
   @Get('billing-due')
+  @RequirePermission('invoices', 'view')
   @ApiOkResponse({ type: BillingDuePage })
   billingDue(
     @CurrentUser() user: SessionUser,
@@ -87,6 +88,7 @@ export class InvoicesController {
 
   /** Unpaid invoices by age, per client (T-860, D-158). Declared before `:id`. */
   @Get('receivables-aging')
+  @RequirePermission('invoices', 'view')
   @ApiOkResponse({ type: ReceivablesAgingPage })
   receivablesAging(
     @CurrentUser() user: SessionUser,
@@ -125,6 +127,7 @@ export class InvoicesController {
   }
 
   @Get(':id')
+  @RequirePermission('invoices', 'view')
   @ApiOkResponse({ type: InvoiceResponse })
   @ApiNotFoundResponse({ description: 'This invoice was not found.' })
   findOne(
@@ -135,6 +138,7 @@ export class InvoicesController {
   }
 
   @Get(':id/pdf')
+  @RequirePermission('invoices', 'view')
   @ApiProduces('application/pdf')
   @ApiOkResponse({
     description: 'The invoice as a GST tax-invoice PDF, as an attachment.',
@@ -162,7 +166,7 @@ export class InvoicesController {
    * or soft, without raising anything.
    */
   @Post('eligibility')
-  @Roles(...INVOICE_WRITE_ROLES)
+  @RequirePermission('invoices', 'create')
   @HttpCode(200)
   @ApiOkResponse({ type: InvoiceEligibilityResponse })
   @ApiBadRequestResponse({ description: 'Invalid input.' })
@@ -177,7 +181,7 @@ export class InvoicesController {
   }
 
   @Post()
-  @Roles(...INVOICE_WRITE_ROLES)
+  @RequirePermission('invoices', 'create')
   @ApiCreatedResponse({ type: InvoiceResponse })
   @ApiBadRequestResponse({
     description:
@@ -209,7 +213,7 @@ export class InvoicesController {
   }
 
   @Post(':id/void')
-  @Roles(...INVOICE_WRITE_ROLES)
+  @RequirePermission('invoices', 'delete')
   @HttpCode(200)
   @ApiOkResponse({ type: InvoiceResponse })
   @ApiBadRequestResponse({ description: 'No reason given.' })

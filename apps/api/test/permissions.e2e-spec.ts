@@ -504,4 +504,50 @@ describe('Permission builder (e2e)', () => {
     });
     await send('get', '/clients', owner.cookie).expect(200);
   });
+  it('T-864b: requirements, vendors, invoices and payments are default-denied for other roles and a personal block closes them', async () => {
+    const owner = await person('BOSS');
+    const recruiter = await person('RECRUITER');
+    const tl = await person('TL');
+    const accounts = await person('ACCOUNTS');
+    const manager = await person('MANAGER');
+    // Default-denied roles get 403.
+    await send('get', '/vendors', recruiter.cookie).expect(403);
+    await send('get', '/vendors', tl.cookie).expect(403);
+    await send('get', '/invoices', recruiter.cookie).expect(403);
+    await send('get', '/payments', tl.cookie).expect(403);
+    await send('post', '/requirements', recruiter.cookie, {}).expect(403);
+    await send('post', '/requirements', accounts.cookie, {}).expect(403);
+    await send('get', '/requirements', accounts.cookie).expect(403);
+    await send('post', '/vendors', accounts.cookie, {}).expect(403);
+    await send('post', '/payments', manager.cookie, {}).expect(403);
+    await send('post', '/invoices/eligibility', manager.cookie, {}).expect(403);
+    // Defaults still open.
+    await send('get', '/requirements', recruiter.cookie).expect(200);
+    await send('get', '/vendors', accounts.cookie).expect(200);
+    await send('get', '/invoices', manager.cookie).expect(200);
+    await send('get', '/payments', accounts.cookie).expect(200);
+    // A personal block on one action closes it for that person only.
+    for (const [module, path] of [
+      ['requirements', '/requirements'],
+      ['vendors', '/vendors'],
+      ['invoices', '/invoices'],
+      ['payments', '/payments'],
+    ] as const) {
+      await setPermission(owner.cookie, {
+        userId: manager.user.id,
+        module,
+        action: 'view',
+        effect: 'DENY',
+      }).expect(200);
+      await send('get', path, manager.cookie).expect(403);
+    }
+    await send('get', '/vendors', accounts.cookie).expect(200);
+    // A grant cannot reach a role that could never use a write.
+    await setPermission(owner.cookie, {
+      userId: recruiter.user.id,
+      module: 'invoices',
+      action: 'create',
+      effect: 'GRANT',
+    }).expect(400);
+  });
 });
