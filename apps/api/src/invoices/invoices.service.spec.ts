@@ -2133,8 +2133,8 @@ describe('InvoicesService.accountingExport', () => {
   it('writes a void invoice with every amount 0.00', async () => {
     const { result } = run([{ ...row, status: 'VOID' }]);
     const [, line] = (await result()).csv.split('\r\n');
-    expect(line).toContain(',0.00,0.00,0.00,0.00,0.00,');
-    expect(line.endsWith(',Cancelled,,Taxable at the standard rate')).toBe(true);
+    expect(line).toContain(',0.00,0.00,0.00,0.00,');
+    expect(line.endsWith(',Cancelled,,Taxable at the standard rate,0.00')).toBe(true);
   });
 
   it('reads under the invoice scope of the caller', async () => {

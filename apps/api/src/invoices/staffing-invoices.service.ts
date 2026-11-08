@@ -512,6 +512,12 @@ export class StaffingInvoicesService {
       );
     }
 
+    if (plan.subtotalPaise < plan.exemptPaise) {
+      throw new BadRequestException(
+        'The adjustments take the invoice below its pure-agent reimbursement. Reduce the negative adjustment.',
+      );
+    }
+
     // A site's tax treatment other than STANDARD charges no GST (D-1115); the one invoice for every site is always STANDARD.
     const taxTreatment = split.context.details?.taxTreatment ?? 'STANDARD';
     const gstRatePercent = taxRateFor(

@@ -118,7 +118,6 @@ const SALES: Layout<SalesRow> = {
     ['Sales Ledger', () => 'Placement Fees'],
     ['SAC', (r) => text(r.sacCode)],
     ['Taxable Value', (r) => rupeesText(r.subtotalPaise - r.exemptPaise)],
-    ['Non-GST Value', (r) => rupeesText(r.exemptPaise)],
     ['CGST', (r) => rupeesText(r.cgstPaise)],
     ['SGST', (r) => rupeesText(r.sgstPaise)],
     ['IGST', (r) => rupeesText(r.igstPaise)],
@@ -127,6 +126,7 @@ const SALES: Layout<SalesRow> = {
     ['Voucher Status', (r) => (r.void ? 'Cancelled' : 'Active')],
     ['Cost Centre', (r) => text(r.costCentre)],
     ['Tax Treatment', (r) => SITE_TAX_TREATMENT_LABEL[r.taxTreatment]],
+    ['Non-GST Value', (r) => rupeesText(r.exemptPaise)],
   ],
   ZOHO: [
     ['Invoice Date', (r) => iso(r.invoiceDate)],
@@ -138,7 +138,6 @@ const SALES: Layout<SalesRow> = {
     ['Item Name', () => 'Placement Fees'],
     ['HSN/SAC', (r) => text(r.sacCode)],
     ['Item Price', (r) => rupeesText(r.subtotalPaise - r.exemptPaise)],
-    ['Non-GST Item Price', (r) => rupeesText(r.exemptPaise)],
     ['CGST', (r) => rupeesText(r.cgstPaise)],
     ['SGST', (r) => rupeesText(r.sgstPaise)],
     ['IGST', (r) => rupeesText(r.igstPaise)],
@@ -147,6 +146,7 @@ const SALES: Layout<SalesRow> = {
     ['Invoice Status', (r) => (r.void ? 'Void' : 'Sent')],
     ['Cost Centre', (r) => text(r.costCentre)],
     ['Tax Treatment', (r) => SITE_TAX_TREATMENT_LABEL[r.taxTreatment]],
+    ['Non-GST Item Price', (r) => rupeesText(r.exemptPaise)],
   ],
 };
 
@@ -232,11 +232,11 @@ const NOTES: Layout<NoteRow> = {
     ['Against Invoice', (r) => r.invoiceNumber],
     ['Sales Ledger', () => 'Placement Fees'],
     ['Taxable Value', (r) => rupeesText(r.subtotalPaise - r.exemptPaise)],
-    ['Non-GST Value', (r) => rupeesText(r.exemptPaise)],
     ['CGST', (r) => rupeesText(r.cgstPaise)],
     ['SGST', (r) => rupeesText(r.sgstPaise)],
     ['IGST', (r) => rupeesText(r.igstPaise)],
     ['Note Amount', (r) => rupeesText(r.totalPaise)],
+    ['Non-GST Value', (r) => rupeesText(r.exemptPaise)],
   ],
   ZOHO: [
     ['Note Date', (r) => iso(r.noteDate)],
@@ -246,11 +246,11 @@ const NOTES: Layout<NoteRow> = {
     ['Invoice Number', (r) => r.invoiceNumber],
     ['Item Name', () => 'Placement Fees'],
     ['Item Price', (r) => rupeesText(r.subtotalPaise - r.exemptPaise)],
-    ['Non-GST Item Price', (r) => rupeesText(r.exemptPaise)],
     ['CGST', (r) => rupeesText(r.cgstPaise)],
     ['SGST', (r) => rupeesText(r.sgstPaise)],
     ['IGST', (r) => rupeesText(r.igstPaise)],
     ['Total', (r) => rupeesText(r.totalPaise)],
+    ['Non-GST Item Price', (r) => rupeesText(r.exemptPaise)],
   ],
 };
 

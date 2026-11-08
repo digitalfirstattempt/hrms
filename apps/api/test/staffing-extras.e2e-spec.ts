@@ -757,6 +757,29 @@ describe('Overtime, incentive and reimbursement billing (e2e)', () => {
     expect(JSON.stringify(again.body)).toContain(first.body.number);
   });
 
+  it('an adjustment that takes the invoice below its pure-agent reimbursement is refused: 400', async () => {
+    const { client } = await setup();
+    const pure = await recordApproved(client.id, {
+      kind: 'REIMBURSEMENT',
+      description: 'Uniforms bought for the client',
+      costPaise: 100_000,
+      treatment: 'PASS_THROUGH',
+      markupBasisPoints: null,
+      pureAgent: true,
+    });
+    const res = await raise(cookies.boss, {
+      clientId: client.id,
+      month: MONTH,
+      extraIds: [pure.id],
+      adjustments: [{ description: 'Large credit', amountPaise: -250_000 }],
+    });
+    expect(res.status).toBe(400);
+    expect(JSON.stringify(res.body)).toMatch(/pure-agent reimbursement/);
+    expect(await prisma.invoice.count({ where: { clientId: client.id } })).toBe(
+      0,
+    );
+  });
+
   it('extras sit beside a monthly minimum top-up and never change it', async () => {
     const { client } = await setup();
     const put = await http()

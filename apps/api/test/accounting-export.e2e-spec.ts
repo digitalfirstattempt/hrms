@@ -164,7 +164,7 @@ describe('Accounting export (e2e)', () => {
       expect(lines[1]).toContain(`10-04-2005,Sales,`);
       expect(lines[1]).toContain(`,${name},27BBBBB1111B1Z5,`);
       expect(lines[1]).toContain(',1180.00,');
-      expect(lines[2]).toMatch(/,Cancelled,,Taxable at the standard rate$/);
+      expect(lines[2]).toMatch(/,Cancelled,,Taxable at the standard rate,0\.00$/);
     }
   });
 
@@ -196,7 +196,7 @@ describe('Accounting export (e2e)', () => {
     expect(lines).toHaveLength(4);
     expect(lines[1]).toMatch(/^18-04-2005,Credit Note,CN\/\d{2}-\d{2}\/\d+,/);
     expect(lines[2]).toMatch(/,Debit Note,DN\/\d{2}-\d{2}\/\d+,/);
-    expect(lines[1]).toContain(',100.00,0.00,9.00,9.00,0.00,118.00');
+    expect(lines[1]).toContain(',100.00,9.00,9.00,0.00,118.00,0.00');
     expect((await get(cookies.manager, '?kind=NOTES&target=ZOHO&from=2005-04-01&to=2005-04-30')).status).toBe(403);
   });
 
