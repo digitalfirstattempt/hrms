@@ -94,3 +94,13 @@ export function disbursementExceptionOf(parts: {
   if (parts.failedCount > 0) return "FAILED";
   return parts.state === "PART_PAID" ? "PART_PAID" : null;
 }
+
+/** The layouts the bank bulk-transfer file can be written in (T-1221, D-1122). GENERIC is the all-purpose CSV with a totals row. */
+export const BANK_FILE_LAYOUTS = ["GENERIC", "HDFC", "ICICI", "SBI"] as const;
+export type BankFileLayout = (typeof BANK_FILE_LAYOUTS)[number];
+export const BANK_FILE_LAYOUT_LABEL: Record<BankFileLayout, string> = {
+  GENERIC: "Generic CSV (any bank)",
+  HDFC: "HDFC Bank NEFT/RTGS upload",
+  ICICI: "ICICI Bank bulk payment",
+  SBI: "SBI bulk payment",
+};

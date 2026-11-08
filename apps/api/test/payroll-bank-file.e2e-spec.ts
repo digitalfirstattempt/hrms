@@ -189,6 +189,32 @@ describe('Bank file and statement import (e2e)', () => {
     ).toBe(1);
   });
 
+  it('writes the bank layout the Owner picks, and refuses an unknown one', async () => {
+    const hdfc = await get(
+      accounts,
+      `/payroll-disbursements/bank-file?month=${MONTH}&layout=HDFC`,
+    );
+    expect(hdfc.status).toBe(200);
+    expect(hdfc.headers['content-disposition']).toContain(
+      'bank-file-hdfc-2005-06.csv',
+    );
+    const lines = hdfc.text.trim().split('\r\n');
+    expect(lines[0]).toBe(
+      'Transaction Type,Beneficiary Code,Beneficiary Account Number,Transaction Amount,Beneficiary Name,Beneficiary IFSC,Narration',
+    );
+    expect(lines[1].startsWith('N,PAY-')).toBe(true);
+    expect(hdfc.text).toContain(ACCOUNT);
+    expect(hdfc.text).not.toContain('Total');
+    expect(
+      (
+        await get(
+          accounts,
+          `/payroll-disbursements/bank-file?month=${MONTH}&layout=NOPE`,
+        )
+      ).status,
+    ).toBe(400);
+  });
+
   it('dry-runs a statement, records it, and records nothing on a re-upload', async () => {
     const slip = await payslip();
     const ref = `UTR${randomUUID().slice(0, 8).toUpperCase()}`;

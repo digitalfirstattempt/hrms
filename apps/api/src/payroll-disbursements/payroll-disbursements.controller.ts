@@ -25,6 +25,7 @@ import type { UploadedImport } from '../candidate-import/candidate-import.servic
 import { StatementImportInterceptor } from '../candidate-import/import-upload.interceptor.js';
 import { attachmentDisposition } from '../common/content-disposition.js';
 import { PayrollCostReportQuery } from '../payroll/dto/payroll-cost-report.query.js';
+import { BankFileQuery } from './dto/bank-file.query.js';
 import { BankFilePreviewResponse } from './dto/bank-file.response.js';
 import { StatementImportResponse } from './dto/statement-import.response.js';
 import { CurrentUser } from '../auth/current-user.decorator.js';
@@ -132,9 +133,13 @@ export class PayrollDisbursementsController {
   @ApiConflictResponse({ description: 'Nothing to put in a file.' })
   async bankFile(
     @CurrentUser() user: SessionUser,
-    @Query() query: PayrollCostReportQuery,
+    @Query() query: BankFileQuery,
   ): Promise<StreamableFile> {
-    const file = await this.disbursements.bankFile(user, query.month);
+    const file = await this.disbursements.bankFile(
+      user,
+      query.month,
+      query.layout,
+    );
     const bytes = Buffer.from(file.csv, 'utf8');
     return new StreamableFile(bytes, {
       type: 'text/csv; charset=utf-8',

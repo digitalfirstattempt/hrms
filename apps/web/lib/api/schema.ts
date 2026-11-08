@@ -26437,6 +26437,7 @@ export interface operations {
         parameters: {
             query: {
                 month: string;
+                layout?: "GENERIC" | "HDFC" | "ICICI" | "SBI";
             };
             header?: never;
             path?: never;

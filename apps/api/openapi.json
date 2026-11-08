@@ -6797,6 +6797,21 @@
               "example": "2026-10",
               "type": "string"
             }
+          },
+          {
+            "name": "layout",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "GENERIC",
+              "type": "string",
+              "enum": [
+                "GENERIC",
+                "HDFC",
+                "ICICI",
+                "SBI"
+              ]
+            }
           }
         ],
         "responses": {

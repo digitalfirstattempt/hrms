@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   bankFileCsv,
+  bankFileFor,
+  bankFileName,
   parseRupees,
   parseStatement,
   parseStatementDate,
@@ -36,6 +38,41 @@ describe('bankFileCsv', () => {
       "PAY-0007,'=Deepa,,HDFC0001234,0012345,35000.50,Salary 2026-10 PAY-0007",
     );
     expect(lines[3]).toBe('Total,,,,,35001.00,');
+  });
+});
+
+describe('bankFileFor', () => {
+  const row = {
+    code: 7,
+    month: '2026-10',
+    beneficiary: 'Deepa',
+    bankName: 'Bank',
+    ifsc: 'HDFC0001234',
+    accountNumber: '0012345',
+    amountPaise: 3500050,
+  };
+  it('keeps the generic file for GENERIC', () => {
+    expect(bankFileFor('GENERIC', [row])).toBe(bankFileCsv([row]));
+    expect(bankFileName('2026-10', 'GENERIC')).toBe('bank-file-2026-10.csv');
+  });
+  it('writes each bank template with no totals row and the payslip code in the narration', () => {
+    const big = { ...row, code: 8, amountPaise: 25000000 };
+    const hdfc = bankFileFor('HDFC', [row, big]).split('\r\n');
+    expect(hdfc[1]).toBe(
+      'N,PAY-0007,0012345,35000.50,Deepa,HDFC0001234,Salary 2026-10 PAY-0007',
+    );
+    expect(hdfc[2].startsWith('R,PAY-0008')).toBe(true);
+    expect(hdfc[3]).toBe('');
+    const icici = bankFileFor('ICICI', [row]).split('\r\n');
+    expect(icici[1]).toBe(
+      'NEFT,Deepa,0012345,HDFC0001234,35000.50,Salary 2026-10 PAY-0007',
+    );
+    const sbi = bankFileFor('SBI', [row]).split('\r\n');
+    expect(sbi[1]).toBe(
+      '7,Deepa,0012345,HDFC0001234,35000.50,Salary 2026-10 PAY-0007',
+    );
+    expect(bankFileFor('SBI', [row]).startsWith('﻿')).toBe(false);
+    expect(bankFileName('2026-10', 'SBI')).toBe('bank-file-sbi-2026-10.csv');
   });
 });
 
