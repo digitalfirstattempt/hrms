@@ -44,10 +44,19 @@ import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { RequirementsService } from '../requirements/requirements.service.js';
+import { moveStage } from '../submissions/stage-move.js';
+import {
+  NOT_APPROVED,
+  NOT_OPEN,
+  NO_REQUIREMENT,
+  SubmissionsService,
+} from '../submissions/submissions.service.js';
 import { RUN_SELECT, runPeople, runResponse } from './data-migration-run.js';
 import {
+  MIGRATION_STAGE_NEEDS_JOB,
   convertClientRow,
   convertRequirementRow,
+  convertStage,
   type ClientCells,
   type RequirementCells,
 } from './data-migration-rows.js';
@@ -155,6 +164,9 @@ export const MIGRATION_UPDATE_NO_CANDIDATES =
   'Fill-blanks mode covers clients and jobs. A candidate file is only ever added to.';
 export const MIGRATION_NEEDS_ID = 'This row has no id from the old system.';
 export const MIGRATION_ID_TOO_LONG = `An id can be at most ${DATA_MIGRATION_EXTERNAL_ID_MAX} characters.`;
+export const MIGRATION_JOB_FIRST =
+  'This job id has not been imported yet. Import the jobs file first.';
+export const MIGRATION_STAGE_NOTE = 'Recorded by data migration.';
 export const MIGRATION_CLIENT_FIRST =
   'This client id has not been imported yet. Import the clients file first.';
 
@@ -207,6 +219,7 @@ export class DataMigrationService {
     private readonly clients: ClientsService,
     private readonly requirements: RequirementsService,
     private readonly candidates: CandidatesService,
+    private readonly submissions: SubmissionsService,
   ) {}
 
   /** Reads the file and suggests which column fills which field. Writes nothing and keeps nothing. */
@@ -638,6 +651,13 @@ export class DataMigrationService {
       };
     }
     const owners = await this.people(caller, rows, RECRUITING_ROLES);
+    const jobIds = await this.linkedRecords(
+      caller,
+      'REQUIREMENT',
+      rows
+        .map((row) => row.cells.jobExternalId ?? '')
+        .filter((id) => id !== ''),
+    );
     return async (cells) => {
       const converted = await convertRow({
         ...cells,
@@ -646,13 +666,25 @@ export class DataMigrationService {
       const owner = pickPerson(owners, cells.ownerEmail, NOT_AN_OWNER);
       if ('reason' in owner) return owner;
       const { dto: candidate, consent } = converted;
+      // A job id and a stage become a submission through SubmissionsService (T-1030, D-962); a bad one fails the whole row.
+      const jobExternalId = cells.jobExternalId ?? '';
+      const stage = convertStage(cells.stage ?? '');
+      if (typeof stage === 'object') return stage;
+      if (jobExternalId === '' && (cells.stage ?? '') !== '') {
+        return { reason: MIGRATION_STAGE_NEEDS_JOB };
+      }
+      const requirementId =
+        jobExternalId === '' ? null : jobIds.get(jobExternalId);
+      if (requirementId === undefined) return { reason: MIGRATION_JOB_FIRST };
       return {
-        check: () =>
-          this.candidates.assertUnique(
+        check: async () => {
+          await this.candidates.assertUnique(
             caller.agencyId,
             candidate.phone,
             candidate.email,
-          ),
+          );
+          if (requirementId) await this.assertJobOpen(caller, requirementId);
+        },
         create: async (tx) => {
           const saved = await this.candidates.create(
             { id: owner.id ?? caller.id, agencyId: caller.agencyId },
@@ -671,6 +703,23 @@ export class DataMigrationService {
               },
             });
           }
+          if (requirementId) {
+            const submission = await this.submissions.create(
+              caller,
+              { candidateId: saved.id, requirementId },
+              tx,
+            );
+            if (stage !== 'INTERESTED') {
+              // History, not a live move: no payout, incentive or notice (D-962).
+              await moveStage(tx, {
+                submissionId: submission.id,
+                from: 'INTERESTED',
+                to: stage,
+                changedById: caller.id,
+                note: MIGRATION_STAGE_NOTE,
+              });
+            }
+          }
           return saved.id;
         },
         person: owner.name,
@@ -682,6 +731,26 @@ export class DataMigrationService {
         ],
       };
     };
+  }
+
+  /** The dry-run twin of `SubmissionsService.create`'s job checks, with its own sentences, so a preview names a closed or unapproved job. */
+  private async assertJobOpen(
+    caller: Caller,
+    requirementId: string,
+  ): Promise<void> {
+    const job = await this.prisma.requirement.findFirst({
+      where: {
+        id: requirementId,
+        client: { ...inAgency(caller), archivedAt: null },
+        archivedAt: null,
+      },
+      select: { status: true, approvalStatus: true },
+    });
+    if (!job) throw new BadRequestException(NO_REQUIREMENT);
+    if (job.status !== 'OPEN') throw new BadRequestException(NOT_OPEN);
+    if (job.approvalStatus !== 'APPROVED') {
+      throw new BadRequestException(NOT_APPROVED);
+    }
   }
 
   /**

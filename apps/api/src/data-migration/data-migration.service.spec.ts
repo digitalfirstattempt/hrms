@@ -4,6 +4,7 @@ import type { CandidatesService } from '../candidates/candidates.service.js';
 import type { ClientsService } from '../clients/clients.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { RequirementsService } from '../requirements/requirements.service.js';
+import type { SubmissionsService } from '../submissions/submissions.service.js';
 import {
   DataMigrationService,
   MASKED,
@@ -30,6 +31,7 @@ function build() {
     {} as ClientsService,
     {} as RequirementsService,
     {} as CandidatesService,
+    {} as SubmissionsService,
   );
   return { service, update };
 }

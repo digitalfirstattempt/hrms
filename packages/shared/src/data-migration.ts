@@ -84,5 +84,11 @@ export const DATA_MIGRATION_FIELDS: Record<DataMigrationEntity, readonly DataMig
     { key: "location", label: "Location", required: false, aliases: ["location", "joblocation", "city", "worklocation"] },
     { key: "description", label: "Job description", required: false, aliases: ["description", "jobdescription", "jd", "details", "notes"] },
   ],
-  CANDIDATE: [EXTERNAL_ID, ...CANDIDATE_IMPORT_FIELDS, owner("Owner's email (an active Manager, Team Lead or Recruiter)", ["owneremail", "ownermail", "recruiteremail", "assignedtoemail", "assigneeemail"])],
+  CANDIDATE: [
+    EXTERNAL_ID,
+    ...CANDIDATE_IMPORT_FIELDS,
+    { key: "jobExternalId", label: "Job id in the old system (adds the candidate to that job)", required: false, aliases: ["jobid", "requirementid", "jobexternalid", "positionid", "vacancyid", "openingid"] },
+    { key: "stage", label: "Stage on that job (Interested, CV submitted, Screening, Interview scheduled, Interview completed, Selected, Dropped)", required: false, aliases: ["stage", "pipelinestage", "jobstage", "candidatestage", "submissionstage"] },
+    owner("Owner's email (an active Manager, Team Lead or Recruiter)", ["owneremail", "ownermail", "recruiteremail", "assignedtoemail", "assigneeemail"]),
+  ],
 };

@@ -1,6 +1,9 @@
 import {
+  MIGRATION_STAGE_JOINED,
+  MIGRATION_STAGE_UNKNOWN,
   convertClientRow,
   convertRequirementRow,
+  convertStage,
   type ClientCells,
   type RequirementCells,
 } from './data-migration-rows.js';
@@ -89,5 +92,18 @@ describe('convertRequirementRow', () => {
     expect(await convertRequirementRow(job({ title: '' }), CLIENT_ID)).toEqual({
       reason: 'Enter the job title.',
     });
+  });
+});
+
+describe('convertStage (T-1030, D-962)', () => {
+  it('reads labels and enum spellings, and empty as Interested', () => {
+    expect(convertStage('')).toBe('INTERESTED');
+    expect(convertStage('CV submitted')).toBe('CV_SUBMITTED');
+    expect(convertStage('interview-scheduled')).toBe('INTERVIEW_SCHEDULED');
+    expect(convertStage('DROPPED')).toBe('DROPPED');
+  });
+  it('refuses an unknown stage and Joined', () => {
+    expect(convertStage('flying')).toEqual({ reason: MIGRATION_STAGE_UNKNOWN });
+    expect(convertStage('Joined')).toEqual({ reason: MIGRATION_STAGE_JOINED });
   });
 });
