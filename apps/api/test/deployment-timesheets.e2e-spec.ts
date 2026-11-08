@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
 import request from 'supertest';
-import { indiaDay } from './../src/common/date-only.js';
+import { indiaDay, toDbDate } from './../src/common/date-only.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import {
   type TestUser,
@@ -12,6 +12,8 @@ import {
   sessionFor,
   userIds,
 } from './helpers.js';
+import { invoiceNumbering } from './invoice-fixture.js';
+import { deleteInvoices } from './payout-invoice-fixture.js';
 
 const PDF = Buffer.from('%PDF-1.7\nDeepa client approval\n%%EOF\n');
 const MONTH = '2026-10';
@@ -28,6 +30,7 @@ const present = (day: string) => ({
 describe('Deployment timesheets (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
+  const invoiceIds: string[] = [];
 
   const http = () => request(app.getHttpServer());
 
@@ -113,6 +116,7 @@ describe('Deployment timesheets (e2e)', () => {
   });
 
   afterAll(async () => {
+    await deleteInvoices(prisma, invoiceIds);
     const owned = {
       OR: [{ managerId: { in: userIds } }, { createdById: { in: userIds } }],
     };
@@ -350,7 +354,7 @@ describe('Deployment timesheets (e2e)', () => {
 
   it('reverses a client approval with a reason, keeps the evidence and approves again (T-981)', async () => {
     const { manager, accounts, recruiter } = await org();
-    const { deployment } = await seedDeployment(manager, recruiter, {
+    const { client, deployment } = await seedDeployment(manager, recruiter, {
       startsOn: '2026-10-30',
     });
     const created = await post(manager, '/timesheets', {
@@ -383,6 +387,41 @@ describe('Deployment timesheets (e2e)', () => {
     await post(manager, `/timesheets/${id}/reverse-approval`, {
       note: ' ',
     }).then((r) => r.expect(400));
+    // A live staffing invoice for the client's month blocks the reversal; a void one does not.
+    const day = '2026-10-31';
+    const invoice = await prisma.invoice.create({
+      data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
+        ...invoiceNumbering(day),
+        clientId: client.id,
+        clientName: 'Deepa Textiles',
+        clientGstin: '27BBBBB1111B1Z5',
+        companyGstin: '27AAPFU0939F1ZV',
+        interState: false,
+        invoiceDate: toDbDate(day),
+        dueDate: toDbDate(day),
+        subtotalPaise: 100_000,
+        gstRatePercent: 18,
+        cgstPaise: 9_000,
+        sgstPaise: 9_000,
+        igstPaise: 0,
+        totalPaise: 118_000,
+        status: 'ISSUED',
+        kind: 'STAFFING',
+        billingMonth: toDbDate(`${MONTH}-01`),
+        createdById: manager.id,
+      },
+      select: { id: true, number: true },
+    });
+    invoiceIds.push(invoice.id);
+    const billed = await post(manager, `/timesheets/${id}/reverse-approval`, {
+      note: 'Client sent a corrected sheet',
+    }).then((r) => r.expect(409));
+    expect(JSON.stringify(billed.body)).toContain(invoice.number);
+    await prisma.invoice.update({
+      where: { id: invoice.id },
+      data: { status: 'VOID' },
+    });
     const reversed = await post(manager, `/timesheets/${id}/reverse-approval`, {
       note: 'Client sent a corrected sheet',
     }).then((r) => r.expect(201));
