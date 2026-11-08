@@ -799,8 +799,9 @@ export class PayrollService {
       names.add(row.componentName);
       exemptByPerson.set(row.userId, names);
     }
-    // People whose final settlement for this month is approved (T-1095, D-1110): it pays their pay for the month,
-    // so the run writes no payslip for them and names them.
+    // People whose approved final settlement pays their pay for this month (T-1095, D-1110): the run writes no
+    // payslip for them and names them. A settlement covered by a live payslip pays no pending salary, so it
+    // never skips (a later void of that payslip must still be paid by the re-run).
     const settledIds = new Set(
       (
         await this.prisma.deploymentSettlement.findMany({
@@ -808,6 +809,7 @@ export class PayrollService {
             userId: { in: people.map((p) => p.id) },
             month: monthDate,
             status: 'APPROVED',
+            coveredByPayslip: false,
           },
           select: { userId: true },
         })
