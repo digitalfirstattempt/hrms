@@ -607,7 +607,7 @@ describe('Overtime, incentive and reimbursement billing (e2e)', () => {
     ]);
   });
 
-  it("refuses an approval dated before the amount's month and one for a month that is already invoiced", async () => {
+  it("refuses an approval dated before the amount's month; one for a month already invoiced is taken and stays unbilled", async () => {
     const { client } = await setup();
     const made = await record(client.id);
     const approve = (id: string, body: object) =>
@@ -625,13 +625,114 @@ describe('Overtime, incentive and reimbursement billing (e2e)', () => {
     });
     expect(invoice.status).toBe(201);
     const late = await approve(made.body.id, approveBody);
-    expect(late.status).toBe(409);
-    expect(JSON.stringify(late.body)).toContain(invoice.body.number);
-    // Void frees the month: the approval then goes through.
-    await post(cookies.boss, `/invoices/${invoice.body.id}/void`, {
+    expect(late.status, JSON.stringify(late.body)).toBe(200);
+    expect(late.body.invoice).toBeNull();
+  });
+
+  it('a late-approved amount is billed on a second numbered invoice for the month; no fee, no minimum, nothing billed twice', async () => {
+    const { client } = await setup();
+    const made = await record(client.id);
+    const first = await raise(cookies.boss, {
+      clientId: client.id,
+      month: MONTH,
+      extraIds: [],
+    });
+    expect(first.status, JSON.stringify(first.body)).toBe(201);
+    // No month invoice yet is a 400 for a supplementary one (other client).
+    const other = await setup();
+    const none = await raise(cookies.boss, {
+      clientId: other.client.id,
+      month: MONTH,
+      supplementary: true,
+      extraIds: [],
+    });
+    expect(none.status).toBe(400);
+    // Nothing approved yet: 400 with a sentence.
+    const empty = await raise(cookies.boss, {
+      clientId: client.id,
+      month: MONTH,
+      supplementary: true,
+      extraIds: [],
+    });
+    expect(empty.status).toBe(400);
+    const ok = await post(
+      cookies.accounts,
+      extras(client.id, `/${made.body.id}/approve`),
+      approveBody,
+    );
+    expect(ok.status, JSON.stringify(ok.body)).toBe(200);
+    // A regular raise for the month is still refused; the supplementary flag is the way.
+    const regular = await raise(cookies.boss, {
+      clientId: client.id,
+      month: MONTH,
+      extraIds: [made.body.id],
+    });
+    expect(regular.status).toBe(409);
+    const bad = await raise(cookies.boss, {
+      clientId: client.id,
+      month: MONTH,
+      supplementary: true,
+      adjustments: [{ description: 'x', amountPaise: 100 }],
+      extraIds: [made.body.id],
+    });
+    expect(bad.status).toBe(400);
+    const pre = await preview(cookies.boss, {
+      clientId: client.id,
+      month: MONTH,
+      supplementary: true,
+    });
+    expect(pre.status, JSON.stringify(pre.body)).toBe(200);
+    expect(pre.body.availableExtras).toHaveLength(1);
+    const supp = await raise(cookies.boss, {
+      clientId: client.id,
+      month: MONTH,
+      supplementary: true,
+      extraIds: [made.body.id],
+    });
+    expect(supp.status, JSON.stringify(supp.body)).toBe(201);
+    expect(supp.body.number).not.toBe(first.body.number);
+    expect(supp.body.supplementary).toBe(true);
+    expect(supp.body.billingMonth).toBe(`${MONTH}-01`);
+    expect(supp.body.lines.map((l: { lineKind: string }) => l.lineKind)).toEqual(
+      ['STAFFING_EXTRA'],
+    );
+    expect(supp.body.subtotalPaise).toBe(pre.body.subtotalPaise);
+    // Billed once: a second supplementary invoice has nothing left.
+    const again = await raise(cookies.boss, {
+      clientId: client.id,
+      month: MONTH,
+      supplementary: true,
+      extraIds: [made.body.id],
+    });
+    expect(again.status).toBe(400);
+    // The month's own invoice is still the one live regular invoice, and a second supplementary one can follow.
+    const more = await record(client.id);
+    await post(
+      cookies.accounts,
+      extras(client.id, `/${more.body.id}/approve`),
+      approveBody,
+    );
+    const second = await raise(cookies.boss, {
+      clientId: client.id,
+      month: MONTH,
+      supplementary: true,
+      extraIds: [more.body.id],
+    });
+    expect(second.status, JSON.stringify(second.body)).toBe(201);
+    expect(second.body.number).not.toBe(supp.body.number);
+    // Voiding the supplementary invoice releases its amount, and leaves the regular one alone.
+    const voided = await post(cookies.boss, `/invoices/${supp.body.id}/void`, {
       reason: 'Redo',
     });
-    expect((await approve(made.body.id, approveBody)).status).toBe(200);
+    expect(voided.status, JSON.stringify(voided.body)).toBe(200);
+    const list = await get(
+      cookies.boss,
+      extras(client.id, '?status=CLIENT_APPROVED'),
+    );
+    const released = list.body.items.find(
+      (i: { id: string }) => i.id === made.body.id,
+    );
+    expect(released.invoice).toBeNull();
   });
 
   it('a raise bills exactly the amounts named, never one approved after the preview', async () => {

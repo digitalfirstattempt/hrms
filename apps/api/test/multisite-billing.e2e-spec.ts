@@ -896,13 +896,12 @@ describe('Multi-site payroll billing (e2e)', () => {
       );
       expect(nashiks.status, JSON.stringify(nashiks.body)).toBe(201);
       expect(nashiks.body.subtotalPaise).toBe(200_000 + 40_000);
-      // Every site is invoiced: now it is refused.
+      // Every site is invoiced: the approval is still taken, and a supplementary invoice bills it (T-1203).
       const closed = await approve(forPune);
-      expect(closed.status).toBe(409);
-      expect(closed.body.message).toContain('every site is invoiced');
+      expect(closed.status, JSON.stringify(closed.body)).toBe(200);
     });
 
-    it('refuses a person\'s amount once their own site is invoiced, and no other site picks it up', async () => {
+    it('takes a person\'s amount after their own site is invoiced, no other site picks it up, a supplementary invoice bills it', async () => {
       const client = await makeClient();
       const pune = await person(client.id, 'Pune');
       await person(client.id, 'Nashik');
@@ -934,11 +933,19 @@ describe('Multi-site payroll billing (e2e)', () => {
           note: 'Email from the client',
         },
       );
-      expect(late.status).toBe(409);
-      expect(late.body.message).toContain("already bills that person's site");
-      const nashiks = await raise(site(client.id, 'Nashik', {}));
+      expect(late.status, JSON.stringify(late.body)).toBe(200);
+      const nashiks = await raise(site(client.id, 'Nashik', { extraIds: [] }));
       expect(nashiks.status, JSON.stringify(nashiks.body)).toBe(201);
       expect(nashiks.body.subtotalPaise).toBe(200_000);
+      const supp = await raise({
+        clientId: client.id,
+        month: MONTH,
+        supplementary: true,
+        extraIds: [made.body.id],
+      });
+      expect(supp.status, JSON.stringify(supp.body)).toBe(201);
+      expect(supp.body.subtotalPaise).toBe(40_000);
+      expect(supp.body.supplementary).toBe(true);
     });
 
     it('keeps the commitment open while a site has people nobody approved yet, then bills it once, for the whole month', async () => {

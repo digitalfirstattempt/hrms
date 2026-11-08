@@ -221,6 +221,10 @@ export class InvoiceSummary {
   @ApiProperty({ type: String, format: 'date', nullable: true })
   billingMonth: string | null;
 
+  /** Staffing only: a supplementary invoice bills only amounts approved after the month was invoiced (T-1203, D-1143). */
+  @ApiProperty()
+  supplementary: boolean;
+
   /** Staffing, one invoice per site only: the site this invoice bills (T-910, D-405). Null on the one invoice for every site. */
   @ApiProperty({ type: String, nullable: true })
   site: string | null;

@@ -92,6 +92,7 @@ function invoice(overrides: Partial<InvoiceResponse> = {}): InvoiceResponse {
     status: 'ISSUED',
     kind: 'PLACEMENT',
     billingMonth: null,
+    supplementary: false,
     site: null,
     costCentre: null,
     taxTreatment: 'STANDARD',

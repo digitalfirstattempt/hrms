@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import {
   ignoredMinimumNote,
+  NO_BILLING_MINIMUM,
   isQuarterEndMonth,
   quarterStartMonth,
   MAX_INVOICE_LINES,
@@ -244,6 +245,7 @@ export class StaffingInvoicesService {
       quarter,
       billedExtras,
       split,
+      supplementary,
     } = await this.build(caller, dto, now, true);
     if (preview.existingInvoice) throw this.alreadyBilled(preview);
     return this.invoices.issue(
@@ -254,12 +256,20 @@ export class StaffingInvoicesService {
         today: indiaDay(now),
         invoiceDate: preview.invoiceDate,
         dueDate: preview.dueDate,
-        notes: dto.notes ?? null,
+        notes:
+          dto.notes ??
+          (supplementary
+            ? `Supplementary invoice for ${monthLabel(dto.month)}: amounts approved after the month was invoiced.`
+            : null),
         conflict: this.alreadyBilled(preview).message,
         // An exception added or cancelled since the preview must not be missed: under the client lock (which every exception
         // write takes) the month's figures are read again and must be the ones the lines were built from (D-374).
         beforeWrite: async (tx) => {
           await lockClient(tx, client.id);
+          if (supplementary) {
+            await this.assertMonthInvoiced(client, dto.month, tx);
+            return;
+          }
           const now = await this.minimums.forMonth(client.id, dto.month, tx);
           if (!sameMinimum(minimum, now)) {
             throw new ConflictException(
@@ -300,6 +310,7 @@ export class StaffingInvoicesService {
           } as unknown as Prisma.InputJsonObject,
           site: split.site,
           siteKey: split.siteKey,
+          supplementary,
           costCentre: split.costCentre,
           taxTreatment: split.details?.taxTreatment ?? 'STANDARD',
         },
@@ -377,6 +388,7 @@ export class StaffingInvoicesService {
         clientId,
         kind: 'STAFFING',
         status: 'ISSUED',
+        supplementary: false,
         billingMonth: toDbDate(monthFirst),
       },
       select: {
@@ -414,6 +426,69 @@ export class StaffingInvoicesService {
         site: blocking.site,
       },
       siblings,
+    };
+  }
+
+  /** A supplementary invoice needs the month's own invoice first (T-1203): 400 naming the way out when there is none. */
+  private async assertMonthInvoiced(
+    client: { id: string; name: string },
+    month: string,
+    db: Pick<Prisma.TransactionClient, 'invoice'>,
+  ): Promise<void> {
+    const live = await db.invoice.findFirst({
+      where: {
+        clientId: client.id,
+        kind: 'STAFFING',
+        status: 'ISSUED',
+        supplementary: false,
+        billingMonth: toDbDate(`${month}-01`),
+      },
+      select: { id: true },
+    });
+    if (!live) {
+      throw new BadRequestException(
+        `${client.name} has no staffing invoice for ${monthLabel(month)} yet. Raise that invoice instead: it bills the approved amounts.`,
+      );
+    }
+  }
+
+  /** The split of a supplementary invoice: the whole client, no site, nobody billed again, every approved amount on offer. */
+  private async supplementarySplit(
+    client: {
+      id: string;
+      name: string;
+      gstin: string | null;
+      address: string | null;
+    },
+    monthFirst: string,
+  ): Promise<{
+    groups: StaffingGroup[];
+    siteKey: string;
+    siteSplit: SiteSplit | null;
+    context: SplitContext;
+  }> {
+    await this.assertMonthInvoiced(client, monthFirst.slice(0, 7), this.prisma);
+    return {
+      groups: [],
+      siteKey: '',
+      siteSplit: null,
+      context: {
+        mode: await this.siteBilling.modeOf(client.id),
+        site: null,
+        siteKey: '',
+        costCentre: null,
+        details: null,
+        state: { blocking: null, siblings: [] },
+        sitesLeft: 0,
+        billedUserIds: [],
+        extraScope: null,
+        client: {
+          id: client.id,
+          name: client.name,
+          gstin: client.gstin,
+          address: client.address,
+        },
+      },
     };
   }
 
@@ -505,24 +580,31 @@ export class StaffingInvoicesService {
     }
     const { terms } = found;
 
+    const supplementary = dto.supplementary === true;
+    if (supplementary && (dto.site || (dto.adjustments ?? []).length > 0)) {
+      throw new BadRequestException(
+        'A supplementary invoice bills approved amounts only: leave the site and the adjustments out.',
+      );
+    }
     const {
       groups: monthGroups,
       excluded,
       all,
-    } = await this.groups(client.id, dto.month);
-    if (monthGroups.length === 0) {
+    } = supplementary
+      ? {
+          groups: [] as StaffingGroup[],
+          excluded: new Map<string, number>(),
+          all: [] as SiteRow[],
+        }
+      : await this.groups(client.id, dto.month);
+    if (!supplementary && monthGroups.length === 0) {
       throw new BadRequestException(
         `${client.name} has no approved cost for ${monthLabel(dto.month)}: nobody has both a client-approved timesheet and a payslip.`,
       );
     }
-    const split = await this.splitFor(
-      client,
-      terms,
-      dto,
-      monthFirst,
-      monthGroups,
-      all,
-    );
+    const split = supplementary
+      ? await this.supplementarySplit(client, monthFirst)
+      : await this.splitFor(client, terms, dto, monthFirst, monthGroups, all);
     const groups = split.groups;
     const excludedHeadcount = split.siteKey
       ? (excluded.get(split.siteKey) ?? 0)
@@ -546,11 +628,19 @@ export class StaffingInvoicesService {
       raising,
       split.context.extraScope,
     );
+    if (supplementary && billedExtras.length === 0) {
+      throw new BadRequestException(
+        `${client.name} has no client-approved amount waiting to be billed for ${monthLabel(dto.month)}.`,
+      );
+    }
     // Minimum billing is the client's, for this month, with any exception (D-372 to D-374); the figures are copied into the basis below.
     const minimum = await this.minimums.forMonth(client.id, dto.month);
-    // A quarterly commitment is trued up on the invoice of the quarter's last month (T-1150, D-1133).
+    // A quarterly commitment is trued up on the invoice of the quarter's last month (T-1150, D-1133). A supplementary
+    // invoice carries neither the minimum nor the true-up: the month's own invoice did.
     const quarter: (QuarterCommitment & { commitmentPaise: number }) | null =
-      minimum.quarterlyPaise !== null && isQuarterEndMonth(dto.month)
+      !supplementary &&
+      minimum.quarterlyPaise !== null &&
+      isQuarterEndMonth(dto.month)
         ? {
             commitmentPaise: minimum.quarterlyPaise,
             ...(await this.quarterBilled(client.id, dto.month, this.prisma)),
@@ -564,11 +654,12 @@ export class StaffingInvoicesService {
       dto.month,
       groups,
       adjustments,
-      minimum.effective,
+      supplementary ? NO_BILLING_MINIMUM : minimum.effective,
       billedExtras,
       split.siteSplit,
       quarter,
       rateParts,
+      supplementary,
     );
     if (!plan) {
       throw new BadRequestException('These terms cannot price this month.');
@@ -660,7 +751,10 @@ export class StaffingInvoicesService {
             },
       warning:
         [
-          this.revisionWarning(rateParts),
+          supplementary
+            ? `Supplementary invoice: bills only the approved amounts not yet billed for ${monthLabel(dto.month)}, with no fee and no minimum.`
+            : null,
+          supplementary ? null : this.revisionWarning(rateParts),
           ignoredMinimumNote(terms.model, minimum.standing),
           plan.minimumDeferred
             ? `The client's minimum billing is charged on the invoice that completes the month, once every site with people deployed is invoiced (${split.context.sitesLeft} site${split.context.sitesLeft === 1 ? '' : 's'} left).`
@@ -679,6 +773,7 @@ export class StaffingInvoicesService {
       minimum,
       quarter,
       billedExtras,
+      supplementary,
       split: split.context,
     };
   }
@@ -790,6 +885,7 @@ export class StaffingInvoicesService {
         clientId,
         kind: 'STAFFING',
         status: 'ISSUED',
+        supplementary: false,
         billingMonth: {
           gte: toDbDate(`${quarterStartMonth(month)}-01`),
           lte: toDbDate(`${month}-01`),
@@ -836,6 +932,7 @@ export class StaffingInvoicesService {
         clientId,
         kind: 'STAFFING',
         status: 'ISSUED',
+        supplementary: false,
         billingMonth: {
           gte: toDbDate(`${quarterStartMonth(month)}-01`),
           lt: toDbDate(`${month}-01`),
@@ -1064,6 +1161,7 @@ export class StaffingInvoicesService {
           clientId: client.id,
           kind: 'STAFFING',
           status: 'ISSUED',
+          supplementary: false,
           billingMonth: toDbDate(`${query.month}-01`),
         },
         select: { id: true, number: true, site: true, siteKey: true },

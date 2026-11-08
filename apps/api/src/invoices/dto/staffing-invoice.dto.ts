@@ -11,6 +11,7 @@ import {
   ArrayMaxSize,
   ArrayUnique,
   IsArray,
+  IsBoolean,
   IsInt,
   IsISO8601,
   IsOptional,
@@ -128,6 +129,15 @@ export class StaffingInvoiceDto {
   @ArrayUnique({ message: 'An amount is listed twice.' })
   @IsUUID('all', { each: true, message: 'Choose valid amounts.' })
   extraIds?: string[];
+
+  @ApiPropertyOptional({
+    type: Boolean,
+    description:
+      'Raise a supplementary invoice (T-1203, D-1143): only client-approved amounts not yet billed, for a month that already has a live staffing invoice. No fee, no minimum, no site, no adjustments. A month may carry several.',
+  })
+  @IsOptional()
+  @IsBoolean({ message: 'Supplementary must be true or false.' })
+  supplementary?: boolean;
 }
 
 /** `GET /invoices/staffing/sites`: the client and the month whose sites to list. */

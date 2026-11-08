@@ -191,6 +191,7 @@ export function planStaffingLines(
   split: SiteSplit | null = null,
   quarter: QuarterCommitment | null = null,
   rateParts: StaffingFeePart[] = [],
+  supplementary = false,
 ): StaffingPlan | null {
   if (!isStaffingFeeModel(terms.model)) return null;
   // A revision that changes the fee model inside the month cannot be priced as one (T-1017).
@@ -219,7 +220,8 @@ export function planStaffingLines(
     { headcount: 0, grossPaise: 0, employerContributionsPaise: 0 },
   );
   const label = monthLabel(month);
-  if (terms.model === 'RETAINER') {
+  // A supplementary invoice (T-1203) carries only extras: no groups, so no fee, and no retainer line.
+  if (terms.model === 'RETAINER' && !supplementary) {
     const quote = priceOf(totals.headcount, totals);
     if (!quote) return null;
     serviceFeePaise = quote.feePaise;
