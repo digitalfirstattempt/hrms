@@ -2,6 +2,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { VendorPortalBroadcastsController } from '../vendor-broadcasts/vendor-portal-broadcasts.controller.js';
+import { VendorPortalJobOpenNoticesController } from '../vendor-broadcasts/vendor-portal-job-open-notices.controller.js';
 import { VendorPortalDocumentRequestsController } from '../vendor-document-requests/vendor-portal-document-requests.controller.js';
 import { VendorPortalPayoutsController } from '../vendor-payouts/vendor-portal-payouts.controller.js';
 import { VendorPortalRequirementsController } from '../vendor-portal/vendor-portal-requirements.controller.js';
@@ -28,6 +29,7 @@ const CONTROLLERS: Ctor[] = [
   VendorPortalTicketsController,
   VendorPortalDocumentRequestsController,
   VendorPortalBroadcastsController,
+  VendorPortalJobOpenNoticesController,
   VendorPortalPayoutsController,
 ];
 

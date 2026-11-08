@@ -7700,6 +7700,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/vendor-portal/job-open-notices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorPortalJobOpenNoticesController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendor-portal/job-open-notices/{id}/seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["VendorPortalJobOpenNoticesController_seen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/vendor-payouts": {
         parameters: {
             query?: never;
@@ -18225,6 +18257,21 @@ export interface components {
             page: number;
             pageSize: number;
             unread: number;
+        };
+        PortalJobOpenNotice: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            requirementId: string;
+            jobTitle: string;
+            /** Format: date-time */
+            openedAt: string;
+        };
+        PortalJobOpenNoticePage: {
+            items: components["schemas"]["PortalJobOpenNotice"][];
+            total: number;
+            page: number;
+            pageSize: number;
         };
         VendorPayoutVendor: {
             /** Format: uuid */
@@ -41130,6 +41177,71 @@ export interface operations {
                 content?: never;
             };
             /** @description Not found or not sent to you. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorPortalJobOpenNoticesController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalJobOpenNoticePage"];
+                };
+            };
+            /** @description No valid vendor session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorPortalJobOpenNoticesController_seen: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Marked seen. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No valid vendor session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or not yours. */
             404: {
                 headers: {
                     [name: string]: unknown;
