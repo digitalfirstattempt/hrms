@@ -52,6 +52,8 @@ const raw = {
   payslipCount: 2n,
   invoicedPaise: 1_500_000n,
   writtenOffPaise: 100_000n,
+  noteAdjustmentPaise: 0n,
+  expectedFeePaise: 1_200_000n,
   grossPaise: 5_000_000n,
   benefitsPaise: 50_000n,
   adjustmentsPaise: -10_000n,
@@ -66,6 +68,8 @@ describe('profitabilityFigures', () => {
       payslipCount: 2,
       invoicedPaise: 1_500_000,
       writtenOffPaise: 100_000,
+      noteAdjustmentPaise: 0,
+      expectedFeePaise: 1_200_000,
       revenuePaise: 1_400_000,
       payrollCostPaise: 5_040_000,
       employerCostPaise: 600_000,
@@ -83,6 +87,20 @@ describe('profitabilityFigures', () => {
     });
     expect(f.marginBasisPoints).toBeNull();
     expect(f.feeMarginPaise).toBe(-5_640_000);
+  });
+
+  it('moves revenue and margin by credit and debit notes (D-1132)', () => {
+    const credit = profitabilityFigures({
+      ...raw,
+      noteAdjustmentPaise: -200_000n,
+    });
+    expect(credit.revenuePaise).toBe(1_200_000);
+    expect(credit.feeMarginPaise).toBe(1_200_000 - 5_640_000);
+    const debit = profitabilityFigures({
+      ...raw,
+      noteAdjustmentPaise: 50_000n,
+    });
+    expect(debit.revenuePaise).toBe(1_450_000);
   });
 
   it('shows a profit as a positive ratio', () => {

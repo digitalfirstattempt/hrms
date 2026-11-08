@@ -14,6 +14,8 @@ const figures = (
   payslipCount: 2,
   invoicedPaise: 1_500_000,
   writtenOffPaise: 100_000,
+  noteAdjustmentPaise: -20_000,
+  expectedFeePaise: 1_200_000,
   revenuePaise: 1_400_000,
   payrollCostPaise: 5_110_000,
   employerCostPaise: 600_000,
@@ -41,13 +43,13 @@ describe('payrollProfitabilityCsv', () => {
     const lines = csv.trimEnd().split('\r\n');
     expect(lines).toHaveLength(3);
     expect(lines[0]).toBe(
-      'Client,Client code,Sites,People,People with a payslip,Invoiced (INR),Written off (INR),Revenue by billing month (INR),Payroll (INR),Employer (INR),Fee margin (INR),Margin (%),Outstanding (INR)',
+      'Client,Client code,Sites,People,People with a payslip,Invoiced (INR),Written off (INR),Credit and debit notes (INR),Expected fee (INR),Revenue by billing month (INR),Payroll (INR),Employer (INR),Fee margin (INR),Margin (%),Outstanding (INR)',
     );
     expect(lines[1]).toBe(
-      'Deepa Traders,CLI-0007,"Nashik, Pune",3,2,15000.00,1000.00,14000.00,51100.00,6000.00,-43100.00,-307.86,13700.50',
+      'Deepa Traders,CLI-0007,"Nashik, Pune",3,2,15000.00,1000.00,-200.00,12000.00,14000.00,51100.00,6000.00,-43100.00,-307.86,13700.50',
     );
     expect(lines[2]).toBe(
-      'All 1 clients,,,3,2,15000.00,1000.00,14000.00,51100.00,6000.00,-43100.00,-307.86,13700.50',
+      'All 1 clients,,,3,2,15000.00,1000.00,-200.00,12000.00,14000.00,51100.00,6000.00,-43100.00,-307.86,13700.50',
     );
   });
 
@@ -81,6 +83,8 @@ describe('payrollProfitabilityCsv', () => {
       payslipCount: 0,
       invoicedPaise: 0,
       writtenOffPaise: 0,
+      noteAdjustmentPaise: 0,
+      expectedFeePaise: 0,
       revenuePaise: 0,
       payrollCostPaise: 0,
       employerCostPaise: 0,
@@ -91,7 +95,7 @@ describe('payrollProfitabilityCsv', () => {
     const csv = payrollProfitabilityCsv([], zero, 0);
     expect(csv.trimEnd().split('\r\n')).toHaveLength(2);
     expect(csv).toContain(
-      'All 0 clients,,,0,0,0.00,0.00,0.00,0.00,0.00,0.00,,0.00',
+      'All 0 clients,,,0,0,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,,0.00',
     );
   });
 });

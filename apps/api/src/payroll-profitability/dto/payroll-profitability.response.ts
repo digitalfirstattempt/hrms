@@ -18,7 +18,15 @@ export class PayrollProfitabilityFigures {
   @ApiProperty({ type: Number })
   writtenOffPaise: number;
 
-  /** Invoiced less written off. */
+  /** Debit notes less credit notes (taxable value) on those invoices; negative when credits exceed debits. */
+  @ApiProperty({ type: Number })
+  noteAdjustmentPaise: number;
+
+  /** The fee the terms promised for the month (service fee, committed head count and minimum top-up), as priced on the terms in force on the month when the invoice was raised; 0 until a staffing invoice exists. */
+  @ApiProperty({ type: Number })
+  expectedFeePaise: number;
+
+  /** Invoiced plus notes less written off. */
   @ApiProperty({ type: Number })
   revenuePaise: number;
 

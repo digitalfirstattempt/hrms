@@ -14,7 +14,7 @@ import {
   sessionFor,
   userIds,
 } from './helpers.js';
-import { invoiceNumbering } from './invoice-fixture.js';
+import { invoiceNumbering, noteNumbering } from './invoice-fixture.js';
 
 const MONTH = '2032-05';
 const MONTH_DATE = new Date('2032-05-01T00:00:00.000Z');
@@ -284,6 +284,9 @@ describe('Client-wise payroll profitability (e2e)', () => {
     const owned = {
       OR: [{ managerId: { in: userIds } }, { createdById: { in: userIds } }],
     };
+    await prisma.invoiceNote.deleteMany({
+      where: { invoice: { client: owned } },
+    });
     await prisma.invoiceWriteOff.deleteMany({
       where: { invoice: { client: owned } },
     });
@@ -385,9 +388,66 @@ describe('Client-wise payroll profitability (e2e)', () => {
       outstandingPaise: 236_000,
     });
     const june = await (
-      await get(boss, `/payroll-profitability?month=2032-06&clientId=${only.id}`)
+      await get(
+        boss,
+        `/payroll-profitability?month=2032-06&clientId=${only.id}`,
+      )
     ).expect(200);
     expect(june.body.items).toHaveLength(0);
+  });
+
+  it('moves revenue by credit and debit notes and shows the expected fee (T-1036)', async () => {
+    const { boss, manager } = await build();
+    const only = await client(manager);
+    const inv = await invoice(only.id, boss.id, { total: 1_180_000 });
+    await prisma.invoice.update({
+      where: { id: inv.id },
+      data: {
+        staffingBasis: {
+          serviceFeePaise: 900_000,
+          minimum: { commitmentPaise: 0, topUpPaise: 50_000 },
+        },
+      },
+    });
+    const note = (kind: 'CREDIT' | 'DEBIT', invoiceId: string, paise: number) =>
+      prisma.invoiceNote.create({
+        data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
+          ...noteNumbering(kind, '2032-05-12'),
+          invoiceId,
+          kind,
+          reason: 'CORRECTION',
+          noteDate: toDbDate('2032-05-12'),
+          description: 'Deepa',
+          subtotalPaise: paise,
+          gstRatePercent: 0,
+          cgstPaise: 0,
+          sgstPaise: 0,
+          igstPaise: 0,
+          totalPaise: paise,
+          createdById: boss.id,
+        },
+      });
+    const placement = await invoice(only.id, boss.id, {
+      kind: 'PLACEMENT',
+      total: 118_000,
+    });
+    await note('CREDIT', inv.id, 200_000);
+    await note('DEBIT', inv.id, 50_000);
+    await note('CREDIT', placement.id, 90_000);
+    const res = await (
+      await get(
+        boss,
+        `/payroll-profitability?month=${MONTH}&clientId=${only.id}`,
+      )
+    ).expect(200);
+    // Subtotal 1_000_000 - 150_000 net notes; the placement invoice's note counts for nothing.
+    expect(res.body.items[0]).toMatchObject({
+      invoicedPaise: 1_000_000,
+      noteAdjustmentPaise: -150_000,
+      revenuePaise: 850_000,
+      expectedFeePaise: 950_000,
+    });
   });
 
   it('ignores a write-off on a placement invoice (T-1163)', async () => {
@@ -586,6 +646,8 @@ describe('Client-wise payroll profitability (e2e)', () => {
         String(f.payslipCount),
         rupees(Number(f.invoicedPaise)),
         rupees(Number(f.writtenOffPaise)),
+        rupees(Number(f.noteAdjustmentPaise)),
+        rupees(Number(f.expectedFeePaise)),
         rupees(Number(f.revenuePaise)),
         rupees(Number(f.payrollCostPaise)),
         rupees(Number(f.employerCostPaise)),
@@ -636,11 +698,13 @@ describe('Client-wise payroll profitability (e2e)', () => {
       expect(rows).toEqual(expected(await screen(manager)));
       expect(rows).toHaveLength(2);
       // Revenue 1_000_000 - 100_000 written off; payroll 5_150_000 less 40_000 unpaid leave is cost.
-      expect(rows[0].slice(3, 9)).toEqual([
+      expect(rows[0].slice(3, 11)).toEqual([
         '3',
         '2',
         '15000.00',
         '1000.00',
+        '0.00',
+        '0.00',
         '14000.00',
         '51100.00',
       ]);
@@ -730,6 +794,8 @@ describe('Client-wise payroll profitability (e2e)', () => {
           '',
           '0',
           '0',
+          '0.00',
+          '0.00',
           '0.00',
           '0.00',
           '0.00',
