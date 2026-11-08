@@ -62,6 +62,7 @@ const SELECT = {
   appliesToEmployeeTypes: true,
   wageCeilingPaise: true,
   ceilingRule: true,
+  wageBase: true,
   rounding: true,
   active: true,
   sortOrder: true,
@@ -81,6 +82,7 @@ type Fields = PayComponentFields & {
   appliesToEmployeeTypes: EmployeeType[];
   wageCeilingPaise: number | null;
   ceilingRule: Row['ceilingRule'];
+  wageBase: Row['wageBase'];
   rounding: Row['rounding'];
 };
 
@@ -111,6 +113,7 @@ function fieldsOf(row: FieldSource): Fields {
     appliesToEmployeeTypes: [...row.appliesToEmployeeTypes],
     wageCeilingPaise: row.wageCeilingPaise,
     ceilingRule: row.ceilingRule,
+    wageBase: row.wageBase,
     rounding: row.rounding,
     active: row.active,
     sortOrder: row.sortOrder,
@@ -139,6 +142,7 @@ function parseFields(json: Prisma.JsonValue): Fields {
     appliesToEmployeeTypes: raw.appliesToEmployeeTypes ?? [],
     wageCeilingPaise: raw.wageCeilingPaise ?? null,
     ceilingRule: raw.ceilingRule ?? 'CAP_BASE',
+    wageBase: raw.wageBase ?? 'GROSS',
     rounding: raw.rounding ?? 'PAISE_HALF_UP',
   };
 }
@@ -272,6 +276,7 @@ export class EmployerContributionComponentsService {
         name: true,
         employeeType: true,
         salaryPaise: true,
+        basicSalaryPaise: true,
         paymentFrequency: true,
       },
     });
@@ -285,6 +290,12 @@ export class EmployerContributionComponentsService {
       person.paymentFrequency === 'WEEKLY'
         ? person.salaryPaise * mondaysOfMonth(first).length
         : person.salaryPaise;
+    const basicPaise =
+      person.basicSalaryPaise === null
+        ? null
+        : person.paymentFrequency === 'WEEKLY'
+          ? person.basicSalaryPaise * mondaysOfMonth(first).length
+          : person.basicSalaryPaise;
     const versions = await this.prisma.employerContributionComponent.findMany({
       where: employerCostInForce(
         caller.agencyId,
@@ -312,12 +323,18 @@ export class EmployerContributionComponentsService {
       const rule: EmployerContributionRule = version;
       const { basePaise, amountPaise, skipped } = exempt.has(version.name)
         ? { basePaise: grossPaise, amountPaise: 0, skipped: 'EXEMPT' as const }
-        : employerContributionBreakdown(rule, grossPaise, person.employeeType);
+        : employerContributionBreakdown(
+            rule,
+            grossPaise,
+            person.employeeType,
+            basicPaise,
+          );
       return {
         componentId: version.id,
         name: version.name,
         category: version.category,
         effectiveFrom: fromDbDate(version.effectiveFrom),
+        wageBase: version.wageBase,
         basePaise,
         amountPaise,
         skipped,
@@ -329,6 +346,7 @@ export class EmployerContributionComponentsService {
       employeeType: person.employeeType,
       month: query.month,
       grossPaise,
+      basicPaise,
       lines,
       totalPaise: lines.reduce((sum, line) => sum + line.amountPaise, 0),
     };
@@ -349,6 +367,7 @@ export class EmployerContributionComponentsService {
       appliesToEmployeeTypes: dto.appliesToEmployeeTypes ?? [],
       wageCeilingPaise: dto.wageCeilingPaise ?? null,
       ceilingRule: dto.ceilingRule ?? 'CAP_BASE',
+      wageBase: dto.wageBase ?? 'GROSS',
       rounding: dto.rounding ?? 'PAISE_HALF_UP',
       active: dto.active ?? true,
       sortOrder: dto.sortOrder ?? 0,
@@ -432,6 +451,7 @@ export class EmployerContributionComponentsService {
               ? from.wageCeilingPaise
               : dto.wageCeilingPaise,
           ceilingRule: dto.ceilingRule ?? from.ceilingRule,
+          wageBase: dto.wageBase ?? from.wageBase,
           rounding: dto.rounding ?? from.rounding,
           active: dto.active ?? from.active,
           sortOrder: dto.sortOrder ?? from.sortOrder,
@@ -516,6 +536,7 @@ export class EmployerContributionComponentsService {
               ? from.wageCeilingPaise
               : dto.wageCeilingPaise,
           ceilingRule: dto.ceilingRule ?? from.ceilingRule,
+          wageBase: dto.wageBase ?? from.wageBase,
           rounding: dto.rounding ?? from.rounding,
           active: dto.active ?? from.active,
           sortOrder: dto.sortOrder ?? from.sortOrder,

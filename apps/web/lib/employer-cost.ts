@@ -1,4 +1,4 @@
-import { EMPLOYEE_TYPE_LABEL, EMPLOYER_COST_ROUNDING_LABEL, type EmployeeType, type EmployerCostRounding, type PayComponentKind, type WageCeilingRule } from "@fa/shared";
+import { EMPLOYEE_TYPE_LABEL, EMPLOYER_COST_ROUNDING_LABEL, type EmployeeType, type EmployerCostRounding, type PayComponentKind, type WageBase, type WageCeilingRule } from "@fa/shared";
 import { describeRate } from "@/lib/deductions";
 import { formatPaise } from "@/lib/money";
 
@@ -10,6 +10,7 @@ export type EmployerCostTerms = {
   appliesToEmployeeTypes: EmployeeType[];
   wageCeilingPaise: number | null;
   ceilingRule: WageCeilingRule;
+  wageBase: WageBase;
   rounding: EmployerCostRounding;
   effectiveFrom: string;
   effectiveTo: string | null;
@@ -28,7 +29,8 @@ export function describeDays({ effectiveFrom, effectiveTo }: Pick<EmployerCostTe
 
 /** The rules of a version as short phrases: rate, wage ceiling, rounding, who it applies to. */
 export function describeEmployerCost(terms: EmployerCostTerms): string[] {
-  const parts = [describeRate({ kind: terms.kind, value: terms.value, capPaise: terms.capPaise })];
+  const rate = describeRate({ kind: terms.kind, value: terms.value, capPaise: terms.capPaise });
+  const parts = [terms.wageBase === "BASIC" ? rate.replace("of gross pay", "of basic wage") : rate];
   if (terms.wageCeilingPaise !== null) {
     parts.push(terms.ceilingRule === "CAP_BASE" ? `on wages up to ${formatPaise(terms.wageCeilingPaise)}` : `nothing owed above ${formatPaise(terms.wageCeilingPaise)} a month`);
   }

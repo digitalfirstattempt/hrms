@@ -97,6 +97,7 @@ export function employeeSelect(caller: Pick<Caller, 'role'>) {
     ...EMPLOYEE_SELECT,
     salaryPaise: canSeeSalary(caller.role),
     noticePeriodDays: canSeeSalary(caller.role),
+    basicSalaryPaise: canSeeSalary(caller.role),
     recordScope: canSetRecordScope(caller.role),
   } satisfies Prisma.UserSelect;
 }
@@ -785,11 +786,12 @@ export class EmployeesService {
       const [current] = await tx.$queryRaw<
         {
           salaryPaise: number | null
+          basicSalaryPaise: number | null
           noticePeriodDays: number | null
           role: Role
         }[]
       >`
-        SELECT "salaryPaise", "noticePeriodDays", "role" FROM "users"
+        SELECT "salaryPaise", "basicSalaryPaise", "noticePeriodDays", "role" FROM "users"
         WHERE "id" = ${id} AND "archivedAt" IS NULL
         FOR UPDATE`;
       if (!current) throw new NotFoundException('This person was not found.');
@@ -798,10 +800,27 @@ export class EmployeesService {
           "You can't set this person's salary. Ask the Owner.",
         );
       }
+      // Basic is part of the salary (T-1101, D-1120): left out = kept, cleared with the salary, never above it.
+      const basicSalaryPaise =
+        dto.salaryPaise === null
+          ? null
+          : dto.basicSalaryPaise === undefined
+            ? current.basicSalaryPaise
+            : dto.basicSalaryPaise;
+      if (
+        basicSalaryPaise !== null &&
+        dto.salaryPaise !== null &&
+        basicSalaryPaise > dto.salaryPaise
+      ) {
+        throw new BadRequestException(
+          "The basic wage can't be more than the salary.",
+        );
+      }
       const row = await tx.user.update({
         where: { id },
         data: {
           salaryPaise: dto.salaryPaise,
+          basicSalaryPaise,
           ...(dto.noticePeriodDays === undefined
             ? {}
             : { noticePeriodDays: dto.noticePeriodDays }),

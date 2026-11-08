@@ -86,7 +86,7 @@ export function EmployerCostPreviewCard() {
                 <span>
                   <span className="font-medium">{line.name}</span>
                   <span className="block text-xs text-muted-foreground">
-                    {EMPLOYER_COST_CATEGORY_LABEL[line.category]} · {line.skipped ? SKIPPED[line.skipped] : `on ${formatPaiseFixed(line.basePaise)}`}
+                    {EMPLOYER_COST_CATEGORY_LABEL[line.category]} · {line.skipped ? SKIPPED[line.skipped] : `on ${formatPaiseFixed(line.basePaise)}${line.wageBase === "BASIC" ? " basic wage" : ""}`}
                   </span>
                 </span>
                 <span className="tabular-nums">{formatPaiseFixed(line.amountPaise)}</span>

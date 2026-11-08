@@ -704,6 +704,8 @@ model User {
   /// Gross pay per payment period (`paymentFrequency`), integer paise (T-406, D-014). Null until set.
   /// Only `SALARY_ROLES` (Owner, Accounts) read or write it; the API leaves it out for every other role.
   salaryPaise            Int?
+  /// The basic part of `salaryPaise`, per payment period, integer paise (T-1101, D-1120). Null = not split: a cost on the basic wage then uses the gross. Never above the salary.
+  basicSalaryPaise       Int?
   /// Shift (T-106, D-028): start and end as minutes after midnight, Asia/Kolkata (600 = 10:00).
   /// Both set or both null (null = no shift, no sign-in window). End before start = overnight.
   /// Outside it, everyone but the Owner is refused sign-in and every request (403 `OUTSIDE_SHIFT`).
@@ -3494,6 +3496,8 @@ model EmployerContributionComponent {
   /// Monthly wage in paise, or null for none; `ceilingRule` says what it does.
   wageCeilingPaise       Int?
   ceilingRule            WageCeilingRule          @default(CAP_BASE)
+  /// The wage the percentage and the ceiling are worked on (T-1101, D-1120).
+  wageBase               WageBase                 @default(GROSS)
   rounding               EmployerCostRounding     @default(PAISE_HALF_UP)
   active                 Boolean                  @default(true)
   /// Order on the payslip, lowest first.
@@ -3520,6 +3524,12 @@ enum EmployerCostCategory {
   GRATUITY
   INSURANCE
   OTHER
+}
+
+/// Which wage an employer cost is worked on (T-1101, D-1120). Matches `WAGE_BASES` in @fa/shared.
+enum WageBase {
+  GROSS
+  BASIC
 }
 
 /// What a wage ceiling does (T-900, D-357). Matches `WAGE_CEILING_RULES` in @fa/shared.

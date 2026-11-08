@@ -696,6 +696,7 @@ export class PayrollService {
           appliesToEmployeeTypes: true,
           wageCeilingPaise: true,
           ceilingRule: true,
+          wageBase: true,
           rounding: true,
           sortOrder: true,
         },
@@ -719,6 +720,7 @@ export class PayrollService {
         employeeType: true,
         taxRegime: true,
         salaryPaise: true,
+        basicSalaryPaise: true,
         // The period's payslips, voided ones too; at most one is in force (partial unique index).
         payslips: {
           // A monthly payslip is not a weekly one of the month (for someone who changed frequency).
@@ -930,6 +932,9 @@ export class PayrollService {
         monthGrossPaise,
         person.employeeType,
         share,
+        person.basicSalaryPaise === null
+          ? null
+          : person.basicSalaryPaise * share.weeks,
       );
       // Nothing is owed on a payslip with no net pay, so it is paid from the start (T-902, D-340).
       const netPaise =

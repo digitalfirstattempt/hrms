@@ -2,6 +2,7 @@ import type {
   EmployeeType,
   EmployerContributionKind,
   EmployerCostRounding,
+  WageBase,
   WageCeilingRule,
 } from '@fa/shared';
 import { deductionAmount } from './deductions.js';
@@ -18,6 +19,8 @@ export interface EmployerContributionRule {
   /** Monthly wage in paise, or null for none; `ceilingRule` says what it does. */
   wageCeilingPaise: number | null;
   ceilingRule: WageCeilingRule;
+  /** Which wage the percentage and the ceiling work on (T-1101, D-1120). */
+  wageBase: WageBase;
   rounding: EmployerCostRounding;
 }
 
@@ -58,9 +61,15 @@ export function roundEmployerCost(
  */
 export function employerContributionBreakdown(
   rule: EmployerContributionRule,
-  grossPaise: number,
+  monthGrossPaise: number,
   employeeType: EmployeeType,
+  monthBasicPaise: number | null = null,
 ): EmployerContributionBreakdown {
+  // A cost on the basic wage works on the person's basic; with none set it falls back to the gross (T-1101, D-1120).
+  const grossPaise =
+    rule.wageBase === 'BASIC' && monthBasicPaise !== null
+      ? monthBasicPaise
+      : monthGrossPaise;
   if (
     rule.appliesToEmployeeTypes.length > 0 &&
     !rule.appliesToEmployeeTypes.includes(employeeType)
@@ -117,13 +126,18 @@ export function computeEmployerContributions<
   grossPaise: number,
   employeeType: EmployeeType,
   share: MonthShare = WHOLE_MONTH,
+  monthBasicPaise: number | null = null,
 ): EmployerContributionResult<C> {
   const lines = components
     .map((component) => ({
       component,
       amountPaise: shareOfMonth(
-        employerContributionBreakdown(component, grossPaise, employeeType)
-          .amountPaise,
+        employerContributionBreakdown(
+          component,
+          grossPaise,
+          employeeType,
+          monthBasicPaise,
+        ).amountPaise,
         share,
       ),
     }))

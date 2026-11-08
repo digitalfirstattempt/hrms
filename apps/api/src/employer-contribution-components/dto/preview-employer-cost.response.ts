@@ -1,8 +1,10 @@
 import {
   EMPLOYEE_TYPES,
   EMPLOYER_COST_CATEGORIES,
+  WAGE_BASES,
   type EmployeeType,
   type EmployerCostCategory,
+  type WageBase,
 } from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
 
@@ -27,6 +29,9 @@ export class EmployerCostPreviewLine {
 
   @ApiProperty({ example: '2026-04-01' })
   effectiveFrom: string;
+
+  @ApiProperty({ enum: WAGE_BASES })
+  wageBase: WageBase;
 
   /** The wage the amount is worked out on, after a ceiling. */
   @ApiProperty()
@@ -57,6 +62,10 @@ export class EmployerCostPreviewResponse {
   /** The month's gross: the salary, or for a weekly-paid person the week's pay times the Mondays of the month. */
   @ApiProperty()
   grossPaise: number;
+
+  /** The month's basic wage, or null when none is set (a cost on the basic wage then uses the gross). */
+  @ApiProperty({ type: Number, nullable: true })
+  basicPaise: number | null;
 
   @ApiProperty({ type: [EmployerCostPreviewLine] })
   lines: EmployerCostPreviewLine[];

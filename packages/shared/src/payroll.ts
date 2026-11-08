@@ -109,6 +109,14 @@ export const WAGE_CEILING_RULE_LABEL: Record<WageCeilingRule, string> = {
   EXEMPT_ABOVE: "Nothing owed above the ceiling",
 };
 
+/** Which wage an employer cost is worked on (T-1101, D-1120). BASIC falls back to the gross for a person with no basic set. */
+export const WAGE_BASES = ["GROSS", "BASIC"] as const;
+export type WageBase = (typeof WAGE_BASES)[number];
+export const WAGE_BASE_LABEL: Record<WageBase, string> = {
+  GROSS: "Gross salary",
+  BASIC: "Basic wage",
+};
+
 /** How a month's amount is rounded (T-900, D-357). PAISE_HALF_UP is the rule every contribution had before. */
 export const EMPLOYER_COST_ROUNDINGS = ["PAISE_HALF_UP", "RUPEE_NEAREST", "RUPEE_UP", "RUPEE_DOWN"] as const;
 export type EmployerCostRounding = (typeof EMPLOYER_COST_ROUNDINGS)[number];

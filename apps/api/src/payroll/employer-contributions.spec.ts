@@ -1,3 +1,4 @@
+import { WHOLE_MONTH } from './month-share.js';
 import type { EmployerContributionRule } from './employer-contributions.js';
 import {
   agencyCostPaise,
@@ -10,6 +11,7 @@ const NO_TERMS = {
   appliesToEmployeeTypes: [],
   wageCeilingPaise: null,
   ceilingRule: 'CAP_BASE',
+  wageBase: 'GROSS',
   rounding: 'PAISE_HALF_UP',
 } as const;
 
@@ -212,5 +214,46 @@ describe('agencyCostPaise', () => {
         employerContributionsPaise: 0,
       }),
     ).toBe(5_000_000);
+  });
+});
+
+describe('wage base (T-1101, D-1120)', () => {
+  const onBasic = { ...percent('pf', 1200), wageBase: 'BASIC' as const };
+
+  it('works a basic-wage cost on the basic, and a gross cost on the gross', () => {
+    const rule = employerContributionBreakdown(
+      onBasic,
+      5_000_000,
+      'FULL_TIME',
+      2_000_000,
+    );
+    expect(rule).toMatchObject({ basePaise: 2_000_000, amountPaise: 240_000 });
+    expect(
+      employerContributionBreakdown(
+        percent('pf', 1200),
+        5_000_000,
+        'FULL_TIME',
+        2_000_000,
+      ).amountPaise,
+    ).toBe(600_000);
+  });
+
+  it('falls back to the gross when no basic is set', () => {
+    expect(
+      employerContributionBreakdown(onBasic, 5_000_000, 'FULL_TIME').amountPaise,
+    ).toBe(600_000);
+  });
+
+  it('applies the ceiling to the basic wage', () => {
+    const capped = { ...onBasic, wageCeilingPaise: 1_500_000 };
+    expect(
+      employerContributionBreakdown(capped, 5_000_000, 'FULL_TIME', 2_000_000)
+        .basePaise,
+    ).toBe(1_500_000);
+  });
+
+  it('computeEmployerContributions passes the basic through, with the week share', () => {
+    const result = compute([onBasic], 5_000_000, 'FULL_TIME', WHOLE_MONTH, 2_000_000);
+    expect(result.totalPaise).toBe(240_000);
   });
 });
