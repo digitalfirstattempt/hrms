@@ -14,7 +14,15 @@ import {
 } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { clientScope } from '../common/data-scope.js';
-import { indiaDay, monthEndOf, toDbDate } from '../common/date-only.js';
+import {
+  daysBetween,
+  fromDbDate,
+  addDays,
+  indiaDay,
+  monthEndOf,
+  toDbDate,
+} from '../common/date-only.js';
+import { personShares, type PersonShare } from './staffing-days.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -47,6 +55,10 @@ const TERMS_SELECT = {
  * row in the same transaction, under the client's row lock. Reads follow `clientScope`; writes are
  * Owner and Manager (route rule), an archived client is read-only.
  */
+/** People per read of the staffing quote; a page of their deployments or payslips is capped well above what a month holds. */
+const STAFFING_PEOPLE_PAGE = 200;
+const STAFFING_ROWS_PAGE = 2000;
+
 @Injectable()
 export class ClientCommercialService {
   constructor(
@@ -201,40 +213,117 @@ export class ClientCommercialService {
     }
     const first = toDbDate(monthFirst);
     const last = toDbDate(monthLast);
-    const deployed = await this.prisma.employeeDeployment.findMany({
-      where: {
+    // Deployments of the month for the people at this client, so a person moved between clients is
+    // split by days (T-997, D-1102); status comes from the log, not today's row. Read in pages of
+    // people (rule 4), only the log up to the month's end, and summed as integers per person.
+    const logEnd = new Date(`${addDays(monthLast, 1)}T00:00:00+05:30`);
+    const overlaps = {
+      startsOn: { lte: last },
+      OR: [{ endsOn: null }, { endsOn: { gte: first } }],
+    };
+    const shares: PersonShare[] = [];
+    let grossPaise = 0;
+    let employerContributionsPaise = 0;
+    const payslipUsers = new Set<string>();
+    let cursor = '';
+    for (;;) {
+      const people = await this.prisma.employeeDeployment.findMany({
+        where: { clientId, userId: { gt: cursor }, ...overlaps },
+        select: { userId: true },
+        distinct: ['userId'],
+        orderBy: { userId: 'asc' },
+        take: STAFFING_PEOPLE_PAGE,
+      });
+      if (people.length === 0) break;
+      cursor = people[people.length - 1]?.userId ?? cursor;
+      const userIds = people.map((p) => p.userId);
+      const rows = await this.prisma.employeeDeployment.findMany({
+        where: { userId: { in: userIds }, ...overlaps },
+        select: {
+          userId: true,
+          clientId: true,
+          startsOn: true,
+          endsOn: true,
+          status: true,
+          updatedAt: true,
+          changes: {
+            where: { createdAt: { lt: logEnd } },
+            select: { toStatus: true, createdAt: true },
+            orderBy: { createdAt: 'asc' },
+          },
+        },
+        orderBy: [{ userId: 'asc' }, { startsOn: 'asc' }, { id: 'asc' }],
+        take: STAFFING_ROWS_PAGE,
+      });
+      const pageShares = personShares(
+        rows.map((r) => ({
+          userId: r.userId,
+          clientId: r.clientId,
+          startsOn: fromDbDate(r.startsOn),
+          endsOn: fromDbDate(r.endsOn),
+          status: r.status,
+          updatedOn: indiaDay(r.updatedAt),
+          changes: r.changes.map((c) => ({
+            on: indiaDay(c.createdAt),
+            toStatus: c.toStatus,
+          })),
+        })),
         clientId,
-        status: { not: 'ON_HOLD' },
-        startsOn: { lte: last },
-        OR: [{ endsOn: null }, { endsOn: { gte: first } }],
-      },
-      select: { userId: true },
-      distinct: ['userId'],
-    });
-    const payslips = await this.prisma.payslip.findMany({
-      where: {
-        userId: { in: deployed.map((d) => d.userId) },
-        month: first,
-        weekStart: null,
-        archivedAt: null,
-      },
-      select: {
-        grossPaise: true,
-        earningsPaise: true,
-        unpaidLeavePaise: true,
-        employerContributionsPaise: true,
-      },
-    });
-    const costs = payslips.reduce(
-      (sum, p) => ({
-        grossPaise:
-          sum.grossPaise + p.grossPaise + p.earningsPaise - p.unpaidLeavePaise,
-        employerContributionsPaise:
-          sum.employerContributionsPaise + p.employerContributionsPaise,
-      }),
-      { grossPaise: 0, employerContributionsPaise: 0 },
+        monthFirst,
+        monthLast,
+      );
+      shares.push(...pageShares);
+      // Monthly and weekly payslips both count; each lands on this client by its days, whole paise per payslip.
+      const dayOf = new Map(pageShares.map((s) => [s.userId, s]));
+      const payslips = await this.prisma.payslip.findMany({
+        where: {
+          userId: { in: [...dayOf.keys()] },
+          month: first,
+          archivedAt: null,
+        },
+        select: {
+          userId: true,
+          grossPaise: true,
+          earningsPaise: true,
+          unpaidLeavePaise: true,
+          employerContributionsPaise: true,
+        },
+        orderBy: { id: 'asc' },
+        take: STAFFING_ROWS_PAGE,
+      });
+      for (const p of payslips) {
+        const s = dayOf.get(p.userId);
+        if (!s) continue;
+        payslipUsers.add(p.userId);
+        grossPaise += Math.round(
+          ((p.grossPaise + p.earningsPaise - p.unpaidLeavePaise) * s.days) /
+            s.totalDays,
+        );
+        employerContributionsPaise += Math.round(
+          (p.employerContributionsPaise * s.days) / s.totalDays,
+        );
+      }
+    }
+    const monthDays = daysBetween(monthFirst, monthLast) + 1;
+    const personDays = shares.reduce((n, s) => n + s.days, 0);
+    const headcountEquivalent =
+      Math.round((personDays / monthDays) * 100) / 100;
+    const costs = { grossPaise, employerContributionsPaise };
+    const payslipCount = payslipUsers.size;
+    const deployed = shares;
+    // PER_HEAD prices the days: one head at the rate pro-rated, so a whole month is a whole head.
+    const feeTerms =
+      terms.model === 'PER_HEAD' && terms.feePaise !== null
+        ? {
+            ...terms,
+            feePaise: Math.round((terms.feePaise * personDays) / monthDays),
+          }
+        : terms;
+    const quote = staffingFee(
+      feeTerms,
+      terms.model === 'PER_HEAD' ? 1 : deployed.length,
+      costs,
     );
-    const quote = staffingFee(terms, deployed.length, costs);
     if (!quote) {
       throw new BadRequestException('These terms cannot price this month.');
     }
@@ -246,7 +335,7 @@ export class ClientCommercialService {
     const applied = applyBillingMinimum(
       terms,
       effective,
-      deployed.length,
+      Math.round(headcountEquivalent),
       quote.feePaise,
     );
     if (!applied) {
@@ -257,7 +346,8 @@ export class ClientCommercialService {
       revisionId: inForce.revisionId,
       effectiveFrom: inForce.effectiveFrom,
       headcount: deployed.length,
-      payslipCount: payslips.length,
+      headcountEquivalent,
+      payslipCount,
       ...costs,
       ...quote,
       commitmentHeads: applied.commitmentHeads,

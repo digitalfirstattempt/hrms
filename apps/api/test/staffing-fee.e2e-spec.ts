@@ -251,7 +251,7 @@ describe('Payroll staffing fee models (e2e)', () => {
       employerContributionsPaise: 400_000,
     });
     await payslip(b.id, accounts.id, { employerContributionsPaise: 360_000 });
-    // A voided payslip and a weekly one are not costs of the month.
+    // A voided payslip is not a cost of the month; a weekly one is (T-997).
     await payslip(a.id, accounts.id, { archivedAt: new Date() });
     await payslip(b.id, accounts.id, {
       weekStart: day('2031-03-03'),
@@ -260,7 +260,7 @@ describe('Payroll staffing fee models (e2e)', () => {
     const quote = (u: TestUser) =>
       get(u, `${base}/staffing-quote?month=${MONTH}`);
 
-    // gross = 3.0M + 0.5M - 0.1M + 3.0M = 6.4M; contributions = 0.76M.
+    // gross = 3.0M + 0.5M - 0.1M + 3.0M + 3.0M (weekly) = 9.4M; contributions = 0.76M.
     await put(boss, base, { model: 'PER_HEAD', feePaise: 150000 }).then((r) =>
       r.expect(200),
     );
@@ -269,7 +269,7 @@ describe('Payroll staffing fee models (e2e)', () => {
       month: MONTH,
       headcount: 2,
       payslipCount: 2,
-      grossPaise: 6_400_000,
+      grossPaise: 9_400_000,
       employerContributionsPaise: 760_000,
       feePaise: 300000,
       passThroughPaise: 0,
@@ -289,9 +289,9 @@ describe('Payroll staffing fee models (e2e)', () => {
     }).then((r) => r.expect(200));
     res = await quote(manager).then((r) => r.expect(200));
     expect(res.body).toMatchObject({
-      basePaise: 7_160_000,
-      feePaise: 572_800,
-      totalPaise: 572_800,
+      basePaise: 10_160_000,
+      feePaise: 812_800,
+      totalPaise: 812_800,
     });
 
     await put(boss, base, {
@@ -301,10 +301,10 @@ describe('Payroll staffing fee models (e2e)', () => {
     }).then((r) => r.expect(200));
     res = await quote(manager).then((r) => r.expect(200));
     expect(res.body).toMatchObject({
-      basePaise: 6_400_000,
-      feePaise: 640_000,
-      passThroughPaise: 7_160_000,
-      totalPaise: 7_800_000,
+      basePaise: 9_400_000,
+      feePaise: 940_000,
+      passThroughPaise: 10_160_000,
+      totalPaise: 11_100_000,
     });
 
     // A month with no deployments still prices: an empty head count.
@@ -312,6 +312,79 @@ describe('Payroll staffing fee models (e2e)', () => {
       r.expect(200),
     );
     expect(res.body).toMatchObject({ headcount: 0, payslipCount: 0 });
+  });
+
+  it('splits a person moved between clients by days and reads the hold from the log (T-997)', async () => {
+    const { boss, manager, accounts } = await org();
+    const a = await seedClient(manager);
+    const b = await seedClient(manager);
+    const mover = await createDeepa('RECRUITER', manager.id);
+    const held = await createDeepa('RECRUITER', manager.id);
+    // March has 31 days: the mover is at A for 10 and at B for 21.
+    await deploy(a.id, mover.id, manager.id, {
+      status: 'ENDED',
+      endsOn: day('2031-03-10'),
+    });
+    await deploy(b.id, mover.id, manager.id, { startsOn: day('2031-03-11') });
+    // Put on hold on 21 March: it worked 20 days of March, though its row says ON_HOLD today.
+    await deploy(a.id, held.id, manager.id, { status: 'ON_HOLD' });
+    const heldRow = await prisma.employeeDeployment.findFirstOrThrow({
+      where: { userId: held.id },
+      select: { id: true },
+    });
+    await prisma.employeeDeploymentChange.createMany({
+      data: [
+        {
+          deploymentId: heldRow.id,
+          toStatus: 'ACTIVE',
+          changedById: manager.id,
+          createdAt: new Date('2031-01-01T06:00:00Z'),
+        },
+        {
+          deploymentId: heldRow.id,
+          fromStatus: 'ACTIVE',
+          toStatus: 'ON_HOLD',
+          changedById: manager.id,
+          createdAt: new Date('2031-03-21T06:00:00Z'),
+        },
+      ],
+    });
+    await payslip(mover.id, accounts.id, {
+      grossPaise: 3_100_000,
+      employerContributionsPaise: 310_000,
+    });
+    await payslip(held.id, accounts.id, { grossPaise: 3_100_000 });
+    for (const c of [a, b]) {
+      await put(boss, `/clients/${c.id}/commercial-terms`, {
+        model: 'PER_HEAD',
+        feePaise: 310_000,
+      }).then((r) => r.expect(200));
+    }
+    const quote = (id: string) =>
+      get(
+        boss,
+        `/clients/${id}/commercial-terms/staffing-quote?month=${MONTH}`,
+      );
+
+    const qa = await quote(a.id).then((r) => r.expect(200));
+    const qb = await quote(b.id).then((r) => r.expect(200));
+    // A: mover 10/31 of 3.1M = 1M plus the held person's whole 3.1M (their only client); B: the other 21/31 = 2.1M.
+    expect(qa.body).toMatchObject({
+      headcount: 2,
+      headcountEquivalent: 0.97,
+      grossPaise: 4_100_000,
+      employerContributionsPaise: 100_000,
+      feePaise: 300_000,
+    });
+    expect(qb.body).toMatchObject({
+      headcount: 1,
+      headcountEquivalent: 0.68,
+      grossPaise: 2_100_000,
+      employerContributionsPaise: 210_000,
+      feePaise: 210_000,
+    });
+    // The mover adds up to one payslip across both quotes.
+    expect(qa.body.grossPaise - 3_100_000 + qb.body.grossPaise).toBe(3_100_000);
   });
 
   it('refuses a placement model, a bad month, TL and Recruiter, and another Manager', async () => {

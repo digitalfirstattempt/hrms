@@ -13979,6 +13979,7 @@ export interface components {
             /** Format: date */
             effectiveFrom: string | null;
             headcount: number;
+            headcountEquivalent: number;
             payslipCount: number;
             grossPaise: number;
             employerContributionsPaise: number;

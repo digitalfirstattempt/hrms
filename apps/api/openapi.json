@@ -50243,6 +50243,9 @@
           "headcount": {
             "type": "number"
           },
+          "headcountEquivalent": {
+            "type": "number"
+          },
           "payslipCount": {
             "type": "number"
           },
@@ -50291,6 +50294,7 @@
           "revisionId",
           "effectiveFrom",
           "headcount",
+          "headcountEquivalent",
           "payslipCount",
           "grossPaise",
           "employerContributionsPaise",
