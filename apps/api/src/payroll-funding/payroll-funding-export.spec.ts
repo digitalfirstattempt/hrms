@@ -40,7 +40,7 @@ describe('payrollFundingCsv', () => {
     const lines = csv.trimEnd().split('\r\n');
     expect(lines).toHaveLength(3);
     expect(lines[0]).toBe(
-      'Client,Client code,People deployed,People with a payslip,Net pay (INR),Employer contributions (INR),Needed (INR),Advance today (INR),Paid for month (INR),Shortage (INR),Surplus (INR),Paid out to staff (INR),Exposure (INR)',
+      'Client,Client code,People deployed,People with a payslip,Net pay (INR),Employer contributions (INR),Needed (INR),Advance at month end (INR),Paid for month (INR),Shortage (INR),Surplus (INR),Paid out to staff (INR),Exposure (INR)',
     );
     expect(lines[1]).toBe(
       'Deepa Traders,CLI-0007,3,2,50000.50,6000.00,56000.50,16000.00,9000.00,31000.50,0.00,7000.00,0.00',

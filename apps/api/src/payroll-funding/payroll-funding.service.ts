@@ -74,7 +74,7 @@ export function fundingFigures(raw: RawFigures): PayrollFundingFigures {
 /**
  * Payroll funding and advance tracker (T-903, F-170, D-375 to D-377). Read-only and derived, no table: for one
  * month, per client, what payroll needs (net pay and employer contributions of the payslips in force, by the cost
- * sheet's rule through `payrollCtes`) against the money the client has put up: its advance balance today (T-907)
+ * sheet's rule through `payrollCtes`) against the money the client has put up: its advance balance as of the end of the month (T-907, T-1161, D-952)
  * and the cash paid plus advance applied to the staffing invoice of that work month. The caller's client scope is
  * applied inside every CTE that reads money. `totals` always cover every client in scope; `shortageOnly` only
  * filters the rows.
@@ -220,7 +220,7 @@ export class PayrollFundingService {
         FROM "client_deposits" d
         JOIN "client_deposit_entries" e ON e."depositId" = d."id"
         JOIN "clients" c ON c."id" = d."clientId"
-        WHERE d."kind" = 'ADVANCE' ${scope}
+        WHERE d."kind" = 'ADVANCE' AND e."occurredOn" <= ${last}::date ${scope}
         GROUP BY d."clientId"
       ),
       staffing AS (
@@ -232,13 +232,13 @@ export class PayrollFundingService {
       cash AS (
         SELECT s."clientId", SUM(p."amountPaise")::bigint AS "paise"
         FROM staffing s
-        JOIN "payments" p ON p."invoiceId" = s."id" AND p."archivedAt" IS NULL
+        JOIN "payments" p ON p."invoiceId" = s."id" AND p."archivedAt" IS NULL AND p."receivedOn" <= ${last}::date
         GROUP BY s."clientId"
       ),
       applied AS (
         SELECT s."clientId", (-SUM(e."deltaPaise"))::bigint AS "paise"
         FROM staffing s
-        JOIN "client_deposit_entries" e ON e."invoiceId" = s."id" AND e."kind" IN ('OFFSET', 'REVERSAL')
+        JOIN "client_deposit_entries" e ON e."invoiceId" = s."id" AND e."kind" IN ('OFFSET', 'REVERSAL') AND e."occurredOn" <= ${last}::date
         GROUP BY s."clientId"
       ),
       rev AS (
