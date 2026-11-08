@@ -50,6 +50,6 @@ describe("permissions", () => {
     expect(permissionActionsOf("accounting")).toEqual(["export"]);
     expect(isEnforcedPermission("clients", "export")).toBe(false);
     expect(isPermissionModule("nope")).toBe(false);
-    expect(PERMISSION_MODULE_KEYS).toEqual(["clients", "requirements", "requirement_history", "vendors", "invoices", "payments", "accounting"]);
+    expect(PERMISSION_MODULE_KEYS).toEqual(["clients", "requirements", "candidates", "requirement_history", "vendors", "invoices", "payments", "accounting"]);
   });
 });

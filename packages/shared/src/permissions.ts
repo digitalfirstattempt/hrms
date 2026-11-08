@@ -95,6 +95,22 @@ export const PERMISSION_MODULES = {
       assign: REQUIREMENT_FEE_ROLES,
     },
   },
+  candidates: {
+    label: "Candidates",
+    defaults: {
+      view: ["BOSS", "MANAGER", "TL", "RECRUITER"],
+      create: ["BOSS", "MANAGER", "TL", "RECRUITER"],
+      edit: ["BOSS", "MANAGER", "TL", "RECRUITER"],
+      delete: ["BOSS", "MANAGER", "TL", "RECRUITER"],
+    },
+    // Candidate rows follow the caller's record scope; Accounts see none, so a grant to them could never succeed.
+    grantable: {
+      view: ["BOSS", "MANAGER", "TL", "RECRUITER"],
+      create: ["BOSS", "MANAGER", "TL", "RECRUITER"],
+      edit: ["BOSS", "MANAGER", "TL", "RECRUITER"],
+      delete: ["BOSS", "MANAGER", "TL", "RECRUITER"],
+    },
+  },
   requirement_history: {
     label: "Requirement change history",
     defaults: { view: REQUIREMENT_FEE_ROLES },

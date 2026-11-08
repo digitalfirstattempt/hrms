@@ -550,6 +550,24 @@ describe('Permission builder (e2e)', () => {
       effect: 'GRANT',
     }).expect(400);
   });
+  it('T-864e: candidates are default-denied for Accounts and a personal block closes them', async () => {
+    const owner = await person('BOSS');
+    const accounts = await person('ACCOUNTS');
+    const recruiter = await person('RECRUITER');
+    const anyId = '00000000-0000-4000-8000-000000000001';
+    await send('get', '/candidates', accounts.cookie).expect(403);
+    await send('post', '/candidates', accounts.cookie, {}).expect(403);
+    await send('patch', `/candidates/${anyId}`, accounts.cookie, {}).expect(403);
+    await send('post', `/candidates/${anyId}/archive`, accounts.cookie, {}).expect(403);
+    await send('get', '/candidates', recruiter.cookie).expect(200);
+    await setPermission(owner.cookie, {
+      userId: recruiter.user.id,
+      module: 'candidates',
+      action: 'view',
+      effect: 'DENY',
+    }).expect(200);
+    await send('get', '/candidates', recruiter.cookie).expect(403);
+  });
   it('T-864b: a view block also closes the secret reveal, the requirement history and the invoice reconciliation', async () => {
     const owner = await person('BOSS');
     const manager = await person('MANAGER');
