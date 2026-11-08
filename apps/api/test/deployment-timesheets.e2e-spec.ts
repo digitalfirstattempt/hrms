@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
 import request from 'supertest';
-import { indiaDay } from './../src/common/date-only.js';
+import { indiaDay, toDbDate } from './../src/common/date-only.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import {
   type TestUser,
@@ -12,6 +12,8 @@ import {
   sessionFor,
   userIds,
 } from './helpers.js';
+import { invoiceNumbering } from './invoice-fixture.js';
+import { deleteInvoices } from './payout-invoice-fixture.js';
 
 const PDF = Buffer.from('%PDF-1.7\nDeepa client approval\n%%EOF\n');
 const MONTH = '2026-10';
@@ -28,6 +30,7 @@ const present = (day: string) => ({
 describe('Deployment timesheets (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
+  const invoiceIds: string[] = [];
 
   const http = () => request(app.getHttpServer());
 
@@ -113,6 +116,7 @@ describe('Deployment timesheets (e2e)', () => {
   });
 
   afterAll(async () => {
+    await deleteInvoices(prisma, invoiceIds);
     const owned = {
       OR: [{ managerId: { in: userIds } }, { createdById: { in: userIds } }],
     };
@@ -346,6 +350,110 @@ describe('Deployment timesheets (e2e)', () => {
     await post(manager, `/timesheets/${id}/verify`, {}).then((r) =>
       r.expect(201),
     );
+  });
+
+  it('reverses a client approval with a reason, keeps the evidence and approves again (T-981)', async () => {
+    const { manager, accounts, recruiter } = await org();
+    const { client, deployment } = await seedDeployment(manager, recruiter, {
+      startsOn: '2026-10-30',
+    });
+    const created = await post(manager, '/timesheets', {
+      deploymentId: deployment.id,
+      month: MONTH,
+    }).then((r) => r.expect(201));
+    const id = created.body.id as string;
+    await post(manager, `/timesheets/${id}/reverse-approval`, {
+      note: 'x',
+    }).then((r) => r.expect(409));
+    await put(manager, `/timesheets/${id}/days`, {
+      days: [present('2026-10-30'), present('2026-10-31')],
+    }).then((r) => r.expect(200));
+    await post(manager, `/timesheets/${id}/verify`, {}).then((r) =>
+      r.expect(201),
+    );
+    await upload(manager, id, PDF, 'approval.pdf').then((r) =>
+      expect(r.status).toBe(201),
+    );
+    const approval = {
+      approverName: 'Deepa',
+      approvedOn: indiaDay(new Date()),
+    };
+    await post(manager, `/timesheets/${id}/client-approval`, approval).then(
+      (r) => r.expect(201),
+    );
+    await post(accounts, `/timesheets/${id}/reverse-approval`, {
+      note: 'x',
+    }).then((r) => r.expect(403));
+    await post(manager, `/timesheets/${id}/reverse-approval`, {
+      note: ' ',
+    }).then((r) => r.expect(400));
+    // A live staffing invoice for the client's month blocks the reversal; a void one does not.
+    const day = '2026-10-31';
+    const invoice = await prisma.invoice.create({
+      data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
+        ...invoiceNumbering(day),
+        clientId: client.id,
+        clientName: 'Deepa Textiles',
+        clientGstin: '27BBBBB1111B1Z5',
+        companyGstin: '27AAPFU0939F1ZV',
+        interState: false,
+        invoiceDate: toDbDate(day),
+        dueDate: toDbDate(day),
+        subtotalPaise: 100_000,
+        gstRatePercent: 18,
+        cgstPaise: 9_000,
+        sgstPaise: 9_000,
+        igstPaise: 0,
+        totalPaise: 118_000,
+        status: 'ISSUED',
+        kind: 'STAFFING',
+        billingMonth: toDbDate(`${MONTH}-01`),
+        createdById: manager.id,
+      },
+      select: { id: true, number: true },
+    });
+    invoiceIds.push(invoice.id);
+    const billed = await post(manager, `/timesheets/${id}/reverse-approval`, {
+      note: 'Client sent a corrected sheet',
+    }).then((r) => r.expect(409));
+    expect(JSON.stringify(billed.body)).toContain(invoice.number);
+    await prisma.invoice.update({
+      where: { id: invoice.id },
+      data: { status: 'VOID' },
+    });
+    const reversed = await post(manager, `/timesheets/${id}/reverse-approval`, {
+      note: 'Client sent a corrected sheet',
+    }).then((r) => r.expect(201));
+    expect(reversed.body).toMatchObject({
+      status: 'VERIFIED',
+      approval: null,
+    });
+    expect(reversed.body.evidence).toHaveLength(1);
+    expect(reversed.body.changes.at(-1)).toMatchObject({
+      fromStatus: 'CLIENT_APPROVED',
+      toStatus: 'VERIFIED',
+      note: 'Approval reversed: Client sent a corrected sheet',
+    });
+    // It is verified again: reopen, fix a day, verify and approve once more.
+    await post(manager, `/timesheets/${id}/reverse-approval`, {
+      note: 'again',
+    }).then((r) => r.expect(409));
+    await post(manager, `/timesheets/${id}/reopen`, { note: 'fix' }).then((r) =>
+      r.expect(201),
+    );
+    await put(manager, `/timesheets/${id}/days`, {
+      days: [{ day: '2026-10-31', status: 'ABSENT' }],
+    }).then((r) => r.expect(200));
+    await post(manager, `/timesheets/${id}/verify`, {}).then((r) =>
+      r.expect(201),
+    );
+    const again = await post(
+      manager,
+      `/timesheets/${id}/client-approval`,
+      approval,
+    ).then((r) => r.expect(201));
+    expect(again.body.status).toBe('CLIENT_APPROVED');
   });
 
   it('validates the days and the month', async () => {

@@ -24,6 +24,7 @@ import {
   useApproveTimesheet,
   useDownloadTimesheetEvidence,
   useReopenTimesheet,
+  useReverseTimesheetApproval,
   useTimesheet,
   useUploadTimesheetEvidence,
   useVerifyTimesheet,
@@ -141,6 +142,8 @@ function Detail({ sheet, mayWrite }: { sheet: Timesheet; mayWrite: boolean }) {
           </>
         )}
 
+        {mayWrite && sheet.status === "CLIENT_APPROVED" && <ReverseApprovalForm sheet={sheet} />}
+
         <section aria-label="History" className="grid gap-2">
           <h3 className="text-overline text-muted-foreground uppercase">History</h3>
           <ol className="grid gap-1 text-sm">
@@ -250,6 +253,44 @@ function ReopenForm({ sheet }: { sheet: Timesheet }) {
       <div className="flex gap-2">
         <Button type="submit" size="sm" disabled={reopen.isPending || note.trim() === ""}>
           {reopen.isPending ? "Reopening…" : "Reopen"}
+        </Button>
+        <Button type="button" variant="outline" size="sm" onClick={() => setOpen(false)}>
+          Cancel
+        </Button>
+      </div>
+    </Form>
+  );
+}
+
+/** Client approved back to verified, with a reason that goes to the history. Refused by the API while an invoice bills the month. */
+function ReverseApprovalForm({ sheet }: { sheet: Timesheet }) {
+  const reverse = useReverseTimesheetApproval();
+  const [open, setOpen] = useState(false);
+  const [note, setNote] = useState("");
+  if (!open) {
+    return (
+      <Button type="button" variant="outline" size="sm" className="w-fit" onClick={() => setOpen(true)}>
+        <RotateCcw /> Reverse approval to correct
+      </Button>
+    );
+  }
+  return (
+    <Form
+      error={reverse.error}
+      onSubmit={(event) => {
+        event.preventDefault();
+        reverse.mutate({ id: sheet.id, note }, { onSuccess: () => toast.success("Approval reversed. The timesheet is verified again.") });
+      }}
+      className="grid gap-2 rounded-lg bg-muted/50 p-3"
+    >
+      <p className="text-sm text-muted-foreground">The cost sheet and the next invoice stop counting this month until it is approved again. The evidence stays.</p>
+      <Field id="reverseNote" name="note" label="Why reverse the approval?" required>
+        <Textarea id="reverseNote" rows={2} required maxLength={TIMESHEET_NOTE_MAX} value={note} onChange={(event) => setNote(event.target.value)} />
+      </Field>
+      <FormErrorNote />
+      <div className="flex gap-2">
+        <Button type="submit" size="sm" disabled={reverse.isPending || note.trim() === ""}>
+          {reverse.isPending ? "Reversing…" : "Reverse approval"}
         </Button>
         <Button type="button" variant="outline" size="sm" onClick={() => setOpen(false)}>
           Cancel

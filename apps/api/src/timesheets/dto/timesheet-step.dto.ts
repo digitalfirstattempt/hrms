@@ -23,3 +23,15 @@ export class ReopenTimesheetDto {
   @MaxLength(TIMESHEET_NOTE_MAX)
   note: string;
 }
+
+/** Reverse an approval: the reason is required, and goes to the audit trail (T-981, D-1130). */
+export class ReverseTimesheetApprovalDto {
+  @ApiPropertyOptional({
+    description: 'Why the client approval is being reversed.',
+  })
+  @Transform(trim)
+  @IsString()
+  @IsNotEmpty({ message: 'Say why you are reversing the approval.' })
+  @MaxLength(TIMESHEET_NOTE_MAX)
+  note: string;
+}
