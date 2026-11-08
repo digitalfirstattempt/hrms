@@ -26,7 +26,7 @@ import { CostSheetViewSwitch } from "./view-switch";
 /**
  * Monthly payroll cost sheet (T-899, F-166, D-315 to D-317): what payroll cost for the people deployed at each client
  * site in one month (`?month`, `?q`, `?page`). The API adds everything up; this page only prints its numbers. Staff
- * placed at two clients in a month count under the one where they spent most days. Export CSV and Export Excel
+ * placed at two clients in a month are split between them by working days (T-1003, D-1111). Export CSV and Export Excel
  * download the month for the search on screen, every row and the same totals (T-983, D-450).
  */
 export function CostSheetView() {

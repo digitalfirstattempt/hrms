@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { COST_SHEET_EXPORT_MAX_ROWS, costSheetTotal } from '@fa/shared';
-import { toDbDate } from '../common/date-only.js';
+import { monthEndOf, toDbDate } from '../common/date-only.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
 import { Prisma } from '../generated/prisma/client.js';
@@ -62,10 +62,11 @@ function figures(raw: RawFigures): CostSheetFigures {
 }
 
 /**
- * Monthly payroll cost sheet (T-899, F-166, D-315 to D-317). Read-only and derived: no table. A person
- * counts once, under the deployment that covers most days of the month (the latest start on a tie), and
- * their live monthly payslip lands whole on that client and site (splitting by days is T-997). Totals
- * only; the scope is applied after the choice so a Manager never sees the cost of a person's other client.
+ * Monthly payroll cost sheet (T-899, F-166, D-315 to D-317, T-1003, D-1111). Read-only and derived: no table.
+ * A person's live monthly payslip is split across the deployments they worked in the month by working days
+ * (on-hold days do not count), each figure in whole paise that add back to the payslip exactly. Head count
+ * is people with a day in the group; the totals count a person once. The scope is applied after the split
+ * so a Manager never sees the cost of a person's other client.
  */
 @Injectable()
 export class CostSheetService {
@@ -139,8 +140,8 @@ export class CostSheetService {
       const totalRows = await tx.$queryRaw<RawTotals[]>(Prisma.sql`
           ${base}
           SELECT COUNT(*)::int AS "groups",
-            COALESCE(SUM("headcount"), 0)::bigint AS "headcount",
-            COALESCE(SUM("payslipCount"), 0)::bigint AS "payslipCount",
+            (SELECT COUNT(DISTINCT "userId") FROM visible)::bigint AS "headcount",
+            (SELECT COUNT(DISTINCT "userId") FROM visible WHERE "hasPay")::bigint AS "payslipCount",
             COALESCE(SUM("approvedTimesheets"), 0)::bigint AS "approvedTimesheets",
             COALESCE(SUM("grossPaise"), 0)::bigint AS "grossPaise",
             COALESCE(SUM("benefitsPaise"), 0)::bigint AS "benefitsPaise",
@@ -179,26 +180,86 @@ export class CostSheetService {
       ? Prisma.sql`AND c."id" = ${query.clientId}`
       : Prisma.empty;
     const search = query.q
-      ? Prisma.sql`AND (c."name" ILIKE ${likePattern(query.q)} OR m."site" ILIKE ${likePattern(query.q)})`
+      ? Prisma.sql`AND (c."name" ILIKE ${likePattern(query.q)} OR pc."site" ILIKE ${likePattern(query.q)})`
       : Prisma.empty;
+    const last = toDbDate(monthEndOf(`${query.month}-01`));
+    // Days the deployment ran and was not on hold (T-1003, D-1111, the quote's rule in D-1102): the status of a
+    // day is the latest logged move made on or before that India day, else the first status ever logged, else
+    // today's status only from the day the row last changed (before that ACTIVE). A person with no working day
+    // at all is split by calendar days so their payslip is never lost.
     return Prisma.sql`
-      ${payrollCtes(query.month)},
-      grouped AS (
-        SELECT c."id" AS "clientId", c."name" AS "clientName", c."code" AS "clientCode", MIN(btrim(m."site")) AS "site",
-          COUNT(*)::int AS "headcount",
-          COUNT(pay."userId")::int AS "payslipCount",
-          COUNT(t."id")::int AS "approvedTimesheets",
-          COALESCE(SUM(pay."grossPaise"), 0)::bigint AS "grossPaise",
-          COALESCE(SUM(pay."earningsPaise" - pay."incentives"), 0)::bigint AS "benefitsPaise",
-          COALESCE(SUM(pay."incentives" - pay."unpaidLeavePaise"), 0)::bigint AS "adjustmentsPaise",
-          COALESCE(SUM(pay."employerContributionsPaise"), 0)::bigint AS "employerContributionsPaise"
-        FROM main m
-        JOIN "clients" c ON c."id" = m."clientId"
-        LEFT JOIN pay ON pay."userId" = m."userId"
-        LEFT JOIN "deployment_timesheets" t
-          ON t."deploymentId" = m."id" AND t."month" = ${first}::date AND t."status" = 'CLIENT_APPROVED'
+      ${payrollCtes(query.month, caller.agencyId)},
+      worked AS (
+        SELECT dep."id", dep."userId", dep."clientId", dep."site", dep."startsOn", dep."days" AS "calendarDays",
+          (
+            SELECT COUNT(*) FROM generate_series(
+              GREATEST(d."startsOn", ${first}::date), LEAST(COALESCE(d."endsOn", ${last}::date), ${last}::date), interval '1 day'
+            ) g("day")
+            WHERE COALESCE(
+              (SELECT c."toStatus"::text FROM "employee_deployment_changes" c
+                WHERE c."deploymentId" = d."id" AND ((c."createdAt" AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Kolkata')::date <= g."day"::date
+                ORDER BY c."createdAt" DESC, c."id" DESC LIMIT 1),
+              (SELECT c."toStatus"::text FROM "employee_deployment_changes" c
+                WHERE c."deploymentId" = d."id" ORDER BY c."createdAt", c."id" LIMIT 1),
+              CASE WHEN g."day"::date >= ((d."updatedAt" AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Kolkata')::date THEN d."status"::text ELSE 'ACTIVE' END
+            ) <> 'ON_HOLD'
+          )::int AS "workedDays"
+        FROM dep
+        JOIN "employee_deployments" d ON d."id" = dep."id"
+      ),
+      weighted AS (
+        SELECT w.*,
+          CASE WHEN SUM(w."workedDays") OVER (PARTITION BY w."userId") > 0 THEN w."workedDays" ELSE w."calendarDays" END AS "weight"
+        FROM worked w
+      ),
+      cumulative AS (
+        SELECT w."id", w."userId", w."clientId", w."site", w."weight",
+          (pay."userId" IS NOT NULL) AS "hasPay",
+          SUM(w."weight") OVER (PARTITION BY w."userId" ORDER BY w."startsOn", w."id") AS "cum",
+          SUM(w."weight") OVER (PARTITION BY w."userId") AS "tot",
+          COALESCE(pay."grossPaise", 0) AS "gross",
+          COALESCE(pay."earningsPaise" - pay."incentives", 0) AS "benefits",
+          COALESCE(pay."incentives" - pay."unpaidLeavePaise", 0) AS "adjustments",
+          COALESCE(pay."employerContributionsPaise", 0) AS "employer"
+        FROM weighted w
+        LEFT JOIN pay ON pay."userId" = w."userId"
+        WHERE w."weight" > 0
+      ),
+      pieces AS (
+        SELECT x.*,
+          x."gross2" - COALESCE(LAG(x."gross2") OVER (PARTITION BY x."userId" ORDER BY x."cum"), 0) AS "grossPaise",
+          x."benefits2" - COALESCE(LAG(x."benefits2") OVER (PARTITION BY x."userId" ORDER BY x."cum"), 0) AS "benefitsPaise",
+          x."adjustments2" - COALESCE(LAG(x."adjustments2") OVER (PARTITION BY x."userId" ORDER BY x."cum"), 0) AS "adjustmentsPaise",
+          x."employer2" - COALESCE(LAG(x."employer2") OVER (PARTITION BY x."userId" ORDER BY x."cum"), 0) AS "employerContributionsPaise"
+        FROM (
+          SELECT cu.*,
+            ROUND(cu."gross"::numeric * cu."cum" / cu."tot") AS "gross2",
+            ROUND(cu."benefits"::numeric * cu."cum" / cu."tot") AS "benefits2",
+            ROUND(cu."adjustments"::numeric * cu."cum" / cu."tot") AS "adjustments2",
+            ROUND(cu."employer"::numeric * cu."cum" / cu."tot") AS "employer2"
+          FROM cumulative cu
+        ) x
+      ),
+      visible AS (
+        SELECT pc.*, c."name" AS "clientName", c."code" AS "clientCode"
+        FROM pieces pc
+        JOIN "clients" c ON c."id" = pc."clientId"
         WHERE TRUE ${scope} ${client} ${search}
-        GROUP BY c."id", c."name", c."code", lower(btrim(m."site"))
+      ),
+      grouped AS (
+        SELECT v."clientId", MIN(v."clientName") AS "clientName", MIN(v."clientCode") AS "clientCode", MIN(btrim(v."site")) AS "site",
+          COUNT(DISTINCT v."userId")::int AS "headcount",
+          COUNT(DISTINCT v."userId") FILTER (WHERE v."hasPay")::int AS "payslipCount",
+          (
+            SELECT COUNT(t."id") FROM "deployment_timesheets" t
+            WHERE t."deploymentId" = ANY(ARRAY_AGG(v."id")) AND t."month" = ${first}::date AND t."status" = 'CLIENT_APPROVED'
+          )::int AS "approvedTimesheets",
+          COALESCE(SUM(v."grossPaise"), 0)::bigint AS "grossPaise",
+          COALESCE(SUM(v."benefitsPaise"), 0)::bigint AS "benefitsPaise",
+          COALESCE(SUM(v."adjustmentsPaise"), 0)::bigint AS "adjustmentsPaise",
+          COALESCE(SUM(v."employerContributionsPaise"), 0)::bigint AS "employerContributionsPaise"
+        FROM visible v
+        GROUP BY v."clientId", lower(btrim(v."site"))
       )`;
   }
 }
