@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { settlementAmounts } from './deployment-settlement.js';
+import { noticeShortfall, settlementAmounts } from './deployment-settlement.js';
 
 const pf = {
   id: 'pf',
@@ -23,6 +23,9 @@ const base = {
   coveredByPayslip: false,
   unpaidHalfDays: 0,
   components: [],
+  noticePeriodDays: null,
+  noticeGivenOn: null,
+  lastWorkingDay: '2026-11-10',
 };
 
 describe('settlementAmounts (D-355)', () => {
@@ -81,6 +84,61 @@ describe('settlementAmounts (D-355)', () => {
   it('never pays more than the monthly salary', () => {
     expect(settlementAmounts({ ...base, workedDays: 30 }).salaryDuePaise).toBe(
       3_000_000,
+    );
+  });
+
+  it('adds the notice shortfall: days short x daily salary, shown with its parts', () => {
+    const r = settlementAmounts({
+      ...base,
+      noticePeriodDays: 30,
+      noticeGivenOn: '2026-10-21',
+    });
+    // served 20 days (21 Oct to 10 Nov), short 10, daily 3,000,000 / 30
+    expect(r.noticeShortDays).toBe(10);
+    expect(r.dailySalaryPaise).toBe(100_000);
+    expect(r.noticeShortfallPaise).toBe(1_000_000);
+    expect(r.netPaise).toBe(1_500_000 - 1_000_000);
+  });
+
+  it('has no shortfall when the notice is served or none is stored', () => {
+    const served = settlementAmounts({
+      ...base,
+      noticePeriodDays: 30,
+      noticeGivenOn: '2026-10-11',
+    });
+    expect(served.noticeShortDays).toBe(0);
+    expect(served.noticeShortfallPaise).toBe(0);
+    expect(settlementAmounts(base).noticeShortfallPaise).toBe(0);
+  });
+
+  it('counts the whole notice as short when none was given, and holds it to the pay left', () => {
+    const r = settlementAmounts({ ...base, noticePeriodDays: 30 });
+    expect(r.noticeShortDays).toBe(30);
+    expect(r.noticeShortfallPaise).toBe(1_500_000);
+    expect(r.netPaise).toBe(0);
+    expect(
+      noticeShortfall({
+        monthlySalaryPaise: 3_000_000,
+        noticePeriodDays: 30,
+        noticeGivenOn: null,
+        lastWorkingDay: '2026-11-10',
+      }).fullPaise,
+    ).toBe(3_000_000);
+  });
+
+  it('takes the shortfall after deductions and the identity holds', () => {
+    const r = settlementAmounts({
+      ...base,
+      components: [pf],
+      noticePeriodDays: 5,
+    });
+    expect(r.deductionsPaise).toBe(180_000);
+    expect(r.noticeShortfallPaise).toBe(500_000);
+    expect(r.netPaise).toBe(
+      r.salaryDuePaise -
+        r.unpaidLeavePaise -
+        r.deductionsPaise -
+        r.noticeShortfallPaise,
     );
   });
 });

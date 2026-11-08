@@ -129,6 +129,14 @@ function SettlementBody({ settlement: s, busy, onCalculate, onApprove }: { settl
         {s.deductionLines.map((line) => (
           <Row key={line.name} label={line.name} value={`− ${formatPaise(line.amountPaise)}`} />
         ))}
+        {s.noticeShortDays > 0 && (
+          <Row
+            label={`Notice shortfall (${s.noticeShortDays} days short of ${s.noticePeriodDays} x ${formatPaise(s.dailySalaryPaise)} a day)`}
+            value={`− ${formatPaise(s.noticeShortfallPaise)}`}
+          />
+        )}
+        {s.noticeShortfallUnrecoveredPaise > 0 && <p className="text-muted-foreground">The pay left could not cover {formatPaise(s.noticeShortfallUnrecoveredPaise)} of the shortfall.</p>}
+        {s.noticePeriodDays != null && s.noticeShortDays === 0 && <p className="text-muted-foreground">Notice of {s.noticePeriodDays} days served: no shortfall.</p>}
         <Row label="Net settlement" value={formatPaise(s.netPaise)} strong />
       </dl>
       <p className="text-muted-foreground">

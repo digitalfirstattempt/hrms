@@ -549,4 +549,100 @@ describe('Deployment lifecycle and settlement (e2e)', () => {
     );
     await prisma.payslip.deleteMany({ where: { userId: person.id } });
   });
+  it('the stored notice period gives a shortfall in the draft with its formula; none when the notice is served', async () => {
+    const { boss, manager, accounts } = await org();
+    const client = await seedClient(manager);
+    const people = [
+      await createDeepa('RECRUITER', manager.id),
+      await createDeepa('RECRUITER', manager.id),
+      await createDeepa('RECRUITER', manager.id),
+    ];
+    const [given, served, none] = people;
+    for (const person of people) await setSalary(person.id, 3_000_000);
+    await patch(boss, `/employees/${given.id}/salary`, {
+      salaryPaise: 3_000_000,
+      noticePeriodDays: 400,
+    }).then((r) => r.expect(400));
+    for (const person of people) {
+      const r = await patch(boss, `/employees/${person.id}/salary`, {
+        salaryPaise: 3_000_000,
+        noticePeriodDays: 15,
+      }).then((x) => x.expect(200));
+      expect(r.body.noticePeriodDays).toBe(15);
+    }
+    // A salary-only edit leaves the notice period alone.
+    const kept = await patch(boss, `/employees/${none.id}/salary`, {
+      salaryPaise: 3_000_000,
+    }).then((r) => r.expect(200));
+    expect(kept.body.noticePeriodDays).toBe(15);
+    const asManager = await get(manager, `/employees/${none.id}`).then((r) =>
+      r.expect(200),
+    );
+    expect(asManager.body).not.toHaveProperty('noticePeriodDays');
+
+    const exit = async (
+      person: TestUser,
+      extra: object,
+    ): Promise<{ id: string }> => {
+      const dep = await deploy(manager, person.id, client.id);
+      await post(manager, `/deployments/${dep.id}/exit`, {
+        lastWorkingDay: LAST,
+        reason: 'Resigned.',
+        ...extra,
+      }).then((r) => r.expect(201));
+      return dep;
+    };
+    const depGiven = await exit(given, { noticeGivenOn: '2026-01-10' });
+    const depServed = await exit(served, { noticeGivenOn: '2026-01-05' });
+    const depNone = await exit(none, {});
+
+    const read = async (id: string) =>
+      (
+        await get(accounts, `/deployments/${id}/settlement`).then((r) =>
+          r.expect(200),
+        )
+      ).body;
+    const a = await read(depGiven.id);
+    expect(a).toMatchObject({
+      noticePeriodDays: 15,
+      noticeGivenOn: '2026-01-10',
+      noticeShortDays: 5,
+      dailySalaryPaise: 100_000,
+      noticeShortfallPaise: 500_000,
+      noticeShortfallUnrecoveredPaise: 0,
+    });
+    expect(a.netPaise).toBe(
+      a.salaryDuePaise -
+        a.unpaidLeavePaise -
+        a.deductionsPaise -
+        a.noticeShortfallPaise,
+    );
+    const b = await read(depServed.id);
+    expect(b).toMatchObject({ noticeShortDays: 0, noticeShortfallPaise: 0 });
+    const c = await read(depNone.id);
+    expect(c).toMatchObject({ noticeGivenOn: null, noticeShortDays: 15 });
+    expect(c.noticeShortfallPaise + c.noticeShortfallUnrecoveredPaise).toBe(
+      1_500_000,
+    );
+    expect(c.netPaise).toBeGreaterThanOrEqual(0);
+
+    // Recalculate keeps the stored notice date and gives the same figures.
+    const again = await post(
+      accounts,
+      `/deployments/${depGiven.id}/settlement/calculate`,
+    ).then((r) => r.expect(201));
+    expect(again.body.noticeShortfallPaise).toBe(500_000);
+
+    // Notice after the last working day is refused.
+    const late = await deploy(
+      manager,
+      (await createDeepa('RECRUITER', manager.id)).id,
+      client.id,
+    );
+    await post(manager, `/deployments/${late.id}/exit`, {
+      lastWorkingDay: LAST,
+      reason: 'x',
+      noticeGivenOn: '2026-01-25',
+    }).then((r) => r.expect(400));
+  });
 });

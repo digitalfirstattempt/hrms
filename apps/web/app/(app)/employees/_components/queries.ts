@@ -63,8 +63,8 @@ export function useCreateEmployee() {
 export function useSetSalary() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, salaryPaise }: { id: string; salaryPaise: number | null }) =>
-      unwrap(api.PATCH("/employees/{id}/salary", { params: { path: { id } }, body: { salaryPaise } })),
+    mutationFn: ({ id, salaryPaise, noticePeriodDays }: { id: string; salaryPaise: number | null; noticePeriodDays?: number | null }) =>
+      unwrap(api.PATCH("/employees/{id}/salary", { params: { path: { id } }, body: { salaryPaise, noticePeriodDays } })),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: [EMPLOYEES] }),
   });
 }

@@ -7,6 +7,7 @@ import { Form, FormErrorNote } from "@/components/patterns/form";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from "@/components/ui/input-group";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { paiseToRupeeInput, rupeeInputToPaise } from "@/lib/money";
 import { useSetSalary, type Employee } from "./queries";
@@ -29,15 +30,19 @@ export function SalaryDialog({ employee, onOpenChange }: { employee: Employee | 
 function SalaryForm({ employee, onDone }: { employee: Employee; onDone: () => void }) {
   const setSalary = useSetSalary();
   const [text, setText] = useState(employee.salaryPaise == null ? "" : paiseToRupeeInput(employee.salaryPaise));
+  const [noticeText, setNoticeText] = useState(employee.noticePeriodDays == null ? "" : String(employee.noticePeriodDays));
+  const noticeTrim = noticeText.trim();
+  const noticeDays = noticeTrim === "" ? null : /^\d{1,3}$/.test(noticeTrim) && Number(noticeTrim) <= 365 ? Number(noticeTrim) : undefined;
+  const noticeInvalid = noticeDays === undefined;
   const paise = rupeeInputToPaise(text);
-  const invalid = paise === undefined;
+  const invalid = paise === undefined || noticeInvalid;
   const period = PAYMENT_FREQUENCY_LABEL[employee.paymentFrequency].toLowerCase();
 
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (paise === undefined) return;
+    if (paise === undefined || noticeDays === undefined) return;
     setSalary.mutate(
-      { id: employee.id, salaryPaise: paise },
+      { id: employee.id, salaryPaise: paise, noticePeriodDays: noticeDays },
       {
         onSuccess: () => {
           toast.success(paise === null ? `Salary cleared for ${employee.name}.` : `Salary saved for ${employee.name}.`);
@@ -75,13 +80,20 @@ function SalaryForm({ employee, onDone }: { employee: Employee; onDone: () => vo
           {invalid ? "Enter an amount in rupees, with up to two decimals." : `In rupees, paid ${period}. Leave empty to clear it.`}
         </p>
       </div>
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
+        <Label htmlFor="noticePeriod">Notice period (days)</Label>
+        <Input id="noticePeriod" inputMode="numeric" autoComplete="off" value={noticeText} onChange={(event) => setNoticeText(event.target.value)} placeholder="30" className="tabular" aria-invalid={noticeInvalid} aria-describedby="notice-hint" />
+        <p id="notice-hint" className={noticeInvalid ? "text-xs text-danger" : "text-xs text-muted-foreground"}>
+          {noticeInvalid ? "Enter whole days, 0 to 365." : "Used for the notice shortfall in the final settlement. Leave empty for none."}
+        </p>
+      </div>
       <FormErrorNote />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel
         </Button>
         <Button type="submit" disabled={invalid || setSalary.isPending}>
-          {setSalary.isPending ? "Saving…" : "Save salary"}
+          {setSalary.isPending ? "Saving…" : "Save"}
         </Button>
       </DialogFooter>
     </Form>

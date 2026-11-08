@@ -11215,6 +11215,7 @@ export interface components {
             paymentFrequency: "MONTHLY" | "WEEKLY";
             /** @description Gross pay per payment period in paise. Only for the Owner and Accounts; absent for other roles. */
             salaryPaise?: number | null;
+            noticePeriodDays?: number | null;
             /** @example 10:00 */
             shiftStart: string | null;
             /** @example 18:00 */
@@ -11269,6 +11270,7 @@ export interface components {
             paymentFrequency: "MONTHLY" | "WEEKLY";
             /** @description Gross pay per payment period in paise. Only for the Owner and Accounts; absent for other roles. */
             salaryPaise?: number | null;
+            noticePeriodDays?: number | null;
             /** @example 10:00 */
             shiftStart: string | null;
             /** @example 18:00 */
@@ -11356,6 +11358,8 @@ export interface components {
         SetSalaryDto: {
             /** @example 3500000 */
             salaryPaise: number | null;
+            /** @example 30 */
+            noticePeriodDays?: number | null;
         };
         SetRecordAccessDto: {
             /** @enum {string|null} */
@@ -11600,6 +11604,11 @@ export interface components {
              * @example 2026-11-03
              */
             lastWorkingDay: string;
+            /**
+             * Format: date
+             * @example 2026-10-04
+             */
+            noticeGivenOn?: string;
             /** @example Resigned. */
             reason: string;
         };
@@ -11627,6 +11636,13 @@ export interface components {
             unpaidLeavePaise: number;
             deductionsPaise: number;
             deductionLines: components["schemas"]["SettlementLineResponse"][];
+            noticePeriodDays: number | null;
+            /** Format: date */
+            noticeGivenOn: string | null;
+            noticeShortDays: number;
+            dailySalaryPaise: number;
+            noticeShortfallPaise: number;
+            noticeShortfallUnrecoveredPaise: number;
             netPaise: number;
             /** Format: date-time */
             computedAt: string;

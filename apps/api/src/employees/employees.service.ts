@@ -96,6 +96,7 @@ export function employeeSelect(caller: Pick<Caller, 'role'>) {
   return {
     ...EMPLOYEE_SELECT,
     salaryPaise: canSeeSalary(caller.role),
+    noticePeriodDays: canSeeSalary(caller.role),
     recordScope: canSetRecordScope(caller.role),
   } satisfies Prisma.UserSelect;
 }
@@ -795,7 +796,12 @@ export class EmployeesService {
       }
       const row = await tx.user.update({
         where: { id },
-        data: { salaryPaise: dto.salaryPaise },
+        data: {
+          salaryPaise: dto.salaryPaise,
+          ...(dto.noticePeriodDays === undefined
+            ? {}
+            : { noticePeriodDays: dto.noticePeriodDays }),
+        },
         select: employeeSelect(caller),
       });
       if (current.salaryPaise !== dto.salaryPaise) {

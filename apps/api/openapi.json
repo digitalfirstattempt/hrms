@@ -40256,6 +40256,10 @@
             "nullable": true,
             "description": "Gross pay per payment period in paise. Only for the Owner and Accounts; absent for other roles."
           },
+          "noticePeriodDays": {
+            "type": "integer",
+            "nullable": true
+          },
           "shiftStart": {
             "type": "string",
             "nullable": true,
@@ -40470,6 +40474,10 @@
             "type": "integer",
             "nullable": true,
             "description": "Gross pay per payment period in paise. Only for the Owner and Accounts; absent for other roles."
+          },
+          "noticePeriodDays": {
+            "type": "integer",
+            "nullable": true
           },
           "shiftStart": {
             "type": "string",
@@ -40762,6 +40770,13 @@
             "minimum": 0,
             "maximum": 2000000000,
             "example": 3500000
+          },
+          "noticePeriodDays": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 365,
+            "example": 30
           }
         },
         "required": [
@@ -41550,6 +41565,11 @@
             "format": "date",
             "example": "2026-11-03"
           },
+          "noticeGivenOn": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-10-04"
+          },
           "reason": {
             "type": "string",
             "example": "Resigned."
@@ -41631,6 +41651,27 @@
               "$ref": "#/components/schemas/SettlementLineResponse"
             }
           },
+          "noticePeriodDays": {
+            "type": "integer",
+            "nullable": true
+          },
+          "noticeGivenOn": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "noticeShortDays": {
+            "type": "number"
+          },
+          "dailySalaryPaise": {
+            "type": "number"
+          },
+          "noticeShortfallPaise": {
+            "type": "number"
+          },
+          "noticeShortfallUnrecoveredPaise": {
+            "type": "number"
+          },
           "netPaise": {
             "type": "number"
           },
@@ -41668,6 +41709,12 @@
           "unpaidLeavePaise",
           "deductionsPaise",
           "deductionLines",
+          "noticePeriodDays",
+          "noticeGivenOn",
+          "noticeShortDays",
+          "dailySalaryPaise",
+          "noticeShortfallPaise",
+          "noticeShortfallUnrecoveredPaise",
           "netPaise",
           "computedAt",
           "approvedBy",

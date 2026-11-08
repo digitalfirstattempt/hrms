@@ -83,6 +83,10 @@ export class EmployeeResponse {
   })
   salaryPaise?: number | null;
 
+  /** Notice period in days (T-1091, D-965). Present only for `SALARY_ROLES`, like the salary; null = none stored. */
+  @ApiPropertyOptional({ type: 'integer', nullable: true })
+  noticePeriodDays?: number | null;
+
   /** Shift start, `HH:MM` India time (T-106, D-028). Null with `shiftEnd` when no shift is set. */
   @ApiProperty({ type: String, nullable: true, example: '10:00' })
   shiftStart: string | null;
