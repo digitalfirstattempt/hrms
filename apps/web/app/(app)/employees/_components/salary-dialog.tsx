@@ -30,19 +30,23 @@ export function SalaryDialog({ employee, onOpenChange }: { employee: Employee | 
 function SalaryForm({ employee, onDone }: { employee: Employee; onDone: () => void }) {
   const setSalary = useSetSalary();
   const [text, setText] = useState(employee.salaryPaise == null ? "" : paiseToRupeeInput(employee.salaryPaise));
+  const [basicText, setBasicText] = useState(employee.basicSalaryPaise == null ? "" : paiseToRupeeInput(employee.basicSalaryPaise));
   const [noticeText, setNoticeText] = useState(employee.noticePeriodDays == null ? "" : String(employee.noticePeriodDays));
   const noticeTrim = noticeText.trim();
   const noticeDays = noticeTrim === "" ? null : /^\d{1,3}$/.test(noticeTrim) && Number(noticeTrim) <= 365 ? Number(noticeTrim) : undefined;
   const noticeInvalid = noticeDays === undefined;
   const paise = rupeeInputToPaise(text);
-  const invalid = paise === undefined || noticeInvalid;
+  const basicPaise = rupeeInputToPaise(basicText);
+  const basicTooBig = basicPaise != null && paise != null && basicPaise > paise;
+  const basicInvalid = basicPaise === undefined || basicTooBig;
+  const invalid = paise === undefined || noticeInvalid || basicInvalid;
   const period = PAYMENT_FREQUENCY_LABEL[employee.paymentFrequency].toLowerCase();
 
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (paise === undefined || noticeDays === undefined) return;
+    if (paise === undefined || noticeDays === undefined || basicPaise === undefined || basicTooBig) return;
     setSalary.mutate(
-      { id: employee.id, salaryPaise: paise, noticePeriodDays: noticeDays },
+      { id: employee.id, salaryPaise: paise, basicSalaryPaise: paise === null ? null : basicPaise, noticePeriodDays: noticeDays },
       {
         onSuccess: () => {
           toast.success(paise === null ? `Salary cleared for ${employee.name}.` : `Salary saved for ${employee.name}.`);
@@ -78,6 +82,28 @@ function SalaryForm({ employee, onDone }: { employee: Employee; onDone: () => vo
         </InputGroup>
         <p id="salary-hint" className={invalid ? "text-xs text-danger" : "text-xs text-muted-foreground"}>
           {invalid ? "Enter an amount in rupees, with up to two decimals." : `In rupees, paid ${period}. Leave empty to clear it.`}
+        </p>
+      </div>
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
+        <Label htmlFor="basicSalary">Basic wage per pay period</Label>
+        <InputGroup>
+          <InputGroupAddon>
+            <InputGroupText>₹</InputGroupText>
+          </InputGroupAddon>
+          <InputGroupInput
+            id="basicSalary"
+            inputMode="decimal"
+            autoComplete="off"
+            value={basicText}
+            onChange={(event) => setBasicText(event.target.value)}
+            placeholder="17500"
+            className="tabular"
+            aria-invalid={basicInvalid}
+            aria-describedby="basic-hint"
+          />
+        </InputGroup>
+        <p id="basic-hint" className={basicInvalid ? "text-xs text-danger" : "text-xs text-muted-foreground"}>
+          {basicTooBig ? "The basic wage can't be more than the gross salary." : basicInvalid ? "Enter an amount in rupees, with up to two decimals." : "Part of the gross. Employer costs set to basic wage use it. Leave empty to use the gross."}
         </p>
       </div>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-2">

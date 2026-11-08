@@ -41265,6 +41265,10 @@
             "nullable": true,
             "description": "Gross pay per payment period in paise. Only for the Owner and Accounts; absent for other roles."
           },
+          "basicSalaryPaise": {
+            "type": "integer",
+            "nullable": true
+          },
           "noticePeriodDays": {
             "type": "integer",
             "nullable": true
@@ -41483,6 +41487,10 @@
             "type": "integer",
             "nullable": true,
             "description": "Gross pay per payment period in paise. Only for the Owner and Accounts; absent for other roles."
+          },
+          "basicSalaryPaise": {
+            "type": "integer",
+            "nullable": true
           },
           "noticePeriodDays": {
             "type": "integer",
@@ -41779,6 +41787,13 @@
             "minimum": 0,
             "maximum": 2000000000,
             "example": 3500000
+          },
+          "basicSalaryPaise": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 2000000000,
+            "example": 1750000
           },
           "noticePeriodDays": {
             "type": "integer",
@@ -59388,6 +59403,13 @@
               "EXEMPT_ABOVE"
             ]
           },
+          "wageBase": {
+            "type": "string",
+            "enum": [
+              "GROSS",
+              "BASIC"
+            ]
+          },
           "rounding": {
             "type": "string",
             "enum": [
@@ -59416,6 +59438,7 @@
           "appliesToEmployeeTypes",
           "wageCeilingPaise",
           "ceilingRule",
+          "wageBase",
           "rounding",
           "inUse"
         ]
@@ -59470,6 +59493,13 @@
             "type": "string",
             "example": "2026-04-01"
           },
+          "wageBase": {
+            "type": "string",
+            "enum": [
+              "GROSS",
+              "BASIC"
+            ]
+          },
           "basePaise": {
             "type": "number"
           },
@@ -59492,6 +59522,7 @@
           "name",
           "category",
           "effectiveFrom",
+          "wageBase",
           "basePaise",
           "amountPaise",
           "skipped"
@@ -59521,6 +59552,10 @@
           "grossPaise": {
             "type": "number"
           },
+          "basicPaise": {
+            "type": "number",
+            "nullable": true
+          },
           "lines": {
             "type": "array",
             "items": {
@@ -59537,6 +59572,7 @@
           "employeeType",
           "month",
           "grossPaise",
+          "basicPaise",
           "lines",
           "totalPaise"
         ]
@@ -59606,6 +59642,13 @@
               "EXEMPT_ABOVE"
             ]
           },
+          "wageBase": {
+            "type": "string",
+            "enum": [
+              "GROSS",
+              "BASIC"
+            ]
+          },
           "rounding": {
             "type": "string",
             "enum": [
@@ -59629,6 +59672,7 @@
           "appliesToEmployeeTypes",
           "wageCeilingPaise",
           "ceilingRule",
+          "wageBase",
           "rounding"
         ]
       },
@@ -59797,6 +59841,14 @@
             ],
             "default": "CAP_BASE"
           },
+          "wageBase": {
+            "type": "string",
+            "enum": [
+              "GROSS",
+              "BASIC"
+            ],
+            "default": "GROSS"
+          },
           "rounding": {
             "type": "string",
             "enum": [
@@ -59892,6 +59944,14 @@
             ],
             "default": "CAP_BASE"
           },
+          "wageBase": {
+            "type": "string",
+            "enum": [
+              "GROSS",
+              "BASIC"
+            ],
+            "default": "GROSS"
+          },
           "rounding": {
             "type": "string",
             "enum": [
@@ -59973,6 +60033,14 @@
               "EXEMPT_ABOVE"
             ],
             "default": "CAP_BASE"
+          },
+          "wageBase": {
+            "type": "string",
+            "enum": [
+              "GROSS",
+              "BASIC"
+            ],
+            "default": "GROSS"
           },
           "rounding": {
             "type": "string",

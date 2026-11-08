@@ -2,11 +2,13 @@ import {
   EMPLOYEE_TYPES,
   EMPLOYER_COST_CATEGORIES,
   EMPLOYER_COST_ROUNDINGS,
+  WAGE_BASES,
   WAGE_CEILING_RULES,
   type EmployeeType,
   type EmployerCostCategory,
   type EmployerCostRounding,
   type Page,
+  type WageBase,
   type WageCeilingRule,
 } from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
@@ -35,6 +37,9 @@ export class EmployerContributionComponentResponse extends PayComponentResponse 
   @ApiProperty({ enum: WAGE_CEILING_RULES })
   ceilingRule: WageCeilingRule;
 
+  @ApiProperty({ enum: WAGE_BASES })
+  wageBase: WageBase;
+
   @ApiProperty({ enum: EMPLOYER_COST_ROUNDINGS })
   rounding: EmployerCostRounding;
 
@@ -62,6 +67,9 @@ export class EmployerContributionFieldsResponse extends PayComponentFieldsRespon
 
   @ApiProperty({ enum: WAGE_CEILING_RULES })
   ceilingRule: WageCeilingRule;
+
+  @ApiProperty({ enum: WAGE_BASES })
+  wageBase: WageBase;
 
   @ApiProperty({ enum: EMPLOYER_COST_ROUNDINGS })
   rounding: EmployerCostRounding;

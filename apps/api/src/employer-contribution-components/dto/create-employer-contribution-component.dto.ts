@@ -2,10 +2,12 @@ import {
   EMPLOYEE_TYPES,
   EMPLOYER_COST_CATEGORIES,
   EMPLOYER_COST_ROUNDINGS,
+  WAGE_BASES,
   WAGE_CEILING_RULES,
   type EmployeeType,
   type EmployerCostCategory,
   type EmployerCostRounding,
+  type WageBase,
   type WageCeilingRule,
 } from '@fa/shared';
 import { ApiPropertyOptional } from '@nestjs/swagger';
@@ -71,6 +73,12 @@ export class CreateEmployerContributionComponentDto extends CreatePayComponentDt
   @IsOptional()
   @IsIn(WAGE_CEILING_RULES, { message: 'Choose what the ceiling does.' })
   ceilingRule?: WageCeilingRule;
+
+  /** The wage the percentage and the ceiling work on. Basic falls back to the gross for a person with no basic set. */
+  @ApiPropertyOptional({ enum: WAGE_BASES, default: 'GROSS' })
+  @IsOptional()
+  @IsIn(WAGE_BASES, { message: 'Choose the gross salary or the basic wage.' })
+  wageBase?: WageBase;
 
   @ApiPropertyOptional({
     enum: EMPLOYER_COST_ROUNDINGS,

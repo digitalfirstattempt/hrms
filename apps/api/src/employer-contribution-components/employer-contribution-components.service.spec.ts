@@ -24,6 +24,7 @@ const TERMS = {
   appliesToEmployeeTypes: [] as ('FULL_TIME' | 'INTERN')[],
   wageCeilingPaise: null,
   ceilingRule: 'CAP_BASE' as const,
+  wageBase: 'GROSS' as const,
   rounding: 'PAISE_HALF_UP' as const,
 };
 const row = {

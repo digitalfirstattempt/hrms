@@ -11,12 +11,15 @@ import {
   PAY_COMPONENT_KINDS,
   PAY_COMPONENT_KIND_LABEL,
   PAY_COMPONENT_NAME_MAX,
+  WAGE_BASE_LABEL,
+  WAGE_BASES,
   WAGE_CEILING_RULES,
   WAGE_CEILING_RULE_LABEL,
   type EmployeeType,
   type EmployerCostCategory,
   type EmployerCostRounding,
   type PayComponentKind,
+  type WageBase,
   type WageCeilingRule,
 } from "@fa/shared";
 import { useState } from "react";
@@ -63,6 +66,7 @@ function ContributionForm({ mode, component, onDone }: { mode: EmployerContribut
   const [cap, setCap] = useState(component?.capPaise != null ? paiseToRupeeInput(component.capPaise) : "");
   const [ceiling, setCeiling] = useState(component?.wageCeilingPaise != null ? paiseToRupeeInput(component.wageCeilingPaise) : "");
   const [ceilingRule, setCeilingRule] = useState<WageCeilingRule>(component?.ceilingRule ?? "CAP_BASE");
+  const [wageBase, setWageBase] = useState<WageBase>(component?.wageBase ?? "GROSS");
   const [rounding, setRounding] = useState<EmployerCostRounding>(component?.rounding ?? "PAISE_HALF_UP");
   const [types, setTypes] = useState<EmployeeType[]>(component?.appliesToEmployeeTypes ?? []);
   const [from, setFrom] = useState(mode === "version" ? "" : (component?.effectiveFrom ?? ""));
@@ -104,7 +108,7 @@ function ContributionForm({ mode, component, onDone }: { mode: EmployerContribut
     setErrors(found);
     if (Object.keys(found).length > 0 || !amount || capPaise === undefined || wageCeilingPaise === undefined) return;
 
-    const terms = { kind, value: amount, capPaise, category, wageCeilingPaise, ceilingRule, rounding, appliesToEmployeeTypes: types, active, sortOrder };
+    const terms = { kind, value: amount, capPaise, category, wageCeilingPaise, ceilingRule, wageBase, rounding, appliesToEmployeeTypes: types, active, sortOrder };
     const done = () => {
       toast.success(mode === "add" ? "Employer cost added." : mode === "edit" ? "Employer cost saved." : "New version added.");
       onDone();
@@ -114,7 +118,7 @@ function ContributionForm({ mode, component, onDone }: { mode: EmployerContribut
     else if (component) {
       // A version a payslip used keeps its terms: they go back unchanged, and only the end day, pausing and order differ.
       const body = locked
-        ? { name: component.name, kind: component.kind, value: component.value, capPaise: component.capPaise, category: component.category, wageCeilingPaise: component.wageCeilingPaise, ceilingRule: component.ceilingRule, rounding: component.rounding, appliesToEmployeeTypes: component.appliesToEmployeeTypes, effectiveFrom: component.effectiveFrom, effectiveTo: to || null, active, sortOrder }
+        ? { name: component.name, kind: component.kind, value: component.value, capPaise: component.capPaise, category: component.category, wageCeilingPaise: component.wageCeilingPaise, ceilingRule: component.ceilingRule, wageBase: component.wageBase, rounding: component.rounding, appliesToEmployeeTypes: component.appliesToEmployeeTypes, effectiveFrom: component.effectiveFrom, effectiveTo: to || null, active, sortOrder }
         : { name: name.trim(), ...terms, effectiveFrom: from || undefined, effectiveTo: to || null };
       update.mutate({ id: component.id, body }, { onSuccess: done });
     }
@@ -198,6 +202,22 @@ function ContributionForm({ mode, component, onDone }: { mode: EmployerContribut
           {percent && (
             <Field id="capPaise" label="Most per month (₹)" error={errors.capPaise} hint="Optional. Leave empty for no limit.">
               <Input id="capPaise" inputMode="decimal" value={cap} onChange={(event) => setCap(event.target.value)} placeholder="1800" />
+            </Field>
+          )}
+          {percent && (
+            <Field id="wageBase" label="Worked out on" hint="Basic wage falls back to the gross salary for a person with no basic set.">
+              <Select value={wageBase} onValueChange={(next) => setWageBase(next as WageBase)}>
+                <SelectTrigger id="wageBase" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {WAGE_BASES.map((option) => (
+                    <SelectItem key={option} value={option}>
+                      {WAGE_BASE_LABEL[option]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </Field>
           )}
           <Field id="wageCeilingPaise" label="Wage ceiling each month (₹)" error={errors.wageCeilingPaise} hint="Optional. The monthly wage the rule below looks at.">

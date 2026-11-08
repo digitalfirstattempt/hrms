@@ -11455,6 +11455,7 @@ export interface components {
             paymentFrequency: "MONTHLY" | "WEEKLY";
             /** @description Gross pay per payment period in paise. Only for the Owner and Accounts; absent for other roles. */
             salaryPaise?: number | null;
+            basicSalaryPaise?: number | null;
             noticePeriodDays?: number | null;
             /** @example 10:00 */
             shiftStart: string | null;
@@ -11510,6 +11511,7 @@ export interface components {
             paymentFrequency: "MONTHLY" | "WEEKLY";
             /** @description Gross pay per payment period in paise. Only for the Owner and Accounts; absent for other roles. */
             salaryPaise?: number | null;
+            basicSalaryPaise?: number | null;
             noticePeriodDays?: number | null;
             /** @example 10:00 */
             shiftStart: string | null;
@@ -11598,6 +11600,8 @@ export interface components {
         SetSalaryDto: {
             /** @example 3500000 */
             salaryPaise: number | null;
+            /** @example 1750000 */
+            basicSalaryPaise?: number | null;
             /** @example 30 */
             noticePeriodDays?: number | null;
         };
@@ -16427,6 +16431,8 @@ export interface components {
             /** @enum {string} */
             ceilingRule: "CAP_BASE" | "EXEMPT_ABOVE";
             /** @enum {string} */
+            wageBase: "GROSS" | "BASIC";
+            /** @enum {string} */
             rounding: "PAISE_HALF_UP" | "RUPEE_NEAREST" | "RUPEE_UP" | "RUPEE_DOWN";
             inUse: boolean;
         };
@@ -16444,6 +16450,8 @@ export interface components {
             category: "EMPLOYER_PF" | "EMPLOYER_ESIC" | "GRATUITY" | "INSURANCE" | "OTHER";
             /** @example 2026-04-01 */
             effectiveFrom: string;
+            /** @enum {string} */
+            wageBase: "GROSS" | "BASIC";
             basePaise: number;
             amountPaise: number;
             /** @enum {string|null} */
@@ -16458,6 +16466,7 @@ export interface components {
             /** @example 2026-10 */
             month: string;
             grossPaise: number;
+            basicPaise: number | null;
             lines: components["schemas"]["EmployerCostPreviewLine"][];
             totalPaise: number;
         };
@@ -16478,6 +16487,8 @@ export interface components {
             wageCeilingPaise: number | null;
             /** @enum {string} */
             ceilingRule: "CAP_BASE" | "EXEMPT_ABOVE";
+            /** @enum {string} */
+            wageBase: "GROSS" | "BASIC";
             /** @enum {string} */
             rounding: "PAISE_HALF_UP" | "RUPEE_NEAREST" | "RUPEE_UP" | "RUPEE_DOWN";
         };
@@ -16531,6 +16542,11 @@ export interface components {
              */
             ceilingRule: "CAP_BASE" | "EXEMPT_ABOVE";
             /**
+             * @default GROSS
+             * @enum {string}
+             */
+            wageBase: "GROSS" | "BASIC";
+            /**
              * @default PAISE_HALF_UP
              * @enum {string}
              */
@@ -16564,6 +16580,11 @@ export interface components {
              */
             ceilingRule: "CAP_BASE" | "EXEMPT_ABOVE";
             /**
+             * @default GROSS
+             * @enum {string}
+             */
+            wageBase: "GROSS" | "BASIC";
+            /**
              * @default PAISE_HALF_UP
              * @enum {string}
              */
@@ -16593,6 +16614,11 @@ export interface components {
              * @enum {string}
              */
             ceilingRule: "CAP_BASE" | "EXEMPT_ABOVE";
+            /**
+             * @default GROSS
+             * @enum {string}
+             */
+            wageBase: "GROSS" | "BASIC";
             /**
              * @default PAISE_HALF_UP
              * @enum {string}

@@ -83,6 +83,10 @@ export class EmployeeResponse {
   })
   salaryPaise?: number | null;
 
+  /** The basic part of the salary per payment period, paise (T-1101, D-1120). Present only for `SALARY_ROLES`; null = not split. */
+  @ApiPropertyOptional({ type: 'integer', nullable: true })
+  basicSalaryPaise?: number | null;
+
   /** Notice period in days (T-1091, D-965). Present only for `SALARY_ROLES`, like the salary; null = none stored. */
   @ApiPropertyOptional({ type: 'integer', nullable: true })
   noticePeriodDays?: number | null;
