@@ -194,56 +194,67 @@ export function staffingFee(terms: CommercialTerms, headcount: number, costs: St
   return { basePaise, feePaise: fee, passThroughPaise, totalPaise: fee + passThroughPaise };
 }
 
+/** A problem with the terms and the property it belongs to, so a form shows it by that field (T-1120). */
+export interface CommercialTermsFieldError {
+  field: "feePaise" | "feeBasisPoints" | "feeBase" | "minFeePaise" | "slabs" | "milestones";
+  message: string;
+}
+
+/** Why the terms are not usable and which property it is about, or null when they are. */
+export function commercialTermsFieldError(terms: CommercialTerms): CommercialTermsFieldError | null {
+  const { model, feePaise, feeBasisPoints, minFeePaise, feeBase, slabs, milestones } = terms;
+  // FLAT may stay unset: that is every client before a fee is agreed (D-012).
+  if (model === "FLAT" && feePaise !== null && feePaise <= 0) return { field: "feePaise", message: "Set a fee amount above zero." };
+  if (model === "MILESTONE" && (feePaise === null || feePaise <= 0)) return { field: "feePaise", message: "Set a fee amount above zero." };
+  if ((model === "PER_HEAD" || model === "RETAINER") && (feePaise === null || feePaise <= 0)) {
+    return { field: "feePaise", message: model === "PER_HEAD" ? "Set the monthly fee per head above zero." : "Set the monthly retainer above zero." };
+  }
+  if (model === "MARKUP" || model === "COST_PLUS") {
+    if (feeBasisPoints === null || feeBasisPoints < 1 || feeBasisPoints > BASIS) {
+      return { field: "feeBasisPoints", message: "Set a percentage between 0.01% and 100%." };
+    }
+    if (feeBase === null) return { field: "feeBase", message: "Choose what the percentage is taken of." };
+  }
+  if (feeBase !== null && model !== "MARKUP" && model !== "COST_PLUS") {
+    return { field: "feeBase", message: "A calculation base applies to markup and cost-plus only." };
+  }
+  if (model === "PERCENT_OF_CTC") {
+    if (feeBasisPoints === null || feeBasisPoints < 1 || feeBasisPoints > BASIS) {
+      return { field: "feeBasisPoints", message: "Set a percentage between 0.01% and 100%." };
+    }
+  }
+  if (model === "SLAB") {
+    if (slabs.length === 0) return { field: "slabs", message: "Add at least one slab." };
+    for (const [i, s] of slabs.entries()) {
+      const last = i === slabs.length - 1;
+      if (last !== (s.upToCtcPaise === null)) {
+        return { field: "slabs", message: last ? "The last slab has no upper limit." : "Only the last slab has no upper limit." };
+      }
+      const prev = slabs[i - 1]?.upToCtcPaise;
+      if (s.upToCtcPaise !== null && prev != null && s.upToCtcPaise <= prev) {
+        return { field: "slabs", message: "Slab limits must go up." };
+      }
+      if ((s.flatPaise === null) === (s.basisPoints === null)) {
+        return { field: "slabs", message: "Each slab needs a fee amount or a percentage, not both." };
+      }
+    }
+  }
+  if (model === "MILESTONE") {
+    if (milestones.length === 0) return { field: "milestones", message: "Add at least one instalment." };
+    if (milestones.reduce((sum, m) => sum + m.shareBasisPoints, 0) !== BASIS) {
+      return { field: "milestones", message: "Instalment shares must add up to 100%." };
+    }
+  }
+  if (minFeePaise !== null && model !== "PERCENT_OF_CTC" && model !== "SLAB") {
+    return { field: "minFeePaise", message: "A minimum fee applies to percentage and slab models only." };
+  }
+  return null;
+}
+
 /**
  * Why the terms are not usable, or null when they are. The API rejects a request with this message;
  * the web form shows it before saving.
  */
 export function commercialTermsError(terms: CommercialTerms): string | null {
-  const { model, feePaise, feeBasisPoints, minFeePaise, feeBase, slabs, milestones } = terms;
-  // FLAT may stay unset: that is every client before a fee is agreed (D-012).
-  if (model === "FLAT" && feePaise !== null && feePaise <= 0) return "Set a fee amount above zero.";
-  if (model === "MILESTONE" && (feePaise === null || feePaise <= 0)) return "Set a fee amount above zero.";
-  if ((model === "PER_HEAD" || model === "RETAINER") && (feePaise === null || feePaise <= 0)) {
-    return model === "PER_HEAD" ? "Set the monthly fee per head above zero." : "Set the monthly retainer above zero.";
-  }
-  if (model === "MARKUP" || model === "COST_PLUS") {
-    if (feeBasisPoints === null || feeBasisPoints < 1 || feeBasisPoints > BASIS) {
-      return "Set a percentage between 0.01% and 100%.";
-    }
-    if (feeBase === null) return "Choose what the percentage is taken of.";
-  }
-  if (feeBase !== null && model !== "MARKUP" && model !== "COST_PLUS") {
-    return "A calculation base applies to markup and cost-plus only.";
-  }
-  if (model === "PERCENT_OF_CTC") {
-    if (feeBasisPoints === null || feeBasisPoints < 1 || feeBasisPoints > BASIS) {
-      return "Set a percentage between 0.01% and 100%.";
-    }
-  }
-  if (model === "SLAB") {
-    if (slabs.length === 0) return "Add at least one slab.";
-    for (const [i, s] of slabs.entries()) {
-      const last = i === slabs.length - 1;
-      if (last !== (s.upToCtcPaise === null)) {
-        return last ? "The last slab has no upper limit." : "Only the last slab has no upper limit.";
-      }
-      const prev = slabs[i - 1]?.upToCtcPaise;
-      if (s.upToCtcPaise !== null && prev != null && s.upToCtcPaise <= prev) {
-        return "Slab limits must go up.";
-      }
-      if ((s.flatPaise === null) === (s.basisPoints === null)) {
-        return "Each slab needs a fee amount or a percentage, not both.";
-      }
-    }
-  }
-  if (model === "MILESTONE") {
-    if (milestones.length === 0) return "Add at least one instalment.";
-    if (milestones.reduce((sum, m) => sum + m.shareBasisPoints, 0) !== BASIS) {
-      return "Instalment shares must add up to 100%.";
-    }
-  }
-  if (minFeePaise !== null && model !== "PERCENT_OF_CTC" && model !== "SLAB") {
-    return "A minimum fee applies to percentage and slab models only.";
-  }
-  return null;
+  return commercialTermsFieldError(terms)?.message ?? null;
 }

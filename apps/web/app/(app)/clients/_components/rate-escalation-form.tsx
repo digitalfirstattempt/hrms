@@ -1,13 +1,12 @@
 "use client";
 
 import {
-  CLIENT_COMMERCIAL_MODEL_LABEL,
+  commercialTermsError,
   FEE_REVISION_NOTE_MAX,
   RATE_ESCALATION_DEFAULT_LEAD_DAYS,
   RATE_ESCALATION_KIND_LABEL,
   RATE_ESCALATION_KINDS,
   RATE_ESCALATION_MAX_LEAD_DAYS,
-  type ClientCommercialModel,
   type RateEscalationKind,
 } from "@fa/shared";
 import { useState } from "react";
@@ -20,12 +19,9 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { todayInIndia } from "@/lib/datetime";
-import { percentInputToBasisPoints, rupeeInputToPaise } from "@/lib/money";
+import { percentInputToBasisPoints } from "@/lib/money";
+import { CommercialTermsFields, draftToTerms, useTermsDraft } from "./commercial-terms-fields";
 import { useCreateEscalation, type CreateEscalationBody } from "./renewal-queries";
-
-/** The fee models a fixed-terms schedule can hold here. Slab and milestone terms are asked for through a fee revision (T-1120). */
-const FIXED_MODELS = ["FLAT", "PER_HEAD", "RETAINER", "PERCENT_OF_CTC"] as const satisfies readonly ClientCommercialModel[];
-type FixedModel = (typeof FIXED_MODELS)[number];
 
 const ONCE = "once";
 const REPEATS = [
@@ -42,7 +38,7 @@ const REPEATS = [
 export function RateEscalationForm({ clientId, onDone }: { clientId: string; onDone: () => void }) {
   const create = useCreateEscalation(clientId);
   const [kind, setKind] = useState<RateEscalationKind>("PERCENT");
-  const [model, setModel] = useState<FixedModel>("FLAT");
+  const draft = useTermsDraft();
   const [repeat, setRepeat] = useState<string>(ONCE);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -64,16 +60,11 @@ export function RateEscalationForm({ clientId, onDone }: { clientId: string; onD
       setProblem(null);
       return create.mutate({ ...base, basisPoints: bps }, { onSuccess: done });
     }
-    const fee = rupeeInputToPaise(text("fee"));
-    const rate = percentInputToBasisPoints(text("rate"));
-    const min = rupeeInputToPaise(text("min"));
-    if (model === "PERCENT_OF_CTC" ? rate === null : fee === null || fee === undefined) return setProblem(model === "PERCENT_OF_CTC" ? "Enter the new percentage, for example 8.33." : "Enter the new fee in rupees, for example 40000.");
-    if (min === undefined) return setProblem("Enter the minimum fee in rupees.");
-    setProblem(null);
-    create.mutate(
-      { ...base, terms: { model, feePaise: model === "PERCENT_OF_CTC" ? null : fee, feeBasisPoints: model === "PERCENT_OF_CTC" ? rate : null, minFeePaise: model === "PERCENT_OF_CTC" ? min : null } },
-      { onSuccess: done },
-    );
+    const terms = draftToTerms(draft);
+    const message = typeof terms === "string" ? terms : commercialTermsError(terms);
+    setProblem(message);
+    if (typeof terms === "string" || message) return;
+    create.mutate({ ...base, terms }, { onSuccess: done });
   };
   const done = () => {
     toast.success("Rate escalation scheduled.");
@@ -102,34 +93,7 @@ export function RateEscalationForm({ clientId, onDone }: { clientId: string; onD
         </Field>
       ) : (
         <>
-          <Field id="escalation-model" name="terms" label="Fee model" required>
-            <Select value={model} onValueChange={(v) => setModel(FIXED_MODELS.find((m) => m === v) ?? "FLAT")}>
-              <SelectTrigger id="escalation-model" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {FIXED_MODELS.map((m) => (
-                  <SelectItem key={m} value={m}>
-                    {CLIENT_COMMERCIAL_MODEL_LABEL[m]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </Field>
-          {model === "PERCENT_OF_CTC" ? (
-            <div className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-2">
-              <Field id="escalation-rate" name="feeBasisPoints" label="Share of annual CTC (%)" required>
-                <Input id="escalation-rate" name="rate" inputMode="decimal" placeholder="8.33" autoComplete="off" />
-              </Field>
-              <Field id="escalation-min" name="minFeePaise" label="Minimum fee (₹)" hint="Empty = no minimum.">
-                <Input id="escalation-min" name="min" inputMode="decimal" placeholder="40000" autoComplete="off" />
-              </Field>
-            </div>
-          ) : (
-            <Field id="escalation-fee" name="feePaise" label={model === "FLAT" ? "Fee per placement (₹)" : model === "PER_HEAD" ? "Monthly fee per head (₹)" : "Monthly retainer (₹)"} required>
-              <Input id="escalation-fee" name="fee" inputMode="decimal" placeholder="40000" autoComplete="off" />
-            </Field>
-          )}
+          <CommercialTermsFields draft={draft} idPrefix="escalation" namePrefix="terms." />
         </>
       )}
       <div className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-2">

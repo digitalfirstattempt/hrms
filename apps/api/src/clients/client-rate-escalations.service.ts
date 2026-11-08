@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import {
   RATE_ESCALATION_DEFAULT_LEAD_DAYS,
-  commercialTermsError,
+  commercialTermsFieldError,
   escalateTerms,
   escalationError,
   type CommercialTerms,
@@ -432,10 +432,10 @@ export class ClientRateEscalationsService {
     today: string,
   ): CommercialTerms | null {
     const day = effectiveFromError(dto.nextOn, today);
-    if (day) throw new BadRequestException(day);
+    if (day) throw badField('nextOn', day);
     if (dto.kind === 'PERCENT') {
       if (!dto.basisPoints) {
-        throw new BadRequestException('Enter the rise as a percentage.');
+        throw badField('basisPoints', 'Enter the rise as a percentage.');
       }
       if (dto.terms) {
         throw new BadRequestException(
@@ -444,16 +444,16 @@ export class ClientRateEscalationsService {
       }
       return null;
     }
-    if (!dto.terms) throw new BadRequestException('Enter the new terms.');
+    if (!dto.terms) throw badField('terms', 'Enter the new terms.');
     if (dto.basisPoints) {
       throw new BadRequestException('Fixed terms take no percentage rise.');
     }
     if (dto.repeatMonths) {
-      throw new BadRequestException('Fixed new terms happen once.');
+      throw badField('repeatMonths', 'Fixed new terms happen once.');
     }
     const terms = normaliseTerms(dto.terms);
-    const problem = commercialTermsError(terms);
-    if (problem) throw new BadRequestException(problem);
+    const problem = commercialTermsFieldError(terms);
+    if (problem) throw badField(`terms.${problem.field}`, problem.message);
     return terms;
   }
 
@@ -581,3 +581,13 @@ type StepLog = Omit<
   Prisma.ClientRateEscalationChangeUncheckedCreateInput,
   'escalationId'
 >;
+
+/** A 400 whose sentence is also keyed by the property it is about, so the form shows it by that field (T-1120). */
+function badField(field: string, message: string): BadRequestException {
+  return new BadRequestException({
+    statusCode: 400,
+    message: [message],
+    error: 'Bad Request',
+    fields: { [field]: [message] },
+  });
+}
