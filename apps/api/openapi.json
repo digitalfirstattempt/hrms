@@ -51831,6 +51831,10 @@
             "type": "number",
             "nullable": true
           },
+          "minQuarterlyPaise": {
+            "type": "number",
+            "nullable": true
+          },
           "effectiveFrom": {
             "type": "string",
             "format": "date",
@@ -51864,6 +51868,7 @@
         "required": [
           "minMonthlyPaise",
           "minHeadcount",
+          "minQuarterlyPaise",
           "effectiveFrom",
           "updatedAt",
           "updatedBy",
@@ -51887,6 +51892,13 @@
             "minimum": 1,
             "maximum": 100000,
             "description": "People billed for at least this many each month. Per head only."
+          },
+          "minQuarterlyPaise": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 2000000000,
+            "description": "The least a calendar quarter’s service fee may total, integer paise. The shortfall is billed once, on the invoice of the quarter’s last month. Per head, markup and cost-plus only."
           },
           "effectiveFrom": {
             "type": "string",
@@ -52060,6 +52072,14 @@
             "type": "number",
             "nullable": true
           },
+          "fromMinQuarterlyPaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "toMinQuarterlyPaise": {
+            "type": "number",
+            "nullable": true
+          },
           "fromMinHeadcount": {
             "type": "number",
             "nullable": true
@@ -52086,6 +52106,8 @@
           "month",
           "fromMinMonthlyPaise",
           "toMinMonthlyPaise",
+          "fromMinQuarterlyPaise",
+          "toMinQuarterlyPaise",
           "fromMinHeadcount",
           "toMinHeadcount",
           "note",
@@ -61430,6 +61452,9 @@
           "extrasMarkupPaise": {
             "type": "number"
           },
+          "quarterTrueUpPaise": {
+            "type": "number"
+          },
           "minimum": {
             "nullable": true,
             "type": "object",
@@ -61457,6 +61482,7 @@
           "adjustmentsPaise",
           "extrasCostPaise",
           "extrasMarkupPaise",
+          "quarterTrueUpPaise",
           "minimum"
         ]
       },

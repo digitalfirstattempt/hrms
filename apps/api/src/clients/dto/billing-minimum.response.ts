@@ -31,6 +31,10 @@ export class BillingMinimumResponse {
   @ApiProperty({ type: Number, nullable: true })
   minHeadcount: number | null;
 
+  /** Quarterly commitment: the shortfall is billed once at the quarter end (T-1150). */
+  @ApiProperty({ type: Number, nullable: true })
+  minQuarterlyPaise: number | null;
+
   /** `YYYY-MM-01` the figures in force started; null = no start month. */
   @ApiProperty({ type: String, format: 'date', nullable: true })
   effectiveFrom: string | null;
@@ -113,6 +117,12 @@ export class MinimumChangeResponse {
 
   @ApiProperty({ type: Number, nullable: true })
   toMinMonthlyPaise: number | null;
+
+  @ApiProperty({ type: Number, nullable: true })
+  fromMinQuarterlyPaise: number | null;
+
+  @ApiProperty({ type: Number, nullable: true })
+  toMinQuarterlyPaise: number | null;
 
   @ApiProperty({ type: Number, nullable: true })
   fromMinHeadcount: number | null;

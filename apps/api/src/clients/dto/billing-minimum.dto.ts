@@ -53,6 +53,22 @@ export class SetBillingMinimumDto {
   minHeadcount?: number | null;
 
   @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    minimum: 1,
+    maximum: MINIMUM_PAISE_MAX,
+    description:
+      'The least a calendar quarter’s service fee may total, integer paise. The shortfall is billed once, on the invoice of the quarter’s last month. Per head, markup and cost-plus only.',
+  })
+  @IsOptional()
+  @IsInt({ message: 'Enter the quarterly commitment in whole paise.' })
+  @Min(1, { message: 'Set the quarterly commitment above zero.' })
+  @Max(MINIMUM_PAISE_MAX, {
+    message: 'That quarterly commitment is too large.',
+  })
+  minQuarterlyPaise?: number | null;
+
+  @ApiPropertyOptional({
     type: String,
     example: '2026-12',
     description:

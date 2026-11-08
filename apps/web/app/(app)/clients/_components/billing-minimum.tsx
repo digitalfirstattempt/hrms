@@ -2,6 +2,7 @@
 
 import {
   billingMinimumError,
+  quarterlyMinimumError,
   MINIMUM_EXCEPTION_KIND_LABEL,
   MINIMUM_EXCEPTION_KINDS,
   MINIMUM_REASON_MAX,
@@ -54,16 +55,21 @@ const ACTION_LABEL: Record<MinimumChange["action"], string> = {
   REQUEST_WITHDRAWN: "Request withdrawn",
 };
 
-const figures = (m: { minMonthlyPaise: number | null; minHeadcount: number | null }) =>
-  [m.minMonthlyPaise !== null && `${formatPaise(m.minMonthlyPaise)} a month`, m.minHeadcount !== null && `${m.minHeadcount} people`].filter(Boolean).join(" · ") || "none";
+const figures = (m: { minMonthlyPaise: number | null; minHeadcount: number | null; minQuarterlyPaise?: number | null }) =>
+  [
+    m.minMonthlyPaise !== null && `${formatPaise(m.minMonthlyPaise)} a month`,
+    m.minHeadcount !== null && `${m.minHeadcount} people`,
+    m.minQuarterlyPaise != null && `${formatPaise(m.minQuarterlyPaise)} a quarter`,
+  ].filter(Boolean).join(" · ") || "none";
 
 /** Typed rupees to paise; null = empty, undefined = not a number. */
 const toPaise = (text: string) => (text.trim() === "" ? null : rupeeInputToPaise(text));
 
-function StandingForm({ clientId, model, current, onDone }: { clientId: string; model: ClientCommercialModel; current: { minMonthlyPaise: number | null; minHeadcount: number | null }; onDone: () => void }) {
+function StandingForm({ clientId, model, current, onDone }: { clientId: string; model: ClientCommercialModel; current: { minMonthlyPaise: number | null; minHeadcount: number | null; minQuarterlyPaise: number | null }; onDone: () => void }) {
   const set = useSetMinimum(clientId);
   const [month, setMonth] = useState(current.minMonthlyPaise === null ? "" : paiseToRupeeInput(current.minMonthlyPaise));
   const [heads, setHeads] = useState(current.minHeadcount === null ? "" : String(current.minHeadcount));
+  const [quarter, setQuarter] = useState(current.minQuarterlyPaise === null ? "" : paiseToRupeeInput(current.minQuarterlyPaise));
   const [from, setFrom] = useState(currentMonthInIndia());
   const [problem, setProblem] = useState<string | null>(null);
   const retainer = model === "RETAINER";
@@ -74,10 +80,12 @@ function StandingForm({ clientId, model, current, onDone }: { clientId: string; 
     const paise = toPaise(month);
     if (paise === undefined) return setProblem("Enter the minimum in rupees.");
     const next = { minMonthlyPaise: paise, minHeadcount: wholeOrNull(heads) };
-    const message = billingMinimumError(model, next);
+    const quarterPaise = toPaise(quarter);
+    if (quarterPaise === undefined) return setProblem("Enter the quarterly commitment in rupees.");
+    const message = billingMinimumError(model, next) ?? (quarterPaise !== null ? quarterlyMinimumError(model) : null);
     setProblem(message);
     if (message) return;
-    set.mutate({ ...next, effectiveFrom: from }, {
+    set.mutate({ ...next, minQuarterlyPaise: quarterPaise, effectiveFrom: from }, {
       onSuccess: () => {
         toast.success("Minimum billing saved.");
         onDone();
@@ -97,6 +105,11 @@ function StandingForm({ clientId, model, current, onDone }: { clientId: string; 
       ) : (
         <Field id="minMonthlyPaise" label="Minimum monthly charge (₹)" hint="The month's service fee, over every site together, is never lower than this. Empty = none.">
           <Input id="minMonthlyPaise" inputMode="decimal" value={month} onChange={(e) => setMonth(e.target.value)} placeholder="150000" />
+        </Field>
+      )}
+      {!retainer && (
+        <Field id="minQuarterlyPaise" label="Quarterly commitment (₹)" hint="If a calendar quarter's service fee totals less than this, the shortfall is billed once, on the invoice of the quarter's last month. A surplus is not refunded. Empty = none.">
+          <Input id="minQuarterlyPaise" inputMode="decimal" value={quarter} onChange={(e) => setQuarter(e.target.value)} placeholder="450000" />
         </Field>
       )}
       {perHead && (
@@ -399,7 +412,7 @@ function Changes({ clientId }: { clientId: string }) {
             </span>
             {c.action === "TERMS_SET" && (
               <span className="tabular text-muted-foreground">
-                {figures({ minMonthlyPaise: c.fromMinMonthlyPaise, minHeadcount: c.fromMinHeadcount })} to {figures({ minMonthlyPaise: c.toMinMonthlyPaise, minHeadcount: c.toMinHeadcount })}
+                {figures({ minMonthlyPaise: c.fromMinMonthlyPaise, minHeadcount: c.fromMinHeadcount, minQuarterlyPaise: c.fromMinQuarterlyPaise })} to {figures({ minMonthlyPaise: c.toMinMonthlyPaise, minHeadcount: c.toMinHeadcount, minQuarterlyPaise: c.toMinQuarterlyPaise })}
               </span>
             )}
             {c.note && <span className="break-words text-muted-foreground">{c.note}</span>}
@@ -425,7 +438,7 @@ export function BillingMinimum({ clientId, model, isOwner, canRequest }: { clien
   const [editing, setEditing] = useState(false);
   const [adding, setAdding] = useState(false);
   const [showChanges, setShowChanges] = useState(false);
-  const none = !data || (data.minMonthlyPaise === null && data.minHeadcount === null);
+  const none = !data || (data.minMonthlyPaise === null && data.minHeadcount === null && data.minQuarterlyPaise === null);
 
   return (
     <section aria-labelledby="client-billing-minimum" className="grid grid-cols-[minmax(0,1fr)] gap-2 border-t pt-3">

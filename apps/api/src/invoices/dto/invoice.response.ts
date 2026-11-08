@@ -128,6 +128,10 @@ export class StaffingBasisResponse {
   @ApiProperty()
   extrasMarkupPaise: number;
 
+  /** The quarterly commitment shortfall billed on this invoice, 0 when none (T-1150, D-1133). */
+  @ApiProperty()
+  quarterTrueUpPaise: number;
+
   /** Null when no minimum applied to the month, and on invoices raised before minimum billing. */
   @ApiProperty({ type: StaffingMinimumBasisResponse, nullable: true })
   minimum: StaffingMinimumBasisResponse | null;

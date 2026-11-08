@@ -5,6 +5,8 @@ import {
 } from '@nestjs/common';
 import {
   ignoredMinimumNote,
+  isQuarterEndMonth,
+  quarterStartMonth,
   MAX_INVOICE_LINES,
   isStaffingFeeModel,
   monthSettledBy,
@@ -55,6 +57,7 @@ import {
   type SiteSplit,
   type StaffingExtraInput,
   type StaffingGroup,
+  type QuarterCommitment,
   type StaffingPlan,
 } from './staffing-invoice.js';
 import { toStaffingBasis, type StaffingBasis } from './staffing-basis.js';
@@ -64,6 +67,7 @@ function sameMinimum(a: MinimumForMonth, b: MinimumForMonth): boolean {
   return (
     a.effective.minMonthlyPaise === b.effective.minMonthlyPaise &&
     a.effective.minHeadcount === b.effective.minHeadcount &&
+    a.quarterlyPaise === b.quarterlyPaise &&
     (a.exception?.kind ?? null) === (b.exception?.kind ?? null)
   );
 }
@@ -202,6 +206,7 @@ export class StaffingInvoicesService {
       revisionId,
       plan,
       minimum,
+      quarter,
       billedExtras,
       split,
     } = await this.build(caller, dto, now, true);
@@ -227,6 +232,17 @@ export class StaffingInvoicesService {
             );
           }
           await this.assertSplitUnchanged(client.id, dto.month, split, tx);
+          if (quarter) {
+            const again = await this.quarterBilled(client.id, dto.month, tx);
+            if (
+              again.billedFeePaise !== quarter.billedFeePaise ||
+              again.alreadyTrueUpPaise !== quarter.alreadyTrueUpPaise
+            ) {
+              throw new ConflictException(
+                'Another invoice of this quarter changed while the invoice was being raised. Refresh and try again.',
+              );
+            }
+          }
         },
         lines: plan.lines.map((line) => ({
           candidateName: line.title,
@@ -488,6 +504,14 @@ export class StaffingInvoicesService {
     );
     // Minimum billing is the client's, for this month, with any exception (D-372 to D-374); the figures are copied into the basis below.
     const minimum = await this.minimums.forMonth(client.id, dto.month);
+    // A quarterly commitment is trued up on the invoice of the quarter's last month (T-1150, D-1133).
+    const quarter: (QuarterCommitment & { commitmentPaise: number }) | null =
+      minimum.quarterlyPaise !== null && isQuarterEndMonth(dto.month)
+        ? {
+            commitmentPaise: minimum.quarterlyPaise,
+            ...(await this.quarterBilled(client.id, dto.month, this.prisma)),
+          }
+        : null;
     const plan = planStaffingLines(
       terms,
       dto.month,
@@ -496,6 +520,7 @@ export class StaffingInvoicesService {
       minimum.effective,
       billedExtras,
       split.siteSplit,
+      quarter,
     );
     if (!plan) {
       throw new BadRequestException('These terms cannot price this month.');
@@ -591,6 +616,7 @@ export class StaffingInvoicesService {
       revisionId: found.revisionId,
       plan,
       minimum,
+      quarter,
       billedExtras,
       split: split.context,
     };
@@ -686,6 +712,42 @@ export class StaffingInvoicesService {
     return `The fee terms changed during this month (in force from ${day(atFirst.effectiveFrom)}, then from ${day(atLast.effectiveFrom)}). The whole month is priced on the first set.`;
   }
 
+  /**
+   * What the quarter's live staffing invoices up to and including `month` already billed of the service fee (fee, head
+   * count commitment and monthly top-up, never the pass-through), and of a quarterly true-up, read from the basis each
+   * stored (D-1133). One read for the preview and for the check under the lock.
+   */
+  private async quarterBilled(
+    clientId: string,
+    month: string,
+    db: Pick<Prisma.TransactionClient, 'invoice'>,
+  ): Promise<{ billedFeePaise: number; alreadyTrueUpPaise: number }> {
+    const rows = await db.invoice.findMany({
+      where: {
+        clientId,
+        kind: 'STAFFING',
+        status: 'ISSUED',
+        billingMonth: {
+          gte: toDbDate(`${quarterStartMonth(month)}-01`),
+          lte: toDbDate(`${month}-01`),
+        },
+      },
+      select: { staffingBasis: true },
+    });
+    let billedFeePaise = 0;
+    let alreadyTrueUpPaise = 0;
+    for (const r of rows) {
+      const basis = toStaffingBasis(r.staffingBasis);
+      if (!basis) continue;
+      billedFeePaise +=
+        basis.serviceFeePaise +
+        (basis.minimum?.commitmentPaise ?? 0) +
+        (basis.minimum?.topUpPaise ?? 0);
+      alreadyTrueUpPaise += basis.quarterTrueUpPaise;
+    }
+    return { billedFeePaise, alreadyTrueUpPaise };
+  }
+
   private basisOf(
     month: string,
     terms: CommercialTerms,
@@ -712,6 +774,7 @@ export class StaffingInvoicesService {
       adjustmentsPaise: plan.adjustmentsPaise,
       extrasCostPaise: plan.extrasCostPaise,
       extrasMarkupPaise: plan.extrasMarkupPaise,
+      quarterTrueUpPaise: plan.quarterTrueUpPaise,
       minimum: plan.minimum && {
         minMonthlyPaise: plan.minimum.minMonthlyPaise,
         minHeadcount: plan.minimum.minHeadcount,

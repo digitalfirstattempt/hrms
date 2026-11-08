@@ -7525,6 +7525,8 @@ model ClientBillingMinimum {
   effectiveFrom   DateTime @default("1970-01-01T00:00:00.000Z") @db.Date
   minMonthlyPaise Int?
   minHeadcount    Int?
+  /// Quarterly commitment (T-1150, D-1133): the least the service fee of a calendar quarter may total; the shortfall is billed once at the quarter end.
+  minQuarterlyPaise Int?
   updatedById     String
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
@@ -7611,6 +7613,8 @@ model ClientBillingMinimumChange {
   toMinMonthlyPaise   Int?
   fromMinHeadcount    Int?
   toMinHeadcount      Int?
+  fromMinQuarterlyPaise Int?
+  toMinQuarterlyPaise   Int?
   note                String?
   changedById         String
   createdAt           DateTime             @default(now())

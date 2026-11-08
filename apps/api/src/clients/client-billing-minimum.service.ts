@@ -8,6 +8,7 @@ import {
   billingMinimumError,
   effectiveMinimum,
   ignoredMinimumNote,
+  quarterlyMinimumError,
   NO_BILLING_MINIMUM,
   type BillingMinimum,
   type MinimumException,
@@ -53,6 +54,8 @@ const EXCEPTION_NOT_FOUND =
 /** What applies to one month: the standing figures, the live exception and the two combined (D-372, D-373). */
 export interface MinimumForMonth {
   standing: BillingMinimum;
+  /** The quarterly commitment in force that month (T-1150, D-1133); a WAIVED exception clears it. */
+  quarterlyPaise: number | null;
   /** The live exception and why the Owner made it (shown in the staffing raise preview, T-1153). */
   exception: (MinimumException & { reason: string }) | null;
   effective: BillingMinimum;
@@ -83,6 +86,7 @@ export class ClientBillingMinimumService {
     const select = {
       minMonthlyPaise: true,
       minHeadcount: true,
+      minQuarterlyPaise: true,
       effectiveFrom: true,
       updatedAt: true,
       updatedBy: WHO,
@@ -118,6 +122,7 @@ export class ClientBillingMinimumService {
     if (!row) {
       return {
         ...NO_BILLING_MINIMUM,
+        minQuarterlyPaise: null,
         effectiveFrom: null,
         updatedAt: null,
         updatedBy: null,
@@ -128,6 +133,7 @@ export class ClientBillingMinimumService {
     return {
       minMonthlyPaise: row.minMonthlyPaise,
       minHeadcount: row.minHeadcount,
+      minQuarterlyPaise: row.minQuarterlyPaise,
       effectiveFrom:
         fromDbDate(row.effectiveFrom) === UNDATED
           ? null
@@ -149,6 +155,7 @@ export class ClientBillingMinimumService {
       minMonthlyPaise: dto.minMonthlyPaise ?? null,
       minHeadcount: dto.minHeadcount ?? null,
     };
+    const quarterly = dto.minQuarterlyPaise ?? null;
     const today = indiaDay(now);
     await this.prisma.$transaction(async (tx) => {
       await lockClient(tx, clientId);
@@ -172,16 +179,25 @@ export class ClientBillingMinimumService {
       );
       const error = billingMinimumError(terms?.terms.model ?? null, next);
       if (error) throw new BadRequestException(error);
+      if (quarterly !== null && terms) {
+        const q = quarterlyMinimumError(terms.terms.model);
+        if (q) throw new BadRequestException(q);
+      }
       // What applies from that month today, so a step equal to it writes nothing.
       const before = await tx.clientBillingMinimum.findFirst({
         where: { clientId, effectiveFrom: { lte: toDbDate(from) } },
         orderBy: { effectiveFrom: 'desc' },
-        select: { minMonthlyPaise: true, minHeadcount: true },
+        select: {
+          minMonthlyPaise: true,
+          minHeadcount: true,
+          minQuarterlyPaise: true,
+        },
       });
-      const was = before ?? NO_BILLING_MINIMUM;
+      const was = before ?? { ...NO_BILLING_MINIMUM, minQuarterlyPaise: null };
       if (
         was.minMonthlyPaise === next.minMonthlyPaise &&
-        was.minHeadcount === next.minHeadcount
+        was.minHeadcount === next.minHeadcount &&
+        was.minQuarterlyPaise === quarterly
       ) {
         return;
       }
@@ -211,9 +227,14 @@ export class ClientBillingMinimumService {
           clientId,
           effectiveFrom: toDbDate(from),
           ...next,
+          minQuarterlyPaise: quarterly,
           updatedById: caller.id,
         },
-        update: { ...next, updatedById: caller.id },
+        update: {
+          ...next,
+          minQuarterlyPaise: quarterly,
+          updatedById: caller.id,
+        },
       });
       await tx.clientBillingMinimumChange.create({
         data: {
@@ -224,6 +245,8 @@ export class ClientBillingMinimumService {
           toMinMonthlyPaise: next.minMonthlyPaise,
           fromMinHeadcount: was.minHeadcount,
           toMinHeadcount: next.minHeadcount,
+          fromMinQuarterlyPaise: was.minQuarterlyPaise,
+          toMinQuarterlyPaise: quarterly,
           changedById: caller.id,
         },
       });
@@ -242,7 +265,11 @@ export class ClientBillingMinimumService {
       db.clientBillingMinimum.findFirst({
         where: { clientId, effectiveFrom: { lte: toDbDate(`${month}-01`) } },
         orderBy: { effectiveFrom: 'desc' },
-        select: { minMonthlyPaise: true, minHeadcount: true },
+        select: {
+          minMonthlyPaise: true,
+          minHeadcount: true,
+          minQuarterlyPaise: true,
+        },
       }),
       db.clientBillingMinimumException.findFirst({
         where: { clientId, month: toDbDate(`${month}-01`), cancelledAt: null },
@@ -264,7 +291,12 @@ export class ClientBillingMinimumService {
         }
       : null;
     return {
-      standing,
+      standing: {
+        minMonthlyPaise: standing.minMonthlyPaise,
+        minHeadcount: standing.minHeadcount,
+      },
+      quarterlyPaise:
+        exception?.kind === 'WAIVED' ? null : (row?.minQuarterlyPaise ?? null),
       exception,
       effective: effectiveMinimum(standing, exception),
     };
@@ -490,6 +522,8 @@ export class ClientBillingMinimumService {
           toMinMonthlyPaise: true,
           fromMinHeadcount: true,
           toMinHeadcount: true,
+          fromMinQuarterlyPaise: true,
+          toMinQuarterlyPaise: true,
           note: true,
           createdAt: true,
           changedBy: WHO,

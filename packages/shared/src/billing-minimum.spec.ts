@@ -4,6 +4,10 @@ import {
   ignoredMinimumNote,
   billingMinimumError,
   effectiveMinimum,
+  isQuarterEndMonth,
+  quarterlyMinimumError,
+  quarterStartMonth,
+  quarterTrueUpPaise,
   NO_BILLING_MINIMUM,
 } from "./billing-minimum.js";
 
@@ -117,5 +121,25 @@ describe("ignoredMinimumNote", () => {
   it("says so when the model cannot take the saved figures", () => {
     expect(ignoredMinimumNote("RETAINER", { minMonthlyPaise: 100, minHeadcount: null })).toMatch(/not applied/i);
     expect(ignoredMinimumNote("MARKUP", { minMonthlyPaise: null, minHeadcount: 3 })).toMatch(/not applied/i);
+  });
+});
+
+describe("quarterly commitment (T-1150)", () => {
+  it("knows the quarter and its last month", () => {
+    expect(isQuarterEndMonth("2026-12")).toBe(true);
+    expect(isQuarterEndMonth("2026-03")).toBe(true);
+    expect(isQuarterEndMonth("2026-11")).toBe(false);
+    expect(quarterStartMonth("2026-12")).toBe("2026-10");
+    expect(quarterStartMonth("2026-01")).toBe("2026-01");
+    expect(quarterStartMonth("2026-06")).toBe("2026-04");
+  });
+  it("true-up is the shortfall only, never negative", () => {
+    expect(quarterTrueUpPaise(900, 600, 0)).toBe(300);
+    expect(quarterTrueUpPaise(900, 1000, 0)).toBe(0);
+    expect(quarterTrueUpPaise(900, 600, 300)).toBe(0);
+  });
+  it("is refused for a retainer", () => {
+    expect(quarterlyMinimumError("RETAINER")).toMatch(/retainer/i);
+    expect(quarterlyMinimumError("PER_HEAD")).toBeNull();
   });
 });

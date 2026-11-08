@@ -346,6 +346,132 @@ describe('Minimum billing (e2e)', () => {
     expect(again.body.staffingBasis.minimum.minMonthlyPaise).toBe(1_200_000);
   });
 
+  /** The same approved people, with a payslip and an approved timesheet in September too (a quarter end). */
+  async function septemberFor(clientId: string) {
+    const sept = new Date('2026-09-01T00:00:00.000Z');
+    const deployments = await prisma.employeeDeployment.findMany({
+      where: { clientId },
+      select: { id: true, userId: true, timesheets: { select: { id: true } } },
+    });
+    for (const d of deployments) {
+      if (d.timesheets.length === 0) continue;
+      await prisma.payslip.create({
+        data: {
+          userId: d.userId,
+          generatedById: boss.id,
+          month: sept,
+          grossPaise: 1_000_000,
+          earningsPaise: 100_000,
+          unpaidLeavePaise: 50_000,
+          employerContributionsPaise: 120_000,
+        },
+      });
+      await prisma.deploymentTimesheet.create({
+        data: {
+          deploymentId: d.id,
+          month: sept,
+          status: 'CLIENT_APPROVED',
+          verifiedAt: new Date(),
+          verifiedById: boss.id,
+          approverName: 'Deepa client',
+          approvedOn: day('2026-09-30'),
+          clientApprovedAt: new Date(),
+          clientApprovedById: boss.id,
+          createdById: boss.id,
+        },
+      });
+    }
+  }
+
+  it('bills a quarterly commitment shortfall once, at the quarter end (T-1150, D-1133)', async () => {
+    const client = await twoSites(); // fee 400,000 a month
+    expect(
+      (await put(cookies.boss, path(client.id), { minQuarterlyPaise: 1_500_000 }))
+        .status,
+    ).toBe(200);
+    const saved = await get(cookies.accounts, path(client.id));
+    expect(saved.body.minQuarterlyPaise).toBe(1_500_000);
+    const changes = await get(cookies.boss, path(client.id, '/changes'));
+    expect(changes.body.items[0]).toMatchObject({
+      fromMinQuarterlyPaise: null,
+      toMinQuarterlyPaise: 1_500_000,
+    });
+    // August is not a quarter end: no true-up yet.
+    const aug = await raise(cookies.accounts, {
+      clientId: client.id,
+      month: MONTH,
+    });
+    expect(aug.status, JSON.stringify(aug.body)).toBe(201);
+    expect(aug.body.subtotalPaise).toBe(400_000);
+    expect(aug.body.staffingBasis.quarterTrueUpPaise).toBe(0);
+
+    await septemberFor(client.id);
+    const sep = await preview(cookies.accounts, {
+      clientId: client.id,
+      month: '2026-09',
+    });
+    expect(sep.status, JSON.stringify(sep.body)).toBe(200);
+    const trueUp = sep.body.lines.filter(
+      (l: { title: string }) => l.title === 'Quarterly minimum true-up',
+    );
+    // 1,500,000 less August 400,000 and September 400,000 (July was not billed here).
+    expect(trueUp).toHaveLength(1);
+    expect(trueUp[0].amountPaise).toBe(700_000);
+    expect(sep.body.subtotalPaise).toBe(1_100_000);
+    expect(sep.body.basis.quarterTrueUpPaise).toBe(700_000);
+
+    const raised = await raise(cookies.accounts, {
+      clientId: client.id,
+      month: '2026-09',
+    });
+    expect(raised.status, JSON.stringify(raised.body)).toBe(201);
+    expect(raised.body.subtotalPaise).toBe(1_100_000);
+    expect(raised.body.staffingBasis.quarterTrueUpPaise).toBe(700_000);
+    // Billed once: the month is invoiced, a second raise is refused.
+    const twice = await raise(cookies.accounts, {
+      clientId: client.id,
+      month: '2026-09',
+    });
+    expect(twice.status).toBe(409);
+  });
+
+  it('a quarter that reaches the commitment bills no true-up and a waiver clears it', async () => {
+    const met = await twoSites();
+    await put(cookies.boss, path(met.id), { minQuarterlyPaise: 700_000 });
+    await septemberFor(met.id);
+    const aug = await raise(cookies.accounts, { clientId: met.id, month: MONTH });
+    expect(aug.status).toBe(201);
+    const sep = await preview(cookies.accounts, { clientId: met.id, month: '2026-09' });
+    expect(sep.status, JSON.stringify(sep.body)).toBe(200);
+    expect(sep.body.subtotalPaise).toBe(400_000);
+    expect(sep.body.basis.quarterTrueUpPaise).toBe(0);
+
+    const waived = await twoSites();
+    await put(cookies.boss, path(waived.id), { minQuarterlyPaise: 5_000_000 });
+    await septemberFor(waived.id);
+    const before = await preview(cookies.accounts, { clientId: waived.id, month: '2026-09' });
+    expect(before.body.basis.quarterTrueUpPaise).toBe(4_600_000);
+    const ex = await post(cookies.boss, path(waived.id, '/exceptions'), {
+      month: '2026-09',
+      kind: 'WAIVED',
+      reason: 'Deepa agreed to waive it',
+    });
+    expect(ex.status, JSON.stringify(ex.body)).toBe(201);
+    const after = await preview(cookies.accounts, { clientId: waived.id, month: '2026-09' });
+    expect(after.body.basis.quarterTrueUpPaise).toBe(0);
+  });
+
+  it('refuses a quarterly commitment on a retainer', async () => {
+    const client = await makeClient({
+      commercialModel: 'RETAINER',
+      feePaise: 500_000,
+    });
+    const res = await put(cookies.boss, path(client.id), {
+      minQuarterlyPaise: 1_000_000,
+    });
+    expect(res.status).toBe(400);
+  });
+
   it('the staffing quote adds the minimum to its total', async () => {
     const client = await twoSites();
     await put(cookies.boss, path(client.id), { minMonthlyPaise: 1_000_000 });
