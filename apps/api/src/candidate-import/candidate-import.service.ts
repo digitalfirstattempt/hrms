@@ -9,6 +9,7 @@ import {
 import {
   BadRequestException,
   ConflictException,
+  HttpException,
   Injectable,
   Logger,
 } from '@nestjs/common';
@@ -17,6 +18,15 @@ import {
   CandidatesService,
   EMAIL_TAKEN,
 } from '../candidates/candidates.service.js';
+import { requirementScope } from '../common/data-scope.js';
+import {
+  CLIENT_ARCHIVED,
+  NOT_APPROVED,
+  NOT_OPEN,
+  NO_REQUIREMENT,
+  SubmissionsService,
+} from '../submissions/submissions.service.js';
+import { findVendorInScope } from '../vendors/vendor-access.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   convertRow,
@@ -44,7 +54,7 @@ export type UploadedImport = {
   buffer: Buffer;
 };
 
-type Caller = Pick<SessionUser, 'id' | 'agencyId'>;
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
 export const IMPORT_NO_FILE = 'Choose a CSV or Excel file.';
 export { IMPORT_BAD_MAPPING };
@@ -54,6 +64,8 @@ export const IMPORT_ROW_FAILED =
   'This row could not be saved. Try it again in a new file.';
 export const IMPORT_NEEDS_CONSENT_SOURCE =
   'Choose how the consent in your file was given.';
+export const IMPORT_NEEDS_VENDOR_CONSENT =
+  'Confirm the candidates agreed to be represented by this vendor.';
 
 /**
  * Bulk candidate import (T-840, F-107, D-288 to D-290). Every row is a normal candidate create: the same DTO rules,
@@ -68,6 +80,7 @@ export class CandidateImportService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly candidates: CandidatesService,
+    private readonly submissions: SubmissionsService,
   ) {}
 
   /** Reads the file and suggests which column fills which field. Writes nothing and keeps nothing. */
@@ -100,11 +113,14 @@ export class CandidateImportService {
       throw new BadRequestException(IMPORT_NEEDS_CONSENT_SOURCE);
     }
     const validateOnly = dto.validateOnly === true;
+    const vendorId = await this.checkVendor(caller, dto);
+    const requirementId = await this.checkRequirement(caller, dto);
 
     const rejected: CandidateImportRejected[] = [];
     let valid = 0;
     let imported = 0;
     let consentRecorded = 0;
+    let submitted = 0;
     const phoneRow = new Map<string, number>();
     const emailRow = new Map<string, number>();
 
@@ -149,6 +165,9 @@ export class CandidateImportService {
         );
         continue;
       }
+      const progress: { step: 'candidate' | 'submission' } = {
+        step: 'candidate',
+      };
       try {
         if (validateOnly) {
           await this.candidates.assertUnique(
@@ -159,7 +178,18 @@ export class CandidateImportService {
         } else {
           // One transaction per row: the candidate and its consent record land together or not at all.
           await this.prisma.$transaction(async (tx) => {
-            const saved = await this.candidates.create(caller, candidate, tx);
+            const saved = await this.candidates.create(
+              caller,
+              candidate,
+              tx,
+              vendorId
+                ? {
+                    vendorId,
+                    vendorConsentAt: new Date(),
+                    submittedByVendorUserId: null,
+                  }
+                : undefined,
+            );
             if (consent && dto.consentSource) {
               await tx.candidateConsentEvent.create({
                 data: {
@@ -172,8 +202,20 @@ export class CandidateImportService {
                 },
               });
             }
+            if (requirementId) {
+              progress.step = 'submission';
+              await this.submissions.create(
+                caller,
+                { candidateId: saved.id, requirementId },
+                tx,
+                'Added by bulk import.',
+                false,
+                true,
+              );
+            }
           });
           if (consent) consentRecorded += 1;
+          if (requirementId) submitted += 1;
           imported += 1;
         }
         valid += 1;
@@ -181,6 +223,11 @@ export class CandidateImportService {
         phoneRow.set(candidate.phone, row.line);
         if (candidate.email) emailRow.set(candidate.email, row.line);
       } catch (error) {
+        // The whole row rolled back with the candidate: say why the requirement refused it.
+        if (progress.step === 'submission' && error instanceof HttpException) {
+          reject(error.message, 'NOT_SUBMITTED');
+          continue;
+        }
         if (error instanceof ConflictException) {
           const reason = error.message;
           reject(
@@ -203,8 +250,60 @@ export class CandidateImportService {
       imported,
       valid,
       consentRecorded,
+      submitted,
       rejected,
     };
+  }
+
+  /** The vendor to set on every row, or undefined. Owner and Manager only (the vendor scope), and the candidates' consent must be confirmed. */
+  private async checkVendor(
+    caller: Caller,
+    dto: ImportCandidatesDto,
+  ): Promise<string | undefined> {
+    if (!dto.vendorId) return undefined;
+    if (dto.vendorConsent !== true) {
+      throw new BadRequestException(IMPORT_NEEDS_VENDOR_CONSENT);
+    }
+    const vendor = await findVendorInScope(
+      this.prisma,
+      caller,
+      dto.vendorId,
+      { id: true },
+      true,
+    );
+    return vendor.id;
+  }
+
+  /** The requirement to put every row forward for, or undefined. It must be open, approved and one the caller works on. */
+  private async checkRequirement(
+    caller: Caller,
+    dto: ImportCandidatesDto,
+  ): Promise<string | undefined> {
+    if (!dto.requirementId) return undefined;
+    const requirement = await this.prisma.requirement.findFirst({
+      where: {
+        AND: [
+          { id: dto.requirementId },
+          requirementScope(caller),
+          { archivedAt: null },
+        ],
+      },
+      select: {
+        id: true,
+        status: true,
+        approvalStatus: true,
+        client: { select: { archivedAt: true } },
+      },
+    });
+    if (!requirement) throw new BadRequestException(NO_REQUIREMENT);
+    if (requirement.client.archivedAt) {
+      throw new BadRequestException(CLIENT_ARCHIVED);
+    }
+    if (requirement.status !== 'OPEN') throw new BadRequestException(NOT_OPEN);
+    if (requirement.approvalStatus !== 'APPROVED') {
+      throw new BadRequestException(NOT_APPROVED);
+    }
+    return requirement.id;
   }
 
   private read(file: UploadedImport | undefined): ImportFile {

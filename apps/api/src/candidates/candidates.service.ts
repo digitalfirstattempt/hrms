@@ -55,7 +55,7 @@ export type VendorOrigin = {
   vendorId: string;
   vendorConsentAt: Date;
   /** The portal login (main or seat) that added it (T-886, D-369). */
-  submittedByVendorUserId: string;
+  submittedByVendorUserId: string | null;
 };
 
 /** Most matches a sort by a custom field orders in memory (T-986, D-933). */

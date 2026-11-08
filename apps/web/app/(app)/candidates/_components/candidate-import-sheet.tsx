@@ -1,19 +1,23 @@
 "use client";
 
-import { CANDIDATE_IMPORT_FIELDS, CANDIDATE_IMPORT_MAX_MB, CANDIDATE_IMPORT_MAX_ROWS, CONSENT_SOURCE_LABEL, CONSENT_SOURCES} from "@fa/shared";
+import { CANDIDATE_IMPORT_FIELDS, CANDIDATE_IMPORT_MAX_MB, CANDIDATE_IMPORT_MAX_ROWS, CONSENT_SOURCE_LABEL, CONSENT_SOURCES, canAccess, findNavItem } from "@fa/shared";
 import { Download } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Field, invalidProps } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
+import { OptionPicker, useSettledSearch, type PickerOption } from "@/components/patterns/option-picker";
+import { RequirementPicker } from "@/components/patterns/requirement-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { vendorCode } from "@/lib/codes";
+import { useCurrentUser } from "@/lib/session";
 import { saveBlob } from "@/lib/save-blob";
 import { importErrorReport } from "./import-report";
-import { useImportCandidates, usePreviewCandidateImport, type CandidateImportPreview, type CandidateImportResult } from "./queries";
+import { useImportCandidates, useImportVendorOptions, usePreviewCandidateImport, type CandidateImportPreview, type CandidateImportResult } from "./queries";
 
 const SKIP = "__skip__";
 const TEMPLATE = `${CANDIDATE_IMPORT_FIELDS.map((field) => field.label).join(",")}\n`;
@@ -56,6 +60,9 @@ function ImportFlow({ onClose, onImported }: { onClose: () => void; onImported?:
   const [fileError, setFileError] = useState<string | null>(null);
   const [mappingError, setMappingError] = useState<string | null>(null);
   const [result, setResult] = useState<CandidateImportResult | null>(null);
+  const [vendor, setVendor] = useState<PickerOption | null>(null);
+  const [vendorAgreed, setVendorAgreed] = useState(false);
+  const [requirement, setRequirement] = useState<PickerOption | null>(null);
   // Changing the key clears the file input, so a fixed file can be chosen again.
   const [round, setRound] = useState(0);
 
@@ -64,6 +71,9 @@ function ImportFlow({ onClose, onImported }: { onClose: () => void; onImported?:
     setRead(null);
     setMapping({});
     setResult(null);
+    setVendor(null);
+    setVendorAgreed(false);
+    setRequirement(null);
     setRound((n) => n + 1);
     preview.reset();
     run.reset();
@@ -141,9 +151,13 @@ function ImportFlow({ onClose, onImported }: { onClose: () => void; onImported?:
       setMappingError("Choose how the consent in your file was given.");
       return;
     }
+    if (vendor && !vendorAgreed) {
+      setMappingError("Confirm the candidates agreed to be represented by this vendor.");
+      return;
+    }
     setMappingError(null);
     run.mutate(
-      { file, mapping, consentSource: mapped("consent") ? consentSource : undefined, validateOnly },
+      { file, mapping, consentSource: mapped("consent") ? consentSource : undefined, validateOnly, vendorId: vendor?.id, requirementId: requirement?.id },
       {
         onSuccess: (data) => {
           setResult(data);
@@ -218,6 +232,26 @@ function ImportFlow({ onClose, onImported }: { onClose: () => void; onImported?:
             </Select>
           </Field>
         )}
+        <Placement
+          vendor={vendor}
+          onVendor={(next) => {
+            setVendor(next);
+            setVendorAgreed(false);
+            setMappingError(null);
+            setResult(null);
+          }}
+          vendorAgreed={vendorAgreed}
+          onVendorAgreed={(next) => {
+            setVendorAgreed(next);
+            setMappingError(null);
+          }}
+          requirement={requirement}
+          onRequirement={(next) => {
+            setRequirement(next);
+            setResult(null);
+          }}
+          locked={imported}
+        />
         {mappingError && (
           <p role="alert" className="text-sm text-danger">
             {mappingError}
@@ -249,10 +283,84 @@ function ImportFlow({ onClose, onImported }: { onClose: () => void; onImported?:
   );
 }
 
+/** Optional extras for the whole file (T-985, D-944): the vendor the candidates came through, and a requirement to put them forward for. */
+function Placement({
+  vendor,
+  onVendor,
+  vendorAgreed,
+  onVendorAgreed,
+  requirement,
+  onRequirement,
+  locked,
+}: {
+  vendor: PickerOption | null;
+  onVendor: (vendor: PickerOption | null) => void;
+  vendorAgreed: boolean;
+  onVendorAgreed: (agreed: boolean) => void;
+  requirement: PickerOption | null;
+  onRequirement: (requirement: PickerOption | null) => void;
+  locked: boolean;
+}) {
+  const me = useCurrentUser();
+  // Only people who can open Vendors may name one; the API enforces it (404 for anyone else).
+  const vendorItem = findNavItem("vendors");
+  const canPickVendor = vendorItem ? canAccess(me.role, vendorItem) : false;
+  const search = useSettledSearch();
+  const vendors = useImportVendorOptions(canPickVendor && !locked, search.q);
+  return (
+    <fieldset className="grid gap-4" disabled={locked}>
+      <legend className="mb-1 text-sm font-medium">For every candidate in the file (optional)</legend>
+      {canPickVendor && (
+        <div className="grid gap-2">
+          <OptionPicker
+            id="import-vendor"
+            label="Source vendor"
+            required={false}
+            placeholder="Search by name or code"
+            selected={vendor}
+            onSelect={onVendor}
+            typed={search.typed}
+            onType={search.setTyped}
+            loadError={vendors.error}
+            isPending={vendors.isPending}
+            options={vendors.data?.items.map((v) => ({ id: v.id, title: v.name, detail: vendorCode(v.code) }))}
+            emptyHint="No active vendor matches."
+          />
+          {vendor && (
+            <>
+              <label className="flex cursor-pointer items-start gap-2 text-sm">
+                <input type="checkbox" checked={vendorAgreed} onChange={(e) => onVendorAgreed(e.target.checked)} className="mt-0.5 size-4 accent-primary" />
+                The candidates agreed to be represented by {vendor.title}.
+              </label>
+              <div>
+                <Button type="button" variant="ghost" size="sm" onClick={() => onVendor(null)}>
+                  Clear vendor
+                </Button>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+      <div className="grid gap-2">
+        <RequirementPicker required={false} selected={requirement} onSelect={onRequirement} />
+        {requirement && (
+          <div>
+            <Button type="button" variant="ghost" size="sm" onClick={() => onRequirement(null)}>
+              Clear requirement
+            </Button>
+          </div>
+        )}
+        <p className="text-xs text-muted-foreground">Each added candidate is put forward for the requirement at Interested. A row it refuses is listed and not imported.</p>
+      </div>
+    </fieldset>
+  );
+}
+
 function ImportResult({ result, headers }: { result: CandidateImportResult; headers: string[] }) {
   return (
     <section aria-live="polite" className="grid gap-3">
       <p className="text-sm font-medium">{summary(result)}</p>
+      {result.submitted > 0 && <p className="text-sm text-muted-foreground">{candidates(result.submitted)} put forward for the requirement.</p>}
       {result.consentRecorded > 0 && <p className="text-sm text-muted-foreground">Consent recorded for {candidates(result.consentRecorded)}.</p>}
       {result.rejected.length > 0 && (
         <>

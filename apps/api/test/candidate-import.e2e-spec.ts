@@ -1,5 +1,5 @@
 import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
-import { randomInt } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import { CANDIDATE_IMPORT_MAX_BYTES, ROLES } from '@fa/shared';
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
@@ -29,6 +29,7 @@ type Result = {
   imported: number;
   valid: number;
   consentRecorded: number;
+  submitted: number;
   rejected: {
     row: number;
     name: string;
@@ -44,6 +45,7 @@ describe('Candidate import (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
   const phones: string[] = [];
+  const vendorIds: string[] = [];
 
   const phone = () => {
     const value = randomPhone();
@@ -109,7 +111,19 @@ describe('Candidate import (e2e)', () => {
     await prisma.candidateConsentEvent.deleteMany({
       where: { candidateId: { in: ids } },
     });
+    await prisma.submissionStageChange.deleteMany({
+      where: { submission: { candidateId: { in: ids } } },
+    });
+    await prisma.submission.deleteMany({ where: { candidateId: { in: ids } } });
     await prisma.candidate.deleteMany({ where: { id: { in: ids } } });
+    await prisma.requirementAssignment.deleteMany({
+      where: { userId: { in: userIds } },
+    });
+    await prisma.requirement.deleteMany({
+      where: { createdById: { in: userIds } },
+    });
+    await prisma.client.deleteMany({ where: { managerId: { in: userIds } } });
+    await prisma.vendor.deleteMany({ where: { id: { in: vendorIds } } });
     // Lowest rung first: reportsToId restricts deletes.
     for (const role of [...ROLES].reverse()) {
       await prisma.user.deleteMany({
@@ -407,5 +421,139 @@ describe('Candidate import (e2e)', () => {
       expect(res.status, name).toBe(400);
     }
     expect(await prisma.candidate.count({ where: { phone: unique } })).toBe(0);
+  });
+
+  /** An Owner, a Manager with a vendor, an open requirement on the Manager's client and a recruiter assigned to it. */
+  async function placement() {
+    const boss = await createDeepa('BOSS');
+    const manager = await createDeepa('MANAGER', boss.id);
+    const tl = await createDeepa('TL', manager.id);
+    const rec = await createDeepa('RECRUITER', tl.id);
+    const client = await prisma.client.create({
+      data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
+        name: `Deepa ${randomUUID().slice(0, 8)} Textiles`,
+        managerId: manager.id,
+        createdById: boss.id,
+      },
+      select: { id: true },
+    });
+    const requirement = await prisma.requirement.create({
+      data: {
+        clientId: client.id,
+        title: `Telecaller ${randomUUID().slice(0, 8)}`,
+        createdById: manager.id,
+        assignments: { create: { userId: rec.id, assignedById: manager.id } },
+      },
+      select: { id: true },
+    });
+    const vendor = await prisma.vendor.create({
+      data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
+        name: `Deepa ${randomUUID().slice(0, 8)} Staffing`,
+        city: 'Pune',
+        contactName: 'Deepa',
+        contactPhone: phone(),
+        ownerId: manager.id,
+        createdById: boss.id,
+      },
+      select: { id: true },
+    });
+    vendorIds.push(vendor.id);
+    return {
+      requirement,
+      vendor,
+      managerCookie: await sessionFor(manager),
+      recCookie: await sessionFor(rec),
+      bossCookie: await sessionFor(boss),
+    };
+  }
+
+  // T-985 (D-944): a vendor and a requirement for the whole file.
+  it('sets the vendor on every row and puts each added candidate forward for the requirement', async () => {
+    const { requirement, vendor, managerCookie } = await placement();
+    const [a, b, dup] = [phone(), phone(), phone()];
+    await prisma.candidate.create({
+      data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
+        name: 'Deepa',
+        phone: dup,
+        ownerId: (await prisma.user.findFirstOrThrow({ where: { id: { in: userIds } } })).id,
+      },
+    });
+    const csv = `Full Name,Mobile,Email,Experience,CTC,Consent\nDeepa,${a},,,,\nDeepa,${b},,,,\nDeepa,${dup},,,,`;
+    const res = await run(managerCookie, csv, {
+      vendorId: vendor.id,
+      vendorConsent: 'true',
+      requirementId: requirement.id,
+    });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    const body = res.body as Result;
+    expect(body.imported).toBe(2);
+    expect(body.submitted).toBe(2);
+    expect(body.rejected.map((r) => r.code)).toEqual(['PHONE_TAKEN']);
+    const rows = await prisma.candidate.findMany({
+      where: { phone: { in: [a, b] } },
+      include: { submissions: true },
+    });
+    expect(rows).toHaveLength(2);
+    for (const row of rows) {
+      expect(row.vendorId).toBe(vendor.id);
+      expect(row.vendorConsentAt).not.toBeNull();
+      expect(row.submissions).toHaveLength(1);
+      expect(row.submissions[0].requirementId).toBe(requirement.id);
+      expect(row.submissions[0].stage).toBe('INTERESTED');
+    }
+  });
+
+  it('puts rows forward without a vendor, and a dry run writes nothing', async () => {
+    const { requirement, recCookie } = await placement();
+    const mobile = phone();
+    const csv = `Full Name,Mobile,Email,Experience,CTC,Consent\nDeepa,${mobile},,,,`;
+    const check = await run(recCookie, csv, {
+      requirementId: requirement.id,
+      validateOnly: 'true',
+    });
+    expect(check.status, JSON.stringify(check.body)).toBe(200);
+    expect((check.body as Result).valid).toBe(1);
+    expect(await prisma.candidate.count({ where: { phone: mobile } })).toBe(0);
+    const res = await run(recCookie, csv, { requirementId: requirement.id });
+    expect((res.body as Result).submitted).toBe(1);
+    const row = await prisma.candidate.findFirstOrThrow({
+      where: { phone: mobile },
+      include: { submissions: true },
+    });
+    expect(row.vendorId).toBeNull();
+    expect(row.submissions[0].ownerId).toBe(row.ownerId);
+  });
+
+  it('refuses a bad vendor or requirement before any row is read, and a refused row leaves no candidate', async () => {
+    const { requirement, vendor, managerCookie, recCookie, bossCookie } =
+      await placement();
+    const mobile = phone();
+    const csv = `Full Name,Mobile,Email,Experience,CTC,Consent\nDeepa,${mobile},,,,`;
+    const refused = async (
+      cookie: string,
+      fields: Record<string, string>,
+      status: number,
+    ) => {
+      const res = await run(cookie, csv, fields);
+      expect(res.status, JSON.stringify(fields)).toBe(status);
+      expect(await prisma.candidate.count({ where: { phone: mobile } })).toBe(0);
+    };
+    // Vendor without the consent confirmation.
+    await refused(managerCookie, { vendorId: vendor.id }, 400);
+    // A Recruiter has no vendor scope.
+    await refused(recCookie, { vendorId: vendor.id, vendorConsent: 'true' }, 404);
+    await refused(managerCookie, { vendorId: 'nope' }, 400);
+    await refused(managerCookie, { requirementId: randomUUID() }, 400);
+    // A requirement the recruiter does not work on is outside their scope; the Owner sees it.
+    const other = await placement();
+    await refused(recCookie, { requirementId: other.requirement.id }, 400);
+    await prisma.requirement.update({
+      where: { id: requirement.id },
+      data: { status: 'ON_HOLD' },
+    });
+    await refused(bossCookie, { requirementId: requirement.id }, 400);
   });
 });

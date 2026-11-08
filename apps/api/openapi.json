@@ -10124,6 +10124,21 @@
                       "true",
                       "false"
                     ]
+                  },
+                  "vendorId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "vendorConsent": {
+                    "type": "string",
+                    "enum": [
+                      "true",
+                      "false"
+                    ]
+                  },
+                  "requirementId": {
+                    "type": "string",
+                    "format": "uuid"
                   }
                 }
               }
@@ -10147,6 +10162,300 @@
         },
         "tags": [
           "CandidateImport"
+        ]
+      }
+    },
+    "/submissions": {
+      "get": {
+        "operationId": "SubmissionsController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "stage",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "INTERESTED",
+                "CV_SUBMITTED",
+                "SCREENING",
+                "INTERVIEW_SCHEDULED",
+                "INTERVIEW_COMPLETED",
+                "SELECTED",
+                "JOINED",
+                "DROPPED"
+              ]
+            }
+          },
+          {
+            "name": "candidateId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionPage"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Submissions"
+        ]
+      },
+      "post": {
+        "operationId": "SubmissionsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSubmissionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, the candidate or requirement is not one of yours or not open, a required pre-screening answer is missing, or a knockout is not met."
+          },
+          "409": {
+            "description": "The candidate is already in the pipeline for this requirement."
+          }
+        },
+        "tags": [
+          "Submissions"
+        ]
+      }
+    },
+    "/submissions/{id}": {
+      "get": {
+        "operationId": "SubmissionsController_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          }
+        },
+        "tags": [
+          "Submissions"
+        ]
+      }
+    },
+    "/submissions/{id}/stage-changes": {
+      "get": {
+        "operationId": "SubmissionsController_stageChanges",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StageChangePage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          }
+        },
+        "tags": [
+          "Submissions"
+        ]
+      }
+    },
+    "/submissions/{id}/prescreen": {
+      "get": {
+        "operationId": "SubmissionsController_prescreen",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionPrescreenResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          }
+        },
+        "tags": [
+          "Submissions"
+        ]
+      }
+    },
+    "/submissions/{id}/move": {
+      "post": {
+        "operationId": "SubmissionsController_move",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveSubmissionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid stage, the same stage, or Joined before the joining date is set."
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          },
+          "409": {
+            "description": "Someone else moved it meanwhile."
+          }
+        },
+        "tags": [
+          "Submissions"
         ]
       }
     },
@@ -11075,300 +11384,6 @@
         },
         "tags": [
           "Leads"
-        ]
-      }
-    },
-    "/submissions": {
-      "get": {
-        "operationId": "SubmissionsController_list",
-        "parameters": [
-          {
-            "name": "page",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "maximum": 10000,
-              "default": 1,
-              "type": "number"
-            }
-          },
-          {
-            "name": "pageSize",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "maximum": 100,
-              "default": 20,
-              "type": "number"
-            }
-          },
-          {
-            "name": "q",
-            "required": false,
-            "in": "query",
-            "description": "Search text.",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "stage",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "INTERESTED",
-                "CV_SUBMITTED",
-                "SCREENING",
-                "INTERVIEW_SCHEDULED",
-                "INTERVIEW_COMPLETED",
-                "SELECTED",
-                "JOINED",
-                "DROPPED"
-              ]
-            }
-          },
-          {
-            "name": "candidateId",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SubmissionPage"
-                }
-              }
-            }
-          }
-        },
-        "tags": [
-          "Submissions"
-        ]
-      },
-      "post": {
-        "operationId": "SubmissionsController_create",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateSubmissionDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SubmissionResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid input, the candidate or requirement is not one of yours or not open, a required pre-screening answer is missing, or a knockout is not met."
-          },
-          "409": {
-            "description": "The candidate is already in the pipeline for this requirement."
-          }
-        },
-        "tags": [
-          "Submissions"
-        ]
-      }
-    },
-    "/submissions/{id}": {
-      "get": {
-        "operationId": "SubmissionsController_findOne",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SubmissionResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found or outside your scope."
-          }
-        },
-        "tags": [
-          "Submissions"
-        ]
-      }
-    },
-    "/submissions/{id}/stage-changes": {
-      "get": {
-        "operationId": "SubmissionsController_stageChanges",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "page",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "maximum": 10000,
-              "default": 1,
-              "type": "number"
-            }
-          },
-          {
-            "name": "pageSize",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "maximum": 100,
-              "default": 20,
-              "type": "number"
-            }
-          },
-          {
-            "name": "q",
-            "required": false,
-            "in": "query",
-            "description": "Search text.",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StageChangePage"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found or outside your scope."
-          }
-        },
-        "tags": [
-          "Submissions"
-        ]
-      }
-    },
-    "/submissions/{id}/prescreen": {
-      "get": {
-        "operationId": "SubmissionsController_prescreen",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SubmissionPrescreenResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found or outside your scope."
-          }
-        },
-        "tags": [
-          "Submissions"
-        ]
-      }
-    },
-    "/submissions/{id}/move": {
-      "post": {
-        "operationId": "SubmissionsController_move",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/MoveSubmissionDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SubmissionResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid stage, the same stage, or Joined before the joining date is set."
-          },
-          "404": {
-            "description": "Not found or outside your scope."
-          },
-          "409": {
-            "description": "Someone else moved it meanwhile."
-          }
-        },
-        "tags": [
-          "Submissions"
         ]
       }
     },
@@ -46430,6 +46445,7 @@
               "PHONE_TAKEN",
               "EMAIL_TAKEN",
               "DUPLICATE_IN_FILE",
+              "NOT_SUBMITTED",
               "FAILED"
             ]
           },
@@ -46476,6 +46492,10 @@
             "type": "number",
             "example": 40
           },
+          "submitted": {
+            "type": "number",
+            "example": 118
+          },
           "rejected": {
             "type": "array",
             "items": {
@@ -46490,7 +46510,396 @@
           "imported",
           "valid",
           "consentRecorded",
+          "submitted",
           "rejected"
+        ]
+      },
+      "SubmissionRejectionReason": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ]
+      },
+      "SubmissionClientSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "SubmissionRequirementSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "number"
+          },
+          "title": {
+            "type": "string"
+          },
+          "client": {
+            "$ref": "#/components/schemas/SubmissionClientSummary"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "title",
+          "client"
+        ]
+      },
+      "SubmissionPendingRequest": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "toStage": {
+            "type": "string",
+            "enum": [
+              "INTERESTED",
+              "CV_SUBMITTED",
+              "SCREENING",
+              "INTERVIEW_SCHEDULED",
+              "INTERVIEW_COMPLETED",
+              "SELECTED",
+              "JOINED",
+              "DROPPED"
+            ]
+          },
+          "requestedBy": {
+            "$ref": "#/components/schemas/SubmissionPerson"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "toStage",
+          "requestedBy",
+          "createdAt"
+        ]
+      },
+      "SubmissionResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "stage": {
+            "type": "string",
+            "enum": [
+              "INTERESTED",
+              "CV_SUBMITTED",
+              "SCREENING",
+              "INTERVIEW_SCHEDULED",
+              "INTERVIEW_COMPLETED",
+              "SELECTED",
+              "JOINED",
+              "DROPPED"
+            ]
+          },
+          "rejectionReason": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SubmissionRejectionReason"
+              }
+            ]
+          },
+          "stageSince": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "candidate": {
+            "$ref": "#/components/schemas/SubmissionCandidateSummary"
+          },
+          "requirement": {
+            "$ref": "#/components/schemas/SubmissionRequirementSummary"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/SubmissionPerson"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "pendingRequest": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SubmissionPendingRequest"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "stage",
+          "rejectionReason",
+          "stageSince",
+          "candidate",
+          "requirement",
+          "owner",
+          "createdAt",
+          "pendingRequest"
+        ]
+      },
+      "SubmissionPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SubmissionResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "StageChangeResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fromStage": {
+            "type": "string",
+            "enum": [
+              "INTERESTED",
+              "CV_SUBMITTED",
+              "SCREENING",
+              "INTERVIEW_SCHEDULED",
+              "INTERVIEW_COMPLETED",
+              "SELECTED",
+              "JOINED",
+              "DROPPED"
+            ],
+            "nullable": true
+          },
+          "toStage": {
+            "type": "string",
+            "enum": [
+              "INTERESTED",
+              "CV_SUBMITTED",
+              "SCREENING",
+              "INTERVIEW_SCHEDULED",
+              "INTERVIEW_COMPLETED",
+              "SELECTED",
+              "JOINED",
+              "DROPPED"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "changedBy": {
+            "$ref": "#/components/schemas/SubmissionPerson"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "fromStage",
+          "toStage",
+          "note",
+          "changedBy",
+          "createdAt"
+        ]
+      },
+      "StageChangePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StageChangeResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "PrescreenAnswerResponse": {
+        "type": "object",
+        "properties": {
+          "questionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "question": {
+            "type": "string"
+          },
+          "answer": {
+            "type": "string"
+          },
+          "met": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "maxScore": {
+            "type": "number"
+          },
+          "scoreAwarded": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "questionId",
+          "question",
+          "answer"
+        ]
+      },
+      "SubmissionPrescreenResponse": {
+        "type": "object",
+        "properties": {
+          "answers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PrescreenAnswerResponse"
+            }
+          },
+          "score": {
+            "type": "number"
+          },
+          "maxScore": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "answers"
+        ]
+      },
+      "PrescreenAnswerDto": {
+        "type": "object",
+        "properties": {
+          "questionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "answer": {
+            "type": "string",
+            "example": "YES",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "questionId",
+          "answer"
+        ]
+      },
+      "CreateSubmissionDto": {
+        "type": "object",
+        "properties": {
+          "candidateId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "requirementId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "answers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PrescreenAnswerDto"
+            }
+          }
+        },
+        "required": [
+          "candidateId",
+          "requirementId"
+        ]
+      },
+      "MoveSubmissionDto": {
+        "type": "object",
+        "properties": {
+          "stage": {
+            "type": "string",
+            "enum": [
+              "INTERESTED",
+              "CV_SUBMITTED",
+              "SCREENING",
+              "INTERVIEW_SCHEDULED",
+              "INTERVIEW_COMPLETED",
+              "SELECTED",
+              "JOINED",
+              "DROPPED"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          },
+          "rejectionReasonId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          }
+        },
+        "required": [
+          "stage"
         ]
       },
       "PrivacyPerson": {
@@ -47559,165 +47968,6 @@
           "requirementId"
         ]
       },
-      "SubmissionRejectionReason": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "label": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "label"
-        ]
-      },
-      "SubmissionClientSummary": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "name": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "name"
-        ]
-      },
-      "SubmissionRequirementSummary": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "code": {
-            "type": "number"
-          },
-          "title": {
-            "type": "string"
-          },
-          "client": {
-            "$ref": "#/components/schemas/SubmissionClientSummary"
-          }
-        },
-        "required": [
-          "id",
-          "code",
-          "title",
-          "client"
-        ]
-      },
-      "SubmissionPendingRequest": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "toStage": {
-            "type": "string",
-            "enum": [
-              "INTERESTED",
-              "CV_SUBMITTED",
-              "SCREENING",
-              "INTERVIEW_SCHEDULED",
-              "INTERVIEW_COMPLETED",
-              "SELECTED",
-              "JOINED",
-              "DROPPED"
-            ]
-          },
-          "requestedBy": {
-            "$ref": "#/components/schemas/SubmissionPerson"
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time"
-          }
-        },
-        "required": [
-          "id",
-          "toStage",
-          "requestedBy",
-          "createdAt"
-        ]
-      },
-      "SubmissionResponse": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "stage": {
-            "type": "string",
-            "enum": [
-              "INTERESTED",
-              "CV_SUBMITTED",
-              "SCREENING",
-              "INTERVIEW_SCHEDULED",
-              "INTERVIEW_COMPLETED",
-              "SELECTED",
-              "JOINED",
-              "DROPPED"
-            ]
-          },
-          "rejectionReason": {
-            "nullable": true,
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/SubmissionRejectionReason"
-              }
-            ]
-          },
-          "stageSince": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "candidate": {
-            "$ref": "#/components/schemas/SubmissionCandidateSummary"
-          },
-          "requirement": {
-            "$ref": "#/components/schemas/SubmissionRequirementSummary"
-          },
-          "owner": {
-            "$ref": "#/components/schemas/SubmissionPerson"
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "pendingRequest": {
-            "nullable": true,
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/SubmissionPendingRequest"
-              }
-            ]
-          }
-        },
-        "required": [
-          "id",
-          "stage",
-          "rejectionReason",
-          "stageSince",
-          "candidate",
-          "requirement",
-          "owner",
-          "createdAt",
-          "pendingRequest"
-        ]
-      },
       "LeadAssignResponse": {
         "type": "object",
         "properties": {
@@ -47731,235 +47981,6 @@
         "required": [
           "lead",
           "submission"
-        ]
-      },
-      "SubmissionPage": {
-        "type": "object",
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/SubmissionResponse"
-            }
-          },
-          "total": {
-            "type": "number"
-          },
-          "page": {
-            "type": "number"
-          },
-          "pageSize": {
-            "type": "number"
-          }
-        },
-        "required": [
-          "items",
-          "total",
-          "page",
-          "pageSize"
-        ]
-      },
-      "StageChangeResponse": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "fromStage": {
-            "type": "string",
-            "enum": [
-              "INTERESTED",
-              "CV_SUBMITTED",
-              "SCREENING",
-              "INTERVIEW_SCHEDULED",
-              "INTERVIEW_COMPLETED",
-              "SELECTED",
-              "JOINED",
-              "DROPPED"
-            ],
-            "nullable": true
-          },
-          "toStage": {
-            "type": "string",
-            "enum": [
-              "INTERESTED",
-              "CV_SUBMITTED",
-              "SCREENING",
-              "INTERVIEW_SCHEDULED",
-              "INTERVIEW_COMPLETED",
-              "SELECTED",
-              "JOINED",
-              "DROPPED"
-            ]
-          },
-          "note": {
-            "type": "string",
-            "nullable": true
-          },
-          "changedBy": {
-            "$ref": "#/components/schemas/SubmissionPerson"
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time"
-          }
-        },
-        "required": [
-          "id",
-          "fromStage",
-          "toStage",
-          "note",
-          "changedBy",
-          "createdAt"
-        ]
-      },
-      "StageChangePage": {
-        "type": "object",
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/StageChangeResponse"
-            }
-          },
-          "total": {
-            "type": "number"
-          },
-          "page": {
-            "type": "number"
-          },
-          "pageSize": {
-            "type": "number"
-          }
-        },
-        "required": [
-          "items",
-          "total",
-          "page",
-          "pageSize"
-        ]
-      },
-      "PrescreenAnswerResponse": {
-        "type": "object",
-        "properties": {
-          "questionId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "question": {
-            "type": "string"
-          },
-          "answer": {
-            "type": "string"
-          },
-          "met": {
-            "type": "boolean",
-            "nullable": true
-          },
-          "maxScore": {
-            "type": "number"
-          },
-          "scoreAwarded": {
-            "type": "number"
-          }
-        },
-        "required": [
-          "questionId",
-          "question",
-          "answer"
-        ]
-      },
-      "SubmissionPrescreenResponse": {
-        "type": "object",
-        "properties": {
-          "answers": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PrescreenAnswerResponse"
-            }
-          },
-          "score": {
-            "type": "number"
-          },
-          "maxScore": {
-            "type": "number"
-          }
-        },
-        "required": [
-          "answers"
-        ]
-      },
-      "PrescreenAnswerDto": {
-        "type": "object",
-        "properties": {
-          "questionId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "answer": {
-            "type": "string",
-            "example": "YES",
-            "maxLength": 500
-          }
-        },
-        "required": [
-          "questionId",
-          "answer"
-        ]
-      },
-      "CreateSubmissionDto": {
-        "type": "object",
-        "properties": {
-          "candidateId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "requirementId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "answers": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PrescreenAnswerDto"
-            }
-          }
-        },
-        "required": [
-          "candidateId",
-          "requirementId"
-        ]
-      },
-      "MoveSubmissionDto": {
-        "type": "object",
-        "properties": {
-          "stage": {
-            "type": "string",
-            "enum": [
-              "INTERESTED",
-              "CV_SUBMITTED",
-              "SCREENING",
-              "INTERVIEW_SCHEDULED",
-              "INTERVIEW_COMPLETED",
-              "SELECTED",
-              "JOINED",
-              "DROPPED"
-            ]
-          },
-          "note": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 500
-          },
-          "rejectionReasonId": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
-          }
-        },
-        "required": [
-          "stage"
         ]
       },
       "DataLogEntryResponse": {

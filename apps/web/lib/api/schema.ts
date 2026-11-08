@@ -2964,6 +2964,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/submissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SubmissionsController_list"];
+        put?: never;
+        post: operations["SubmissionsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/submissions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SubmissionsController_findOne"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/submissions/{id}/stage-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SubmissionsController_stageChanges"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/submissions/{id}/prescreen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SubmissionsController_prescreen"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/submissions/{id}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SubmissionsController_move"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/candidates/{candidateId}/consent": {
         parameters: {
             query?: never;
@@ -3198,86 +3278,6 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["LeadsController_assign"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/submissions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["SubmissionsController_list"];
-        put?: never;
-        post: operations["SubmissionsController_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/submissions/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["SubmissionsController_findOne"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/submissions/{id}/stage-changes": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["SubmissionsController_stageChanges"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/submissions/{id}/prescreen": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["SubmissionsController_prescreen"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/submissions/{id}/move": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["SubmissionsController_move"];
         delete?: never;
         options?: never;
         head?: never;
@@ -12967,7 +12967,7 @@ export interface components {
             /** @example A candidate with this phone number already exists. */
             reason: string;
             /** @enum {string} */
-            code: "INVALID" | "INVALID_PHONE" | "PHONE_TAKEN" | "EMAIL_TAKEN" | "DUPLICATE_IN_FILE" | "FAILED";
+            code: "INVALID" | "INVALID_PHONE" | "PHONE_TAKEN" | "EMAIL_TAKEN" | "DUPLICATE_IN_FILE" | "NOT_SUBMITTED" | "FAILED";
             cells: string[];
         };
         CandidateImportResponse: {
@@ -12985,7 +12985,108 @@ export interface components {
             valid: number;
             /** @example 40 */
             consentRecorded: number;
+            /** @example 118 */
+            submitted: number;
             rejected: components["schemas"]["CandidateImportRejected"][];
+        };
+        SubmissionRejectionReason: {
+            /** Format: uuid */
+            id: string;
+            label: string;
+        };
+        SubmissionClientSummary: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        SubmissionRequirementSummary: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+            title: string;
+            client: components["schemas"]["SubmissionClientSummary"];
+        };
+        SubmissionPendingRequest: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            toStage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
+            requestedBy: components["schemas"]["SubmissionPerson"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        SubmissionResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            stage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
+            rejectionReason: components["schemas"]["SubmissionRejectionReason"] | null;
+            /** Format: date-time */
+            stageSince: string;
+            candidate: components["schemas"]["SubmissionCandidateSummary"];
+            requirement: components["schemas"]["SubmissionRequirementSummary"];
+            owner: components["schemas"]["SubmissionPerson"];
+            /** Format: date-time */
+            createdAt: string;
+            pendingRequest: components["schemas"]["SubmissionPendingRequest"] | null;
+        };
+        SubmissionPage: {
+            items: components["schemas"]["SubmissionResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        StageChangeResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string|null} */
+            fromStage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED" | null;
+            /** @enum {string} */
+            toStage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
+            note: string | null;
+            changedBy: components["schemas"]["SubmissionPerson"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        StageChangePage: {
+            items: components["schemas"]["StageChangeResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        PrescreenAnswerResponse: {
+            /** Format: uuid */
+            questionId: string;
+            question: string;
+            answer: string;
+            met?: boolean | null;
+            maxScore?: number;
+            scoreAwarded?: number;
+        };
+        SubmissionPrescreenResponse: {
+            answers: components["schemas"]["PrescreenAnswerResponse"][];
+            score?: number;
+            maxScore?: number;
+        };
+        PrescreenAnswerDto: {
+            /** Format: uuid */
+            questionId: string;
+            /** @example YES */
+            answer: string;
+        };
+        CreateSubmissionDto: {
+            /** Format: uuid */
+            candidateId: string;
+            /** Format: uuid */
+            requirementId: string;
+            answers?: components["schemas"]["PrescreenAnswerDto"][];
+        };
+        MoveSubmissionDto: {
+            /** @enum {string} */
+            stage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
+            note?: string | null;
+            /** Format: uuid */
+            rejectionReasonId?: string | null;
         };
         PrivacyPerson: {
             /** Format: uuid */
@@ -13266,108 +13367,9 @@ export interface components {
             /** Format: uuid */
             requirementId: string;
         };
-        SubmissionRejectionReason: {
-            /** Format: uuid */
-            id: string;
-            label: string;
-        };
-        SubmissionClientSummary: {
-            /** Format: uuid */
-            id: string;
-            name: string;
-        };
-        SubmissionRequirementSummary: {
-            /** Format: uuid */
-            id: string;
-            code: number;
-            title: string;
-            client: components["schemas"]["SubmissionClientSummary"];
-        };
-        SubmissionPendingRequest: {
-            /** Format: uuid */
-            id: string;
-            /** @enum {string} */
-            toStage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
-            requestedBy: components["schemas"]["SubmissionPerson"];
-            /** Format: date-time */
-            createdAt: string;
-        };
-        SubmissionResponse: {
-            /** Format: uuid */
-            id: string;
-            /** @enum {string} */
-            stage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
-            rejectionReason: components["schemas"]["SubmissionRejectionReason"] | null;
-            /** Format: date-time */
-            stageSince: string;
-            candidate: components["schemas"]["SubmissionCandidateSummary"];
-            requirement: components["schemas"]["SubmissionRequirementSummary"];
-            owner: components["schemas"]["SubmissionPerson"];
-            /** Format: date-time */
-            createdAt: string;
-            pendingRequest: components["schemas"]["SubmissionPendingRequest"] | null;
-        };
         LeadAssignResponse: {
             lead: components["schemas"]["LeadResponse"];
             submission: components["schemas"]["SubmissionResponse"];
-        };
-        SubmissionPage: {
-            items: components["schemas"]["SubmissionResponse"][];
-            total: number;
-            page: number;
-            pageSize: number;
-        };
-        StageChangeResponse: {
-            /** Format: uuid */
-            id: string;
-            /** @enum {string|null} */
-            fromStage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED" | null;
-            /** @enum {string} */
-            toStage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
-            note: string | null;
-            changedBy: components["schemas"]["SubmissionPerson"];
-            /** Format: date-time */
-            createdAt: string;
-        };
-        StageChangePage: {
-            items: components["schemas"]["StageChangeResponse"][];
-            total: number;
-            page: number;
-            pageSize: number;
-        };
-        PrescreenAnswerResponse: {
-            /** Format: uuid */
-            questionId: string;
-            question: string;
-            answer: string;
-            met?: boolean | null;
-            maxScore?: number;
-            scoreAwarded?: number;
-        };
-        SubmissionPrescreenResponse: {
-            answers: components["schemas"]["PrescreenAnswerResponse"][];
-            score?: number;
-            maxScore?: number;
-        };
-        PrescreenAnswerDto: {
-            /** Format: uuid */
-            questionId: string;
-            /** @example YES */
-            answer: string;
-        };
-        CreateSubmissionDto: {
-            /** Format: uuid */
-            candidateId: string;
-            /** Format: uuid */
-            requirementId: string;
-            answers?: components["schemas"]["PrescreenAnswerDto"][];
-        };
-        MoveSubmissionDto: {
-            /** @enum {string} */
-            stage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
-            note?: string | null;
-            /** Format: uuid */
-            rejectionReasonId?: string | null;
         };
         DataLogEntryResponse: {
             /** Format: uuid */
@@ -28220,6 +28222,12 @@ export interface operations {
                     consentSource?: string;
                     /** @enum {string} */
                     validateOnly?: "true" | "false";
+                    /** Format: uuid */
+                    vendorId?: string;
+                    /** @enum {string} */
+                    vendorConsent?: "true" | "false";
+                    /** Format: uuid */
+                    requirementId?: string;
                 };
             };
         };
@@ -28235,6 +28243,204 @@ export interface operations {
             };
             /** @description No file, an unreadable file, a bad mapping, or a missing consent source. */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SubmissionsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                stage?: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
+                candidateId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubmissionPage"];
+                };
+            };
+        };
+    };
+    SubmissionsController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateSubmissionDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubmissionResponse"];
+                };
+            };
+            /** @description Invalid input, the candidate or requirement is not one of yours or not open, a required pre-screening answer is missing, or a knockout is not met. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The candidate is already in the pipeline for this requirement. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SubmissionsController_findOne: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubmissionResponse"];
+                };
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SubmissionsController_stageChanges: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StageChangePage"];
+                };
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SubmissionsController_prescreen: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubmissionPrescreenResponse"];
+                };
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SubmissionsController_move: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoveSubmissionDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubmissionResponse"];
+                };
+            };
+            /** @description Invalid stage, the same stage, or Joined before the joining date is set. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Someone else moved it meanwhile. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -28934,204 +29140,6 @@ export interface operations {
                 content?: never;
             };
             /** @description A candidate has this phone number or email, or the candidate is already in the pipeline for this requirement. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    SubmissionsController_list: {
-        parameters: {
-            query?: {
-                page?: number;
-                pageSize?: number;
-                /** @description Search text. */
-                q?: string;
-                stage?: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
-                candidateId?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SubmissionPage"];
-                };
-            };
-        };
-    };
-    SubmissionsController_create: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateSubmissionDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SubmissionResponse"];
-                };
-            };
-            /** @description Invalid input, the candidate or requirement is not one of yours or not open, a required pre-screening answer is missing, or a knockout is not met. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description The candidate is already in the pipeline for this requirement. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    SubmissionsController_findOne: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SubmissionResponse"];
-                };
-            };
-            /** @description Not found or outside your scope. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    SubmissionsController_stageChanges: {
-        parameters: {
-            query?: {
-                page?: number;
-                pageSize?: number;
-                /** @description Search text. */
-                q?: string;
-            };
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StageChangePage"];
-                };
-            };
-            /** @description Not found or outside your scope. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    SubmissionsController_prescreen: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SubmissionPrescreenResponse"];
-                };
-            };
-            /** @description Not found or outside your scope. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    SubmissionsController_move: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["MoveSubmissionDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SubmissionResponse"];
-                };
-            };
-            /** @description Invalid stage, the same stage, or Joined before the joining date is set. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Not found or outside your scope. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Someone else moved it meanwhile. */
             409: {
                 headers: {
                     [name: string]: unknown;
