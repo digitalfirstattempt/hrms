@@ -14,9 +14,11 @@ export default defineConfig({
     // The 39 files run in parallel on one database, and every sign-in is an argon2id check, so a
     // test's first request can take several seconds while the other files are still starting
     // (T-031). The 5 s default failed 1 full run in about 10 with a timeout in some file's first
-    // test, never an assertion. A hung test still fails, 30 s later.
-    testTimeout: 30_000,
-    hookTimeout: 30_000,
+    // test, never an assertion. A hung test still fails, 60 s later. A `beforeAll` builds an agency, six
+    // people (six argon2id hashes) and their sessions, and failed at 30 s in ten files when other lanes
+    // loaded the machine (T-968, D-991), so hooks get 120 s.
+    testTimeout: 60_000,
+    hookTimeout: 120_000,
     // A portless web origin, as in production, so the session cookies keep their production names
     // (`fa_session`, `fa_vendor_session`) whatever port the lane's `.env` gives the web app (D-065).
     // The suite talks to the API with supertest, never a browser, so it shares no cookie jar.

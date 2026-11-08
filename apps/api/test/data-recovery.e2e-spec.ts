@@ -154,94 +154,108 @@ describe('Data export and recovery (e2e)', () => {
     await get('/data-recovery/restore-tests?pageSize=101', cookie).expect(400);
   });
 
-  it('takes a backup, restore-tests it clean, and fails the test when the file is corrupted or missing', async () => {
-    const owner = await createDeepa('BOSS', null, { platformAdmin: true });
-    const cookie = await sessionFor(owner);
+  // A platform backup copies every table, so its time grows with the rows the parallel files leave in the shared
+  // database and it can pass 30 s on a loaded machine (T-968): this and the next case get 180 s.
+  const BACKUP_TIMEOUT = 180_000;
 
-    const made = await post('/data-recovery/backups', cookie).expect(201);
-    const backup = made.body as Backup;
-    expect(backup.status).toBe('DONE');
-    expect(backup.tableCount).toBeGreaterThan(40);
-    expect(backup.rowCount).toBeGreaterThan(0);
-    expect(readdirSync(dir)).toContain(backup.fileName);
-    expect(readdirSync(dir).filter((f) => f.endsWith('.part'))).toEqual([]);
+  it(
+    'takes a backup, restore-tests it clean, and fails the test when the file is corrupted or missing',
+    { timeout: BACKUP_TIMEOUT },
+    async () => {
+      const owner = await createDeepa('BOSS', null, { platformAdmin: true });
+      const cookie = await sessionFor(owner);
 
-    const tested = await post(
-      `/data-recovery/backups/${backup.id}/restore-tests`,
-      cookie,
-    ).expect(201);
-    const test = tested.body as Test;
-    expect(test.problems).toEqual([]);
-    expect(test.result).toBe('PASSED');
-    expect(test.tablesChecked).toBe(backup.tableCount);
-    expect(test.rowsRestored).toBe(backup.rowCount);
+      const made = await post('/data-recovery/backups', cookie).expect(201);
+      const backup = made.body as Backup;
+      expect(backup.status).toBe('DONE');
+      expect(backup.tableCount).toBeGreaterThan(40);
+      expect(backup.rowCount).toBeGreaterThan(0);
+      expect(readdirSync(dir)).toContain(backup.fileName);
+      expect(readdirSync(dir).filter((f) => f.endsWith('.part'))).toEqual([]);
 
-    const scratch = await prisma.$queryRaw<
-      { n: bigint }[]
-    >`SELECT count(*) AS n FROM information_schema.schemata WHERE schema_name LIKE 'restore_test_%'`;
-    expect(Number(scratch[0].n)).toBe(0);
-
-    const listed = (
-      await get('/data-recovery/backups?pageSize=100', cookie).expect(200)
-    ).body.items as Backup[];
-    expect(listed.find((b) => b.id === backup.id)?.lastTest?.result).toBe(
-      'PASSED',
-    );
-    const tests = await get('/data-recovery/restore-tests', cookie).expect(200);
-    expect(tests.body.items[0]).toMatchObject({
-      id: test.id,
-      backupId: backup.id,
-      result: 'PASSED',
-    });
-
-    appendFileSync(join(dir, backup.fileName!), 'tampered');
-    const bad = (
-      await post(
+      const tested = await post(
         `/data-recovery/backups/${backup.id}/restore-tests`,
         cookie,
-      ).expect(201)
-    ).body as Test;
-    expect(bad.result).toBe('FAILED');
-    expect(bad.problems[0]).toContain('hash differs');
+      ).expect(201);
+      const test = tested.body as Test;
+      expect(test.problems).toEqual([]);
+      expect(test.result).toBe('PASSED');
+      expect(test.tablesChecked).toBe(backup.tableCount);
+      expect(test.rowsRestored).toBe(backup.rowCount);
 
-    rmSync(join(dir, backup.fileName!));
-    const gone = (
-      await post(
-        `/data-recovery/backups/${backup.id}/restore-tests`,
-        cookie,
-      ).expect(201)
-    ).body as Test;
-    expect(gone.result).toBe('FAILED');
-    expect(gone.problems[0]).toContain('missing');
-  });
+      const scratch = await prisma.$queryRaw<
+        { n: bigint }[]
+      >`SELECT count(*) AS n FROM information_schema.schemata WHERE schema_name LIKE 'restore_test_%'`;
+      expect(Number(scratch[0].n)).toBe(0);
 
-  it('fails a test whose rows do not match the manifest', async () => {
-    const owner = await createDeepa('BOSS', null, { platformAdmin: true });
-    const cookie = await sessionFor(owner);
-    const backup = (await post('/data-recovery/backups', cookie).expect(201))
-      .body as Backup;
-    const row = await prisma.dataBackup.findUniqueOrThrow({
-      where: { id: backup.id },
-      select: { tables: true },
-    });
-    const tables = (
-      row.tables as { name: string; rows: number; checksum: string }[]
-    ).map((t) => (t.name === 'users' ? { ...t, checksum: '1' } : t));
-    await prisma.dataBackup.update({
-      where: { id: backup.id },
-      data: { tables },
-    });
-    const test = (
-      await post(
-        `/data-recovery/backups/${backup.id}/restore-tests`,
-        cookie,
-      ).expect(201)
-    ).body as Test;
-    expect(test.result).toBe('FAILED');
-    expect(test.problems).toEqual([
-      'users: the rows came back with different values.',
-    ]);
-  });
+      const listed = (
+        await get('/data-recovery/backups?pageSize=100', cookie).expect(200)
+      ).body.items as Backup[];
+      expect(listed.find((b) => b.id === backup.id)?.lastTest?.result).toBe(
+        'PASSED',
+      );
+      const tests = await get('/data-recovery/restore-tests', cookie).expect(
+        200,
+      );
+      expect(tests.body.items[0]).toMatchObject({
+        id: test.id,
+        backupId: backup.id,
+        result: 'PASSED',
+      });
+
+      appendFileSync(join(dir, backup.fileName!), 'tampered');
+      const bad = (
+        await post(
+          `/data-recovery/backups/${backup.id}/restore-tests`,
+          cookie,
+        ).expect(201)
+      ).body as Test;
+      expect(bad.result).toBe('FAILED');
+      expect(bad.problems[0]).toContain('hash differs');
+
+      rmSync(join(dir, backup.fileName!));
+      const gone = (
+        await post(
+          `/data-recovery/backups/${backup.id}/restore-tests`,
+          cookie,
+        ).expect(201)
+      ).body as Test;
+      expect(gone.result).toBe('FAILED');
+      expect(gone.problems[0]).toContain('missing');
+    },
+  );
+
+  it(
+    'fails a test whose rows do not match the manifest',
+    { timeout: BACKUP_TIMEOUT },
+    async () => {
+      const owner = await createDeepa('BOSS', null, { platformAdmin: true });
+      const cookie = await sessionFor(owner);
+      const backup = (await post('/data-recovery/backups', cookie).expect(201))
+        .body as Backup;
+      const row = await prisma.dataBackup.findUniqueOrThrow({
+        where: { id: backup.id },
+        select: { tables: true },
+      });
+      const tables = (
+        row.tables as { name: string; rows: number; checksum: string }[]
+      ).map((t) => (t.name === 'users' ? { ...t, checksum: '1' } : t));
+      await prisma.dataBackup.update({
+        where: { id: backup.id },
+        data: { tables },
+      });
+      const test = (
+        await post(
+          `/data-recovery/backups/${backup.id}/restore-tests`,
+          cookie,
+        ).expect(201)
+      ).body as Test;
+      expect(test.result).toBe('FAILED');
+      expect(test.problems).toEqual([
+        'users: the rows came back with different values.',
+      ]);
+    },
+  );
 
   it('refuses a second backup while one is running, 404 and 400 on a bad id, 409 on an unfinished backup', async () => {
     const owner = await createDeepa('BOSS', null, { platformAdmin: true });
