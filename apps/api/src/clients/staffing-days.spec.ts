@@ -11,6 +11,7 @@ const dep = (o: Partial<DeploymentDaysInput>): DeploymentDaysInput => ({
   startsOn: '2026-01-01',
   endsOn: null,
   status: 'ACTIVE',
+  updatedOn: '2026-01-01',
   changes: [],
   ...o,
 });
@@ -41,7 +42,8 @@ describe('staffing days (T-997)', () => {
     const b = personShares(ds, 'B', '2026-10-01', '2026-10-31');
     expect(a[0]?.days).toBe(10);
     expect(b[0]?.days).toBe(21);
-    expect((a[0]?.share ?? 0) + (b[0]?.share ?? 0)).toBeCloseTo(1);
+    expect(a[0]?.totalDays).toBe(31);
+    expect(b[0]?.totalDays).toBe(31);
   });
 
   it('leaves out a person on hold all month', () => {
@@ -50,5 +52,11 @@ describe('staffing days (T-997)', () => {
       changes: [{ on: '2026-01-01', toStatus: 'ON_HOLD' }],
     });
     expect(personShares([d], 'A', '2026-10-01', '2026-10-31')).toEqual([]);
+  });
+
+  it('never reads a past month from today\'s hold when there is no log', () => {
+    const d = dep({ status: 'ON_HOLD', updatedOn: '2026-11-05', changes: [] });
+    expect(workingDays(d, '2026-10-01', '2026-10-31')).toBe(31);
+    expect(workingDays(d, '2026-11-01', '2026-11-30')).toBe(4);
   });
 });
