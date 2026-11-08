@@ -108,6 +108,12 @@ export interface StaffingPlan {
   minimum: MinimumResult | null;
   /** A site's invoice that is not the last of its month: the minimum waits for the invoice that completes it (D-406). */
   minimumDeferred: boolean;
+  /**
+   * A site invoice that completes a month whose minimum earlier invoices already billed (a site turned billable late,
+   * T-1273): what they billed of the minimum beyond what the larger month owes. The minimum never goes down on this
+   * invoice (D-406); the amount is only reported so the warning can name it. 0 otherwise.
+   */
+  minimumOverbilledPaise: number;
   subtotalPaise: number;
   /** The part of `subtotalPaise` outside GST value: the pure-agent reimbursements (D-1135). */
   exemptPaise: number;
@@ -402,6 +408,16 @@ export function planStaffingLines(
         ? null
         : applied,
     minimumDeferred: deferred,
+    minimumOverbilledPaise:
+      split !== null && !deferred
+        ? Math.max(
+            0,
+            split.billedCommitmentPaise +
+              split.billedTopUpPaise -
+              whole.commitmentPaise -
+              whole.topUpPaise,
+          )
+        : 0,
     subtotalPaise,
     exemptPaise,
   };
