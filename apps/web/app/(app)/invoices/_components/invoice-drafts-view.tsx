@@ -32,7 +32,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
-import { formatBusinessDate, formatDateTimeWithYear, todayInIndia } from "@/lib/datetime";
+import { formatBusinessDate, formatDateTimeWithYear, formatMonth, todayInIndia } from "@/lib/datetime";
 import { useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
@@ -51,6 +51,12 @@ const TONE: Record<InvoiceDraftStatus, "warning" | "success" | "danger" | "neutr
 };
 
 const draftCode = (code: number) => `DRAFT-${String(code).padStart(4, "0")}`;
+
+/** What a draft bills: a staffing draft a month, a placement draft its candidates (T-1070). */
+const billsWhat = (row: InvoiceDraft) =>
+  row.kind === "STAFFING" && row.billingMonth
+    ? `staffing for ${formatMonth(row.billingMonth)}${row.site ? `, ${row.site}` : ""}`
+    : `${row.lineCount} ${row.lineCount === 1 ? "candidate" : "candidates"}`;
 
 /**
  * Invoice approval workflow (T-856, F-123, D-252 to D-254): the drafts of invoices, prepared by the Owner or
@@ -187,7 +193,7 @@ function DraftsList() {
                       <TableCell className="min-w-40 max-w-64">
                         <span className="block font-medium whitespace-normal">{row.clientName}</span>
                         <span className="block font-mono text-xs text-muted-foreground">
-                          {label} · {row.lineCount} {row.lineCount === 1 ? "candidate" : "candidates"}
+                          {label} · {billsWhat(row)}
                         </span>
                         {row.invoice && <span className="block font-mono text-xs text-muted-foreground">{row.invoice.number}</span>}
                         <div className="mt-2 md:hidden">{actions}</div>
@@ -253,7 +259,7 @@ function EditForm({ row, onDone }: { row: InvoiceDraft; onDone: () => void }) {
       <DialogHeader>
         <DialogTitle>Edit {draftCode(row.code)}</DialogTitle>
         <DialogDescription>
-          {row.clientName}, {row.lineCount} {row.lineCount === 1 ? "candidate" : "candidates"}. To bill other candidates, cancel this draft and make a new one. Leave a date empty to use today and the client&rsquo;s credit days when it is issued.
+          {row.clientName}, {billsWhat(row)}. {row.kind === "STAFFING" ? "To bill another month, cancel this draft and make a new one." : "To bill other candidates, cancel this draft and make a new one."} Leave a date empty to use today and the client&rsquo;s credit days when it is issued.
         </DialogDescription>
       </DialogHeader>
       <Form error={update.error} onSubmit={onSubmit} aria-label="Edit invoice draft" className="grid grid-cols-[minmax(0,1fr)] gap-3">
@@ -304,7 +310,7 @@ function DecisionForm({ kind, row, onDone }: { kind: "approve" | "reject"; row: 
         <DialogTitle>{approving ? "Approve this invoice draft?" : "Reject this invoice draft?"}</DialogTitle>
         <DialogDescription>
           {approving
-            ? `${draftCode(row.code)} for ${row.clientName} (${row.lineCount} ${row.lineCount === 1 ? "candidate" : "candidates"}) can then be issued as an invoice.`
+            ? `${draftCode(row.code)} for ${row.clientName} (${billsWhat(row)}) can then be issued as an invoice.`
             : `${draftCode(row.code)} goes back to ${row.submittedBy?.name ?? "the person who drafted it"} to change. Say why.`}
         </DialogDescription>
       </DialogHeader>
@@ -347,7 +353,7 @@ function IssueForm({ row, onDone }: { row: InvoiceDraft; onDone: () => void }) {
       <DialogHeader>
         <DialogTitle>Issue this invoice?</DialogTitle>
         <DialogDescription>
-          {draftCode(row.code)} for {row.clientName} is raised now: the fee, GST and the invoice number are worked out today and the candidates are checked again.
+          {draftCode(row.code)} for {row.clientName} is raised now: the fee, GST and the invoice number are worked out today and {row.kind === "STAFFING" ? "the month's people and costs are read again" : "the candidates are checked again"}.
         </DialogDescription>
       </DialogHeader>
       <Form error={step.error} onSubmit={onSubmit} aria-label="Issue invoice" className="grid grid-cols-[minmax(0,1fr)] gap-3">

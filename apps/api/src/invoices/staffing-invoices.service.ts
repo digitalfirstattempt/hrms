@@ -184,14 +184,39 @@ export class StaffingInvoicesService {
     return built.preview;
   }
 
+  /**
+   * Checks a draft's client, month and site the way a raise does (scope, terms in force, approved costs, a figure above
+   * zero) without writing: a draft that could never be issued is refused at once (T-1070, D-1134).
+   */
+  async assertDraftable(
+    caller: Caller,
+    dto: StaffingInvoiceDto,
+    now: Date = new Date(),
+  ): Promise<void> {
+    const { preview } = await this.build(caller, dto, now);
+    if (preview.existingInvoice) throw this.alreadyBilled(preview);
+  }
+
+  /**
+   * Raises the invoice the preview shows. With the Owner setting `invoices.requireApproval` on, only an approved draft
+   * raises (T-1070, D-1134): `fromDraft` is the draft's own step, run in the raise's transaction after the invoice row
+   * exists; without it the raise is refused.
+   */
   async raise(
     caller: Caller,
     dto: StaffingInvoiceDto,
     now: Date = new Date(),
+    fromDraft?: (
+      tx: Prisma.TransactionClient,
+      invoiceId: string,
+    ) => Promise<void>,
   ): Promise<InvoiceResponse> {
-    if (await this.settings.get('invoices.requireApproval', caller.agencyId)) {
+    if (
+      !fromDraft &&
+      (await this.settings.get('invoices.requireApproval', caller.agencyId))
+    ) {
       throw new ConflictException(
-        'Invoices need approval before they are issued, and a staffing invoice can not go through a draft yet.',
+        'Invoices need approval before they are issued. Make a draft, get it approved, then issue it.',
       );
     }
     const {
@@ -255,6 +280,7 @@ export class StaffingInvoicesService {
       async (tx, invoiceId) => {
         // Mark what the lines bill, in the invoice's own transaction: an amount cancelled or billed elsewhere since the
         // preview matches no row, and the whole raise rolls back (D-387).
+        await fromDraft?.(tx, invoiceId);
         if (billedExtras.length === 0) return;
         const ids = billedExtras.map((e) => e.id);
         const done = await tx.staffingExtra.updateMany({

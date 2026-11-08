@@ -26,6 +26,7 @@ import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
 import { PaginationQuery } from '../common/pagination.query.js';
 import { InvoiceResponse } from '../invoices/dto/invoice.response.js';
+import { CreateStaffingInvoiceDraftDto } from './dto/create-staffing-invoice-draft.dto.js';
 import { CreateInvoiceDraftDto } from './dto/create-invoice-draft.dto.js';
 import {
   ApproveInvoiceDraftDto,
@@ -97,6 +98,22 @@ export class InvoiceDraftsController {
     @Body() body: CreateInvoiceDraftDto,
   ): Promise<InvoiceDraftResponse> {
     return this.drafts.create(user, body);
+  }
+
+  /** A staffing invoice (client, month, adjustments) kept for approval (T-1070, D-1134). Before `:id` routes. */
+  @Post('staffing')
+  @Roles(...INVOICE_DRAFT_WRITE_ROLES)
+  @ApiCreatedResponse({ type: InvoiceDraftResponse })
+  @ApiBadRequestResponse({
+    description:
+      'As a staffing preview: no terms in force, no approved cost, a GSTIN missing, or a total not above zero.',
+  })
+  @ApiNotFoundResponse({ description: 'The client was not found.' })
+  createStaffing(
+    @CurrentUser() user: SessionUser,
+    @Body() body: CreateStaffingInvoiceDraftDto,
+  ): Promise<InvoiceDraftResponse> {
+    return this.drafts.createStaffing(user, body);
   }
 
   @Patch(':id')

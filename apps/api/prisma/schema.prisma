@@ -6617,6 +6617,13 @@ model InvoiceDraft {
   clientId      String
   joiningIds    String[]
   submissionIds String[]
+  /// PLACEMENT bills candidates (`joiningIds`, `submissionIds`); STAFFING bills a client's month (T-1070, D-1134).
+  kind          InvoiceKind        @default(PLACEMENT)
+  /// A STAFFING draft's month (YYYY-MM), site, signed adjustments and the client-approved extras to bill.
+  billingMonth  String?
+  site          String?
+  adjustments   Json?
+  extraIds      String[]
   invoiceDate   DateTime?          @db.Date
   dueDate       DateTime?          @db.Date
   notes         String?

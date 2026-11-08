@@ -341,6 +341,15 @@ export function useCreateInvoiceDraft() {
   });
 }
 
+/** Keeps a staffing invoice for approval (`POST /invoice-drafts/staffing`, T-1070). */
+export function useCreateStaffingInvoiceDraft() {
+  const refresh = useRefreshAfterDraft();
+  return useMutation({
+    mutationFn: (body: StaffingInvoiceBody) => unwrap(api.POST("/invoice-drafts/staffing", { body })),
+    onSettled: refresh,
+  });
+}
+
 /** Changes a draft's dates and notes (`PATCH /invoice-drafts/:id`). */
 export function useUpdateInvoiceDraft() {
   const refresh = useRefreshAfterDraft();

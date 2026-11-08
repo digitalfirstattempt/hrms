@@ -6420,6 +6420,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/invoice-drafts/staffing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["InvoiceDraftsController_createStaffing"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/invoice-drafts/{id}/submit": {
         parameters: {
             query?: never;
@@ -17599,6 +17615,12 @@ export interface components {
             joiningIds: string[];
             submissionIds: string[];
             lineCount: number;
+            /** @enum {string} */
+            kind: "PLACEMENT" | "STAFFING";
+            billingMonth: string | null;
+            site: string | null;
+            adjustments: components["schemas"]["StaffingAdjustmentDto"][];
+            extraIds: string[];
             /** Format: date */
             invoiceDate: string | null;
             /** Format: date */
@@ -17656,6 +17678,26 @@ export interface components {
             dueDate?: string | null;
             notes?: string | null;
         };
+        CreateStaffingInvoiceDraftDto: {
+            /** Format: uuid */
+            clientId: string;
+            /**
+             * @description The month to bill, YYYY-MM.
+             * @example 2026-10
+             */
+            month: string;
+            /** @description The site to invoice, for a client billed one invoice per site (T-910, D-405): required then, refused for a client billed one invoice for every site. */
+            site?: string | null;
+            /** Format: date */
+            invoiceDate?: string | null;
+            /** Format: date */
+            dueDate?: string | null;
+            notes?: string | null;
+            /** @description Signed lines on top of the cost and fee, taxed with the rest. Credit and debit notes are not carried (D-350). */
+            adjustments?: components["schemas"]["StaffingAdjustmentDto"][];
+            /** @description The client-approved overtime, incentives and reimbursements of the month to bill (T-906, D-387). A preview leaves it out to tick every available one. A raise must send it (the previewed ones; an empty list bills none) when any are available, else 400. */
+            extraIds?: string[];
+        };
         UpdateInvoiceDraftDto: {
             /** @description The joinings to bill (a client billed per joining), from `GET /invoices/billable-joinings`. Send this or `submissionIds`, never both. */
             joiningIds?: string[];
@@ -17666,6 +17708,10 @@ export interface components {
             /** Format: date */
             dueDate?: string | null;
             notes?: string | null;
+            /** @description A staffing draft only: replaces its signed adjustments. */
+            adjustments?: components["schemas"]["StaffingAdjustmentDto"][];
+            /** @description A staffing draft only: replaces the amounts to bill. */
+            extraIds?: string[];
         };
         ApproveInvoiceDraftDto: {
             note?: string | null;
@@ -38671,6 +38717,43 @@ export interface operations {
                 };
             };
             /** @description Draft not found or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    InvoiceDraftsController_createStaffing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateStaffingInvoiceDraftDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceDraftResponse"];
+                };
+            };
+            /** @description As a staffing preview: no terms in force, no approved cost, a GSTIN missing, or a total not above zero. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The client was not found. */
             404: {
                 headers: {
                     [name: string]: unknown;

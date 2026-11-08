@@ -1,5 +1,6 @@
 import { inAgency } from '../common/agency.js';
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
@@ -13,9 +14,12 @@ import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { InvoicesService } from '../invoices/invoices.service.js';
+import { StaffingInvoicesService } from '../invoices/staffing-invoices.service.js';
+import type { StaffingInvoiceDto } from '../invoices/dto/staffing-invoice.dto.js';
 import type { InvoiceResponse } from '../invoices/dto/invoice.response.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { CreateInvoiceDraftDto } from './dto/create-invoice-draft.dto.js';
+import type { CreateStaffingInvoiceDraftDto } from './dto/create-staffing-invoice-draft.dto.js';
 import type {
   ApproveInvoiceDraftDto,
   RejectInvoiceDraftDto,
@@ -29,7 +33,10 @@ import type { IssueInvoiceDraftDto } from './dto/issue-invoice-draft.dto.js';
 import type { ListInvoiceDraftsQuery } from './dto/list-invoice-drafts.query.js';
 import type { UpdateInvoiceDraftDto } from './dto/update-invoice-draft.dto.js';
 
-type Caller = Pick<SessionUser, 'id' | 'role' | 'name' | 'agencyId'>;
+type Caller = Pick<
+  SessionUser,
+  'id' | 'role' | 'name' | 'agencyId' | 'reportsToId'
+>;
 
 const NOT_FOUND = 'This invoice draft was not found.';
 
@@ -41,6 +48,11 @@ const SELECT = {
   clientId: true,
   joiningIds: true,
   submissionIds: true,
+  kind: true,
+  billingMonth: true,
+  site: true,
+  adjustments: true,
+  extraIds: true,
   invoiceDate: true,
   dueDate: true,
   notes: true,
@@ -59,9 +71,10 @@ const SELECT = {
 type Row = Prisma.InvoiceDraftGetPayload<{ select: typeof SELECT }>;
 
 function respond(row: Row): InvoiceDraftResponse {
-  const { client, ...rest } = row;
+  const { client, adjustments, ...rest } = row;
   return {
     ...rest,
+    adjustments: adjustmentsOf(adjustments),
     clientName: client.name,
     lineCount: row.joiningIds.length + row.submissionIds.length,
     invoiceDate: fromDbDate(row.invoiceDate),
@@ -69,6 +82,38 @@ function respond(row: Row): InvoiceDraftResponse {
     createdAt: row.createdAt.toISOString(),
     submittedAt: row.submittedAt?.toISOString() ?? null,
     decidedAt: row.decidedAt?.toISOString() ?? null,
+  };
+}
+
+/** A staffing draft's stored adjustments (written only from a validated DTO), none for a placement draft. */
+type StaffingAdjustment = { description: string; amountPaise: number };
+
+function adjustmentsOf(
+  value: Prisma.JsonValue | StaffingAdjustment[] | null,
+): StaffingAdjustment[] {
+  return Array.isArray(value) ? (value as StaffingAdjustment[]) : [];
+}
+
+/** The staffing raise's own body for a stored draft. */
+function staffingBodyOf(found: {
+  clientId: string;
+  billingMonth: string | null;
+  site: string | null;
+  adjustments: Prisma.JsonValue | StaffingAdjustment[] | null;
+  extraIds: string[];
+  invoiceDate: Date | null;
+  dueDate: Date | null;
+  notes: string | null;
+}): StaffingInvoiceDto {
+  return {
+    clientId: found.clientId,
+    month: found.billingMonth ?? '',
+    site: found.site,
+    invoiceDate: fromDbDate(found.invoiceDate),
+    dueDate: fromDbDate(found.dueDate),
+    notes: found.notes,
+    adjustments: adjustmentsOf(found.adjustments),
+    extraIds: found.extraIds,
   };
 }
 
@@ -99,6 +144,7 @@ export class InvoiceDraftsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly invoices: InvoicesService,
+    private readonly staffing: StaffingInvoicesService,
   ) {}
 
   async list(
@@ -219,6 +265,38 @@ export class InvoiceDraftsService {
     return respond(row);
   }
 
+  /** Keeps a staffing invoice for approval; the month is checked as a preview would (T-1070, D-1134). */
+  async createStaffing(
+    caller: Caller,
+    dto: CreateStaffingInvoiceDraftDto,
+  ): Promise<InvoiceDraftResponse> {
+    await this.staffing.assertDraftable(caller, dto);
+    const row = await this.prisma.invoiceDraft.create({
+      data: {
+        kind: 'STAFFING',
+        clientId: dto.clientId,
+        billingMonth: dto.month,
+        site: dto.site ?? null,
+        adjustments: (dto.adjustments ??
+          []) as unknown as Prisma.InputJsonArray,
+        extraIds: dto.extraIds ?? [],
+        invoiceDate: dto.invoiceDate ? toDbDate(dto.invoiceDate) : null,
+        dueDate: dto.dueDate ? toDbDate(dto.dueDate) : null,
+        notes: dto.notes ?? null,
+        createdById: caller.id,
+        changes: {
+          create: {
+            fromStatus: null,
+            toStatus: 'DRAFT',
+            changedById: caller.id,
+          },
+        },
+      },
+      select: SELECT,
+    });
+    return respond(row);
+  }
+
   /** Edits a DRAFT or REJECTED draft. The candidates are checked again; a rejected draft stays REJECTED until it is submitted. */
   async update(
     caller: Caller,
@@ -227,23 +305,71 @@ export class InvoiceDraftsService {
   ): Promise<InvoiceDraftResponse> {
     const found = await this.visible(caller, id);
     this.assertStatus(found.status, INVOICE_DRAFT_EDITABLE);
+    const staffing = found.kind === 'STAFFING';
+    if (
+      staffing &&
+      (dto.joiningIds !== undefined || dto.submissionIds !== undefined)
+    ) {
+      throw new BadRequestException(
+        'A staffing draft bills a month, not candidates.',
+      );
+    }
+    if (
+      !staffing &&
+      (dto.adjustments !== undefined || dto.extraIds !== undefined)
+    ) {
+      throw new BadRequestException(
+        'Adjustments and amounts belong to a staffing draft.',
+      );
+    }
+    const adjustments =
+      dto.adjustments === undefined
+        ? adjustmentsOf(found.adjustments)
+        : dto.adjustments;
+    const extraIds = dto.extraIds ?? found.extraIds;
+    const edited = {
+      ...found,
+      adjustments,
+      extraIds,
+      invoiceDate:
+        dto.invoiceDate === undefined
+          ? found.invoiceDate
+          : dto.invoiceDate
+            ? toDbDate(dto.invoiceDate)
+            : null,
+      dueDate:
+        dto.dueDate === undefined
+          ? found.dueDate
+          : dto.dueDate
+            ? toDbDate(dto.dueDate)
+            : null,
+      notes: dto.notes === undefined ? found.notes : dto.notes,
+    };
     const joiningIds =
       dto.joiningIds === undefined ? found.joiningIds : (dto.joiningIds ?? []);
     const submissionIds =
       dto.submissionIds === undefined
         ? found.submissionIds
         : (dto.submissionIds ?? []);
-    await this.invoices.assertDraftable(caller, {
-      clientId: found.clientId,
-      joiningIds,
-      submissionIds,
-    });
+    if (staffing) {
+      await this.staffing.assertDraftable(caller, staffingBodyOf(edited));
+    } else {
+      await this.invoices.assertDraftable(caller, {
+        clientId: found.clientId,
+        joiningIds,
+        submissionIds,
+      });
+    }
     const row = await this.prisma.$transaction(async (tx) => {
       const { count } = await tx.invoiceDraft.updateMany({
         where: { id, status: found.status },
         data: {
           joiningIds,
           submissionIds,
+          ...(staffing && {
+            adjustments: adjustments as unknown as Prisma.InputJsonArray,
+            extraIds,
+          }),
           ...(dto.invoiceDate !== undefined && {
             invoiceDate: dto.invoiceDate ? toDbDate(dto.invoiceDate) : null,
           }),
@@ -275,7 +401,11 @@ export class InvoiceDraftsService {
   async submit(caller: Caller, id: string): Promise<InvoiceDraftResponse> {
     const found = await this.visible(caller, id);
     this.assertStatus(found.status, INVOICE_DRAFT_EDITABLE);
-    await this.invoices.assertDraftable(caller, found);
+    if (found.kind === 'STAFFING') {
+      await this.staffing.assertDraftable(caller, staffingBodyOf(found));
+    } else {
+      await this.invoices.assertDraftable(caller, found);
+    }
     const row = await this.step(
       caller,
       id,
@@ -335,6 +465,32 @@ export class InvoiceDraftsService {
   ): Promise<InvoiceResponse> {
     const found = await this.visible(caller, id);
     this.assertStatus(found.status, ['APPROVED']);
+    const toIssued = async (
+      tx: Prisma.TransactionClient,
+      invoiceId: string,
+    ): Promise<void> => {
+      const { count } = await tx.invoiceDraft.updateMany({
+        where: { id, status: 'APPROVED' },
+        data: { status: 'ISSUED', invoiceId },
+      });
+      if (count === 0) throw this.moved();
+      await tx.invoiceDraftChange.create({
+        data: {
+          draftId: id,
+          fromStatus: 'APPROVED',
+          toStatus: 'ISSUED',
+          changedById: caller.id,
+        },
+      });
+    };
+    if (found.kind === 'STAFFING') {
+      return this.staffing.raise(
+        caller,
+        staffingBodyOf(found),
+        new Date(),
+        toIssued,
+      );
+    }
     return this.invoices.raise(
       caller,
       {
@@ -348,21 +504,7 @@ export class InvoiceDraftsService {
         overrideReason: dto.overrideReason,
       },
       new Date(),
-      async (tx, invoiceId) => {
-        const { count } = await tx.invoiceDraft.updateMany({
-          where: { id, status: 'APPROVED' },
-          data: { status: 'ISSUED', invoiceId },
-        });
-        if (count === 0) throw this.moved();
-        await tx.invoiceDraftChange.create({
-          data: {
-            draftId: id,
-            fromStatus: 'APPROVED',
-            toStatus: 'ISSUED',
-            changedById: caller.id,
-          },
-        });
-      },
+      toIssued,
     );
   }
 
@@ -451,6 +593,10 @@ export class InvoiceDraftsService {
       select: { id: true },
     });
     const count = row.joiningIds.length + row.submissionIds.length;
+    const what =
+      row.kind === 'STAFFING'
+        ? `the staffing invoice draft ${draftCode(row.code)} of ${row.client.name} for ${row.billingMonth}`
+        : `the invoice draft ${draftCode(row.code)} of ${row.client.name} (${count} candidate${count === 1 ? '' : 's'})`;
     await createNotifications(
       tx,
       people
@@ -458,7 +604,7 @@ export class InvoiceDraftsService {
         .map((p) => ({
           userId: p.id,
           kind: 'INVOICE_APPROVAL_ASKED' as const,
-          message: `${caller.name} asked you to approve the invoice draft ${draftCode(row.code)} of ${row.client.name} (${count} candidate${count === 1 ? '' : 's'}).`,
+          message: `${caller.name} asked you to approve ${what}.`,
         })),
     );
   }
@@ -472,6 +618,11 @@ export class InvoiceDraftsService {
         clientId: true,
         joiningIds: true,
         submissionIds: true,
+        kind: true,
+        billingMonth: true,
+        site: true,
+        adjustments: true,
+        extraIds: true,
         invoiceDate: true,
         dueDate: true,
         notes: true,
