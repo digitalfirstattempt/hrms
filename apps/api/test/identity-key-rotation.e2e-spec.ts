@@ -2,6 +2,12 @@ import { randomBytes } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import request from 'supertest';
+import { MfaSecretRotation } from './../src/auth/mfa/mfa-secret-rotation.js';
+import {
+  decryptField,
+  encryptField,
+  parseKeyRing,
+} from './../src/employees/identity/identity-crypto.js';
 import { EmployeeIdentityService } from './../src/employees/employee-identity.service.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import {
@@ -170,5 +176,47 @@ describe('Identity key rotation (e2e)', () => {
     const report = await after.rotateKeys();
     expect(report.rowsByKeyId[OLD_ID]).toBeUndefined();
     expect(await rows()).toEqual(first);
+  });
+
+  it('moves MFA secrets to the writing key too (T-866c) and leaves the rest of the user alone', async () => {
+    const config = app.get(ConfigService);
+    const apiKeys = config.getOrThrow<string>('FIELD_ENCRYPTION_KEYS');
+    const writeId = config.getOrThrow<string>('FIELD_ENCRYPTION_KEY_ID');
+    const oldKey = `${OLD_ID}:${randomBytes(32).toString('base64')}`;
+    const ring = `${oldKey},${apiKeys}`;
+    const oldRing = parseKeyRing(ring, OLD_ID);
+    const newRing = parseKeyRing(ring, writeId);
+    const person = people[0]!;
+    const aad = `users.mfaSecret.${person.id}`;
+    await prisma.user.update({
+      where: { id: person.id },
+      data: {
+        mfaSecretEnc: encryptField(oldRing, 'JBSWY3DPEHPK3PXP', aad),
+        mfaEnabledAt: new Date(),
+        mfaLastStep: 42,
+      },
+    });
+    const rotation = new MfaSecretRotation(prisma, {
+      getOrThrow: (key: string) =>
+        ({ FIELD_ENCRYPTION_KEYS: ring, FIELD_ENCRYPTION_KEY_ID: writeId })[
+          key
+        ],
+    } as unknown as ConfigService);
+
+    const report = await rotation.rotateKeys(1);
+    expect(report.rotated).toBeGreaterThanOrEqual(1);
+    expect(report.rowsByKeyId[OLD_ID]).toBeUndefined();
+
+    const row = await prisma.user.findUniqueOrThrow({
+      where: { id: person.id },
+    });
+    expect(row.mfaSecretEnc?.startsWith(`${writeId}.`)).toBe(true);
+    expect(decryptField(newRing, row.mfaSecretEnc!, aad)).toBe(
+      'JBSWY3DPEHPK3PXP',
+    );
+    expect(row.mfaLastStep).toBe(42);
+    expect(row.mfaEnabledAt).not.toBeNull();
+    const again = await rotation.rotateKeys();
+    expect(again.rotated).toBe(0);
   });
 });

@@ -2,6 +2,7 @@ import { pathToFileURL } from 'node:url';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
+import { MfaSecretRotation } from '../auth/mfa/mfa-secret-rotation.js';
 import { VendorIdentityService } from '../vendors/vendor-identity.service.js';
 import { PrismaModule } from '../prisma/prisma.module.js';
 import {
@@ -26,7 +27,7 @@ import {
     }),
     PrismaModule,
   ],
-  providers: [EmployeeIdentityService, VendorIdentityService],
+  providers: [EmployeeIdentityService, VendorIdentityService, MfaSecretRotation],
 })
 class IdentityRotateModule {}
 
@@ -93,8 +94,11 @@ async function main() {
   });
   try {
     const report = mergeReports(
-      await app.get(EmployeeIdentityService).rotateKeys(),
-      await app.get(VendorIdentityService).rotateKeys(),
+      mergeReports(
+        await app.get(EmployeeIdentityService).rotateKeys(),
+        await app.get(VendorIdentityService).rotateKeys(),
+      ),
+      await app.get(MfaSecretRotation).rotateKeys(),
     );
     for (const line of formatRotationReport(report)) console.log(line);
     if (!rotationComplete(report)) process.exitCode = 1;
