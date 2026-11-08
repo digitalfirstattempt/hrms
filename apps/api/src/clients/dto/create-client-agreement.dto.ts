@@ -1,4 +1,5 @@
 import {
+  CLIENT_AGREEMENT_HEADCOUNT_MAX,
   CLIENT_AGREEMENT_KINDS,
   CLIENT_AGREEMENT_STATUSES,
   CLIENT_AGREEMENT_TITLE_MAX,
@@ -9,11 +10,15 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
   IsIn,
+  IsInt,
   IsISO8601,
   IsNotEmpty,
   IsString,
+  IsOptional,
   Matches,
+  Max,
   MaxLength,
+  Min,
   ValidateIf,
 } from 'class-validator';
 import { OptionalDay } from '../../common/optional-day.js';
@@ -50,4 +55,20 @@ export class CreateClientAgreementDto {
   /** `YYYY-MM-DD`, never before `effectiveOn`; `null` or missing means no expiry. */
   @OptionalDay('expiry date', '2027-03-31')
   expiresOn?: string | null;
+
+  /** People the agreement commits to keeping deployed (T-1093, D-1112); `null` or missing means no commitment. */
+  @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    minimum: 1,
+    maximum: CLIENT_AGREEMENT_HEADCOUNT_MAX,
+    example: 25,
+  })
+  @IsOptional()
+  @IsInt({ message: 'Enter the committed headcount as a whole number.' })
+  @Min(1, { message: 'The committed headcount must be at least 1.' })
+  @Max(CLIENT_AGREEMENT_HEADCOUNT_MAX, {
+    message: 'The committed headcount is too large.',
+  })
+  committedHeadcount?: number | null;
 }

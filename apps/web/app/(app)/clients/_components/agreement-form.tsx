@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  CLIENT_AGREEMENT_HEADCOUNT_MAX,
   CLIENT_AGREEMENT_KIND_LABEL,
   CLIENT_AGREEMENT_KINDS,
   CLIENT_AGREEMENT_STATUS_LABEL,
@@ -34,6 +35,7 @@ export function AgreementForm({ clientId, agreement, onDone }: { clientId: strin
       title: text("title"),
       effectiveOn: text("effectiveOn"),
       expiresOn: text("expiresOn") || null,
+      committedHeadcount: text("committedHeadcount") === "" ? null : Number(text("committedHeadcount")),
     };
     const onSuccess = (saved: ClientAgreement) => {
       toast.success(agreement ? `${saved.title} updated.` : `${saved.title} added.`);
@@ -86,6 +88,9 @@ export function AgreementForm({ clientId, agreement, onDone }: { clientId: strin
           <Input id="agreement-expiresOn" name="expiresOn" type="date" defaultValue={agreement?.expiresOn ?? ""} />
         </Field>
       </div>
+      <Field id="agreement-committedHeadcount" name="committedHeadcount" label="Committed headcount" hint="People this agreement commits to keeping deployed. Leave empty for no commitment.">
+        <Input id="agreement-committedHeadcount" name="committedHeadcount" type="number" inputMode="numeric" min={1} max={CLIENT_AGREEMENT_HEADCOUNT_MAX} step={1} defaultValue={agreement?.committedHeadcount ?? ""} />
+      </Field>
       <FormErrorNote />
       <div className="flex justify-end gap-2">
         <Button type="button" variant="outline" size="sm" onClick={onDone}>

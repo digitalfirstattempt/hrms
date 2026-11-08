@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { canSeeSettlement, type DeploymentEventKind } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
+import { flagUnderCommitment } from '../clients/headcount-commitment.js';
 import { lockClient } from '../clients/lock-client.js';
 import { employeeDeploymentScope } from '../common/data-scope.js';
 import {
@@ -259,6 +260,8 @@ export class EmployeeDeploymentLifecycleService {
           dto.reason,
           id,
         );
+        // The person left the old contract: flag it if that took it under its commitment (T-1093, D-1112).
+        await flagUnderCommitment(tx, caller, locked.agreementId, id);
         return { from: ended, to: started };
       });
       return { from: toResponse(from), to: toResponse(to) };
@@ -274,7 +277,7 @@ export class EmployeeDeploymentLifecycleService {
     dto: ExitDeploymentDto,
   ): Promise<DeploymentExitResponse> {
     const current = await this.deployments.writable(caller, id);
-    const { deployment, settlement, note } = await this.prisma.$transaction(
+    const { deployment, settlement, note, shortBy } = await this.prisma.$transaction(
       async (tx) => {
         await lockClient(tx, current.clientId);
         const locked = await this.deployments.writable(caller, id, tx);
@@ -330,10 +333,16 @@ export class EmployeeDeploymentLifecycleService {
           locked.userId,
           dto.lastWorkingDay,
         );
+        // An ON_HOLD person was not counted in the headcount, so their exit changes nothing (T-1093, D-1112).
+        const shortBy =
+          locked.status === 'ACTIVE'
+            ? await flagUnderCommitment(tx, caller, locked.agreementId, id)
+            : null;
         return {
           deployment: ended,
           settlement: draft.row,
           note: draft.note,
+          shortBy,
         };
       },
     );
@@ -345,6 +354,7 @@ export class EmployeeDeploymentLifecycleService {
           : null,
       settlementNote:
         !settlement && canSeeSettlement(caller.role) ? note : null,
+      underCommitmentBy: shortBy,
     };
   }
 
@@ -452,6 +462,7 @@ export class EmployeeDeploymentLifecycleService {
             status: true,
             effectiveOn: true,
             expiresOn: true,
+            committedHeadcount: true,
           },
         },
       },
@@ -469,16 +480,23 @@ export class EmployeeDeploymentLifecycleService {
         }),
       ]);
     const counts = row.status === 'ACTIVE' ? 1 : 0;
+    const committed = row.agreement?.committedHeadcount ?? null;
     return {
       deploymentId: row.id,
       client: row.client,
       agreement: row.agreement
         ? {
-            ...row.agreement,
+            id: row.agreement.id,
+            title: row.agreement.title,
+            kind: row.agreement.kind,
+            status: row.agreement.status,
             effectiveOn: fromDbDate(row.agreement.effectiveOn),
             expiresOn: fromDbDate(row.agreement.expiresOn),
           }
         : null,
+      committedHeadcount: committed,
+      underCommitmentAfterExit:
+        committed !== null && agreementHeadcount - counts < committed,
       countsInHeadcount: counts === 1,
       clientHeadcount,
       clientHeadcountAfterExit: clientHeadcount - counts,

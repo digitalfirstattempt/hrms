@@ -17709,7 +17709,8 @@
                 "AGENCY_REQUEST_PENDING",
                 "PLATFORM_INVOICE_OVERDUE",
                 "SUPPORT_REQUEST_RAISED",
-                "SUPPORT_REQUEST_UPDATED"
+                "SUPPORT_REQUEST_UPDATED",
+                "HEADCOUNT_UNDER_COMMITMENT"
               ]
             }
           }
@@ -42310,12 +42311,17 @@
           "settlementNote": {
             "type": "string",
             "nullable": true
+          },
+          "underCommitmentBy": {
+            "type": "number",
+            "nullable": true
           }
         },
         "required": [
           "deployment",
           "settlement",
-          "settlementNote"
+          "settlementNote",
+          "underCommitmentBy"
         ]
       },
       "BulkExitResult": {
@@ -42595,6 +42601,13 @@
           "agreementHeadcountAfterExit": {
             "type": "number",
             "nullable": true
+          },
+          "committedHeadcount": {
+            "type": "number",
+            "nullable": true
+          },
+          "underCommitmentAfterExit": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -42605,7 +42618,9 @@
           "clientHeadcount",
           "clientHeadcountAfterExit",
           "agreementHeadcount",
-          "agreementHeadcountAfterExit"
+          "agreementHeadcountAfterExit",
+          "committedHeadcount",
+          "underCommitmentAfterExit"
         ]
       },
       "ConfirmJoiningDto": {
@@ -52146,6 +52161,20 @@
             "nullable": true,
             "description": "Where the renewal stands (T-908, D-364); null = not decided."
           },
+          "committedHeadcount": {
+            "type": "number",
+            "nullable": true,
+            "description": "Agreed headcount (T-1093, D-1112); null = no commitment."
+          },
+          "deployedHeadcount": {
+            "type": "number",
+            "description": "ACTIVE deployments on this agreement now."
+          },
+          "underCommitmentBy": {
+            "type": "number",
+            "nullable": true,
+            "description": "How many people under the commitment; null with none or while it is met."
+          },
           "versionCount": {
             "type": "number",
             "description": "How many files were uploaded."
@@ -52176,6 +52205,9 @@
           "expiresOn",
           "expiry",
           "renewalStatus",
+          "committedHeadcount",
+          "deployedHeadcount",
+          "underCommitmentBy",
           "versionCount",
           "currentVersion",
           "archivedAt"
@@ -52240,6 +52272,13 @@
             "format": "date",
             "nullable": true,
             "example": "2027-03-31"
+          },
+          "committedHeadcount": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 100000,
+            "example": 25
           }
         },
         "required": [
@@ -52281,6 +52320,13 @@
             "format": "date",
             "nullable": true,
             "example": "2027-03-31"
+          },
+          "committedHeadcount": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 100000,
+            "example": 25
           }
         }
       },
@@ -52612,6 +52658,20 @@
             "nullable": true,
             "description": "Where the renewal stands (T-908, D-364); null = not decided."
           },
+          "committedHeadcount": {
+            "type": "number",
+            "nullable": true,
+            "description": "Agreed headcount (T-1093, D-1112); null = no commitment."
+          },
+          "deployedHeadcount": {
+            "type": "number",
+            "description": "ACTIVE deployments on this agreement now."
+          },
+          "underCommitmentBy": {
+            "type": "number",
+            "nullable": true,
+            "description": "How many people under the commitment; null with none or while it is met."
+          },
           "versionCount": {
             "type": "number",
             "description": "How many files were uploaded."
@@ -52645,6 +52705,9 @@
           "expiresOn",
           "expiry",
           "renewalStatus",
+          "committedHeadcount",
+          "deployedHeadcount",
+          "underCommitmentBy",
           "versionCount",
           "currentVersion",
           "archivedAt",
@@ -55357,7 +55420,8 @@
               "AGENCY_REQUEST_PENDING",
               "PLATFORM_INVOICE_OVERDUE",
               "SUPPORT_REQUEST_RAISED",
-              "SUPPORT_REQUEST_UPDATED"
+              "SUPPORT_REQUEST_UPDATED",
+              "HEADCOUNT_UNDER_COMMITMENT"
             ]
           },
           "message": {
@@ -55513,7 +55577,8 @@
                 "AGENCY_REQUEST_PENDING",
                 "PLATFORM_INVOICE_OVERDUE",
                 "SUPPORT_REQUEST_RAISED",
-                "SUPPORT_REQUEST_UPDATED"
+                "SUPPORT_REQUEST_UPDATED",
+                "HEADCOUNT_UNDER_COMMITMENT"
               ]
             }
           }
@@ -55581,7 +55646,8 @@
                 "AGENCY_REQUEST_PENDING",
                 "PLATFORM_INVOICE_OVERDUE",
                 "SUPPORT_REQUEST_RAISED",
-                "SUPPORT_REQUEST_UPDATED"
+                "SUPPORT_REQUEST_UPDATED",
+                "HEADCOUNT_UNDER_COMMITMENT"
               ]
             }
           }

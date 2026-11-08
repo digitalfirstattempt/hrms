@@ -44,6 +44,12 @@ function ContractImpact({ deployment }: { deployment: Deployment }) {
           On this contract: {data.agreementHeadcount} deployed{data.countsInHeadcount ? `, ${data.agreementHeadcountAfterExit} after this exit` : ""}.
         </p>
       )}
+      {data.committedHeadcount !== null && (
+        <p className={data.underCommitmentAfterExit ? "font-medium text-warning" : "text-muted-foreground"}>
+          Committed headcount {data.committedHeadcount}
+          {data.underCommitmentAfterExit ? `: under commitment ${data.countsInHeadcount ? "after this exit" : "now"}.` : "."}
+        </p>
+      )}
     </div>
   );
 }

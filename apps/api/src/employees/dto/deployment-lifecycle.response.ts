@@ -175,6 +175,10 @@ export class DeploymentExitResponse {
   /** Why no draft was made (weekly pay, no salary set); null otherwise. */
   @ApiProperty({ type: String, nullable: true })
   settlementNote: string | null;
+
+  /** How many people the contract this person left is now under its committed headcount; null with no commitment or while it is met (T-1093, D-1112). */
+  @ApiProperty({ type: Number, nullable: true })
+  underCommitmentBy: number | null;
 }
 
 export class BulkExitResult {
@@ -228,7 +232,7 @@ export class ContractImpactAgreement {
 
 /**
  * What an exit (or the exit already made) does to the client's contract, read-only (T-904, D-356).
- * There is no stored headcount commitment, so the impact is the deployed headcount before and after.
+ * The impact is the deployed headcount before and after, against the agreement's committed headcount (T-1093, D-1112).
  */
 export class ContractImpactResponse {
   @ApiProperty({ format: 'uuid' })
@@ -257,4 +261,12 @@ export class ContractImpactResponse {
 
   @ApiProperty({ type: Number, nullable: true })
   agreementHeadcountAfterExit: number | null;
+
+  /** The agreement's committed headcount; null without a contract or a commitment. */
+  @ApiProperty({ type: Number, nullable: true })
+  committedHeadcount: number | null;
+
+  /** True when the headcount after this exit is under the commitment. */
+  @ApiProperty()
+  underCommitmentAfterExit: boolean;
 }
