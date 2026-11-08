@@ -6,7 +6,12 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { canSeeSettlement, type DeploymentEventKind } from '@fa/shared';
+import {
+  canSeeSettlement,
+  EARNING_COMPONENTS_MAX,
+  TAX_SLABS_MAX,
+  type DeploymentEventKind,
+} from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { flagUnderCommitment } from '../clients/headcount-commitment.js';
 import { lockClient } from '../clients/lock-client.js';
@@ -17,6 +22,7 @@ import {
   indiaDay,
   monthEndOf,
   monthStartOf,
+  nextMonthStartOf,
   toDbDate,
 } from '../common/date-only.js';
 import { pageArgs } from '../common/pagination.query.js';
@@ -24,7 +30,8 @@ import { PERSON_SELECT } from '../common/person-summary.response.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { LeavePolicyService } from '../leave-policy/leave-policy.service.js';
-import { componentsFor } from '../payroll/deductions.js';
+import { payableIncentives } from '../incentives/incentive-payroll.js';
+import { componentsFor, financialYearOf } from '../payroll/deductions.js';
 import { unpaidHalfDaysIn, workingDaysIn } from '../payroll/unpaid-leave.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { settlementAmounts } from './deployment-settlement.js';
@@ -72,6 +79,11 @@ const SETTLEMENT_SELECT = {
   noticeShortDays: true,
   dailySalaryPaise: true,
   noticeShortfallPaise: true,
+  earningsPaise: true,
+  earningLines: true,
+  incentivesPaise: true,
+  tdsPaise: true,
+  tdsRegime: true,
   netPaise: true,
   computedAt: true,
   approvedAt: true,
@@ -104,6 +116,8 @@ const NOT_AN_EXIT =
 const PAYSLIP_NOW_COVERS =
   'A payslip now pays this month. Recalculate the settlement first.';
 const SETTLEMENT_LOCKED = 'An approved settlement cannot be changed.';
+const INCENTIVES_CHANGED =
+  'The approved incentives changed. Recalculate the settlement first.';
 const WEEKLY_NOTE = 'Weekly-paid people have no settlement draft.';
 const NO_SALARY_NOTE = 'No salary is set, so no settlement draft was made.';
 
@@ -119,6 +133,8 @@ function toSettlement(row: SettlementRow): SettlementResponse {
     month: fromDbDate(month).slice(0, 7),
     deductionLines:
       row.deductionLines as unknown as SettlementResponse['deductionLines'],
+    earningLines:
+      row.earningLines as unknown as SettlementResponse['earningLines'],
     computedAt: computedAt.toISOString(),
     approvedAt: approvedAt?.toISOString() ?? null,
   };
@@ -551,7 +567,12 @@ export class EmployeeDeploymentLifecycleService {
       await lockClient(tx, dep.clientId);
       const draft = await tx.deploymentSettlement.findUnique({
         where: { deploymentId: id },
-        select: { status: true, month: true, coveredByPayslip: true },
+        select: {
+          status: true,
+          month: true,
+          coveredByPayslip: true,
+          incentiveIds: true,
+        },
       });
       if (draft?.status === 'DRAFT' && !draft.coveredByPayslip) {
         const covered = await tx.payslip.count({
@@ -563,6 +584,14 @@ export class EmployeeDeploymentLifecycleService {
           },
         });
         if (covered > 0) throw new ConflictException(PAYSLIP_NOW_COVERS);
+      }
+      if (draft?.status === 'DRAFT') {
+        await this.payIncentives(
+          tx,
+          caller,
+          dep.userId,
+          draft.incentiveIds as unknown as string[],
+        );
       }
       const done = await tx.deploymentSettlement.updateMany({
         where: { deploymentId: id, status: 'DRAFT' },
@@ -593,6 +622,47 @@ export class EmployeeDeploymentLifecycleService {
       });
     });
     return toSettlement(row);
+  }
+
+  /**
+   * Pays the incentives the draft counted (T-1090, D-1131), by hand on the settlement: the same approved ones are still
+   * owed (else 409, recalculate), each moves APPROVED to PAID with a guarded update and a PAID event.
+   */
+  private async payIncentives(
+    tx: Tx,
+    caller: Caller,
+    userId: string,
+    counted: readonly string[],
+  ): Promise<void> {
+    const owed = (await payableIncentives(tx, [userId], new Date())).get(userId);
+    const now = [...(owed?.ids ?? [])].sort();
+    const then = [...counted].sort();
+    if (now.length !== then.length || now.some((x, i) => x !== then[i])) {
+      throw new ConflictException(INCENTIVES_CHANGED);
+    }
+    if (then.length === 0) return;
+    const { count } = await tx.incentive.updateMany({
+      where: { id: { in: then }, status: 'APPROVED' },
+      data: {
+        status: 'PAID',
+        paidVia: 'DIRECT',
+        paidOn: toDbDate(indiaDay(new Date())),
+        method: 'OTHER',
+        reference: 'Final settlement',
+        paidById: caller.id,
+      },
+    });
+    if (count !== then.length) throw new ConflictException(INCENTIVES_CHANGED);
+    await tx.incentiveEvent.createMany({
+      data: then.map((incentiveId) => ({
+        incentiveId,
+        kind: 'PAID' as const,
+        fromStatus: 'APPROVED' as const,
+        toStatus: 'PAID' as const,
+        note: 'Paid in the final settlement.',
+        byId: caller.id,
+      })),
+    });
   }
 
   private async visible(caller: Caller, id: string) {
@@ -652,6 +722,7 @@ export class EmployeeDeploymentLifecycleService {
         paymentFrequency: true,
         joiningDate: true,
         noticePeriodDays: true,
+        taxRegime: true,
       },
     });
     const given = await tx.employeeDeployment.findUniqueOrThrow({
@@ -742,6 +813,81 @@ export class EmployeeDeploymentLifecycleService {
         },
       }),
     ]);
+    const earningComponents = await tx.earningComponent.findMany({
+      where: { agencyId: caller.agencyId, archivedAt: null, active: true },
+      select: { id: true, name: true, kind: true, value: true, capPaise: true },
+      orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+      take: EARNING_COMPONENTS_MAX,
+    });
+    const incentives = (
+      await payableIncentives(tx, [userId], new Date())
+    ).get(userId) ?? { ids: [], totalPaise: 0 };
+    const year = financialYearOf(monthStart.slice(0, 7));
+    const cappedIds = components
+      .filter((c) => c.yearlyCapPaise !== null)
+      .map((c) => c.id);
+    const paidThisYear = new Map<string, number>();
+    if (cappedIds.length > 0) {
+      const rows = await tx.payslipDeduction.groupBy({
+        by: ['componentId'],
+        where: {
+          componentId: { in: cappedIds },
+          payslip: {
+            userId,
+            archivedAt: null,
+            month: { gte: toDbDate(year.start), lt: toDbDate(year.end) },
+          },
+        },
+        _sum: { amountPaise: true },
+      });
+      for (const row of rows) {
+        if (row.componentId) {
+          paidThisYear.set(row.componentId, row._sum.amountPaise ?? 0);
+        }
+      }
+    }
+    const taxConfig = await tx.taxRegimeConfig.findFirst({
+      where: { agencyId: caller.agencyId, regime: person.taxRegime },
+      select: {
+        standardDeductionPaise: true,
+        rebateLimitPaise: true,
+        rebateMaxPaise: true,
+        cessBasisPoints: true,
+        slabs: {
+          select: { fromPaise: true, rateBasisPoints: true },
+          orderBy: { fromPaise: 'asc' },
+          take: TAX_SLABS_MAX,
+        },
+      },
+    });
+    let tax: Parameters<typeof settlementAmounts>[0]['tax'] = null;
+    if (taxConfig) {
+      // Payslips in force from the year's start to the end of the exit month, so a payslip that already pays it counts.
+      const earlier = await tx.payslip.aggregate({
+        where: {
+          userId,
+          archivedAt: null,
+          month: {
+            gte: toDbDate(year.start),
+            lt: toDbDate(nextMonthStartOf(monthStart)),
+          },
+        },
+        _sum: {
+          grossPaise: true,
+          earningsPaise: true,
+          unpaidLeavePaise: true,
+          tdsPaise: true,
+        },
+      });
+      tax = {
+        rule: taxConfig,
+        paidThisYearPaise:
+          (earlier._sum.grossPaise ?? 0) +
+          (earlier._sum.earningsPaise ?? 0) -
+          (earlier._sum.unpaidLeavePaise ?? 0),
+        tdsThisYearPaise: earlier._sum.tdsPaise ?? 0,
+      };
+    }
     const amounts = settlementAmounts({
       monthlySalaryPaise: person.salaryPaise,
       workedDays,
@@ -749,6 +895,10 @@ export class EmployeeDeploymentLifecycleService {
       coveredByPayslip: covered > 0,
       unpaidHalfDays,
       components: componentsFor(components, person, overrides),
+      earningComponents,
+      incentivesPaise: incentives.totalPaise,
+      paidThisYear,
+      tax,
       noticePeriodDays: person.noticePeriodDays,
       noticeGivenOn,
       lastWorkingDay: lastDay,
@@ -771,6 +921,12 @@ export class EmployeeDeploymentLifecycleService {
       noticeShortDays: amounts.noticeShortDays,
       dailySalaryPaise: amounts.dailySalaryPaise,
       noticeShortfallPaise: amounts.noticeShortfallPaise,
+      earningsPaise: amounts.earningsPaise,
+      earningLines: amounts.earningLines,
+      incentivesPaise: amounts.incentivesPaise,
+      incentiveIds: incentives.ids,
+      tdsPaise: amounts.tdsPaise,
+      tdsRegime: amounts.tdsPaise !== 0 ? person.taxRegime : null,
       netPaise: amounts.netPaise,
       computedAt: new Date(),
     };

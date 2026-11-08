@@ -2,6 +2,8 @@ import {
   computeDeductions,
   type DeductionRule,
 } from '../payroll/deductions.js';
+import { computeEarnings, type EarningRule } from '../payroll/earnings.js';
+import { annualTax, type TaxRule } from '../payroll/tds.js';
 import { unpaidLeaveAmount } from '../payroll/unpaid-leave.js';
 
 /** What the draft is worked out from (T-904, D-355). */
@@ -17,6 +19,19 @@ export interface SettlementInput {
   unpaidHalfDays: number;
   /** The deduction components that apply to this person, already filtered by `componentsFor`. */
   components: readonly (DeductionRule & { id: string; name: string })[];
+  /** Active earning components, as the payslip has them (T-1090, D-1131). */
+  earningComponents: readonly (EarningRule & { id: string; name: string })[];
+  /** Approved, unpaid incentives owed to the person, paise (the payslip's single incentive line). */
+  incentivesPaise: number;
+  /** What each yearly-capped component already took from the person this financial year, by component id. */
+  paidThisYear: ReadonlyMap<string, number>;
+  /** The person's tax regime rules and what the year already holds; null = no rules entered, so no TDS. */
+  tax: {
+    rule: TaxRule;
+    /** gross + earnings - unpaid leave of the payslips in force this financial year. */
+    paidThisYearPaise: number;
+    tdsThisYearPaise: number;
+  } | null;
   /** The person's stored notice period in days; null = none stored, so no shortfall (T-1091, D-965). */
   noticePeriodDays: number | null;
   /** `YYYY-MM-DD` the person gave notice; null = no notice given. */
@@ -69,6 +84,10 @@ export interface SettlementAmounts {
   unpaidLeavePaise: number;
   deductionsPaise: number;
   lines: SettlementLine[];
+  earningsPaise: number;
+  earningLines: SettlementLine[];
+  incentivesPaise: number;
+  tdsPaise: number;
   noticeShortDays: number;
   dailySalaryPaise: number;
   /** What is taken: the full shortfall held to what is left after deductions. */
@@ -79,11 +98,16 @@ export interface SettlementAmounts {
 /**
  * The final settlement draft of an exit (D-355), all integer paise:
  * pending salary = salary x worked days / working days of the month, half-up;
+ * earnings = the payslip's earning components over the full salary, each pro-rated by worked / working days, half-up
+ * (none when a live payslip covers the month); incentives = the approved ones owed, whole (T-1090, D-1131);
  * unpaid leave = `unpaidLeaveAmount` (the payslip's rule) held to the pending salary;
- * deductions = the payslip's components over the pending salary (`computeDeductions`), held to what is left
- * after unpaid leave, in component order (the last one that fits is cut, the rest dropped);
+ * deductions = the payslip's components over the pending salary (`computeDeductions`, yearly ceilings included),
+ * held to what is left after unpaid leave plus earnings and incentives, in component order (the last one that fits
+ * is cut, the rest dropped);
+ * TDS = the payslip's tax on the year's income as if this were the last payslip (paid so far + this pay, no
+ * projection) less the TDS already taken, never below 0, held to what is left after deductions;
  * notice shortfall = days short x daily salary (`noticeShortfall`), taken from what is left after deductions;
- * net = pending salary - unpaid leave - deductions - notice shortfall, never below 0.
+ * net = pending salary + earnings + incentives - unpaid leave - deductions - TDS - notice shortfall, never below 0.
  */
 export function settlementAmounts(input: SettlementInput): SettlementAmounts {
   const { monthlySalaryPaise: salary, workedDays, workingDays } = input;
@@ -100,8 +124,25 @@ export function settlementAmounts(input: SettlementInput): SettlementAmounts {
     salaryDuePaise,
     unpaidLeaveAmount(salary, input.unpaidHalfDays, workingDays),
   );
-  const pay = salaryDuePaise - unpaidLeavePaise;
-  const computed = computeDeductions(input.components, salaryDuePaise);
+  const earningLines: SettlementLine[] =
+    input.coveredByPayslip || workingDays <= 0
+      ? []
+      : computeEarnings(input.earningComponents, salary)
+          .lines.map(({ component, amountPaise }) => ({
+            name: component.name,
+            amountPaise: Math.floor(
+              (amountPaise * workedDays * 2 + workingDays) / (2 * workingDays),
+            ),
+          }))
+          .filter((line) => line.amountPaise > 0);
+  const earningsPaise = earningLines.reduce((s, l) => s + l.amountPaise, 0);
+  const incentivesPaise = input.incentivesPaise;
+  const pay = salaryDuePaise - unpaidLeavePaise + earningsPaise + incentivesPaise;
+  const computed = computeDeductions(
+    input.components,
+    salaryDuePaise,
+    input.paidThisYear,
+  );
   const lines: SettlementLine[] = [];
   let left = pay;
   for (const { component, amountPaise } of computed.lines) {
@@ -111,6 +152,14 @@ export function settlementAmounts(input: SettlementInput): SettlementAmounts {
     left -= amount;
   }
   const deductionsPaise = pay - left;
+  // True-up against the year's tax so far: positive = tax still owed (held to the pay left), negative = TDS the payslips
+  // over-withheld, refunded in full (T-1090, D-1131).
+  const tdsTrueUp = input.tax
+    ? annualTax(input.tax.rule, input.tax.paidThisYearPaise + pay) -
+      input.tax.tdsThisYearPaise
+    : 0;
+  const tdsPaise = Math.min(left, tdsTrueUp);
+  left -= tdsPaise;
   const notice = noticeShortfall({
     monthlySalaryPaise: salary,
     noticePeriodDays: input.noticePeriodDays,
@@ -123,6 +172,10 @@ export function settlementAmounts(input: SettlementInput): SettlementAmounts {
     unpaidLeavePaise,
     deductionsPaise,
     lines,
+    earningsPaise,
+    earningLines,
+    incentivesPaise,
+    tdsPaise,
     noticeShortDays: notice.shortDays,
     dailySalaryPaise: notice.dailySalaryPaise,
     noticeShortfallPaise,

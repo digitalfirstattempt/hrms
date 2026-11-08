@@ -131,10 +131,16 @@ function SettlementBody({ settlement: s, busy, onCalculate, onApprove }: { settl
       <dl className="grid gap-0.5">
         <Row label={`Salary ${formatPaise(s.monthlySalaryPaise)}, ${s.workedDays} of ${s.workingDays} working days`} value={formatPaise(s.salaryDuePaise)} />
         {s.coveredByPayslip && <p className="text-muted-foreground">A payslip already pays this month, so no salary is pending.</p>}
+        {s.earningLines.map((line) => (
+          <Row key={`earning-${line.name}`} label={line.name} value={`+ ${formatPaise(line.amountPaise)}`} />
+        ))}
+        {s.incentivesPaise > 0 && <Row label="Approved incentives" value={`+ ${formatPaise(s.incentivesPaise)}`} />}
         {s.unpaidLeavePaise > 0 && <Row label={`Unpaid leave (${s.unpaidLeaveHalfDays / 2} days)`} value={`− ${formatPaise(s.unpaidLeavePaise)}`} />}
         {s.deductionLines.map((line) => (
           <Row key={line.name} label={line.name} value={`− ${formatPaise(line.amountPaise)}`} />
         ))}
+        {s.tdsPaise > 0 && <Row label="TDS" value={`− ${formatPaise(s.tdsPaise)}`} />}
+        {s.tdsPaise < 0 && <Row label="TDS refund" value={`+ ${formatPaise(-s.tdsPaise)}`} />}
         {s.noticeShortDays > 0 && (
           <Row
             label={`Notice shortfall (${s.noticeShortDays} days short of ${s.noticePeriodDays} x ${formatPaise(s.dailySalaryPaise)} a day)`}

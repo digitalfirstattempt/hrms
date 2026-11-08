@@ -42892,6 +42892,29 @@
           "noticeShortfallUnrecoveredPaise": {
             "type": "number"
           },
+          "earningsPaise": {
+            "type": "number"
+          },
+          "earningLines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SettlementLineResponse"
+            }
+          },
+          "incentivesPaise": {
+            "type": "number"
+          },
+          "tdsPaise": {
+            "type": "number"
+          },
+          "tdsRegime": {
+            "type": "string",
+            "enum": [
+              "NEW",
+              "OLD"
+            ],
+            "nullable": true
+          },
           "netPaise": {
             "type": "number"
           },
@@ -42935,6 +42958,11 @@
           "dailySalaryPaise",
           "noticeShortfallPaise",
           "noticeShortfallUnrecoveredPaise",
+          "earningsPaise",
+          "earningLines",
+          "incentivesPaise",
+          "tdsPaise",
+          "tdsRegime",
           "netPaise",
           "computedAt",
           "approvedBy",
