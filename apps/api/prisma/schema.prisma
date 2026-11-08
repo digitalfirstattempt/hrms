@@ -698,6 +698,8 @@ model User {
   /// Outside it, everyone but the Owner is refused sign-in and every request (403 `OUTSIDE_SHIFT`).
   shiftStartMinute       Int?
   shiftEndMinute         Int?
+  /// Contractual notice period in days (T-1091, D-965). Null = none stored. Owner and Accounts only, like the salary.
+  noticePeriodDays       Int?
   /// Bell kinds this person turned off in Settings (T-788, D-124). A muted kind writes no notification row for
   /// them. Never holds a kind `isRequiredNotificationKind` names. Own preference only, never read for anyone else.
   mutedNotificationKinds NotificationKind[]    @default([])
@@ -889,6 +891,8 @@ model User {
   employerContributionComponentChanges  EmployerContributionComponentChange[] @relation("EmployerContributionComponentChangeBy")
   salaryChanges                         SalaryChange[]                        @relation("SalaryChangeUser")
   salaryChangesMade                     SalaryChange[]                        @relation("SalaryChangeBy")
+  noticePeriodChanges                   NoticePeriodChange[]                  @relation("NoticePeriodChangeUser")
+  noticePeriodChangesMade               NoticePeriodChange[]                  @relation("NoticePeriodChangeBy")
   userChanges                           UserChange[]                          @relation("UserChangeUser")
   vendorStatusChangesMade               VendorStatusChange[]                  @relation("VendorStatusChangeBy")
   vendorSeatEventsMade                  VendorSeatEvent[]                     @relation("VendorSeatEventStaff")
@@ -1031,6 +1035,27 @@ model SalaryChange {
   @@index([changedById])
   @@index([createdAt])
   @@map("salary_changes")
+}
+
+/// Audit log for `users.noticePeriodDays` (T-1091, D-965): it drives the notice shortfall deducted from final pay.
+model NoticePeriodChange {
+  id          String   @id @default(uuid())
+  userId      String
+  /// Null when no notice period was stored before.
+  fromDays    Int?
+  /// Null when the notice period was cleared.
+  toDays      Int?
+  changedById String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user      User @relation("NoticePeriodChangeUser", fields: [userId], references: [id])
+  changedBy User @relation("NoticePeriodChangeBy", fields: [changedById], references: [id])
+
+  @@index([userId])
+  @@index([changedById])
+  @@index([createdAt])
+  @@map("notice_period_changes")
 }
 
 enum RecordScope {
@@ -1604,6 +1629,8 @@ model EmployeeDeployment {
   note               String?
   /// The day the client confirmed the employee joined (T-904, D-354). Null until confirmed.
   joiningConfirmedOn DateTime?        @db.Date
+  /// The day the person gave notice, set by the exit (T-1091, D-965). Null = no notice given.
+  noticeGivenOn      DateTime?        @db.Date
   createdById        String
   createdAt          DateTime         @default(now())
   updatedAt          DateTime         @updatedAt
@@ -1665,31 +1692,38 @@ model EmployeeDeploymentEvent {
 /// The final settlement draft of an exit, one per deployment (T-904, D-355). All money is integer paise.
 /// `netPaise = salaryDuePaise - unpaidLeavePaise - deductionsPaise` (CHECK). Approving records the decision; nothing is paid.
 model DeploymentSettlement {
-  id                  String           @id @default(uuid())
-  deploymentId        String           @unique
-  userId              String
-  status              SettlementStatus @default(DRAFT)
-  lastWorkingDay      DateTime         @db.Date
+  id                   String           @id @default(uuid())
+  deploymentId         String           @unique
+  userId               String
+  status               SettlementStatus @default(DRAFT)
+  lastWorkingDay       DateTime         @db.Date
   /// First day of the month the pending salary is for.
-  month               DateTime         @db.Date
-  monthlySalaryPaise  Int
-  workedDays          Int
-  workingDays         Int
+  month                DateTime         @db.Date
+  monthlySalaryPaise   Int
+  workedDays           Int
+  workingDays          Int
   /// True when a live monthly payslip already pays the month, so no pending salary is due.
-  coveredByPayslip    Boolean          @default(false)
-  salaryDuePaise      Int
-  unpaidLeaveHalfDays Int              @default(0)
-  unpaidLeavePaise    Int              @default(0)
-  deductionsPaise     Int              @default(0)
+  coveredByPayslip     Boolean          @default(false)
+  salaryDuePaise       Int
+  unpaidLeaveHalfDays  Int              @default(0)
+  unpaidLeavePaise     Int              @default(0)
+  deductionsPaise      Int              @default(0)
   /// One entry per deduction component: `[{ name, amountPaise }]`.
-  deductionLines      Json
-  netPaise            Int
-  computedAt          DateTime         @default(now())
-  createdById         String
-  approvedAt          DateTime?
-  approvedById        String?
-  createdAt           DateTime         @default(now())
-  updatedAt           DateTime         @updatedAt
+  deductionLines       Json
+  /// Notice shortfall (T-1091, D-965): stored notice days, the day notice was given, days short, daily rate and the amount
+  /// taken (held to what is left after deductions). `netPaise = salaryDue - unpaidLeave - deductions - noticeShortfall`.
+  noticePeriodDays     Int?
+  noticeGivenOn        DateTime?        @db.Date
+  noticeShortDays      Int              @default(0)
+  dailySalaryPaise     Int              @default(0)
+  noticeShortfallPaise Int              @default(0)
+  netPaise             Int
+  computedAt           DateTime         @default(now())
+  createdById          String
+  approvedAt           DateTime?
+  approvedById         String?
+  createdAt            DateTime         @default(now())
+  updatedAt            DateTime         @updatedAt
 
   deployment EmployeeDeployment @relation(fields: [deploymentId], references: [id])
   user       User               @relation("SettlementEmployee", fields: [userId], references: [id])
@@ -5297,40 +5331,40 @@ model VendorPayoutAdjustment {
 /// be held back is applied as a negative `vendor_payout_adjustments` row (`adjustmentId`, `reducedPaise`) and the rest
 /// (`clawbackPaise`, money already paid) stays an open claw-back until `recoveredAt`. One live row per payout.
 model VendorPayoutLiability {
-  id            String                @id @default(uuid())
-  payoutId      String
-  reason        VendorLiabilityReason
-  rule          VendorLiabilityRule
+  id                 String                @id @default(uuid())
+  payoutId           String
+  reason             VendorLiabilityReason
+  rule               VendorLiabilityRule
   /// The day the candidate left (or the replacement was agreed); not before the joining, not in the future.
-  droppedOn     DateTime              @db.Date
-  daysServed    Int
+  droppedOn          DateTime              @db.Date
+  daysServed         Int
   /// The replacement period in days the payout was raised under.
-  periodDays    Int
-  amountPaise   Int
-  status        VendorLiabilityStatus @default(PROPOSED)
-  note          String?
-  recordedById  String
-  decidedById   String?
-  decidedAt     DateTime?
-  decisionNote  String?
+  periodDays         Int
+  amountPaise        Int
+  status             VendorLiabilityStatus @default(PROPOSED)
+  note               String?
+  recordedById       String
+  decidedById        String?
+  decidedAt          DateTime?
+  decisionNote       String?
   /// Set on approval: the negative adjustment applied (null when nothing could be held back), the part it took and the part left to recover.
-  adjustmentId  String?               @unique
-  reducedPaise  Int?
-  clawbackPaise Int?
-  recoveredAt   DateTime?
-  recoveredById String?
-  recoveryNote  String?
+  adjustmentId       String?               @unique
+  reducedPaise       Int?
+  clawbackPaise      Int?
+  recoveredAt        DateTime?
+  recoveredById      String?
+  recoveryNote       String?
   /// Set when the open claw-back was netted into a later payout of the same vendor (T-1080, D-932): the negative adjustment on that payout. `recoveredAt` is set in the same step.
-  nettedAdjustmentId String?          @unique
-  createdAt     DateTime              @default(now())
-  updatedAt     DateTime              @updatedAt
+  nettedAdjustmentId String?               @unique
+  createdAt          DateTime              @default(now())
+  updatedAt          DateTime              @updatedAt
 
-  payout      VendorPayout            @relation(fields: [payoutId], references: [id])
-  adjustment  VendorPayoutAdjustment? @relation("LiabilitySettledBy", fields: [adjustmentId], references: [id])
+  payout           VendorPayout            @relation(fields: [payoutId], references: [id])
+  adjustment       VendorPayoutAdjustment? @relation("LiabilitySettledBy", fields: [adjustmentId], references: [id])
   nettedAdjustment VendorPayoutAdjustment? @relation("LiabilityNettedBy", fields: [nettedAdjustmentId], references: [id])
-  recordedBy  User                    @relation("VendorLiabilityRecordedBy", fields: [recordedById], references: [id])
-  decidedBy   User?                   @relation("VendorLiabilityDecidedBy", fields: [decidedById], references: [id])
-  recoveredBy User?                   @relation("VendorLiabilityRecoveredBy", fields: [recoveredById], references: [id])
+  recordedBy       User                    @relation("VendorLiabilityRecordedBy", fields: [recordedById], references: [id])
+  decidedBy        User?                   @relation("VendorLiabilityDecidedBy", fields: [decidedById], references: [id])
+  recoveredBy      User?                   @relation("VendorLiabilityRecoveredBy", fields: [recoveredById], references: [id])
 
   @@unique([payoutId], where: raw("\"status\" <> 'REJECTED'"))
   @@index([recordedById])
@@ -6304,11 +6338,11 @@ model BillingDispute {
   createdAt           DateTime               @default(now())
   updatedAt           DateTime               @updatedAt
 
-  invoice    Invoice                @relation(fields: [invoiceId], references: [id])
-  raisedBy   User                   @relation("BillingDisputeRaisedBy", fields: [raisedById], references: [id])
-  proposedBy User?                  @relation("BillingDisputeProposedBy", fields: [proposedById], references: [id])
-  decidedBy  User?                  @relation("BillingDisputeDecidedBy", fields: [decidedById], references: [id])
-  note       InvoiceNote?           @relation(fields: [noteId], references: [id])
+  invoice     Invoice                    @relation(fields: [invoiceId], references: [id])
+  raisedBy    User                       @relation("BillingDisputeRaisedBy", fields: [raisedById], references: [id])
+  proposedBy  User?                      @relation("BillingDisputeProposedBy", fields: [proposedById], references: [id])
+  decidedBy   User?                      @relation("BillingDisputeDecidedBy", fields: [decidedById], references: [id])
+  note        InvoiceNote?               @relation(fields: [noteId], references: [id])
   changes     BillingDisputeChange[]
   attachments BillingDisputeAttachment[]
 
@@ -6918,21 +6952,21 @@ enum CandidateFieldType {
 /// after creation. Archived, not deleted: it leaves the forms, candidates keep the value. `options` is the choice list of
 /// a SELECT field (CHECK: non-empty for SELECT, empty otherwise). A live label is unique (partial index); the service also refuses a label that differs only in case.
 model CandidateField {
-  id         String             @id @default(uuid())
+  id                   String             @id @default(uuid())
   /// The agency (tenant) whose row this is (T-1500, D-780): read and written through the caller's agency only.
-  agencyId   String
-  agency     Agency             @relation(fields: [agencyId], references: [id])
-  label      String
-  type       CandidateFieldType
-  options    String[]
-  hint       String?
+  agencyId             String
+  agency               Agency             @relation(fields: [agencyId], references: [id])
+  label                String
+  type                 CandidateFieldType
+  options              String[]
+  hint                 String?
   /// Roles that neither see nor fill in this field (T-990, D-945). Never holds BOSS (the API refuses it).
-  hiddenFromRoles Role[]        @default([])
+  hiddenFromRoles      Role[]             @default([])
   /// A submission is refused until the candidate has a value for this field (T-990, D-945).
-  requiredAtSubmission Boolean  @default(false)
-  archivedAt DateTime?
-  createdAt  DateTime           @default(now())
-  updatedAt  DateTime           @updatedAt
+  requiredAtSubmission Boolean            @default(false)
+  archivedAt           DateTime?
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
 
   @@unique([agencyId, label], where: raw("\"archivedAt\" IS NULL"))
   @@index([agencyId])

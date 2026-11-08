@@ -63,6 +63,11 @@ const SETTLEMENT_SELECT = {
   unpaidLeavePaise: true,
   deductionsPaise: true,
   deductionLines: true,
+  noticePeriodDays: true,
+  noticeGivenOn: true,
+  noticeShortDays: true,
+  dailySalaryPaise: true,
+  noticeShortfallPaise: true,
   netPaise: true,
   computedAt: true,
   approvedAt: true,
@@ -84,7 +89,10 @@ const CONFIRM_BEFORE_START =
 const FUTURE_DAY = 'This date cannot be in the future.';
 const TRANSFER_BEFORE_START =
   'The transfer date must be after the start of the current deployment.';
+const NOTICE_BEFORE_START = 'The notice cannot be given before the start.';
 const EXIT_BEFORE_START = 'The last working day cannot be before the start.';
+const NOTICE_AFTER_LAST_DAY =
+  'Notice cannot be given after the last working day.';
 const NO_SETTLEMENT = 'This deployment has no settlement yet.';
 const NOT_ENDED = 'The deployment has not ended.';
 const NOT_AN_EXIT =
@@ -96,9 +104,13 @@ const WEEKLY_NOTE = 'Weekly-paid people have no settlement draft.';
 const NO_SALARY_NOTE = 'No salary is set, so no settlement draft was made.';
 
 function toSettlement(row: SettlementRow): SettlementResponse {
-  const { lastWorkingDay, month, computedAt, approvedAt, ...rest } = row;
+  const { lastWorkingDay, month, computedAt, approvedAt, noticeGivenOn, ...rest } =
+    row;
   return {
     ...rest,
+    noticeGivenOn: noticeGivenOn ? fromDbDate(noticeGivenOn) : null,
+    noticeShortfallUnrecoveredPaise:
+      row.noticeShortDays * row.dailySalaryPaise - row.noticeShortfallPaise,
     lastWorkingDay: fromDbDate(lastWorkingDay),
     month: fromDbDate(month).slice(0, 7),
     deductionLines:
@@ -270,6 +282,12 @@ export class EmployeeDeploymentLifecycleService {
         if (dto.lastWorkingDay > indiaDay(new Date())) {
           throw new BadRequestException(FUTURE_DAY);
         }
+        if (dto.noticeGivenOn && dto.noticeGivenOn < startsOn) {
+          throw new BadRequestException(NOTICE_BEFORE_START);
+        }
+        if (dto.noticeGivenOn && dto.noticeGivenOn > dto.lastWorkingDay) {
+          throw new BadRequestException(NOTICE_AFTER_LAST_DAY);
+        }
         await this.deployments.assertTimesheetsHold(
           tx,
           id,
@@ -279,7 +297,11 @@ export class EmployeeDeploymentLifecycleService {
         );
         const ended = await tx.employeeDeployment.update({
           where: { id },
-          data: { status: 'ENDED', endsOn: toDbDate(dto.lastWorkingDay) },
+          data: {
+            status: 'ENDED',
+            endsOn: toDbDate(dto.lastWorkingDay),
+            noticeGivenOn: dto.noticeGivenOn ? toDbDate(dto.noticeGivenOn) : null,
+          },
           select: DEPLOYMENT_SELECT,
         });
         await tx.employeeDeploymentChange.create({
@@ -584,8 +606,16 @@ export class EmployeeDeploymentLifecycleService {
         salaryPaise: true,
         paymentFrequency: true,
         joiningDate: true,
+        noticePeriodDays: true,
       },
     });
+    const given = await tx.employeeDeployment.findUniqueOrThrow({
+      where: { id: deploymentId },
+      select: { noticeGivenOn: true },
+    });
+    const noticeGivenOn = given.noticeGivenOn
+      ? fromDbDate(given.noticeGivenOn)
+      : null;
     if (person.paymentFrequency !== 'MONTHLY') {
       return { row: null, note: WEEKLY_NOTE };
     }
@@ -674,6 +704,9 @@ export class EmployeeDeploymentLifecycleService {
       coveredByPayslip: covered > 0,
       unpaidHalfDays,
       components: componentsFor(components, person, overrides),
+      noticePeriodDays: person.noticePeriodDays,
+      noticeGivenOn,
+      lastWorkingDay: lastDay,
     });
     const data = {
       userId,
@@ -688,6 +721,11 @@ export class EmployeeDeploymentLifecycleService {
       unpaidLeavePaise: amounts.unpaidLeavePaise,
       deductionsPaise: amounts.deductionsPaise,
       deductionLines: amounts.lines,
+      noticePeriodDays: person.noticePeriodDays,
+      noticeGivenOn: given.noticeGivenOn,
+      noticeShortDays: amounts.noticeShortDays,
+      dailySalaryPaise: amounts.dailySalaryPaise,
+      noticeShortfallPaise: amounts.noticeShortfallPaise,
       netPaise: amounts.netPaise,
       computedAt: new Date(),
     };

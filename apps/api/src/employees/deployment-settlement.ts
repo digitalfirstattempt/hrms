@@ -17,6 +17,49 @@ export interface SettlementInput {
   unpaidHalfDays: number;
   /** The deduction components that apply to this person, already filtered by `componentsFor`. */
   components: readonly (DeductionRule & { id: string; name: string })[];
+  /** The person's stored notice period in days; null = none stored, so no shortfall (T-1091, D-965). */
+  noticePeriodDays: number | null;
+  /** `YYYY-MM-DD` the person gave notice; null = no notice given. */
+  noticeGivenOn: string | null;
+  /** `YYYY-MM-DD` last working day. */
+  lastWorkingDay: string;
+}
+
+const DAY_MS = 86_400_000;
+const NOTICE_DAYS_IN_MONTH = 30;
+
+function dayNumber(day: string): number {
+  return Math.floor(Date.parse(`${day}T00:00:00Z`) / DAY_MS);
+}
+
+/**
+ * Notice shortfall (T-1091, D-965): notice served = calendar days from the day notice was given to the last working
+ * day (0 when none given); days short = stored notice days - served, never below 0; the daily rate is the monthly
+ * salary / 30, half-up.
+ */
+export function noticeShortfall(input: {
+  monthlySalaryPaise: number;
+  noticePeriodDays: number | null;
+  noticeGivenOn: string | null;
+  lastWorkingDay: string;
+}): { servedDays: number; shortDays: number; dailySalaryPaise: number; fullPaise: number } {
+  const dailySalaryPaise = Math.floor(
+    (input.monthlySalaryPaise * 2 + NOTICE_DAYS_IN_MONTH) /
+      (2 * NOTICE_DAYS_IN_MONTH),
+  );
+  const servedDays = input.noticeGivenOn
+    ? Math.max(
+        0,
+        dayNumber(input.lastWorkingDay) - dayNumber(input.noticeGivenOn),
+      )
+    : 0;
+  const shortDays = Math.max(0, (input.noticePeriodDays ?? 0) - servedDays);
+  return {
+    servedDays,
+    shortDays,
+    dailySalaryPaise,
+    fullPaise: shortDays * dailySalaryPaise,
+  };
 }
 
 export type SettlementLine = { name: string; amountPaise: number };
@@ -26,6 +69,10 @@ export interface SettlementAmounts {
   unpaidLeavePaise: number;
   deductionsPaise: number;
   lines: SettlementLine[];
+  noticeShortDays: number;
+  dailySalaryPaise: number;
+  /** What is taken: the full shortfall held to what is left after deductions. */
+  noticeShortfallPaise: number;
   netPaise: number;
 }
 
@@ -35,8 +82,8 @@ export interface SettlementAmounts {
  * unpaid leave = `unpaidLeaveAmount` (the payslip's rule) held to the pending salary;
  * deductions = the payslip's components over the pending salary (`computeDeductions`), held to what is left
  * after unpaid leave, in component order (the last one that fits is cut, the rest dropped);
- * net = pending salary - unpaid leave - deductions, never below 0.
- * No notice-period shortfall: the app has no employee notice rule (D-355).
+ * notice shortfall = days short x daily salary (`noticeShortfall`), taken from what is left after deductions;
+ * net = pending salary - unpaid leave - deductions - notice shortfall, never below 0.
  */
 export function settlementAmounts(input: SettlementInput): SettlementAmounts {
   const { monthlySalaryPaise: salary, workedDays, workingDays } = input;
@@ -64,11 +111,21 @@ export function settlementAmounts(input: SettlementInput): SettlementAmounts {
     left -= amount;
   }
   const deductionsPaise = pay - left;
+  const notice = noticeShortfall({
+    monthlySalaryPaise: salary,
+    noticePeriodDays: input.noticePeriodDays,
+    noticeGivenOn: input.noticeGivenOn,
+    lastWorkingDay: input.lastWorkingDay,
+  });
+  const noticeShortfallPaise = Math.min(left, notice.fullPaise);
   return {
     salaryDuePaise,
     unpaidLeavePaise,
     deductionsPaise,
     lines,
-    netPaise: pay - deductionsPaise,
+    noticeShortDays: notice.shortDays,
+    dailySalaryPaise: notice.dailySalaryPaise,
+    noticeShortfallPaise,
+    netPaise: left - noticeShortfallPaise,
   };
 }

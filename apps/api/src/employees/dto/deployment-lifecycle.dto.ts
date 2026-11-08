@@ -1,9 +1,10 @@
 import { DEPLOYMENT_REASON_MAX } from '@fa/shared';
-import { ApiProperty, OmitType } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, OmitType } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
   IsISO8601,
   IsNotEmpty,
+  IsOptional,
   IsString,
   Matches,
   MaxLength,
@@ -47,6 +48,18 @@ export class ExitDeploymentDto {
     { message: 'Enter a real last working day as YYYY-MM-DD.' },
   )
   lastWorkingDay: string;
+
+  /** `YYYY-MM-DD` the person gave notice (T-1091, D-965). Left out = no notice given: the whole stored notice is short. */
+  @ApiPropertyOptional({ type: String, format: 'date', example: '2026-10-04' })
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, {
+    message: 'Enter the notice date as YYYY-MM-DD.',
+  })
+  @IsISO8601(
+    { strict: true },
+    { message: 'Enter a real notice date as YYYY-MM-DD.' },
+  )
+  noticeGivenOn?: string;
 
   @ApiProperty({ example: 'Resigned.' })
   @Transform(trim)

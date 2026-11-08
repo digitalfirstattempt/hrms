@@ -18,12 +18,13 @@ import { useExitDeployment, type Deployment } from "./queries";
 export function DeploymentExitForm({ deployment, onDone }: { deployment: Deployment; onDone: () => void }) {
   const exit = useExitDeployment();
   const [lastWorkingDay, setLastWorkingDay] = useState(todayInIndia());
+  const [noticeGivenOn, setNoticeGivenOn] = useState("");
   const [reason, setReason] = useState("");
 
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     exit.mutate(
-      { id: deployment.id, body: { lastWorkingDay, reason } },
+      { id: deployment.id, body: { lastWorkingDay, reason, ...(noticeGivenOn ? { noticeGivenOn } : {}) } },
       {
         onSuccess: (result) => {
           toast.success(`${deployment.employee.name} exited ${deployment.client.name}.${result.settlementNote ? ` ${result.settlementNote}` : ""}`);
@@ -39,6 +40,9 @@ export function DeploymentExitForm({ deployment, onDone }: { deployment: Deploym
       <div className="grid gap-3 sm:grid-cols-2">
         <Field id="lastWorkingDay" label="Last working day" required>
           <Input id="lastWorkingDay" name="lastWorkingDay" type="date" required min={deployment.startsOn} max={todayInIndia()} value={lastWorkingDay} onChange={(event) => setLastWorkingDay(event.target.value)} />
+        </Field>
+        <Field id="noticeGivenOn" label="Notice given on" hint="Leave empty if no notice was given. It sets the notice shortfall in the settlement.">
+          <Input id="noticeGivenOn" name="noticeGivenOn" type="date" min={deployment.startsOn} max={lastWorkingDay} value={noticeGivenOn} onChange={(event) => setNoticeGivenOn(event.target.value)} />
         </Field>
       </div>
       <Field id="exitReason" label="Reason" required>

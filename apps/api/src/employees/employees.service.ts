@@ -96,6 +96,7 @@ export function employeeSelect(caller: Pick<Caller, 'role'>) {
   return {
     ...EMPLOYEE_SELECT,
     salaryPaise: canSeeSalary(caller.role),
+    noticePeriodDays: canSeeSalary(caller.role),
     recordScope: canSetRecordScope(caller.role),
   } satisfies Prisma.UserSelect;
 }
@@ -782,9 +783,13 @@ export class EmployeesService {
       // Row lock: Prisma can't express FOR UPDATE. Two edits at once would otherwise log the
       // same `fromPaise` twice and the audit chain would not line up.
       const [current] = await tx.$queryRaw<
-        { salaryPaise: number | null; role: Role }[]
+        {
+          salaryPaise: number | null
+          noticePeriodDays: number | null
+          role: Role
+        }[]
       >`
-        SELECT "salaryPaise", "role" FROM "users"
+        SELECT "salaryPaise", "noticePeriodDays", "role" FROM "users"
         WHERE "id" = ${id} AND "archivedAt" IS NULL
         FOR UPDATE`;
       if (!current) throw new NotFoundException('This person was not found.');
@@ -795,7 +800,12 @@ export class EmployeesService {
       }
       const row = await tx.user.update({
         where: { id },
-        data: { salaryPaise: dto.salaryPaise },
+        data: {
+          salaryPaise: dto.salaryPaise,
+          ...(dto.noticePeriodDays === undefined
+            ? {}
+            : { noticePeriodDays: dto.noticePeriodDays }),
+        },
         select: employeeSelect(caller),
       });
       if (current.salaryPaise !== dto.salaryPaise) {
@@ -804,6 +814,19 @@ export class EmployeesService {
             userId: id,
             fromPaise: current.salaryPaise,
             toPaise: dto.salaryPaise,
+            changedById: caller.id,
+          },
+        });
+      }
+      if (
+        dto.noticePeriodDays !== undefined &&
+        current.noticePeriodDays !== dto.noticePeriodDays
+      ) {
+        await tx.noticePeriodChange.create({
+          data: {
+            userId: id,
+            fromDays: current.noticePeriodDays,
+            toDays: dto.noticePeriodDays,
             changedById: caller.id,
           },
         });

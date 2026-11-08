@@ -117,6 +117,30 @@ export class SettlementResponse {
   @ApiProperty({ type: [SettlementLineResponse] })
   deductionLines: SettlementLineResponse[];
 
+  /** The person's stored notice period in days when the draft was made; null = none stored (T-1091, D-965). */
+  @ApiProperty({ type: 'integer', nullable: true })
+  noticePeriodDays: number | null;
+
+  /** The day notice was given; null = none given. */
+  @ApiProperty({ type: String, format: 'date', nullable: true })
+  noticeGivenOn: string | null;
+
+  /** Stored notice days not served by the last working day. */
+  @ApiProperty()
+  noticeShortDays: number;
+
+  /** Monthly salary / 30, half-up, paise. */
+  @ApiProperty()
+  dailySalaryPaise: number;
+
+  /** Days short x daily salary, as far as the pay left after deductions covers it. */
+  @ApiProperty()
+  noticeShortfallPaise: number;
+
+  /** The part of the shortfall the pay could not cover, paise. */
+  @ApiProperty()
+  noticeShortfallUnrecoveredPaise: number;
+
   @ApiProperty()
   netPaise: number;
 
