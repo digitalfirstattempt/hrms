@@ -31,6 +31,7 @@ import type {
   StaffingExtraPage,
   StaffingExtraResponse,
 } from './dto/staffing-extra.response.js';
+import { closingInvoice, personSiteInvoice } from './month-invoiced.js';
 import { PaginationQuery } from '../common/pagination.query.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
@@ -267,7 +268,7 @@ export class StaffingExtrasService {
       await this.assertInScope(caller, clientId, tx);
       const row = await tx.staffingExtra.findFirst({
         where: { id, clientId },
-        select: { month: true },
+        select: { month: true, employeeId: true },
       });
       if (!row) throw new NotFoundException(NOT_FOUND);
       const monthFirst = fromDbDate(row.month);
@@ -276,19 +277,32 @@ export class StaffingExtrasService {
           `The client can not have approved it before ${monthFirst.slice(0, 7)}, the month it is for.`,
         );
       }
-      // A month with a live staffing invoice takes no new amount: it could only be billed by voiding that invoice (D-387).
-      const invoiced = await tx.invoice.findFirst({
-        where: {
-          clientId,
-          kind: 'STAFFING',
-          status: 'ISSUED',
-          billingMonth: row.month,
-        },
-        select: { number: true },
-      });
+      // A month fully invoiced takes no new amount: it could only be billed by voiding an invoice (D-387). While another
+      // site is still to be invoiced the amount waits for it (T-1271).
+      const invoiced = await closingInvoice(
+        tx,
+        clientId,
+        row.month,
+        monthFirst.slice(0, 7),
+      );
       if (invoiced) {
         throw new ConflictException(
-          `Staffing invoice ${invoiced.number} already covers that month. Void it first to bill this amount with the rest.`,
+          `Staffing invoice ${invoiced.number} covers that month, and every site is invoiced. Void it first to bill this amount with the rest.`,
+        );
+      }
+      // A person's amount can only be billed on their own site's invoice (D-406): once that site has one, it is stranded.
+      const siteInvoice = row.employeeId
+        ? await personSiteInvoice(
+            tx,
+            clientId,
+            row.month,
+            monthFirst.slice(0, 7),
+            row.employeeId,
+          )
+        : null;
+      if (siteInvoice) {
+        throw new ConflictException(
+          `Staffing invoice ${siteInvoice.number} already bills that person's site for the month. Void it first to bill this amount with the rest.`,
         );
       }
       const done = await tx.staffingExtra.updateMany({
