@@ -14,6 +14,7 @@ import { MonthSwitch } from "@/components/patterns/month-switch";
 import { currentMonthInIndia, formatBusinessDate, formatDateTimeWithYear } from "@/lib/datetime";
 import { useCurrentUser } from "@/lib/session";
 import { formatPaise, rupeeInputToPaise } from "@/lib/money";
+import { AdvanceBalance } from "./advance-balance";
 import { BillingMinimum } from "./billing-minimum";
 import { SiteBillingSection } from "./site-billing";
 import { CommercialForm } from "./commercial-form";
@@ -185,6 +186,7 @@ export function ClientCommercialTerms({ clientId, canWrite }: { clientId: string
             role === "BOSS" || role === "MANAGER" || role === "ACCOUNTS" ? (
               <>
                 <TryMonth clientId={clientId} />
+                <AdvanceBalance clientId={clientId} />
                 <BillingMinimum clientId={clientId} model={data.model} isOwner={role === "BOSS" && canWrite} canRequest={role === "MANAGER" && canWrite} />
                 {data.model !== "RETAINER" && <SiteBillingSection clientId={clientId} isOwner={role === "BOSS" && canWrite} />}
               </>

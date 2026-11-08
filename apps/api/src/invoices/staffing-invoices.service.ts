@@ -19,6 +19,7 @@ import {
   type SiteBillingMode,
 } from '@fa/shared';
 import { AppSettingsService } from '../app-settings/app-settings.service.js';
+import { offsetAdvancesAgainstInvoice } from '../client-deposits/advance-offset.js';
 import {
   ClientBillingMinimumService,
   type MinimumForMonth,
@@ -307,6 +308,13 @@ export class StaffingInvoicesService {
         // Mark what the lines bill, in the invoice's own transaction: an amount cancelled or billed elsewhere since the
         // preview matches no row, and the whole raise rolls back (D-387).
         await fromDraft?.(tx, invoiceId);
+        // An advance the client paid with automatic offset on is used against this invoice, oldest first (T-1154, D-1142).
+        await offsetAdvancesAgainstInvoice(tx, {
+          clientId: client.id,
+          invoiceId,
+          invoiceDay: preview.invoiceDate,
+          userId: caller.id,
+        });
         if (billedExtras.length === 0) return;
         const ids = billedExtras.map((e) => e.id);
         const done = await tx.staffingExtra.updateMany({

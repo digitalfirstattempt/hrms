@@ -6816,6 +6816,10 @@ model ClientDeposit {
   openedById  String
   closedById  String?
   closedAt    DateTime?
+  /// ADVANCE only (T-1154, D-1142): true = every later staffing invoice of the client is offset against this balance
+  /// until it runs out. `expiresOn` (inclusive) stops the offsetting; the balance stays for a refund or forfeit.
+  autoOffset  Boolean             @default(false)
+  expiresOn   DateTime?           @db.Date
   createdAt   DateTime            @default(now())
   updatedAt   DateTime            @updatedAt
 

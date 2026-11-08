@@ -26,6 +26,7 @@ export function OpenDepositForm({ onDone }: { onDone: () => void }) {
   const [kind, setKind] = useState<DepositKind>("SECURITY_DEPOSIT");
   const [agreementId, setAgreementId] = useState(NONE);
   const [method, setMethod] = useState<PaymentMethod | typeof NONE>(NONE);
+  const [autoOffset, setAutoOffset] = useState(false);
   const [amountError, setAmountError] = useState<string | null>(null);
   const agreements = useDepositAgreements(client?.id ?? null);
 
@@ -50,6 +51,7 @@ export function OpenDepositForm({ onDone }: { onDone: () => void }) {
         method: method === NONE ? null : method,
         reference: String(data.get("reference") ?? "") || null,
         note: String(data.get("note") ?? "") || null,
+        ...(kind === "ADVANCE" ? { autoOffset, expiresOn: autoOffset ? String(data.get("expiresOn") ?? "") || null : null } : {}),
       },
       {
         onSuccess: () => {
@@ -97,6 +99,22 @@ export function OpenDepositForm({ onDone }: { onDone: () => void }) {
             </SelectContent>
           </Select>
         </Field>
+        {kind === "ADVANCE" && (
+          <div className="grid gap-3 rounded-lg border p-3">
+            <label className="flex items-start gap-2 text-sm" htmlFor="autoOffset">
+              <input id="autoOffset" type="checkbox" className="mt-0.5 size-4 accent-primary" checked={autoOffset} onChange={(e) => setAutoOffset(e.target.checked)} />
+              <span>
+                Offset against later staffing invoices
+                <span className="block text-xs text-muted-foreground">Each staffing invoice of this client is settled from this advance, oldest first, until it runs out.</span>
+              </span>
+            </label>
+            {autoOffset && (
+              <Field id="expiresOn" label="Offset until" hint="Optional. The last day it is offset against an invoice; any balance then stays for a refund.">
+                <Input id="expiresOn" name="expiresOn" type="date" />
+              </Field>
+            )}
+          </div>
+        )}
         <Field id="title" label="Title" required>
           <Input id="title" name="title" required maxLength={DEPOSIT_TITLE_MAX} placeholder="Staffing deposit, 2026" />
         </Field>
