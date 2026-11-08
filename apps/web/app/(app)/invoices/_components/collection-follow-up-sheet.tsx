@@ -92,12 +92,13 @@ function FollowUp({ row, canWrite, canResolve }: { row: CollectionRow; canWrite:
             <h3 id="follow-up-reminders" className="text-overline text-muted-foreground uppercase">
               Reminders
             </h3>
-            {canWrite && row.standing === "OVERDUE" && (
+            {canWrite && row.standing === "OVERDUE" && !row.disputed && (
               <Button type="button" variant="outline" size="sm" onClick={() => setReminding(true)}>
                 <BellRing /> Send reminder
               </Button>
             )}
           </div>
+          {row.disputed && <p className="text-sm text-muted-foreground">Disputed. Reminders and escalations are paused until the dispute ends.</p>}
           <p className="text-sm">
             {row.reminders.count === 0
               ? "No reminder sent yet."
@@ -307,7 +308,7 @@ function Escalations({ row, canWrite, canResolve }: { row: CollectionRow; canWri
         <h3 id="follow-up-escalations" className="text-overline text-muted-foreground uppercase">
           Escalations
         </h3>
-        {canWrite && row.standing === "OVERDUE" && !row.escalation && editing !== "new" && (
+        {canWrite && row.standing === "OVERDUE" && !row.disputed && !row.escalation && editing !== "new" && (
           <Button type="button" variant="outline" size="sm" onClick={() => setEditing("new")}>
             <Siren /> Escalate
           </Button>

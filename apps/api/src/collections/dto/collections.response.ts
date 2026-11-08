@@ -190,6 +190,10 @@ export class CollectionRow {
   @ApiProperty({ type: OpenCommitment, nullable: true })
   commitment: OpenCommitment | null;
 
+  /** True while the invoice has a live billing dispute (OPEN or waiting for approval): reminders and escalations are paused (T-1174, D-935). */
+  @ApiProperty()
+  disputed: boolean;
+
   @ApiProperty({ type: OpenEscalation, nullable: true })
   escalation: OpenEscalation | null;
 }

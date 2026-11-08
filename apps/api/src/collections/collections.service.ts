@@ -6,6 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  BILLING_DISPUTE_LIVE_STATUSES,
   COMMITMENT_MAX_DAYS_AHEAD,
   INVOICE_STANDING_LABEL,
   type CollectionFocus,
@@ -27,6 +28,7 @@ import { READ_TRANSACTION } from '../common/transaction-options.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { outstandingOf, standingOf } from '../invoices/gst.js';
 import { standingWhere } from '../invoices/invoice-totals.js';
+import { LIVE_DISPUTE_WHERE } from '../billing-disputes/dispute-totals.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { formatRupees } from '../payments/rupees.js';
 import type { CloseCommitmentDto } from './dto/close-commitment.dto.js';
@@ -105,6 +107,11 @@ const LIST_SELECT = {
   collectionEscalations: {
     where: { status: 'OPEN' },
     select: { id: true, createdAt: true },
+    take: 1,
+  },
+  billingDisputes: {
+    where: { status: { in: [...BILLING_DISPUTE_LIVE_STATUSES] } },
+    select: { id: true },
     take: 1,
   },
 } satisfies Prisma.InvoiceSelect;
@@ -271,6 +278,7 @@ export class CollectionsService {
                 missed: promisedOn < today,
               }
             : null,
+        disputed: row.billingDisputes.length > 0,
         escalation: escalation
           ? {
               id: escalation.id,
@@ -467,6 +475,14 @@ export class CollectionsService {
     try {
       const row = await this.prisma.$transaction(async (tx) => {
         const locked = await this.lockOverdue(tx, caller, invoiceId, today);
+        const disputed = await tx.invoice.count({
+          where: { AND: [{ id: invoiceId }, LIVE_DISPUTE_WHERE] },
+        });
+        if (disputed > 0) {
+          throw new ConflictException(
+            `${locked.number} is disputed. It can not be escalated until the dispute ends.`,
+          );
+        }
         const open = await tx.collectionEscalation.findFirst({
           where: { invoiceId, status: 'OPEN' },
           select: { id: true },

@@ -10,6 +10,7 @@ import {
   toDbDate,
 } from '../common/date-only.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { LIVE_DISPUTE_WHERE } from '../billing-disputes/dispute-totals.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 type Caller = Pick<SessionUser, 'id' | 'agencyId'> & { role: Role };
@@ -46,6 +47,8 @@ export function unnoticedOverdue(
         status: 'ISSUED',
         settledPaise: { lt: fields.totalPaise },
         dueDate: { lt: toDbDate(today) },
+        // A live dispute pauses the notice; it comes at the next check after the dispute ends (T-1174, D-935).
+        NOT: LIVE_DISPUTE_WHERE,
         notifications: {
           none: { userId: caller.id, kind: 'INVOICE_OVERDUE' },
         },

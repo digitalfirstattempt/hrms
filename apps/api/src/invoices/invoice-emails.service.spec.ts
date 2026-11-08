@@ -94,7 +94,10 @@ function setup(
           options.lastReminder ? { createdAt: options.lastReminder } : null,
         ),
     },
-    invoice: { findFirst: vi.fn().mockResolvedValue({ id: INVOICE }) },
+    invoice: {
+      findFirst: vi.fn().mockResolvedValue({ id: INVOICE }),
+      count: vi.fn().mockResolvedValue(0),
+    },
     $executeRaw: vi.fn().mockResolvedValue(1),
     $transaction: vi.fn(
       (arg: Promise<unknown>[] | ((tx: unknown) => Promise<unknown>)) =>
