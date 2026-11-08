@@ -1,18 +1,14 @@
 import { BILLING_DISPUTE_READ_ROLES, defaultPermissionRoles } from '@fa/shared';
-import { ROLES_KEY } from '../auth/roles.decorator.js';
+import { PERMISSION_KEY } from '../permissions/require-permission.decorator.js';
 import { InvoiceReconciliationController } from './invoice-reconciliation.controller.js';
 
-const rolesOf = (target: object): string[] =>
-  [...(Reflect.getMetadata(ROLES_KEY, target) as string[])].sort();
-
-// D-590: the reconciliation is part of the invoice sheet, so it must have the invoice's own readers.
-describe('InvoiceReconciliationController roles', () => {
-  it('are the same as the invoice routes, and the dispute read roles', () => {
-    // The invoice routes are under the permission builder (T-864b): their roles are the module's defaults.
-    expect(rolesOf(InvoiceReconciliationController)).toEqual(
-      [...defaultPermissionRoles('invoices', 'view')].sort(),
-    );
-    expect(rolesOf(InvoiceReconciliationController)).toEqual(
+// D-590: the reconciliation is part of the invoice sheet, so it follows the invoice's own permission (T-864b).
+describe('InvoiceReconciliationController permission', () => {
+  it('is invoices.view, whose default readers are the dispute read roles', () => {
+    expect(
+      Reflect.getMetadata(PERMISSION_KEY, InvoiceReconciliationController),
+    ).toMatchObject({ module: 'invoices', action: 'view' });
+    expect([...defaultPermissionRoles('invoices', 'view')].sort()).toEqual(
       [...BILLING_DISPUTE_READ_ROLES].sort(),
     );
   });

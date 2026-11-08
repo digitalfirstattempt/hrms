@@ -550,4 +550,39 @@ describe('Permission builder (e2e)', () => {
       effect: 'GRANT',
     }).expect(400);
   });
+  it('T-864b: a view block also closes the secret reveal, the requirement history and the invoice reconciliation', async () => {
+    const owner = await person('BOSS');
+    const manager = await person('MANAGER');
+    const anyId = '00000000-0000-4000-8000-000000000001';
+    const block = (module: 'vendors' | 'requirements' | 'invoices') =>
+      setPermission(owner.cookie, {
+        userId: manager.user.id,
+        module,
+        action: 'view',
+        effect: 'DENY',
+      }).expect(200);
+    // Open before the block: the guard passes and the missing record is 404.
+    await send('post', `/vendors/${anyId}/identity/reveal`, manager.cookie, {
+      field: 'PAN',
+    }).expect(404);
+    await send(
+      'get',
+      `/requirements/${anyId}/assignment-changes`,
+      manager.cookie,
+    ).expect(404);
+    await send('get', `/invoices/${anyId}/reconciliation`, manager.cookie).expect(404);
+    await block('vendors');
+    await send('post', `/vendors/${anyId}/identity/reveal`, manager.cookie, {
+      field: 'PAN',
+    }).expect(403);
+    await block('requirements');
+    await send(
+      'get',
+      `/requirements/${anyId}/assignment-changes`,
+      manager.cookie,
+    ).expect(403);
+    await send('get', `/requirements/${anyId}/changes`, manager.cookie).expect(403);
+    await block('invoices');
+    await send('get', `/invoices/${anyId}/reconciliation`, manager.cookie).expect(403);
+  });
 });

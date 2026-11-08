@@ -506,7 +506,7 @@ export class VendorsController {
 
   /** One secret value in plain text; the reveal is logged. */
   @Post(':id/identity/reveal')
-  @RequirePermission('vendors', 'export')
+  @RequirePermission('vendors', 'export', { module: 'vendors', action: 'view' })
   @HttpCode(200)
   @Header('Cache-Control', 'no-store')
   @ApiOkResponse({ type: RevealedVendorIdentityResponse })

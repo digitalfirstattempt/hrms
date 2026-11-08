@@ -116,7 +116,10 @@ export class RequirementsController {
 
   /** Who was put on and taken off the requirement, and by whom (T-208, D-062). */
   @Get(':id/assignment-changes')
-  @RequirePermission('requirement_history', 'view')
+  @RequirePermission('requirement_history', 'view', {
+    module: 'requirements',
+    action: 'view',
+  })
   @ApiOkResponse({ type: AssignmentChangePage })
   @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
   assignmentChanges(
@@ -132,7 +135,10 @@ export class RequirementsController {
    * roles are the ones that see the fee (`REQUIREMENT_FEE_ROLES`, D-022).
    */
   @Get(':id/changes')
-  @RequirePermission('requirement_history', 'view')
+  @RequirePermission('requirement_history', 'view', {
+    module: 'requirements',
+    action: 'view',
+  })
   @ApiOkResponse({ type: RequirementChangePage })
   @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
   changes(
