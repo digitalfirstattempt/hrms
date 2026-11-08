@@ -8,6 +8,7 @@ export const RUN_SELECT = {
   fileName: true,
   sourceRows: true,
   createdRows: true,
+  updatedRows: true,
   skippedRows: true,
   failedRows: true,
   createdAt: true,
@@ -25,6 +26,7 @@ type RunRow = {
   fileName: string;
   sourceRows: number;
   createdRows: number;
+  updatedRows: number;
   skippedRows: number;
   failedRows: number;
   createdAt: Date;
@@ -69,9 +71,12 @@ export function runResponse(
     fileName: r.fileName,
     sourceRows: r.sourceRows,
     created: r.createdRows,
+    updated: r.updatedRows,
     skipped: r.skippedRows,
     failed: r.failedRows,
-    incomplete: r.createdRows + r.skippedRows + r.failedRows !== r.sourceRows,
+    incomplete:
+      r.createdRows + r.updatedRows + r.skippedRows + r.failedRows !==
+      r.sourceRows,
     byName: r.createdBy.name,
     people: [...people],
     createdAt: r.createdAt.toISOString(),

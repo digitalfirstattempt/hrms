@@ -109,6 +109,7 @@ export class DataMigrationController {
         mapping: { type: 'string' },
         consentSource: { type: 'string' },
         validateOnly: { type: 'string', enum: ['true', 'false'] },
+        updateExisting: { type: 'string', enum: ['true', 'false'] },
       },
     },
   })

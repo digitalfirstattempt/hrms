@@ -730,4 +730,162 @@ describe('Data migration (e2e)', () => {
       expect(res.status).toBe(400);
     });
   });
+
+  // T-1032 (D-931): update mode fills blanks of linked records only.
+  describe('update mode (fill blanks)', () => {
+    const MAP = mapping({
+      externalId: 'Id',
+      name: 'Company',
+      industry: 'Industry',
+      city: 'City',
+      state: 'State',
+    });
+
+    it('fills only blank client fields, reports each changed record, keeps a person’s values, and the default still skips', async () => {
+      const cookie = await owner();
+      const first = await post(
+        '/import',
+        cookie,
+        `Id,Company,Industry,City,State\nU-${tag}-1,Deepa Looms ${tag},Textiles,,\nU-${tag}-2,Deepa Dyes ${tag},,,`,
+        { entity: 'CLIENT', mapping: MAP },
+      );
+      expect((first.body as Result).created).toBe(2);
+      const link = await prisma.migrationRecord.findFirstOrThrow({
+        where: { entity: 'CLIENT', externalId: `U-${tag}-2` },
+        select: { recordId: true },
+      });
+      await prisma.client.update({
+        where: { id: link.recordId },
+        data: { city: 'Pune' },
+      });
+
+      const file = `Id,Company,Industry,City,State\nU-${tag}-1,Renamed ${tag},Other,Surat,Gujarat\nU-${tag}-2,Deepa Dyes ${tag},Dyes,Mumbai,\nU-${tag}-9,Deepa New ${tag},,,`;
+      // Default: skipped, nothing changes.
+      const plain = await post('/import', cookie, file, {
+        entity: 'CLIENT',
+        mapping: MAP,
+      });
+      const plainBody = plain.body as Result;
+      expect(plainBody).toMatchObject({ created: 1, updated: 0, skipped: 2 });
+
+      const file2 = file.replace(`U-${tag}-9`, `U-${tag}-8`);
+      const dry = await post('/import', cookie, file2, {
+        entity: 'CLIENT',
+        mapping: MAP,
+        validateOnly: 'true',
+        updateExisting: 'true',
+      });
+      expect(dry.body).toMatchObject({ updated: 2, created: 1 });
+      const stillBlank = await prisma.client.findUniqueOrThrow({
+        where: { id: link.recordId },
+        select: { industry: true },
+      });
+      expect(stillBlank.industry ?? '').toBe('');
+
+      const res = await post('/import', cookie, file2, {
+        entity: 'CLIENT',
+        mapping: MAP,
+        updateExisting: 'true',
+      });
+      const body = res.body as Result;
+      expect(body).toMatchObject({ created: 1, updated: 2, skipped: 0 });
+      const byId = (id: string) =>
+        body.rows.find((r) => r.externalId === `U-${tag}-${id}`);
+      expect(byId('1')).toMatchObject({
+        outcome: 'UPDATED',
+        reason: 'Filled: city, state.',
+      });
+      expect(byId('2')).toMatchObject({
+        outcome: 'UPDATED',
+        reason: 'Filled: industry.',
+      });
+      const one = await prisma.migrationRecord.findFirstOrThrow({
+        where: { entity: 'CLIENT', externalId: `U-${tag}-1` },
+        select: { recordId: true },
+      });
+      expect(
+        await prisma.client.findUniqueOrThrow({
+          where: { id: one.recordId },
+          select: { name: true, industry: true, city: true, state: true },
+        }),
+      ).toEqual({
+        name: `Deepa Looms ${tag}`,
+        industry: 'Textiles',
+        city: 'Surat',
+        state: 'Gujarat',
+      });
+      expect(
+        await prisma.client.findUniqueOrThrow({
+          where: { id: link.recordId },
+          select: { industry: true, city: true },
+        }),
+      ).toEqual({ industry: 'Dyes', city: 'Pune' });
+
+      // A second update re-run has nothing blank left: skipped, not updated.
+      const again = await post('/import', cookie, file2, {
+        entity: 'CLIENT',
+        mapping: MAP,
+        updateExisting: 'true',
+      });
+      expect(again.body).toMatchObject({ updated: 0, skipped: 3 });
+      const run = (await get('/runs', cookie)).body as {
+        items: { id: string; updated: number; incomplete: boolean }[];
+      };
+      expect(run.items.find((r) => r.id === body.runId)).toMatchObject({
+        updated: 2,
+        incomplete: false,
+      });
+      const report = await get(`/runs/${body.runId}/report`, cookie);
+      expect(report.text).toContain('Updated');
+    });
+
+    it('fills a job’s blank location and refuses update mode for candidates', async () => {
+      const cookie = await owner();
+      await post(
+        '/import',
+        cookie,
+        `Id,Company\nUJ-${tag},Deepa Jobs ${tag}`,
+        { entity: 'CLIENT', mapping: mapping({ externalId: 'Id', name: 'Company' }) },
+      );
+      const map = mapping({
+        externalId: 'Id',
+        clientExternalId: 'Client',
+        title: 'Title',
+        location: 'Location',
+      });
+      await post(
+        '/import',
+        cookie,
+        `Id,Client,Title,Location\nJ-${tag},UJ-${tag},Welder,`,
+        { entity: 'REQUIREMENT', mapping: map },
+      );
+      const res = await post(
+        '/import',
+        cookie,
+        `Id,Client,Title,Location\nJ-${tag},UJ-${tag},Changed,Pune`,
+        { entity: 'REQUIREMENT', mapping: map, updateExisting: 'true' },
+      );
+      expect((res.body as Result).rows[0]).toMatchObject({
+        outcome: 'UPDATED',
+        reason: 'Filled: location.',
+      });
+      const link = await prisma.migrationRecord.findFirstOrThrow({
+        where: { entity: 'REQUIREMENT', externalId: `J-${tag}` },
+        select: { recordId: true },
+      });
+      expect(
+        await prisma.requirement.findUniqueOrThrow({
+          where: { id: link.recordId },
+          select: { title: true, location: true },
+        }),
+      ).toEqual({ title: 'Welder', location: 'Pune' });
+
+      const cand = await post('/import', cookie, 'Id,Name,Mobile\n1,A,9', {
+        entity: 'CANDIDATE',
+        mapping: mapping({ externalId: 'Id', name: 'Name', phone: 'Mobile' }),
+        updateExisting: 'true',
+      });
+      expect(cand.status).toBe(400);
+    });
+  });
 });

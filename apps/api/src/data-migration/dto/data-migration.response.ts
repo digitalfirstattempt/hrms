@@ -80,13 +80,17 @@ export class MigrationResultResponse {
   @ApiProperty({ type: String, format: 'uuid', nullable: true })
   runId: string | null;
 
-  /** Source rows in the file: created + skipped + failed. */
+  /** Source rows in the file: created + updated + skipped + failed. */
   @ApiProperty({ example: 120 })
   total: number;
 
   /** Rows added. For a dry run, the rows an import would add. */
   @ApiProperty({ example: 100 })
   created: number;
+
+  /** Update mode: rows of ids imported before whose blank fields were filled (each row's reason lists them). For a dry run, the rows that would be. */
+  @ApiProperty({ example: 3 })
+  updated: number;
 
   /** Rows whose id was imported before, so nothing was added. */
   @ApiProperty({ example: 15 })
@@ -119,6 +123,9 @@ export class MigrationRunResponse {
 
   @ApiProperty()
   created: number;
+
+  @ApiProperty()
+  updated: number;
 
   @ApiProperty()
   skipped: number;

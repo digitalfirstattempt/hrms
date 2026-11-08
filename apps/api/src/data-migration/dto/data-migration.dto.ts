@@ -51,6 +51,18 @@ export class MigrationImportDto extends MigrationPreviewDto {
   @IsOptional()
   @IsBoolean({ message: 'Send validateOnly as true or false.' })
   validateOnly?: boolean;
+
+  /** `true` fills the blank fields of ids imported before (clients and jobs only); a field with a value is never changed. Default: such rows are skipped. */
+  @ApiPropertyOptional({ enum: ['true', 'false'] })
+  @Transform(({ value }: { value: unknown }) => {
+    const word = typeof value === 'string' ? value.trim().toLowerCase() : value;
+    if (word === 'true') return true;
+    if (word === 'false') return false;
+    return value;
+  })
+  @IsOptional()
+  @IsBoolean({ message: 'Send updateExisting as true or false.' })
+  updateExisting?: boolean;
 }
 
 export class ListMigrationRunsQuery extends PaginationQuery {

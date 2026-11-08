@@ -19339,7 +19339,7 @@ export interface components {
             /** @example CL-1042 */
             externalId: string;
             /** @enum {string} */
-            outcome: "CREATED" | "SKIPPED" | "FAILED";
+            outcome: "CREATED" | "UPDATED" | "SKIPPED" | "FAILED";
             /** @example This id was already imported. */
             reason: string;
             /** @example Deepa */
@@ -19356,6 +19356,8 @@ export interface components {
             total: number;
             /** @example 100 */
             created: number;
+            /** @example 3 */
+            updated: number;
             /** @example 15 */
             skipped: number;
             /** @example 5 */
@@ -19386,6 +19388,7 @@ export interface components {
             fileName: string;
             sourceRows: number;
             created: number;
+            updated: number;
             skipped: number;
             failed: number;
             incomplete: boolean;
@@ -44328,6 +44331,8 @@ export interface operations {
                     consentSource?: string;
                     /** @enum {string} */
                     validateOnly?: "true" | "false";
+                    /** @enum {string} */
+                    updateExisting?: "true" | "false";
                 };
             };
         };

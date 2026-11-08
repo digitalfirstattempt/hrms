@@ -7023,6 +7023,8 @@ model MigrationRun {
   headers          String[]
   sourceRows       Int
   createdRows      Int
+  /// Rows of an update-mode re-run that filled blanks of an already linked record (T-1032, D-931).
+  updatedRows      Int             @default(0)
   skippedRows      Int
   failedRows       Int
   /// One entry per source row: `{ row, externalId, outcome, reason, cells }` (`cells` only for a failed row). At most 500, the file cap.

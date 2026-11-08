@@ -101,6 +101,23 @@ function maskedColumns(
 
 const MAX_WARNINGS = 20;
 
+/** The text fields update mode may fill, with the word the report uses (D-931). Status, priority and openings have defaults, so they are never "blank". */
+const CLIENT_FILL = [
+  { key: 'industry', label: 'industry' },
+  { key: 'gstin', label: 'GSTIN' },
+  { key: 'address', label: 'address' },
+  { key: 'city', label: 'city' },
+  { key: 'state', label: 'state' },
+] as const;
+const REQUIREMENT_FILL = [
+  { key: 'location', label: 'location' },
+  { key: 'description', label: 'description' },
+] as const;
+
+function isBlank(value: string | null | undefined): boolean {
+  return value === null || value === undefined || value.trim() === '';
+}
+
 /** Two source rows with one client name but different ids: both are imported (D-342 never matches by name), the Owner is told. */
 export function sameNameWarnings(
   rows: { line: number; cells: Record<string, string> }[],
@@ -130,6 +147,12 @@ export const MIGRATION_CONSENT_NOTE = 'Recorded by data migration.';
 export const MIGRATION_NOT_FOUND = 'There is no such import.';
 export const MIGRATION_ALREADY_IN =
   'This id was imported before, so nothing was added.';
+export const MIGRATION_NOTHING_TO_FILL =
+  'This id was imported before and nothing in it is blank, so nothing was changed.';
+export const MIGRATION_RECORD_GONE =
+  'This id was imported before, but its record is archived, so nothing was changed.';
+export const MIGRATION_UPDATE_NO_CANDIDATES =
+  'Fill-blanks mode covers clients and jobs. A candidate file is only ever added to.';
 export const MIGRATION_NEEDS_ID = 'This row has no id from the old system.';
 export const MIGRATION_ID_TOO_LONG = `An id can be at most ${DATA_MIGRATION_EXTERNAL_ID_MAX} characters.`;
 export const MIGRATION_CLIENT_FIRST =
@@ -238,7 +261,11 @@ export class DataMigrationService {
     const ids = rows
       .map((row) => row.cells.externalId)
       .filter((id) => id !== '' && id.length <= DATA_MIGRATION_EXTERNAL_ID_MAX);
-    const linked = await this.linkedIds(caller, entity, ids);
+    const linked = await this.linkedRecords(caller, entity, ids);
+    const updateExisting = dto.updateExisting === true;
+    if (updateExisting && entity === 'CANDIDATE') {
+      throw new BadRequestException(MIGRATION_UPDATE_NO_CANDIDATES);
+    }
     const prepare = await this.preparer(caller, entity, rows, dto);
 
     const run = validateOnly
@@ -250,6 +277,7 @@ export class DataMigrationService {
             headers: read.headers,
             sourceRows: rows.length,
             createdRows: 0,
+            updatedRows: 0,
             skippedRows: 0,
             failedRows: 0,
             outcomes: [],
@@ -295,8 +323,38 @@ export class DataMigrationService {
           continue;
         }
         seenId.set(externalId, row.line);
-        if (linked.has(externalId)) {
-          record('SKIPPED', MIGRATION_ALREADY_IN);
+        const linkedRecordId = linked.get(externalId);
+        if (linkedRecordId !== undefined) {
+          if (!updateExisting) {
+            record('SKIPPED', MIGRATION_ALREADY_IN);
+            continue;
+          }
+          try {
+            const filled = await this.fillBlanks(
+              caller,
+              entity,
+              linkedRecordId,
+              row.cells,
+              !validateOnly,
+            );
+            if ('reason' in filled) {
+              record('FAILED', filled.reason);
+            } else if (filled.fields.length === 0) {
+              record(
+                'SKIPPED',
+                filled.gone
+                  ? MIGRATION_RECORD_GONE
+                  : MIGRATION_NOTHING_TO_FILL,
+              );
+            } else {
+              record('UPDATED', `Filled: ${filled.fields.join(', ')}.`);
+            }
+          } catch (error) {
+            this.logger.error(
+              `Migration row ${row.line} failed: ${error instanceof Error ? error.name : 'unknown error'}`,
+            );
+            record('FAILED', IMPORT_ROW_FAILED);
+          }
           continue;
         }
         try {
@@ -371,6 +429,7 @@ export class DataMigrationService {
       runId: run?.id ?? null,
       total: rows.length,
       created: count('CREATED'),
+      updated: count('UPDATED'),
       skipped: count('SKIPPED'),
       failed: count('FAILED'),
       warnings: entity === 'CLIENT' ? sameNameWarnings(rows) : [],
@@ -459,6 +518,7 @@ export class DataMigrationService {
         outcomesPurgedAt: true,
         sourceRows: true,
         createdRows: true,
+        updatedRows: true,
         skippedRows: true,
         failedRows: true,
         createdAt: true,
@@ -474,6 +534,7 @@ export class DataMigrationService {
         csv: purgedReconciliationCsv(run.headers, run.outcomesPurgedAt, {
           sourceRows: run.sourceRows,
           created: run.createdRows,
+          updated: run.updatedRows,
           skipped: run.skippedRows,
           failed: run.failedRows,
         }),
@@ -623,6 +684,88 @@ export class DataMigrationService {
     };
   }
 
+  /**
+   * Update mode (T-1032, D-931): fills the blank fields of an already linked client or job from the row, and nothing else.
+   * A field with a value is never touched, a blank cell never clears anything. `apply = false` (dry run) only reports.
+   * Returns the labels of the fields filled, or the sentence that refuses the row.
+   */
+  private async fillBlanks(
+    caller: Caller,
+    entity: DataMigrationEntity,
+    recordId: string,
+    cells: Record<string, string>,
+    apply: boolean,
+  ): Promise<{ fields: string[]; gone: boolean } | { reason: string }> {
+    return this.prisma.$transaction(async (db) => {
+      if (entity === 'CLIENT') {
+        const converted = await convertClientRow(cells as ClientCells);
+        if ('reason' in converted) return converted;
+        const current = await db.client.findFirst({
+          where: { id: recordId, ...inAgency(caller), archivedAt: null },
+          select: {
+            industry: true,
+            gstin: true,
+            address: true,
+            city: true,
+            state: true,
+          },
+        });
+        if (!current) return { fields: [], gone: true };
+        const filled: string[] = [];
+        for (const { key, label } of CLIENT_FILL) {
+          const value = converted.dto[key];
+          if (!isBlank(current[key]) || isBlank(value)) continue;
+          if (!apply) {
+            filled.push(label);
+            continue;
+          }
+          // Blank again at write time, so a value a person typed since the read is never overwritten.
+          const { count } = await db.client.updateMany({
+            where: {
+              id: recordId,
+              ...inAgency(caller),
+              archivedAt: null,
+              OR: [{ [key]: null }, { [key]: '' }],
+            },
+            data: { [key]: value },
+          });
+          if (count > 0) filled.push(label);
+        }
+        return { fields: filled, gone: false };
+      }
+      const current = await db.requirement.findFirst({
+        where: { id: recordId, client: inAgency(caller), archivedAt: null },
+        select: { clientId: true, location: true, description: true },
+      });
+      if (!current) return { fields: [], gone: true };
+      const converted = await convertRequirementRow(
+        cells as RequirementCells,
+        current.clientId,
+      );
+      if ('reason' in converted) return converted;
+      const filled: string[] = [];
+      for (const { key, label } of REQUIREMENT_FILL) {
+        const value = converted.dto[key];
+        if (!isBlank(current[key]) || isBlank(value)) continue;
+        if (!apply) {
+          filled.push(label);
+          continue;
+        }
+        const { count } = await db.requirement.updateMany({
+          where: {
+            id: recordId,
+            client: inAgency(caller),
+            archivedAt: null,
+            OR: [{ [key]: null }, { [key]: '' }],
+          },
+          data: { [key]: value },
+        });
+        if (count > 0) filled.push(label);
+      }
+      return { fields: filled, gone: false };
+    });
+  }
+
   /** Old-system ids of this kind that already became a record (one read for the whole file). */
   private async linkedIds(
     caller: Caller,
@@ -683,6 +826,7 @@ export class DataMigrationService {
       data: {
         finishedAt: new Date(),
         createdRows: count('CREATED'),
+        updatedRows: count('UPDATED'),
         skippedRows: count('SKIPPED'),
         failedRows: count('FAILED'),
         outcomes: results.map((r) => ({

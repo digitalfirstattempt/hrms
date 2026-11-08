@@ -47,13 +47,13 @@ export function usePreviewMigration() {
   });
 }
 
-export type MigrationInput = { entity: DataMigrationEntity; file: File; mapping: Record<string, string>; consentSource?: string; validateOnly: boolean };
+export type MigrationInput = { entity: DataMigrationEntity; file: File; mapping: Record<string, string>; consentSource?: string; validateOnly: boolean; updateExisting?: boolean };
 
 /** Imports (or, with `validateOnly`, checks) the file (`POST /data-migration/import`). Failed rows come back in the result, not as an error. */
 export function useRunMigration() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ entity, file, mapping, consentSource, validateOnly }: MigrationInput) =>
+    mutationFn: ({ entity, file, mapping, consentSource, validateOnly, updateExisting }: MigrationInput) =>
       unwrap(
         api.POST("/data-migration/import", {
           body: { file: "", entity, mapping: "" },
@@ -63,6 +63,7 @@ export function useRunMigration() {
             form.append("mapping", JSON.stringify(mapping));
             if (consentSource) form.append("consentSource", consentSource);
             form.append("validateOnly", String(validateOnly));
+            if (updateExisting) form.append("updateExisting", "true");
             form.append("file", file);
             return form;
           },
