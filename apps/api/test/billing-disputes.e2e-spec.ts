@@ -218,6 +218,33 @@ describe('Billing disputes (e2e)', () => {
       expect(log[0]).toMatchObject({ fromStatus: null, toStatus: 'OPEN' });
     });
 
+    it('takes the invoice row lock, so it waits for a follow-up that holds it (D-935)', async () => {
+      const id = await invoice(own);
+      let release!: () => void;
+      const held = new Promise<void>((r) => (release = r));
+      let locked!: () => void;
+      const ready = new Promise<void>((r) => (locked = r));
+      const holder = prisma.$transaction(
+        async (tx) => {
+          await tx.$queryRaw`SELECT "id" FROM "invoices" WHERE "id" = ${id} FOR UPDATE`;
+          locked();
+          await held;
+        },
+        { timeout: 20_000 },
+      );
+      await ready;
+      let done = false;
+      const pending = record(cookies.accounts, id).then((res) => {
+        done = true;
+        return res;
+      });
+      await new Promise((r) => setTimeout(r, 700));
+      expect(done).toBe(false);
+      release();
+      await holder;
+      expect((await pending).status).toBe(201);
+    });
+
     it('only the Owner and Accounts record (403 for the rest)', async () => {
       const id = await invoice(own);
       for (const role of [

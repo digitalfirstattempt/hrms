@@ -161,7 +161,8 @@ export class InvoiceEmailsService {
         `Only an overdue invoice gets a reminder; ${invoice.number} is ${INVOICE_STANDING_LABEL[invoice.standing].toLowerCase()}.`,
       );
     }
-    await this.refuseWhileDisputed(invoiceId, invoice.number);
+    // Early refusal so a disputed invoice never reaches mail setup; repeated under the lock below.
+    await this.refuseWhileDisputed(this.prisma, invoiceId, invoice.number);
     const contact = await this.recipient(invoice);
     const minDays = await this.settings.get(
       'invoices.reminderMinDays',
@@ -175,6 +176,7 @@ export class InvoiceEmailsService {
     );
     const row = await this.prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`invoice_reminder:${invoiceId}`}))`;
+      await this.refuseWhileDisputed(tx, invoiceId, invoice.number);
       const last = await tx.invoiceEmail.findFirst({
         where: { invoiceId, kind: 'REMINDER', status: 'SENT' },
         orderBy: { createdAt: 'desc' },
@@ -200,8 +202,12 @@ export class InvoiceEmailsService {
   }
 
   /** 409 while the invoice has a live dispute: collections is paused until it ends (T-1174, D-935). */
-  private async refuseWhileDisputed(invoiceId: string, number: string) {
-    const disputed = await this.prisma.invoice.count({
+  private async refuseWhileDisputed(
+    tx: Pick<PrismaService, 'invoice'> | Prisma.TransactionClient,
+    invoiceId: string,
+    number: string,
+  ) {
+    const disputed = await tx.invoice.count({
       where: { AND: [{ id: invoiceId }, LIVE_DISPUTE_WHERE] },
     });
     if (disputed > 0) {

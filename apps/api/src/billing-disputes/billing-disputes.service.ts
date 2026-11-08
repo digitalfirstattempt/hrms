@@ -200,7 +200,9 @@ export class BillingDisputesService {
         `The amount can not be more than the ${formatRupees(invoice.subtotalPaise)} before tax on ${invoice.number}.`,
       );
     }
-    const row = await this.prisma.billingDispute.create({
+    const row = await this.prisma.$transaction(async (tx) => {
+      await this.lockInvoice(tx, dto.invoiceId);
+      return tx.billingDispute.create({
       data: {
         invoiceId: dto.invoiceId,
         kind: dto.kind,
@@ -218,6 +220,7 @@ export class BillingDisputesService {
         },
       },
       select: SELECT,
+      });
     });
     return respond(row);
   }
@@ -248,6 +251,7 @@ export class BillingDisputesService {
       );
     }
     const row = await this.prisma.$transaction(async (tx) => {
+      await this.lockInvoice(tx, found.invoiceId);
       const { count } = await tx.billingDispute.updateMany({
         where: { id, status: 'OPEN' },
         data: {
@@ -287,6 +291,7 @@ export class BillingDisputesService {
     const note = dto.note ?? null;
     const to = found.proposedOutcome === 'NO_CHANGE' ? 'UPHELD' : 'RESOLVED';
     const row = await this.prisma.$transaction(async (tx) => {
+      await this.lockInvoice(tx, found.invoiceId);
       // The note is raised first (it locks the invoice), then the guarded update links it. The guard repeats the
       // proposal's time, so a proposal changed since it was read matches nothing and the whole transaction, note
       // included, rolls back.
@@ -331,6 +336,7 @@ export class BillingDisputesService {
     const found = await this.visible(caller, id);
     this.assertNotOwnProposal(caller, found);
     const row = await this.prisma.$transaction(async (tx) => {
+      await this.lockInvoice(tx, found.invoiceId);
       const { count } = await tx.billingDispute.updateMany({
         where: {
           id,
@@ -375,6 +381,7 @@ export class BillingDisputesService {
       throw new ConflictException('This dispute is already decided.');
     }
     const row = await this.prisma.$transaction(async (tx) => {
+      await this.lockInvoice(tx, found.invoiceId);
       const { count } = await tx.billingDispute.updateMany({
         where: {
           id,
@@ -436,6 +443,14 @@ export class BillingDisputesService {
       amountPaise: found.proposedAmountPaise,
       description: found.proposedNote,
     });
+  }
+
+  /**
+   * Row lock on the invoice, taken before a dispute is written or changes live status. Collections locks the same
+   * row (`lockOverdue`) before it counts live disputes, so a follow-up and a dispute serialize (T-1174, D-935).
+   */
+  private async lockInvoice(tx: Prisma.TransactionClient, invoiceId: string) {
+    await tx.$queryRaw`SELECT "id" FROM "invoices" WHERE "id" = ${invoiceId} FOR UPDATE`;
   }
 
   private log(
