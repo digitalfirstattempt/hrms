@@ -1041,15 +1041,18 @@ model User {
 
 /// Audit log: one row per salary change (T-406, D-014), written in the same transaction as the change.
 model SalaryChange {
-  id          String   @id @default(uuid())
-  userId      String
+  id             String   @id @default(uuid())
+  userId         String
   /// Null when no salary was set before.
-  fromPaise   Int?
+  fromPaise      Int?
   /// Null when the salary was cleared.
-  toPaise     Int?
-  changedById String
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  toPaise        Int?
+  /// Basic wage before and after (T-1101, D-1120). Null when none was set.
+  fromBasicPaise Int?
+  toBasicPaise   Int?
+  changedById    String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 
   user      User @relation("SalaryChangeUser", fields: [userId], references: [id])
   changedBy User @relation("SalaryChangeBy", fields: [changedById], references: [id])
@@ -1916,21 +1919,21 @@ model ClientContact {
 
 /// A client's MSA or addendum (T-832, F-099, D-225). The files are its versions; "expired" follows `expiresOn` and is never stored (D-226).
 model ClientAgreement {
-  id            String                  @id @default(uuid())
-  clientId      String
-  kind          ClientAgreementKind
-  title         String
-  status        ClientAgreementStatus   @default(DRAFT)
-  effectiveOn   DateTime                @db.Date
-  expiresOn     DateTime?               @db.Date
+  id                 String                  @id @default(uuid())
+  clientId           String
+  kind               ClientAgreementKind
+  title              String
+  status             ClientAgreementStatus   @default(DRAFT)
+  effectiveOn        DateTime                @db.Date
+  expiresOn          DateTime?               @db.Date
   /// Where the renewal stands (T-908, D-364); null = not decided. Written only with a `client_agreement_renewal_changes` row.
-  renewalStatus AgreementRenewalStatus?
+  renewalStatus      AgreementRenewalStatus?
   /// Agreed number of deployed people on this contract (T-1093, D-1112); null = no commitment. CHECK 1 to 100000.
   committedHeadcount Int?
-  archivedAt    DateTime?
-  archivedById  String?
-  createdAt     DateTime                @default(now())
-  updatedAt     DateTime                @updatedAt
+  archivedAt         DateTime?
+  archivedById       String?
+  createdAt          DateTime                @default(now())
+  updatedAt          DateTime                @updatedAt
 
   client         Client                         @relation(fields: [clientId], references: [id])
   archivedBy     User?                          @relation("ClientAgreementArchivedBy", fields: [archivedById], references: [id])

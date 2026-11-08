@@ -827,12 +827,17 @@ export class EmployeesService {
         },
         select: employeeSelect(caller),
       });
-      if (current.salaryPaise !== dto.salaryPaise) {
+      if (
+        current.salaryPaise !== dto.salaryPaise ||
+        current.basicSalaryPaise !== basicSalaryPaise
+      ) {
         await tx.salaryChange.create({
           data: {
             userId: id,
             fromPaise: current.salaryPaise,
             toPaise: dto.salaryPaise,
+            fromBasicPaise: current.basicSalaryPaise,
+            toBasicPaise: basicSalaryPaise,
             changedById: caller.id,
           },
         });

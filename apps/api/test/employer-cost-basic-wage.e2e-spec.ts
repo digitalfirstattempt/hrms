@@ -104,17 +104,80 @@ describe('Employer cost on the basic wage (e2e, T-1101)', () => {
     // Lowering the salary under a kept basic is refused too.
     expect((await patch({ salaryPaise: 1_000_000 })).status).toBe(400);
     // Left out keeps it; null clears it.
-    expect((await patch({ salaryPaise: 3_000_000 })).body.basicSalaryPaise).toBe(
-      1_200_000,
-    );
+    expect(
+      (await patch({ salaryPaise: 3_000_000 })).body.basicSalaryPaise,
+    ).toBe(1_200_000);
     expect(
       (await patch({ salaryPaise: 3_000_000, basicSalaryPaise: null })).body
         .basicSalaryPaise,
     ).toBeNull();
     // Clearing the salary clears the basic.
     await patch({ salaryPaise: 3_000_000, basicSalaryPaise: 1_000_000 });
-    expect((await patch({ salaryPaise: null })).body.basicSalaryPaise).toBeNull();
+    expect(
+      (await patch({ salaryPaise: null })).body.basicSalaryPaise,
+    ).toBeNull();
     await patch({ salaryPaise: 3_000_000 });
+  });
+
+  it('logs a basic-only edit in the salary history', async () => {
+    const patch = async (body: object) =>
+      as(accounts, 'patch', `/api/v1/employees/${noBasic.id}/salary`, body);
+    await patch({ salaryPaise: 3_000_000, basicSalaryPaise: 1_000_000 });
+    const before = await prisma.salaryChange.count({
+      where: { userId: noBasic.id },
+    });
+    expect(
+      (await patch({ salaryPaise: 3_000_000, basicSalaryPaise: 1_100_000 }))
+        .status,
+    ).toBe(200);
+    const rows = await prisma.salaryChange.findMany({
+      where: { userId: noBasic.id },
+      orderBy: { createdAt: 'desc' },
+      take: 1,
+    });
+    expect(
+      await prisma.salaryChange.count({ where: { userId: noBasic.id } }),
+    ).toBe(before + 1);
+    expect(rows[0]).toMatchObject({
+      fromPaise: 3_000_000,
+      toPaise: 3_000_000,
+      fromBasicPaise: 1_000_000,
+      toBasicPaise: 1_100_000,
+      changedById: accounts.id,
+    });
+    // An identical save logs nothing.
+    await patch({ salaryPaise: 3_000_000, basicSalaryPaise: 1_100_000 });
+    expect(
+      await prisma.salaryChange.count({ where: { userId: noBasic.id } }),
+    ).toBe(before + 1);
+    await patch({ salaryPaise: 3_000_000, basicSalaryPaise: null });
+  });
+
+  it('hides the basic wage from roles without salary access', async () => {
+    const recruiter = await createDeepa('RECRUITER', manager.id);
+    for (const viewer of [manager, recruiter]) {
+      const detail = await as(viewer, 'get', `/api/v1/employees/${person.id}`);
+      if (detail.status === 200) {
+        expect(detail.body).not.toHaveProperty('basicSalaryPaise');
+        expect(detail.body).not.toHaveProperty('salaryPaise');
+      }
+      const list = await as(
+        viewer,
+        'get',
+        `/api/v1/employees?q=${encodeURIComponent(person.email)}`,
+      );
+      expect(list.status, JSON.stringify(list.body)).toBe(200);
+      expect(list.body.items.map((r: { id: string }) => r.id)).toContain(
+        person.id,
+      );
+      for (const row of list.body.items) {
+        expect(row).not.toHaveProperty('basicSalaryPaise');
+        expect(row).not.toHaveProperty('salaryPaise');
+      }
+    }
+    // The Owner and Accounts do see it.
+    const seen = await as(accounts, 'get', `/api/v1/employees/${person.id}`);
+    expect(seen.body.basicSalaryPaise).toBe(2_000_000);
   });
 
   it('works a cost on the basic wage, and the preview agrees with the run', async () => {
@@ -197,7 +260,10 @@ describe('Employer cost on the basic wage (e2e, T-1101)', () => {
           employerContributions: { select: { name: true, amountPaise: true } },
         },
       });
-      for (const line of view.lines as { name: string; amountPaise: number }[]) {
+      for (const line of view.lines as {
+        name: string;
+        amountPaise: number;
+      }[]) {
         if (!line.name.startsWith('T1101')) continue;
         expect(slip?.employerContributions).toContainEqual({
           name: line.name,

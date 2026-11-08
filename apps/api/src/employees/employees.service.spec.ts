@@ -881,6 +881,26 @@ describe('EmployeesService.setSalary (T-406)', () => {
     });
   });
 
+  it('logs a basic-only change, gross unchanged', async () => {
+    lockRow.mockResolvedValueOnce([
+      { salaryPaise: 3_500_000, basicSalaryPaise: 1_000_000, role: 'RECRUITER' },
+    ]);
+    await service.setSalary(BOSS, id(5), {
+      salaryPaise: 3_500_000,
+      basicSalaryPaise: 1_500_000,
+    });
+    expect(logChange).toHaveBeenCalledWith({
+      data: {
+        userId: id(5),
+        fromPaise: 3_500_000,
+        toPaise: 3_500_000,
+        fromBasicPaise: 1_000_000,
+        toBasicPaise: 1_500_000,
+        changedById: BOSS.id,
+      },
+    });
+  });
+
   it('logs nothing when the amount is unchanged', async () => {
     lockRow.mockResolvedValueOnce([
       { salaryPaise: 3_500_000, role: 'RECRUITER' },
