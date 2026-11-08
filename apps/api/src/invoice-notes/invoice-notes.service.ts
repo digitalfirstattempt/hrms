@@ -290,7 +290,10 @@ export class InvoiceNotesService {
     if (dto.kind === 'CREDIT') {
       await tx.invoice.update({
         where: { id: dto.invoiceId },
-        data: { settledPaise: { increment: tax.totalPaise } },
+        data: {
+          settledPaise: { increment: tax.totalPaise },
+          offsetPaise: { increment: tax.totalPaise },
+        },
       });
     }
     return created.id;

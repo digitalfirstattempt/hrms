@@ -279,7 +279,10 @@ export class WriteOffsService {
         }
         await tx.invoice.update({
           where: { id: found.invoiceId },
-          data: { settledPaise: { increment: found.amountPaise } },
+          data: {
+            settledPaise: { increment: found.amountPaise },
+            offsetPaise: { increment: found.amountPaise },
+          },
         });
       }
       await tx.invoiceWriteOffChange.create({

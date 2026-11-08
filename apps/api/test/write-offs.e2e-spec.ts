@@ -260,6 +260,10 @@ describe('Write-off approval (e2e)', () => {
         outstandingPaise: 0,
       });
       expect(await settledOf(id)).toBe(100_000);
+      // The write-off, not the 20000 cash, is the offset (T-1212).
+      expect(
+        (await prisma.invoice.findUniqueOrThrow({ where: { id } })).offsetPaise,
+      ).toBe(80_000);
       const log = await prisma.invoiceWriteOffChange.findMany({
         where: { writeOffId: asked.id },
         orderBy: { createdAt: 'asc' },
