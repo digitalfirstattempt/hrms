@@ -150,10 +150,21 @@ export class ClientBillingMinimumService {
       minHeadcount: dto.minHeadcount ?? null,
     };
     const today = indiaDay(now);
-    const from = dto.effectiveFrom ? `${dto.effectiveFrom}-01` : UNDATED;
     await this.prisma.$transaction(async (tx) => {
       await lockClient(tx, clientId);
       await this.assertInScope(caller, clientId, tx);
+      // No start month: undated while the client has no dated step; once one exists the figures start this India month,
+      // so they are never hidden behind a dated step already in force (D-1106).
+      let from: string;
+      if (dto.effectiveFrom) {
+        from = `${dto.effectiveFrom}-01`;
+      } else {
+        const dated = await tx.clientBillingMinimum.findFirst({
+          where: { clientId, effectiveFrom: { gt: toDbDate(UNDATED) } },
+          select: { id: true },
+        });
+        from = dated ? `${today.slice(0, 7)}-01` : UNDATED;
+      }
       const terms = await this.revisions.inForce(
         clientId,
         from === UNDATED || from < today ? today : from,
@@ -173,6 +184,24 @@ export class ClientBillingMinimumService {
         was.minHeadcount === next.minHeadcount
       ) {
         return;
+      }
+      if (from !== UNDATED) {
+        // A step reaching into an invoiced month would make quotes differ from the invoice, which keeps its copied basis.
+        const billed = await tx.invoice.findFirst({
+          where: {
+            clientId,
+            kind: 'STAFFING',
+            status: 'ISSUED',
+            billingMonth: { gte: toDbDate(from) },
+          },
+          orderBy: { billingMonth: 'desc' },
+          select: { number: true, billingMonth: true },
+        });
+        if (billed?.billingMonth) {
+          throw new ConflictException(
+            `${monthLabel(fromDbDate(billed.billingMonth).slice(0, 7))} is already invoiced (${billed.number}). Start the figures after the last invoiced month, or void that invoice first.`,
+          );
+        }
       }
       await tx.clientBillingMinimum.upsert({
         where: {

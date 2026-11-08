@@ -446,6 +446,59 @@ describe('Minimum billing (e2e)', () => {
     ).toBe(403);
   });
 
+  it('a save with no start month reaches the current month even when a dated step applies (T-1151, D-1106)', async () => {
+    const client = await twoSites();
+    const thisMonth = new Date()
+      .toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
+      .slice(0, 7);
+    await put(cookies.boss, path(client.id), {
+      minMonthlyPaise: 1_000_000,
+      effectiveFrom: '2020-01',
+    });
+    const res = await put(cookies.boss, path(client.id), {
+      minMonthlyPaise: 2_000_000,
+    });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body).toMatchObject({
+      minMonthlyPaise: 2_000_000,
+      effectiveFrom: `${thisMonth}-01`,
+    });
+    const quote = await get(
+      cookies.manager,
+      `/clients/${client.id}/commercial-terms/staffing-quote?month=${thisMonth}`,
+    );
+    expect(quote.body.minMonthlyPaise).toBe(2_000_000);
+    // The change row compares with the figures in force, not the undated row.
+    const change = await prisma.clientBillingMinimumChange.findFirst({
+      where: { clientId: client.id },
+      orderBy: { createdAt: 'desc' },
+    });
+    expect(change).toMatchObject({
+      fromMinMonthlyPaise: 1_000_000,
+      toMinMonthlyPaise: 2_000_000,
+    });
+  });
+
+  it('refuses a step that starts on or before an invoiced month', async () => {
+    const client = await twoSites();
+    const raised = await raise(cookies.accounts, {
+      clientId: client.id,
+      month: MONTH,
+    });
+    expect(raised.status, JSON.stringify(raised.body)).toBe(201);
+    const res = await put(cookies.boss, path(client.id), {
+      minMonthlyPaise: 1_000_000,
+      effectiveFrom: MONTH,
+    });
+    expect(res.status).toBe(409);
+    expect(JSON.stringify(res.body)).toContain(raised.body.number);
+    const after = await put(cookies.boss, path(client.id), {
+      minMonthlyPaise: 1_000_000,
+      effectiveFrom: '2026-09',
+    });
+    expect(after.status, JSON.stringify(after.body)).toBe(200);
+  });
+
   it('a month exception waives or replaces the figures, once, with a reason, until it is cancelled', async () => {
     const client = await twoSites();
     await put(cookies.boss, path(client.id), { minMonthlyPaise: 1_000_000 });
