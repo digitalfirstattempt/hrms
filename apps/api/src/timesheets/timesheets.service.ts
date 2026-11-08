@@ -20,7 +20,12 @@ import {
   deploymentTimesheetScope,
   employeeDeploymentScope,
 } from '../common/data-scope.js';
-import { fromDbDate, indiaDay, toDbDate } from '../common/date-only.js';
+import {
+  fromDbDate,
+  indiaDay,
+  monthEndOf,
+  toDbDate,
+} from '../common/date-only.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { StoredFile } from '../common/stored-file-download.js';
@@ -35,12 +40,14 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import type { ApproveTimesheetDto } from './dto/approve-timesheet.dto.js';
 import type { CreateTimesheetDto } from './dto/create-timesheet.dto.js';
 import type { ListTimesheetsQuery } from './dto/list-timesheets.query.js';
+import type { MissingTimesheetsQuery } from './dto/missing-timesheets.query.js';
 import type { SaveTimesheetDaysDto } from './dto/save-timesheet-days.dto.js';
 import type {
   ReopenTimesheetDto,
   VerifyTimesheetDto,
 } from './dto/timesheet-step.dto.js';
 import type {
+  MissingTimesheetPage,
   TimesheetEvidenceFile,
   TimesheetPage,
   TimesheetResponse,
@@ -117,6 +124,7 @@ type DetailRow = Prisma.DeploymentTimesheetGetPayload<{
   select: typeof DETAIL_SELECT;
 }>;
 
+const FUTURE_MONTH_LIST = 'Choose a month that has begun.';
 const DEPLOYMENT_NOT_FOUND = 'This deployment was not found.';
 const TIMESHEET_NOT_FOUND = 'This timesheet was not found.';
 const EVIDENCE_NOT_FOUND = 'This file was not found.';
@@ -199,6 +207,82 @@ export class TimesheetsService {
     const counts = await this.dayCounts(rows);
     return {
       items: rows.map((row) => this.head(row, counts.get(row.id) ?? [])),
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+    };
+  }
+
+  /**
+   * Deployments that run in `query.month` and have no CLIENT_APPROVED timesheet for it (T-982, D-1103):
+   * no timesheet at all, or one still DRAFT or VERIFIED. Same client scope as the timesheets (D-310).
+   */
+  async missing(
+    caller: Caller,
+    query: MissingTimesheetsQuery,
+  ): Promise<MissingTimesheetPage> {
+    if (query.month > indiaDay(new Date()).slice(0, 7)) {
+      throw new BadRequestException(FUTURE_MONTH_LIST);
+    }
+    const first = `${query.month}-01`;
+    const month = toDbDate(first);
+    const where: Prisma.EmployeeDeploymentWhereInput = {
+      AND: [
+        employeeDeploymentScope(caller),
+        { startsOn: { lte: toDbDate(monthEndOf(first)) } },
+        { OR: [{ endsOn: null }, { endsOn: { gte: month } }] },
+        { timesheets: { none: { month, status: 'CLIENT_APPROVED' } } },
+        query.clientId ? { clientId: query.clientId } : {},
+        query.q
+          ? {
+              OR: [
+                { user: { name: { contains: query.q, mode: 'insensitive' } } },
+                { site: { contains: query.q, mode: 'insensitive' } },
+              ],
+            }
+          : {},
+      ],
+    };
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.employeeDeployment.findMany({
+        where,
+        select: {
+          id: true,
+          site: true,
+          branch: true,
+          startsOn: true,
+          endsOn: true,
+          user: PERSON,
+          client: { select: { id: true, code: true, name: true } },
+          timesheets: { where: { month }, select: { id: true, status: true } },
+        },
+        orderBy: [
+          { client: { name: 'asc' } },
+          { user: { name: 'asc' } },
+          { id: 'asc' },
+        ],
+        ...pageArgs(query),
+      }),
+      this.prisma.employeeDeployment.count({ where }),
+    ]);
+    return {
+      items: rows.map((row) => {
+        const sheet = row.timesheets[0];
+        return {
+          employee: row.user,
+          client: row.client,
+          deployment: {
+            id: row.id,
+            site: row.site,
+            branch: row.branch,
+            startsOn: fromDbDate(row.startsOn),
+            endsOn: fromDbDate(row.endsOn),
+          },
+          state:
+            sheet && sheet.status !== 'CLIENT_APPROVED' ? sheet.status : 'NONE',
+          timesheetId: sheet?.id ?? null,
+        };
+      }),
       total,
       page: query.page,
       pageSize: query.pageSize,

@@ -590,4 +590,95 @@ describe('Deployment timesheets (e2e)', () => {
       days: [present('2026-10-01')],
     }).then((r) => r.expect(404));
   });
+  it('lists deployed staff with no approved timesheet for a month (T-982)', async () => {
+    const { boss, manager, otherManager, tl, accounts, recruiter } =
+      await org();
+    const staff = async () => createDeepa('RECRUITER', manager.id);
+    const none = await seedDeployment(manager, recruiter);
+    const draft = await seedDeployment(manager, await staff());
+    const verified = await seedDeployment(manager, await staff());
+    const approved = await seedDeployment(manager, await staff());
+    await seedDeployment(manager, await staff(), {
+      startsOn: '2026-09-01',
+      endsOn: '2026-09-30',
+    });
+    await seedDeployment(manager, await staff(), { startsOn: '2026-11-01' });
+
+    const sheet = async (
+      deploymentId: string,
+      status: 'DRAFT' | 'VERIFIED' | 'CLIENT_APPROVED',
+    ) =>
+      prisma.deploymentTimesheet.create({
+        data: {
+          deploymentId,
+          month: new Date(`${MONTH}-01T00:00:00Z`),
+          status,
+          createdById: manager.id,
+          ...(status !== 'DRAFT'
+            ? { verifiedAt: new Date(), verifiedById: manager.id }
+            : {}),
+          ...(status === 'CLIENT_APPROVED'
+            ? {
+                approverName: 'Deepa',
+                approvedOn: new Date(`${MONTH}-31T00:00:00Z`),
+                clientApprovedAt: new Date(),
+                clientApprovedById: manager.id,
+              }
+            : {}),
+        },
+        select: { id: true },
+      });
+    const draftSheet = await sheet(draft.deployment.id, 'DRAFT');
+    await sheet(verified.deployment.id, 'VERIFIED');
+    await sheet(approved.deployment.id, 'CLIENT_APPROVED');
+
+    const mine = await get(manager, `/timesheets/missing?month=${MONTH}`).then(
+      (r) => r.expect(200),
+    );
+    expect(mine.body.total).toBe(3);
+    const state = (clientId: string) =>
+      mine.body.items.find(
+        (row: { client: { id: string } }) => row.client.id === clientId,
+      );
+    expect(state(none.client.id)).toMatchObject({
+      state: 'NONE',
+      timesheetId: null,
+      employee: { id: recruiter.id },
+    });
+    expect(state(draft.client.id)).toMatchObject({
+      state: 'DRAFT',
+      timesheetId: draftSheet.id,
+    });
+    expect(state(verified.client.id).state).toBe('VERIFIED');
+    expect(state(approved.client.id)).toBeUndefined();
+
+    const owner = await get(
+      boss,
+      `/timesheets/missing?month=${MONTH}&clientId=${none.client.id}`,
+    ).then((r) => r.expect(200));
+    expect(owner.body.total).toBe(1);
+
+    const other = await get(
+      otherManager,
+      `/timesheets/missing?month=${MONTH}&clientId=${none.client.id}`,
+    ).then((r) => r.expect(200));
+    expect(other.body.total).toBe(0);
+
+    const paged = await get(
+      manager,
+      `/timesheets/missing?month=${MONTH}&pageSize=2`,
+    ).then((r) => r.expect(200));
+    expect(paged.body.items).toHaveLength(2);
+    expect(paged.body.total).toBe(3);
+
+    for (const user of [accounts, tl, recruiter]) {
+      await get(user, `/timesheets/missing?month=${MONTH}`).then((r) =>
+        r.expect(403),
+      );
+    }
+    await get(manager, '/timesheets/missing').then((r) => r.expect(400));
+    await get(manager, '/timesheets/missing?month=2999-01').then((r) =>
+      r.expect(400),
+    );
+  });
 });

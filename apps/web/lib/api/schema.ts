@@ -1780,6 +1780,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/timesheets/missing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["TimesheetsController_missing"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/timesheets/{id}": {
         parameters: {
             query?: never;
@@ -11787,6 +11803,21 @@ export interface components {
         };
         TimesheetPage: {
             items: components["schemas"]["TimesheetSummaryRow"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        MissingTimesheetRow: {
+            employee: components["schemas"]["DeploymentEmployee"];
+            client: components["schemas"]["ClientEscalationClient"];
+            deployment: components["schemas"]["TimesheetDeployment"];
+            /** @enum {string} */
+            state: "NONE" | "DRAFT" | "VERIFIED";
+            /** Format: uuid */
+            timesheetId: string | null;
+        };
+        MissingTimesheetPage: {
+            items: components["schemas"]["MissingTimesheetRow"][];
             total: number;
             page: number;
             pageSize: number;
@@ -25148,6 +25179,40 @@ export interface operations {
             };
             /** @description The month already has a timesheet. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    TimesheetsController_missing: {
+        parameters: {
+            query: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                /** @description YYYY-MM, not a future month. */
+                month: string;
+                clientId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MissingTimesheetPage"];
+                };
+            };
+            /** @description The month has not begun. */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };
