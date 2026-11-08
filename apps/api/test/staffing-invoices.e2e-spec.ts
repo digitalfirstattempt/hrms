@@ -470,6 +470,75 @@ describe('Payroll staffing invoice (e2e)', () => {
     expect(refused.body.message).toContain('changes the fee model');
   });
 
+  it('keeps the stored revision, rate and subtotal after a later fee revision is approved (T-1018)', async () => {
+    const client = await twoSites();
+    const first = await prisma.clientFeeRevision.create({
+      data: {
+        clientId: client.id,
+        effectiveFrom: day('2026-01-01'),
+        model: 'PER_HEAD',
+        feePaise: 200_000,
+        status: 'APPROVED',
+        reason: 'Deepa test',
+        requestedById: boss.id,
+        decidedById: boss.id,
+        decidedAt: new Date(),
+      },
+    });
+    const res = await raise(cookies.accounts, {
+      clientId: client.id,
+      month: MONTH,
+    });
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    const before = await get(cookies.accounts, `/invoices/${res.body.id}`);
+    expect(before.body.feeRevisionId).toBe(first.id);
+    expect(before.body.staffingBasis.ratePaise).toBe(200_000);
+
+    const today = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Kolkata',
+    }).format(new Date());
+    const asked = await post(
+      cookies.boss,
+      `/clients/${client.id}/fee-revisions`,
+      {
+        model: 'PER_HEAD',
+        feePaise: 900_000,
+        effectiveFrom: today,
+        reason: 'Annual rate review.',
+      },
+    );
+    expect(asked.status, JSON.stringify(asked.body)).toBe(201);
+    const approved = await post(
+      cookies.boss,
+      `/clients/${client.id}/fee-revisions/${asked.body.id}/approve`,
+      {},
+    );
+    expect(approved.status, JSON.stringify(approved.body)).toBe(200);
+
+    const live = await get(
+      cookies.accounts,
+      `/clients/${client.id}/fee-revisions/in-force?on=${today}`,
+    );
+    expect(live.status, JSON.stringify(live.body)).toBe(200);
+    expect(live.body.revisionId).toBe(asked.body.id);
+    expect(live.body.terms.feePaise).toBe(900_000);
+
+    const after = await get(cookies.accounts, `/invoices/${res.body.id}`);
+    expect(after.status).toBe(200);
+    expect(after.body.feeRevisionId).toBe(first.id);
+    expect(after.body.staffingBasis.ratePaise).toBe(
+      before.body.staffingBasis.ratePaise,
+    );
+    expect(after.body.subtotalPaise).toBe(before.body.subtotalPaise);
+    expect(after.body.totalPaise).toBe(before.body.totalPaise);
+    const stored = await prisma.invoice.findUniqueOrThrow({
+      where: { id: res.body.id },
+      select: { subtotalPaise: true, feeRevisionId: true },
+    });
+    expect(stored.subtotalPaise).toBe(before.body.subtotalPaise);
+    expect(stored.feeRevisionId).toBe(first.id);
+  });
+
   it('validates the body', async () => {
     const client = await twoSites();
     for (const body of [
