@@ -73,6 +73,11 @@ describe('Employees (e2e)', () => {
         OR: [{ userId: { in: userIds } }, { changedById: { in: userIds } }],
       },
     });
+    await prisma.noticePeriodChange.deleteMany({
+      where: {
+        OR: [{ userId: { in: userIds } }, { changedById: { in: userIds } }],
+      },
+    });
     await prisma.userChange.deleteMany({
       where: {
         OR: [{ userId: { in: userIds } }, { changedById: { in: userIds } }],

@@ -87,6 +87,11 @@ describe('Deployment lifecycle and settlement (e2e)', () => {
     await prisma.clientAgreement.deleteMany({ where: { client: owned } });
     await prisma.clientChange.deleteMany({ where: { client: owned } });
     await prisma.client.deleteMany({ where: owned });
+    const logged = {
+      OR: [{ userId: { in: userIds } }, { changedById: { in: userIds } }],
+    };
+    await prisma.salaryChange.deleteMany({ where: logged });
+    await prisma.noticePeriodChange.deleteMany({ where: logged });
     for (const role of [...ROLES].reverse()) {
       await prisma.user.deleteMany({
         where: { id: { in: userIds }, role, reportsToId: { not: null } },
@@ -633,7 +638,27 @@ describe('Deployment lifecycle and settlement (e2e)', () => {
     ).then((r) => r.expect(201));
     expect(again.body.noticeShortfallPaise).toBe(500_000);
 
-    // Notice after the last working day is refused.
+    // The notice period changes are logged; an unchanged value and a salary-only edit log nothing.
+    const noticeLog = await prisma.noticePeriodChange.findMany({
+      where: { userId: none.id },
+      select: { fromDays: true, toDays: true, changedById: true },
+    });
+    expect(noticeLog).toEqual([
+      { fromDays: null, toDays: 15, changedById: boss.id },
+    ]);
+
+    // Notice before the start, or after the last working day, is refused.
+    const early = await deploy(
+      manager,
+      (await createDeepa('RECRUITER', manager.id)).id,
+      client.id,
+    );
+    await post(manager, `/deployments/${early.id}/exit`, {
+      lastWorkingDay: LAST,
+      reason: 'x',
+      noticeGivenOn: '2026-01-04',
+    }).then((r) => r.expect(400));
+
     const late = await deploy(
       manager,
       (await createDeepa('RECRUITER', manager.id)).id,

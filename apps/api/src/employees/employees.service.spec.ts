@@ -826,6 +826,7 @@ describe('EmployeesService.setSalary (T-406)', () => {
   let lockRow: ReturnType<typeof vi.fn>;
   let update: ReturnType<typeof vi.fn>;
   let logChange: ReturnType<typeof vi.fn>;
+  let logNotice: ReturnType<typeof vi.fn>;
   let rule: ReturnType<typeof vi.fn>;
   let service: EmployeesService;
 
@@ -839,10 +840,12 @@ describe('EmployeesService.setSalary (T-406)', () => {
       salaryPaise: 3_500_000,
     });
     logChange = vi.fn();
+    logNotice = vi.fn();
     const tx = {
       $queryRaw: lockRow,
       user: { update },
       salaryChange: { create: logChange },
+      noticePeriodChange: { create: logNotice },
     };
     const prisma = {
       $transaction: (fn: (client: typeof tx) => Promise<unknown>) => fn(tx),
@@ -884,6 +887,29 @@ describe('EmployeesService.setSalary (T-406)', () => {
     ]);
     await service.setSalary(BOSS, id(5), { salaryPaise: 3_500_000 });
     expect(logChange).not.toHaveBeenCalled();
+  });
+
+  it('logs a notice period change, from and to, and nothing when it is unchanged', async () => {
+    lockRow.mockResolvedValueOnce([
+      { salaryPaise: 3_500_000, noticePeriodDays: 30, role: 'RECRUITER' },
+    ]);
+    await service.setSalary(BOSS, id(5), {
+      salaryPaise: 3_500_000,
+      noticePeriodDays: 45,
+    });
+    expect(logNotice).toHaveBeenCalledWith({
+      data: { userId: id(5), fromDays: 30, toDays: 45, changedById: BOSS.id },
+    });
+    logNotice.mockClear();
+    lockRow.mockResolvedValue([
+      { salaryPaise: 3_500_000, noticePeriodDays: 45, role: 'RECRUITER' },
+    ]);
+    await service.setSalary(BOSS, id(5), {
+      salaryPaise: 3_500_000,
+      noticePeriodDays: 45,
+    });
+    await service.setSalary(BOSS, id(5), { salaryPaise: 3_500_000 });
+    expect(logNotice).not.toHaveBeenCalled();
   });
 
   it('an archived or unknown person is a 404', async () => {

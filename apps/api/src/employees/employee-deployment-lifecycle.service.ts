@@ -89,6 +89,7 @@ const CONFIRM_BEFORE_START =
 const FUTURE_DAY = 'This date cannot be in the future.';
 const TRANSFER_BEFORE_START =
   'The transfer date must be after the start of the current deployment.';
+const NOTICE_BEFORE_START = 'The notice cannot be given before the start.';
 const EXIT_BEFORE_START = 'The last working day cannot be before the start.';
 const NOTICE_AFTER_LAST_DAY =
   'Notice cannot be given after the last working day.';
@@ -280,6 +281,9 @@ export class EmployeeDeploymentLifecycleService {
         }
         if (dto.lastWorkingDay > indiaDay(new Date())) {
           throw new BadRequestException(FUTURE_DAY);
+        }
+        if (dto.noticeGivenOn && dto.noticeGivenOn < startsOn) {
+          throw new BadRequestException(NOTICE_BEFORE_START);
         }
         if (dto.noticeGivenOn && dto.noticeGivenOn > dto.lastWorkingDay) {
           throw new BadRequestException(NOTICE_AFTER_LAST_DAY);

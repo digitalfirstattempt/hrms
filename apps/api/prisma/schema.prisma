@@ -891,6 +891,8 @@ model User {
   employerContributionComponentChanges  EmployerContributionComponentChange[] @relation("EmployerContributionComponentChangeBy")
   salaryChanges                         SalaryChange[]                        @relation("SalaryChangeUser")
   salaryChangesMade                     SalaryChange[]                        @relation("SalaryChangeBy")
+  noticePeriodChanges                   NoticePeriodChange[]                  @relation("NoticePeriodChangeUser")
+  noticePeriodChangesMade               NoticePeriodChange[]                  @relation("NoticePeriodChangeBy")
   userChanges                           UserChange[]                          @relation("UserChangeUser")
   vendorStatusChangesMade               VendorStatusChange[]                  @relation("VendorStatusChangeBy")
   vendorSeatEventsMade                  VendorSeatEvent[]                     @relation("VendorSeatEventStaff")
@@ -1033,6 +1035,27 @@ model SalaryChange {
   @@index([changedById])
   @@index([createdAt])
   @@map("salary_changes")
+}
+
+/// Audit log for `users.noticePeriodDays` (T-1091, D-965): it drives the notice shortfall deducted from final pay.
+model NoticePeriodChange {
+  id          String   @id @default(uuid())
+  userId      String
+  /// Null when no notice period was stored before.
+  fromDays    Int?
+  /// Null when the notice period was cleared.
+  toDays      Int?
+  changedById String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user      User @relation("NoticePeriodChangeUser", fields: [userId], references: [id])
+  changedBy User @relation("NoticePeriodChangeBy", fields: [changedById], references: [id])
+
+  @@index([userId])
+  @@index([changedById])
+  @@index([createdAt])
+  @@map("notice_period_changes")
 }
 
 enum RecordScope {
