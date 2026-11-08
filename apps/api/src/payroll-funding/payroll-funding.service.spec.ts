@@ -1,5 +1,6 @@
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { COST_SHEET_EXPORT_MAX_ROWS } from '@fa/shared';
+import type { AppSettingsService } from '../app-settings/app-settings.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { ExportPayrollFundingQuery } from './dto/export-payroll-funding.query.js';
 import type { ListPayrollFundingQuery } from './dto/list-payroll-funding.query.js';
@@ -47,6 +48,9 @@ const raw = {
   disbursedPaise: 800_000n,
   exposurePaise: 50_000n,
   shortClients: 1n,
+  promisedPaise: 0n,
+  expectedPaise: 0n,
+  uncoveredPaise: 250_000n,
 };
 
 function setup(totals: object, rows: object[]) {
@@ -59,7 +63,12 @@ function setup(totals: object, rows: object[]) {
       fn({ $queryRaw: queryRaw }),
     ),
   } as unknown as PrismaService;
-  return { service: new PayrollFundingService(prisma), queryRaw };
+  const settings = {
+    get: vi.fn((key: string) =>
+      Promise.resolve(key === 'payroll.fundingPayoutDay' ? 7 : 5),
+    ),
+  } as unknown as AppSettingsService;
+  return { service: new PayrollFundingService(prisma, settings), queryRaw };
 }
 
 describe('fundingFigures', () => {

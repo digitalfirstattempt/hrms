@@ -6207,6 +6207,146 @@
         ]
       }
     },
+    "/payroll-funding/promises": {
+      "get": {
+        "operationId": "FundingPromisesController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "month",
+            "required": true,
+            "in": "query",
+            "description": "The work month, YYYY-MM.",
+            "schema": {
+              "example": "2026-10",
+              "type": "string"
+            }
+          },
+          {
+            "name": "clientId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FundingPromisePage"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "FundingPromises"
+        ]
+      },
+      "post": {
+        "operationId": "FundingPromisesController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateFundingPromiseDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FundingPromiseResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The client was not found."
+          }
+        },
+        "tags": [
+          "FundingPromises"
+        ]
+      }
+    },
+    "/payroll-funding/promises/{id}/cancel": {
+      "post": {
+        "operationId": "FundingPromisesController_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FundingPromiseResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The promise was not found."
+          },
+          "409": {
+            "description": "Already cancelled."
+          }
+        },
+        "tags": [
+          "FundingPromises"
+        ]
+      }
+    },
     "/payroll-profitability": {
       "get": {
         "operationId": "PayrollProfitabilityController_list",
@@ -43542,6 +43682,15 @@
           "exposurePaise": {
             "type": "number"
           },
+          "promisedPaise": {
+            "type": "number"
+          },
+          "expectedPaise": {
+            "type": "number"
+          },
+          "uncoveredPaise": {
+            "type": "number"
+          },
           "shortClients": {
             "type": "number"
           },
@@ -43554,6 +43703,10 @@
           },
           "clientCode": {
             "type": "number"
+          },
+          "nextPromiseOn": {
+            "type": "string",
+            "nullable": true
           }
         },
         "required": [
@@ -43569,10 +43722,14 @@
           "surplusPaise",
           "disbursedPaise",
           "exposurePaise",
+          "promisedPaise",
+          "expectedPaise",
+          "uncoveredPaise",
           "shortClients",
           "clientId",
           "clientName",
-          "clientCode"
+          "clientCode",
+          "nextPromiseOn"
         ]
       },
       "PayrollFundingFigures": {
@@ -43614,6 +43771,15 @@
           "exposurePaise": {
             "type": "number"
           },
+          "promisedPaise": {
+            "type": "number"
+          },
+          "expectedPaise": {
+            "type": "number"
+          },
+          "uncoveredPaise": {
+            "type": "number"
+          },
           "shortClients": {
             "type": "number"
           }
@@ -43631,6 +43797,9 @@
           "surplusPaise",
           "disbursedPaise",
           "exposurePaise",
+          "promisedPaise",
+          "expectedPaise",
+          "uncoveredPaise",
           "shortClients"
         ]
       },
@@ -43658,6 +43827,13 @@
           },
           "totals": {
             "$ref": "#/components/schemas/PayrollFundingFigures"
+          },
+          "payoutOn": {
+            "type": "string",
+            "example": "2026-11-07"
+          },
+          "alertDays": {
+            "type": "number"
           }
         },
         "required": [
@@ -43666,7 +43842,121 @@
           "page",
           "pageSize",
           "month",
-          "totals"
+          "totals",
+          "payoutOn",
+          "alertDays"
+        ]
+      },
+      "FundingPromiseResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "clientId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "month": {
+            "type": "string",
+            "example": "2026-10"
+          },
+          "amountPaise": {
+            "type": "number"
+          },
+          "expectedOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdByName": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "archivedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "clientId",
+          "month",
+          "amountPaise",
+          "expectedOn",
+          "note",
+          "createdByName",
+          "createdAt",
+          "archivedAt"
+        ]
+      },
+      "FundingPromisePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FundingPromiseResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "CreateFundingPromiseDto": {
+        "type": "object",
+        "properties": {
+          "clientId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "month": {
+            "type": "string",
+            "example": "2026-10",
+            "description": "The work month, YYYY-MM."
+          },
+          "amountPaise": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2000000000
+          },
+          "expectedOn": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-11-05"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 300
+          }
+        },
+        "required": [
+          "clientId",
+          "month",
+          "amountPaise",
+          "expectedOn"
         ]
       },
       "PayrollProfitabilityRow": {
@@ -55823,7 +56113,8 @@
               "CLIENT_ESCALATIONS_OPEN",
               "AGREEMENT_RENEWALS_OPEN",
               "RATE_ESCALATIONS_DUE",
-              "FEE_REVISIONS_PENDING"
+              "FEE_REVISIONS_PENDING",
+              "FUNDING_SHORTAGES"
             ]
           },
           "label": {

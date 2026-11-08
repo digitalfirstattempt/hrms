@@ -76,6 +76,7 @@ const AUDITED: Record<string, number> = {
   'notifications/overdue-invoice-notices.service.ts': 1,
   'payments/receipts.service.ts': 1,
   'payroll-disbursements/payroll-disbursements.service.ts': 1,
+  'payroll-funding/funding-promises.service.ts': 1,
   'payroll/payroll.service.ts': 1,
   'performance/my-overview.service.ts': 1,
   'performance/performance.service.ts': 3,

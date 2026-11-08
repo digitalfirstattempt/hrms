@@ -1,4 +1,4 @@
-import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { CostSheetExportFormat } from "@fa/shared";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
@@ -79,5 +79,35 @@ export function useDownloadPayrollFunding() {
       const blob = await unwrap(api.GET("/payroll-funding/export", { params: { query }, parseAs: "blob" }));
       saveBlob(blob, `payroll-funding-${query.month}.csv`);
     },
+  });
+}
+
+export type FundingPromise = components["schemas"]["FundingPromiseResponse"];
+export type FundingPromiseBody = components["schemas"]["CreateFundingPromiseDto"];
+
+/** One page of a client's promises for a month (`GET /payroll-funding/promises`). */
+export function useFundingPromises(clientId: string, month: string, page: number, enabled: boolean) {
+  return useQuery({
+    queryKey: ["payroll-funding", "promises", clientId, month, page],
+    queryFn: () => unwrap(api.GET("/payroll-funding/promises", { params: { query: { clientId, month, page, pageSize: 10 } } })),
+    enabled,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** A promise changes the report's expected and still-short figures, so every `payroll-funding` query refreshes. */
+export function useRecordFundingPromise() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: FundingPromiseBody) => unwrap(api.POST("/payroll-funding/promises", { body })),
+    onSettled: () => client.invalidateQueries({ queryKey: ["payroll-funding"] }),
+  });
+}
+
+export function useCancelFundingPromise() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => unwrap(api.POST("/payroll-funding/promises/{id}/cancel", { params: { path: { id } } })),
+    onSettled: () => client.invalidateQueries({ queryKey: ["payroll-funding"] }),
   });
 }

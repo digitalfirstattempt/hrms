@@ -5,7 +5,14 @@ import { dashboardAlerts } from './alerts.js';
 
 const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
 const NOW = new Date('2026-10-14T20:00:00Z'); // 15 Oct 01:30 in India
-const CTX = { now: NOW, today: '2026-10-15', contractAlertDays: 7 };
+const CTX = {
+  now: NOW,
+  today: '2026-10-15',
+  contractAlertDays: 7,
+  // September's payroll is paid out on 18 Oct: three days ahead, inside the 5-day window.
+  fundingPayoutDay: 18,
+  fundingAlertDays: 5,
+};
 
 function setup(total = 3) {
   const count = () => vi.fn().mockResolvedValue(total);
@@ -70,7 +77,8 @@ describe('dashboardAlerts', () => {
         });
         expect(items !== undefined).toBe(
           alert.kind === 'CLIENT_ESCALATIONS_OPEN' ||
-            alert.kind === 'FEE_REVISIONS_PENDING',
+            alert.kind === 'FEE_REVISIONS_PENDING' ||
+            alert.kind === 'FUNDING_SHORTAGES',
         );
       }
     }

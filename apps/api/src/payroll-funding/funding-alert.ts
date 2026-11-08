@@ -1,0 +1,85 @@
+import { fundingPayoutDay } from '@fa/shared';
+import { addDays, monthStartOf } from '../common/date-only.js';
+import type { Caller } from '../cost-sheet/cost-sheet-sql.js';
+import { Prisma } from '../generated/prisma/client.js';
+import { payrollFundingCtes } from './payroll-funding-sql.js';
+
+type Db = Prisma.TransactionClient;
+
+/** What the shortage alert counts against: today's India day and the Owner's two settings. */
+export interface FundingAlertContext {
+  today: string;
+  /** `payroll.fundingPayoutDay`. */
+  payoutDay: number;
+  /** `payroll.fundingAlertDays`. */
+  alertDays: number;
+}
+
+export interface FundingShortage {
+  clientId: string;
+  clientName: string;
+  /** The work month, `YYYY-MM`. */
+  month: string;
+  /** The day the month's salaries are paid out. */
+  payoutOn: string;
+}
+
+/**
+ * The work months whose payout day is today or at most `alertDays` ahead (T-1162, D-1114). A work month's payout day
+ * is in the month after it, so only the months before today's and before the window's end can qualify. Once the
+ * payout day has passed the money is out and the report's exposure is the figure, not this alert.
+ */
+export function alertMonths(ctx: FundingAlertContext): string[] {
+  const end = addDays(ctx.today, ctx.alertDays);
+  const previous = (day: string) =>
+    monthStartOf(addDays(monthStartOf(day), -1)).slice(0, 7);
+  return [...new Set([previous(ctx.today), previous(end)])]
+    .filter((month) => {
+      const payoutOn = fundingPayoutDay(month, ctx.payoutDay);
+      return payoutOn >= ctx.today && payoutOn <= end;
+    })
+    .sort();
+}
+
+/**
+ * Clients with a shortage that no promise due by the payout day covers, for each month inside its alert window.
+ * It is the funding report's `uncoveredPaise > 0` rows (`payrollFundingCtes`), so the alert's count equals the
+ * report's list under "only clients with a shortage" for a month that is not covered by a promise. `limit` lists the
+ * first few, soonest payout first. One query per month returns the month's count (`COUNT(*) OVER ()`) and its first
+ * rows, so the funding CTE runs once per month. `limit` is at least 1.
+ */
+export async function fundingShortages(
+  db: Db,
+  caller: Caller,
+  ctx: FundingAlertContext,
+  limit = 1,
+): Promise<{ total: number; items: FundingShortage[] }> {
+  let total = 0;
+  const items: FundingShortage[] = [];
+  for (const month of alertMonths(ctx)) {
+    const rows = await db.$queryRaw<
+      { clientId: string; clientName: string; total: number }[]
+    >(
+      Prisma.sql`
+        ${payrollFundingCtes(caller, {
+          month,
+          today: ctx.today,
+          payoutDay: ctx.payoutDay,
+        })}
+        SELECT "clientId", "clientName", (COUNT(*) OVER ())::int AS "total" FROM grouped
+        WHERE "uncoveredPaise" > 0
+        ORDER BY "uncoveredPaise" DESC, "clientName", "clientId"
+        LIMIT ${Math.max(limit, 1)}`,
+    );
+    total += rows[0]?.total ?? 0;
+    for (const { total: _t, ...row } of rows) {
+      if (items.length >= limit) break;
+      items.push({
+        ...row,
+        month,
+        payoutOn: fundingPayoutDay(month, ctx.payoutDay),
+      });
+    }
+  }
+  return { total, items };
+}

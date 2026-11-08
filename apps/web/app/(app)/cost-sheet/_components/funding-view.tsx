@@ -2,6 +2,7 @@
 
 import { DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, findNavItem, isMonth } from "@fa/shared";
 import { Download, Landmark, Lock } from "lucide-react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { LoadError } from "@/components/patterns/load-error";
@@ -14,13 +15,14 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { clientCode } from "@/lib/codes";
-import { currentMonthInIndia } from "@/lib/datetime";
+import { currentMonthInIndia, formatBusinessDate } from "@/lib/datetime";
 import { useListParams } from "@/lib/list-params";
 import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import { errorMessage } from "@/lib/api/errors";
 import { useCurrentUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
+import { FundingPromisesDialog } from "./funding-promises-dialog";
 import { useDownloadPayrollFunding, usePayrollFunding, type FundingFigures } from "./queries";
 import { CostSheetViewSwitch } from "./view-switch";
 
@@ -39,7 +41,7 @@ export function FundingView() {
   return <Funding />;
 }
 
-function Figures({ figures }: { figures: FundingFigures }) {
+function Figures({ figures, nextPromiseOn }: { figures: FundingFigures; nextPromiseOn?: string | null }) {
   return (
     <>
       <TableCell className="tabular text-right">{formatPaise(figures.requiredPaise)}</TableCell>
@@ -49,6 +51,11 @@ function Figures({ figures }: { figures: FundingFigures }) {
         {figures.shortagePaise > 0 ? formatPaise(figures.shortagePaise) : figures.surplusPaise > 0 ? `+${formatPaise(figures.surplusPaise)}` : formatPaise(0)}
         <p className="text-xs font-normal text-muted-foreground">{figures.shortagePaise > 0 ? "short" : figures.surplusPaise > 0 ? "surplus" : "covered"}</p>
       </TableCell>
+      <TableCell className="tabular hidden text-right md:table-cell">
+        {figures.expectedPaise > 0 ? formatPaise(figures.expectedPaise) : "—"}
+        {nextPromiseOn && <p className="text-xs font-normal text-muted-foreground">next {formatBusinessDate(nextPromiseOn)}</p>}
+      </TableCell>
+      <TableCell className={cn("tabular text-right font-medium", figures.uncoveredPaise > 0 && "text-destructive")}>{formatPaise(figures.uncoveredPaise)}</TableCell>
       <TableCell className={cn("tabular hidden text-right sm:table-cell", figures.exposurePaise > 0 && "text-destructive")}>{formatPaise(figures.exposurePaise)}</TableCell>
     </>
   );
@@ -64,6 +71,7 @@ function Funding() {
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
   const filtered = Boolean(q || shortOnly);
   const download = useDownloadPayrollFunding();
+  const [promising, setPromising] = useState<{ id: string; name: string } | null>(null);
 
   return (
     <>
@@ -83,10 +91,11 @@ function Funding() {
             <Download /> {download.isPending ? "Preparing…" : "Export CSV"}
           </Button>
         </div>
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
           <StatCard label="Needed (net pay + employer)" value={data && formatPaise(data.totals.requiredPaise)} error={Boolean(error)} />
           <StatCard label="Funds (advance at month end + paid)" value={data && formatPaise(data.totals.fundsPaise)} error={Boolean(error)} />
           <StatCard label={data ? `Shortage · ${data.totals.shortClients} clients` : "Shortage"} value={data && formatPaise(data.totals.shortagePaise)} error={Boolean(error)} />
+          <StatCard label="Still short after promises" value={data && formatPaise(data.totals.uncoveredPaise)} error={Boolean(error)} />
           <StatCard label="Exposure (paid out unfunded)" value={data && formatPaise(data.totals.exposurePaise)} error={Boolean(error)} />
         </div>
         <div className="flex flex-wrap items-center gap-4">
@@ -122,7 +131,12 @@ function Funding() {
                   <TableHead className="hidden text-right text-overline uppercase md:table-cell" title="Balance on the client's advances as of the last day of the month">Advance at month end</TableHead>
                   <TableHead className="hidden text-right text-overline uppercase md:table-cell" title="Cash paid plus advance applied to this work month's staffing invoice">Paid for month</TableHead>
                   <TableHead className="text-right text-overline uppercase" title="Needed above advance and received, per client">Shortage</TableHead>
+                  <TableHead className="hidden text-right text-overline uppercase md:table-cell" title="Promised funding due by the payout day and not yet past, up to the shortage">Expected</TableHead>
+                  <TableHead className="text-right text-overline uppercase" title="Shortage no promise covers">Still short</TableHead>
                   <TableHead className="hidden text-right text-overline uppercase sm:table-cell" title="Net pay already paid out above the funds">Exposure</TableHead>
+                  <TableHead className="text-right text-overline uppercase">
+                    <span className="sr-only">Promises</span>
+                  </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -138,7 +152,12 @@ function Funding() {
                         {row.disbursedPaise > 0 && ` · ${formatPaise(row.disbursedPaise)} paid out`}
                       </p>
                     </TableCell>
-                    <Figures figures={row} />
+                    <Figures figures={row} nextPromiseOn={row.nextPromiseOn} />
+                    <TableCell className="text-right">
+                      <Button variant="outline" size="sm" aria-label={`Funding promises for ${row.clientName}`} onClick={() => setPromising({ id: row.clientId, name: row.clientName })}>
+                        Promises
+                      </Button>
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -146,6 +165,7 @@ function Funding() {
                 <TableRow>
                   <TableCell className="font-medium">{shortOnly ? "All clients (not only those shown)" : `All ${data.total} clients`}</TableCell>
                   <Figures figures={data.totals} />
+                  <TableCell />
                 </TableRow>
               </TableFooter>
             </Table>
@@ -153,12 +173,16 @@ function Funding() {
               <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={(p) => setParams({ page: p > 1 ? String(p) : null })} />
             </div>
             <p className="border-t px-4 py-3 text-xs text-muted-foreground">
+              Salaries for this month are paid out on {formatBusinessDate(data.payoutOn)}; the Owner and Accounts get an alert {data.alertDays} days before it for each client still short. A client&apos;s promise due by the payout day, and not yet past, moves its shortage to Expected, up to the shortage; Still short is what no promise covers. Cancel a promise once the money has arrived, so it is not counted twice.
+            </p>
+            <p className="border-t px-4 py-3 text-xs text-muted-foreground">
               Shortage and surplus are worked out per client, so one client&apos;s surplus never covers another&apos;s shortage; the footer adds the rows. Advance at month end is the balance on the client&apos;s advances up to the last day of the month, so a later advance never changes an earlier month. Paid for month is the cash paid (GST included, TDS not) plus advance applied to the staffing invoice for this work month. Need is net pay plus employer contributions; It leaves out TDS and
               employee PF withheld from staff, which the agency remits separately. The footer always covers every client, even with the shortage filter on.
             </p>
           </div>
         )}
       </div>
+      {data && <FundingPromisesDialog client={promising} month={month} payoutOn={data.payoutOn} onClose={() => setPromising(null)} />}
     </>
   );
 }
