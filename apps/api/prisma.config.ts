@@ -11,5 +11,9 @@ export default defineConfig({
     // Dev seed (T-107), compiled by the API build. Root `pnpm db:seed` builds first.
     seed: 'node dist/prisma/seed.js',
   },
-  datasource: { url: env('DATABASE_URL') },
+  datasource: {
+    url: env('DATABASE_URL'),
+    // Only the CI drift check sets it (`prisma migrate diff --from-migrations`); optional elsewhere.
+    ...(process.env.SHADOW_DATABASE_URL ? { shadowDatabaseUrl: process.env.SHADOW_DATABASE_URL } : {}),
+  },
 });

@@ -78,6 +78,16 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Apply migrations
         run: pnpm --filter @fa/api exec prisma migrate deploy
+      # Fails the build when schema.prisma and the migrations disagree (T-846c: drift recurred twice).
+      - name: Schema drift check
+        env:
+          SHADOW_DATABASE_URL: postgresql://hrms:hrms@localhost:5432/hrms_shadow
+        run: |
+          PGPASSWORD=hrms psql -h localhost -U hrms -d hrms -c 'CREATE DATABASE hrms_shadow'
+          pnpm --filter @fa/api exec prisma migrate diff \
+            --from-migrations prisma/migrations \
+            --to-schema prisma/schema.prisma \
+            --exit-code
       - name: Seed the Owner
         run: pnpm db:seed
       - name: API e2e
