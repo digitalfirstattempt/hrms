@@ -20070,6 +20070,8 @@ export interface components {
              * @description Who runs the new client. Owner only: a Manager always runs it themselves.
              */
             managerId?: string;
+            /** @description Copy the submission's AGREEMENT documents (PDF only) into a new draft agreement of the client, the first as version 1. */
+            copyAgreement?: boolean;
         };
         RejectOnboardingDto: {
             reason: string;

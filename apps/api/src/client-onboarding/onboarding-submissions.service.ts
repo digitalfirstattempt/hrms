@@ -1,5 +1,6 @@
 import type { ReadStream } from 'node:fs';
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   Logger,
@@ -9,8 +10,10 @@ import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { ClientsService } from '../clients/clients.service.js';
 import { clientOnboardingScope, clientScope } from '../common/data-scope.js';
 import { FileStorageService } from '../common/file-storage.service.js';
+import { indiaDay, toDbDate } from '../common/date-only.js';
 import { pageArgs } from '../common/pagination.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { LimitsService } from '../limits/limits.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type {
   OnboardingClientMatch,
@@ -28,6 +31,8 @@ type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
 
 const NOT_FOUND = 'This submission was not found.';
 const NOT_FOUND_DOCUMENT = 'This document was not found.';
+const NO_AGREEMENT_PDF =
+  'This submission has no PDF agreement to copy. Approve without the option.';
 const ALREADY_DECIDED = 'This submission has already been decided.';
 
 const DETAIL_SELECT = {
@@ -110,6 +115,12 @@ export type OnboardingDownload = {
   sizeBytes: number;
 };
 
+async function readAll(stream: ReadStream): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of stream) chunks.push(chunk as Buffer);
+  return Buffer.concat(chunks);
+}
+
 /** `ONB-0001`, `0001` or `1` as a code. */
 function parseCode(q: string): number | null {
   const match = /^(?:ONB[-\s]?)?(\d{1,9})$/i.exec(q);
@@ -131,6 +142,7 @@ export class OnboardingSubmissionsService {
     private readonly prisma: PrismaService,
     private readonly clients: ClientsService,
     private readonly storage: FileStorageService,
+    private readonly limits: LimitsService,
   ) {}
 
   async list(
@@ -300,50 +312,147 @@ export class OnboardingSubmissionsService {
     dto: ApproveOnboardingDto,
     now = new Date(),
   ): Promise<OnboardingSubmissionResponse> {
-    return this.prisma.$transaction(async (tx) => {
-      const submission = await this.lockPending(tx, caller, id);
-      const client = await this.clients.create(
-        caller,
-        {
-          name: submission.companyName,
-          industry: submission.industry,
-          gstin: submission.gstin,
-          address: submission.address,
-          city: submission.city,
-          state: submission.state,
-          ...(dto.managerId ? { managerId: dto.managerId } : {}),
-        },
-        tx,
-      );
-      await tx.clientContact.createMany({
-        data: submission.contacts.map((c) => ({
-          clientId: client.id,
-          name: c.name,
-          designation: c.designation,
-          email: c.email,
-          phone: c.phone,
-          isPrimary: c.isPrimary,
-        })),
+    const copiedKeys: string[] = [];
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        copiedKeys.length = 0;
+        return this.approveIn(tx, caller, id, dto, now, copiedKeys);
       });
-      await tx.clientOnboardingSubmission.update({
-        where: { id },
-        data: {
-          status: 'APPROVED',
-          decidedById: caller.id,
-          decidedAt: now,
-          clientId: client.id,
-        },
-      });
-      await tx.clientOnboardingEvent.create({
-        data: {
-          inviteId: submission.inviteId,
-          submissionId: id,
-          kind: 'APPROVED',
-          changedById: caller.id,
-        },
-      });
-      return this.findOne(caller, id, tx);
+    } catch (error) {
+      await Promise.all(copiedKeys.map((key) => this.removeQuietly(key)));
+      throw error;
+    }
+  }
+
+  private async approveIn(
+    tx: Prisma.TransactionClient,
+    caller: Caller,
+    id: string,
+    dto: ApproveOnboardingDto,
+    now: Date,
+    copiedKeys: string[],
+  ): Promise<OnboardingSubmissionResponse> {
+    const submission = await this.lockPending(tx, caller, id);
+    const client = await this.clients.create(
+      caller,
+      {
+        name: submission.companyName,
+        industry: submission.industry,
+        gstin: submission.gstin,
+        address: submission.address,
+        city: submission.city,
+        state: submission.state,
+        ...(dto.managerId ? { managerId: dto.managerId } : {}),
+      },
+      tx,
+    );
+    await tx.clientContact.createMany({
+      data: submission.contacts.map((c) => ({
+        clientId: client.id,
+        name: c.name,
+        designation: c.designation,
+        email: c.email,
+        phone: c.phone,
+        isPrimary: c.isPrimary,
+      })),
     });
+    if (dto.copyAgreement) {
+      await this.copyAgreement(tx, caller, id, client.id, now, copiedKeys);
+    }
+    await tx.clientOnboardingSubmission.update({
+      where: { id },
+      data: {
+        status: 'APPROVED',
+        decidedById: caller.id,
+        decidedAt: now,
+        clientId: client.id,
+      },
+    });
+    await tx.clientOnboardingEvent.create({
+      data: {
+        inviteId: submission.inviteId,
+        submissionId: id,
+        kind: 'APPROVED',
+        changedById: caller.id,
+      },
+    });
+    return this.findOne(caller, id, tx);
+  }
+
+  /**
+   * T-830b (D-930): the submission's PDF AGREEMENT documents become a draft MSA of the new client,
+   * oldest first as versions 1, 2, ... The files are copied under new keys (the submission keeps its
+   * own), by the approver, inside the approval's transaction; `copiedKeys` lets the caller delete the
+   * copies if the transaction fails. Nothing to copy is a 400 (the approval rolls back).
+   */
+  private async copyAgreement(
+    tx: Prisma.TransactionClient,
+    caller: Caller,
+    submissionId: string,
+    clientId: string,
+    now: Date,
+    copiedKeys: string[],
+  ) {
+    const docs = await tx.clientOnboardingDocument.findMany({
+      where: {
+        submissionId,
+        kind: 'AGREEMENT',
+        mimeType: 'application/pdf',
+      },
+      select: { key: true, fileName: true, sizeBytes: true },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    });
+    if (docs.length === 0) throw new BadRequestException(NO_AGREEMENT_PDF);
+    await this.limits.assertWithin(
+      tx,
+      caller.agencyId,
+      'STORAGE_BYTES',
+      docs.reduce((sum, d) => sum + d.sizeBytes, 0),
+    );
+    const agreement = await tx.clientAgreement.create({
+      data: {
+        clientId,
+        kind: 'MSA',
+        title: 'Agreement from onboarding',
+        status: 'DRAFT',
+        effectiveOn: toDbDate(indiaDay(now)),
+      },
+      select: { id: true },
+    });
+    let version = 0;
+    for (const doc of docs) {
+      const file = await this.storage.read(doc.key);
+      if (!file) {
+        this.logger.error(`Onboarding agreement file missing for ${doc.key}.`);
+        throw new NotFoundException(NOT_FOUND_DOCUMENT);
+      }
+      const data = await readAll(file.stream);
+      const key = this.storage.newKey('.pdf');
+      await this.storage.write(key, data);
+      copiedKeys.push(key);
+      version += 1;
+      await tx.clientAgreementVersion.create({
+        data: {
+          agreementId: agreement.id,
+          version,
+          fileKey: key,
+          fileName: doc.fileName,
+          mimeType: 'application/pdf',
+          sizeBytes: data.length,
+          uploadedById: caller.id,
+        },
+      });
+    }
+  }
+
+  private async removeQuietly(key: string) {
+    try {
+      await this.storage.remove(key);
+    } catch (error) {
+      this.logger.warn(
+        `Could not delete copied agreement file ${key}: ${(error as Error).message}`,
+      );
+    }
   }
 
   async reject(

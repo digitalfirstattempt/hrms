@@ -182,6 +182,12 @@ describe('Client self-onboarding (e2e)', () => {
     await prisma.clientOnboardingInvite.deleteMany({
       where: { id: { in: inviteIds } },
     });
+    await prisma.clientAgreementVersion.deleteMany({
+      where: { agreement: { clientId: { in: clientIds } } },
+    });
+    await prisma.clientAgreement.deleteMany({
+      where: { clientId: { in: clientIds } },
+    });
     await prisma.clientCommercialSnapshot.deleteMany({
       where: { clientId: { in: clientIds } },
     });
@@ -792,6 +798,86 @@ describe('Client self-onboarding (e2e)', () => {
       await staffGet(c.boss!, `/submissions/${s.submissionId}`).expect(200);
       const detail = await staffGet(c.boss!, `/submissions/${s.submissionId}`);
       expect(detail.body.documents).toEqual([]);
+    });
+
+    it('copies the AGREEMENT PDF into a draft agreement on approval when asked (T-830b)', async () => {
+      const s = await submitted(c.manager!);
+      await pubUpload(s.token, PDF, 'signed-agreement.pdf', 'AGREEMENT').expect(
+        201,
+      );
+      await pubUpload(s.token, PNG, 'scan.png', 'AGREEMENT').expect(201);
+      const res = await staffPost(
+        c.manager!,
+        `/submissions/${s.submissionId}/approve`,
+        { copyAgreement: true },
+      ).expect(200);
+      const agreements = await prisma.clientAgreement.findMany({
+        where: { clientId: res.body.clientId },
+        include: { versions: true },
+      });
+      expect(agreements).toHaveLength(1);
+      expect(agreements[0]).toMatchObject({ kind: 'MSA', status: 'DRAFT' });
+      // Only the PDF is copied (agreements are PDF only).
+      expect(agreements[0]!.versions).toMatchObject([
+        {
+          version: 1,
+          fileName: 'signed-agreement.pdf',
+          mimeType: 'application/pdf',
+          sizeBytes: PDF.length,
+        },
+      ]);
+      const file = await http()
+        .get(
+          `/api/v1/clients/${res.body.clientId}/agreements/${agreements[0]!.id}/versions/1/file`,
+        )
+        .set('Cookie', c.manager!)
+        .buffer(true)
+        .parse((r, cb) => {
+          const chunks: Buffer[] = [];
+          r.on('data', (d: Buffer) => chunks.push(d));
+          r.on('end', () => cb(null, Buffer.concat(chunks)));
+        })
+        .expect(200);
+      expect(Buffer.compare(file.body as Buffer, PDF)).toBe(0);
+      // The submission keeps its own copy under its own key.
+      const detail = await staffGet(
+        c.manager!,
+        `/submissions/${s.submissionId}`,
+      );
+      await staffGet(
+        c.manager!,
+        `/submissions/${s.submissionId}/documents/${detail.body.documents[0].id}`,
+      ).expect(200);
+    });
+
+    it('creates no agreement without the option, and refuses the option with no PDF agreement', async () => {
+      const a = await submitted(c.manager!);
+      await pubUpload(a.token, PDF, 'signed.pdf', 'AGREEMENT').expect(201);
+      const plain = await staffPost(
+        c.manager!,
+        `/submissions/${a.submissionId}/approve`,
+      ).expect(200);
+      expect(
+        await prisma.clientAgreement.count({
+          where: { clientId: plain.body.clientId },
+        }),
+      ).toBe(0);
+
+      const b = await submitted(c.manager!);
+      await pubUpload(b.token, PDF, 'gst.pdf').expect(201);
+      const before = (await readdir(uploadDir)).length;
+      await staffPost(c.manager!, `/submissions/${b.submissionId}/approve`, {
+        copyAgreement: true,
+      }).expect(400);
+      await staffPost(c.manager!, `/submissions/${b.submissionId}/approve`, {
+        copyAgreement: 'yes',
+      }).expect(400);
+      expect((await readdir(uploadDir)).length).toBe(before);
+      const still = await staffGet(
+        c.manager!,
+        `/submissions/${b.submissionId}`,
+      );
+      expect(still.body.status).toBe('PENDING');
     });
 
     it('approves into a client with its contacts, once', async () => {
