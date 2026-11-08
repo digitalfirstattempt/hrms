@@ -1,4 +1,4 @@
-import type { Role } from "./roles.js";
+import { LEADERSHIP_TL_ACCOUNTS, type Role } from "./roles.js";
 import { ACCOUNTING_EXPORT_ROLES } from "./accounting-export.js";
 import { SALARY_ROLES } from "./employees.js";
 import { INVOICE_WRITE_ROLES } from "./invoices.js";
@@ -45,7 +45,7 @@ export const PERMISSION_EFFECT_LABEL: Record<PermissionEffect, string> = {
 };
 
 /** The roles of the Reports `NavItem` (Owner, Manager, TL, Accounts). */
-const REPORT_AREA_ROLES = ["BOSS", "MANAGER", "TL", "ACCOUNTS"] as const satisfies readonly Role[];
+const REPORT_AREA_ROLES = LEADERSHIP_TL_ACCOUNTS;
 
 type ModuleDefinition = {
   label: string;

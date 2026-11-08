@@ -119,7 +119,7 @@ export class ReportsController {
   }
 
   @Get(':kind/export')
-  @RequirePermission('reports', 'export')
+  @RequirePermission('reports', 'export', { module: 'reports', action: 'view' })
   @ApiParam(KIND)
   @ApiProduces('text/csv')
   @ApiOkResponse({

@@ -284,6 +284,7 @@ describe('Permission builder (e2e)', () => {
       effect: 'DENY',
     }).expect(200);
     await send('get', '/reports/workload', manager.cookie).expect(403);
+    await send('get', '/reports/workload/export', manager.cookie).expect(403);
     await setPermission(owner.cookie, {
       userId: manager.user.id,
       module: 'report_builder',
@@ -291,6 +292,7 @@ describe('Permission builder (e2e)', () => {
       effect: 'DENY',
     }).expect(200);
     await send('get', '/report-builder/CANDIDATES?columns=name', manager.cookie).expect(403);
+    await send('get', '/report-builder/CANDIDATES/export?columns=name&format=xlsx', manager.cookie).expect(403);
   });
 
   it('a person override beats the role override; the role override applies to the whole role', async () => {

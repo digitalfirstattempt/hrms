@@ -64,7 +64,7 @@ export class ReportBuilderController {
   }
 
   @Get(':dataset/export')
-  @RequirePermission('report_builder', 'export')
+  @RequirePermission('report_builder', 'export', { module: 'report_builder', action: 'view' })
   @ApiParam(BUILDER_DATASET_PARAM)
   @ApiProduces(XLSX_TYPE, 'application/pdf')
   @ApiOkResponse({
