@@ -105,7 +105,7 @@ describe('Monthly payroll cost sheet (e2e)', () => {
     await deploy(first.id, e2.id, boss.id, 'Pune', '2032-01-01');
     await deploy(first.id, e3.id, boss.id, 'Nashik', '2032-01-01');
     await deploy(second.id, e4.id, boss.id, 'Goa', '2032-01-01');
-    // e5 spent 10 days at the first client and 21 at the second: the whole payslip lands on the second.
+    // e5 spent 10 days at the first client and 21 at the second: the payslip splits 10/31 and 21/31 (T-1003).
     await deploy(
       first.id,
       e5.id,
@@ -243,19 +243,19 @@ describe('Monthly payroll cost sheet (e2e)', () => {
     expect(res.body.items[1]).toMatchObject({
       clientId: first.id,
       clientName: first.name,
-      headcount: 2,
-      payslipCount: 2,
+      headcount: 3,
+      payslipCount: 3,
       approvedTimesheets: 1,
-      grossPaise: 5_000_000,
+      grossPaise: 5_258_065,
       benefitsPaise: 50_000,
       adjustmentsPaise: 60_000,
       employerContributionsPaise: 600_000,
-      totalCostPaise: 5_710_000,
+      totalCostPaise: 5_968_065,
     });
     expect(res.body.totals).toMatchObject({
-      headcount: 3,
-      payslipCount: 2,
-      totalCostPaise: 5_710_000,
+      headcount: 4,
+      payslipCount: 3,
+      totalCostPaise: 5_968_065,
     });
   });
 
@@ -274,18 +274,18 @@ describe('Monthly payroll cost sheet (e2e)', () => {
       res.body.items.map((r: { site: string }) => r.site.toLowerCase()),
     ).toEqual(['nashik', 'pune']);
     expect(res.body.items[1]).toMatchObject({
-      headcount: 4,
-      payslipCount: 2,
-      grossPaise: 5_000_000,
-      totalCostPaise: 5_710_000,
+      headcount: 5,
+      payslipCount: 3,
+      grossPaise: 5_258_065,
+      totalCostPaise: 5_968_065,
     });
     expect(res.body.totals).toMatchObject({
-      headcount: 5,
-      totalCostPaise: 5_710_000,
+      headcount: 6,
+      totalCostPaise: 5_968_065,
     });
   });
 
-  it('puts a person on the deployment that covers most of the month', async () => {
+  it('splits a person moved between clients by days and the rows add up to the payroll', async () => {
     const { otherManager, second } = await build();
     const res = await (
       await get(otherManager, `/payroll-cost-sheet?month=${MONTH}`)
@@ -296,10 +296,95 @@ describe('Monthly payroll cost sheet (e2e)', () => {
       site: 'Goa',
       headcount: 2,
       payslipCount: 2,
-      grossPaise: 1_800_000,
+      grossPaise: 1_541_935,
       employerContributionsPaise: 100_000,
-      totalCostPaise: 1_900_000,
+      totalCostPaise: 1_641_935,
     });
+    const boss = await get(
+      (await org()).boss,
+      `/payroll-cost-sheet?month=${MONTH}&clientId=${second.id}`,
+    );
+    expect((await boss.expect(200)).body.totals.totalCostPaise).toBe(1_641_935);
+  });
+
+  it('does not count days on hold, and falls back to calendar days when a person is on hold all month', async () => {
+    const { boss, manager, tl } = await org().then(async (o) => ({
+      ...o,
+    }));
+    const a = await client(manager);
+    const b = await client(manager);
+    const [p, q] = await Promise.all(
+      [0, 1].map(() => createDeepa('RECRUITER', tl.id)),
+    );
+    // p: 10 days at a, then 21 days at b of which the log puts the last 11 on hold: 10 working days each.
+    const da = await deploy(
+      a.id,
+      p.id,
+      boss.id,
+      'Pune',
+      '2032-05-01',
+      '2032-05-10',
+      'ENDED',
+    );
+    const db = await deploy(b.id, p.id, boss.id, 'Goa', '2032-05-11');
+    await prisma.employeeDeploymentChange.createMany({
+      data: [
+        {
+          deploymentId: da.id,
+          toStatus: 'ACTIVE',
+          changedById: boss.id,
+          createdAt: day('2032-01-01'),
+        },
+        {
+          deploymentId: db.id,
+          toStatus: 'ACTIVE',
+          changedById: boss.id,
+          createdAt: day('2032-05-11'),
+        },
+        {
+          deploymentId: db.id,
+          fromStatus: 'ACTIVE',
+          toStatus: 'ON_HOLD',
+          changedById: boss.id,
+          createdAt: day('2032-05-21'),
+        },
+      ],
+    });
+    await payslip(p.id, boss.id, { grossPaise: 1_000_001 });
+    // q is on hold for the whole month at a: the calendar days still carry the payslip.
+    const dq = await deploy(
+      a.id,
+      q.id,
+      boss.id,
+      'Pune',
+      '2032-01-01',
+      null,
+      'ACTIVE',
+    );
+    await prisma.employeeDeploymentChange.create({
+      data: {
+        deploymentId: dq.id,
+        toStatus: 'ON_HOLD',
+        changedById: boss.id,
+        createdAt: day('2032-01-01'),
+      },
+    });
+    await payslip(q.id, boss.id, { grossPaise: 500_000 });
+    const sheet = async (id: string) =>
+      (
+        await (
+          await get(
+            manager,
+            `/payroll-cost-sheet?month=${MONTH}&clientId=${id}`,
+          )
+        ).expect(200)
+      ).body;
+    const ra = await sheet(a.id);
+    const rb = await sheet(b.id);
+    expect(ra.items[0].headcount).toBe(2);
+    expect(rb.items[0].headcount).toBe(1);
+    expect(rb.items[0].grossPaise).toBe(500_000);
+    expect(ra.totals.grossPaise + rb.totals.grossPaise).toBe(1_500_001);
   });
 
   it('shows a Manager only their clients and the Owner and Accounts every client', async () => {
@@ -348,7 +433,7 @@ describe('Monthly payroll cost sheet (e2e)', () => {
     expect(page2.body.items.map((r: { site: string }) => r.site)).toEqual([
       'Pune',
     ]);
-    expect(page2.body.totals.totalCostPaise).toBe(5_710_000);
+    expect(page2.body.totals.totalCostPaise).toBe(5_968_065);
 
     const past = await (
       await get(manager, `/payroll-cost-sheet?month=${MONTH}&pageSize=1&page=9`)
@@ -489,17 +574,17 @@ describe('Monthly payroll cost sheet (e2e)', () => {
       const rows = csvRows(await download(manager, 'CSV'));
       expect(rows).toEqual(expected(await screen(manager)));
       expect(rows).toHaveLength(3);
-      // Pune (2 people, one approved timesheet): 5710000 paise in all, then the totals row.
+      // Pune (3 people, one approved timesheet): 5968065 paise in all, then the totals row.
       expect(rows[1].slice(2)).toEqual([
         'Pune',
-        '2',
-        '2',
+        '3',
+        '3',
         '1',
-        '50000.00',
+        '52580.65',
         '500.00',
         '600.00',
         '6000.00',
-        '57100.00',
+        '59680.65',
       ]);
       expect(rows[2][0]).toBe('All 2 client sites');
     });

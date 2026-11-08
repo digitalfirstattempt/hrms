@@ -102,7 +102,7 @@ describe('CostSheetService.list', () => {
     expect(sql.sql).toContain('"managerId" =');
     expect(sql.sql).toContain('c."id" =');
     expect(sql.sql).toContain('ILIKE');
-    expect(sql.sql).toContain('lower(btrim(m."site"))');
+    expect(sql.sql).toContain('lower(btrim(v."site"))');
     expect(sql.values).toContain('m');
     expect(sql.values).toContain('c1');
     expect(sql.values).toContain('%pune%');
