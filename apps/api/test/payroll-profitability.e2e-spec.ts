@@ -290,6 +290,9 @@ describe('Client-wise payroll profitability (e2e)', () => {
     await prisma.invoiceWriteOff.deleteMany({
       where: { invoice: { client: owned } },
     });
+    await prisma.invoiceLine.deleteMany({
+      where: { invoice: { client: owned } },
+    });
     await prisma.invoice.deleteMany({ where: { client: owned } });
     await prisma.deploymentTimesheet.deleteMany({
       where: { deployment: { client: owned } },
