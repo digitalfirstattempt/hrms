@@ -127,6 +127,15 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     detail: null,
   },
   {
+    key: 'notice-period',
+    table: 'notice_period_changes',
+    area: 'PEOPLE',
+    actor: ACTOR,
+    action: `'Notice period changed'`,
+    subject: person('userId'),
+    detail: null,
+  },
+  {
     key: 'record-scope',
     table: 'record_scope_changes',
     area: 'ACCESS',
