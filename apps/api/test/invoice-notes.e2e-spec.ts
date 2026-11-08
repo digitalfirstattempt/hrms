@@ -137,6 +137,7 @@ describe('Credit and debit notes (e2e)', () => {
       kind?: string;
       reason?: string;
       amountPaise?: number;
+      excessMode?: string;
       description?: string;
     } = {},
   ) =>
@@ -225,20 +226,80 @@ describe('Credit and debit notes (e2e)', () => {
       expect(debit.number).toMatch(/^DN\//);
     });
 
-    it('refuses a credit above what the invoice owes, tax included', async () => {
+    it('asks what to do with a credit above what the invoice owes, tax included', async () => {
       const id = await invoice(own, 100_000, 100_000);
       const res = await raise(cookies.boss, id, { amountPaise: 50_000 });
       expect(res.status).toBe(400);
       expect((res.body as { message: string }).message).toMatch(
-        /can not be more than/,
+        /hold it as client credit or refund it/,
       );
       expect(await settledOf(id)).toBe(100_000);
     });
 
-    it('refuses a credit on an invoice paid in full or void', async () => {
+    it('holds the excess of a credit on an invoice paid in full (T-9860, D-981)', async () => {
+      const id = await invoice(own, 100_000, 118_000);
+      const res = await raise(cookies.boss, id, {
+        amountPaise: 50_000,
+        excessMode: 'HELD',
+      });
+      expect(res.status).toBe(201);
+      expect(res.body).toMatchObject({
+        totalPaise: 59_000,
+        excessPaise: 59_000,
+        excessMode: 'HELD',
+        outstandingPaise: 0,
+      });
+      expect(await settledOf(id)).toBe(118_000);
+      const list = (await api(cookies.boss).get(`?invoiceId=${id}`))
+        .body as List & { heldCreditPaise: number };
+      expect(list.heldCreditPaise).toBe(59_000);
+    });
+
+    it('splits a credit between what is owed and a refund', async () => {
+      const id = await invoice(own, 100_000, 100_000);
+      const res = await raise(cookies.boss, id, {
+        amountPaise: 50_000,
+        excessMode: 'REFUNDED',
+      });
+      expect(res.status).toBe(201);
+      expect(res.body).toMatchObject({
+        totalPaise: 59_000,
+        excessPaise: 41_000,
+        excessMode: 'REFUNDED',
+      });
+      expect(await settledOf(id)).toBe(118_000);
+    });
+
+    it('refuses a mode when the credit fits, and credits past the invoice total', async () => {
+      const id = await invoice(own);
+      const fits = await raise(cookies.boss, id, {
+        amountPaise: 1_000,
+        excessMode: 'HELD',
+      });
+      expect(fits.status).toBe(400);
       const paid = await invoice(own, 100_000, 118_000);
       expect(
-        (await raise(cookies.boss, paid, { amountPaise: 100 })).status,
+        (
+          await raise(cookies.boss, paid, {
+            amountPaise: 100_000,
+            excessMode: 'HELD',
+          })
+        ).status,
+      ).toBe(201);
+      const again = await raise(cookies.boss, paid, {
+        amountPaise: 100,
+        excessMode: 'HELD',
+      });
+      expect(again.status).toBe(400);
+      expect((again.body as { message: string }).message).toMatch(
+        /not credited yet/,
+      );
+    });
+
+    it('refuses a cancellation of an invoice paid in full and any credit on a void one', async () => {
+      const paid = await invoice(own, 100_000, 118_000);
+      expect(
+        (await raise(cookies.boss, paid, { reason: 'CANCELLATION' })).status,
       ).toBe(409);
       const voided = await invoice(own, 100_000, 0, 'VOID');
       expect(

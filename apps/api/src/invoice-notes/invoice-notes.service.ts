@@ -46,6 +46,8 @@ const SELECT = {
   sgstPaise: true,
   igstPaise: true,
   totalPaise: true,
+  excessPaise: true,
+  excessMode: true,
   createdAt: true,
   paidAt: true,
   paidBy: { select: { id: true, name: true } },
@@ -126,7 +128,7 @@ export class InvoiceNotesService {
     const where: Prisma.InvoiceNoteWhereInput = { AND: narrow };
 
     const found = await this.prisma.$transaction(async (tx) => {
-      const [rows, total, sums, owed] = await Promise.all([
+      const [rows, total, sums, owed, held] = await Promise.all([
         tx.invoiceNote.findMany({
           where,
           select: SELECT,
@@ -145,8 +147,12 @@ export class InvoiceNotesService {
           _count: { _all: true },
           _sum: { totalPaise: true },
         }),
+        tx.invoiceNote.aggregate({
+          where: { AND: [base, { kind: 'CREDIT', excessMode: 'HELD' }] },
+          _sum: { excessPaise: true },
+        }),
       ]);
-      return { rows, total, sums, owed };
+      return { rows, total, sums, owed, held };
     }, READ_TRANSACTION);
 
     const sumOf = (kind: InvoiceNoteKind) => {
@@ -167,6 +173,7 @@ export class InvoiceNotesService {
       debitPaise: sumOf('DEBIT').paise,
       debitUnpaidCount: found.owed._count._all,
       debitUnpaidPaise: found.owed._sum.totalPaise ?? 0,
+      heldCreditPaise: found.held._sum.excessPaise ?? 0,
     };
   }
 
@@ -244,6 +251,7 @@ export class InvoiceNotesService {
     tx: Prisma.TransactionClient,
     caller: Caller,
     dto: CreateInvoiceNoteDto,
+    opts: { withinOwed?: boolean } = {},
   ): Promise<string> {
     this.assertShape(dto);
     const locked = await this.lock(tx, caller, dto.invoiceId);
@@ -251,7 +259,25 @@ export class InvoiceNotesService {
       throw new ConflictException(`${locked.number} is void.`);
     }
     const tax = this.taxFor(locked, dto);
-    if (dto.kind === 'CREDIT') this.assertCreditFits(locked, tax, dto.reason);
+    let settle = 0;
+    let excess = 0;
+    if (dto.kind === 'CREDIT') {
+      const credited = await tx.invoiceNote.aggregate({
+        where: { invoiceId: dto.invoiceId, kind: 'CREDIT' },
+        _sum: { totalPaise: true },
+      });
+      ({ settle, excess } = this.splitCredit(
+        locked,
+        tax,
+        dto,
+        credited._sum.totalPaise ?? 0,
+        opts.withinOwed ?? false,
+      ));
+    } else if (dto.excessMode) {
+      throw new BadRequestException(
+        'Only a credit note can be held or refunded.',
+      );
+    }
     const financialYear = financialYearOf(indiaDay(new Date()));
     const seq = await this.nextSeq(
       tx,
@@ -283,16 +309,18 @@ export class InvoiceNotesService {
         sgstPaise: tax.sgstPaise,
         igstPaise: tax.igstPaise,
         totalPaise: tax.totalPaise,
+        excessPaise: excess,
+        excessMode: excess > 0 ? dto.excessMode : null,
         createdById: caller.id,
       },
       select: { id: true },
     });
-    if (dto.kind === 'CREDIT') {
+    if (dto.kind === 'CREDIT' && settle > 0) {
       await tx.invoice.update({
         where: { id: dto.invoiceId },
         data: {
-          settledPaise: { increment: tax.totalPaise },
-          offsetPaise: { increment: tax.totalPaise },
+          settledPaise: { increment: settle },
+          offsetPaise: { increment: settle },
         },
       });
     }
@@ -337,27 +365,56 @@ export class InvoiceNotesService {
     };
   }
 
-  private assertCreditFits(
+  /**
+   * How much of a credit settles on the invoice and how much is left over (T-9860, D-981). Up to what is owed settles
+   * as before; the rest is the client's credit, which the raiser must say is held or refunded. All credit notes of an
+   * invoice together can not pass its total, so a paid invoice can be credited once for what it billed.
+   */
+  private splitCredit(
     invoice: LockedInvoice,
     tax: GstSplit,
-    reason: InvoiceNoteReason,
-  ): void {
-    const owed = invoice.totalPaise - invoice.settledPaise;
-    const label = INVOICE_NOTE_KIND_LABEL.CREDIT;
-    if (owed <= 0) {
-      throw new ConflictException(`${invoice.number} is paid in full.`);
+    dto: CreateInvoiceNoteDto,
+    creditedPaise: number,
+    withinOwed: boolean,
+  ): { settle: number; excess: number } {
+    const owed = Math.max(invoice.totalPaise - invoice.settledPaise, 0);
+    const label = INVOICE_NOTE_KIND_LABEL.CREDIT.toLowerCase();
+    // A dispute's resolution never holds or refunds: it must fit what is owed (D-379, D-981).
+    if (withinOwed) {
+      if (owed <= 0) {
+        throw new ConflictException(`${invoice.number} is paid in full.`);
+      }
+      if (tax.totalPaise > owed) {
+        throw new BadRequestException(
+          `The ${label} with tax can not be more than the ${formatRupees(owed)} ${invoice.number} still owes.`,
+        );
+      }
     }
     // A cancellation is the whole invoice, so it needs the whole invoice still owed.
-    if (reason === 'CANCELLATION' && owed < invoice.totalPaise) {
+    if (dto.reason === 'CANCELLATION' && owed < invoice.totalPaise) {
       throw new ConflictException(
-        `${invoice.number} has been paid or credited in part, so it can not be cancelled in full. Raise a correction ${label.toLowerCase()} for ${formatRupees(owed)} or less.`,
+        `${invoice.number} has been paid or credited in part, so it can not be cancelled in full. Raise a correction ${label} for ${formatRupees(owed)} or less.`,
       );
     }
-    if (tax.totalPaise > owed) {
+    const room = Math.max(invoice.totalPaise - creditedPaise, 0);
+    if (tax.totalPaise > room) {
       throw new BadRequestException(
-        `The ${label.toLowerCase()} with tax can not be more than the ${formatRupees(owed)} ${invoice.number} still owes.`,
+        `The ${label} with tax can not be more than the ${formatRupees(room)} of ${invoice.number} not credited yet.`,
       );
     }
+    const settle = Math.min(tax.totalPaise, owed);
+    const excess = tax.totalPaise - settle;
+    if (excess > 0 && !dto.excessMode) {
+      throw new BadRequestException(
+        `${invoice.number} owes ${formatRupees(owed)}, so ${formatRupees(excess)} of this ${label} is more than it owes. Choose whether to hold it as client credit or refund it.`,
+      );
+    }
+    if (excess === 0 && dto.excessMode) {
+      throw new BadRequestException(
+        `This ${label} fits within what ${invoice.number} owes, so there is nothing to hold or refund.`,
+      );
+    }
+    return { settle, excess };
   }
 
   /** The next number of a year and kind: the row lock queues raises, a rollback gives the number back (as `invoice_series`, D-097). */

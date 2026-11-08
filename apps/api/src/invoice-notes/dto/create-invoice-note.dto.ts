@@ -1,8 +1,10 @@
 import {
+  INVOICE_NOTE_EXCESS_MODES,
   INVOICE_NOTE_KINDS,
   INVOICE_NOTE_REASONS,
   INVOICE_NOTE_TEXT_MAX,
   MAX_INVOICE_PAISE,
+  type InvoiceNoteExcessMode,
   type InvoiceNoteKind,
   type InvoiceNoteReason,
 } from '@fa/shared';
@@ -49,6 +51,14 @@ export class CreateInvoiceNoteDto {
   @Min(1, { message: 'The amount must be more than zero.' })
   @Max(MAX_INVOICE_PAISE, { message: 'That amount is too large.' })
   amountPaise?: number;
+
+  /** Required when a credit is more than the invoice still owes (D-981): keep the rest as client credit or refund it. */
+  @ApiPropertyOptional({ enum: INVOICE_NOTE_EXCESS_MODES })
+  @IsOptional()
+  @IsIn(INVOICE_NOTE_EXCESS_MODES, {
+    message: 'Choose held as client credit or refunded.',
+  })
+  excessMode?: InvoiceNoteExcessMode;
 
   @ApiProperty({
     example: 'Fee billed at 8.33% of CTC; the agreed rate is 8%.',

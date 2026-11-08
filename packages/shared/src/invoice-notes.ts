@@ -35,6 +35,15 @@ export function reasonsForKind(kind: InvoiceNoteKind): readonly InvoiceNoteReaso
   return kind === "DEBIT" ? ["CORRECTION"] : INVOICE_NOTE_REASONS;
 }
 
+/** What happens to the part of a credit that is more than the invoice still owes (T-9860, D-981): kept as the client's credit or paid back. */
+export const INVOICE_NOTE_EXCESS_MODES = ["HELD", "REFUNDED"] as const;
+export type InvoiceNoteExcessMode = (typeof INVOICE_NOTE_EXCESS_MODES)[number];
+
+export const INVOICE_NOTE_EXCESS_MODE_LABEL: Record<InvoiceNoteExcessMode, string> = {
+  HELD: "Held as client credit",
+  REFUNDED: "Refunded to client",
+};
+
 /** Longest description on a note. The API and the form read this one number. */
 export const INVOICE_NOTE_TEXT_MAX = 1000;
 

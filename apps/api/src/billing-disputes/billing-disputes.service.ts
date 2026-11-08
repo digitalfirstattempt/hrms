@@ -573,13 +573,18 @@ export class BillingDisputesService {
     ) {
       throw new Error('A dispute resolved with a note must carry a proposal.');
     }
-    return this.notes.raiseIn(tx, caller, {
-      invoiceId: found.invoiceId,
-      kind: found.proposedOutcome,
-      reason: 'CORRECTION',
-      amountPaise: found.proposedAmountPaise,
-      description: found.proposedNote,
-    });
+    return this.notes.raiseIn(
+      tx,
+      caller,
+      {
+        invoiceId: found.invoiceId,
+        kind: found.proposedOutcome,
+        reason: 'CORRECTION',
+        amountPaise: found.proposedAmountPaise,
+        description: found.proposedNote,
+      },
+      { withinOwed: true },
+    );
   }
 
   /**
