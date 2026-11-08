@@ -4,7 +4,7 @@ import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { toDbDate } from './../src/common/date-only.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
-import { invoiceNumbering } from './invoice-fixture.js';
+import { invoiceNumbering, noteNumbering } from './invoice-fixture.js';
 import {
   type TestUser,
   bootApp,
@@ -108,7 +108,7 @@ describe('Accounting export (e2e)', () => {
       prisma.invoiceNote.create({
         data: {
           agencyId: BOOTSTRAP_AGENCY_ID,
-          ...invoiceNumbering(day),
+          ...noteNumbering(kind, day),
           invoiceId: first.id,
           kind,
           reason: 'CORRECTION',
@@ -194,8 +194,8 @@ describe('Accounting export (e2e)', () => {
     );
     const lines = res.text.split('\r\n');
     expect(lines).toHaveLength(4);
-    expect(lines[1]).toMatch(/^18-04-2005,Credit Note,FA\/.*,/);
-    expect(lines[2]).toContain(',Debit Note,');
+    expect(lines[1]).toMatch(/^18-04-2005,Credit Note,CN\/\d{2}-\d{2}\/\d+,/);
+    expect(lines[2]).toMatch(/,Debit Note,DN\/\d{2}-\d{2}\/\d+,/);
     expect(lines[1]).toContain(',100.00,9.00,9.00,0.00,118.00');
     expect((await get(cookies.manager, '?kind=NOTES&target=ZOHO&from=2005-04-01&to=2005-04-30')).status).toBe(403);
   });

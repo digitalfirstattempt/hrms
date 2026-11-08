@@ -4,6 +4,8 @@ import {
   financialYearOf,
   invoiceNumber,
 } from './../src/invoices/invoice-number.js';
+import { invoiceNoteNumber } from './../src/invoice-notes/note-number.js';
+import type { InvoiceNoteKind } from '@fa/shared';
 
 /**
  * The statutory-number columns (T-512, D-097) for an invoice a spec writes straight to the database,
@@ -19,6 +21,22 @@ export function invoiceNumbering(invoiceDate: string | Date) {
     financialYear,
     seq,
     number: invoiceNumber(financialYear, seq, 'FA'),
+  };
+}
+
+/** The same columns for a credit or debit note written straight to the database: the number carries the CN/ or DN/ prefix (D-960). */
+export function noteNumbering(
+  kind: InvoiceNoteKind,
+  noteDate: string | Date,
+) {
+  const day =
+    typeof noteDate === 'string' ? noteDate : fromDbDate(noteDate);
+  const financialYear = financialYearOf(day);
+  const seq = randomInt(1_000_000, 9_999_999);
+  return {
+    financialYear,
+    seq,
+    number: invoiceNoteNumber(kind, financialYear, seq),
   };
 }
 

@@ -6,7 +6,7 @@ import request from 'supertest';
 import { addDays, indiaDay, toDbDate } from './../src/common/date-only.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import type { ReportResponse } from './../src/reports/dto/report.response.js';
-import { invoiceNumbering } from './invoice-fixture.js';
+import { invoiceNumbering, noteNumbering } from './invoice-fixture.js';
 import {
   type TestUser,
   bootApp,
@@ -154,7 +154,7 @@ describe('Placement profitability report (e2e, T-964)', () => {
     await prisma.invoiceNote.create({
       data: {
         agencyId: BOOTSTRAP_AGENCY_ID,
-        ...invoiceNumbering(today),
+        ...noteNumbering(kind, today),
         invoiceId,
         kind,
         reason: 'CORRECTION',
