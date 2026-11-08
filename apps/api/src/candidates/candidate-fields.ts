@@ -221,3 +221,21 @@ export function compareCustom(
   else c = String(a).localeCompare(String(b));
   return dir === 'asc' ? c : -c;
 }
+
+/**
+ * The sentence that blocks a submission while required-at-submission fields are empty on the candidate (T-990, D-945),
+ * or null when all are filled. A yes/no field answered "no" is filled.
+ */
+export function missingRequiredSentence(
+  required: { id: string; label: string }[],
+  stored: Prisma.JsonValue,
+): string | null {
+  const have = readCustomValues(stored);
+  const labels = required.filter((f) => !(f.id in have)).map((f) => f.label);
+  if (labels.length === 0) return null;
+  const list =
+    labels.length === 1
+      ? labels[0]
+      : `${labels.slice(0, -1).join(', ')} and ${labels[labels.length - 1]}`;
+  return `Fill in ${list} on the candidate before submitting.`;
+}

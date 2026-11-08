@@ -14,6 +14,7 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { NO_CANDIDATE } from './candidate-visible.js';
 import { readCustomValues } from './candidate-fields.js';
+import { hiddenFieldIds } from './candidate-fields.service.js';
 import {
   adoptedCustomFieldsOf,
   adoptedCustomKeysOf,
@@ -99,7 +100,8 @@ export class CandidateMergeService {
     this.assertDifferent(survivorId, loserId);
     return this.prisma.$transaction(async (tx) => {
       await this.assertVisible(tx, caller, survivorId, loserId);
-      const plan = await planMerge(tx, survivorId, loserId);
+      const hidden = await hiddenFieldIds(tx, caller.agencyId, caller.role);
+      const plan = await planMerge(tx, survivorId, loserId, hidden);
       return {
         survivor: plan.survivor,
         loser: plan.loser,
@@ -125,7 +127,8 @@ export class CandidateMergeService {
         await tx.$queryRaw`SELECT "id" FROM "candidates" WHERE "id" IN (${survivorId}, ${loserId}) ORDER BY "id" FOR UPDATE`;
         // Scope is checked under the lock: a record that moved out of scope while this waited is a 404.
         await this.assertVisible(tx, caller, survivorId, loserId);
-        const plan = await planMerge(tx, survivorId, loserId);
+        const hidden = await hiddenFieldIds(tx, caller.agencyId, caller.role);
+        const plan = await planMerge(tx, survivorId, loserId, hidden);
         if (plan.blockers.length > 0)
           throw new ConflictException(plan.blockers[0]);
         const { moved } = plan;

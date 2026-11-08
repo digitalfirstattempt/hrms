@@ -5,7 +5,13 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { CANDIDATE_FIELDS_MAX, type CandidateFieldType } from '@fa/shared';
+import {
+  CANDIDATE_FIELD_HIDEABLE_ROLES,
+  CANDIDATE_FIELDS_MAX,
+  type CandidateFieldHideableRole,
+  type CandidateFieldType,
+  type Role,
+} from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
@@ -24,7 +30,40 @@ const SELECT = {
   type: true,
   options: true,
   hint: true,
+  hiddenFromRoles: true,
+  requiredAtSubmission: true,
 } satisfies Prisma.CandidateFieldSelect;
+
+type FieldRow = Prisma.CandidateFieldGetPayload<{ select: typeof SELECT }>;
+
+/** The row as the API returns it; `hiddenFromRoles` is shown to the Owner only. */
+function toField(row: FieldRow, showHidden: boolean): CandidateFieldResponse {
+  return {
+    ...row,
+    hiddenFromRoles: showHidden
+      ? CANDIDATE_FIELD_HIDEABLE_ROLES.filter((r) =>
+          row.hiddenFromRoles.includes(r),
+        )
+      : [],
+  };
+}
+
+export const REQUIRED_NOT_HIDDEN =
+  'A field that is required at submission cannot be hidden from anyone.';
+
+/** The fields of the caller's agency that `role` may not see (T-990, D-945). The Owner is never hidden from anything. */
+export async function hiddenFieldIds(
+  db: Pick<Prisma.TransactionClient, 'candidateField'>,
+  agencyId: string,
+  role: Role | undefined,
+): Promise<Set<string>> {
+  if (!role || role === 'BOSS') return new Set();
+  const rows = await db.candidateField.findMany({
+    where: { agencyId, hiddenFromRoles: { has: role } },
+    select: { id: true },
+  });
+  return new Set(rows.map((r) => r.id));
+}
 
 export const FIELD_NOT_FOUND = 'This field was not found.';
 const FIELD_NULL = 'A field name or choice list cannot be empty.';
@@ -33,7 +72,7 @@ const SELECT_NEEDS_OPTIONS = 'Give a choice field at least one option.';
 const OPTIONS_ONLY_FOR_SELECT = 'Only a choice field has options.';
 const OPTION_TWICE = 'Each option can be listed once.';
 
-type Caller = Pick<SessionUser, 'id' | 'agencyId'>;
+type Caller = Pick<SessionUser, 'id' | 'agencyId' | 'role'>;
 
 /** True when two options differ only in case or are equal. */
 function hasRepeat(options: string[]): boolean {
@@ -54,8 +93,15 @@ export class CandidateFieldsService {
     caller: Caller,
     query: PaginationQuery,
   ): Promise<CandidateFieldPage> {
-    const where = { agencyId: caller.agencyId, archivedAt: null };
-    const [items, total] = await this.prisma.$transaction([
+    const where = {
+      agencyId: caller.agencyId,
+      archivedAt: null,
+      // A field hidden from the caller's role is not listed at all (T-990, D-945).
+      ...(caller.role === 'BOSS'
+        ? {}
+        : { NOT: { hiddenFromRoles: { has: caller.role } } }),
+    } satisfies Prisma.CandidateFieldWhereInput;
+    const [rows, total] = await this.prisma.$transaction([
       this.prisma.candidateField.findMany({
         where,
         select: SELECT,
@@ -64,7 +110,13 @@ export class CandidateFieldsService {
       }),
       this.prisma.candidateField.count({ where }),
     ]);
-    return { items, total, page: query.page, pageSize: query.pageSize };
+    const showHidden = caller.role === 'BOSS';
+    return {
+      items: rows.map((row) => toField(row, showHidden)),
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+    };
   }
 
   async create(
@@ -73,8 +125,9 @@ export class CandidateFieldsService {
   ): Promise<CandidateFieldResponse> {
     const options = dto.options ?? [];
     this.assertOptions(dto.type, options);
+    this.assertVisibility(dto.hiddenFromRoles, dto.requiredAtSubmission);
     try {
-      return await this.prisma.$transaction(async (tx) => {
+      const row = await this.prisma.$transaction(async (tx) => {
         // Lock the table's live rows' count against a parallel add: the count and the insert are one unit.
         await tx.$executeRaw`LOCK TABLE "candidate_fields" IN SHARE ROW EXCLUSIVE MODE`;
         const count = await tx.candidateField.count({
@@ -93,10 +146,13 @@ export class CandidateFieldsService {
             type: dto.type,
             options,
             hint: dto.hint ?? null,
+            hiddenFromRoles: dto.hiddenFromRoles ?? [],
+            requiredAtSubmission: dto.requiredAtSubmission ?? false,
           },
           select: SELECT,
         });
       });
+      return toField(row, true);
     } catch (error) {
       if (isUniqueViolation(error))
         throw new ConflictException(FIELD_DUPLICATE);
@@ -110,24 +166,39 @@ export class CandidateFieldsService {
     dto: UpdateCandidateFieldDto,
   ): Promise<CandidateFieldResponse> {
     try {
-      return await this.prisma.$transaction(async (tx) => {
+      const row = await this.prisma.$transaction(async (tx) => {
         const current = await tx.candidateField.findFirst({
           where: { id, agencyId: caller.agencyId, archivedAt: null },
-          select: { type: true },
+          select: {
+            type: true,
+            hiddenFromRoles: true,
+            requiredAtSubmission: true,
+          },
         });
         if (!current) throw new NotFoundException(FIELD_NOT_FOUND);
         if (dto.label === null || dto.options === null)
           throw new BadRequestException(FIELD_NULL);
         if (dto.options !== undefined)
           this.assertOptions(current.type, dto.options);
+        this.assertVisibility(
+          dto.hiddenFromRoles ?? current.hiddenFromRoles,
+          dto.requiredAtSubmission ?? current.requiredAtSubmission,
+        );
         if (dto.label !== undefined)
           await this.assertLabelFree(tx, caller.agencyId, dto.label, id);
         return tx.candidateField.update({
           where: { id },
-          data: { label: dto.label, options: dto.options, hint: dto.hint },
+          data: {
+            label: dto.label,
+            options: dto.options,
+            hint: dto.hint,
+            hiddenFromRoles: dto.hiddenFromRoles,
+            requiredAtSubmission: dto.requiredAtSubmission,
+          },
           select: SELECT,
         });
       });
+      return toField(row, true);
     } catch (error) {
       if (isUniqueViolation(error))
         throw new ConflictException(FIELD_DUPLICATE);
@@ -142,10 +213,20 @@ export class CandidateFieldsService {
       data: { archivedAt: new Date() },
     });
     if (count === 0) throw new NotFoundException(FIELD_NOT_FOUND);
-    return this.prisma.candidateField.findUniqueOrThrow({
+    const row = await this.prisma.candidateField.findUniqueOrThrow({
       where: { id },
       select: SELECT,
     });
+    return toField(row, true);
+  }
+
+  /** A required field must reach everyone who submits, so it cannot also be hidden. */
+  private assertVisibility(
+    hidden: readonly (CandidateFieldHideableRole | Role)[] | undefined,
+    required: boolean | undefined,
+  ): void {
+    if (required && hidden && hidden.length > 0)
+      throw new BadRequestException(REQUIRED_NOT_HIDDEN);
   }
 
   private assertOptions(type: CandidateFieldType, options: string[]): void {

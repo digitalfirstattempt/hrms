@@ -13,6 +13,7 @@ import {
 
 const CALLER = {
   id: 'owner-1',
+  role: 'BOSS' as const,
   agencyId: '00000000-0000-4000-8000-000000000001',
 };
 
@@ -20,10 +21,12 @@ function setup() {
   const field = {
     findMany: vi.fn().mockResolvedValue([]),
     findFirst: vi.fn().mockResolvedValue(null),
-    findUniqueOrThrow: vi.fn().mockResolvedValue({ id: 'f1' }),
+    findUniqueOrThrow: vi
+      .fn()
+      .mockResolvedValue({ id: 'f1', hiddenFromRoles: [] }),
     count: vi.fn().mockResolvedValue(0),
-    create: vi.fn().mockResolvedValue({ id: 'f1' }),
-    update: vi.fn().mockResolvedValue({ id: 'f1' }),
+    create: vi.fn().mockResolvedValue({ id: 'f1', hiddenFromRoles: [] }),
+    update: vi.fn().mockResolvedValue({ id: 'f1', hiddenFromRoles: [] }),
     updateMany: vi.fn().mockResolvedValue({ count: 1 }),
   };
   const tx = { candidateField: field, $executeRaw: vi.fn() };
@@ -47,7 +50,7 @@ const unique = () =>
 describe('CandidateFieldsService', () => {
   it('lists live fields as a page', async () => {
     const { field, service } = setup();
-    field.findMany.mockResolvedValue([{ id: 'f1' }]);
+    field.findMany.mockResolvedValue([{ id: 'f1', hiddenFromRoles: [] }]);
     field.count.mockResolvedValue(1);
     const page = await service.list(CALLER, { page: 1, pageSize: 20 } as never);
     expect(page).toMatchObject({ items: [{ id: 'f1' }], total: 1, page: 1 });
@@ -70,6 +73,8 @@ describe('CandidateFieldsService', () => {
             type: 'TEXT',
             options: [],
             hint: null,
+            hiddenFromRoles: [],
+            requiredAtSubmission: false,
           },
         }),
       );
@@ -129,7 +134,11 @@ describe('CandidateFieldsService', () => {
 
     it('rejects an explicit null label or option list with a 400, not a 500', async () => {
       const { field, service } = setup();
-      field.findFirst.mockResolvedValue({ type: 'SELECT' });
+      field.findFirst.mockResolvedValue({
+        type: 'SELECT',
+        hiddenFromRoles: [],
+        requiredAtSubmission: false,
+      });
       await expect(
         service.update(CALLER, 'f1', { label: null as unknown as string }),
       ).rejects.toThrow(BadRequestException);
@@ -141,18 +150,30 @@ describe('CandidateFieldsService', () => {
 
     it('checks options against the stored type and the name against the others', async () => {
       const { field, service } = setup();
-      field.findFirst.mockResolvedValueOnce({ type: 'TEXT' });
+      field.findFirst.mockResolvedValueOnce({
+        type: 'TEXT',
+        hiddenFromRoles: [],
+        requiredAtSubmission: false,
+      });
       await expect(
         service.update(CALLER, 'f1', { options: ['A'] }),
       ).rejects.toThrow(BadRequestException);
       field.findFirst
-        .mockResolvedValueOnce({ type: 'SELECT' })
+        .mockResolvedValueOnce({
+          type: 'SELECT',
+          hiddenFromRoles: [],
+          requiredAtSubmission: false,
+        })
         .mockResolvedValueOnce({ id: 'other' });
       await expect(
         service.update(CALLER, 'f1', { label: 'Taken', options: ['A'] }),
       ).rejects.toThrow(FIELD_DUPLICATE);
       field.findFirst
-        .mockResolvedValueOnce({ type: 'SELECT' })
+        .mockResolvedValueOnce({
+          type: 'SELECT',
+          hiddenFromRoles: [],
+          requiredAtSubmission: false,
+        })
         .mockResolvedValueOnce(null);
       await service.update(CALLER, 'f1', {
         label: 'Free',
@@ -160,14 +181,24 @@ describe('CandidateFieldsService', () => {
       });
       expect(field.update).toHaveBeenCalledWith(
         expect.objectContaining({
-          data: { label: 'Free', options: ['A', 'B'], hint: undefined },
+          data: {
+            label: 'Free',
+            options: ['A', 'B'],
+            hint: undefined,
+            hiddenFromRoles: undefined,
+            requiredAtSubmission: undefined,
+          },
         }),
       );
     });
 
     it('leaves the name check out when only the hint changes, and maps a unique violation', async () => {
       const { field, service } = setup();
-      field.findFirst.mockResolvedValue({ type: 'TEXT' });
+      field.findFirst.mockResolvedValue({
+        type: 'TEXT',
+        hiddenFromRoles: [],
+        requiredAtSubmission: false,
+      });
       await service.update(CALLER, 'f1', { hint: null });
       expect(field.findFirst).toHaveBeenCalledTimes(1);
       field.update.mockRejectedValue(unique());
@@ -179,7 +210,10 @@ describe('CandidateFieldsService', () => {
 
   it('archive is a 404 when nothing was archived', async () => {
     const { field, service } = setup();
-    await expect(service.archive(CALLER, 'f1')).resolves.toEqual({ id: 'f1' });
+    await expect(service.archive(CALLER, 'f1')).resolves.toEqual({
+      id: 'f1',
+      hiddenFromRoles: [],
+    });
     field.updateMany.mockResolvedValue({ count: 0 });
     await expect(service.archive(CALLER, 'f1')).rejects.toThrow(
       FIELD_NOT_FOUND,

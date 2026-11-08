@@ -45088,6 +45088,14 @@
           "SELECT"
         ]
       },
+      "CandidateFieldHideableRole": {
+        "type": "string",
+        "enum": [
+          "MANAGER",
+          "TL",
+          "RECRUITER"
+        ]
+      },
       "CandidateFieldResponse": {
         "type": "object",
         "properties": {
@@ -45114,6 +45122,15 @@
           "hint": {
             "type": "string",
             "nullable": true
+          },
+          "hiddenFromRoles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CandidateFieldHideableRole"
+            }
+          },
+          "requiredAtSubmission": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -45121,7 +45138,9 @@
           "label",
           "type",
           "options",
-          "hint"
+          "hint",
+          "hiddenFromRoles",
+          "requiredAtSubmission"
         ]
       },
       "CandidateFieldPage": {
@@ -45175,6 +45194,15 @@
             "type": "string",
             "nullable": true,
             "maxLength": 200
+          },
+          "hiddenFromRoles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CandidateFieldHideableRole"
+            }
+          },
+          "requiredAtSubmission": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -45200,6 +45228,15 @@
             "type": "string",
             "nullable": true,
             "maxLength": 200
+          },
+          "hiddenFromRoles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CandidateFieldHideableRole"
+            }
+          },
+          "requiredAtSubmission": {
+            "type": "boolean"
           }
         }
       },

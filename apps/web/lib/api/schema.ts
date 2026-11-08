@@ -12600,6 +12600,8 @@ export interface components {
         };
         /** @enum {string} */
         CandidateFieldType: "TEXT" | "NUMBER" | "DATE" | "BOOLEAN" | "SELECT";
+        /** @enum {string} */
+        CandidateFieldHideableRole: "MANAGER" | "TL" | "RECRUITER";
         CandidateFieldResponse: {
             /** Format: uuid */
             id: string;
@@ -12607,6 +12609,8 @@ export interface components {
             type: components["schemas"]["CandidateFieldType"];
             options: string[];
             hint: string | null;
+            hiddenFromRoles: components["schemas"]["CandidateFieldHideableRole"][];
+            requiredAtSubmission: boolean;
         };
         CandidateFieldPage: {
             items: components["schemas"]["CandidateFieldResponse"][];
@@ -12619,11 +12623,15 @@ export interface components {
             type: components["schemas"]["CandidateFieldType"];
             options?: string[];
             hint?: string | null;
+            hiddenFromRoles?: components["schemas"]["CandidateFieldHideableRole"][];
+            requiredAtSubmission?: boolean;
         };
         UpdateCandidateFieldDto: {
             label?: string;
             options?: string[];
             hint?: string | null;
+            hiddenFromRoles?: components["schemas"]["CandidateFieldHideableRole"][];
+            requiredAtSubmission?: boolean;
         };
         CandidateNoteAuthor: {
             /** Format: uuid */

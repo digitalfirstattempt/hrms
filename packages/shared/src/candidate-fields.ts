@@ -33,3 +33,7 @@ export const CANDIDATE_FIELD_NUMBER_MAX = 1_000_000_000_000;
 
 /** One stored custom value: its type follows the field's type (DATE is `YYYY-MM-DD`). */
 export type CandidateFieldValue = string | number | boolean;
+
+/** Roles an Owner may hide a field from (T-990, D-945). The Owner always sees every field; Accounts has no candidate forms. */
+export const CANDIDATE_FIELD_HIDEABLE_ROLES = ["MANAGER", "TL", "RECRUITER"] as const satisfies readonly Role[];
+export type CandidateFieldHideableRole = (typeof CANDIDATE_FIELD_HIDEABLE_ROLES)[number];

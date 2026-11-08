@@ -1,5 +1,7 @@
 import {
+  CANDIDATE_FIELD_HIDEABLE_ROLES,
   CANDIDATE_FIELD_TYPES,
+  type CandidateFieldHideableRole,
   type CandidateFieldType,
   type Page,
 } from '@fa/shared';
@@ -22,6 +24,17 @@ export class CandidateFieldResponse {
 
   @ApiProperty({ type: String, nullable: true })
   hint: string | null;
+
+  /** Roles that do not see this field; only the Owner is told (everyone else gets `[]`: a hidden field is not listed at all). */
+  @ApiProperty({
+    enum: CANDIDATE_FIELD_HIDEABLE_ROLES,
+    enumName: 'CandidateFieldHideableRole',
+    isArray: true,
+  })
+  hiddenFromRoles: CandidateFieldHideableRole[];
+
+  @ApiProperty()
+  requiredAtSubmission: boolean;
 }
 
 export class CandidateFieldPage implements Page<CandidateFieldResponse> {

@@ -31,6 +31,7 @@ const pdf = {
 
 describe('CandidatesService.uploadResume', () => {
   let prisma: {
+    candidateField: { findMany: ReturnType<typeof vi.fn> };
     candidate: { findFirst: ReturnType<typeof vi.fn> };
     $transaction: ReturnType<typeof vi.fn>;
   };
@@ -51,6 +52,7 @@ describe('CandidatesService.uploadResume', () => {
       candidate: { update: vi.fn().mockResolvedValue({}) },
     };
     prisma = {
+      candidateField: { findMany: vi.fn().mockResolvedValue([]) },
       candidate: { findFirst: vi.fn().mockResolvedValue({ resumeKey: null }) },
       $transaction: vi.fn((fn: (t: typeof tx) => unknown) => fn(tx)),
     };
@@ -202,6 +204,7 @@ describe('CandidatesService duplicates', () => {
   const phone = '9876543210';
   const email = 'deepa@example.test';
   let prisma: {
+    candidateField: { findMany: ReturnType<typeof vi.fn> };
     candidate: {
       findFirst: ReturnType<typeof vi.fn>;
       findMany: ReturnType<typeof vi.fn>;
@@ -220,6 +223,7 @@ describe('CandidatesService duplicates', () => {
 
   beforeEach(() => {
     prisma = {
+      candidateField: { findMany: vi.fn().mockResolvedValue([]) },
       candidate: {
         findFirst: vi.fn().mockResolvedValue({ resumeKey: null }),
         findMany: vi.fn().mockResolvedValue([]),
@@ -569,6 +573,7 @@ describe('CandidatesService.archive', () => {
     resumeUploadedAt: null,
   };
   let prisma: {
+    candidateField: { findMany: ReturnType<typeof vi.fn> };
     candidate: {
       findFirst: ReturnType<typeof vi.fn>;
       updateMany: ReturnType<typeof vi.fn>;
@@ -579,6 +584,7 @@ describe('CandidatesService.archive', () => {
 
   beforeEach(() => {
     prisma = {
+      candidateField: { findMany: vi.fn().mockResolvedValue([]) },
       candidate: {
         findFirst: vi.fn().mockResolvedValue({ resumeKey: null }),
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
@@ -646,6 +652,7 @@ describe('CandidatesService.list', () => {
   };
 
   let prisma: {
+    candidateField: { findMany: ReturnType<typeof vi.fn> };
     $transaction: ReturnType<typeof vi.fn>;
     candidate: {
       findMany: ReturnType<typeof vi.fn>;
@@ -656,6 +663,7 @@ describe('CandidatesService.list', () => {
 
   beforeEach(() => {
     prisma = {
+      candidateField: { findMany: vi.fn().mockResolvedValue([]) },
       candidate: {
         findMany: vi.fn().mockResolvedValue([candidateRow]),
         count: vi.fn().mockResolvedValue(1),
@@ -789,11 +797,17 @@ describe('CandidatesService.findOne', () => {
     archivedAt: null,
   };
 
-  let prisma: { candidate: { findFirst: ReturnType<typeof vi.fn> } };
+  let prisma: {
+    candidate: { findFirst: ReturnType<typeof vi.fn> };
+    candidateField: { findMany: ReturnType<typeof vi.fn> };
+  };
   let service: CandidatesService;
 
   beforeEach(() => {
-    prisma = { candidate: { findFirst: vi.fn() } };
+    prisma = {
+      candidate: { findFirst: vi.fn() },
+      candidateField: { findMany: vi.fn().mockResolvedValue([]) },
+    };
     service = new CandidatesService(
       prisma as unknown as PrismaService,
       {} as FileStorageService,

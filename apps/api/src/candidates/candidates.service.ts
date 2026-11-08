@@ -1,5 +1,5 @@
 import type { ReadStream } from 'node:fs';
-import { canSeeVendorSeats } from '@fa/shared';
+import { canSeeVendorSeats, type Role } from '@fa/shared';
 import {
   BadRequestException,
   ConflictException,
@@ -22,6 +22,7 @@ import {
   readCustomValues,
   type CustomChanges,
 } from './candidate-fields.js';
+import { hiddenFieldIds } from './candidate-fields.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type {
   CandidateDuplicatesResponse,
@@ -48,7 +49,22 @@ import { LimitsService } from '../limits/limits.service.js';
 type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
 
 /** Who a new candidate belongs to: only its `id` (the owner) is read. */
-type Owner = Pick<SessionUser, 'id' | 'agencyId'>;
+type Owner = Pick<SessionUser, 'id' | 'agencyId'> &
+  Partial<Pick<SessionUser, 'role'>>;
+
+/** The live custom fields of an agency that `role` may see and fill in (T-990, D-945); no role (a vendor) sees all. */
+function fieldsFor(
+  agencyId: string,
+  role: Role | undefined,
+): Prisma.CandidateFieldWhereInput {
+  return {
+    agencyId,
+    archivedAt: null,
+    ...(role && role !== 'BOSS'
+      ? { NOT: { hiddenFromRoles: { has: role } } }
+      : {}),
+  };
+}
 
 /** Set when a vendor submits the candidate through the portal (T-701, D-040). */
 export type VendorOrigin = {
@@ -250,7 +266,7 @@ export class CandidatesService {
     const defs =
       query.customField || query.sortField
         ? await this.prisma.candidateField.findMany({
-            where: { agencyId: caller.agencyId, archivedAt: null },
+            where: fieldsFor(caller.agencyId, caller.role),
             select: { id: true, label: true, type: true, options: true },
           })
         : [];
@@ -281,7 +297,7 @@ export class CandidatesService {
       this.prisma.candidate.count({ where }),
     ]);
     return {
-      items: rows.map(toResponse),
+      items: await this.hide(caller, rows.map(toResponse)),
       total,
       page: query.page,
       pageSize: query.pageSize,
@@ -329,10 +345,13 @@ export class CandidatesService {
       : [];
     const byId = new Map(rows.map((r) => [r.id, r]));
     return {
-      items: ids.flatMap((id) => {
-        const row = byId.get(id);
-        return row ? [toResponse(row)] : [];
-      }),
+      items: await this.hide(
+        caller,
+        ids.flatMap((id) => {
+          const row = byId.get(id);
+          return row ? [toResponse(row)] : [];
+        }),
+      ),
       total: found.length,
       page: query.page,
       pageSize: query.pageSize,
@@ -346,7 +365,28 @@ export class CandidatesService {
       select: candidateSelect(caller),
     });
     if (!row) throw new NotFoundException(NOT_FOUND);
-    return toResponse(row);
+    const [shown] = await this.hide(caller, [toResponse(row)]);
+    return shown;
+  }
+
+  /** Drops the values of custom fields hidden from the caller's role (T-990, D-945); the Owner keeps every value. */
+  private async hide(
+    caller: Owner,
+    items: CandidateResponse[],
+  ): Promise<CandidateResponse[]> {
+    if (!caller.role || caller.role === 'BOSS') return items;
+    const hidden = await hiddenFieldIds(
+      this.prisma,
+      caller.agencyId,
+      caller.role,
+    );
+    if (hidden.size === 0) return items;
+    return items.map((item) => ({
+      ...item,
+      customFields: Object.fromEntries(
+        Object.entries(item.customFields).filter(([id]) => !hidden.has(id)),
+      ),
+    }));
   }
 
   /**
@@ -406,7 +446,7 @@ export class CandidatesService {
     );
     const { customFields, ...columns } = dto;
     const changes = customFields
-      ? await this.customChanges(db, owner.agencyId, customFields)
+      ? await this.customChanges(db, owner.agencyId, owner.role, customFields)
       : null;
     try {
       const row = await db.candidate.create({
@@ -453,7 +493,12 @@ export class CandidatesService {
     await this.assertUnique(caller.agencyId, dto.phone, dto.email, id);
     const { customFields, ...columns } = dto;
     const changes = customFields
-      ? await this.customChanges(this.prisma, caller.agencyId, customFields)
+      ? await this.customChanges(
+          this.prisma,
+          caller.agencyId,
+          caller.role,
+          customFields,
+        )
       : null;
     try {
       // Written only while still active: archived in between (an archive landing after the scope
@@ -481,7 +526,7 @@ export class CandidatesService {
       where: { id },
       select: candidateSelect(caller),
     });
-    return toResponse(row);
+    return (await this.hide(caller, [toResponse(row)]))[0];
   }
 
   /**
@@ -491,11 +536,12 @@ export class CandidatesService {
   private async customChanges(
     db: Pick<Prisma.TransactionClient, 'candidateField'>,
     agencyId: string,
+    role: Role | undefined,
     input: Record<string, unknown>,
   ): Promise<CustomChanges> {
     if (Object.keys(input).length === 0) return {};
     const defs = await db.candidateField.findMany({
-      where: { agencyId, archivedAt: null },
+      where: fieldsFor(agencyId, role),
       select: { id: true, label: true, type: true, options: true },
     });
     return normalizeCustomChanges(defs, input);
@@ -542,7 +588,7 @@ export class CandidatesService {
       where: { id },
       select: candidateSelect(caller),
     });
-    return toResponse(row);
+    return (await this.hide(caller, [toResponse(row)]))[0];
   }
 
   /**

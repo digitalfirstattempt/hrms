@@ -6,10 +6,12 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  CANDIDATE_FIELDS_MAX,
   needsApprovalMessage,
   needsStageApproval,
   STAGE_LABEL,
 } from '@fa/shared';
+import { missingRequiredSentence } from '../candidates/candidate-fields.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import {
   candidateWriteScope,
@@ -222,7 +224,12 @@ export class SubmissionsService {
           { archivedAt: null },
         ],
       },
-      select: { id: true, vendorId: true, submittedByVendorUserId: true },
+      select: {
+        id: true,
+        vendorId: true,
+        submittedByVendorUserId: true,
+        customFields: true,
+      },
     });
     if (!candidate) throw new BadRequestException(NO_CANDIDATE);
     // A vendor's caps are checked under a row lock that must last until the insert commits (D-247).
@@ -261,6 +268,22 @@ export class SubmissionsService {
     // After the scope checks, so a requirement outside the caller's reach is never locked or described.
     if (!screened) {
       await this.prescreening.assertNoRequiredQuestions(db, requirement.id);
+    }
+    // Fields the Owner marked required at submission must be filled first (T-990, D-945). The vendor portal's
+    // published jobs skip it: a vendor cannot see or fill the agency's custom fields.
+    if (!requirementChecked) {
+      const required = await db.candidateField.findMany({
+        where: {
+          agencyId: caller.agencyId,
+          archivedAt: null,
+          requiredAtSubmission: true,
+        },
+        select: { id: true, label: true },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        take: CANDIDATE_FIELDS_MAX,
+      });
+      const missing = missingRequiredSentence(required, candidate.customFields);
+      if (missing) throw new BadRequestException(missing);
     }
     const existing = await db.submission.findFirst({
       where: { candidateId: candidate.id, requirementId: requirement.id },

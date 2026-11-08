@@ -1,4 +1,6 @@
 import {
+  CANDIDATE_FIELD_HIDEABLE_ROLES,
+  type CandidateFieldHideableRole,
   CANDIDATE_FIELD_HINT_MAX,
   CANDIDATE_FIELD_LABEL_MAX,
   CANDIDATE_FIELD_OPTION_MAX,
@@ -10,7 +12,9 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
   ArrayMaxSize,
+  ArrayUnique,
   IsArray,
+  IsBoolean,
   IsIn,
   IsNotEmpty,
   IsOptional,
@@ -73,4 +77,25 @@ export class CreateCandidateFieldDto {
     message: `Keep the hint to ${CANDIDATE_FIELD_HINT_MAX} characters.`,
   })
   hint?: string | null;
+
+  /** Roles that neither see nor fill in this field. Not allowed on a field that is required at submission. */
+  @ApiPropertyOptional({
+    enum: CANDIDATE_FIELD_HIDEABLE_ROLES,
+    enumName: 'CandidateFieldHideableRole',
+    isArray: true,
+  })
+  @IsOptional()
+  @IsArray({ message: 'Hidden roles must be a list.' })
+  @ArrayUnique({ message: 'List each role once.' })
+  @IsIn(CANDIDATE_FIELD_HIDEABLE_ROLES, {
+    each: true,
+    message: 'Choose Manager, Team Lead or Recruiter.',
+  })
+  hiddenFromRoles?: CandidateFieldHideableRole[];
+
+  /** A candidate cannot be submitted to a job until this field has a value. */
+  @ApiPropertyOptional({ type: Boolean })
+  @IsOptional()
+  @IsBoolean({ message: 'Required at submission must be yes or no.' })
+  requiredAtSubmission?: boolean;
 }

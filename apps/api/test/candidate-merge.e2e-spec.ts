@@ -442,6 +442,45 @@ describe('Candidate merge (e2e)', () => {
     ).toMatchObject({ vendorId: row.id });
   });
 
+  it('a Manager neither adopts nor counts a custom field hidden from the Manager role (T-990)', async () => {
+    const t = await team();
+    const field = await prisma.candidateField.create({
+      data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
+        label: `Deepa hidden ${randomUUID().slice(0, 8)}`,
+        type: 'TEXT',
+        hiddenFromRoles: ['MANAGER'],
+      },
+    });
+    try {
+      const keep = await candidate(t.manager.id);
+      const dupe = await candidate(t.manager.id, {
+        customFields: { [field.id]: 'secret' },
+      });
+      const preview = await get(
+        t.cookie.manager,
+        `/candidates/${keep.id}/merge-preview?loserId=${dupe.id}`,
+      ).expect(200);
+      expect(preview.body.adoptsCustomFields).toBe(0);
+      const ownerPreview = await get(
+        t.cookie.boss,
+        `/candidates/${keep.id}/merge-preview?loserId=${dupe.id}`,
+      ).expect(200);
+      expect(ownerPreview.body.adoptsCustomFields).toBe(1);
+      await post(t.cookie.manager, `/candidates/${keep.id}/merge`, {
+        loserId: dupe.id,
+        reason: 'Same person, two entries',
+      }).expect(201);
+      const merged = await prisma.candidate.findUniqueOrThrow({
+        where: { id: keep.id },
+        select: { customFields: true },
+      });
+      expect(merged.customFields).not.toHaveProperty(field.id);
+    } finally {
+      await prisma.candidateField.delete({ where: { id: field.id } });
+    }
+  });
+
   it('refuses other roles with 403 and a Manager outside their scope with 404', async () => {
     const t = await team();
     const a = await candidate(t.rec.id);
