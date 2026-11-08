@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Field } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
+import { ErrorNote } from "@/components/patterns/error-note";
 import { LoadError } from "@/components/patterns/load-error";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -80,6 +81,12 @@ export function VendorIdentity({ vendor, canWrite }: { vendor: Vendor; canWrite:
       ) : editing ? (
         <IdentityForm vendor={vendor} identity={data} rows={rows} onDone={() => setEditing(false)} />
       ) : (
+        <>
+        {data.duplicates.length > 0 && (
+          <ErrorNote tone="warning" size="xs">
+            Another vendor of your agency has the same {duplicateLabels(data.duplicates)}. Check that this is not a duplicate vendor before you approve. This note never says whose.
+          </ErrorNote>
+        )}
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-2 text-sm">
           {vendor.vendorType === "AGENCY" && (
             <div className="contents">
@@ -98,9 +105,14 @@ export function VendorIdentity({ vendor, canWrite }: { vendor: Vendor; canWrite:
             </div>
           ))}
         </dl>
+        </>
       )}
     </section>
   );
+}
+
+function duplicateLabels(fields: VendorIdentitySecretField[]): string {
+  return fields.map((field) => VENDOR_IDENTITY_FIELD_LABEL[field]).join(", ");
 }
 
 function SecretValue({ vendorId, row, masked }: { vendorId: string; row: SecretRow; masked: string | null }) {

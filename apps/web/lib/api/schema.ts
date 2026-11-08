@@ -17841,6 +17841,7 @@ export interface components {
             companyPan: string | null;
             bankAccount: string | null;
             gstin: string | null;
+            duplicates: ("AADHAAR" | "PAN" | "COMPANY_PAN" | "BANK_ACCOUNT" | "GSTIN")[];
             authorizedPersonName: string | null;
             bankName: string | null;
             ifsc: string | null;

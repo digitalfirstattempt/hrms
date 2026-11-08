@@ -16,6 +16,8 @@ import {
 } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import {
+  blindIndex,
+  blindIndexCandidates,
   decryptField,
   encryptField,
   IdentityDecryptError,
@@ -24,6 +26,7 @@ import {
 } from '../employees/identity/identity-crypto.js';
 import { fieldKeyRing } from '../employees/identity/identity-keys.js';
 import type { KeyRotationReport } from '../employees/employee-identity.service.js';
+import { vendorScope } from '../common/data-scope.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { UpdateVendorIdentityDto } from './dto/vendor-identity.dto.js';
@@ -51,6 +54,23 @@ const CIPHER_COLUMN = {
   GSTIN: 'gstinCipher',
 } as const satisfies Record<VendorIdentitySecretField, string>;
 type CipherColumn = (typeof CIPHER_COLUMN)[VendorIdentitySecretField];
+
+/**
+ * The secrets with a blind index (T-846d, D-936): the column and the kind that goes into the HMAC input. A PAN and a
+ * company PAN share one kind, so a PAN held as another vendor's company PAN is found too.
+ */
+const BLIND = {
+  PAN: { column: 'panBlind', kind: 'PAN' },
+  COMPANY_PAN: { column: 'companyPanBlind', kind: 'PAN' },
+  BANK_ACCOUNT: { column: 'bankAccountBlind', kind: 'BANK_ACCOUNT' },
+} as const;
+type BlindField = keyof typeof BLIND;
+type BlindColumn = (typeof BLIND)[BlindField]['column'];
+const BLIND_FIELDS = Object.keys(BLIND) as BlindField[];
+
+function blindContext(agencyId: string, kind: string): string {
+  return `vendor_identities.${kind}.${agencyId}`;
+}
 
 /** What a masked value shows: the last 4 characters, never the length. */
 const MASK: Record<VendorIdentitySecretField, (plain: string) => string> = {
@@ -90,6 +110,9 @@ export const IDENTITY_SELECT = {
   companyPanCipher: true,
   bankAccountCipher: true,
   gstinCipher: true,
+  panBlind: true,
+  companyPanBlind: true,
+  bankAccountBlind: true,
   authorizedPersonName: true,
   bankName: true,
   ifsc: true,
@@ -116,6 +139,11 @@ export function filledFields(
 }
 
 const ROTATE_BATCH = 100;
+const IDENTITY_SELECT_WITH_ID = {
+  ...IDENTITY_SELECT,
+  id: true,
+  vendorId: true,
+} satisfies Prisma.VendorIdentitySelect;
 
 /**
  * A vendor's Aadhaar, PAN, company PAN and bank account (T-846, D-294), encrypted like an employee's (D-096) with the
@@ -144,7 +172,11 @@ export class VendorIdentityService {
       where: { vendorId },
       select: IDENTITY_SELECT,
     });
-    return this.masked(vendorId, row);
+    return this.masked(
+      vendorId,
+      row,
+      await this.duplicates(caller, vendorId, row),
+    );
   }
 
   /**
@@ -163,7 +195,7 @@ export class VendorIdentityService {
       { vendorType: true },
       true,
     );
-    return this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       const [locked] = await tx.$queryRaw<
         { verificationStatus: string }[]
       >`SELECT "verificationStatus" FROM "vendors"
@@ -180,7 +212,10 @@ export class VendorIdentityService {
         select: IDENTITY_SELECT,
       });
       const data: Partial<
-        Record<CipherColumn | (typeof PLAIN_FIELDS)[number][0], string | null>
+        Record<
+          CipherColumn | BlindColumn | (typeof PLAIN_FIELDS)[number][0],
+          string | null
+        >
       > = {};
       const changed: VendorIdentityField[] = [];
       for (const field of VENDOR_IDENTITY_SECRET_FIELDS) {
@@ -199,6 +234,17 @@ export class VendorIdentityService {
           next === null
             ? null
             : encryptField(this.ring, next, aad(column, vendorId));
+        if (field in BLIND) {
+          const blind = BLIND[field as BlindField];
+          data[blind.column] =
+            next === null
+              ? null
+              : blindIndex(
+                  this.ring,
+                  next,
+                  blindContext(caller.agencyId, blind.kind),
+                );
+        }
         changed.push(field);
       }
       for (const [key, field] of PLAIN_FIELDS) {
@@ -207,7 +253,7 @@ export class VendorIdentityService {
         data[key] = next;
         changed.push(field);
       }
-      if (changed.length === 0) return this.masked(vendorId, existing);
+      if (changed.length === 0) return { row: existing };
 
       const row = await tx.vendorIdentity.upsert({
         where: { vendorId },
@@ -241,8 +287,110 @@ export class VendorIdentityService {
           },
         });
       }
-      return this.masked(vendorId, row);
+      return { row };
     });
+    return this.masked(
+      vendorId,
+      result.row,
+      await this.duplicates(caller, vendorId, result.row),
+    );
+  }
+
+  /**
+   * Which of the PAN, company PAN and bank account another live vendor of the agency also holds (T-846d, D-936).
+   * Found by the keyed blind index only; it answers which fields, never whose vendor or what value.
+   */
+  private async duplicates(
+    caller: Caller,
+    vendorId: string,
+    row: IdentityRow | null,
+  ): Promise<VendorIdentitySecretField[]> {
+    if (!row) return [];
+    await this.backfillBlind(caller.agencyId);
+    const found: VendorIdentitySecretField[] = [];
+    for (const field of BLIND_FIELDS) {
+      const stored = row[CIPHER_COLUMN[field]];
+      if (stored === null) continue;
+      const kind = BLIND[field].kind;
+      const candidates = blindIndexCandidates(
+        this.ring,
+        this.decrypt(vendorId, field, stored),
+        blindContext(caller.agencyId, kind),
+      );
+      const columns: BlindColumn[] =
+        kind === 'PAN' ? ['panBlind', 'companyPanBlind'] : ['bankAccountBlind'];
+      const other = await this.prisma.vendorIdentity.findFirst({
+        where: {
+          vendorId: { not: vendorId },
+          // Only vendors the caller may see, so a duplicate never reveals one outside their scope.
+          vendor: {
+            AND: [
+              { agencyId: caller.agencyId, archivedAt: null },
+              vendorScope(caller),
+            ],
+          },
+          OR: columns.map((column) => ({ [column]: { in: candidates } })),
+        },
+        select: { id: true },
+      });
+      if (other) found.push(field);
+    }
+    return found;
+  }
+
+  /**
+   * Gives the blind index to rows saved before T-846d (a cipher with no blind), so a duplicate of their value is found
+   * without waiting for `identity:rotate`. Cheap once nothing is missing: one indexed-free count-like read.
+   */
+  private async backfillBlind(agencyId: string): Promise<void> {
+    let after: string | undefined;
+    for (;;) {
+      const rows = await this.prisma.vendorIdentity.findMany({
+        where: {
+          vendor: { agencyId },
+          ...(after === undefined ? {} : { id: { gt: after } }),
+          OR: [
+            { panCipher: { not: null }, panBlind: null },
+            { companyPanCipher: { not: null }, companyPanBlind: null },
+            { bankAccountCipher: { not: null }, bankAccountBlind: null },
+          ],
+        },
+        orderBy: { id: 'asc' },
+        take: ROTATE_BATCH,
+        select: IDENTITY_SELECT_WITH_ID,
+      });
+      for (const row of rows) {
+        for (const field of BLIND_FIELDS) {
+          const stored = row[CIPHER_COLUMN[field]];
+          const { column, kind } = BLIND[field];
+          if (stored === null || row[column] !== null) continue;
+          try {
+            await this.prisma.vendorIdentity.updateMany({
+              where: { id: row.id, [column]: null, [CIPHER_COLUMN[field]]: stored },
+              data: {
+                [column]: blindIndex(
+                  this.ring,
+                  decryptField(
+                    this.ring,
+                    stored,
+                    aad(CIPHER_COLUMN[field], row.vendorId),
+                  ),
+                  blindContext(agencyId, kind),
+                ),
+              },
+            });
+          } catch (error) {
+            if (!(error instanceof IdentityDecryptError)) throw error;
+            // Left unindexed; `read` reports the unreadable value on its own.
+            this.logger.error(
+              `The ${field} value of vendor ${row.vendorId} could not be indexed.`,
+            );
+          }
+        }
+      }
+      if (rows.length < ROTATE_BATCH) return;
+      after = rows[rows.length - 1]?.id;
+    }
   }
 
   /** One secret value in plain text, logged in the same transaction before it is returned. */
@@ -309,6 +457,10 @@ export class VendorIdentityService {
           companyPanCipher: true,
           bankAccountCipher: true,
           gstinCipher: true,
+          panBlind: true,
+          companyPanBlind: true,
+          bankAccountBlind: true,
+          vendor: { select: { agencyId: true } },
           updatedAt: true,
         },
       });
@@ -341,7 +493,29 @@ export class VendorIdentityService {
           }
         }
         const columns = Object.keys(data) as CipherColumn[];
-        if (columns.length > 0) {
+        // Blind indexes follow the writing key, and rows from before T-846d get theirs here (D-936).
+        const blindData: Partial<Record<BlindColumn, string>> = {};
+        for (const field of BLIND_FIELDS) {
+          const stored = row[CIPHER_COLUMN[field]];
+          const { column, kind } = BLIND[field];
+          const current = row[column];
+          if (stored === null) continue;
+          if (current !== null && keyIdOf(current) === writeKeyId) continue;
+          try {
+            blindData[column] = blindIndex(
+              this.ring,
+              decryptField(
+                this.ring,
+                stored,
+                aad(CIPHER_COLUMN[field], row.vendorId),
+              ),
+              blindContext(row.vendor.agencyId, kind),
+            );
+          } catch (error) {
+            if (!(error instanceof IdentityDecryptError)) throw error;
+          }
+        }
+        if (columns.length > 0 || Object.keys(blindData).length > 0) {
           const { count } = await this.prisma.vendorIdentity.updateMany({
             where: {
               id: row.id,
@@ -351,7 +525,7 @@ export class VendorIdentityService {
               bankAccountCipher: row.bankAccountCipher,
               gstinCipher: row.gstinCipher,
             },
-            data: { ...data, updatedAt: row.updatedAt },
+            data: { ...data, ...blindData, updatedAt: row.updatedAt },
           });
           if (count === 1) {
             report.rotated += columns.length;
@@ -376,6 +550,7 @@ export class VendorIdentityService {
   private masked(
     vendorId: string,
     row: IdentityRow | null,
+    duplicates: VendorIdentitySecretField[],
   ): VendorIdentityResponse {
     const mask = (field: VendorIdentitySecretField): string | null => {
       const stored = row?.[CIPHER_COLUMN[field]] ?? null;
@@ -389,6 +564,7 @@ export class VendorIdentityService {
       companyPan: mask('COMPANY_PAN'),
       bankAccount: mask('BANK_ACCOUNT'),
       gstin: mask('GSTIN'),
+      duplicates,
       authorizedPersonName: row?.authorizedPersonName ?? null,
       bankName: row?.bankName ?? null,
       ifsc: row?.ifsc ?? null,

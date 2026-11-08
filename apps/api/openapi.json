@@ -64668,6 +64668,19 @@
             "type": "string",
             "nullable": true
           },
+          "duplicates": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "AADHAAR",
+                "PAN",
+                "COMPANY_PAN",
+                "BANK_ACCOUNT",
+                "GSTIN"
+              ]
+            }
+          },
           "authorizedPersonName": {
             "type": "string",
             "nullable": true
@@ -64696,6 +64709,7 @@
           "companyPan",
           "bankAccount",
           "gstin",
+          "duplicates",
           "authorizedPersonName",
           "bankName",
           "ifsc",
