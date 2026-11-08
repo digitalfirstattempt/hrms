@@ -22,7 +22,7 @@ const COLUMNS: ReportColumn[] = [
   { key: 'payslipCount', label: 'People with a payslip', format: 'COUNT' },
   { key: 'invoiced', label: 'Invoiced (INR)', format: 'MONEY' },
   { key: 'writtenOff', label: 'Written off (INR)', format: 'MONEY' },
-  { key: 'revenue', label: 'Revenue by invoice date (INR)', format: 'MONEY' },
+  { key: 'revenue', label: 'Revenue by billing month (INR)', format: 'MONEY' },
   { key: 'payroll', label: 'Payroll (INR)', format: 'MONEY' },
   { key: 'employer', label: 'Employer (INR)', format: 'MONEY' },
   { key: 'feeMargin', label: 'Fee margin (INR)', format: 'MONEY' },

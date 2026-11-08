@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { COST_SHEET_EXPORT_MAX_ROWS, costSheetTotal } from '@fa/shared';
-import { monthEndOf, toDbDate } from '../common/date-only.js';
+import { toDbDate } from '../common/date-only.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
 import {
@@ -83,7 +83,7 @@ export function profitabilityFigures(
 
 /**
  * Client-wise payroll profitability (T-905, F-172, D-345 to D-347). Read-only and derived, no table: for
- * one month, per client, the month's issued invoices against what payroll cost for the people deployed
+ * one month, per client, the month's issued STAFFING invoices (by `billingMonth`, never placement invoices, D-1125) against what payroll cost for the people deployed
  * there (the cost sheet's rule, shared through `payrollCtes`). The caller's client scope is applied in the
  * one query, so a Manager's totals cover only the clients they run.
  */
@@ -200,7 +200,6 @@ export class PayrollProfitabilityService {
     query: ListPayrollProfitabilityQuery | ExportPayrollProfitabilityQuery,
   ): Prisma.Sql {
     const first = toDbDate(`${query.month}-01`);
-    const last = toDbDate(monthEndOf(`${query.month}-01`));
     const scope = costClientScope(caller);
     const client = query.clientId
       ? Prisma.sql`AND c."id" = ${query.clientId}`
@@ -229,7 +228,7 @@ export class PayrollProfitabilityService {
           SUM(i."subtotalPaise")::bigint AS "invoicedPaise",
           SUM(i."totalPaise" - i."settledPaise")::bigint AS "outstandingPaise"
         FROM "invoices" i
-        WHERE i."status" = 'ISSUED' AND i."invoiceDate" BETWEEN ${first}::date AND ${last}::date
+        WHERE i."status" = 'ISSUED' AND i."kind" = 'STAFFING' AND i."billingMonth" = ${first}::date
         GROUP BY i."clientId"
       ),
       wo AS (
@@ -238,7 +237,7 @@ export class PayrollProfitabilityService {
         FROM "invoice_write_offs" w
         JOIN "invoices" i ON i."id" = w."invoiceId"
         WHERE w."status" = 'APPROVED' AND i."status" = 'ISSUED'
-          AND i."invoiceDate" BETWEEN ${first}::date AND ${last}::date
+          AND i."kind" = 'STAFFING' AND i."billingMonth" = ${first}::date
         GROUP BY i."clientId"
       ),
       grouped AS (
