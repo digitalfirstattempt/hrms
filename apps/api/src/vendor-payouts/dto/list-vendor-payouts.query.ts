@@ -7,7 +7,8 @@ import {
   type VendorPayoutStatus,
 } from '@fa/shared';
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsIn, IsOptional, IsUUID } from 'class-validator';
+import { Transform } from 'class-transformer';
+import { IsBoolean, IsIn, IsOptional, IsUUID } from 'class-validator';
 import { PaginationQuery } from '../../common/pagination.query.js';
 
 /**
@@ -40,4 +41,11 @@ export class ListVendorPayoutsQuery extends PaginationQuery {
     message: 'Choose a valid approval state.',
   })
   approval?: VendorPayoutApprovalState;
+
+  /** Only payouts whose candidate dropped inside the replacement period with no liability recorded (T-1081, D-926). */
+  @ApiPropertyOptional({ type: Boolean })
+  @IsOptional()
+  @Transform(({ value }) => value === true || value === 'true')
+  @IsBoolean()
+  liabilityToRecord?: boolean;
 }

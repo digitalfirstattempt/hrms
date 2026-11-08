@@ -45,7 +45,11 @@ import {
   eligibilityWhere,
   paidLineWhere,
 } from './commission-engine.js';
-import { LIABILITY_SELECT, liabilityResponse } from './payout-liability.js';
+import {
+  LIABILITY_SELECT,
+  LIABILITY_TO_RECORD_WHERE,
+  liabilityResponse,
+} from './payout-liability.js';
 import { LEFT_JOINED_REASON, PAYOUT_CHANGED } from './payout-sync.js';
 import {
   approvalTotals,
@@ -233,6 +237,7 @@ function payoutSelect(
     paidPaise: true,
     dueOn: true,
     replacementEndsOn: true,
+    droppedInPeriodOn: true,
     status: true,
     paidOn: true,
     method: true,
@@ -253,6 +258,8 @@ function payoutSelect(
       },
       take: 1,
     },
+    // Every liability, rejected or not: the row flag follows LIABILITY_TO_RECORD_WHERE (D-926).
+    _count: { select: { liabilities: true } },
     approvedAt: true,
     approvedBy: { select: PERSON_SELECT },
     heldAt: true,
@@ -271,6 +278,7 @@ function toResponse(row: PayoutRow, today: string): VendorPayoutResponse {
     joining,
     dueOn,
     replacementEndsOn,
+    droppedInPeriodOn,
     paidOn,
     createdAt,
     approvedAt,
@@ -278,6 +286,7 @@ function toResponse(row: PayoutRow, today: string): VendorPayoutResponse {
     vendor,
     agreement,
     liabilities,
+    _count: counts,
     ...fields
   } = row;
   const joiningDate = fromDbDate(joining.joiningDate);
@@ -312,6 +321,11 @@ function toResponse(row: PayoutRow, today: string): VendorPayoutResponse {
   return {
     ...fields,
     vendor,
+    droppedInPeriodOn: fromDbDate(droppedInPeriodOn),
+    liabilityToRecord:
+      droppedInPeriodOn !== null &&
+      fields.status !== 'CANCELLED' &&
+      counts.liabilities === 0,
     liability: liabilities[0]
       ? {
           id: liabilities[0].id,
@@ -378,6 +392,7 @@ export class VendorPayoutsService {
       filters.push(approvalWhere(query.approval, today, fields));
     }
     if (query.status) filters.push({ status: query.status });
+    if (query.liabilityToRecord) filters.push(LIABILITY_TO_RECORD_WHERE);
     if (query.q) {
       const contains = { contains: query.q, mode: 'insensitive' } as const;
       filters.push({

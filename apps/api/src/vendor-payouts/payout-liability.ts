@@ -42,3 +42,14 @@ export function liabilityResponse(
     recoveredAt: recoveredAt?.toISOString() ?? null,
   };
 }
+
+/**
+ * A drop inside the replacement period nobody has answered yet (T-1081, D-926): the payout was stamped when its candidate
+ * left Joined for Dropped inside the period, it still stands, and no liability (decided or not) is on it. The one filter
+ * behind the list's `liabilityToRecord`, the row flag and the dashboard alert, so the three counts agree.
+ */
+export const LIABILITY_TO_RECORD_WHERE: Prisma.VendorPayoutWhereInput = {
+  droppedInPeriodOn: { not: null },
+  status: { not: 'CANCELLED' },
+  liabilities: { none: {} },
+};

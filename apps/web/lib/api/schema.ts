@@ -15075,7 +15075,7 @@ export interface components {
         };
         DashboardAlert: {
             /** @enum {string} */
-            kind: "INVOICES_TO_RAISE" | "BILLING_DUE" | "FEEDBACK_TO_REVIEW" | "JOININGS_TOMORROW" | "INTERVIEWS_TO_UPDATE" | "VENDOR_PAYOUTS_DUE" | "POLICIES_TO_READ" | "CLIENT_ESCALATIONS_OPEN" | "AGREEMENT_RENEWALS_OPEN" | "RATE_ESCALATIONS_DUE" | "FEE_REVISIONS_PENDING";
+            kind: "INVOICES_TO_RAISE" | "BILLING_DUE" | "FEEDBACK_TO_REVIEW" | "JOININGS_TOMORROW" | "INTERVIEWS_TO_UPDATE" | "VENDOR_PAYOUTS_DUE" | "VENDOR_LIABILITIES_TO_RECORD" | "POLICIES_TO_READ" | "CLIENT_ESCALATIONS_OPEN" | "AGREEMENT_RENEWALS_OPEN" | "RATE_ESCALATIONS_DUE" | "FEE_REVISIONS_PENDING";
             label: string;
             count: number;
             href: string;
@@ -18309,6 +18309,9 @@ export interface components {
             id: string;
             code: number;
             vendor: components["schemas"]["VendorPayoutVendor"];
+            /** @example 2026-11-03 */
+            droppedInPeriodOn: string | null;
+            liabilityToRecord: boolean;
             liability: components["schemas"]["VendorPayoutLiabilitySummary"] | null;
             candidate: components["schemas"]["VendorPayoutCandidate"];
             /** @example 2026-11-03 */
@@ -41270,6 +41273,7 @@ export interface operations {
                 status?: "DUE" | "PAID" | "CANCELLED";
                 eligibility?: "ELIGIBLE" | "NOT_YET_DUE" | "BLOCKED" | "SETTLED" | "CANCELLED";
                 approval?: "PENDING" | "ELIGIBLE" | "APPROVED" | "HELD" | "PAID" | "CANCELLED";
+                liabilityToRecord?: boolean;
             };
             header?: never;
             path?: never;

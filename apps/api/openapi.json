@@ -28259,6 +28259,14 @@
                 "CANCELLED"
               ]
             }
+          },
+          {
+            "name": "liabilityToRecord",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -54099,6 +54107,7 @@
               "JOININGS_TOMORROW",
               "INTERVIEWS_TO_UPDATE",
               "VENDOR_PAYOUTS_DUE",
+              "VENDOR_LIABILITIES_TO_RECORD",
               "POLICIES_TO_READ",
               "CLIENT_ESCALATIONS_OPEN",
               "AGREEMENT_RENEWALS_OPEN",
@@ -66497,6 +66506,14 @@
           "vendor": {
             "$ref": "#/components/schemas/VendorPayoutVendor"
           },
+          "droppedInPeriodOn": {
+            "type": "string",
+            "example": "2026-11-03",
+            "nullable": true
+          },
+          "liabilityToRecord": {
+            "type": "boolean"
+          },
           "liability": {
             "nullable": true,
             "type": "object",
@@ -66686,6 +66703,8 @@
           "id",
           "code",
           "vendor",
+          "droppedInPeriodOn",
+          "liabilityToRecord",
           "liability",
           "candidate",
           "joiningDate",

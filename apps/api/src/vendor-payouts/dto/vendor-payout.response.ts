@@ -184,6 +184,14 @@ export class VendorPayoutResponse {
   @ApiProperty({ type: VendorPayoutVendor })
   vendor: VendorPayoutVendor;
 
+  /** The day the candidate was dropped inside the replacement period (T-1081), `YYYY-MM-DD`, or null. */
+  @ApiProperty({ example: '2026-11-03', nullable: true, type: String })
+  droppedInPeriodOn: string | null;
+
+  /** A drop inside the period with no liability recorded yet: the "Liability to record" flag (T-1081, D-926). */
+  @ApiProperty()
+  liabilityToRecord: boolean;
+
   /** The live replacement liability (T-851), or null. */
   @ApiProperty({ type: VendorPayoutLiabilitySummary, nullable: true })
   liability: VendorPayoutLiabilitySummary | null;

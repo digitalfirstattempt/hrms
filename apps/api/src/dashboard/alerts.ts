@@ -25,6 +25,7 @@ import {
   toDbDate,
 } from '../common/date-only.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
+import { LIABILITY_TO_RECORD_WHERE } from '../vendor-payouts/payout-liability.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { billableTotal } from '../invoices/billable-page.js';
 import { billingDueTotal } from '../invoices/billing-due-page.js';
@@ -94,6 +95,12 @@ const COUNTS: Record<
   VENDOR_PAYOUTS_DUE: (db, user) =>
     db.vendorPayout.count({
       where: { AND: [vendorPayoutScope(user), { status: 'DUE' }] },
+    }),
+
+  // `GET /vendor-payouts?liabilityToRecord=true`: a drop inside the replacement period with no liability on the payout (T-1081).
+  VENDOR_LIABILITIES_TO_RECORD: (db, user) =>
+    db.vendorPayout.count({
+      where: { AND: [vendorPayoutScope(user), LIABILITY_TO_RECORD_WHERE] },
     }),
 
   // `GET /client-escalations?status=OPEN`: open ones of clients that are not archived.
