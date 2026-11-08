@@ -1950,6 +1950,7 @@ model Requirement {
   vendorResponses          VendorJobResponse[]
   /// Notices sent to vendors about this job (T-890, D-300).
   vendorBroadcasts         VendorBroadcast[]
+  vendorJobOpenNotices     VendorJobOpenNotice[]
   /// Who was put on and taken off this requirement (T-208, D-062).
   assignmentChanges        RequirementAssignmentChange[]
   /// When it was published to all vendors and when that was withdrawn (T-848, D-210).
@@ -4502,6 +4503,7 @@ model Vendor {
   visibilityChanges     VendorVisibilityChange[]
   /// The broadcasts it was sent (T-890, D-300).
   broadcasts            VendorBroadcastRecipient[]
+  jobOpenNotices        VendorJobOpenNotice[]
   /// Encrypted identity and bank details (T-846, D-294).
   identity              VendorIdentity?
   identityEvents        VendorIdentityEvent[]
@@ -5037,6 +5039,25 @@ model VendorBroadcastRecipient {
   @@unique([broadcastId, vendorId])
   @@index([vendorId, createdAt])
   @@map("vendor_broadcast_recipients")
+}
+
+/// "A held job is now open to you" (T-1111, D-925): one row per vendor and job, written the first time the vendor's portal
+/// reads it after the visibility rule's head start (D-360) lets the vendor see a job published to every vendor. The row
+/// is the delivery and `seenAt` the vendor's read time. Owned through the vendor (the agency's own).
+model VendorJobOpenNotice {
+  id            String    @id @default(uuid())
+  vendorId      String
+  requirementId String
+  seenAt        DateTime?
+  createdAt     DateTime  @default(now())
+
+  vendor      Vendor      @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  requirement Requirement @relation(fields: [requirementId], references: [id], onDelete: Cascade)
+
+  @@unique([vendorId, requirementId])
+  @@index([vendorId, seenAt, createdAt])
+  @@index([requirementId])
+  @@map("vendor_job_open_notices")
 }
 
 /// A named shift template (T-422, F-059, D-082): a label for a start and end that the Owner stamps onto people.
