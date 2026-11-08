@@ -21923,6 +21923,104 @@
         ]
       }
     },
+    "/invoices/staffing/bulk": {
+      "get": {
+        "operationId": "StaffingInvoicesController_bulkPreview",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "month",
+            "required": true,
+            "in": "query",
+            "description": "The month, YYYY-MM.",
+            "schema": {
+              "example": "2026-10",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffingBulkPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The month has not started."
+          }
+        },
+        "tags": [
+          "StaffingInvoices"
+        ]
+      },
+      "post": {
+        "operationId": "StaffingInvoicesController_bulkRaise",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffingBulkRaiseDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffingBulkRaised"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The month has not started, or an invoice is ticked twice."
+          }
+        },
+        "tags": [
+          "StaffingInvoices"
+        ]
+      }
+    },
     "/invoices/staffing/preview": {
       "post": {
         "operationId": "StaffingInvoicesController_preview",
@@ -61512,6 +61610,219 @@
           "mode",
           "sites",
           "consolidatedInvoice"
+        ]
+      },
+      "StaffingBulkRow": {
+        "type": "object",
+        "properties": {
+          "site": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "READY",
+              "PROBLEM",
+              "INVOICED"
+            ]
+          },
+          "problem": {
+            "type": "string",
+            "nullable": true
+          },
+          "headcount": {
+            "type": "number",
+            "nullable": true
+          },
+          "subtotalPaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "totalPaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "warning": {
+            "type": "string",
+            "nullable": true
+          },
+          "invoice": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StaffingExistingInvoice"
+              }
+            ]
+          }
+        },
+        "required": [
+          "site",
+          "status",
+          "problem",
+          "headcount",
+          "subtotalPaise",
+          "totalPaise",
+          "warning",
+          "invoice"
+        ]
+      },
+      "StaffingBulkClient": {
+        "type": "object",
+        "properties": {
+          "clientId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "clientName": {
+            "type": "string"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StaffingBulkRow"
+            }
+          }
+        },
+        "required": [
+          "clientId",
+          "clientName",
+          "rows"
+        ]
+      },
+      "StaffingBulkPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StaffingBulkClient"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "StaffingBulkItemDto": {
+        "type": "object",
+        "properties": {
+          "clientId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "site": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 120
+          }
+        },
+        "required": [
+          "clientId"
+        ]
+      },
+      "StaffingBulkRaiseDto": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string",
+            "example": "2026-10",
+            "description": "The month to bill, YYYY-MM."
+          },
+          "items": {
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StaffingBulkItemDto"
+            }
+          },
+          "invoiceDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "description": "Leave out for today (India)."
+          }
+        },
+        "required": [
+          "month",
+          "items"
+        ]
+      },
+      "StaffingBulkResult": {
+        "type": "object",
+        "properties": {
+          "clientId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "clientName": {
+            "type": "string",
+            "nullable": true
+          },
+          "site": {
+            "type": "string",
+            "nullable": true
+          },
+          "invoice": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StaffingExistingInvoice"
+              }
+            ]
+          },
+          "totalPaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "clientId",
+          "clientName",
+          "site",
+          "invoice",
+          "totalPaise",
+          "error"
+        ]
+      },
+      "StaffingBulkRaised": {
+        "type": "object",
+        "properties": {
+          "raised": {
+            "type": "number"
+          },
+          "failed": {
+            "type": "number"
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StaffingBulkResult"
+            }
+          }
+        },
+        "required": [
+          "raised",
+          "failed",
+          "results"
         ]
       },
       "StaffingAdjustmentDto": {

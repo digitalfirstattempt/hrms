@@ -12,6 +12,7 @@ import { StaffingExtraDefaultsController } from './staffing-extra-defaults.contr
 import { StaffingExtrasController } from './staffing-extras.controller.js';
 import { StaffingExtrasService } from './staffing-extras.service.js';
 import { StaffingInvoicesController } from './staffing-invoices.controller.js';
+import { StaffingBulkService } from './staffing-bulk.service.js';
 import { StaffingInvoicesService } from './staffing-invoices.service.js';
 
 @Module({
@@ -33,6 +34,7 @@ import { StaffingInvoicesService } from './staffing-invoices.service.js';
     InvoicesService,
     InvoiceEmailsService,
     StaffingInvoicesService,
+    StaffingBulkService,
     StaffingExtrasService,
   ],
   exports: [InvoicesService],

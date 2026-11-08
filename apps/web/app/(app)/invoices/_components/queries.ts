@@ -624,3 +624,25 @@ export function useDownloadBillingDisputeFile() {
     mutationFn: ({ id, attachmentId }: { id: string; attachmentId: string }) => unwrap(api.GET("/billing-disputes/{id}/attachments/{attachmentId}", { params: { path: { id, attachmentId } }, parseAs: "blob" as const })),
   });
 }
+
+export type StaffingBulkRow = components["schemas"]["StaffingBulkRow"];
+export type StaffingBulkRaised = components["schemas"]["StaffingBulkRaised"];
+export type StaffingBulkRaiseBody = components["schemas"]["StaffingBulkRaiseDto"];
+
+/** Every payroll staffing client previewed for a month, a page of clients at a time (`GET /invoices/staffing/bulk`, T-1071). */
+export function useStaffingBulk(params: { month: string; q?: string; page: number; pageSize: number }) {
+  return useQuery({
+    queryKey: [INVOICES, "staffing-bulk", params],
+    queryFn: () => unwrap(api.GET("/invoices/staffing/bulk", { params: { query: params } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Raises the ticked staffing invoices, each on its own number (`POST /invoices/staffing/bulk`, T-1071). */
+export function useRaiseStaffingBulk() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: StaffingBulkRaiseBody) => unwrap(api.POST("/invoices/staffing/bulk", { body })),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: [INVOICES] }),
+  });
+}
