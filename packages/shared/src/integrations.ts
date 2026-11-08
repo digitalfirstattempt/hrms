@@ -63,3 +63,11 @@ export const INTEGRATION_NAME_MAX = 100;
 export const INTEGRATION_URL_MAX = 2048;
 /** Live (not archived) integrations at most: the list is read whole by the Owner's screen and every event looks each one up. */
 export const INTEGRATIONS_MAX = 20;
+
+/** Public API keys (T-1571, D-1100): at most this many live keys per agency, names up to this long. */
+export const API_KEYS_MAX = 10;
+export const API_KEY_NAME_MAX = 80;
+/** Every key starts with this, so a leaked one is easy to spot and revoke. */
+export const API_KEY_PREFIX = "fak_";
+/** The public API lives under this path (after the global `/api/v1`). A call counts as one `API_CALLS` unit. */
+export const PUBLIC_API_PATH = "public";

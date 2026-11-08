@@ -56,6 +56,7 @@ model Agency {
   platformPayments               PlatformPayment[]
   platformTransactions           PlatformTransaction[]
   usage                          AgencyUsage[]
+  apiKeys                        ApiKey[]
   appSettings                    AppSetting[]
   companySettings                CompanySettings[]
   platformSellerProfile          PlatformSellerProfile?
@@ -732,6 +733,7 @@ model User {
   permissionChangesBy            PermissionChange[]           @relation("PermissionChangeBy")
   permissionChangesAbout         PermissionChange[]           @relation("PermissionChangeAbout")
   integrationsCreated            Integration[]                @relation("IntegrationCreatedBy")
+  apiKeysCreated                 ApiKey[]                     @relation("ApiKeyCreatedBy")
   integrationChanges             IntegrationChange[]          @relation("IntegrationChangedBy")
   automationRulesCreated         AutomationRule[]             @relation("AutomationRuleCreatedBy")
   automationRuleChanges          AutomationRuleChange[]       @relation("AutomationRuleChangedBy")
@@ -6789,6 +6791,27 @@ model Integration {
   @@index([archivedAt, createdAt])
   @@index([createdById])
   @@map("integrations")
+}
+
+/// A key for the public API (T-1571, D-1100). Belongs to one agency; only the SHA-256 of the key is kept, the key itself is
+/// shown once when it is made. `keyPrefix` (first characters) tells keys apart on screen. A revoked key never opens a call.
+model ApiKey {
+  id          String    @id @default(uuid())
+  agencyId    String
+  name        String
+  keyPrefix   String
+  keyHash     String    @unique
+  createdById String
+  lastUsedAt  DateTime?
+  revokedAt   DateTime?
+  createdAt   DateTime  @default(now())
+
+  agency    Agency @relation(fields: [agencyId], references: [id])
+  createdBy User   @relation("ApiKeyCreatedBy", fields: [createdById], references: [id])
+
+  @@index([agencyId, createdAt])
+  @@index([createdById])
+  @@map("api_keys")
 }
 
 enum IntegrationChangeKind {

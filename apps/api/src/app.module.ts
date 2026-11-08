@@ -67,6 +67,7 @@ import { AuditModule } from './audit/audit.module.js';
 import { DataMigrationModule } from './data-migration/data-migration.module.js';
 import { DataRecoveryModule } from './data-recovery/data-recovery.module.js';
 import { IntegrationsModule } from './integrations/integrations.module.js';
+import { PublicApiModule } from './public-api/public-api.module.js';
 import { AutomationModule } from './automation/automation.module.js';
 import { RetentionModule } from './retention/retention.module.js';
 import { ScheduledReportsModule } from './scheduled-reports/scheduled-reports.module.js';
@@ -167,6 +168,7 @@ import { VendorsModule } from './vendors/vendors.module.js';
     LimitsModule,
     PlatformBillingModule,
     IntegrationsModule,
+    PublicApiModule,
     AutomationModule,
     PerformanceModule,
     DailyCountsModule,
