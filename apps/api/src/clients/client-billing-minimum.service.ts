@@ -319,6 +319,23 @@ export class ClientBillingMinimumService {
     clientId: string,
     dto: AddMinimumExceptionDto,
   ): Promise<MinimumExceptionResponse> {
+    try {
+      const id = await this.prisma.$transaction((tx) =>
+        this.createExceptionIn(tx, caller, clientId, dto),
+      );
+      return this.readException(id);
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        throw new ConflictException(
+          `${monthLabel(dto.month)} already has an exception. Cancel it first to add another.`,
+        );
+      }
+      throw error;
+    }
+  }
+
+  /** Checks an exception's figures against its kind (also used for a Manager's request, T-1152): no writes. */
+  checkExceptionShape(dto: AddMinimumExceptionDto): BillingMinimum {
     const figures: BillingMinimum = {
       minMonthlyPaise: dto.minMonthlyPaise ?? null,
       minHeadcount: dto.minHeadcount ?? null,
@@ -335,71 +352,74 @@ export class ClientBillingMinimumService {
         'Give the minimum monthly charge or the head count to use that month.',
       );
     }
+    return figures;
+  }
+
+  /**
+   * Makes the month's exception inside the caller's transaction (the Owner's own add and the approval of a Manager's
+   * request, T-1152): lock, scope, model check, invoiced month, one live exception, row and change row. Returns its id.
+   */
+  async createExceptionIn(
+    tx: Prisma.TransactionClient,
+    caller: Caller,
+    clientId: string,
+    dto: AddMinimumExceptionDto,
+    noteFrom?: string,
+  ): Promise<string> {
+    const figures = this.checkExceptionShape(dto);
     const monthFirst = `${dto.month}-01`;
     const label = monthLabel(dto.month);
-    try {
-      const id = await this.prisma.$transaction(async (tx) => {
-        await lockClient(tx, clientId);
-        await this.assertInScope(caller, clientId, tx);
-        const terms = await this.revisions.inForce(clientId, monthFirst, tx);
-        const error = billingMinimumError(terms?.terms.model ?? null, figures);
-        if (error) throw new BadRequestException(error);
-        const billed = await tx.invoice.findFirst({
-          where: {
-            clientId,
-            kind: 'STAFFING',
-            status: 'ISSUED',
-            billingMonth: toDbDate(monthFirst),
-          },
-          select: { number: true },
-        });
-        if (billed) {
-          throw new ConflictException(
-            `${label} is already invoiced (${billed.number}). Void that invoice first, or the exception would change nothing.`,
-          );
-        }
-        const live = await tx.clientBillingMinimumException.findFirst({
-          where: { clientId, month: toDbDate(monthFirst), cancelledAt: null },
-          select: { id: true },
-        });
-        if (live) {
-          throw new ConflictException(
-            `${label} already has an exception. Cancel it first to add another.`,
-          );
-        }
-        const created = await tx.clientBillingMinimumException.create({
-          data: {
-            clientId,
-            month: toDbDate(monthFirst),
-            kind: dto.kind,
-            ...figures,
-            reason: dto.reason,
-            createdById: caller.id,
-          },
-          select: { id: true },
-        });
-        await tx.clientBillingMinimumChange.create({
-          data: {
-            clientId,
-            action: 'EXCEPTION_ADDED',
-            month: toDbDate(monthFirst),
-            toMinMonthlyPaise: figures.minMonthlyPaise,
-            toMinHeadcount: figures.minHeadcount,
-            note: `${dto.kind === 'WAIVED' ? 'Waived' : 'Different figures'}: ${dto.reason}`,
-            changedById: caller.id,
-          },
-        });
-        return created.id;
-      });
-      return this.readException(id);
-    } catch (error) {
-      if (isUniqueViolation(error)) {
-        throw new ConflictException(
-          `${label} already has an exception. Cancel it first to add another.`,
-        );
-      }
-      throw error;
+    await lockClient(tx, clientId);
+    await this.assertInScope(caller, clientId, tx);
+    const terms = await this.revisions.inForce(clientId, monthFirst, tx);
+    const error = billingMinimumError(terms?.terms.model ?? null, figures);
+    if (error) throw new BadRequestException(error);
+    const billed = await tx.invoice.findFirst({
+      where: {
+        clientId,
+        kind: 'STAFFING',
+        status: 'ISSUED',
+        billingMonth: toDbDate(monthFirst),
+      },
+      select: { number: true },
+    });
+    if (billed) {
+      throw new ConflictException(
+        `${label} is already invoiced (${billed.number}). Void that invoice first, or the exception would change nothing.`,
+      );
     }
+    const live = await tx.clientBillingMinimumException.findFirst({
+      where: { clientId, month: toDbDate(monthFirst), cancelledAt: null },
+      select: { id: true },
+    });
+    if (live) {
+      throw new ConflictException(
+        `${label} already has an exception. Cancel it first to add another.`,
+      );
+    }
+    const created = await tx.clientBillingMinimumException.create({
+      data: {
+        clientId,
+        month: toDbDate(monthFirst),
+        kind: dto.kind,
+        ...figures,
+        reason: dto.reason,
+        createdById: caller.id,
+      },
+      select: { id: true },
+    });
+    await tx.clientBillingMinimumChange.create({
+      data: {
+        clientId,
+        action: 'EXCEPTION_ADDED',
+        month: toDbDate(monthFirst),
+        toMinMonthlyPaise: figures.minMonthlyPaise,
+        toMinHeadcount: figures.minHeadcount,
+        note: `${dto.kind === 'WAIVED' ? 'Waived' : 'Different figures'}: ${dto.reason}${noteFrom ? ` (${noteFrom})` : ''}`,
+        changedById: caller.id,
+      },
+    });
+    return created.id;
   }
 
   async cancelException(
@@ -505,11 +525,11 @@ export class ClientBillingMinimumService {
     };
   }
 
-  private async visible(caller: Caller, clientId: string): Promise<void> {
+  async visible(caller: Caller, clientId: string): Promise<void> {
     await this.assertInScope(caller, clientId, this.prisma);
   }
 
-  private async assertInScope(
+  async assertInScope(
     caller: Caller,
     clientId: string,
     db: Pick<Prisma.TransactionClient, 'client'>,

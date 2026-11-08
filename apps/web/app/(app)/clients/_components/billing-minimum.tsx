@@ -5,6 +5,7 @@ import {
   MINIMUM_EXCEPTION_KIND_LABEL,
   MINIMUM_EXCEPTION_KINDS,
   MINIMUM_REASON_MAX,
+  MINIMUM_REQUEST_STATUS_LABEL,
   type ClientCommercialModel,
   type MinimumExceptionKind,
 } from "@fa/shared";
@@ -22,24 +23,35 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { errorMessage } from "@/lib/api/errors";
+import { useCurrentUser } from "@/lib/session";
 import { currentMonthInIndia, formatDateTimeWithYear, formatMonth } from "@/lib/datetime";
 import { formatPaise, paiseToRupeeInput, rupeeInputToPaise } from "@/lib/money";
 import { wholeOrNull } from "@/lib/number-input";
 import {
   useAddException,
+  useApproveRequest,
   useBillingMinimum,
   useCancelException,
   useMinimumChanges,
   useMinimumExceptions,
+  useMinimumRequests,
+  useRejectRequest,
+  useRequestException,
   useSetMinimum,
+  useWithdrawRequest,
   type MinimumChange,
   type MinimumException,
+  type MinimumRequest,
 } from "./billing-minimum-queries";
 
 const ACTION_LABEL: Record<MinimumChange["action"], string> = {
   TERMS_SET: "Minimum set",
   EXCEPTION_ADDED: "Exception added",
   EXCEPTION_CANCELLED: "Exception cancelled",
+  REQUEST_SUBMITTED: "Exception requested",
+  REQUEST_REJECTED: "Request rejected",
+  REQUEST_WITHDRAWN: "Request withdrawn",
 };
 
 const figures = (m: { minMonthlyPaise: number | null; minHeadcount: number | null }) =>
@@ -112,8 +124,10 @@ function StandingForm({ clientId, model, current, onDone }: { clientId: string; 
   );
 }
 
-function ExceptionForm({ clientId, model, onDone }: { clientId: string; model: ClientCommercialModel; onDone: () => void }) {
-  const add = useAddException(clientId);
+function ExceptionForm({ clientId, model, asRequest, onDone }: { clientId: string; model: ClientCommercialModel; asRequest: boolean; onDone: () => void }) {
+  const direct = useAddException(clientId);
+  const asked = useRequestException(clientId);
+  const add = asRequest ? asked : direct;
   const [month, setMonth] = useState(currentMonthInIndia());
   const [kind, setKind] = useState<MinimumExceptionKind>("WAIVED");
   const [money, setMoney] = useState("");
@@ -136,14 +150,14 @@ function ExceptionForm({ clientId, model, onDone }: { clientId: string; model: C
     setProblem(null);
     add.mutate(body, {
       onSuccess: () => {
-        toast.success("Exception added.");
+        toast.success(asRequest ? "Request sent to the Owner." : "Exception added.");
         onDone();
       },
     });
   };
 
   return (
-    <Form error={add.error} onSubmit={onSubmit} aria-label="Add exception" className="grid grid-cols-[minmax(0,1fr)] gap-3 rounded-xl border bg-muted/40 p-3">
+    <Form error={add.error} onSubmit={onSubmit} aria-label={asRequest ? "Request exception" : "Add exception"} className="grid grid-cols-[minmax(0,1fr)] gap-3 rounded-xl border bg-muted/40 p-3">
       <MonthSwitch month={month} onChange={setMonth} />
       <Field id="kind" label="What happens that month" required>
         <Select value={kind} onValueChange={(v) => setKind(v === "OVERRIDE" ? "OVERRIDE" : "WAIVED")}>
@@ -187,7 +201,7 @@ function ExceptionForm({ clientId, model, onDone }: { clientId: string; model: C
           Cancel
         </Button>
         <Button type="submit" size="sm" disabled={add.isPending}>
-          {add.isPending ? "Saving…" : "Add exception"}
+          {add.isPending ? "Saving…" : asRequest ? "Send request" : "Add exception"}
         </Button>
       </div>
     </Form>
@@ -264,6 +278,110 @@ function Exceptions({ clientId, canWrite }: { clientId: string; canWrite: boolea
   );
 }
 
+function Request({ clientId, request, isOwner, mine }: { clientId: string; request: MinimumRequest; isOwner: boolean; mine: boolean }) {
+  const approve = useApproveRequest(clientId);
+  const reject = useRejectRequest(clientId);
+  const withdraw = useWithdrawRequest(clientId);
+  const [rejecting, setRejecting] = useState(false);
+  const pending = request.status === "PENDING";
+  const tone = request.status === "APPROVED" ? "success" : request.status === "PENDING" ? "warning" : "neutral";
+  const onReject = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const reason = String(new FormData(event.currentTarget).get("reason") ?? "").trim();
+    reject.mutate(
+      { id: request.id, reason },
+      {
+        onSuccess: () => {
+          toast.success("Request rejected.");
+          setRejecting(false);
+        },
+      },
+    );
+  };
+  return (
+    <li className="grid gap-1 rounded-md border px-3 py-2 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="font-medium">{formatMonth(request.month.slice(0, 7))}</span>
+        <StatusBadge tone={tone}>{MINIMUM_REQUEST_STATUS_LABEL[request.status]}</StatusBadge>
+      </div>
+      <span>
+        {MINIMUM_EXCEPTION_KIND_LABEL[request.kind]}
+        {request.kind === "OVERRIDE" && ` · ${figures(request)}`}
+      </span>
+      <p className="break-words whitespace-pre-line text-muted-foreground">{request.reason}</p>
+      <span className="text-muted-foreground">
+        {request.requestedBy.name} · {formatDateTimeWithYear(request.createdAt)}
+      </span>
+      {request.decidedBy && (
+        <span className="break-words text-muted-foreground">
+          {request.decidedBy.name}
+          {request.decisionNote ? `: ${request.decisionNote}` : ""}
+        </span>
+      )}
+      {approve.error && (
+        <ErrorNote variant="plain" size="xs">
+          {errorMessage(approve.error)}
+        </ErrorNote>
+      )}
+      {withdraw.error && (
+        <ErrorNote variant="plain" size="xs">
+          {errorMessage(withdraw.error)}
+        </ErrorNote>
+      )}
+      {pending && isOwner && !rejecting && (
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" size="sm" disabled={approve.isPending} onClick={() => approve.mutate(request.id, { onSuccess: () => toast.success("Exception added.") })}>
+            {approve.isPending ? "Saving…" : "Approve"}
+          </Button>
+          <Button type="button" variant="outline" size="sm" onClick={() => setRejecting(true)}>
+            Reject
+          </Button>
+        </div>
+      )}
+      {pending && mine && !isOwner && (
+        <Button type="button" variant="ghost" size="sm" className="justify-self-start" disabled={withdraw.isPending} onClick={() => withdraw.mutate(request.id, { onSuccess: () => toast.success("Request withdrawn.") })}>
+          <X /> Withdraw request
+        </Button>
+      )}
+      {pending && isOwner && rejecting && (
+        <Form error={reject.error} onSubmit={onReject} aria-label="Reject request" className="grid grid-cols-[minmax(0,1fr)] gap-2 rounded-xl border bg-muted/40 p-3">
+          <Field id={`reject-${request.id}`} name="reason" label="Why reject" required>
+            <Input id={`reject-${request.id}`} name="reason" autoFocus required maxLength={MINIMUM_REASON_MAX} />
+          </Field>
+          <FormErrorNote />
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" size="sm" onClick={() => setRejecting(false)}>
+              Back
+            </Button>
+            <Button type="submit" size="sm" disabled={reject.isPending}>
+              {reject.isPending ? "Saving…" : "Reject request"}
+            </Button>
+          </div>
+        </Form>
+      )}
+    </li>
+  );
+}
+
+function Requests({ clientId, isOwner, meId }: { clientId: string; isOwner: boolean; meId: string }) {
+  const [page, setPage] = useState(1);
+  const { data, isPending, error } = useMinimumRequests(clientId, page);
+  if (error) return <LoadError error={error} compact />;
+  if (isPending) return <Skeleton className="h-10" />;
+  if (data.total === 0) return null;
+  return (
+    <div className="grid gap-2">
+      <h5 className="text-xs font-medium text-muted-foreground">Exception requests</h5>
+      <ul className="grid gap-2">
+        {data.items.map((r) => (
+          <Request key={r.id} clientId={clientId} request={r} isOwner={isOwner} mine={r.requestedBy.id === meId} />
+        ))}
+      </ul>
+      {data.total > data.pageSize && <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={setPage} />}
+    </div>
+  );
+}
+
 function Changes({ clientId }: { clientId: string }) {
   const [page, setPage] = useState(1);
   const { data, isPending, error } = useMinimumChanges(clientId, page, true);
@@ -279,7 +397,7 @@ function Changes({ clientId }: { clientId: string }) {
               {c.month && c.action === "TERMS_SET" && ` · from ${formatMonth(c.month.slice(0, 7))}`}
               {c.month && c.action !== "TERMS_SET" && ` · ${formatMonth(c.month.slice(0, 7))}`}
             </span>
-            {c.action !== "EXCEPTION_ADDED" && c.action !== "EXCEPTION_CANCELLED" && (
+            {c.action === "TERMS_SET" && (
               <span className="tabular text-muted-foreground">
                 {figures({ minMonthlyPaise: c.fromMinMonthlyPaise, minHeadcount: c.fromMinHeadcount })} to {figures({ minMonthlyPaise: c.toMinMonthlyPaise, minHeadcount: c.toMinHeadcount })}
               </span>
@@ -301,7 +419,8 @@ function Changes({ clientId }: { clientId: string }) {
  * head count commitment, and one month's exceptions. The Owner writes (`isOwner`); Manager and Accounts read. The web
  * never prices a month: the "Try a month" panel prints what the API's quote adds.
  */
-export function BillingMinimum({ clientId, model, isOwner }: { clientId: string; model: ClientCommercialModel; isOwner: boolean }) {
+export function BillingMinimum({ clientId, model, isOwner, canRequest }: { clientId: string; model: ClientCommercialModel; isOwner: boolean; canRequest: boolean }) {
+  const { id: meId } = useCurrentUser();
   const { data, isPending, error } = useBillingMinimum(clientId);
   const [editing, setEditing] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -344,12 +463,13 @@ export function BillingMinimum({ clientId, model, isOwner }: { clientId: string;
           )}
           <p className="text-xs text-muted-foreground">Applies to the whole client once, not to each site. Heads short of a commitment bill first, then the fee tops up to the monthly minimum.</p>
           <Exceptions clientId={clientId} canWrite={isOwner} />
-          {isOwner && !adding && (
+          <Requests clientId={clientId} isOwner={isOwner} meId={meId} />
+          {(isOwner || canRequest) && !adding && (
             <Button type="button" variant="outline" size="sm" className="justify-self-start" onClick={() => setAdding(true)}>
-              <Plus /> Add month exception
+              <Plus /> {isOwner ? "Add month exception" : "Request month exception"}
             </Button>
           )}
-          {adding && <ExceptionForm clientId={clientId} model={model} onDone={() => setAdding(false)} />}
+          {adding && <ExceptionForm clientId={clientId} model={model} asRequest={!isOwner} onDone={() => setAdding(false)} />}
           <Button type="button" variant="ghost" size="sm" className="justify-self-start" aria-expanded={showChanges} onClick={() => setShowChanges((v) => !v)}>
             <History /> {showChanges ? "Hide minimum history" : "Minimum history"}
           </Button>

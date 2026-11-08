@@ -63,6 +63,50 @@ export function useAddException(clientId: string) {
   });
 }
 
+export type MinimumRequest = components["schemas"]["MinimumRequestResponse"];
+
+/** A Manager's requests for month exceptions, newest first (T-1152, D-1126). */
+export function useMinimumRequests(clientId: string, page: number) {
+  return useQuery({
+    queryKey: [...MINIMUM(clientId), "requests", page],
+    queryFn: () => unwrap(api.GET("/clients/{clientId}/billing-minimum/requests", { params: { path: { clientId }, query: { page } } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useRequestException(clientId: string) {
+  const refresh = useRefresh(clientId);
+  return useMutation({
+    mutationFn: (body: AddExceptionBody) => unwrap(api.POST("/clients/{clientId}/billing-minimum/requests", { params: { path: { clientId } }, body })),
+    onSuccess: refresh,
+  });
+}
+
+export function useApproveRequest(clientId: string) {
+  const refresh = useRefresh(clientId);
+  return useMutation({
+    mutationFn: (id: string) => unwrap(api.POST("/clients/{clientId}/billing-minimum/requests/{id}/approve", { params: { path: { clientId, id } }, body: {} })),
+    onSuccess: refresh,
+  });
+}
+
+export function useRejectRequest(clientId: string) {
+  const refresh = useRefresh(clientId);
+  return useMutation({
+    mutationFn: ({ id, reason }: { id: string; reason: string }) =>
+      unwrap(api.POST("/clients/{clientId}/billing-minimum/requests/{id}/reject", { params: { path: { clientId, id } }, body: { reason } })),
+    onSuccess: refresh,
+  });
+}
+
+export function useWithdrawRequest(clientId: string) {
+  const refresh = useRefresh(clientId);
+  return useMutation({
+    mutationFn: (id: string) => unwrap(api.POST("/clients/{clientId}/billing-minimum/requests/{id}/withdraw", { params: { path: { clientId, id } } })),
+    onSuccess: refresh,
+  });
+}
+
 export function useCancelException(clientId: string) {
   const refresh = useRefresh(clientId);
   return useMutation({

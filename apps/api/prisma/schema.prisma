@@ -269,6 +269,17 @@ enum BillingMinimumAction {
   TERMS_SET
   EXCEPTION_ADDED
   EXCEPTION_CANCELLED
+  REQUEST_SUBMITTED
+  REQUEST_REJECTED
+  REQUEST_WITHDRAWN
+}
+
+/// A Manager's request for a month exception (T-1152, D-1126). Matches `MINIMUM_REQUEST_STATUSES` in @fa/shared.
+enum BillingMinimumRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  WITHDRAWN
 }
 
 /// Matches `SITE_BILLING_MODES` in @fa/shared (T-910, D-405).
@@ -859,6 +870,8 @@ model User {
   billingMinimumExceptionsMade          ClientBillingMinimumException[]       @relation("BillingMinimumExceptionBy")
   billingMinimumExceptionsCancelled     ClientBillingMinimumException[]       @relation("BillingMinimumExceptionCancelledBy")
   billingMinimumChangesMade             ClientBillingMinimumChange[]          @relation("BillingMinimumChangeBy")
+  billingMinimumRequestsMade            ClientBillingMinimumRequest[]         @relation("BillingMinimumRequestBy")
+  billingMinimumRequestsDecided         ClientBillingMinimumRequest[]         @relation("BillingMinimumRequestDecidedBy")
   siteBillingSet                        ClientSiteBilling[]                   @relation("SiteBillingSetBy")
   billingSitesSet                       ClientBillingSite[]                   @relation("BillingSiteSetBy")
   siteBillingChangesMade                ClientSiteBillingChange[]             @relation("SiteBillingChangeBy")
@@ -1362,6 +1375,7 @@ model Client {
   billingMinimums          ClientBillingMinimum[]
   billingMinimumExceptions ClientBillingMinimumException[]
   billingMinimumChanges    ClientBillingMinimumChange[]
+  billingMinimumRequests   ClientBillingMinimumRequest[]
   siteBilling              ClientSiteBilling?
   billingSites             ClientBillingSite[]
   siteBillingChanges       ClientSiteBillingChange[]
@@ -7513,12 +7527,47 @@ model ClientBillingMinimumException {
   client      Client @relation(fields: [clientId], references: [id])
   createdBy   User   @relation("BillingMinimumExceptionBy", fields: [createdById], references: [id])
   cancelledBy User?  @relation("BillingMinimumExceptionCancelledBy", fields: [cancelledById], references: [id])
+  request     ClientBillingMinimumRequest?
 
   @@unique([clientId, month], where: raw("\"cancelledAt\" IS NULL"))
   @@index([clientId, month])
   @@index([createdById])
   @@index([cancelledById])
   @@map("client_billing_minimum_exceptions")
+}
+
+/// A Manager's request for one month's exception, waiting for the Owner (T-1152, D-1126). Approving it makes the exception
+/// (`exceptionId`); the figures are the ones asked for and the Owner never edits them. One pending request per client and month.
+model ClientBillingMinimumRequest {
+  id              String                      @id @default(uuid())
+  clientId        String
+  /// The first day of the month it is for.
+  month           DateTime                    @db.Date
+  kind            BillingMinimumExceptionKind
+  minMonthlyPaise Int?
+  minHeadcount    Int?
+  reason          String
+  status          BillingMinimumRequestStatus @default(PENDING)
+  requestedById   String
+  createdAt       DateTime                    @default(now())
+  decidedById     String?
+  decidedAt       DateTime?
+  /// The Owner's reason for a rejection (optional note on an approval).
+  decisionNote    String?
+  /// The exception an approval made.
+  exceptionId     String?                     @unique
+
+  client      Client                         @relation(fields: [clientId], references: [id])
+  requestedBy User                           @relation("BillingMinimumRequestBy", fields: [requestedById], references: [id])
+  decidedBy   User?                          @relation("BillingMinimumRequestDecidedBy", fields: [decidedById], references: [id])
+  exception   ClientBillingMinimumException? @relation(fields: [exceptionId], references: [id])
+
+  @@unique([clientId, month], where: raw("\"status\" = 'PENDING'"))
+  @@index([clientId, createdAt])
+  @@index([status])
+  @@index([requestedById])
+  @@index([decidedById])
+  @@map("client_billing_minimum_requests")
 }
 
 /// Audit log of minimum billing (T-896, D-374): one row per step, with the figures before and after.

@@ -19,6 +19,7 @@ import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
 import { PaginationQuery } from '../common/pagination.query.js';
 import { ClientBillingMinimumService } from './client-billing-minimum.service.js';
+import { ClientMinimumRequestsService } from './client-minimum-requests.service.js';
 import {
   AddMinimumExceptionDto,
   CancelMinimumExceptionDto,
@@ -29,7 +30,15 @@ import {
   MinimumChangePage,
   MinimumExceptionPage,
   MinimumExceptionResponse,
+  MinimumRequestPage,
+  MinimumRequestResponse,
 } from './dto/billing-minimum.response.js';
+import {
+  ApproveMinimumRequestDto,
+  RejectMinimumRequestDto,
+  RequestMinimumExceptionDto,
+} from './dto/minimum-request.dto.js';
+import { ListMinimumRequestsQuery } from './dto/minimum-request.query.js';
 import { ListMinimumExceptionsQuery } from './dto/minimum-exceptions.query.js';
 
 /**
@@ -38,7 +47,10 @@ import { ListMinimumExceptionsQuery } from './dto/minimum-exceptions.query.js';
  */
 @Controller('clients/:clientId/billing-minimum')
 export class ClientBillingMinimumController {
-  constructor(private readonly minimum: ClientBillingMinimumService) {}
+  constructor(
+    private readonly minimum: ClientBillingMinimumService,
+    private readonly requests: ClientMinimumRequestsService,
+  ) {}
 
   @Get()
   @Roles('BOSS', 'MANAGER', 'ACCOUNTS')
@@ -124,5 +136,77 @@ export class ClientBillingMinimumController {
     @Query() query: PaginationQuery,
   ): Promise<MinimumChangePage> {
     return this.minimum.changes(user, clientId, query);
+  }
+
+  @Get('requests')
+  @Roles('BOSS', 'MANAGER', 'ACCOUNTS')
+  @ApiOkResponse({ type: MinimumRequestPage })
+  @ApiNotFoundResponse({ description: 'Not found or outside your clients.' })
+  listRequests(
+    @CurrentUser() user: SessionUser,
+    @Param('clientId', ParseUUIDPipe) clientId: string,
+    @Query() query: ListMinimumRequestsQuery,
+  ): Promise<MinimumRequestPage> {
+    return this.requests.list(user, clientId, query);
+  }
+
+  /** A Manager asks for a month exception (T-1152, D-1126); the Owner adds one directly. */
+  @Post('requests')
+  @Roles('MANAGER')
+  @ApiOkResponse({ type: MinimumRequestResponse })
+  @ApiBadRequestResponse({ description: 'The request does not add up.' })
+  @ApiConflictResponse({
+    description: 'The month has an exception or a request waiting.',
+  })
+  @ApiNotFoundResponse({ description: 'Not found or outside your clients.' })
+  request(
+    @CurrentUser() user: SessionUser,
+    @Param('clientId', ParseUUIDPipe) clientId: string,
+    @Body() body: RequestMinimumExceptionDto,
+  ): Promise<MinimumRequestResponse> {
+    return this.requests.request(user, clientId, body);
+  }
+
+  @Post('requests/:id/approve')
+  @Roles('BOSS')
+  @ApiOkResponse({ type: MinimumRequestResponse })
+  @ApiConflictResponse({
+    description: 'Decided already, or the month can no longer take it.',
+  })
+  @ApiNotFoundResponse({ description: 'Not found or outside your clients.' })
+  approveRequest(
+    @CurrentUser() user: SessionUser,
+    @Param('clientId', ParseUUIDPipe) clientId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: ApproveMinimumRequestDto,
+  ): Promise<MinimumRequestResponse> {
+    return this.requests.approve(user, clientId, id, body.note ?? null);
+  }
+
+  @Post('requests/:id/reject')
+  @Roles('BOSS')
+  @ApiOkResponse({ type: MinimumRequestResponse })
+  @ApiConflictResponse({ description: 'Decided already.' })
+  @ApiNotFoundResponse({ description: 'Not found or outside your clients.' })
+  rejectRequest(
+    @CurrentUser() user: SessionUser,
+    @Param('clientId', ParseUUIDPipe) clientId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: RejectMinimumRequestDto,
+  ): Promise<MinimumRequestResponse> {
+    return this.requests.reject(user, clientId, id, body.reason);
+  }
+
+  @Post('requests/:id/withdraw')
+  @Roles('MANAGER')
+  @ApiOkResponse({ type: MinimumRequestResponse })
+  @ApiConflictResponse({ description: 'Decided already.' })
+  @ApiNotFoundResponse({ description: 'Not found or outside your clients.' })
+  withdrawRequest(
+    @CurrentUser() user: SessionUser,
+    @Param('clientId', ParseUUIDPipe) clientId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<MinimumRequestResponse> {
+    return this.requests.withdraw(user, clientId, id);
   }
 }
