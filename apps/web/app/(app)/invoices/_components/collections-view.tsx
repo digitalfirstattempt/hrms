@@ -185,6 +185,7 @@ function FollowUpRow({ row, onOpen }: { row: CollectionRow; onOpen: () => void }
           ) : (
             <StatusBadge tone="neutral">No commitment</StatusBadge>
           )}
+          {row.disputed && <StatusBadge tone="warning">Disputed</StatusBadge>}
           {escalation && <StatusBadge tone="warning">Escalated</StatusBadge>}
         </div>
         {commitment && (

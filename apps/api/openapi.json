@@ -60089,6 +60089,9 @@
               }
             ]
           },
+          "disputed": {
+            "type": "boolean"
+          },
           "escalation": {
             "nullable": true,
             "type": "object",
@@ -60111,6 +60114,7 @@
           "outstandingPaise",
           "reminders",
           "commitment",
+          "disputed",
           "escalation"
         ]
       },

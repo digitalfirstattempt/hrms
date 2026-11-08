@@ -16615,6 +16615,7 @@ export interface components {
             outstandingPaise: number;
             reminders: components["schemas"]["ReminderSummary"];
             commitment: components["schemas"]["OpenCommitment"] | null;
+            disputed: boolean;
             escalation: components["schemas"]["OpenEscalation"] | null;
         };
         CollectionPage: {

@@ -23,6 +23,16 @@ export type DisputeTotals = {
   upheldPaise: number;
 };
 
+/**
+ * Invoices with a live dispute, OPEN or waiting for approval (T-1174, D-935): collections pauses them, so no overdue
+ * notice, reminder or escalation goes out until the dispute ends (resolved, upheld or withdrawn).
+ */
+export const LIVE_DISPUTE_WHERE: Prisma.InvoiceWhereInput = {
+  billingDisputes: {
+    some: { status: { in: [...BILLING_DISPUTE_LIVE_STATUSES] } },
+  },
+};
+
 /** The disputes a caller may read, narrowed by an invoice and a search over client, invoice number and description. */
 export function disputeBase(
   caller: Parameters<typeof invoiceScope>[0],

@@ -119,6 +119,9 @@ describe('Overdue invoice notices (e2e)', () => {
     await prisma.notification.deleteMany({
       where: { invoiceId: { in: invoiceIds } },
     });
+    await prisma.billingDispute.deleteMany({
+      where: { invoiceId: { in: invoiceIds } },
+    });
     await prisma.invoice.deleteMany({ where: { id: { in: invoiceIds } } });
     await prisma.client.deleteMany({ where: { id: { in: clientIds } } });
     for (const role of [...ROLES].reverse()) {
@@ -174,5 +177,38 @@ describe('Overdue invoice notices (e2e)', () => {
       data: { mutedNotificationKinds: ['INVOICE_OVERDUE'] },
     });
     expect(await bell(await sessionFor(muted))).toEqual([]);
+  });
+
+  it('sends no notice while the invoice has a live dispute, and sends it once the dispute ends (T-1174)', async () => {
+    const lone = await createDeepa('MANAGER', boss.id);
+    const client = await prisma.client.create({
+      data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
+        name: `Deepa Traders ${randomUUID().slice(0, 8)}`,
+        managerId: lone.id,
+        createdById: boss.id,
+      },
+      select: { id: true, name: true },
+    });
+    clientIds.push(client.id);
+    const inv = await invoice(client, -4);
+    const dispute = await prisma.billingDispute.create({
+      data: {
+        invoiceId: inv.id,
+        kind: 'DISPUTE',
+        reason: 'OTHER',
+        amountPaise: 1000,
+        description: 'Deepa disputes the days',
+        raisedById: accounts.id,
+      },
+      select: { id: true },
+    });
+    const cookie = await sessionFor(lone);
+    expect(await bell(cookie)).toEqual([]);
+    await prisma.billingDispute.update({
+      where: { id: dispute.id },
+      data: { status: 'WITHDRAWN' },
+    });
+    expect(await bell(cookie)).toHaveLength(1);
   });
 });

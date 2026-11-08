@@ -154,6 +154,10 @@ describe('Collections follow-up (e2e)', () => {
     });
     await prisma.collectionEscalation.deleteMany({ where: mine });
     await prisma.invoiceEmail.deleteMany({ where: mine });
+    await prisma.billingDisputeChange.deleteMany({
+      where: { dispute: mine },
+    });
+    await prisma.billingDispute.deleteMany({ where: mine });
     await prisma.invoice.deleteMany({ where: { id: { in: invoiceIds } } });
     await prisma.client.deleteMany({ where: { id: { in: clientIds } } });
     for (const role of [...ROLES].reverse()) {
@@ -702,6 +706,46 @@ describe('Collections follow-up (e2e)', () => {
             .body as List
         ).items.map((r) => r.invoiceId);
       expect(await ids(cookies.accounts)).toEqual(await ids(cookies.boss));
+    });
+  });
+
+  describe('a live billing dispute (T-1174, D-935)', () => {
+    it('marks the invoice disputed and refuses an escalation and a reminder until the dispute ends', async () => {
+      const id = await invoice(own, -15);
+      const dispute = await prisma.billingDispute.create({
+        data: {
+          invoiceId: id,
+          kind: 'DISPUTE',
+          reason: 'OTHER',
+          amountPaise: 1000,
+          description: 'Deepa disputes the rate',
+          raisedById: accounts.id,
+        },
+        select: { id: true },
+      });
+      const row = async () =>
+        (
+          (await api(cookies.boss).get(`?clientId=${own.id}&pageSize=100`)).body
+            .items as { invoiceId: string; disputed: boolean }[]
+        ).find((r) => r.invoiceId === id);
+      expect(await row()).toMatchObject({ disputed: true });
+      const escalate = () =>
+        api(cookies.accounts).post(`/${id}/escalations`, { note: 'Chase' });
+      expect((await escalate()).status).toBe(409);
+      expect(
+        (
+          await request(app.getHttpServer())
+            .post(`/api/v1/invoices/${id}/remind`)
+            .set('Cookie', cookies.accounts)
+            .set('X-Requested-With', 'fetch')
+        ).status,
+      ).toBe(409);
+      await prisma.billingDispute.update({
+        where: { id: dispute.id },
+        data: { status: 'WITHDRAWN' },
+      });
+      expect(await row()).toMatchObject({ disputed: false });
+      expect((await escalate()).status).toBe(201);
     });
   });
 
