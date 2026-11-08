@@ -1001,6 +1001,24 @@ describe('Multi-site payroll billing (e2e)', () => {
       ).toHaveLength(1);
     });
 
+    it('says why a site that turned billable after the minimum was billed does not re-open it (T-1273)', async () => {
+      const client = await makeClient();
+      await minimum(client.id, { minMonthlyPaise: 3_000_000 });
+      for (let i = 0; i < 3; i++) await person(client.id, 'Pune');
+      await setSites(client.id, 'PER_SITE');
+      const first = await raise(site(client.id, 'Pune'));
+      expect(first.status, JSON.stringify(first.body)).toBe(201);
+      // 600,000 of fee plus a 2,400,000 top-up: the month is complete.
+      expect(first.body.subtotalPaise).toBe(3_000_000);
+      for (let i = 0; i < 5; i++) await person(client.id, 'Nashik');
+      const late = await preview(site(client.id, 'Nashik'));
+      expect(late.status, JSON.stringify(late.body)).toBe(200);
+      // Only its own fee; the 8 people owe a 1,400,000 top-up, 1,000,000 less than was billed.
+      expect(late.body.subtotalPaise).toBe(1_000_000);
+      expect(late.body.warning).toContain('already billed');
+      expect(late.body.warning).toContain('not re-opened');
+    });
+
     it('bills the minimum once when two different sites are raised at the same moment', async () => {
       const client = await makeClient();
       await minimum(client.id, { minMonthlyPaise: 1_500_000 });

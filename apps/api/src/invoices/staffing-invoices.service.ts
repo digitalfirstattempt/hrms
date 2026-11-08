@@ -3,6 +3,7 @@ import {
   ConflictException,
   Injectable,
 } from '@nestjs/common';
+import { formatRupees } from '../payments/rupees.js';
 import {
   ignoredMinimumNote,
   NO_BILLING_MINIMUM,
@@ -758,6 +759,9 @@ export class StaffingInvoicesService {
           ignoredMinimumNote(terms.model, minimum.standing),
           plan.minimumDeferred
             ? `The client's minimum billing is charged on the invoice that completes the month, once every site with people deployed is invoiced (${split.context.sitesLeft} site${split.context.sitesLeft === 1 ? '' : 's'} left).`
+            : null,
+          plan.minimumOverbilledPaise > 0
+            ? `The month's minimum was already billed on this client's other site invoices. With this site the month is larger and owes ${formatRupees(plan.minimumOverbilledPaise)} less of it; the minimum is not re-opened or credited here (raise a credit note if the client should get it back).`
             : null,
         ]
           .filter(Boolean)
