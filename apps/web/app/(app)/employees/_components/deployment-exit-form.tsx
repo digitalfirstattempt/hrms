@@ -28,6 +28,7 @@ export function DeploymentExitForm({ deployment, onDone }: { deployment: Deploym
       {
         onSuccess: (result) => {
           toast.success(`${deployment.employee.name} exited ${deployment.client.name}.${result.settlementNote ? ` ${result.settlementNote}` : ""}`);
+          if (result.underCommitmentBy !== null) toast.warning(`The contract is now ${result.underCommitmentBy} under its committed headcount.`);
           onDone();
         },
       },

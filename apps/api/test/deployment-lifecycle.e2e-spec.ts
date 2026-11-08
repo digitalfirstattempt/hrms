@@ -598,6 +598,116 @@ describe('Deployment lifecycle and settlement (e2e)', () => {
     });
   });
 
+  it('flags an exit that takes a contract under its committed headcount and tells the Owner and Manager (T-1093)', async () => {
+    const { boss, manager, otherManager, tl } = await org();
+    const client = await seedClient(manager);
+    const agreementsPath = `/clients/${client.id}/agreements`;
+    const base = {
+      kind: 'MSA',
+      title: 'Headcount MSA',
+      status: 'ACTIVE',
+      effectiveOn: '2026-01-01',
+    };
+    for (const bad of [0, 1.5, 100001, 'ten']) {
+      await post(manager, agreementsPath, {
+        ...base,
+        committedHeadcount: bad,
+      }).then((r) => r.expect(400));
+    }
+    await post(tl, agreementsPath, { ...base, committedHeadcount: 2 }).then(
+      (r) => r.expect(403),
+    );
+    await post(otherManager, agreementsPath, {
+      ...base,
+      committedHeadcount: 2,
+    }).then((r) => r.expect(404));
+    const made = await post(manager, agreementsPath, {
+      ...base,
+      committedHeadcount: 2,
+    }).then((r) => r.expect(201));
+    expect(made.body).toMatchObject({
+      committedHeadcount: 2,
+      deployedHeadcount: 0,
+      underCommitmentBy: 2,
+    });
+    const agreementId = (made.body as { id: string }).id;
+
+    const people = await Promise.all(
+      [1, 2, 3].map(() => createDeepa('RECRUITER', manager.id)),
+    );
+    const deps: { id: string }[] = [];
+    for (const p of people) {
+      deps.push(await deploy(manager, p.id, client.id, { agreementId }));
+    }
+    const noticesOf = (userId: string) =>
+      prisma.notification.findMany({
+        where: { userId, kind: 'HEADCOUNT_UNDER_COMMITMENT' },
+        select: { message: true },
+      });
+
+    // 3 deployed against 2 committed: the first exit leaves 2, still met.
+    const first = await post(manager, `/deployments/${deps[0].id}/exit`, {
+      lastWorkingDay: LAST,
+      reason: 'Left.',
+    }).then((r) => r.expect(201));
+    expect(first.body.underCommitmentBy).toBeNull();
+    expect(await noticesOf(boss.id)).toHaveLength(0);
+
+    // The Owner exits the second: 1 deployed, 1 short. The Manager is told, not the person acting.
+    const impact = await get(
+      boss,
+      `/deployments/${deps[1].id}/contract-impact`,
+    ).then((r) => r.expect(200));
+    expect(impact.body).toMatchObject({
+      committedHeadcount: 2,
+      agreementHeadcountAfterExit: 1,
+      underCommitmentAfterExit: true,
+    });
+    const second = await post(boss, `/deployments/${deps[1].id}/exit`, {
+      lastWorkingDay: LAST,
+      reason: 'Left.',
+    }).then((r) => r.expect(201));
+    expect(second.body.underCommitmentBy).toBe(1);
+    const told = await noticesOf(manager.id);
+    expect(told).toHaveLength(1);
+    expect(told[0].message).toMatch(
+      /Headcount MSA.*1 deployed.*committed headcount of 2/,
+    );
+    expect(await noticesOf(boss.id)).toHaveLength(0);
+    expect(await noticesOf(otherManager.id)).toHaveLength(0);
+
+    // The Manager exits the last: the Owner is told.
+    const third = await post(manager, `/deployments/${deps[2].id}/exit`, {
+      lastWorkingDay: LAST,
+      reason: 'Left.',
+    }).then((r) => r.expect(201));
+    expect(third.body.underCommitmentBy).toBe(2);
+    expect(await noticesOf(boss.id)).toHaveLength(1);
+
+    const listed = await get(manager, agreementsPath).then((r) =>
+      r.expect(200),
+    );
+    expect(listed.body.items[0]).toMatchObject({
+      committedHeadcount: 2,
+      deployedHeadcount: 0,
+      underCommitmentBy: 2,
+    });
+
+    // A missing field leaves the commitment; null clears it.
+    const one = `${agreementsPath}/${agreementId}`;
+    const patched = await patch(manager, one, {
+      title: 'Headcount MSA v2',
+    }).then((r) => r.expect(200));
+    expect(patched.body.committedHeadcount).toBe(2);
+    const cleared = await patch(manager, one, {
+      committedHeadcount: null,
+    }).then((r) => r.expect(200));
+    expect(cleared.body).toMatchObject({
+      committedHeadcount: null,
+      underCommitmentBy: null,
+    });
+  });
+
   it('approve refuses a draft when a payslip now pays the month; recalculating clears it', async () => {
     const { boss, manager, accounts } = await org();
     const client = await seedClient(manager);

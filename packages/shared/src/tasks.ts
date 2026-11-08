@@ -80,6 +80,7 @@ const NOTIFICATION_KIND_DEFS = {
   PLATFORM_INVOICE_OVERDUE: { label: "Plan invoice overdue", href: "/plan-billing", required: "An unpaid subscription invoice can restrict your workspace." },
   SUPPORT_REQUEST_RAISED: { label: "Support request raised", href: "/support?view=platform", required: "An agency asked the platform for help." },
   SUPPORT_REQUEST_UPDATED: { label: "Support request update", href: "/support", required: "It tells you the platform took or ended your support request." },
+  HEADCOUNT_UNDER_COMMITMENT: { label: "Headcount under commitment", href: "/clients", required: "A client contract now has fewer people deployed than the headcount it commits to." },
 } as const satisfies Record<string, NotificationKindDef>;
 export type NotificationKind = keyof typeof NOTIFICATION_KIND_DEFS;
 

@@ -96,6 +96,24 @@ export class ClientAgreementResponse {
   })
   renewalStatus: AgreementRenewalStatus | null;
 
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description: 'Agreed headcount (T-1093, D-1112); null = no commitment.',
+  })
+  committedHeadcount: number | null;
+
+  @ApiProperty({ description: 'ACTIVE deployments on this agreement now.' })
+  deployedHeadcount: number;
+
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description:
+      'How many people under the commitment; null with none or while it is met.',
+  })
+  underCommitmentBy: number | null;
+
   @ApiProperty({ description: 'How many files were uploaded.' })
   versionCount: number;
 

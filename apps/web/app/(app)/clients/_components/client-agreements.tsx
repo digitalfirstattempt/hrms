@@ -173,6 +173,12 @@ function AgreementRow({
             From {formatBusinessDay(agreement.effectiveOn)}
             {agreement.expiresOn ? ` · to ${formatBusinessDay(agreement.expiresOn)}` : " · no expiry date"}
           </p>
+          {agreement.committedHeadcount !== null && (
+            <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+              Committed headcount {agreement.committedHeadcount} · {agreement.deployedHeadcount} deployed
+              {agreement.underCommitmentBy !== null && <StatusBadge tone="warning">Under commitment by {agreement.underCommitmentBy}</StatusBadge>}
+            </p>
+          )}
         </div>
         {canWrite && (
           <div className="flex shrink-0 gap-1">

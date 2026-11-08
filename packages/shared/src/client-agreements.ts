@@ -29,6 +29,9 @@ export type ClientAgreementExpiryState = (typeof CLIENT_AGREEMENT_EXPIRY_STATES)
 /** Longest agreement title. The API and the form read this one number. */
 export const CLIENT_AGREEMENT_TITLE_MAX = 160;
 
+/** Largest committed headcount on an agreement (T-1093, D-1112). The API, the database CHECK and the form read this number. */
+export const CLIENT_AGREEMENT_HEADCOUNT_MAX = 100000;
+
 /** Roles that add, edit, archive and upload versions: the clients' write roles (Owner, Manager within their clients). TL and Accounts read only (D-227). */
 export const CLIENT_AGREEMENT_WRITE_ROLES = ["BOSS", "MANAGER"] as const satisfies readonly Role[];
 

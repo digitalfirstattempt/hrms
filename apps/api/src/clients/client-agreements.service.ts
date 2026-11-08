@@ -36,6 +36,7 @@ import type {
 import type { CreateClientAgreementDto } from './dto/create-client-agreement.dto.js';
 import type { ListClientAgreementsQuery } from './dto/list-client-agreements.query.js';
 import type { UpdateClientAgreementDto } from './dto/update-client-agreement.dto.js';
+import { shortfallOf } from './headcount-commitment.js';
 import { CLIENT_NOT_FOUND, lockClient } from './lock-client.js';
 import { LimitsService } from '../limits/limits.service.js';
 
@@ -74,8 +75,14 @@ export const AGREEMENT_SELECT = {
   effectiveOn: true,
   expiresOn: true,
   renewalStatus: true,
+  committedHeadcount: true,
   archivedAt: true,
-  _count: { select: { versions: true } },
+  _count: {
+    select: {
+      versions: true,
+      deployments: { where: { status: 'ACTIVE' } },
+    },
+  },
   versions: {
     select: VERSION_SELECT,
     orderBy: { version: 'desc' },
@@ -150,6 +157,11 @@ export class ClientAgreementsService {
       effectiveOn: fromDbDate(row.effectiveOn),
       expiresOn: fromDbDate(row.expiresOn),
       expiry: agreementExpiry(row, today, windowDays),
+      deployedHeadcount: _count.deployments,
+      underCommitmentBy: shortfallOf(
+        row.committedHeadcount,
+        _count.deployments,
+      ),
       versionCount: _count.versions,
       currentVersion: versions[0] ? toVersion(versions[0]) : null,
       archivedAt: row.archivedAt?.toISOString() ?? null,
@@ -219,6 +231,7 @@ export class ClientAgreementsService {
           status: dto.status,
           effectiveOn: toDbDate(dto.effectiveOn),
           expiresOn: toDbDate(dto.expiresOn ?? null),
+          committedHeadcount: dto.committedHeadcount ?? null,
         },
         select: AGREEMENT_SELECT,
       });
@@ -249,6 +262,7 @@ export class ClientAgreementsService {
           status: dto.status,
           effectiveOn: toDbDate(effectiveOn),
           expiresOn: toDbDate(expiresOn),
+          committedHeadcount: dto.committedHeadcount,
         },
         select: AGREEMENT_SELECT,
       });
