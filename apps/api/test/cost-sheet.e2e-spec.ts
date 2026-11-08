@@ -10,6 +10,7 @@ import {
   type TestUser,
   bootApp,
   createDeepa,
+  deleteAgencySubscriptions,
   sessionFor,
   userIds,
 } from './helpers.js';
@@ -21,6 +22,7 @@ const day = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
 describe('Monthly payroll cost sheet (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
+  const agencyIds: string[] = [];
 
   const http = () => request(app.getHttpServer());
 
@@ -218,6 +220,8 @@ describe('Monthly payroll cost sheet (e2e)', () => {
       });
     }
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    await deleteAgencySubscriptions(prisma, agencyIds);
+    await prisma.agency.deleteMany({ where: { id: { in: agencyIds } } });
     await app.close();
   });
 
@@ -422,6 +426,67 @@ describe('Monthly payroll cost sheet (e2e)', () => {
       )
     ).expect(200);
     expect(own.body.total).toBe(0);
+  });
+
+  it('never shows one agency the clients, people or payroll cost of another (T-1003)', async () => {
+    const { boss } = await build();
+    const other = await prisma.agency.create({
+      data: { name: 'Deepa Staffing Z' },
+      select: { id: true },
+    });
+    agencyIds.push(other.id);
+    const otherBoss = await createDeepa('BOSS', null, { agencyId: other.id });
+    const otherClient = await prisma.client.create({
+      data: {
+        agencyId: other.id,
+        name: `Deepa Other ${randomUUID().slice(0, 8)}`,
+        serviceType: 'PAYROLL_STAFFING',
+        managerId: otherBoss.id,
+        createdById: otherBoss.id,
+      },
+      select: { id: true, name: true },
+    });
+    const person = await createDeepa('RECRUITER', otherBoss.id, {
+      agencyId: other.id,
+    });
+    await deploy(otherClient.id, person.id, otherBoss.id, 'Pune', '2032-01-01');
+    await payslip(person.id, otherBoss.id, { grossPaise: 5_000_000 });
+
+    const own = await (
+      await get(
+        otherBoss,
+        `/payroll-cost-sheet?month=${MONTH}&clientId=${otherClient.id}`,
+      )
+    ).expect(200);
+    expect(own.body.total).toBe(1);
+    expect(own.body.totals.grossPaise).toBe(5_000_000);
+
+    const byId = await (
+      await get(
+        boss,
+        `/payroll-cost-sheet?month=${MONTH}&clientId=${otherClient.id}`,
+      )
+    ).expect(200);
+    expect(byId.body).toMatchObject({ total: 0, items: [] });
+    expect(byId.body.totals.totalCostPaise).toBe(0);
+    const bySearch = await (
+      await get(
+        boss,
+        `/payroll-cost-sheet?month=${MONTH}&q=${encodeURIComponent(otherClient.name)}`,
+      )
+    ).expect(200);
+    expect(bySearch.body.total).toBe(0);
+    // The other agency's payroll is not in the Owner's totals either.
+    const all = await (
+      await get(boss, `/payroll-cost-sheet?month=${MONTH}`)
+    ).expect(200);
+    const mine = await (
+      await get(otherBoss, `/payroll-cost-sheet?month=${MONTH}`)
+    ).expect(200);
+    expect(mine.body.totals.grossPaise).toBe(5_000_000);
+    expect(
+      all.body.items.map((i: { clientId: string }) => i.clientId),
+    ).not.toContain(otherClient.id);
   });
 
   it('pages the rows, keeps the totals over every row and searches client and site', async () => {

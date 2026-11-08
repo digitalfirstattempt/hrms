@@ -188,7 +188,7 @@ export class CostSheetService {
     // today's status only from the day the row last changed (before that ACTIVE). A person with no working day
     // at all is split by calendar days so their payslip is never lost.
     return Prisma.sql`
-      ${payrollCtes(query.month)},
+      ${payrollCtes(query.month, caller.agencyId)},
       worked AS (
         SELECT dep."id", dep."userId", dep."clientId", dep."site", dep."startsOn", dep."days" AS "calendarDays",
           (

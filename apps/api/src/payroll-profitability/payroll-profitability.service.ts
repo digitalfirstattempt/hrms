@@ -209,7 +209,7 @@ export class PayrollProfitabilityService {
       ? Prisma.sql`AND c."name" ILIKE ${likePattern(query.q)}`
       : Prisma.empty;
     return Prisma.sql`
-      ${payrollCtes(query.month)},
+      ${payrollCtes(query.month, caller.agencyId)},
       cost AS (
         SELECT m."clientId",
           COUNT(*)::int AS "headcount",
