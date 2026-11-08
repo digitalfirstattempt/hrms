@@ -36,13 +36,15 @@ describe('Minimum billing exception requests (e2e)', () => {
   const get = (cookie: string, path: string) =>
     http().get(`/api/v1${path}`).set('Cookie', cookie);
 
-  const makeClient = async () => {
+  const makeClient = async (
+    commercialModel: 'PER_HEAD' | 'RETAINER' = 'PER_HEAD',
+  ) => {
     const client = await prisma.client.create({
       data: {
         agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa Staffing ${randomUUID().slice(0, 8)}`,
         serviceType: 'PAYROLL_STAFFING',
-        commercialModel: 'PER_HEAD',
+        commercialModel,
         feePaise: 200_000,
         managerId: manager.id,
         createdById: boss.id,
@@ -281,5 +283,18 @@ describe('Minimum billing exception requests (e2e)', () => {
     expect(res.status).toBe(409);
     const list = await get(cookies.boss, base(client.id, '/requests'));
     expect(list.body.items[0].status).toBe('PENDING');
+  });
+
+  it('a request the fee model could never approve is refused up front and queues nothing', async () => {
+    const client = await makeClient('RETAINER');
+    const res = await post(cookies.manager, base(client.id, '/requests'), {
+      month: '2027-03',
+      kind: 'OVERRIDE',
+      minMonthlyPaise: 500_000,
+      reason: 'x',
+    });
+    expect(res.status, JSON.stringify(res.body)).toBe(400);
+    const list = await get(cookies.boss, base(client.id, '/requests'));
+    expect(list.body.total).toBe(0);
   });
 });

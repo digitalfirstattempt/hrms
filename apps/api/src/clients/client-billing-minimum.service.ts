@@ -355,22 +355,15 @@ export class ClientBillingMinimumService {
     return figures;
   }
 
-  /**
-   * Makes the month's exception inside the caller's transaction (the Owner's own add and the approval of a Manager's
-   * request, T-1152): lock, scope, model check, invoiced month, one live exception, row and change row. Returns its id.
-   */
-  async createExceptionIn(
+  /** The fee-model check and the invoiced-month check an exception needs, shared by an Owner's add, a Manager's request and an approval. */
+  async assertModelAndMonthOpenIn(
     tx: Prisma.TransactionClient,
-    caller: Caller,
     clientId: string,
-    dto: AddMinimumExceptionDto,
-    noteFrom?: string,
-  ): Promise<string> {
-    const figures = this.checkExceptionShape(dto);
-    const monthFirst = `${dto.month}-01`;
-    const label = monthLabel(dto.month);
-    await lockClient(tx, clientId);
-    await this.assertInScope(caller, clientId, tx);
+    month: string,
+    figures: BillingMinimum,
+  ): Promise<void> {
+    const monthFirst = `${month}-01`;
+    const label = monthLabel(month);
     const terms = await this.revisions.inForce(clientId, monthFirst, tx);
     const error = billingMinimumError(terms?.terms.model ?? null, figures);
     if (error) throw new BadRequestException(error);
@@ -388,6 +381,25 @@ export class ClientBillingMinimumService {
         `${label} is already invoiced (${billed.number}). Void that invoice first, or the exception would change nothing.`,
       );
     }
+  }
+
+  /**
+   * Makes the month's exception inside the caller's transaction (the Owner's own add and the approval of a Manager's
+   * request, T-1152): lock, scope, model check, invoiced month, one live exception, row and change row. Returns its id.
+   */
+  async createExceptionIn(
+    tx: Prisma.TransactionClient,
+    caller: Caller,
+    clientId: string,
+    dto: AddMinimumExceptionDto,
+    noteFrom?: string,
+  ): Promise<string> {
+    const figures = this.checkExceptionShape(dto);
+    const monthFirst = `${dto.month}-01`;
+    const label = monthLabel(dto.month);
+    await lockClient(tx, clientId);
+    await this.assertInScope(caller, clientId, tx);
+    await this.assertModelAndMonthOpenIn(tx, clientId, dto.month, figures);
     const live = await tx.clientBillingMinimumException.findFirst({
       where: { clientId, month: toDbDate(monthFirst), cancelledAt: null },
       select: { id: true },

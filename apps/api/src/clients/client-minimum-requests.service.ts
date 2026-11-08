@@ -90,6 +90,12 @@ export class ClientMinimumRequestsService {
       const id = await this.prisma.$transaction(async (tx) => {
         await lockClient(tx, clientId);
         await this.minimum.assertInScope(caller, clientId, tx);
+        await this.minimum.assertModelAndMonthOpenIn(
+          tx,
+          clientId,
+          dto.month,
+          figures,
+        );
         const live = await tx.clientBillingMinimumException.findFirst({
           where: { clientId, month: monthFirst, cancelledAt: null },
           select: { id: true },
