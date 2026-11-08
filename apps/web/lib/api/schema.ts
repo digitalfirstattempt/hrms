@@ -5412,6 +5412,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/employer-cost-exemptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["EmployerCostExemptionsController_list"];
+        put?: never;
+        post: operations["EmployerCostExemptionsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/employer-cost-exemptions/{id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["EmployerCostExemptionsController_archive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/tax/config": {
         parameters: {
             query?: never;
@@ -15785,6 +15817,33 @@ export interface components {
             value?: number;
             capPaise?: number | null;
         };
+        EmployerCostExemptionPerson: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        EmployerCostExemptionResponse: {
+            /** Format: uuid */
+            id: string;
+            user: components["schemas"]["EmployerCostExemptionPerson"];
+            componentName: string;
+            reason: string | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        EmployerCostExemptionPage: {
+            items: components["schemas"]["EmployerCostExemptionResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        CreateEmployerCostExemptionDto: {
+            /** Format: uuid */
+            userId: string;
+            /** @description The name of the employer cost. */
+            componentName: string;
+            reason?: string | null;
+        };
         TaxSlabResponse: {
             fromPaise: number;
             rateBasisPoints: number;
@@ -16023,7 +16082,7 @@ export interface components {
             basePaise: number;
             amountPaise: number;
             /** @enum {string|null} */
-            skipped: "EMPLOYEE_TYPE" | "ABOVE_CEILING" | "ZERO" | null;
+            skipped: "EMPLOYEE_TYPE" | "ABOVE_CEILING" | "EXEMPT" | "ZERO" | null;
         };
         EmployerCostPreviewResponse: {
             /** Format: uuid */
@@ -35065,6 +35124,124 @@ export interface operations {
                 content?: never;
             };
             /** @description This exception was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    EmployerCostExemptionsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                userId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmployerCostExemptionPage"];
+                };
+            };
+            /** @description Only the Owner and Accounts read. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    EmployerCostExemptionsController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateEmployerCostExemptionDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmployerCostExemptionResponse"];
+                };
+            };
+            /** @description Invalid input. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the Owner adds them. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The person or cost was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The person is already exempt from this cost. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    EmployerCostExemptionsController_archive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmployerCostExemptionResponse"];
+                };
+            };
+            /** @description Only the Owner removes them. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This exemption was not found. */
             404: {
                 headers: {
                     [name: string]: unknown;

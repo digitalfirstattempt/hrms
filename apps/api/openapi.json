@@ -19521,6 +19521,148 @@
         ]
       }
     },
+    "/employer-cost-exemptions": {
+      "get": {
+        "operationId": "EmployerCostExemptionsController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "userId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployerCostExemptionPage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner and Accounts read."
+          }
+        },
+        "tags": [
+          "EmployerCostExemptions"
+        ]
+      },
+      "post": {
+        "operationId": "EmployerCostExemptionsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateEmployerCostExemptionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployerCostExemptionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input."
+          },
+          "403": {
+            "description": "Only the Owner adds them."
+          },
+          "404": {
+            "description": "The person or cost was not found."
+          },
+          "409": {
+            "description": "The person is already exempt from this cost."
+          }
+        },
+        "tags": [
+          "EmployerCostExemptions"
+        ]
+      }
+    },
+    "/employer-cost-exemptions/{id}/archive": {
+      "post": {
+        "operationId": "EmployerCostExemptionsController_archive",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployerCostExemptionResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner removes them."
+          },
+          "404": {
+            "description": "This exemption was not found."
+          }
+        },
+        "tags": [
+          "EmployerCostExemptions"
+        ]
+      }
+    },
     "/tax/config": {
       "get": {
         "operationId": "TaxController_config",
@@ -57018,6 +57160,101 @@
           }
         }
       },
+      "EmployerCostExemptionPerson": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "EmployerCostExemptionResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "user": {
+            "$ref": "#/components/schemas/EmployerCostExemptionPerson"
+          },
+          "componentName": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "user",
+          "componentName",
+          "reason",
+          "createdAt"
+        ]
+      },
+      "EmployerCostExemptionPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EmployerCostExemptionResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "CreateEmployerCostExemptionDto": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "componentName": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "The name of the employer cost."
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "userId",
+          "componentName"
+        ]
+      },
       "TaxSlabResponse": {
         "type": "object",
         "properties": {
@@ -57950,6 +58187,7 @@
             "enum": [
               "EMPLOYEE_TYPE",
               "ABOVE_CEILING",
+              "EXEMPT",
               "ZERO"
             ],
             "nullable": true

@@ -66,6 +66,34 @@ export function useReviseEmployerContribution() {
   });
 }
 
+export type EmployerCostExemption = components["schemas"]["EmployerCostExemptionResponse"];
+export type EmployerCostExemptionInput = components["schemas"]["CreateEmployerCostExemptionDto"];
+
+/** One page of the people exempt from an employer cost (`GET /employer-cost-exemptions`, T-1100). Same slug, so one invalidation refreshes the preview too. */
+export function useEmployerCostExemptions(page: number, pageSize: number) {
+  return useQuery({
+    queryKey: [CONTRIBUTIONS, "exemptions", page, pageSize],
+    queryFn: () => unwrap(api.GET("/employer-cost-exemptions", { params: { query: { page, pageSize } } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useCreateEmployerCostExemption() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: EmployerCostExemptionInput) => unwrap(api.POST("/employer-cost-exemptions", { body })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [CONTRIBUTIONS] }),
+  });
+}
+
+export function useArchiveEmployerCostExemption() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => unwrap(api.POST("/employer-cost-exemptions/{id}/archive", { params: { path: { id } } })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [CONTRIBUTIONS] }),
+  });
+}
+
 export function useArchiveEmployerContribution() {
   const queryClient = useQueryClient();
   return useMutation({

@@ -665,6 +665,20 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     detail: null,
   },
   {
+    key: 'employer-cost-exemption',
+    table: 'employer_cost_exemption_changes',
+    area: 'FINANCE',
+    actor: ACTOR,
+    action: verb('Employer cost exemption', '"action"'),
+    subject: through(
+      'employer_cost_exemptions',
+      'exemptionId',
+      'userId',
+      'users',
+    ),
+    detail: null,
+  },
+  {
     key: 'leave',
     table: 'leave_status_changes',
     area: 'LEAVE',

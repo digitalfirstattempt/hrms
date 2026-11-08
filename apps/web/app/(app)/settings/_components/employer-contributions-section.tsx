@@ -18,6 +18,7 @@ import { useCurrentUser } from "@/lib/session";
 import { EmployerContributionChangeLog } from "./employer-contribution-change-log";
 import { EmployerContributionDialog, type EmployerContributionMode } from "./employer-contribution-dialog";
 import { useArchiveEmployerContribution, useEmployerContributionComponents, type EmployerContribution } from "./employer-contribution-queries";
+import { EmployerCostExemptions } from "./employer-cost-exemptions";
 import { EmployerCostPreviewCard } from "./employer-cost-preview";
 
 /** The most distinct costs the Owner may have (`EMPLOYER_CONTRIBUTION_COMPONENTS_MAX`) is 12; the page lists versions, so it pages. */
@@ -113,6 +114,7 @@ export function EmployerContributionsSection() {
           </div>
         </div>
       )}
+      <EmployerCostExemptions canEdit={canEdit} />
       <EmployerCostPreviewCard />
       <EmployerContributionChangeLog />
       {canEdit && <EmployerContributionDialog open={editing !== null} mode={editing?.mode ?? "add"} component={editing?.component ?? null} onOpenChange={(open) => !open && setEditing(null)} />}

@@ -18,6 +18,7 @@ const PICKER_SIZE = 6;
 const SKIPPED: Record<NonNullable<EmployerCostPreview["lines"][number]["skipped"]>, string> = {
   EMPLOYEE_TYPE: "Does not apply to this employee type",
   ABOVE_CEILING: "Wage is above the ceiling",
+  EXEMPT: "Exempt for this person",
   ZERO: "Comes to nothing",
 };
 

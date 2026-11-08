@@ -66,6 +66,7 @@ model Agency {
   deductionComponents            DeductionComponent[]
   earningComponents              EarningComponent[]
   employerContributionComponents EmployerContributionComponent[]
+  employerCostExemptions         EmployerCostExemption[]
   invoiceSeries                  InvoiceSeries[]
   invoiceNoteSeries              InvoiceNoteSeries[]
   invoices                       Invoice[]
@@ -889,6 +890,9 @@ model User {
   earningComponentChanges               EarningComponentChange[]              @relation("EarningComponentChangeBy")
   employerContributionComponentsCreated EmployerContributionComponent[]       @relation("EmployerContributionComponentCreatedBy")
   employerContributionComponentChanges  EmployerContributionComponentChange[] @relation("EmployerContributionComponentChangeBy")
+  employerCostExemptions                EmployerCostExemption[]               @relation("EmployerCostExemptionSubject")
+  employerCostExemptionsCreated         EmployerCostExemption[]               @relation("EmployerCostExemptionCreatedBy")
+  employerCostExemptionChanges          EmployerCostExemptionChange[]         @relation("EmployerCostExemptionChangeBy")
   salaryChanges                         SalaryChange[]                        @relation("SalaryChangeUser")
   salaryChangesMade                     SalaryChange[]                        @relation("SalaryChangeBy")
   noticePeriodChanges                   NoticePeriodChange[]                  @relation("NoticePeriodChangeUser")
@@ -3540,6 +3544,56 @@ model EmployerContributionComponentChange {
   @@index([changedById])
   @@index([createdAt])
   @@map("employer_contribution_component_changes")
+}
+
+/// What an employer cost exemption audit row records (T-1100, D-1101).
+enum EmployerCostExemptionAction {
+  CREATED
+  ARCHIVED
+}
+
+/// One person exempt from one employer cost (T-1100, D-1101), named by the cost's name so it holds across dated versions.
+/// At most one live row per person and cost name. The payroll run and the cost preview skip the cost for that person.
+model EmployerCostExemption {
+  id            String    @id @default(uuid())
+  agencyId      String
+  agency        Agency    @relation(fields: [agencyId], references: [id])
+  userId        String
+  componentName String
+  reason        String?
+  archivedAt    DateTime?
+  createdById   String
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  user      User                          @relation("EmployerCostExemptionSubject", fields: [userId], references: [id])
+  createdBy User                          @relation("EmployerCostExemptionCreatedBy", fields: [createdById], references: [id])
+  changes   EmployerCostExemptionChange[]
+
+  @@unique([agencyId, userId, componentName], where: raw("\"archivedAt\" IS NULL"))
+  @@index([userId])
+  @@index([createdById])
+  @@map("employer_cost_exemptions")
+}
+
+/// Audit of `employer_cost_exemptions` (T-1100, D-1101): one row per create and archive, written in the same transaction.
+/// Never updated or deleted.
+model EmployerCostExemptionChange {
+  id          String                      @id @default(uuid())
+  agencyId    String
+  exemptionId String
+  action      EmployerCostExemptionAction
+  changedById String
+  createdAt   DateTime                    @default(now())
+  updatedAt   DateTime                    @updatedAt
+
+  exemption EmployerCostExemption @relation(fields: [exemptionId], references: [id])
+  changedBy User                  @relation("EmployerCostExemptionChangeBy", fields: [changedById], references: [id])
+
+  @@index([exemptionId, createdAt])
+  @@index([agencyId, createdAt])
+  @@index([changedById])
+  @@map("employer_cost_exemption_changes")
 }
 
 /// One employer contribution on one payslip (T-754, D-086): a snapshot of the component's name, kind, rate and cap on the
