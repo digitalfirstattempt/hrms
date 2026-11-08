@@ -180,6 +180,13 @@ export const APP_SETTINGS = {
     description:
       "The day of the next month on which a work month's salaries are paid out. Payroll funding compares the money received and promised with the month's need by this day.",
   },
+  "payroll.requireSecondApprover": {
+    type: "boolean",
+    default: false,
+    label: "Require a second approver on payroll",
+    description:
+      "When on, the Owner cannot approve for payment a payslip they ran themselves; Accounts or another Owner approves it. When off, the Owner may approve their own run.",
+  },
   "payslip.selfService": {
     type: "boolean",
     default: false,

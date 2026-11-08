@@ -6945,6 +6945,43 @@
         ]
       }
     },
+    "/payroll-disbursements/revoke-approval": {
+      "post": {
+        "operationId": "PayrollDisbursementsController_revokeApproval",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevokePayslipApprovalDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevokePayslipApprovalResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No payslips or no reason."
+          },
+          "409": {
+            "description": "A payslip is not approved or already has a bank payment."
+          }
+        },
+        "tags": [
+          "PayrollDisbursements"
+        ]
+      }
+    },
     "/payroll-disbursements/batch": {
       "post": {
         "operationId": "PayrollDisbursementsController_batch",
@@ -44213,6 +44250,10 @@
             "type": "boolean",
             "description": "Whether the caller may approve it: not their own run, unless they are the Owner."
           },
+          "canRevoke": {
+            "type": "boolean",
+            "description": "Whether its approval may be revoked: approved and no bank payment, failure or reversal recorded."
+          },
           "failedCount": {
             "type": "number"
           },
@@ -44234,6 +44275,7 @@
           "approvedAt",
           "approvedBy",
           "canApprove",
+          "canRevoke",
           "failedCount",
           "reversedCount"
         ]
@@ -44588,12 +44630,17 @@
           "month": {
             "type": "string",
             "example": "2026-10",
-            "description": "YYYY-MM."
+            "description": "YYYY-MM. Used when no payslip ids are given."
+          },
+          "payslipIds": {
+            "description": "Approve only these payslips.",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
-        },
-        "required": [
-          "month"
-        ]
+        }
       },
       "ApprovePayslipsResponse": {
         "type": "object",
@@ -44608,6 +44655,38 @@
         "required": [
           "approved",
           "needOtherApprover"
+        ]
+      },
+      "RevokePayslipApprovalDto": {
+        "type": "object",
+        "properties": {
+          "payslipIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "reason": {
+            "type": "string",
+            "example": "Wrong deductions; run it again.",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "payslipIds",
+          "reason"
+        ]
+      },
+      "RevokePayslipApprovalResponse": {
+        "type": "object",
+        "properties": {
+          "revoked": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "revoked"
         ]
       },
       "RecordDisbursementDto": {

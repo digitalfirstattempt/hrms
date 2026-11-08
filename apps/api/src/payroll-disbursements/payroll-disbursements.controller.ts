@@ -30,6 +30,7 @@ import { StatementImportResponse } from './dto/statement-import.response.js';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { RequirePermission } from '../permissions/require-permission.decorator.js';
+import { RevokePayslipApprovalDto } from './dto/revoke-payslip-approval.dto.js';
 import { ApprovePayslipsDto } from './dto/approve-payslips.dto.js';
 import { BatchDisbursementDto } from './dto/batch-disbursement.dto.js';
 import { ExportReconciliationQuery } from './dto/export-reconciliation.query.js';
@@ -37,6 +38,7 @@ import { ListDisbursementsQuery } from './dto/list-disbursements.query.js';
 import { ListReconciliationQuery } from './dto/list-reconciliation.query.js';
 import {
   ApprovePayslipsResponse,
+  RevokePayslipApprovalResponse,
   BatchDisbursementResponse,
   DisbursementPage,
   DisbursementResponse,
@@ -193,6 +195,21 @@ export class PayrollDisbursementsController {
     @Body() body: ApprovePayslipsDto,
   ): Promise<ApprovePayslipsResponse> {
     return this.disbursements.approve(user, body);
+  }
+
+  @Post('revoke-approval')
+  @RequirePermission('payroll_disbursements', 'approve')
+  @HttpCode(200)
+  @ApiOkResponse({ type: RevokePayslipApprovalResponse })
+  @ApiBadRequestResponse({ description: 'No payslips or no reason.' })
+  @ApiConflictResponse({
+    description: 'A payslip is not approved or already has a bank payment.',
+  })
+  revokeApproval(
+    @CurrentUser() user: SessionUser,
+    @Body() body: RevokePayslipApprovalDto,
+  ): Promise<RevokePayslipApprovalResponse> {
+    return this.disbursements.revoke(user, body);
   }
 
   @Post()

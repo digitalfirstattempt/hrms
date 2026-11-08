@@ -7402,10 +7402,19 @@ model PayslipDisbursementEvent {
 }
 
 /// Audit log of a payslip's approval for payment (T-902, D-339): one row per payslip approved, with who and when. Append only.
+/// APPROVED, or REVOKED with a reason before any payment (T-1022, D-1121).
+enum PayslipApprovalKind {
+  APPROVED
+  REVOKED
+}
+
 model PayslipApprovalEvent {
   id        String   @id @default(uuid())
   payslipId String
   byId      String
+  kind      PayslipApprovalKind @default(APPROVED)
+  /// Why an approval was revoked; set exactly when `kind` is REVOKED.
+  reason    String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

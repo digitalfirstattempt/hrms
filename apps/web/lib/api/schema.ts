@@ -2180,6 +2180,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/payroll-disbursements/revoke-approval": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PayrollDisbursementsController_revokeApproval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/payroll-disbursements/batch": {
         parameters: {
             query?: never;
@@ -12328,6 +12344,8 @@ export interface components {
             approvedBy: components["schemas"]["DisbursementPerson"] | null;
             /** @description Whether the caller may approve it: not their own run, unless they are the Owner. */
             canApprove: boolean;
+            /** @description Whether its approval may be revoked: approved and no bank payment, failure or reversal recorded. */
+            canRevoke: boolean;
             failedCount: number;
             reversedCount: number;
         };
@@ -12439,14 +12457,24 @@ export interface components {
         };
         ApprovePayslipsDto: {
             /**
-             * @description YYYY-MM.
+             * @description YYYY-MM. Used when no payslip ids are given.
              * @example 2026-10
              */
-            month: string;
+            month?: string;
+            /** @description Approve only these payslips. */
+            payslipIds?: string[];
         };
         ApprovePayslipsResponse: {
             approved: number;
             needOtherApprover: number;
+        };
+        RevokePayslipApprovalDto: {
+            payslipIds: string[];
+            /** @example Wrong deductions; run it again. */
+            reason: string;
+        };
+        RevokePayslipApprovalResponse: {
+            revoked: number;
         };
         RecordDisbursementDto: {
             /** @example UTR2026110512345 */
@@ -26588,6 +26616,43 @@ export interface operations {
             };
             /** @description A bad month. */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PayrollDisbursementsController_revokeApproval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RevokePayslipApprovalDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevokePayslipApprovalResponse"];
+                };
+            };
+            /** @description No payslips or no reason. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A payslip is not approved or already has a bank payment. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

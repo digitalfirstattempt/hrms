@@ -637,6 +637,97 @@ describe('Salary disbursement reconciliation (e2e)', () => {
     expect(totals.unapprovedCount).toBe(0);
   });
 
+  it('approves one payslip or a selection, and revokes with a reason until money is paid', async () => {
+    const month = new Date('2005-06-01T00:00:00.000Z');
+    const unapproved = { approvedAt: null, approvedById: null };
+    const a = await payslip(month, unapproved);
+    const b = await payslip(month, unapproved);
+    const c = await payslip(month, unapproved);
+    const state = async (id: string) =>
+      prisma.payslip.findUniqueOrThrow({
+        where: { id },
+        select: { approvedAt: true, approvedById: true },
+      });
+    const revoke = (ids: string[], reason = 'Wrong deductions') =>
+      post(accounts, '/payroll-disbursements/revoke-approval', {
+        payslipIds: ids,
+        reason,
+      });
+
+    // Only the named payslips are approved.
+    const one = await post(accounts, '/payroll-disbursements/approve', {
+      payslipIds: [a.id, b.id],
+    });
+    expect(one.body).toEqual({ approved: 2, needOtherApprover: 0 });
+    expect((await state(a.id)).approvedById).toBe(accounts.id);
+    expect((await state(c.id)).approvedAt).toBeNull();
+    expect(
+      (await post(accounts, '/payroll-disbursements/approve', {})).status,
+    ).toBe(400);
+    expect(
+      (
+        await post(accounts, '/payroll-disbursements/approve', {
+          payslipIds: ['nope'],
+        })
+      ).status,
+    ).toBe(400);
+
+    // A reason is required; an unapproved payslip and an unknown id are refused and nothing changes.
+    expect((await revoke([a.id], '  ')).status).toBe(400);
+    expect((await revoke([c.id])).status).toBe(409);
+    expect((await revoke([a.id, randomUUID()])).status).toBe(404);
+    expect((await state(a.id)).approvedAt).not.toBeNull();
+
+    // After a bank payment the approval is final, and a mixed selection revokes nothing.
+    expect((await pay(b.id, { paidOn: '2005-06-02' })).status).toBe(201);
+    const refused = await revoke([a.id, b.id]);
+    expect(refused.status).toBe(409);
+    expect(refused.body.message).toContain('bank payment');
+    expect((await state(a.id)).approvedAt).not.toBeNull();
+
+    // An unpaid one is revoked: back to awaiting approval, a REVOKED audit row with the reason, payment refused again.
+    const done = await revoke([a.id]);
+    expect(done.status).toBe(200);
+    expect(done.body).toEqual({ revoked: 1 });
+    expect(await state(a.id)).toEqual({ approvedAt: null, approvedById: null });
+    expect(
+      await prisma.payslipApprovalEvent.findFirst({
+        where: { payslipId: a.id, kind: 'REVOKED' },
+        select: { reason: true, byId: true },
+      }),
+    ).toEqual({ reason: 'Wrong deductions', byId: accounts.id });
+    expect((await pay(a.id, { paidOn: '2005-06-02' })).status).toBe(409);
+    const rows = (
+      await get(
+        accounts,
+        '/payroll-disbursements/reconciliation?month=2005-06&pageSize=100',
+      )
+    ).body.items as { id: string; canRevoke: boolean; canApprove: boolean }[];
+    expect(rows.find((r) => r.id === a.id)).toMatchObject({
+      canRevoke: false,
+      canApprove: true,
+    });
+    expect(rows.find((r) => r.id === b.id)).toMatchObject({ canRevoke: false });
+
+    // Approving again after a revoke works; roles outside Owner and Accounts get 403.
+    expect(
+      (
+        await post(accounts, '/payroll-disbursements/approve', {
+          payslipIds: [a.id],
+        })
+      ).body.approved,
+    ).toBe(1);
+    const outsider = await createDeepa('MANAGER');
+    expect(
+      (
+        await post(outsider, '/payroll-disbursements/revoke-approval', {
+          payslipIds: [a.id],
+          reason: 'x',
+        })
+      ).status,
+    ).toBe(403);
+  });
+
   it('compares references without case or spaces', async () => {
     const slip = await payslip();
     const first = await pay(slip.id, {

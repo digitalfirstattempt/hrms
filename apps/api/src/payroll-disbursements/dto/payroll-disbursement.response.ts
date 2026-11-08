@@ -66,6 +66,12 @@ export class ReconciliationRow {
   })
   canApprove: boolean;
 
+  @ApiProperty({
+    description:
+      'Whether its approval may be revoked: approved and no bank payment, failure or reversal recorded.',
+  })
+  canRevoke: boolean;
+
   @ApiProperty()
   failedCount: number;
 
@@ -189,4 +195,9 @@ export class ApprovePayslipsResponse {
 
   @ApiProperty()
   needOtherApprover: number;
+}
+
+export class RevokePayslipApprovalResponse {
+  @ApiProperty()
+  revoked: number;
 }

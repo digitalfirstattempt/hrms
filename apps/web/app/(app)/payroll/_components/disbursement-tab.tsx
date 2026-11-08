@@ -1,7 +1,7 @@
 "use client";
 
 import { DEFAULT_PAGE_SIZE, DISBURSEMENT_STATES, isMonth, type DisbursementState } from "@fa/shared";
-import { Banknote, CheckCheck, Download, FileDown, FileUp, History, Layers, Plus } from "lucide-react";
+import { Banknote, CheckCheck, Undo2, Download, FileDown, FileUp, History, Layers, Plus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/patterns/empty-state";
@@ -27,6 +27,7 @@ import { DisbursementHistoryDialog } from "./disbursement-history-dialog";
 import { errorMessage } from "@/lib/api/errors";
 import { useApprovePayslips, useDownloadReconciliation, useReconciliation, type ReconciliationRow } from "./disbursement-queries";
 import { payslipCode, payslipPeriod } from "./format";
+import { RevokeApprovalDialog } from "./revoke-approval-dialog";
 import { RecordDisbursementDialog } from "./record-disbursement-dialog";
 import { SettlementPayments } from "./settlement-payments";
 
@@ -49,6 +50,7 @@ export function DisbursementTab() {
   const [viewing, setViewing] = useState<ReconciliationRow | null>(null);
   const [selected, setSelected] = useState<ReadonlyMap<string, number>>(new Map());
   const [batching, setBatching] = useState(false);
+  const [revoking, setRevoking] = useState<ReconciliationRow | null>(null);
   const [bankFile, setBankFile] = useState(false);
   const [importing, setImporting] = useState(false);
   const approve = useApprovePayslips();
@@ -73,13 +75,23 @@ export function DisbursementTab() {
   const unapproved = totals?.unapprovedCount ?? 0;
 
   const onApprove = () =>
-    approve.mutate(month, {
+    approve.mutate({ month }, {
       onSuccess: (result) => {
         const left = result.needOtherApprover > 0 ? ` ${result.needOtherApprover} you ran yourself need another approver.` : "";
         toast.success(`${result.approved} payslips approved for payment.${left}`);
       },
       onError: (err) => toast.error(errorMessage(err)),
     });
+
+  const onApproveRow = (row: ReconciliationRow) =>
+    approve.mutate(
+      { payslipIds: [row.id] },
+      {
+        onSuccess: (result) =>
+          result.approved > 0 ? toast.success(`${payslipCode(row.code)} approved for payment.`) : toast.error("You can't approve a payslip you ran yourself. Another approver must."),
+        onError: (err) => toast.error(errorMessage(err)),
+      },
+    );
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
@@ -198,6 +210,16 @@ export function DisbursementTab() {
                   </TableCell>
                   <TableCell className="text-right">
                     <div className="flex flex-wrap justify-end gap-2">
+                      {!row.approvedAt && (
+                        <Button variant="outline" size="sm" onClick={() => onApproveRow(row)} disabled={!row.canApprove || approve.isPending} aria-label={`Approve ${payslipCode(row.code)} for ${row.employee.name} for payment`}>
+                          <CheckCheck /> Approve
+                        </Button>
+                      )}
+                      {row.canRevoke && (
+                        <Button variant="outline" size="sm" onClick={() => setRevoking(row)} aria-label={`Revoke approval of ${payslipCode(row.code)} for ${row.employee.name}`}>
+                          <Undo2 /> Revoke
+                        </Button>
+                      )}
                       <Button variant="outline" size="sm" onClick={() => setRecording(row)} disabled={!row.approvedAt || row.state === "PAID"} aria-label={`Record a payment for ${payslipCode(row.code)} for ${row.employee.name}`}>
                         <Plus /> Record
                       </Button>
@@ -219,6 +241,7 @@ export function DisbursementTab() {
       <BankFileDialog month={month} open={bankFile} onOpenChange={setBankFile} />
       <StatementImportDialog open={importing} onOpenChange={setImporting} />
       <RecordDisbursementDialog row={recording} onOpenChange={(open) => !open && setRecording(null)} />
+      <RevokeApprovalDialog row={revoking} onOpenChange={(open) => !open && setRevoking(null)} />
       <DisbursementHistoryDialog row={viewing} onOpenChange={(open) => !open && setViewing(null)} />
       <BatchDisbursementDialog
         open={batching}

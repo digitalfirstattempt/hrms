@@ -1,4 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
+import type { AppSettingsService } from '../app-settings/app-settings.service.js';
 import type { EmployeeIdentityService } from '../employees/employee-identity.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { PAYROLL_RUN_MAX } from '../payroll/payroll.service.js';
@@ -28,6 +29,7 @@ function serviceWith(total: number) {
   const service = new PayrollDisbursementsService(
     prisma as unknown as PrismaService,
     {} as EmployeeIdentityService,
+    { get: vi.fn().mockResolvedValue(false) } as unknown as AppSettingsService,
   );
   return { service, prisma };
 }
