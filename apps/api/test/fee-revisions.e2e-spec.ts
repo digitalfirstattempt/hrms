@@ -497,11 +497,18 @@ describe('Fee revisions (e2e)', () => {
       ),
       'utf8',
     ).split('-- BACKFILL')[1]!;
-    for (const statement of sql
-      .split(/;\s*\n/)
-      .filter((t) => /INSERT/.test(t))) {
+    // The migration's statements run over every client, which would also give the clients of specs running in
+    // parallel a revision (and break their cleanup with a foreign key error, T-1250): each is narrowed to this client.
+    const scopeColumns = ['s."clientId"', 'c."id"', 'r."clientId"'];
+    const statements = sql.split(/;\s*\n/).filter((t) => /INSERT/.test(t));
+    expect(statements).toHaveLength(scopeColumns.length);
+    for (const [i, statement] of statements.entries()) {
+      const insert = statement.slice(statement.indexOf('INSERT'));
       await prisma.$executeRawUnsafe(
-        statement.slice(statement.indexOf('INSERT')),
+        insert.replace(
+          /\nWHERE /,
+          `\nWHERE ${scopeColumns[i]!} = '${client.id}' AND `,
+        ),
       );
     }
     const on = async (day: string) =>
