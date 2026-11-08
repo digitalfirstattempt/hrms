@@ -10,6 +10,7 @@ import { PipelineConfigModule } from './pipeline-config/pipeline-config.module.j
 import { RejectionReasonsModule } from './rejection-reasons/rejection-reasons.module.js';
 import { TaxModule } from './tax/tax.module.js';
 import { DeductionOverridesModule } from './deduction-overrides/deduction-overrides.module.js';
+import { EmployerCostExemptionsModule } from './employer-cost-exemptions/employer-cost-exemptions.module.js';
 import { ShiftsModule } from './shifts/shifts.module.js';
 import { PlatformBillingModule } from './platform-billing/platform-billing.module.js';
 import { SubscriptionsModule } from './subscriptions/subscriptions.module.js';
@@ -136,6 +137,7 @@ import { VendorsModule } from './vendors/vendors.module.js';
     RejectionReasonsModule,
     PipelineConfigModule,
     DeductionOverridesModule,
+    EmployerCostExemptionsModule,
     TaxModule,
     ShiftsModule,
     EarningComponentsModule,

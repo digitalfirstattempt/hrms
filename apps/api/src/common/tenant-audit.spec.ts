@@ -64,6 +64,7 @@ const AUDITED: Record<string, number> = {
   'employees/employee-identity.service.ts': 1,
   'employees/employees.service.ts': 20,
   'employer-contribution-components/employer-contribution-components.service.ts': 1,
+  'employer-cost-exemptions/employer-cost-exemptions.service.ts': 1,
   'expenses/expenses.service.ts': 1,
   'incentives/incentive-rules.service.ts': 1,
   'invoice-drafts/invoice-drafts.service.ts': 2,

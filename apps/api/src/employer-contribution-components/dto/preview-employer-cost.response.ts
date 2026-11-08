@@ -9,6 +9,7 @@ import { ApiProperty } from '@nestjs/swagger';
 export const PREVIEW_SKIPS = [
   'EMPLOYEE_TYPE',
   'ABOVE_CEILING',
+  'EXEMPT',
   'ZERO',
 ] as const;
 export type PreviewSkip = (typeof PREVIEW_SKIPS)[number];

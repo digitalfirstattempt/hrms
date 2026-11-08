@@ -147,6 +147,7 @@ describe('PayrollService', () => {
     deductionComponent: { findMany: ReturnType<typeof vi.fn> };
     taxRegimeConfig: { findMany: ReturnType<typeof vi.fn> };
     deductionOverride: { findMany: ReturnType<typeof vi.fn> };
+    employerCostExemption: { findMany: ReturnType<typeof vi.fn> };
     earningComponent: { findMany: ReturnType<typeof vi.fn> };
     leaveRequest: { findMany: ReturnType<typeof vi.fn> };
     payslipEarning: { createMany: ReturnType<typeof vi.fn> };
@@ -190,6 +191,7 @@ describe('PayrollService', () => {
       deductionComponent: { findMany: vi.fn().mockResolvedValue([]) },
       taxRegimeConfig: { findMany: vi.fn().mockResolvedValue([]) },
       deductionOverride: { findMany: vi.fn().mockResolvedValue([]) },
+      employerCostExemption: { findMany: vi.fn().mockResolvedValue([]) },
       payslipDeduction: { createMany: vi.fn() },
       incentive: {
         findMany: vi.fn().mockResolvedValue([]),

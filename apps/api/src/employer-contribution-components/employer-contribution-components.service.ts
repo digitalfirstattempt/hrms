@@ -294,13 +294,25 @@ export class EmployerContributionComponentsService {
       orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
       take: EMPLOYER_CONTRIBUTION_COMPONENTS_MAX,
     });
+    // Costs the Owner exempted this person from (T-1100, D-1101): the run skips them, so the preview shows them as skipped.
+    const exempt = new Set(
+      (
+        await this.prisma.employerCostExemption.findMany({
+          where: {
+            agencyId: caller.agencyId,
+            userId: person.id,
+            archivedAt: null,
+          },
+          select: { componentName: true },
+          take: EMPLOYER_CONTRIBUTION_COMPONENTS_MAX,
+        })
+      ).map((row) => row.componentName),
+    );
     const lines = versions.map((version) => {
       const rule: EmployerContributionRule = version;
-      const { basePaise, amountPaise, skipped } = employerContributionBreakdown(
-        rule,
-        grossPaise,
-        person.employeeType,
-      );
+      const { basePaise, amountPaise, skipped } = exempt.has(version.name)
+        ? { basePaise: grossPaise, amountPaise: 0, skipped: 'EXEMPT' as const }
+        : employerContributionBreakdown(rule, grossPaise, person.employeeType);
       return {
         componentId: version.id,
         name: version.name,

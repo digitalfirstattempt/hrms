@@ -784,6 +784,21 @@ export class PayrollService {
         capPaise: true,
       },
     });
+    // Costs the Owner exempted a person from (T-1100, D-1101), by cost name so they hold across dated versions.
+    const exemptions = await this.prisma.employerCostExemption.findMany({
+      where: {
+        agencyId: caller.agencyId,
+        archivedAt: null,
+        userId: { in: people.map((p) => p.id) },
+      },
+      select: { userId: true, componentName: true },
+    });
+    const exemptByPerson = new Map<string, Set<string>>();
+    for (const row of exemptions) {
+      const names = exemptByPerson.get(row.userId) ?? new Set<string>();
+      names.add(row.componentName);
+      exemptByPerson.set(row.userId, names);
+    }
     const overridesByPerson = new Map<string, typeof overrides>();
     for (const override of overrides) {
       const list = overridesByPerson.get(override.userId) ?? [];
@@ -886,8 +901,11 @@ export class PayrollService {
         negativeNet.push(person.name);
         continue;
       }
+      const exemptNames = exemptByPerson.get(person.id);
       const employer = computeEmployerContributions(
-        employerComponents,
+        exemptNames
+          ? employerComponents.filter((c) => !exemptNames.has(c.name))
+          : employerComponents,
         monthGrossPaise,
         person.employeeType,
         share,

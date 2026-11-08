@@ -63,6 +63,7 @@ describe('EmployerContributionComponentsService', () => {
       ReturnType<typeof vi.fn>
     >;
     payslipEmployerContribution: { findFirst: ReturnType<typeof vi.fn> };
+    employerCostExemption: { findMany: ReturnType<typeof vi.fn> };
     $executeRaw: ReturnType<typeof vi.fn>;
     $transaction: ReturnType<typeof vi.fn>;
   };
@@ -90,6 +91,7 @@ describe('EmployerContributionComponentsService', () => {
       payslipEmployerContribution: {
         findFirst: vi.fn().mockResolvedValue(null),
       },
+      employerCostExemption: { findMany: vi.fn().mockResolvedValue([]) },
       $executeRaw: vi.fn(),
       $transaction: vi.fn((arg: unknown) =>
         typeof arg === 'function'
