@@ -33,7 +33,7 @@ import { currentMonthInIndia, formatBusinessDate, formatMonth, shiftMonth } from
 import { useListParams } from "@/lib/list-params";
 import { formatPaise, rupeeInputToPaise } from "@/lib/money";
 import { useCurrentUser } from "@/lib/session";
-import { usePreviewStaffingInvoice, useRaiseStaffingInvoice, useStaffingSites, type Invoice, type StaffingInvoiceBody } from "./queries";
+import { useCreateStaffingInvoiceDraft, usePreviewStaffingInvoice, useRaiseStaffingInvoice, useStaffingSites, type Invoice, type StaffingInvoiceBody } from "./queries";
 import { StaffingExtrasPanel } from "./staffing-extras-panel";
 import { InvoicesViewSwitch } from "./view-switch";
 
@@ -75,6 +75,7 @@ function StaffingInvoiceForm() {
   const [site, setSite] = useState("");
   const preview = usePreviewStaffingInvoice();
   const raise = useRaiseStaffingInvoice();
+  const saveDraft = useCreateStaffingInvoiceDraft();
   const sites = useStaffingSites(client?.id ?? null, month);
   const perSite = sites.data?.mode === "PER_SITE";
 
@@ -82,6 +83,7 @@ function StaffingInvoiceForm() {
   const changed = () => {
     if (preview.data || preview.error) preview.reset();
     raise.reset();
+    saveDraft.reset();
     setRaised(null);
   };
 
@@ -124,6 +126,19 @@ function StaffingInvoiceForm() {
       onSuccess: (invoice) => {
         toast.success(`${invoice.number} raised for ${invoice.client.name}.`);
         setRaised(invoice);
+        preview.reset();
+      },
+    });
+  };
+
+  /** Keeps what the preview shows for approval (the Owner setting asks for it, T-1070): issued later from Drafts. */
+  const onSaveDraft = () => {
+    const body = bodyOrNull();
+    if (!body) return;
+    const shown = (preview.data?.availableExtras ?? []).filter((e) => e.included).map((e) => e.id);
+    saveDraft.mutate({ ...body, extraIds: shown }, {
+      onSuccess: (draft) => {
+        toast.success(`Draft saved for ${draft.clientName}. Submit it from Drafts.`);
         preview.reset();
       },
     });
@@ -356,9 +371,9 @@ function StaffingInvoiceForm() {
               </p>
             </div>
           )}
-          {raise.error && (
+          {(raise.error ?? saveDraft.error) && (
             <p role="alert" className="rounded-xl border border-danger/40 bg-danger/10 p-4 text-sm text-danger">
-              {errorMessage(raise.error)}
+              {errorMessage(raise.error ?? saveDraft.error)}
             </p>
           )}
           {!result ? (
@@ -473,7 +488,10 @@ function StaffingInvoiceForm() {
                   {result.siteBilling.taxStatement}
                 </p>
               )}
-              <div className="flex justify-end">
+              <div className="flex flex-wrap justify-end gap-2">
+                <Button type="button" variant="secondary" onClick={onSaveDraft} disabled={saveDraft.isPending || result.existingInvoice !== null}>
+                  {saveDraft.isPending ? "Saving…" : "Save as draft"}
+                </Button>
                 <Button type="button" onClick={onRaise} disabled={raise.isPending || result.existingInvoice !== null}>
                   {raise.isPending ? "Raising…" : "Raise invoice"}
                 </Button>

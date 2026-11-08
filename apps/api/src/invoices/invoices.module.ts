@@ -37,6 +37,6 @@ import { StaffingInvoicesService } from './staffing-invoices.service.js';
     StaffingBulkService,
     StaffingExtrasService,
   ],
-  exports: [InvoicesService],
+  exports: [InvoicesService, StaffingInvoicesService],
 })
 export class InvoicesModule {}

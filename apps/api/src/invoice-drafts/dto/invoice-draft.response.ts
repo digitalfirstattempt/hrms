@@ -4,6 +4,7 @@ import {
   type Page,
 } from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
+import { StaffingAdjustmentDto } from '../../invoices/dto/staffing-invoice.dto.js';
 
 export class InvoiceDraftPerson {
   @ApiProperty({ format: 'uuid' })
@@ -44,9 +45,26 @@ export class InvoiceDraftResponse {
   @ApiProperty({ type: [String], format: 'uuid' })
   submissionIds: string[];
 
-  /** How many candidates the invoice will bill. */
-  @ApiProperty({ type: 'integer', minimum: 1 })
+  /** How many candidates the invoice will bill (0 for a staffing draft, which bills a month). */
+  @ApiProperty({ type: 'integer', minimum: 0 })
   lineCount: number;
+
+  /** PLACEMENT bills candidates, STAFFING a client's month (T-1070, D-1134). */
+  @ApiProperty({ enum: ['PLACEMENT', 'STAFFING'] })
+  kind: 'PLACEMENT' | 'STAFFING';
+
+  /** A staffing draft's month, YYYY-MM. */
+  @ApiProperty({ type: String, nullable: true })
+  billingMonth: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  site: string | null;
+
+  @ApiProperty({ type: [StaffingAdjustmentDto] })
+  adjustments: StaffingAdjustmentDto[];
+
+  @ApiProperty({ type: [String], format: 'uuid' })
+  extraIds: string[];
 
   @ApiProperty({ type: String, format: 'date', nullable: true })
   invoiceDate: string | null;

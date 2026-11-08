@@ -23652,6 +23652,43 @@
         ]
       }
     },
+    "/invoice-drafts/staffing": {
+      "post": {
+        "operationId": "InvoiceDraftsController_createStaffing",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateStaffingInvoiceDraftDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceDraftResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "As a staffing preview: no terms in force, no approved cost, a GSTIN missing, or a total not above zero."
+          },
+          "404": {
+            "description": "The client was not found."
+          }
+        },
+        "tags": [
+          "InvoiceDrafts"
+        ]
+      }
+    },
     "/invoice-drafts/{id}/submit": {
       "post": {
         "operationId": "InvoiceDraftsController_submit",
@@ -64064,7 +64101,35 @@
           },
           "lineCount": {
             "type": "integer",
-            "minimum": 1
+            "minimum": 0
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "PLACEMENT",
+              "STAFFING"
+            ]
+          },
+          "billingMonth": {
+            "type": "string",
+            "nullable": true
+          },
+          "site": {
+            "type": "string",
+            "nullable": true
+          },
+          "adjustments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StaffingAdjustmentDto"
+            }
+          },
+          "extraIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
           },
           "invoiceDate": {
             "type": "string",
@@ -64148,6 +64213,11 @@
           "joiningIds",
           "submissionIds",
           "lineCount",
+          "kind",
+          "billingMonth",
+          "site",
+          "adjustments",
+          "extraIds",
           "invoiceDate",
           "dueDate",
           "notes",
@@ -64317,6 +64387,62 @@
           "clientId"
         ]
       },
+      "CreateStaffingInvoiceDraftDto": {
+        "type": "object",
+        "properties": {
+          "clientId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "month": {
+            "type": "string",
+            "example": "2026-10",
+            "description": "The month to bill, YYYY-MM."
+          },
+          "site": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 120,
+            "description": "The site to invoice, for a client billed one invoice per site (T-910, D-405): required then, refused for a client billed one invoice for every site."
+          },
+          "invoiceDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "dueDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "notes": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 1000
+          },
+          "adjustments": {
+            "maxItems": 20,
+            "description": "Signed lines on top of the cost and fee, taxed with the rest. Credit and debit notes are not carried (D-350).",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StaffingAdjustmentDto"
+            }
+          },
+          "extraIds": {
+            "maxItems": 100,
+            "description": "The client-approved overtime, incentives and reimbursements of the month to bill (T-906, D-387). A preview leaves it out to tick every available one. A raise must send it (the previewed ones; an empty list bills none) when any are available, else 400.",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        },
+        "required": [
+          "clientId",
+          "month"
+        ]
+      },
       "UpdateInvoiceDraftDto": {
         "type": "object",
         "properties": {
@@ -64354,6 +64480,23 @@
             "type": "string",
             "nullable": true,
             "maxLength": 1000
+          },
+          "adjustments": {
+            "maxItems": 20,
+            "description": "A staffing draft only: replaces its signed adjustments.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StaffingAdjustmentDto"
+            }
+          },
+          "extraIds": {
+            "maxItems": 100,
+            "description": "A staffing draft only: replaces the amounts to bill.",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         }
       },
