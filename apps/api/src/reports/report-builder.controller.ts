@@ -17,12 +17,11 @@ import {
 } from '@nestjs/swagger';
 import {
   BUILDER_DATASETS,
-  BUILDER_ROLES,
   type BuilderDataset,
 } from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
-import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { attachmentDisposition } from '../common/content-disposition.js';
 import {
   BUILDER_DATASET_PARAM,
@@ -44,11 +43,11 @@ const XLSX_TYPE =
  * the columns their role may read, whatever the query asks for.
  */
 @Controller('report-builder')
-@Roles(...BUILDER_ROLES)
 export class ReportBuilderController {
   constructor(private readonly builder: ReportBuilderService) {}
 
   @Get(':dataset')
+  @RequirePermission('report_builder', 'view')
   @ApiParam(BUILDER_DATASET_PARAM)
   @ApiOkResponse({ type: BuilderResponse })
   @ApiBadRequestResponse({
@@ -65,6 +64,7 @@ export class ReportBuilderController {
   }
 
   @Get(':dataset/export')
+  @RequirePermission('report_builder', 'export', { module: 'report_builder', action: 'view' })
   @ApiParam(BUILDER_DATASET_PARAM)
   @ApiProduces(XLSX_TYPE, 'application/pdf')
   @ApiOkResponse({

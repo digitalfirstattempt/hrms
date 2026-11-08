@@ -51,6 +51,9 @@ export function isAccounts(role: Role): role is "ACCOUNTS" {
 /** Owner and Managers: the roles that manage people, clients, requirements and vendors. */
 export const MANAGEMENT_ROLES = ["BOSS", "MANAGER"] as const satisfies readonly Role[];
 
+/** Leadership, Team Lead and Accounts: who opens Clients and Reports (nav) and the Reports permission defaults. */
+export const LEADERSHIP_TL_ACCOUNTS = [...MANAGEMENT_ROLES, "TL", "ACCOUNTS"] as const satisfies readonly Role[];
+
 export function canManage(role: Role): role is (typeof MANAGEMENT_ROLES)[number] {
   return MANAGEMENT_ROLES.some((r) => r === role);
 }

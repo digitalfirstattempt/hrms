@@ -11,7 +11,7 @@ import { COST_SHEET_READ_ROLES } from "./payroll-cost-sheet.js";
 import { JOINING_READ_ROLES } from "./joinings.js";
 import { MY_PERFORMANCE_ROLES } from "./performance.js";
 import { SUPPORT_REQUEST_ROLES } from "./support-requests.js";
-import { MANAGEMENT_ROLES, RECRUITING_ROLES, type Role } from "./roles.js";
+import { LEADERSHIP_TL_ACCOUNTS as LEADERSHIP_TL_ACCOUNTS_ROLES, MANAGEMENT_ROLES, RECRUITING_ROLES, type Role } from "./roles.js";
 
 /** Icon names are lucide-react component names; apps/web maps them to components. */
 export type NavIcon =
@@ -45,7 +45,7 @@ export interface NavSection {
 const LEADERSHIP: Role[] = [...MANAGEMENT_ROLES];
 const RECRUITING: Role[] = [...RECRUITING_ROLES];
 const LEADERSHIP_TL: Role[] = [...LEADERSHIP, "TL"];
-const LEADERSHIP_TL_ACCOUNTS: Role[] = [...LEADERSHIP_TL, "ACCOUNTS"];
+const LEADERSHIP_TL_ACCOUNTS: Role[] = [...LEADERSHIP_TL_ACCOUNTS_ROLES];
 const LEADERSHIP_ACCOUNTS: Role[] = [...LEADERSHIP, "ACCOUNTS"];
 
 export const NAV: NavSection[] = [

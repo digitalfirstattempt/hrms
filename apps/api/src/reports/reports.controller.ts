@@ -18,7 +18,7 @@ import {
 import { REPORT_KINDS, type ReportKind } from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
-import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { attachmentDisposition } from '../common/content-disposition.js';
 import { PaginationQuery } from '../common/pagination.query.js';
 import { CompareRecruitersQuery } from './dto/compare.query.js';
@@ -48,12 +48,12 @@ const KIND = {
  * the service. Rows and counts follow the caller's data scope.
  */
 @Controller('reports')
-@Roles('BOSS', 'MANAGER', 'TL', 'ACCOUNTS')
 export class ReportsController {
   constructor(private readonly reports: ReportsService) {}
 
   // `compare`, `workload` and `dropouts` routes come before `:kind`, which would otherwise answer 404 "no such report".
   @Get('compare/people')
+  @RequirePermission('reports', 'view')
   @ApiOkResponse({ type: CompareRecruiterPage })
   @ApiForbiddenResponse({ description: 'Your role cannot open this report.' })
   comparable(
@@ -64,6 +64,7 @@ export class ReportsController {
   }
 
   @Get('workload')
+  @RequirePermission('reports', 'view')
   @ApiOkResponse({ type: RecruiterWorkloadResponse })
   @ApiForbiddenResponse({ description: 'Your role cannot open this report.' })
   workload(
@@ -74,6 +75,7 @@ export class ReportsController {
   }
 
   @Get('dropouts')
+  @RequirePermission('reports', 'view')
   @ApiOkResponse({ type: DropoutsResponse })
   @ApiBadRequestResponse({ description: 'The window is not a valid range.' })
   @ApiForbiddenResponse({ description: 'Your role cannot open this report.' })
@@ -85,6 +87,7 @@ export class ReportsController {
   }
 
   @Get('compare')
+  @RequirePermission('reports', 'view')
   @ApiOkResponse({ type: RecruiterComparisonResponse })
   @ApiBadRequestResponse({
     description: 'The recruiters or month are not valid.',
@@ -101,6 +104,7 @@ export class ReportsController {
   }
 
   @Get(':kind')
+  @RequirePermission('reports', 'view')
   @ApiParam(KIND)
   @ApiOkResponse({ type: ReportResponse })
   @ApiBadRequestResponse({ description: 'A date or status is not valid.' })
@@ -115,6 +119,7 @@ export class ReportsController {
   }
 
   @Get(':kind/export')
+  @RequirePermission('reports', 'export', { module: 'reports', action: 'view' })
   @ApiParam(KIND)
   @ApiProduces('text/csv')
   @ApiOkResponse({
