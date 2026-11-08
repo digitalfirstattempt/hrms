@@ -17310,6 +17310,8 @@ export interface components {
             adjustments?: components["schemas"]["StaffingAdjustmentDto"][];
             /** @description The client-approved overtime, incentives and reimbursements of the month to bill (T-906, D-387). A preview leaves it out to tick every available one. A raise must send it (the previewed ones; an empty list bills none) when any are available, else 400. */
             extraIds?: string[];
+            /** @description Credit and debit notes of this client to carry onto this invoice as signed lines (T-1073, D-1160): an unpaid debit note, or a credit note's held excess. Leave out to carry none. Each note is carried once; a supplementary invoice carries none. */
+            noteIds?: string[];
             /** @description Raise a supplementary invoice (T-1203, D-1143): only client-approved amounts not yet billed, for a month that already has a live staffing invoice. No fee, no minimum, no site, no adjustments. A month may carry several. */
             supplementary?: boolean;
         };
@@ -17340,6 +17342,16 @@ export interface components {
             billedPaise: number;
             included: boolean;
         };
+        StaffingPreviewNote: {
+            /** Format: uuid */
+            id: string;
+            number: string;
+            /** @enum {string} */
+            kind: "CREDIT" | "DEBIT";
+            invoiceNumber: string;
+            amountPaise: number;
+            included: boolean;
+        };
         StaffingMinimumException: {
             /** @enum {string} */
             kind: "WAIVED" | "OVERRIDE";
@@ -17365,6 +17377,7 @@ export interface components {
             basis: components["schemas"]["StaffingBasisResponse"];
             lines: components["schemas"]["StaffingPreviewLine"][];
             availableExtras: components["schemas"]["StaffingPreviewExtra"][];
+            availableNotes: components["schemas"]["StaffingPreviewNote"][];
             subtotalPaise: number;
             exemptPaise: number;
             gstRatePercent: number;
@@ -17789,6 +17802,11 @@ export interface components {
             id: string;
             name: string;
         };
+        InvoiceNoteCarriedOn: {
+            /** Format: uuid */
+            invoiceId: string;
+            number: string;
+        };
         InvoiceNoteResponse: {
             /** Format: uuid */
             id: string;
@@ -17823,6 +17841,7 @@ export interface components {
             /** Format: date-time */
             paidAt: string | null;
             paidBy: components["schemas"]["InvoiceNotePerson"] | null;
+            carriedOn: components["schemas"]["InvoiceNoteCarriedOn"] | null;
         };
         InvoiceNotePage: {
             items: components["schemas"]["InvoiceNoteResponse"][];

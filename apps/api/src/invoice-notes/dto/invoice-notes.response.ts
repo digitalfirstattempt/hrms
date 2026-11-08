@@ -18,6 +18,15 @@ export class InvoiceNotePerson {
 }
 
 /** A credit or debit note with the invoice it is against (T-858, D-285). */
+/** The staffing invoice that carries a note (T-1073, D-1160). */
+export class InvoiceNoteCarriedOn {
+  @ApiProperty({ format: 'uuid' })
+  invoiceId: string;
+
+  @ApiProperty()
+  number: string;
+}
+
 export class InvoiceNoteResponse {
   @ApiProperty({ format: 'uuid' })
   id: string;
@@ -98,6 +107,10 @@ export class InvoiceNoteResponse {
 
   @ApiProperty({ type: InvoiceNotePerson, nullable: true })
   paidBy: InvoiceNotePerson | null;
+
+  /** The live staffing invoice that carries this note onto its lines (T-1073, D-1160); null when it is not carried. */
+  @ApiProperty({ type: InvoiceNoteCarriedOn, nullable: true })
+  carriedOn: InvoiceNoteCarriedOn | null;
 }
 
 export class InvoiceNotePage implements Page<InvoiceNoteResponse> {

@@ -131,6 +131,22 @@ export class StaffingInvoiceDto {
   extraIds?: string[];
 
   @ApiPropertyOptional({
+    type: [String],
+    format: 'uuid',
+    maxItems: MAX_STAFFING_ADJUSTMENTS,
+    description:
+      "Credit and debit notes of this client to carry onto this invoice as signed lines (T-1073, D-1160): an unpaid debit note, or a credit note's held excess. Leave out to carry none. Each note is carried once; a supplementary invoice carries none.",
+  })
+  @IsOptional()
+  @IsArray({ message: 'Notes must be a list.' })
+  @ArrayMaxSize(MAX_STAFFING_ADJUSTMENTS, {
+    message: `Carry at most ${MAX_STAFFING_ADJUSTMENTS} notes.`,
+  })
+  @ArrayUnique({ message: 'A note is listed twice.' })
+  @IsUUID('all', { each: true, message: 'Choose valid notes.' })
+  noteIds?: string[];
+
+  @ApiPropertyOptional({
     type: Boolean,
     description:
       'Raise a supplementary invoice (T-1203, D-1143): only client-approved amounts not yet billed, for a month that already has a live staffing invoice. No fee, no minimum, no site, no adjustments. A month may carry several.',

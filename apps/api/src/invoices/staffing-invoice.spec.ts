@@ -3,6 +3,7 @@ import {
   type CommercialTerms,
 } from '@fa/shared';
 import {
+  carriedNoteAmount,
   percentText,
   planStaffingLines,
   type StaffingExtraInput,
@@ -511,5 +512,48 @@ describe('planStaffingLines across a mid-month rate change (T-1017, D-1141)', ()
 
   it('refuses days that do not fill the month', () => {
     expect(plan([parts[0]!, { ...parts[1]!, days: 10 }])).toBeNull();
+  });
+});
+
+describe('carriedNoteAmount (T-1073)', () => {
+  it('carries a debit note at its taxable value', () => {
+    expect(
+      carriedNoteAmount({
+        kind: 'DEBIT',
+        subtotalPaise: 30_000,
+        totalPaise: 35_400,
+        excessPaise: 0,
+      }),
+    ).toBe(30_000);
+  });
+
+  it('carries only the excess of a credit note, scaled to taxable value, negative', () => {
+    expect(
+      carriedNoteAmount({
+        kind: 'CREDIT',
+        subtotalPaise: 50_000,
+        totalPaise: 59_000,
+        excessPaise: 59_000,
+      }),
+    ).toBe(-50_000);
+    expect(
+      carriedNoteAmount({
+        kind: 'CREDIT',
+        subtotalPaise: 50_000,
+        totalPaise: 59_000,
+        excessPaise: 29_500,
+      }),
+    ).toBe(-25_000);
+  });
+
+  it('never carries zero', () => {
+    expect(
+      carriedNoteAmount({
+        kind: 'CREDIT',
+        subtotalPaise: 1,
+        totalPaise: 100,
+        excessPaise: 1,
+      }),
+    ).toBe(-1);
   });
 });

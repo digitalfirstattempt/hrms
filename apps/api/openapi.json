@@ -62787,6 +62787,15 @@
               "format": "uuid"
             }
           },
+          "noteIds": {
+            "maxItems": 20,
+            "description": "Credit and debit notes of this client to carry onto this invoice as signed lines (T-1073, D-1160): an unpaid debit note, or a credit note's held excess. Leave out to carry none. Each note is carried once; a supplementary invoice carries none.",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
           "supplementary": {
             "type": "boolean",
             "description": "Raise a supplementary invoice (T-1203, D-1143): only client-approved amounts not yet billed, for a month that already has a live staffing invoice. No fee, no minimum, no site, no adjustments. A month may carry several."
@@ -62905,6 +62914,42 @@
           "included"
         ]
       },
+      "StaffingPreviewNote": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "CREDIT",
+              "DEBIT"
+            ]
+          },
+          "invoiceNumber": {
+            "type": "string"
+          },
+          "amountPaise": {
+            "type": "number"
+          },
+          "included": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "kind",
+          "invoiceNumber",
+          "amountPaise",
+          "included"
+        ]
+      },
       "StaffingMinimumException": {
         "type": "object",
         "properties": {
@@ -62997,6 +63042,12 @@
               "$ref": "#/components/schemas/StaffingPreviewExtra"
             }
           },
+          "availableNotes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StaffingPreviewNote"
+            }
+          },
           "subtotalPaise": {
             "type": "number"
           },
@@ -63061,6 +63112,7 @@
           "basis",
           "lines",
           "availableExtras",
+          "availableNotes",
           "subtotalPaise",
           "exemptPaise",
           "gstRatePercent",
@@ -64649,6 +64701,22 @@
           "name"
         ]
       },
+      "InvoiceNoteCarriedOn": {
+        "type": "object",
+        "properties": {
+          "invoiceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "invoiceId",
+          "number"
+        ]
+      },
       "InvoiceNoteResponse": {
         "type": "object",
         "properties": {
@@ -64759,6 +64827,15 @@
                 "$ref": "#/components/schemas/InvoiceNotePerson"
               }
             ]
+          },
+          "carriedOn": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/InvoiceNoteCarriedOn"
+              }
+            ]
           }
         },
         "required": [
@@ -64785,7 +64862,8 @@
           "createdBy",
           "createdAt",
           "paidAt",
-          "paidBy"
+          "paidBy",
+          "carriedOn"
         ]
       },
       "InvoiceNotePage": {
