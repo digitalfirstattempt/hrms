@@ -583,6 +583,51 @@ describe('Contract renewal and rate escalation (e2e)', () => {
       expect((await get(o.boss, url(o.client.id))).body.total).toBe(0);
     });
 
+    it('keys each refusal of fixed terms by the property so a form shows it by the field (T-1120)', async () => {
+      const o = await org();
+      const day = addDays(today, 40);
+      const fixed = (terms: object) => ({
+        kind: 'FIXED_TERMS',
+        nextOn: day,
+        reason: 'x',
+        terms,
+      });
+      const cases: [object, string][] = [
+        [{ model: 'RETAINER' }, 'terms.feePaise'],
+        [{ model: 'MARKUP', feeBasisPoints: 500 }, 'terms.feeBase'],
+        [{ model: 'COST_PLUS', feeBase: 'GROSS_PAY' }, 'terms.feeBasisPoints'],
+        [{ model: 'SLAB', slabs: [] }, 'terms.slabs'],
+        [
+          {
+            model: 'MILESTONE',
+            feePaise: 100,
+            milestones: [{ label: 'a', afterDays: 0, shareBasisPoints: 5000 }],
+          },
+          'terms.milestones',
+        ],
+      ];
+      for (const [terms, field] of cases) {
+        const res = await post(o.manager, url(o.client.id), fixed(terms));
+        expect([res.status, Object.keys(res.body.fields ?? {})]).toEqual([
+          400,
+          [field],
+        ]);
+      }
+      const ok = await post(
+        o.manager,
+        url(o.client.id),
+        fixed({
+          model: 'MILESTONE',
+          feePaise: 100_000,
+          milestones: [
+            { label: 'Joining', afterDays: 0, shareBasisPoints: 5000 },
+            { label: 'After 90 days', afterDays: 90, shareBasisPoints: 5000 },
+          ],
+        }),
+      );
+      expect(ok.status).toBe(201);
+    });
+
     it('proposes a PENDING revision from the schedule day without touching the rate in force, then moves a repeating schedule on', async () => {
       const o = await org();
       const day = addDays(today, 10);
