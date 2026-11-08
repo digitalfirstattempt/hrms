@@ -2,6 +2,7 @@ import {
   applyBillingMinimum,
   isStaffingFeeModel,
   NO_BILLING_MINIMUM,
+  quarterTrueUpPaise,
   type BillingMinimum,
   type MinimumResult,
   staffingFee,
@@ -48,6 +49,16 @@ export interface SiteSplit {
   settles: boolean;
 }
 
+/**
+ * A quarterly commitment due at this invoice (T-1150, D-1133): the commitment, the service fee (with commitment and top-up)
+ * the quarter's other live invoices billed, and a true-up already billed on another invoice of this month.
+ */
+export interface QuarterCommitment {
+  commitmentPaise: number;
+  billedFeePaise: number;
+  alreadyTrueUpPaise: number;
+}
+
 export interface StaffingAdjustment {
   description: string;
   amountPaise: number;
@@ -81,6 +92,8 @@ export interface StaffingPlan {
   /** What the head count commitment added (PER_HEAD) and what the monthly minimum topped up, both 0 when none applied. */
   commitmentPaise: number;
   minimumTopUpPaise: number;
+  /** The quarterly shortfall billed on this invoice (0 when none). */
+  quarterTrueUpPaise: number;
   /** The minimum figures that applied to the month (after any exception); null when the terms take none. */
   minimum: MinimumResult | null;
   /** A site's invoice that is not the last of its month: the minimum waits for the invoice that completes it (D-406). */
@@ -149,6 +162,7 @@ export function planStaffingLines(
   minimum: BillingMinimum = NO_BILLING_MINIMUM,
   extras: StaffingExtraInput[] = [],
   split: SiteSplit | null = null,
+  quarter: QuarterCommitment | null = null,
 ): StaffingPlan | null {
   if (!isStaffingFeeModel(terms.model)) return null;
   const lines: StaffingLine[] = [];
@@ -262,6 +276,29 @@ export function planStaffingLines(
       amountPaise: applied.topUpPaise,
     });
   }
+  // The quarterly commitment is trued up once, on the invoice that completes the quarter's last month (a site's invoice
+  // of a split month waits for the one that completes it).
+  const trueUpPaise =
+    quarter !== null && !(split !== null && !split.settles)
+      ? quarterTrueUpPaise(
+          quarter.commitmentPaise,
+          quarter.billedFeePaise +
+            serviceFeePaise +
+            applied.commitmentPaise +
+            applied.topUpPaise,
+          quarter.alreadyTrueUpPaise,
+        )
+      : 0;
+  if (trueUpPaise > 0 && quarter !== null) {
+    lines.push({
+      lineKind: 'STAFFING_MINIMUM',
+      title: 'Quarterly minimum true-up',
+      description: `${label}: shortfall of the quarter against the committed ${inr(quarter.commitmentPaise)}, billed once at the quarter end`,
+      site: null,
+      headcount: null,
+      amountPaise: trueUpPaise,
+    });
+  }
   // Overtime, incentives and reimbursements follow the minimum: they are never part of the service fee it compares (D-388).
   let extrasCostPaise = 0;
   let extrasMarkupPaise = 0;
@@ -296,6 +333,7 @@ export function planStaffingLines(
     serviceFeePaise +
     applied.commitmentPaise +
     applied.topUpPaise +
+    trueUpPaise +
     passThroughPaise +
     extrasCostPaise +
     extrasMarkupPaise +
@@ -312,6 +350,7 @@ export function planStaffingLines(
     extrasMarkupPaise,
     commitmentPaise: applied.commitmentPaise,
     minimumTopUpPaise: applied.topUpPaise,
+    quarterTrueUpPaise: trueUpPaise,
     minimum:
       deferred ||
       (applied.minHeadcount === null && applied.minMonthlyPaise === null)

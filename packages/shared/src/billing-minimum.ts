@@ -72,6 +72,41 @@ export function ignoredMinimumNote(model: ClientCommercialModel, m: BillingMinim
   return error ? `The saved minimum is not applied under this fee model. ${error}` : null;
 }
 
+/** Why a quarterly commitment cannot apply under `model`, or null. Same models as the monthly minimum. */
+export function quarterlyMinimumError(model: ClientCommercialModel | null): string | null {
+  if (model === null) return null;
+  if (!isStaffingFeeModel(model) || model === "RETAINER") {
+    return "A quarterly commitment applies to per head, markup and cost-plus fees. A retainer is already a fixed monthly amount.";
+  }
+  return null;
+}
+
+/** The last month of a calendar quarter (March, June, September, December): the month a quarterly shortfall is billed. */
+export function isQuarterEndMonth(month: string): boolean {
+  const m = Number(month.slice(5, 7));
+  return m % 3 === 0;
+}
+
+/** The first month (`YYYY-MM`) of the calendar quarter that `month` is in. */
+export function quarterStartMonth(month: string): string {
+  const m = Number(month.slice(5, 7));
+  const first = m - ((m - 1) % 3);
+  return `${month.slice(0, 4)}-${String(first).padStart(2, "0")}`;
+}
+
+/**
+ * What a quarterly commitment adds at the quarter end: the commitment less the service fee (with any commitment and
+ * monthly top-up) the quarter's invoices billed, less a true-up already billed on another invoice of the month. A surplus
+ * in one month offsets a shortfall in another; a quarter that reaches the commitment bills nothing and nothing is refunded.
+ */
+export function quarterTrueUpPaise(
+  commitmentPaise: number,
+  billedFeePaise: number,
+  alreadyTrueUpPaise: number,
+): number {
+  return Math.max(0, commitmentPaise - billedFeePaise - alreadyTrueUpPaise);
+}
+
 export interface MinimumResult {
   /** The figures that applied (after any exception). */
   minMonthlyPaise: number | null;

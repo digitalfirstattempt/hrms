@@ -85,6 +85,8 @@ export function toStaffingBasis(
     adjustmentsPaise: numbers.adjustmentsPaise ?? 0,
     extrasCostPaise: extras.cost,
     extrasMarkupPaise: extras.markup,
+    quarterTrueUpPaise:
+      typeof value.quarterTrueUpPaise === 'number' ? value.quarterTrueUpPaise : 0,
     minimum,
   };
 }

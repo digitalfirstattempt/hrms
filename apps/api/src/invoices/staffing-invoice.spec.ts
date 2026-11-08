@@ -378,3 +378,45 @@ describe('planStaffingLines for one site of a split month (T-910, D-406)', () =>
     expect(plan?.subtotalPaise).toBe(400_000);
   });
 });
+
+describe('planStaffingLines with a quarterly commitment (T-1150, D-1133)', () => {
+  // This month bills 5 heads x 2,000 = 1,000,000 paise of fee.
+  const plan = (
+    q: { commitmentPaise: number; billedFeePaise: number; alreadyTrueUpPaise: number },
+    minimum = NO_MINIMUM,
+  ) => planStaffingLines(BASE, '2026-12', GROUPS, [], minimum, [], null, q);
+
+  it('bills the quarter shortfall once, as a labelled line', () => {
+    const p = plan({ commitmentPaise: 4_000_000, billedFeePaise: 2_000_000, alreadyTrueUpPaise: 0 });
+    const last = p?.lines.at(-1);
+    expect(last).toMatchObject({
+      lineKind: 'STAFFING_MINIMUM',
+      title: 'Quarterly minimum true-up',
+      amountPaise: 1_000_000,
+    });
+    expect(last?.description).toContain('INR 40,000');
+    expect(p?.quarterTrueUpPaise).toBe(1_000_000);
+    expect(p?.subtotalPaise).toBe(2_000_000);
+  });
+
+  it('bills nothing when earlier surplus covers the quarter', () => {
+    const p = plan({ commitmentPaise: 4_000_000, billedFeePaise: 3_500_000, alreadyTrueUpPaise: 0 });
+    expect(p?.quarterTrueUpPaise).toBe(0);
+    expect(p?.lines.some((l) => l.title.includes('Quarterly'))).toBe(false);
+  });
+
+  it('does not bill it twice when another invoice of the month already did', () => {
+    const p = plan({ commitmentPaise: 4_000_000, billedFeePaise: 2_000_000, alreadyTrueUpPaise: 1_000_000 });
+    expect(p?.quarterTrueUpPaise).toBe(0);
+  });
+
+  it('counts the monthly top-up toward the quarter', () => {
+    const p = plan(
+      { commitmentPaise: 4_000_000, billedFeePaise: 2_000_000, alreadyTrueUpPaise: 0 },
+      { minMonthlyPaise: 1_500_000, minHeadcount: null },
+    );
+    // fee 1,000,000 + top-up 500,000 + 2,000,000 billed = 3,500,000; shortfall 500,000
+    expect(p?.minimumTopUpPaise).toBe(500_000);
+    expect(p?.quarterTrueUpPaise).toBe(500_000);
+  });
+});

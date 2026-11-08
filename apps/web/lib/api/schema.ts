@@ -14418,6 +14418,7 @@ export interface components {
         BillingMinimumResponse: {
             minMonthlyPaise: number | null;
             minHeadcount: number | null;
+            minQuarterlyPaise: number | null;
             /** Format: date */
             effectiveFrom: string | null;
             /** Format: date-time */
@@ -14431,6 +14432,8 @@ export interface components {
             minMonthlyPaise?: number | null;
             /** @description People billed for at least this many each month. Per head only. */
             minHeadcount?: number | null;
+            /** @description The least a calendar quarter’s service fee may total, integer paise. The shortfall is billed once, on the invoice of the quarter’s last month. Per head, markup and cost-plus only. */
+            minQuarterlyPaise?: number | null;
             /**
              * @description The month these figures start to apply (YYYY-MM). Left out = no start month: they apply to every month before the first dated step.
              * @example 2026-12
@@ -14481,6 +14484,8 @@ export interface components {
             month: string | null;
             fromMinMonthlyPaise: number | null;
             toMinMonthlyPaise: number | null;
+            fromMinQuarterlyPaise: number | null;
+            toMinQuarterlyPaise: number | null;
             fromMinHeadcount: number | null;
             toMinHeadcount: number | null;
             note: string | null;
@@ -16995,6 +17000,7 @@ export interface components {
             adjustmentsPaise: number;
             extrasCostPaise: number;
             extrasMarkupPaise: number;
+            quarterTrueUpPaise: number;
             minimum: components["schemas"]["StaffingMinimumBasisResponse"] | null;
         };
         InvoiceStatutoryResponse: {
