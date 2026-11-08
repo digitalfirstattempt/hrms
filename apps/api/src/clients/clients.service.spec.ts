@@ -63,6 +63,8 @@ const row = {
 const noRevisions = {
   ensureBaseline: () => Promise.resolve(),
   recordApprovedToday: () => Promise.resolve(),
+  cancelPending: () => Promise.resolve(),
+  inForce: () => Promise.resolve(null),
   createPending: () => Promise.resolve(),
 } as unknown as FeeRevisionsService;
 

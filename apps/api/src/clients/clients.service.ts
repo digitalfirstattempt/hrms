@@ -346,18 +346,24 @@ export class ClientsService {
         select: CLIENT_SELECT,
       });
       if (askForFee) {
-        const live = await tx.client.findUniqueOrThrow({
-          where: { id },
-          select: {
-            commercialModel: true,
-            feePaise: true,
-            feeBasisPoints: true,
-            minFeePaise: true,
-            feeBase: true,
-            feeRules: true,
-          },
-        });
-        const terms = { ...termsOf(live), feePaise: newFee };
+        // The terms in force today, not the row: the row lags when a revision started since the last sync.
+        const due = await this.revisions.inForce(id, indiaDay(new Date()), tx);
+        const live =
+          due?.terms ??
+          termsOf(
+            await tx.client.findUniqueOrThrow({
+              where: { id },
+              select: {
+                commercialModel: true,
+                feePaise: true,
+                feeBasisPoints: true,
+                minFeePaise: true,
+                feeBase: true,
+                feeRules: true,
+              },
+            }),
+          );
+        const terms = { ...live, feePaise: newFee };
         const problem = commercialTermsError(terms);
         if (problem) throw new BadRequestException(problem);
         await this.revisions.createPending(
@@ -372,6 +378,13 @@ export class ClientsService {
       // The flat amount is part of the commercial terms: a new one is a snapshot too (D-268).
       if (updated.feePaise !== before.feePaise) {
         await recordSnapshot(tx, id, caller.id);
+        // The Owner's direct change settles any request still waiting, so an approval can't revert it.
+        await this.revisions.cancelPending(
+          tx,
+          caller,
+          id,
+          "Replaced by the Owner's change on the client record.",
+        );
         // Billing reads the fee in force from the dated revisions (D-337), so this change is one too.
         const live = await tx.client.findUniqueOrThrow({
           where: { id },

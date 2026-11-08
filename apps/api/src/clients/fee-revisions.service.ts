@@ -284,6 +284,35 @@ export class FeeRevisionsService {
     return row;
   }
 
+  /** Cancels the client's open PENDING revision, if any, with a log row. The caller holds the client lock. */
+  async cancelPending(
+    tx: Prisma.TransactionClient,
+    caller: Caller,
+    clientId: string,
+    note: string,
+  ): Promise<void> {
+    const open = await tx.clientFeeRevision.findMany({
+      where: { clientId, status: 'PENDING' },
+      select: { id: true },
+    });
+    for (const { id } of open) {
+      const { count } = await tx.clientFeeRevision.updateMany({
+        where: { id, status: 'PENDING' },
+        data: { status: 'CANCELLED', decisionNote: note },
+      });
+      if (count === 0) continue;
+      await tx.clientFeeRevisionChange.create({
+        data: {
+          revisionId: id,
+          fromStatus: 'PENDING',
+          toStatus: 'CANCELLED',
+          note,
+          changedById: caller.id,
+        },
+      });
+    }
+  }
+
   approve(
     caller: Caller,
     clientId: string,

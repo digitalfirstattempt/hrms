@@ -494,15 +494,80 @@ describe('Clients (e2e)', () => {
         city: 'Delhi',
       }).then((r) => r.expect(200));
 
+      // The refused ask rolled back the other fields too.
+      const kept = await prisma.client.findUniqueOrThrow({
+        where: { id: client.id },
+        select: { city: true },
+      });
+      expect(kept.city).toBe('Delhi');
+      await send(manager, 'patch', `/clients/${client.id}`, {
+        feePaise: 160000,
+        city: 'Goa',
+      }).then((r) => r.expect(409));
+      expect(
+        (
+          await prisma.client.findUniqueOrThrow({
+            where: { id: client.id },
+            select: { city: true },
+          })
+        ).city,
+      ).toBe('Delhi');
+
       const direct = await send(boss, 'patch', `/clients/${client.id}`, {
         feePaise: 200000,
       }).then((r) => r.expect(200));
       expect(direct.body.feePaise).toBe(200000);
+      // The Owner's change settled the open request, so it can't revert the fee.
+      expect(
+        await prisma.clientFeeRevision.count({
+          where: { clientId: client.id, status: 'PENDING' },
+        }),
+      ).toBe(0);
+      await send(boss, 'post', `/clients/${client.id}/fee-revisions/${pending[0].id}/approve`, {}).then(
+        (r) => r.expect(409),
+      );
       expect(
         await prisma.clientFeeRevision.count({
           where: { clientId: client.id, status: 'APPROVED', feePaise: 200000 },
         }),
       ).toBe(1);
+    });
+
+    it("a Manager's pending fee revision starts from the terms in force today, not a lagging row (T-1040)", async () => {
+      const { boss, manager } = await org();
+      const client = await seedClient(manager, uniqueName());
+      const today = indiaDay(new Date());
+      const base = {
+        clientId: client.id,
+        status: 'APPROVED' as const,
+        requestedById: boss.id,
+        decidedById: boss.id,
+        decidedAt: new Date(),
+        reason: 'seed',
+      };
+      await prisma.clientFeeRevision.createMany({
+        data: [
+          {
+            ...base,
+            model: 'FLAT',
+            effectiveFrom: new Date(`${addDays(today, -5)}T00:00:00.000Z`),
+          },
+          {
+            ...base,
+            model: 'RETAINER',
+            feePaise: 5000000,
+            effectiveFrom: new Date(`${today}T00:00:00.000Z`),
+          },
+        ],
+      });
+      await send(manager, 'patch', `/clients/${client.id}`, {
+        feePaise: 150000,
+      }).then((r) => r.expect(200));
+      const pending = await prisma.clientFeeRevision.findFirstOrThrow({
+        where: { clientId: client.id, status: 'PENDING' },
+      });
+      expect(pending.model).toBe('RETAINER');
+      expect(pending.feePaise).toBe(150000);
     });
 
     it('changes the service type, leaves it alone when absent, and is scoped (T-892)', async () => {
