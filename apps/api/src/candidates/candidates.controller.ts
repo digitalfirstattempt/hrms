@@ -25,7 +25,7 @@ import {
 } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
-import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { WebhookDeliveryService } from '../integrations/webhook-delivery.service.js';
 import { CandidatesService } from './candidates.service.js';
 import {
@@ -44,11 +44,10 @@ import { ResumeUploadInterceptor } from './resume-upload.interceptor.js';
 
 /**
  * Candidates (T-301 resume, T-302 database, D-025). Open to the `candidates` `NavItem` roles
- * (Owner, Manager, TL, Recruiter); rows are limited by `candidateScope` (out of scope = 404,
+ * (Owner, Manager, TL, Recruiter) by default, through `@RequirePermission` (T-864e); rows are limited by `candidateScope` (out of scope = 404,
  * archived = 404 on writes). A new candidate is owned by the caller.
  */
 @Controller('candidates')
-@Roles('BOSS', 'MANAGER', 'TL', 'RECRUITER')
 export class CandidatesController {
   constructor(
     private readonly candidates: CandidatesService,
@@ -56,6 +55,7 @@ export class CandidatesController {
   ) {}
 
   @Get()
+  @RequirePermission('candidates', 'view')
   @ApiOkResponse({ type: CandidatePage })
   list(
     @CurrentUser() user: SessionUser,
@@ -65,6 +65,7 @@ export class CandidatesController {
   }
 
   @Get('duplicates')
+  @RequirePermission('candidates', 'view')
   @ApiOkResponse({ type: CandidateDuplicatesResponse })
   @ApiBadRequestResponse({ description: 'No or invalid phone and email.' })
   checkDuplicates(
@@ -75,6 +76,7 @@ export class CandidatesController {
   }
 
   @Get(':id')
+  @RequirePermission('candidates', 'view')
   @ApiOkResponse({ type: CandidateResponse })
   @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
   findOne(
@@ -85,6 +87,7 @@ export class CandidatesController {
   }
 
   @Post()
+  @RequirePermission('candidates', 'create')
   @ApiCreatedResponse({ type: CandidateResponse })
   @ApiBadRequestResponse({ description: 'Invalid input.' })
   @ApiConflictResponse({
@@ -104,6 +107,7 @@ export class CandidatesController {
   }
 
   @Patch(':id')
+  @RequirePermission('candidates', 'edit')
   @ApiOkResponse({ type: CandidateResponse })
   @ApiBadRequestResponse({ description: 'Invalid input.' })
   @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
@@ -119,6 +123,7 @@ export class CandidatesController {
   }
 
   @Post(':id/archive')
+  @RequirePermission('candidates', 'delete')
   @HttpCode(200)
   @ApiOkResponse({ type: CandidateResponse })
   @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
@@ -130,6 +135,7 @@ export class CandidatesController {
   }
 
   @Put(':id/resume')
+  @RequirePermission('candidates', 'edit')
   @UseInterceptors(ResumeUploadInterceptor)
   @ApiConsumes('multipart/form-data')
   @ApiBody({
@@ -154,6 +160,7 @@ export class CandidatesController {
   }
 
   @Get(':id/resume')
+  @RequirePermission('candidates', 'view')
   @ApiProduces(...RESUME_MIME_TYPES)
   @ApiOkResponse({
     description: 'The resume file, as an attachment.',

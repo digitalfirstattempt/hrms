@@ -23,6 +23,7 @@ import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
 import { PaginationQuery } from '../common/pagination.query.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { CandidateFieldsService } from './candidate-fields.service.js';
 import {
   CandidateFieldPage,
@@ -41,6 +42,7 @@ export class CandidateFieldsController {
   constructor(private readonly fields: CandidateFieldsService) {}
 
   @Get()
+  @RequirePermission('candidates', 'view')
   @ApiOkResponse({ type: CandidateFieldPage })
   list(
     @CurrentUser() user: SessionUser,

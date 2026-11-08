@@ -15,11 +15,10 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
 } from '@nestjs/swagger';
-import { CANDIDATE_NOTE_ROLES } from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
-import { Roles } from '../auth/roles.decorator.js';
 import { PaginationQuery } from '../common/pagination.query.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { CandidateNotesService } from './candidate-notes.service.js';
 import {
   CandidateNotePage,
@@ -28,16 +27,16 @@ import {
 import { CreateCandidateNoteDto } from './dto/create-candidate-note.dto.js';
 
 /**
- * A candidate's notes (T-793, F-030, D-127; T-809, D-142). Everyone who can see the candidate may read
+ * A candidate's notes (T-793, F-030, D-127; T-809, D-142; T-864e). Access follows the `candidates` permission (view reads, create adds, edit archives). Everyone who can see the candidate may read
  * and add, on candidates in their data scope: out of scope is 404, Accounts is 403. Only a note's
  * author archives it.
  */
 @Controller('candidates/:candidateId/notes')
-@Roles(...CANDIDATE_NOTE_ROLES)
 export class CandidateNotesController {
   constructor(private readonly notes: CandidateNotesService) {}
 
   @Get()
+  @RequirePermission('candidates', 'view')
   @ApiOkResponse({ type: CandidateNotePage })
   @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
   list(
@@ -49,6 +48,7 @@ export class CandidateNotesController {
   }
 
   @Post()
+  @RequirePermission('candidates', 'create')
   @ApiCreatedResponse({ type: CandidateNoteResponse })
   @ApiBadRequestResponse({ description: 'Empty or too long.' })
   @ApiNotFoundResponse({
@@ -63,6 +63,7 @@ export class CandidateNotesController {
   }
 
   @Post(':noteId/archive')
+  @RequirePermission('candidates', 'edit')
   @HttpCode(200)
   @ApiOkResponse({ type: CandidateNoteResponse })
   @ApiForbiddenResponse({ description: 'The note is someone else’s.' })

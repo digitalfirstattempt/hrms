@@ -38950,6 +38950,7 @@
             "enum": [
               "clients",
               "requirements",
+              "candidates",
               "requirement_history",
               "vendors",
               "invoices",
@@ -39025,6 +39026,7 @@
             "enum": [
               "clients",
               "requirements",
+              "candidates",
               "requirement_history",
               "vendors",
               "invoices",
@@ -39129,6 +39131,7 @@
             "enum": [
               "clients",
               "requirements",
+              "candidates",
               "requirement_history",
               "vendors",
               "invoices",
@@ -39234,6 +39237,7 @@
             "enum": [
               "clients",
               "requirements",
+              "candidates",
               "requirement_history",
               "vendors",
               "invoices",
