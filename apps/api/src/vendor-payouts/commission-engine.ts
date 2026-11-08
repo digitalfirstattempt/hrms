@@ -133,10 +133,8 @@ export function paidLineWhere(
     invoice: {
       AND: [
         standingWhere('PAID', today, fields),
-        {
-          creditDebitNotes: { none: { kind: 'CREDIT' } },
-          writeOffs: { none: { status: 'APPROVED' } },
-        },
+        // Something was really owed after credits and write-offs (T-1212, D-946).
+        { offsetPaise: { lt: fields.totalPaise } },
       ],
     },
   };

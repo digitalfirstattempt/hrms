@@ -4126,6 +4126,10 @@ model Invoice {
   /// What live payments have settled: their cash (`amountPaise`) plus the TDS the client withheld (`tdsPaise`).
   /// Kept in step with `payments` in the same transaction, under a row lock (T-502, D-039). CHECK 0 <= settled <= total.
   settledPaise      Int           @default(0)
+  /// The part of `settledPaise` that is not money: credit notes plus approved write-offs, kept in step with them in the
+  /// same transaction (T-1212, D-946). Cash and TDS received = `settledPaise - offsetPaise`; a payout counts the client as
+  /// paid when settled >= total and `offsetPaise < totalPaise` (something was really owed). CHECK 0 <= offset <= settled.
+  offsetPaise       Int           @default(0)
   notes             String?
   status            InvoiceStatus @default(ISSUED)
   /// PLACEMENT (joinings and selections) or STAFFING (one month of payroll staffing, T-901, D-348). Both share `seq`.

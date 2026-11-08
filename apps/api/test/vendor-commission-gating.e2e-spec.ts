@@ -32,7 +32,10 @@ type Invoice =
   | 'VOID'
   | 'ARCHIVED_LINE'
   | 'CREDIT_NOTED'
-  | 'WRITTEN_OFF';
+  | 'WRITTEN_OFF'
+  | 'PART_CREDITED_PAID'
+  | 'PART_WRITTEN_OFF_PAID'
+  | 'PART_CREDITED_UNPAID';
 type Liability = 'NONE' | 'PROPOSED' | 'APPROVED' | 'REJECTED';
 type Case = {
   status: Status;
@@ -54,6 +57,9 @@ const INVOICES: Invoice[] = [
   'ARCHIVED_LINE',
   'CREDIT_NOTED',
   'WRITTEN_OFF',
+  'PART_CREDITED_PAID',
+  'PART_WRITTEN_OFF_PAID',
+  'PART_CREDITED_UNPAID',
 ];
 const LIABILITIES: Liability[] = ['NONE', 'PROPOSED', 'APPROVED', 'REJECTED'];
 
@@ -111,7 +117,10 @@ function expectedOf(c: Case): VendorCommissionEligibility {
   if (c.status === 'CANCELLED') return 'CANCELLED';
   if (c.due > 0 || (c.rep !== null && c.rep > 0)) return 'NOT_YET_DUE';
   const clientPaid =
-    c.invoice === 'PAID_JOINING' || c.invoice === 'PAID_SELECTION';
+    c.invoice === 'PAID_JOINING' ||
+    c.invoice === 'PAID_SELECTION' ||
+    c.invoice === 'PART_CREDITED_PAID' ||
+    c.invoice === 'PART_WRITTEN_OFF_PAID';
   return clientPaid && c.liability !== 'PROPOSED' ? 'ELIGIBLE' : 'BLOCKED';
 }
 
@@ -280,6 +289,10 @@ describe('Vendor commission gating (e2e)', () => {
       case 'CREDIT_NOTED': {
         // A credit note raises settledPaise with no cash, so the invoice reads as settled.
         const id = await make(true);
+        await prisma.invoice.update({
+          where: { id },
+          data: { offsetPaise: 1_180_000 },
+        });
         await prisma.invoiceNote.create({
           data: {
             agencyId: BOOTSTRAP_AGENCY_ID,
@@ -301,9 +314,70 @@ describe('Vendor commission gating (e2e)', () => {
         });
         return;
       }
+      case 'PART_CREDITED_PAID': {
+        // Credited 200000, the client then paid the other 980000 in cash: settled equals the total.
+        const id = await make(true);
+        await prisma.invoice.update({
+          where: { id },
+          data: { offsetPaise: 200_000 },
+        });
+        await prisma.invoiceNote.create({
+          data: {
+            agencyId: BOOTSTRAP_AGENCY_ID,
+            ...invoiceNumbering(TODAY),
+            invoiceId: id,
+            kind: 'CREDIT',
+            reason: 'CORRECTION',
+            noteDate: toDbDate(TODAY),
+            description: 'Credited in part.',
+            subtotalPaise: 200_000,
+            gstRatePercent: 0,
+            cgstPaise: 0,
+            sgstPaise: 0,
+            igstPaise: 0,
+            totalPaise: 200_000,
+            createdById: boss.id,
+          },
+          select: { id: true },
+        });
+        return;
+      }
+      case 'PART_CREDITED_UNPAID': {
+        // Credited 200000, nothing else received: settled 200000 of 1180000.
+        const id = await make(false);
+        await prisma.invoice.update({
+          where: { id },
+          data: { settledPaise: 200_000, offsetPaise: 200_000 },
+        });
+        return;
+      }
+      case 'PART_WRITTEN_OFF_PAID': {
+        const id = await make(true);
+        await prisma.invoice.update({
+          where: { id },
+          data: { offsetPaise: 300_000 },
+        });
+        await prisma.invoiceWriteOff.create({
+          data: {
+            invoiceId: id,
+            amountPaise: 300_000,
+            reason: 'Short pay accepted.',
+            status: 'APPROVED',
+            requestedById: boss.id,
+            decidedById: boss.id,
+            decidedAt: new Date(),
+          },
+          select: { id: true },
+        });
+        return;
+      }
       case 'WRITTEN_OFF': {
         // An approved write-off also raises settledPaise with no cash.
         const id = await make(true);
+        await prisma.invoice.update({
+          where: { id },
+          data: { offsetPaise: 1_180_000 },
+        });
         await prisma.invoiceWriteOff.create({
           data: {
             invoiceId: id,
