@@ -153,7 +153,7 @@ function RuleForm({ rule, onDone }: { rule: AutomationRule | null; onDone: () =>
               </select>
             </Field>
             <AutomationPersonPicker id={`action-person-${a.key}`} label={AUTOMATION_ACTION_PERSON_LABEL[a.type]} selected={a.person} onSelect={(person) => patch(a.key, { person })} error={errors[`person-${a.key}`]} />
-            <Field id={`action-text-${a.key}`} label={AUTOMATION_ACTION_TEXT_LABEL[a.type]} required error={errors[`text-${a.key}`]} hint="The new stage is added to it for you.">
+            <Field id={`action-text-${a.key}`} label={AUTOMATION_ACTION_TEXT_LABEL[a.type]} required error={errors[`text-${a.key}`]} hint={filterable ? "The new stage is added to it for you." : undefined}>
               <Input id={`action-text-${a.key}`} value={a.text} maxLength={AUTOMATION_TEXT_MAX} onChange={(e) => patch(a.key, { text: e.target.value })} />
             </Field>
             {a.type === "CREATE_TASK" && (

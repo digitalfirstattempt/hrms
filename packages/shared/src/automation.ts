@@ -3,15 +3,17 @@ import { STAGES, type Stage } from "./stages.js";
 
 /**
  * Workflow automation (T-871, F-138, D-318 to D-321). A rule is one event, a few conditions and a few actions. The events are the ones
- * the webhooks announce (a subset of `WEBHOOK_EVENTS`, T-872; T-989 added events that rules do not take yet): a rule runs from the same
+ * the webhooks announce (a subset of `WEBHOOK_EVENTS`, T-872; T-1002 takes joining scheduled and invoice issued, T-989; bulk import stays out): a rule runs from the same
  * emission point, after the business action has committed, and never inside it. The Owner defines the rules; an approval is decided by the person the rule names.
  */
-export const AUTOMATION_EVENTS = ["candidate.created", "submission.stage_changed"] as const;
+export const AUTOMATION_EVENTS = ["candidate.created", "submission.stage_changed", "joining.scheduled", "invoice.issued"] as const;
 export type AutomationEvent = (typeof AUTOMATION_EVENTS)[number];
 
 export const AUTOMATION_EVENT_LABEL: Record<AutomationEvent, string> = {
   "candidate.created": "A candidate is added",
   "submission.stage_changed": "A submission moves to another stage",
+  "joining.scheduled": "A joining date is scheduled",
+  "invoice.issued": "An invoice is issued",
 };
 
 /** What a condition may look at. Only facts the event itself carries: `stage` is the stage a submission moved to. */
@@ -24,6 +26,8 @@ export const AUTOMATION_FIELD_LABEL: Record<AutomationField, string> = { stage: 
 export const AUTOMATION_EVENT_FIELDS: Record<AutomationEvent, readonly AutomationField[]> = {
   "candidate.created": [],
   "submission.stage_changed": ["stage"],
+  "joining.scheduled": [],
+  "invoice.issued": [],
 };
 
 /** A condition is stored in the rule's JSON and checked by the API, so these are not Prisma enums. */

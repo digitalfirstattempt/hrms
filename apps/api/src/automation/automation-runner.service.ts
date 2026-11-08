@@ -51,6 +51,14 @@ export function subjectOf(
     const id = data.candidateId;
     return typeof id === 'string' ? { id, facts: {} } : null;
   }
+  if (event === 'joining.scheduled') {
+    const id = data.joiningId;
+    return typeof id === 'string' ? { id, facts: {} } : null;
+  }
+  if (event === 'invoice.issued') {
+    const id = data.invoiceId;
+    return typeof id === 'string' ? { id, facts: {} } : null;
+  }
   const id = data.submissionId;
   const stage = data.stage;
   return typeof id === 'string' && typeof stage === 'string'
