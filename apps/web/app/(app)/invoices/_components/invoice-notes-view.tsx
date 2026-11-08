@@ -256,7 +256,7 @@ function RaiseForm({ onDone }: { onDone: () => void }) {
     }
     setAmountError(null);
     raise.mutate(
-      { invoiceId: picked.id, kind, reason, amountPaise, excessMode: kind === "CREDIT" && excessMode !== "none" ? excessMode : undefined, description: String(data.get("description") ?? "") },
+      { invoiceId: picked.id, kind, reason, amountPaise, excessMode: kind === "CREDIT" && !whole && excessMode !== "none" ? excessMode : undefined, description: String(data.get("description") ?? "") },
       {
         onSuccess: (note) => {
           toast.success(`${INVOICE_NOTE_KIND_LABEL[note.kind]} ${note.number} raised.`);
