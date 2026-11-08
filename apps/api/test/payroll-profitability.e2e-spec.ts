@@ -319,6 +319,83 @@ describe('Client-wise payroll profitability (e2e)', () => {
     await app.close();
   });
 
+  it('splits a client by site and the sites add up to the client (T-1035)', async () => {
+    const people = await org();
+    const { boss, manager } = people;
+    const c = await client(manager);
+    const [e1, e2] = await Promise.all(
+      [0, 1].map(() => createDeepa('RECRUITER', people.tl.id)),
+    );
+    await deploy(c.id, e1.id, boss.id, 'Pune', '2032-01-01');
+    await deploy(c.id, e2.id, boss.id, ' Nashik ', '2032-01-01');
+    await payslip(e1.id, boss.id, { grossPaise: 300_000 });
+    await payslip(e2.id, boss.id, { grossPaise: 200_000 });
+    // One invoice for every site: Pune and Nashik lines plus an unsited adjustment.
+    const all = await invoice(c.id, boss.id, { settled: 400_000 });
+    await prisma.invoice.update({
+      where: { id: all.id },
+      data: { siteKey: '', site: null },
+    });
+    const line = (
+      site: string | null,
+      feePaise: number,
+      lineKind: 'STAFFING_FEE' | 'ADJUSTMENT',
+    ) => ({
+      invoiceId: all.id,
+      candidateName: site ?? 'Adjustment',
+      requirementTitle: 'Deepa',
+      feePaise,
+      lineKind,
+      site,
+    });
+    await prisma.invoiceLine.createMany({
+      data: [
+        line('Pune', 600_000, 'STAFFING_FEE'),
+        line('Nashik', 300_000, 'STAFFING_FEE'),
+        line(null, 100_000, 'ADJUSTMENT'),
+      ],
+    });
+    // One invoice raised for Nashik alone.
+    const nashik = await invoice(c.id, boss.id, { total: 590_000 });
+    await prisma.invoice.update({
+      where: { id: nashik.id },
+      data: { siteKey: 'nashik', site: 'Nashik' },
+    });
+
+    const q = `month=${MONTH}&clientId=${c.id}`;
+    const perClient = await (await get(manager, `/payroll-profitability?${q}`)).expect(200);
+    const bySite = await (
+      await get(manager, `/payroll-profitability?${q}&bySite=true`)
+    ).expect(200);
+    const rows = bySite.body.items as {
+      site: string;
+      invoicedPaise: number;
+      outstandingPaise: number;
+      payrollCostPaise: number;
+      revenuePaise: number;
+      headcount: number;
+    }[];
+    const by = Object.fromEntries(rows.map((r) => [r.site, r]));
+    expect(by['Pune'].invoicedPaise).toBe(600_000);
+    expect(by['Nashik'].invoicedPaise).toBe(800_000);
+    expect(by[''].invoicedPaise).toBe(100_000);
+    expect(by['Pune'].payrollCostPaise).toBe(300_000);
+    expect(by['Nashik'].headcount).toBe(1);
+    for (const key of [
+      'invoicedPaise',
+      'revenuePaise',
+      'outstandingPaise',
+      'payrollCostPaise',
+      'headcount',
+    ] as const) {
+      expect(rows.reduce((sum, r) => sum + r[key], 0)).toBe(
+        perClient.body.items[0][key],
+      );
+      expect(bySite.body.totals[key]).toBe(perClient.body.totals[key]);
+    }
+    expect(perClient.body.items[0].site).toBeNull();
+  });
+
   it('puts revenue, cost, margin and outstanding side by side for a client', async () => {
     const { manager, first } = await build();
     const res = await (

@@ -6446,6 +6446,15 @@
               "format": "uuid",
               "type": "string"
             }
+          },
+          {
+            "name": "bySite",
+            "required": false,
+            "in": "query",
+            "description": "true lists one row per client and site (T-1035): revenue follows the invoice's site, or its lines' sites on an invoice for every site.",
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -44602,6 +44611,10 @@
           },
           "siteCount": {
             "type": "number"
+          },
+          "site": {
+            "type": "string",
+            "nullable": true
           }
         },
         "required": [
@@ -44623,7 +44636,8 @@
           "clientName",
           "clientCode",
           "sites",
-          "siteCount"
+          "siteCount",
+          "site"
         ]
       },
       "PayrollProfitabilityFigures": {
