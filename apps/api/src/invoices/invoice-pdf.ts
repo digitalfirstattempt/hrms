@@ -75,6 +75,7 @@ export function invoicePdf(
   const { number } = invoice;
   const st = invoice.statutory;
   const hasStatutory = st.companyName !== null;
+  const untaxed = invoice.taxTreatment !== 'STANDARD';
   const descriptionWidth = (st.sacCode ? SAC_X : JOINED_X) - DESCRIPTION_X - 12;
   const pages: PdfPage[] = [];
   let page: PdfPage = { texts: [], lines: [] };
@@ -236,7 +237,12 @@ export function invoicePdf(
   if (st.placeOfSupply) meta('Place of supply', st.placeOfSupply);
   if (invoice.site) meta('Site', invoice.site);
   if (invoice.costCentre) meta('Cost centre', invoice.costCentre);
-  if (hasStatutory) meta('Reverse charge', 'No');
+  if (hasStatutory) {
+    meta(
+      'Reverse charge',
+      invoice.taxTreatment === 'REVERSE_CHARGE' ? 'Yes' : 'No',
+    );
+  }
   y = Math.min(fromEnd, y + 16) - 28;
   rule(y);
   y -= 22;
@@ -259,7 +265,7 @@ export function invoicePdf(
   const billEnd = y;
   y = billTop;
   meta('Supply', invoice.interState ? 'Between states' : 'Within the state');
-  meta('Tax', invoice.interState ? 'IGST' : 'CGST + SGST');
+  meta('Tax', untaxed ? 'No GST' : invoice.interState ? 'IGST' : 'CGST + SGST');
   y = Math.min(billEnd, y + 16) - 28;
   rule(y);
   y -= 22;
@@ -291,7 +297,7 @@ export function invoicePdf(
   });
 
   // The totals stay together, on one page.
-  const taxRows = invoice.interState ? 1 : 2;
+  const taxRows = untaxed || invoice.interState ? 1 : 2;
   const totalsHeight = 16 * (1 + taxRows) + 8 + 28;
   y -= 10;
   if (y - totalsHeight < BOTTOM) continuePage(false);
@@ -303,7 +309,9 @@ export function invoicePdf(
   };
   const rate = invoice.gstRatePercent;
   amount('Subtotal', invoice.subtotalPaise);
-  if (invoice.interState) {
+  if (untaxed) {
+    amount('GST 0%', 0);
+  } else if (invoice.interState) {
     amount(`IGST ${rate}%`, invoice.igstPaise);
   } else {
     amount(`CGST ${rate / 2}%`, invoice.cgstPaise);
@@ -334,6 +342,8 @@ export function invoicePdf(
   };
 
   if (st.totalInWords) paragraph('AMOUNT IN WORDS', st.totalInWords, 10);
+  if (invoice.taxStatement)
+    paragraph('TAX TREATMENT', invoice.taxStatement, 10);
 
   if (invoice.notes) {
     if (y < BOTTOM + 24) continuePage(false);

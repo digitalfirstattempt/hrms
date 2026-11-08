@@ -14,6 +14,8 @@ import {
   accountingExportFileName,
   canOverrideEligibility,
   siteKeyOf,
+  taxRateFor,
+  taxStatementOf,
 } from '@fa/shared';
 import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
@@ -126,6 +128,7 @@ const SUMMARY_SELECT = {
   billingMonth: true,
   site: true,
   costCentre: true,
+  taxTreatment: true,
   createdAt: true,
   _count: { select: { lines: true } },
   lines: {
@@ -228,6 +231,8 @@ function toSummary(row: SummaryRow, today: string): InvoiceSummary {
     billingMonth: fromDbDate(row.billingMonth),
     site: row.site,
     costCentre: row.costCentre,
+    taxTreatment: row.taxTreatment,
+    taxStatement: taxStatementOf(row.taxTreatment),
     standing: standingOf({ ...row, dueDate }, today),
     lineCount: row._count.lines,
     firstLine: row.lines[0] ?? null,
@@ -836,6 +841,7 @@ export class InvoicesService {
           placeOfSupply: true,
           sacCode: true,
           costCentre: true,
+          taxTreatment: true,
           subtotalPaise: true,
           cgstPaise: true,
           sgstPaise: true,
@@ -1386,6 +1392,7 @@ export class InvoicesService {
         | 'site'
         | 'siteKey'
         | 'costCentre'
+        | 'taxTreatment'
       >;
     },
     fromDraft?: (
@@ -1401,8 +1408,11 @@ export class InvoicesService {
     }
     const subtotalPaise = lines.reduce((sum, line) => sum + line.feePaise, 0);
     const interState = isInterState(company.gstin, client.gstin);
-    const gstRatePercent = Number(
-      await this.settings.get('invoices.gstRatePercent', caller.agencyId),
+    const gstRatePercent = taxRateFor(
+      input.extra?.taxTreatment ?? 'STANDARD',
+      Number(
+        await this.settings.get('invoices.gstRatePercent', caller.agencyId),
+      ),
     );
     const numberPrefix = await this.settings.get(
       'invoices.numberPrefix',

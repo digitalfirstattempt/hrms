@@ -7,7 +7,10 @@ import {
   SITE_BILLING_MODE_LABEL,
   SITE_BILLING_MODES,
   SITE_NAME_MAX,
+  SITE_TAX_TREATMENT_LABEL,
+  SITE_TAX_TREATMENTS,
   type SiteBillingMode,
+  type SiteTaxTreatment,
 } from "@fa/shared";
 import { History, Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -23,7 +26,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { formatDateTimeWithYear } from "@/lib/datetime";
 import { useSetSiteBilling, useSiteBilling, useSiteBillingChanges, type SiteBilling, type SiteBillingChange } from "./site-billing-queries";
 
-type Row = { key: number; site: string; costCentre: string; gstin: string; address: string };
+type Row = { key: number; site: string; costCentre: string; gstin: string; address: string; taxTreatment: SiteTaxTreatment };
 
 const MODE_HINT: Record<SiteBillingMode, string> = {
   CONSOLIDATED: "One staffing invoice a month covers every site, with a line for each.",
@@ -33,13 +36,16 @@ const MODE_HINT: Record<SiteBillingMode, string> = {
 function changeText(c: SiteBillingChange): string {
   if (c.action === "MODE_SET") return `Billing set to "${SITE_BILLING_MODE_LABEL[c.toMode ?? "CONSOLIDATED"].toLowerCase()}"`;
   if (c.action === "SITE_REMOVED") return `${c.site}: details removed`;
-  return `${c.site}: cost centre ${c.fromCostCentre ?? "none"} to ${c.toCostCentre ?? "none"}, GSTIN ${c.fromGstin ?? "client's"} to ${c.toGstin ?? "client's"}`;
+  const base = `${c.site}: cost centre ${c.fromCostCentre ?? "none"} to ${c.toCostCentre ?? "none"}, GSTIN ${c.fromGstin ?? "client's"} to ${c.toGstin ?? "client's"}`;
+  if (c.fromTaxTreatment === c.toTaxTreatment) return base;
+  const label = (t: SiteTaxTreatment | null | undefined) => (t ? SITE_TAX_TREATMENT_LABEL[t] : SITE_TAX_TREATMENT_LABEL.STANDARD).toLowerCase();
+  return `${base}, tax treatment ${label(c.fromTaxTreatment)} to ${label(c.toTaxTreatment)}`;
 }
 
 function SiteForm({ clientId, current, onDone }: { clientId: string; current: SiteBilling; onDone: () => void }) {
   const set = useSetSiteBilling(clientId);
   const [mode, setMode] = useState<SiteBillingMode>(current.mode);
-  const [rows, setRows] = useState<Row[]>(current.sites.map((s, i) => ({ key: i, site: s.site, costCentre: s.costCentre ?? "", gstin: s.gstin ?? "", address: s.address ?? "" })));
+  const [rows, setRows] = useState<Row[]>(current.sites.map((s, i) => ({ key: i, site: s.site, costCentre: s.costCentre ?? "", gstin: s.gstin ?? "", address: s.address ?? "", taxTreatment: s.taxTreatment })));
   const [nextKey, setNextKey] = useState(current.sites.length);
   const edit = (key: number, patch: Partial<Row>) => setRows(rows.map((r) => (r.key === key ? { ...r, ...patch } : r)));
 
@@ -48,7 +54,7 @@ function SiteForm({ clientId, current, onDone }: { clientId: string; current: Si
     set.mutate(
       {
         mode,
-        sites: rows.map((r) => ({ site: r.site, costCentre: r.costCentre.trim() || null, gstin: r.gstin.trim() || null, address: r.address.trim() || null })),
+        sites: rows.map((r) => ({ site: r.site, costCentre: r.costCentre.trim() || null, gstin: r.gstin.trim() || null, address: r.address.trim() || null, taxTreatment: mode === "PER_SITE" ? r.taxTreatment : "STANDARD" })),
       },
       {
         onSuccess: () => {
@@ -98,6 +104,22 @@ function SiteForm({ clientId, current, onDone }: { clientId: string; current: Si
                 <Input id={`gstin-${row.key}`} className="font-mono uppercase" value={row.gstin} maxLength={15} onChange={(e) => edit(row.key, { gstin: e.target.value })} />
               </Field>
             </div>
+            {mode === "PER_SITE" && (
+              <Field id={`tax-${row.key}`} name={`sites.${i}.taxTreatment`} label="Tax treatment" hint={row.taxTreatment === "STANDARD" ? undefined : "No GST is charged on this site's invoice; the PDF says why."}>
+                <Select value={row.taxTreatment} onValueChange={(v) => edit(row.key, { taxTreatment: SITE_TAX_TREATMENTS.find((t) => t === v) ?? "STANDARD" })}>
+                  <SelectTrigger id={`tax-${row.key}`} className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {SITE_TAX_TREATMENTS.map((t) => (
+                      <SelectItem key={t} value={t}>
+                        {SITE_TAX_TREATMENT_LABEL[t]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
+            )}
             <Field id={`address-${row.key}`} name={`sites.${i}.address`} label="Billing address">
               <Input id={`address-${row.key}`} value={row.address} maxLength={SITE_ADDRESS_MAX} onChange={(e) => edit(row.key, { address: e.target.value })} />
             </Field>
@@ -110,7 +132,7 @@ function SiteForm({ clientId, current, onDone }: { clientId: string; current: Si
             size="sm"
             className="justify-self-start"
             onClick={() => {
-              setRows([...rows, { key: nextKey, site: "", costCentre: "", gstin: "", address: "" }]);
+              setRows([...rows, { key: nextKey, site: "", costCentre: "", gstin: "", address: "", taxTreatment: "STANDARD" }]);
               setNextKey(nextKey + 1);
             }}
           >
@@ -198,7 +220,7 @@ export function SiteBillingSection({ clientId, isOwner }: { clientId: string; is
                 <li key={s.site} className="grid gap-0.5 rounded-md border px-3 py-2 text-xs">
                   <span className="font-medium">{s.site}</span>
                   <span className="text-muted-foreground">
-                    Cost centre {s.costCentre ?? "none"} · GSTIN <span className="font-mono">{s.gstin ?? "client's"}</span>
+                    Cost centre {s.costCentre ?? "none"} · GSTIN <span className="font-mono">{s.gstin ?? "client's"}</span> · {SITE_TAX_TREATMENT_LABEL[s.taxTreatment]}
                   </span>
                   {s.address && <span className="break-words text-muted-foreground">{s.address}</span>}
                 </li>

@@ -4,7 +4,9 @@ import {
   SITE_ADDRESS_MAX,
   SITE_BILLING_MODES,
   SITE_NAME_MAX,
+  SITE_TAX_TREATMENTS,
   type SiteBillingMode,
+  type SiteTaxTreatment,
 } from '@fa/shared';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
@@ -82,6 +84,17 @@ export class BillingSiteDto {
     message: `Keep the address to ${SITE_ADDRESS_MAX} characters.`,
   })
   address?: string | null;
+
+  @ApiPropertyOptional({
+    enum: SITE_TAX_TREATMENTS,
+    description:
+      'How the site’s invoice is taxed (D-1115). Anything but STANDARD charges no GST and prints the reason. Left out = STANDARD.',
+  })
+  @IsOptional()
+  @IsIn(SITE_TAX_TREATMENTS, {
+    message: 'Choose how this site’s invoice is taxed.',
+  })
+  taxTreatment?: SiteTaxTreatment;
 }
 
 /** `PUT /clients/:clientId/site-billing`: the whole setting. Sites not listed are removed. */

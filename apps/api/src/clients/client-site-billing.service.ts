@@ -32,6 +32,7 @@ const SITE_SELECT = {
   costCentre: true,
   gstin: true,
   address: true,
+  taxTreatment: true,
 } as const;
 
 /** What a site's invoice carries, found by `siteKeyOf` (D-405, D-407). */
@@ -108,6 +109,14 @@ export class ClientSiteBillingService {
       const terms = await this.revisions.inForce(clientId, indiaDay(now), tx);
       const error = siteBillingError(terms?.terms.model ?? null, dto.mode);
       if (error) throw new BadRequestException(error);
+      if (
+        dto.mode === 'CONSOLIDATED' &&
+        dto.sites.some((s) => (s.taxTreatment ?? 'STANDARD') !== 'STANDARD')
+      ) {
+        throw new BadRequestException(
+          'Tax treatments apply to per-site invoices. Set billing to one invoice per site, or leave every site taxable at the standard rate.',
+        );
+      }
 
       const [row, current] = await Promise.all([
         tx.clientSiteBilling.findUnique({
@@ -142,12 +151,14 @@ export class ClientSiteBillingService {
         const costCentre = site.costCentre ?? null;
         const gstin = site.gstin ?? null;
         const address = site.address ?? null;
+        const taxTreatment = site.taxTreatment ?? 'STANDARD';
         if (
           old &&
           old.site === site.site &&
           old.costCentre === costCentre &&
           old.gstin === gstin &&
-          old.address === address
+          old.address === address &&
+          old.taxTreatment === taxTreatment
         ) {
           continue;
         }
@@ -160,6 +171,7 @@ export class ClientSiteBillingService {
             costCentre,
             gstin,
             address,
+            taxTreatment,
             updatedById: caller.id,
           },
           update: {
@@ -167,6 +179,7 @@ export class ClientSiteBillingService {
             costCentre,
             gstin,
             address,
+            taxTreatment,
             updatedById: caller.id,
           },
         });
@@ -179,6 +192,8 @@ export class ClientSiteBillingService {
             toCostCentre: costCentre,
             fromGstin: old?.gstin ?? null,
             toGstin: gstin,
+            fromTaxTreatment: old?.taxTreatment ?? null,
+            toTaxTreatment: taxTreatment,
             changedById: caller.id,
           },
         });
@@ -197,6 +212,7 @@ export class ClientSiteBillingService {
             site: old.site,
             fromCostCentre: old.costCentre,
             fromGstin: old.gstin,
+            fromTaxTreatment: old.taxTreatment,
             changedById: caller.id,
           },
         });
@@ -260,6 +276,8 @@ export class ClientSiteBillingService {
           toCostCentre: true,
           fromGstin: true,
           toGstin: true,
+          fromTaxTreatment: true,
+          toTaxTreatment: true,
           createdAt: true,
           changedBy: WHO,
         },

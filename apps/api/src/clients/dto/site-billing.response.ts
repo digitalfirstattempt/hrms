@@ -1,9 +1,11 @@
 import {
   SITE_BILLING_ACTIONS,
   SITE_BILLING_MODES,
+  SITE_TAX_TREATMENTS,
   type Page,
   type SiteBillingAction,
   type SiteBillingMode,
+  type SiteTaxTreatment,
 } from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
 import { ClientManager } from './client.response.js';
@@ -20,6 +22,9 @@ export class BillingSiteResponse {
 
   @ApiProperty({ type: String, nullable: true })
   address: string | null;
+
+  @ApiProperty({ enum: SITE_TAX_TREATMENTS })
+  taxTreatment: SiteTaxTreatment;
 }
 
 /** How a client's payroll staffing month is invoiced and what each site's invoice carries (T-910, D-405). */
@@ -68,6 +73,12 @@ export class SiteBillingChangeResponse {
 
   @ApiProperty({ type: String, nullable: true })
   toGstin: string | null;
+
+  @ApiProperty({ enum: SITE_TAX_TREATMENTS, nullable: true })
+  fromTaxTreatment: SiteTaxTreatment | null;
+
+  @ApiProperty({ enum: SITE_TAX_TREATMENTS, nullable: true })
+  toTaxTreatment: SiteTaxTreatment | null;
 
   @ApiProperty({ type: String, format: 'date-time' })
   createdAt: string;

@@ -67,3 +67,45 @@ export function monthSettledBy(
   const left = new Set(deployedKeys.filter((k) => k !== siteKey && !billed.has(k))).size;
   return { settles: left === 0, sitesLeft: left };
 }
+
+/**
+ * How a site's invoice is taxed (T-1270, D-1115). STANDARD takes the Owner's one GST rate; every other treatment charges no
+ * GST on the invoice and prints the statutory wording that says why. Prisma enum `SiteTaxTreatment`.
+ */
+export const SITE_TAX_TREATMENTS = [
+  "STANDARD",
+  "EXEMPT",
+  "ZERO_RATED",
+  "SEZ",
+  "REVERSE_CHARGE",
+] as const;
+export type SiteTaxTreatment = (typeof SITE_TAX_TREATMENTS)[number];
+
+export const SITE_TAX_TREATMENT_LABEL: Record<SiteTaxTreatment, string> = {
+  STANDARD: "Taxable at the standard rate",
+  EXEMPT: "Exempt supply",
+  ZERO_RATED: "Zero-rated supply",
+  SEZ: "SEZ unit (under LUT)",
+  REVERSE_CHARGE: "Reverse charge",
+};
+
+const TAX_STATEMENT: Record<Exclude<SiteTaxTreatment, "STANDARD">, string> = {
+  EXEMPT: "Exempt supply: no GST is charged on this invoice.",
+  ZERO_RATED: "Zero-rated supply: GST is charged at 0% on this invoice.",
+  SEZ: "Supply to a Special Economic Zone unit under a Letter of Undertaking: zero-rated, no GST is charged on this invoice.",
+  REVERSE_CHARGE:
+    "Tax is payable by the recipient on reverse charge (Section 9(3), CGST Act): no GST is charged on this invoice.",
+};
+
+/** The wording printed on the invoice for a treatment; null for STANDARD (nothing to explain). */
+export function taxStatementOf(treatment: SiteTaxTreatment): string | null {
+  return treatment === "STANDARD" ? null : TAX_STATEMENT[treatment];
+}
+
+/** The GST rate an invoice takes: the Owner's `standardRate` for STANDARD, else 0. */
+export function taxRateFor(
+  treatment: SiteTaxTreatment,
+  standardRate: number,
+): number {
+  return treatment === "STANDARD" ? standardRate : 0;
+}

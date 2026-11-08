@@ -5,6 +5,7 @@ import {
   INVOICE_STANDINGS,
   INVOICE_STATUSES,
   MINIMUM_EXCEPTION_KINDS,
+  SITE_TAX_TREATMENTS,
   STAFFING_FEE_BASES,
   type ClientCommercialModel,
   type InvoiceKind,
@@ -13,6 +14,7 @@ import {
   type InvoiceStanding,
   type InvoiceStatus,
   type MinimumExceptionKind,
+  type SiteTaxTreatment,
   type Page,
 } from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
@@ -201,6 +203,14 @@ export class InvoiceSummary {
   /** The site's cost centre when this invoice was raised; null when none was set. */
   @ApiProperty({ type: String, nullable: true })
   costCentre: string | null;
+
+  /** How the invoice was taxed (D-1115): STANDARD, or a treatment that charges no GST. */
+  @ApiProperty({ enum: SITE_TAX_TREATMENTS })
+  taxTreatment: SiteTaxTreatment;
+
+  /** Why no GST is charged, as printed on the PDF; null when STANDARD. */
+  @ApiProperty({ type: String, nullable: true })
+  taxStatement: string | null;
 
   /** Void, paid, overdue, part paid or open, worked out by the API. */
   @ApiProperty({ enum: INVOICE_STANDINGS })

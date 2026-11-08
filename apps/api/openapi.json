@@ -51629,13 +51629,24 @@
           "address": {
             "type": "string",
             "nullable": true
+          },
+          "taxTreatment": {
+            "type": "string",
+            "enum": [
+              "STANDARD",
+              "EXEMPT",
+              "ZERO_RATED",
+              "SEZ",
+              "REVERSE_CHARGE"
+            ]
           }
         },
         "required": [
           "site",
           "costCentre",
           "gstin",
-          "address"
+          "address",
+          "taxTreatment"
         ]
       },
       "SiteBillingResponse": {
@@ -51706,6 +51717,17 @@
             "nullable": true,
             "maxLength": 500,
             "description": "The billing address of that registration. Empty = the client’s."
+          },
+          "taxTreatment": {
+            "type": "string",
+            "enum": [
+              "STANDARD",
+              "EXEMPT",
+              "ZERO_RATED",
+              "SEZ",
+              "REVERSE_CHARGE"
+            ],
+            "description": "How the site’s invoice is taxed (D-1115). Anything but STANDARD charges no GST and prints the reason. Left out = STANDARD."
           }
         },
         "required": [
@@ -51786,6 +51808,28 @@
             "type": "string",
             "nullable": true
           },
+          "fromTaxTreatment": {
+            "type": "string",
+            "enum": [
+              "STANDARD",
+              "EXEMPT",
+              "ZERO_RATED",
+              "SEZ",
+              "REVERSE_CHARGE"
+            ],
+            "nullable": true
+          },
+          "toTaxTreatment": {
+            "type": "string",
+            "enum": [
+              "STANDARD",
+              "EXEMPT",
+              "ZERO_RATED",
+              "SEZ",
+              "REVERSE_CHARGE"
+            ],
+            "nullable": true
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -51804,6 +51848,8 @@
           "toCostCentre",
           "fromGstin",
           "toGstin",
+          "fromTaxTreatment",
+          "toTaxTreatment",
           "createdAt",
           "changedBy"
         ]
@@ -60051,6 +60097,20 @@
             "type": "string",
             "nullable": true
           },
+          "taxTreatment": {
+            "type": "string",
+            "enum": [
+              "STANDARD",
+              "EXEMPT",
+              "ZERO_RATED",
+              "SEZ",
+              "REVERSE_CHARGE"
+            ]
+          },
+          "taxStatement": {
+            "type": "string",
+            "nullable": true
+          },
           "standing": {
             "type": "string",
             "enum": [
@@ -60097,6 +60157,8 @@
           "billingMonth",
           "site",
           "costCentre",
+          "taxTreatment",
+          "taxStatement",
           "standing",
           "lineCount",
           "firstLine",
@@ -60945,6 +61007,20 @@
             "type": "string",
             "nullable": true
           },
+          "taxTreatment": {
+            "type": "string",
+            "enum": [
+              "STANDARD",
+              "EXEMPT",
+              "ZERO_RATED",
+              "SEZ",
+              "REVERSE_CHARGE"
+            ]
+          },
+          "taxStatement": {
+            "type": "string",
+            "nullable": true
+          },
           "standing": {
             "type": "string",
             "enum": [
@@ -61061,6 +61137,8 @@
           "billingMonth",
           "site",
           "costCentre",
+          "taxTreatment",
+          "taxStatement",
           "standing",
           "lineCount",
           "firstLine",
@@ -61642,6 +61720,20 @@
           "gstin": {
             "type": "string"
           },
+          "taxTreatment": {
+            "type": "string",
+            "enum": [
+              "STANDARD",
+              "EXEMPT",
+              "ZERO_RATED",
+              "SEZ",
+              "REVERSE_CHARGE"
+            ]
+          },
+          "taxStatement": {
+            "type": "string",
+            "nullable": true
+          },
           "sitesLeft": {
             "type": "number"
           }
@@ -61650,6 +61742,8 @@
           "site",
           "costCentre",
           "gstin",
+          "taxTreatment",
+          "taxStatement",
           "sitesLeft"
         ]
       },
