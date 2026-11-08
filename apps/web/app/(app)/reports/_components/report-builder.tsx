@@ -14,6 +14,7 @@ import {
   DEFAULT_PAGE_SIZE,
   STAGES,
   builderColumnsFor,
+  customBuilderColumn,
   type BuilderDataset,
   type BuilderExportFormat,
 } from "@fa/shared";
@@ -29,6 +30,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { errorMessage } from "@/lib/api/errors";
+import { useCandidateFields } from "@/lib/candidate-fields";
 import { useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
 import { saveBlob } from "@/lib/save-blob";
@@ -53,7 +55,9 @@ export function ReportBuilder() {
   const { searchParams, page, setParams } = useListParams();
 
   const dataset = BUILDER_DATASETS.find((d) => d === searchParams.get("dataset")) ?? BUILDER_DATASETS[0];
-  const offered = builderColumnsFor(me.role, dataset);
+  // Candidates also offer one column per live custom field (T-986, D-933).
+  const customFields = useCandidateFields(dataset === "CANDIDATES");
+  const offered = [...builderColumnsFor(me.role, dataset), ...(dataset === "CANDIDATES" ? (customFields.data?.items ?? []).map(customBuilderColumn) : [])];
   const asked = new Set((searchParams.get("cols") ?? "").split(","));
   const picked = offered.filter((c) => asked.has(c.key));
   // Nothing (valid) in the URL means the dataset's starting columns.

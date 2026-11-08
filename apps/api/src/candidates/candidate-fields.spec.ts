@@ -2,7 +2,10 @@ import { BadRequestException } from '@nestjs/common';
 import {
   adoptedCustomValues,
   applyCustomChanges,
+  compareCustom,
+  customFilterWhere,
   FIELD_GONE,
+  liveFieldOf,
   normalizeCustomChanges,
   readCustomValues,
   type FieldDef,
@@ -119,5 +122,68 @@ describe('stored values', () => {
     expect(adoptedCustomFieldsOf({ submissions: [] })).toBe(0);
     expect(adoptedCustomFieldsOf({ customFields: [1] })).toBe(0);
     expect(adoptedCustomFieldsOf(null)).toBe(0);
+  });
+});
+
+describe('filter and sort by a custom field (T-986)', () => {
+  const [text, num, date, flag, shift] = defs;
+
+  it('reads a filter value into the stored form of the type', () => {
+    expect(customFilterWhere(shift, 'Day')).toEqual({
+      customFields: { path: ['s'], equals: 'Day' },
+    });
+    expect(customFilterWhere(num, '5')).toEqual({
+      customFields: { path: ['n'], equals: 5 },
+    });
+    expect(customFilterWhere(flag, 'false')).toEqual({
+      customFields: { path: ['b'], equals: false },
+    });
+    expect(customFilterWhere(date, '2026-02-01')).toEqual({
+      customFields: { path: ['d'], equals: '2026-02-01' },
+    });
+    expect(customFilterWhere(text, ' Hin ')).toEqual({
+      customFields: { path: ['t'], string_contains: 'Hin' },
+    });
+  });
+
+  it('refuses a value that does not fit the field, naming customValue', () => {
+    for (const [def, value] of [
+      [shift, 'Evening'],
+      [num, 'abc'],
+      [num, ''],
+      [flag, 'maybe'],
+      [date, '2026-02-31'],
+    ] as const) {
+      let body: { fields: Record<string, string[]> } | undefined;
+      try {
+        customFilterWhere(def, value);
+      } catch (error) {
+        expect(error).toBeInstanceOf(BadRequestException);
+        body = (error as BadRequestException).getResponse() as {
+          fields: Record<string, string[]>;
+        };
+      }
+      expect(body?.fields.customValue).toHaveLength(1);
+    }
+  });
+
+  it('finds a live field or says it is gone', () => {
+    expect(liveFieldOf(defs, 'n', 'sortField').label).toBe('Vehicles');
+    expect(() => liveFieldOf(defs, 'zzz', 'sortField')).toThrow(
+      BadRequestException,
+    );
+  });
+
+  it('orders values by type with no value last either way', () => {
+    const asc = [3, undefined, 1, 2].sort((a, b) => compareCustom(a, b, 'asc'));
+    expect(asc).toEqual([1, 2, 3, undefined]);
+    const desc = ['b', undefined, 'c', 'a'].sort((a, b) =>
+      compareCustom(a, b, 'desc'),
+    );
+    expect(desc).toEqual(['c', 'b', 'a', undefined]);
+    expect([true, false].sort((a, b) => compareCustom(a, b, 'asc'))).toEqual([
+      false,
+      true,
+    ]);
   });
 });

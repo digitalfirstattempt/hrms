@@ -1,6 +1,7 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
@@ -43,4 +44,29 @@ export class ListCandidatesQuery extends PaginationQuery {
   @IsOptional()
   @IsUUID('all', { message: 'Choose a valid owner.' })
   ownerId?: string;
+
+  /** A live custom field (`GET /candidate-fields`) to filter by; needs `customValue` (T-986). */
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID('all', { message: 'Choose a valid field.' })
+  customField?: string;
+
+  /** The value that field must have: exact for choice, number, date and yes/no (`true` or `false`), contains for text. */
+  @ApiPropertyOptional({ type: String, maxLength: 500 })
+  @Transform(trimOrNull)
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  customValue?: string | null;
+
+  /** Order by this live custom field instead of newest first; candidates with no value come last. */
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID('all', { message: 'Choose a valid field.' })
+  sortField?: string;
+
+  @ApiPropertyOptional({ enum: ['asc', 'desc'], default: 'asc' })
+  @IsOptional()
+  @IsIn(['asc', 'desc'], { message: 'Sort ascending or descending.' })
+  sortDir?: 'asc' | 'desc';
 }

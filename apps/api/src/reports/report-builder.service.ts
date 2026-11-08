@@ -7,7 +7,6 @@ import {
   BUILDER_EXPORT_MAX_ROWS,
   BUILDER_FILTER,
   BUILDER_PDF_MAX_COLUMNS,
-  builderColumnsFor,
   type BuilderDataset,
   type BuilderExportFormat,
 } from '@fa/shared';
@@ -21,6 +20,7 @@ import type { ReportCell, ReportColumn } from './dto/report.response.js';
 import {
   BUILDER_DATASET_DEFS,
   builderFilterValue,
+  offeredColumns,
   type BuilderFilters,
   type BuilderRow,
 } from './report-builder.js';
@@ -45,7 +45,7 @@ export class ReportBuilderService {
     query: BuilderQuery,
     now = new Date(),
   ): Promise<BuilderResponse> {
-    const columns = this.columns(user, dataset, query.columns);
+    const columns = await this.columns(user, dataset, query.columns);
     const filters = this.filters(dataset, query, now);
     const def = BUILDER_DATASET_DEFS[dataset];
     const fee = columns.some((c) => c.key === 'jobFee');
@@ -81,7 +81,7 @@ export class ReportBuilderService {
     query: ExportBuilderQuery,
     now = new Date(),
   ): Promise<BuilderFile> {
-    const columns = this.columns(user, dataset, query.columns);
+    const columns = await this.columns(user, dataset, query.columns);
     if (query.format === 'PDF' && columns.length > BUILDER_PDF_MAX_COLUMNS) {
       throw new BadRequestException(
         `A PDF holds at most ${BUILDER_PDF_MAX_COLUMNS} columns. Choose fewer columns or download Excel.`,
@@ -144,12 +144,12 @@ export class ReportBuilderService {
    * may not read, is a 400: the list offered to the caller is `builderColumnsFor`, and nothing
    * outside it is ever selected.
    */
-  private columns(
+  private async columns(
     user: Caller,
     dataset: BuilderDataset,
     keys: string[],
-  ): ReportColumn[] {
-    const offered = builderColumnsFor(user.role, dataset);
+  ): Promise<ReportColumn[]> {
+    const offered = await offeredColumns(this.prisma, user, dataset);
     return keys.map((key) => {
       const column = offered.find((c) => c.key === key);
       if (column) {

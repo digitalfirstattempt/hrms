@@ -25,6 +25,8 @@ import { whatsappLink } from "@/lib/whatsapp";
 import { CandidateDetailSheet } from "./candidate-detail-sheet";
 import { CandidateFormSheet } from "./candidate-form-sheet";
 import { CandidateImportSheet } from "./candidate-import-sheet";
+import { useCandidateFields } from "@/lib/candidate-fields";
+import { CustomFieldFilter, customFieldQuery } from "./custom-field-filter";
 import { OwnerFilter } from "./owner-filter";
 import { useCandidates, type Candidate } from "./queries";
 import { ViewSwitch } from "./view-switch";
@@ -97,11 +99,14 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
     if (candidateParam && UUID.test(candidateParam)) setOpenId(candidateParam);
   }
 
+  const fields = useCandidateFields();
+  const custom = customFieldQuery(fields.data?.items, searchParams);
   const { data, isPending, error, isFetching } = useCandidates({
     q: q || undefined,
     location: location || undefined,
     maxNoticePeriodDays: notice,
     ownerId,
+    ...custom,
     page,
     pageSize: DEFAULT_PAGE_SIZE,
   });
@@ -114,7 +119,7 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
     setParams({ q: String(form.get("q") ?? "").trim(), location: String(form.get("location") ?? "").trim(), page: null });
   };
 
-  const filtered = Boolean(q || location || notice !== undefined || ownerId);
+  const filtered = Boolean(q || location || notice !== undefined || ownerId || custom.customField);
   const addButton = (
     <Button onClick={() => setEditing("new")}>
       <Plus /> Add candidate
@@ -163,6 +168,7 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
             Search
           </button>
         </form>
+        <CustomFieldFilter params={searchParams} setParams={setParams} />
 
         {error ? (
           <LoadError error={error} />

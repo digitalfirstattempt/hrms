@@ -26810,6 +26810,10 @@ export interface operations {
                 location?: string;
                 maxNoticePeriodDays?: number;
                 ownerId?: string;
+                customField?: string;
+                customValue?: string;
+                sortField?: string;
+                sortDir?: "asc" | "desc";
             };
             header?: never;
             path?: never;

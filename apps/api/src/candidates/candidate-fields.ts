@@ -136,3 +136,88 @@ export function adoptedCustomValues(
   }
   return adopted;
 }
+
+/** Read a filter text into the stored form of the field's type, or one sentence when it does not fit (T-986). */
+function filterValue(
+  def: FieldDef,
+  text: string,
+): { value: CandidateFieldValue } | string {
+  switch (def.type) {
+    case 'TEXT':
+      return { value: text };
+    case 'NUMBER': {
+      const n = Number(text);
+      return text !== '' && Number.isFinite(n)
+        ? { value: n }
+        : `Enter a number to filter ${def.label}.`;
+    }
+    case 'DATE':
+      return isRealDay(text)
+        ? { value: text }
+        : `Enter a real date for ${def.label}, as YYYY-MM-DD.`;
+    case 'BOOLEAN':
+      return text === 'true' || text === 'false'
+        ? { value: text === 'true' }
+        : `Choose yes or no for ${def.label}.`;
+    case 'SELECT':
+      return def.options.includes(text)
+        ? { value: text }
+        : `Choose one of the listed options for ${def.label}.`;
+  }
+}
+
+function badField(key: string, message: string): BadRequestException {
+  return new BadRequestException({
+    statusCode: 400,
+    message: [message],
+    error: 'Bad Request',
+    fields: { [key]: [message] },
+  });
+}
+
+/** The live field a request names, or a 400 naming the query key. */
+export function liveFieldOf(
+  defs: FieldDef[],
+  fieldId: string,
+  key: string,
+): FieldDef {
+  const def = defs.find((d) => d.id === fieldId);
+  if (!def) throw badField(key, FIELD_GONE);
+  return def;
+}
+
+/**
+ * The candidate `where` for "this custom field has this value" (T-986, D-933): an exact match, except text, which
+ * matches when the stored text contains the typed text (case-sensitive: JSON paths have no case-insensitive mode).
+ * A value of the wrong type is a 400 naming `customValue`.
+ */
+export function customFilterWhere(
+  def: FieldDef,
+  text: string,
+): Prisma.CandidateWhereInput {
+  const parsed = filterValue(def, text.trim());
+  if (typeof parsed === 'string') throw badField('customValue', parsed);
+  return {
+    customFields:
+      def.type === 'TEXT'
+        ? { path: [def.id], string_contains: String(parsed.value) }
+        : { path: [def.id], equals: parsed.value },
+  };
+}
+
+/** Orders two stored values of one field; candidates without a value always come last. */
+export function compareCustom(
+  a: CandidateFieldValue | undefined,
+  b: CandidateFieldValue | undefined,
+  dir: 'asc' | 'desc',
+): number {
+  if (a === undefined || b === undefined) {
+    return a === b ? 0 : a === undefined ? 1 : -1;
+  }
+  let c: number;
+  if (typeof a === 'number' && typeof b === 'number') c = a - b;
+  else if (typeof a === 'boolean' && typeof b === 'boolean')
+    c = Number(a) - Number(b);
+  else c = String(a).localeCompare(String(b));
+  return dir === 'asc' ? c : -c;
+}
