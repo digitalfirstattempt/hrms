@@ -14974,6 +14974,8 @@ export interface components {
             missingSalary: number;
             negativeNet: number;
             negativeNetPeople: string[];
+            settled: number;
+            settledPeople: string[];
             grossPaise: number;
             earningsPaise: number;
             unpaidLeavePaise: number;

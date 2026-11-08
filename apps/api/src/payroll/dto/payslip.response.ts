@@ -286,6 +286,14 @@ export class PayrollRunResponse {
   @ApiProperty({ type: [String] })
   negativeNetPeople: string[];
 
+  /** People skipped because their final settlement for the month is approved and already pays it (T-1095, D-1110). */
+  @ApiProperty()
+  settled: number;
+
+  /** The names of those people (at most 20). */
+  @ApiProperty({ type: [String] })
+  settledPeople: string[];
+
   /** Gross pay of the payslips this run wrote, integer paise (D-086). 0 when it wrote none. */
   @ApiProperty()
   grossPaise: number;

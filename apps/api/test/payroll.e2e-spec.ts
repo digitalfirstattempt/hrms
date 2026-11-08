@@ -64,6 +64,9 @@ const COMPONENT_MONTH_DATE = new Date('2004-03-01T00:00:00.000Z');
 const LEAVE_WEEK = '2004-04-05';
 const LEAVE_WEEK_MONTH_DATE = new Date('2004-04-01T00:00:00.000Z');
 
+const SETTLED_MONTH = '2005-05';
+const SETTLED_MONTH_DATE = new Date('2005-05-01T00:00:00.000Z');
+
 describe('Payroll (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
@@ -150,6 +153,14 @@ describe('Payroll (e2e)', () => {
   });
 
   afterAll(async () => {
+    const heldClients = { createdById: { in: userIds } };
+    await prisma.deploymentSettlement.deleteMany({
+      where: { createdById: { in: userIds } },
+    });
+    await prisma.employeeDeployment.deleteMany({
+      where: { client: heldClients },
+    });
+    await prisma.client.deleteMany({ where: heldClients });
     await prisma.payslipVoid.deleteMany({
       where: { voidedById: { in: userIds } },
     });
@@ -722,6 +733,92 @@ describe('Payroll (e2e)', () => {
           where: { userId: fine.id, month: NEG_MONTH_DATE },
         }),
       ).toBe(1);
+    });
+
+    it('skips a person whose settlement for the month is approved and names them (T-1095, D-1110)', async () => {
+      const joined = toDbDate('2000-06-01');
+      const gone = await createDeepa('RECRUITER', manager.id, {
+        name: 'Deepa Settled',
+        salaryPaise: 3_000_000,
+        joiningDate: joined,
+      });
+      const draft = await createDeepa('RECRUITER', manager.id, {
+        name: 'Deepa Draft',
+        salaryPaise: 3_000_000,
+        joiningDate: joined,
+      });
+      const other = await createDeepa('RECRUITER', manager.id, {
+        name: 'Deepa Othermonth',
+        salaryPaise: 3_000_000,
+        joiningDate: joined,
+      });
+      const client = await prisma.client.create({
+        data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
+          name: `Deepa Textiles ${randomUUID().slice(0, 8)}`,
+          managerId: manager.id,
+          createdById: manager.id,
+        },
+        select: { id: true },
+      });
+      const settle = async (
+        userId: string,
+        status: 'DRAFT' | 'APPROVED',
+        month: Date,
+      ) => {
+        const deployment = await prisma.employeeDeployment.create({
+          data: {
+            clientId: client.id,
+            userId,
+            createdById: manager.id,
+            site: 'Pune',
+            startsOn: toDbDate('2005-01-01'),
+            endsOn: toDbDate('2005-05-15'),
+            status: 'ENDED',
+          },
+          select: { id: true },
+        });
+        await prisma.deploymentSettlement.create({
+          data: {
+            deploymentId: deployment.id,
+            userId,
+            status,
+            lastWorkingDay: toDbDate('2005-05-15'),
+            month,
+            monthlySalaryPaise: 3_000_000,
+            workedDays: 11,
+            workingDays: 22,
+            salaryDuePaise: 1_500_000,
+            deductionLines: [],
+            netPaise: 1_500_000,
+            createdById: accounts.id,
+            ...(status === 'APPROVED' && {
+              approvedAt: new Date(),
+              approvedById: accounts.id,
+            }),
+          },
+        });
+      };
+      await settle(gone.id, 'APPROVED', SETTLED_MONTH_DATE);
+      await settle(draft.id, 'DRAFT', SETTLED_MONTH_DATE);
+      await settle(other.id, 'APPROVED', new Date('2005-04-01T00:00:00.000Z'));
+
+      const ran = await run(accounts, { month: SETTLED_MONTH });
+      expect(ran.status, JSON.stringify(ran.body)).toBe(200);
+      expect(ran.body.settled).toBe(1);
+      expect(ran.body.settledPeople).toEqual(['Deepa Settled']);
+      const count = (userId: string) =>
+        prisma.payslip.count({
+          where: { userId, month: SETTLED_MONTH_DATE },
+        });
+      expect(await count(gone.id)).toBe(0);
+      expect(await count(draft.id)).toBe(1);
+      expect(await count(other.id)).toBe(1);
+
+      // Running again still names them and writes nothing for them.
+      const again = await run(accounts, { month: SETTLED_MONTH });
+      expect(again.body.settledPeople).toEqual(['Deepa Settled']);
+      expect(await count(gone.id)).toBe(0);
     });
 
     it('stops a component at its yearly ceiling within the financial year and starts over on 1 April (T-753, D-079)', async () => {

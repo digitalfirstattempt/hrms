@@ -148,6 +148,7 @@ describe('PayrollService', () => {
     taxRegimeConfig: { findMany: ReturnType<typeof vi.fn> };
     deductionOverride: { findMany: ReturnType<typeof vi.fn> };
     employerCostExemption: { findMany: ReturnType<typeof vi.fn> };
+    deploymentSettlement: { findMany: ReturnType<typeof vi.fn> };
     earningComponent: { findMany: ReturnType<typeof vi.fn> };
     leaveRequest: { findMany: ReturnType<typeof vi.fn> };
     payslipEarning: { createMany: ReturnType<typeof vi.fn> };
@@ -192,6 +193,7 @@ describe('PayrollService', () => {
       taxRegimeConfig: { findMany: vi.fn().mockResolvedValue([]) },
       deductionOverride: { findMany: vi.fn().mockResolvedValue([]) },
       employerCostExemption: { findMany: vi.fn().mockResolvedValue([]) },
+      deploymentSettlement: { findMany: vi.fn().mockResolvedValue([]) },
       payslipDeduction: { createMany: vi.fn() },
       incentive: {
         findMany: vi.fn().mockResolvedValue([]),
@@ -539,6 +541,8 @@ describe('PayrollService', () => {
         missingSalary: 2,
         negativeNet: 0,
         negativeNetPeople: [],
+        settled: 0,
+        settledPeople: [],
         grossPaise: 3_500_000,
         earningsPaise: 0,
         unpaidLeavePaise: 0,
@@ -904,6 +908,33 @@ describe('PayrollService', () => {
         });
       });
 
+      it('writes no payslip for a person with an approved settlement for the month and names them (T-1095)', async () => {
+        prisma.user.findMany.mockResolvedValue([
+          person('gone', 100_000),
+          person('ok', 100_000),
+        ]);
+        prisma.deploymentSettlement.findMany.mockResolvedValue([
+          { userId: 'gone' },
+        ]);
+        prisma.payslip.createManyAndReturn.mockResolvedValue(created('ok'));
+        const result = await service.run(as('BOSS'), '2026-10', NOW);
+        expect(prisma.deploymentSettlement.findMany).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: expect.objectContaining({ status: 'APPROVED' }),
+          }),
+        );
+        expect(prisma.payslip.createManyAndReturn).toHaveBeenCalledWith(
+          expect.objectContaining({
+            data: [expect.objectContaining({ userId: 'ok' })],
+          }),
+        );
+        expect(result).toMatchObject({
+          created: 1,
+          settled: 1,
+          settledPeople: ['Deepa gone'],
+        });
+      });
+
       it('writes nothing when every payslip would be negative', async () => {
         prisma.deductionComponent.findMany.mockResolvedValue([FLAT]);
         prisma.user.findMany.mockResolvedValue([person('low', 15_000)]);
@@ -917,6 +948,8 @@ describe('PayrollService', () => {
           missingSalary: 0,
           negativeNet: 1,
           negativeNetPeople: ['Deepa low'],
+          settled: 0,
+          settledPeople: [],
           grossPaise: 0,
           earningsPaise: 0,
           unpaidLeavePaise: 0,
@@ -1398,6 +1431,8 @@ describe('PayrollService', () => {
         missingSalary: 0,
         negativeNet: 0,
         negativeNetPeople: [],
+        settled: 0,
+        settledPeople: [],
         grossPaise: 0,
         earningsPaise: 0,
         unpaidLeavePaise: 0,
@@ -1879,6 +1914,8 @@ describe('PayrollService', () => {
         missingSalary: 1,
         negativeNet: 0,
         negativeNetPeople: [],
+        settled: 0,
+        settledPeople: [],
         grossPaise: 900_000,
         earningsPaise: 0,
         unpaidLeavePaise: 0,
