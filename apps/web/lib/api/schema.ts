@@ -12383,6 +12383,8 @@ export interface components {
             payslipCount: number;
             invoicedPaise: number;
             writtenOffPaise: number;
+            noteAdjustmentPaise: number;
+            expectedFeePaise: number;
             revenuePaise: number;
             payrollCostPaise: number;
             employerCostPaise: number;
@@ -12401,6 +12403,8 @@ export interface components {
             payslipCount: number;
             invoicedPaise: number;
             writtenOffPaise: number;
+            noteAdjustmentPaise: number;
+            expectedFeePaise: number;
             revenuePaise: number;
             payrollCostPaise: number;
             employerCostPaise: number;

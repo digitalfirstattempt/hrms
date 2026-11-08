@@ -33,6 +33,8 @@ interface RawFigures {
   payslipCount: number | bigint;
   invoicedPaise: number | bigint;
   writtenOffPaise: number | bigint;
+  noteAdjustmentPaise: number | bigint;
+  expectedFeePaise: number | bigint;
   grossPaise: number | bigint;
   benefitsPaise: number | bigint;
   adjustmentsPaise: number | bigint;
@@ -52,7 +54,7 @@ interface RawTotals extends RawFigures {
   groups: number | bigint;
 }
 
-/** The pure part: raw sums to the figures a row shows. Revenue is invoiced less written off (D-232). */
+/** The pure part: raw sums to the figures a row shows. Revenue is invoiced, plus debit notes less credit notes, less written off (D-232, D-1132). */
 export function profitabilityFigures(
   raw: RawFigures,
 ): PayrollProfitabilityFigures {
@@ -65,13 +67,16 @@ export function profitabilityFigures(
     adjustmentsPaise: Number(raw.adjustmentsPaise),
     employerContributionsPaise: employerCostPaise,
   });
-  const revenuePaise = invoicedPaise - writtenOffPaise;
+  const noteAdjustmentPaise = Number(raw.noteAdjustmentPaise);
+  const revenuePaise = invoicedPaise + noteAdjustmentPaise - writtenOffPaise;
   const feeMarginPaise = revenuePaise - totalCost;
   return {
     headcount: Number(raw.headcount),
     payslipCount: Number(raw.payslipCount),
     invoicedPaise,
     writtenOffPaise,
+    noteAdjustmentPaise,
+    expectedFeePaise: Number(raw.expectedFeePaise),
     revenuePaise,
     payrollCostPaise: totalCost - employerCostPaise,
     employerCostPaise,
@@ -83,7 +88,7 @@ export function profitabilityFigures(
 
 /**
  * Client-wise payroll profitability (T-905, F-172, D-345 to D-347). Read-only and derived, no table: for
- * one month, per client, the month's issued STAFFING invoices (by `billingMonth`, never placement invoices, D-1125) against what payroll cost for the people deployed
+ * one month, per client, the month's issued STAFFING invoices (by `billingMonth`, never placement invoices, D-1125) with their credit and debit notes (D-1132) and the fee the terms promised (D-1132) against what payroll cost for the people deployed
  * there (the cost sheet's rule, shared through `payrollCtes`). The caller's client scope is applied in the
  * one query, so a Manager's totals cover only the clients they run.
  */
@@ -163,6 +168,8 @@ export class PayrollProfitabilityService {
             COALESCE(SUM("payslipCount"), 0)::bigint AS "payslipCount",
             COALESCE(SUM("invoicedPaise"), 0)::bigint AS "invoicedPaise",
             COALESCE(SUM("writtenOffPaise"), 0)::bigint AS "writtenOffPaise",
+            COALESCE(SUM("noteAdjustmentPaise"), 0)::bigint AS "noteAdjustmentPaise",
+            COALESCE(SUM("expectedFeePaise"), 0)::bigint AS "expectedFeePaise",
             COALESCE(SUM("grossPaise"), 0)::bigint AS "grossPaise",
             COALESCE(SUM("benefitsPaise"), 0)::bigint AS "benefitsPaise",
             COALESCE(SUM("adjustmentsPaise"), 0)::bigint AS "adjustmentsPaise",
@@ -226,7 +233,12 @@ export class PayrollProfitabilityService {
       rev AS (
         SELECT i."clientId",
           SUM(i."subtotalPaise")::bigint AS "invoicedPaise",
-          SUM(i."totalPaise" - i."settledPaise")::bigint AS "outstandingPaise"
+          SUM(i."totalPaise" - i."settledPaise")::bigint AS "outstandingPaise",
+          SUM(
+            COALESCE((i."staffingBasis"->>'serviceFeePaise')::bigint, 0)
+            + COALESCE((i."staffingBasis"->'minimum'->>'commitmentPaise')::bigint, 0)
+            + COALESCE((i."staffingBasis"->'minimum'->>'topUpPaise')::bigint, 0)
+          )::bigint AS "expectedFeePaise"
         FROM "invoices" i
         WHERE i."status" = 'ISSUED' AND i."kind" = 'STAFFING' AND i."billingMonth" = ${first}::date
         GROUP BY i."clientId"
@@ -240,6 +252,15 @@ export class PayrollProfitabilityService {
           AND i."kind" = 'STAFFING' AND i."billingMonth" = ${first}::date
         GROUP BY i."clientId"
       ),
+      nt AS (
+        SELECT i."clientId",
+          SUM(CASE WHEN n."kind" = 'DEBIT' THEN n."subtotalPaise" ELSE -n."subtotalPaise" END)::bigint AS "noteAdjustmentPaise"
+        FROM "invoice_notes" n
+        JOIN "invoices" i ON i."id" = n."invoiceId"
+        WHERE n."agencyId" = ${caller.agencyId} AND i."status" = 'ISSUED'
+          AND i."kind" = 'STAFFING' AND i."billingMonth" = ${first}::date
+        GROUP BY i."clientId"
+      ),
       grouped AS (
         SELECT c."id" AS "clientId", c."name" AS "clientName", c."code" AS "clientCode",
           COALESCE(cost."sites", '') AS "sites",
@@ -248,6 +269,8 @@ export class PayrollProfitabilityService {
           COALESCE(cost."payslipCount", 0) AS "payslipCount",
           COALESCE(rev."invoicedPaise", 0) AS "invoicedPaise",
           COALESCE(wo."writtenOffPaise", 0) AS "writtenOffPaise",
+          COALESCE(nt."noteAdjustmentPaise", 0) AS "noteAdjustmentPaise",
+          COALESCE(rev."expectedFeePaise", 0) AS "expectedFeePaise",
           COALESCE(cost."grossPaise", 0) AS "grossPaise",
           COALESCE(cost."benefitsPaise", 0) AS "benefitsPaise",
           COALESCE(cost."adjustmentsPaise", 0) AS "adjustmentsPaise",
@@ -257,6 +280,7 @@ export class PayrollProfitabilityService {
         LEFT JOIN cost ON cost."clientId" = c."id"
         LEFT JOIN rev ON rev."clientId" = c."id"
         LEFT JOIN wo ON wo."clientId" = c."id"
+        LEFT JOIN nt ON nt."clientId" = c."id"
         WHERE (cost."clientId" IS NOT NULL OR rev."clientId" IS NOT NULL)
           ${scope} ${client} ${search}
       )`;

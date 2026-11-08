@@ -52,7 +52,13 @@ const lossClass = (paise: number) => (paise < 0 ? "text-destructive" : undefined
 function Figures({ figures }: { figures: ProfitabilityFigures }) {
   return (
     <>
-      <TableCell className="tabular text-right">{formatPaise(figures.revenuePaise)}</TableCell>
+      <TableCell className="tabular text-right">
+        {formatPaise(figures.revenuePaise)}
+        {figures.noteAdjustmentPaise !== 0 && (
+          <p className="text-xs font-normal text-muted-foreground">Notes {formatPaise(figures.noteAdjustmentPaise)}</p>
+        )}
+      </TableCell>
+      <TableCell className="tabular hidden text-right md:table-cell">{formatPaise(figures.expectedFeePaise)}</TableCell>
       <TableCell className="tabular hidden text-right md:table-cell">{formatPaise(figures.payrollCostPaise)}</TableCell>
       <TableCell className="tabular hidden text-right md:table-cell">{formatPaise(figures.employerCostPaise)}</TableCell>
       <TableCell className={cn("tabular text-right font-medium", lossClass(figures.feeMarginPaise))}>
@@ -132,7 +138,8 @@ function Profitability() {
               <TableHeader>
                 <TableRow>
                   <TableHead className="text-overline uppercase">Client</TableHead>
-                  <TableHead className="text-right text-overline uppercase" title="Staffing invoices for this billing month, before GST, less approved write-offs">Revenue by billing month</TableHead>
+                  <TableHead className="text-right text-overline uppercase" title="Staffing invoices for this billing month, before GST, less approved write-offs, plus debit notes and less credit notes">Revenue by billing month</TableHead>
+                  <TableHead className="hidden text-right text-overline uppercase md:table-cell" title="The fee the terms in force on the month promised, as priced on the staffing invoice (service fee, committed head count and minimum top-up)">Expected fee</TableHead>
                   <TableHead className="hidden text-right text-overline uppercase md:table-cell">Payroll</TableHead>
                   <TableHead className="hidden text-right text-overline uppercase md:table-cell">Employer</TableHead>
                   <TableHead className="text-right text-overline uppercase">Fee margin</TableHead>
@@ -166,7 +173,7 @@ function Profitability() {
               <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={(p) => setParams({ page: p > 1 ? String(p) : null })} />
             </div>
             <p className="border-t px-4 py-3 text-xs text-muted-foreground">
-              Revenue is the issued staffing invoices for the billing month (placement invoices are not counted) before GST, less approved write-offs; outstanding is what is still owed today on those invoices. Payroll is salary, benefits and adjustments; employer is the
+              Revenue is the issued staffing invoices for the billing month (placement invoices are not counted) before GST, plus debit notes less credit notes, less approved write-offs; expected fee is what the fee terms in force on the month promised on the invoice; outstanding is what is still owed today on those invoices. Payroll is salary, benefits and adjustments; employer is the
               statutory share. Invoices do not record a site, so the figures are per client.
             </p>
           </div>

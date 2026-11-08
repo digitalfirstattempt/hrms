@@ -44519,6 +44519,12 @@
           "writtenOffPaise": {
             "type": "number"
           },
+          "noteAdjustmentPaise": {
+            "type": "number"
+          },
+          "expectedFeePaise": {
+            "type": "number"
+          },
           "revenuePaise": {
             "type": "number"
           },
@@ -44560,6 +44566,8 @@
           "payslipCount",
           "invoicedPaise",
           "writtenOffPaise",
+          "noteAdjustmentPaise",
+          "expectedFeePaise",
           "revenuePaise",
           "payrollCostPaise",
           "employerCostPaise",
@@ -44588,6 +44596,12 @@
           "writtenOffPaise": {
             "type": "number"
           },
+          "noteAdjustmentPaise": {
+            "type": "number"
+          },
+          "expectedFeePaise": {
+            "type": "number"
+          },
           "revenuePaise": {
             "type": "number"
           },
@@ -44613,6 +44627,8 @@
           "payslipCount",
           "invoicedPaise",
           "writtenOffPaise",
+          "noteAdjustmentPaise",
+          "expectedFeePaise",
           "revenuePaise",
           "payrollCostPaise",
           "employerCostPaise",
