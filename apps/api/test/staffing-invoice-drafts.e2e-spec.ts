@@ -159,6 +159,7 @@ describe('Staffing invoice drafts (e2e)', () => {
     await prisma.invoiceVoid.deleteMany({ where: { invoice: mine } });
     await prisma.invoiceLine.deleteMany({ where: { invoice: mine } });
     await prisma.invoice.deleteMany({ where: mine });
+    await prisma.staffingExtra.deleteMany({ where: mine });
     await prisma.deploymentTimesheet.deleteMany({
       where: { deployment: { clientId: { in: clientIds } } },
     });
@@ -202,6 +203,103 @@ describe('Staffing invoice drafts (e2e)', () => {
     await send('post', cookies.accounts, `/invoice-drafts/${id}/cancel`).expect(
       200,
     );
+  });
+
+  it('hides a staffing draft from a Manager of another client, and refuses a client that is not there', async () => {
+    const stranger = await createDeepa('MANAGER', boss.id, { agencyId });
+    const cookie = await sessionFor(stranger);
+    const made = await create();
+    expect(made.status, JSON.stringify(made.body)).toBe(201);
+    const id = made.body.id as string;
+    // Writing is Accounts only; the other Manager cannot even see the draft.
+    await send('patch', cookie, `/invoice-drafts/${id}`, {
+      notes: 'Deepa',
+    }).expect(403);
+    await send('get', cookie, `/invoice-drafts/${id}`).expect(404);
+    await send('post', cookies.accounts, '/invoice-drafts/staffing', {
+      clientId: randomUUID(),
+      month: MONTH,
+    }).expect(404);
+    await send('post', cookies.accounts, `/invoice-drafts/${id}/cancel`).expect(
+      200,
+    );
+  });
+
+  it('refuses adjustments and amounts on a placement draft', async () => {
+    const placement = await prisma.invoiceDraft.create({
+      data: { kind: 'PLACEMENT', clientId, createdById: accounts.id },
+      select: { id: true },
+    });
+    for (const body of [
+      { adjustments: [{ description: 'Deepa', amountPaise: 1000 }] },
+      { extraIds: [randomUUID()] },
+    ]) {
+      await send(
+        'patch',
+        cookies.accounts,
+        `/invoice-drafts/${placement.id}`,
+        body,
+      ).expect(400);
+    }
+    await prisma.invoiceDraft.delete({ where: { id: placement.id } });
+  });
+
+  it('keeps an approved staffing draft when its amount was cancelled before issue', async () => {
+    const extra = await prisma.staffingExtra.create({
+      data: {
+        clientId,
+        month: MONTH_DATE,
+        kind: 'OVERTIME',
+        description: 'Deepa overtime',
+        costPaise: 10_000,
+        treatment: 'PASS_THROUGH',
+        status: 'CLIENT_APPROVED',
+        approverName: 'Deepa client',
+        approvedOn: day('2026-07-31'),
+        approvalNote: 'Email from the client',
+        approvedAt: new Date(),
+        approvedById: boss.id,
+        createdById: boss.id,
+      },
+      select: { id: true },
+    });
+    const made = await create({ extraIds: [extra.id] });
+    expect(made.status, JSON.stringify(made.body)).toBe(201);
+    const id = made.body.id as string;
+    await send('post', cookies.accounts, `/invoice-drafts/${id}/submit`).expect(
+      200,
+    );
+    await send(
+      'post',
+      cookies.manager,
+      `/invoice-drafts/${id}/approve`,
+      {},
+    ).expect(200);
+    await prisma.staffingExtra.update({
+      where: { id: extra.id },
+      data: {
+        status: 'CANCELLED',
+        cancelledAt: new Date(),
+        cancelledById: boss.id,
+        cancelReason: 'Deepa withdrew it',
+      },
+    });
+    const issued = await send(
+      'post',
+      cookies.accounts,
+      `/invoice-drafts/${id}/issue`,
+      {},
+    );
+    expect(issued.status, JSON.stringify(issued.body)).toBe(409);
+    const after = await send('get', cookies.accounts, `/invoice-drafts/${id}`);
+    expect(after.body).toMatchObject({ status: 'APPROVED', invoice: null });
+    expect(await prisma.invoice.count({ where: { clientId } })).toBe(0);
+    await prisma.invoiceDraftChange.deleteMany({ where: { draftId: id } });
+    await prisma.invoiceDraft.delete({ where: { id } });
+    await prisma.staffingExtraChange.deleteMany({
+      where: { extraId: extra.id },
+    });
+    await prisma.staffingExtra.delete({ where: { id: extra.id } });
   });
 
   it('refuses the direct raise while approval is on, then drafts, approves and issues it', async () => {

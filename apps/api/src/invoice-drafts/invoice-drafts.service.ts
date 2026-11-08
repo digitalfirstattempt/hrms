@@ -484,12 +484,14 @@ export class InvoiceDraftsService {
       });
     };
     if (found.kind === 'STAFFING') {
-      return this.staffing.raise(
-        caller,
-        staffingBodyOf(found),
-        new Date(),
-        toIssued,
-      );
+      // What was valid when approved has since moved (an amount cancelled or billed elsewhere): a conflict, the draft stays APPROVED.
+      return this.staffing
+        .raise(caller, staffingBodyOf(found), new Date(), toIssued)
+        .catch((error: unknown) => {
+          throw error instanceof BadRequestException
+            ? new ConflictException(error.message)
+            : error;
+        });
     }
     return this.invoices.raise(
       caller,
