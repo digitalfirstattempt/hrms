@@ -861,6 +861,8 @@ model User {
   rateEscalationStepsMade               ClientRateEscalationChange[]          @relation("RateEscalationChangeBy")
   agreementRenewalChangesMade           ClientAgreementRenewalChange[]        @relation("AgreementRenewalChangeBy")
   depositsOpened                        ClientDeposit[]                       @relation("ClientDepositOpenedBy")
+  fundingPromisesMade                   ClientFundingPromise[]                @relation("ClientFundingPromiseBy")
+  fundingPromisesArchived               ClientFundingPromise[]                @relation("ClientFundingPromiseArchivedBy")
   depositsClosed                        ClientDeposit[]                       @relation("ClientDepositClosedBy")
   depositEntriesMade                    ClientDepositEntry[]                  @relation("ClientDepositEntryBy")
   invoiceDraftsCreated                  InvoiceDraft[]                        @relation("InvoiceDraftCreatedBy")
@@ -1345,6 +1347,7 @@ model Client {
   changes                  ClientChange[]
   commercialSnapshots      ClientCommercialSnapshot[]
   feeRevisions             ClientFeeRevision[]
+  fundingPromises          ClientFundingPromise[]
   notifications            Notification[]
   rateEscalations          ClientRateEscalation[]
   billingMinimums          ClientBillingMinimum[]
@@ -6755,6 +6758,36 @@ model ClientDeposit {
   @@index([openedById])
   @@index([closedById])
   @@map("client_deposits")
+}
+
+/// A client's promise to fund one work month's payroll (T-1162, D-1114): how much and by which day. It is a
+/// forecast, not money: the receipts stay in payments and advances. A promise counts as "expected" on the payroll
+/// funding report only while it is live, not lapsed (day not past) and due by the payout day; the report never lets it
+/// move more than the shortage. Never deleted: cancelling sets `archivedAt` and `archivedById`.
+model ClientFundingPromise {
+  id           String    @id @default(uuid())
+  clientId     String
+  /// First day of the work month the money is for.
+  month        DateTime  @db.Date
+  amountPaise  Int
+  /// The day the client says the money will arrive.
+  expectedOn   DateTime  @db.Date
+  note         String?
+  createdById  String
+  archivedAt   DateTime?
+  archivedById String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  client     Client @relation(fields: [clientId], references: [id])
+  createdBy  User   @relation("ClientFundingPromiseBy", fields: [createdById], references: [id])
+  archivedBy User?  @relation("ClientFundingPromiseArchivedBy", fields: [archivedById], references: [id])
+
+  @@index([clientId, month])
+  @@index([month, expectedOn])
+  @@index([createdById])
+  @@index([archivedById])
+  @@map("client_funding_promises")
 }
 
 /// One row of a deposit's ledger (T-907, D-313). Append-only (a trigger refuses UPDATE and DELETE); a mistake is

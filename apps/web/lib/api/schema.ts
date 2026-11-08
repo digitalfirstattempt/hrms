@@ -1988,6 +1988,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/payroll-funding/promises": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FundingPromisesController_list"];
+        put?: never;
+        post: operations["FundingPromisesController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/payroll-funding/promises/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["FundingPromisesController_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/payroll-profitability": {
         parameters: {
             query?: never;
@@ -12138,11 +12170,15 @@ export interface components {
             surplusPaise: number;
             disbursedPaise: number;
             exposurePaise: number;
+            promisedPaise: number;
+            expectedPaise: number;
+            uncoveredPaise: number;
             shortClients: number;
             /** Format: uuid */
             clientId: string;
             clientName: string;
             clientCode: number;
+            nextPromiseOn: string | null;
         };
         PayrollFundingFigures: {
             headcount: number;
@@ -12157,6 +12193,9 @@ export interface components {
             surplusPaise: number;
             disbursedPaise: number;
             exposurePaise: number;
+            promisedPaise: number;
+            expectedPaise: number;
+            uncoveredPaise: number;
             shortClients: number;
         };
         PayrollFundingPage: {
@@ -12167,6 +12206,48 @@ export interface components {
             /** @example 2026-10 */
             month: string;
             totals: components["schemas"]["PayrollFundingFigures"];
+            /** @example 2026-11-07 */
+            payoutOn: string;
+            alertDays: number;
+        };
+        FundingPromiseResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            clientId: string;
+            /** @example 2026-10 */
+            month: string;
+            amountPaise: number;
+            /** Format: date */
+            expectedOn: string;
+            note: string | null;
+            createdByName: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            archivedAt: string | null;
+        };
+        FundingPromisePage: {
+            items: components["schemas"]["FundingPromiseResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        CreateFundingPromiseDto: {
+            /** Format: uuid */
+            clientId: string;
+            /**
+             * @description The work month, YYYY-MM.
+             * @example 2026-10
+             */
+            month: string;
+            amountPaise: number;
+            /**
+             * Format: date
+             * @example 2026-11-05
+             */
+            expectedOn: string;
+            note?: string | null;
         };
         PayrollProfitabilityRow: {
             headcount: number;
@@ -15486,7 +15567,7 @@ export interface components {
         };
         DashboardAlert: {
             /** @enum {string} */
-            kind: "INVOICES_TO_RAISE" | "BILLING_DUE" | "FEEDBACK_TO_REVIEW" | "JOININGS_TOMORROW" | "INTERVIEWS_TO_UPDATE" | "VENDOR_PAYOUTS_DUE" | "VENDOR_LIABILITIES_TO_RECORD" | "POLICIES_TO_READ" | "CLIENT_ESCALATIONS_OPEN" | "AGREEMENT_RENEWALS_OPEN" | "RATE_ESCALATIONS_DUE" | "FEE_REVISIONS_PENDING";
+            kind: "INVOICES_TO_RAISE" | "BILLING_DUE" | "FEEDBACK_TO_REVIEW" | "JOININGS_TOMORROW" | "INTERVIEWS_TO_UPDATE" | "VENDOR_PAYOUTS_DUE" | "VENDOR_LIABILITIES_TO_RECORD" | "POLICIES_TO_READ" | "CLIENT_ESCALATIONS_OPEN" | "AGREEMENT_RENEWALS_OPEN" | "RATE_ESCALATIONS_DUE" | "FEE_REVISIONS_PENDING" | "FUNDING_SHORTAGES";
             label: string;
             count: number;
             href: string;
@@ -25964,6 +26045,98 @@ export interface operations {
             };
             /** @description A bad month or client, or too many clients. */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    FundingPromisesController_list: {
+        parameters: {
+            query: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                /** @description The work month, YYYY-MM. */
+                month: string;
+                clientId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FundingPromisePage"];
+                };
+            };
+        };
+    };
+    FundingPromisesController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateFundingPromiseDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FundingPromiseResponse"];
+                };
+            };
+            /** @description The client was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    FundingPromisesController_cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FundingPromiseResponse"];
+                };
+            };
+            /** @description The promise was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already cancelled. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

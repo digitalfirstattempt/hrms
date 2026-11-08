@@ -25,6 +25,7 @@ import {
   toDbDate,
 } from '../common/date-only.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
+import { fundingShortages } from '../payroll-funding/funding-alert.js';
 import { LIABILITY_TO_RECORD_WHERE } from '../vendor-payouts/payout-liability.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { billableTotal } from '../invoices/billable-page.js';
@@ -43,6 +44,9 @@ export type AlertContext = {
   today: string;
   /** The Owner's `clients.contractAlertDays` window (T-791), which the renewal alert counts within. */
   contractAlertDays: number;
+  /** The Owner's `payroll.fundingPayoutDay` and `payroll.fundingAlertDays` (T-1162), which the funding alert counts within. */
+  fundingPayoutDay: number;
+  fundingAlertDays: number;
 };
 
 /**
@@ -130,6 +134,10 @@ const COUNTS: Record<
       },
     }),
 
+  // The funding report's clients with a shortage no promise covers, for months whose payout day is near (T-1162).
+  FUNDING_SHORTAGES: async (db, user, ctx) =>
+    (await fundingShortages(db, user, fundingContext(ctx))).total,
+
   // The PENDING fee revisions the caller may decide, on the clients in their scope (T-1370).
   FEE_REVISIONS_PENDING: (db, user) =>
     db.clientFeeRevision.count({ where: pendingFeeRevisions(user) }),
@@ -147,6 +155,14 @@ const COUNTS: Record<
     return row?.total ?? 0;
   },
 };
+
+function fundingContext(ctx: AlertContext) {
+  return {
+    today: ctx.today,
+    payoutDay: ctx.fundingPayoutDay,
+    alertDays: ctx.fundingAlertDays,
+  };
+}
 
 /** The open escalations the Clients page lists: in the caller's scope, on a client that is not archived. */
 function openEscalations(user: Caller): Prisma.ClientEscalationWhereInput {
@@ -179,8 +195,26 @@ function pendingFeeRevisions(user: Caller): Prisma.ClientFeeRevisionWhereInput {
  * no `items`. Same filter and scope as its count, newest first.
  */
 const ITEMS: Partial<
-  Record<AlertKind, (db: Db, user: Caller) => Promise<DashboardAlertItem[]>>
+  Record<
+    AlertKind,
+    (db: Db, user: Caller, ctx: AlertContext) => Promise<DashboardAlertItem[]>
+  >
 > = {
+  // No amount on the dashboard: the line names the payout day and opens the month's short clients.
+  FUNDING_SHORTAGES: async (db, user, ctx) => {
+    const { items } = await fundingShortages(
+      db,
+      user,
+      fundingContext(ctx),
+      ALERT_ITEMS_MAX,
+    );
+    return items.map((row) => ({
+      id: `${row.clientId}:${row.month}`,
+      label: row.clientName,
+      detail: `Payout ${sentenceDay(row.payoutOn)}`,
+      href: `/cost-sheet/funding?month=${row.month}&short=1`,
+    }));
+  },
   CLIENT_ESCALATIONS_OPEN: async (db, user) => {
     const rows = await db.clientEscalation.findMany({
       where: openEscalations(user),
@@ -230,7 +264,7 @@ export async function dashboardAlerts(
   for (const kind of alertsForRole(user.role)) {
     const { label, href } = ALERTS[kind];
     const count = await COUNTS[kind](db, user, ctx);
-    const items = count > 0 ? await ITEMS[kind]?.(db, user) : undefined;
+    const items = count > 0 ? await ITEMS[kind]?.(db, user, ctx) : undefined;
     alerts.push({ kind, label, href, count, ...(items && { items }) });
   }
   return alerts;

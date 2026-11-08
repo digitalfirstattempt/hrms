@@ -33,6 +33,7 @@ export const ALERT_KINDS = [
   "AGREEMENT_RENEWALS_OPEN",
   "RATE_ESCALATIONS_DUE",
   "FEE_REVISIONS_PENDING",
+  "FUNDING_SHORTAGES",
 ] as const;
 export type AlertKind = (typeof ALERT_KINDS)[number];
 
@@ -68,6 +69,8 @@ export const ALERTS: Record<AlertKind, AlertInfo> = {
   AGREEMENT_RENEWALS_OPEN: { label: "Agreements to renew", slug: "clients", href: "/clients/renewals", roles: RENEWAL_WRITE_ROLES },
   RATE_ESCALATIONS_DUE: { label: "Rate escalations to propose", slug: "clients", href: "/clients/renewals?tab=escalations&due=1", roles: RENEWAL_WRITE_ROLES },
   FEE_REVISIONS_PENDING: { label: "Fee revisions to decide", slug: "clients", href: "/clients?feeRevision=PENDING", roles: FEE_REVISION_DECIDE_ROLES },
+  // Clients whose payroll for a month is short of funds and promises as the payout day nears (T-1162, D-1114).
+  FUNDING_SHORTAGES: { label: "Clients short of payroll funding", slug: "cost-sheet", href: "/cost-sheet/funding?short=1", roles: ["BOSS", "ACCOUNTS"] },
 };
 
 /** The alerts `role` sees, in `ALERT_KINDS` order: the role acts on it, and the page is in its nav. */

@@ -162,6 +162,24 @@ export const APP_SETTINGS = {
     description:
       "The note in the email that carries an offer letter's PDF to the candidate. Applies to the next email sent; mails already sent keep their wording.",
   },
+  "payroll.fundingAlertDays": {
+    type: "integer",
+    default: 5,
+    min: 1,
+    max: 30,
+    label: "Funding shortage alert days",
+    description:
+      "The Owner and Accounts see a shortage alert for a month's payroll from this many days before its payout day, for each client whose funds and promised funding do not cover it.",
+  },
+  "payroll.fundingPayoutDay": {
+    type: "integer",
+    default: 7,
+    min: 1,
+    max: 28,
+    label: "Payroll payout day",
+    description:
+      "The day of the next month on which a work month's salaries are paid out. Payroll funding compares the money received and promised with the month's need by this day.",
+  },
   "payslip.selfService": {
     type: "boolean",
     default: false,

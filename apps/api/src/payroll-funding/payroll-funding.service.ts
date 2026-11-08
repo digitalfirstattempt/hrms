@@ -1,14 +1,10 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { COST_SHEET_EXPORT_MAX_ROWS } from '@fa/shared';
-import { monthEndOf, toDbDate } from '../common/date-only.js';
+import { COST_SHEET_EXPORT_MAX_ROWS, fundingPayoutDay } from '@fa/shared';
+import { fromDbDate, indiaDay } from '../common/date-only.js';
+import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
-import {
-  costClientScope,
-  likePattern,
-  payrollCtes,
-  type Caller,
-} from '../cost-sheet/cost-sheet-sql.js';
+import { type Caller } from '../cost-sheet/cost-sheet-sql.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { ExportPayrollFundingQuery } from './dto/export-payroll-funding.query.js';
@@ -19,6 +15,7 @@ import type {
   PayrollFundingRow,
 } from './dto/payroll-funding.response.js';
 import { payrollFundingCsv } from './payroll-funding-export.js';
+import { payrollFundingCtes } from './payroll-funding-sql.js';
 
 /** What the database sends back: sums arrive as bigint or numbers. */
 interface RawFigures {
@@ -33,12 +30,16 @@ interface RawFigures {
   disbursedPaise: number | bigint;
   exposurePaise: number | bigint;
   shortClients: number | bigint;
+  promisedPaise: number | bigint;
+  expectedPaise: number | bigint;
+  uncoveredPaise: number | bigint;
 }
 
 interface RawRow extends RawFigures {
   clientId: string;
   clientName: string;
   clientCode: number;
+  nextPromiseOn: Date | null;
 }
 
 interface RawTotals extends RawFigures {
@@ -68,6 +69,9 @@ export function fundingFigures(raw: RawFigures): PayrollFundingFigures {
     disbursedPaise: Number(raw.disbursedPaise),
     exposurePaise: Number(raw.exposurePaise),
     shortClients: Number(raw.shortClients),
+    promisedPaise: Number(raw.promisedPaise),
+    expectedPaise: Number(raw.expectedPaise),
+    uncoveredPaise: Number(raw.uncoveredPaise),
   };
 }
 
@@ -81,7 +85,10 @@ export function fundingFigures(raw: RawFigures): PayrollFundingFigures {
  */
 @Injectable()
 export class PayrollFundingService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly settings: AppSettingsService,
+  ) {}
 
   async list(
     caller: Caller,
@@ -92,7 +99,13 @@ export class PayrollFundingService {
       query,
       pageArgs(query),
     );
+    const [payoutDay, alertDays] = await Promise.all([
+      this.settings.get('payroll.fundingPayoutDay', caller.agencyId),
+      this.settings.get('payroll.fundingAlertDays', caller.agencyId),
+    ]);
     return {
+      payoutOn: fundingPayoutDay(query.month, payoutDay),
+      alertDays,
       items,
       total,
       page: query.page,
@@ -140,7 +153,17 @@ export class PayrollFundingService {
     total: number;
     totals: PayrollFundingFigures;
   }> {
-    const base = this.scoped(caller, query);
+    const payoutDay = await this.settings.get(
+      'payroll.fundingPayoutDay',
+      caller.agencyId,
+    );
+    const base = payrollFundingCtes(caller, {
+      month: query.month,
+      clientId: query.clientId,
+      q: query.q,
+      today: indiaDay(new Date()),
+      payoutDay,
+    });
     const { skip, take } = paging;
     const [totals, rows] = await this.prisma.$transaction(async (tx) => {
       const totalRows = await tx.$queryRaw<RawTotals[]>(Prisma.sql`
@@ -156,6 +179,9 @@ export class PayrollFundingService {
             COALESCE(SUM("surplusPaise"), 0)::bigint AS "surplusPaise",
             COALESCE(SUM("disbursedPaise"), 0)::bigint AS "disbursedPaise",
             COALESCE(SUM("exposurePaise"), 0)::bigint AS "exposurePaise",
+            COALESCE(SUM("promisedPaise"), 0)::bigint AS "promisedPaise",
+            COALESCE(SUM("expectedPaise"), 0)::bigint AS "expectedPaise",
+            COALESCE(SUM("uncoveredPaise"), 0)::bigint AS "uncoveredPaise",
             COUNT(*) FILTER (WHERE "shortagePaise" > 0)::int AS "shortClients"
           FROM grouped`);
       const only = query.shortageOnly
@@ -174,6 +200,7 @@ export class PayrollFundingService {
       clientId: row.clientId,
       clientName: row.clientName,
       clientCode: Number(row.clientCode),
+      nextPromiseOn: row.nextPromiseOn ? fromDbDate(row.nextPromiseOn) : null,
       ...fundingFigures(row),
     }));
     return {
@@ -183,94 +210,5 @@ export class PayrollFundingService {
         : Number(totals.groups),
       totals: fundingFigures(totals),
     };
-  }
-
-  /**
-   * The CTEs up to `grouped`: one row per client in the caller's scope that has a deployed person, an advance
-   * balance or an issued invoice in the month. A client with funds and no payroll shows a surplus.
-   */
-  private scoped(
-    caller: Caller,
-    query: ListPayrollFundingQuery | ExportPayrollFundingQuery,
-  ): Prisma.Sql {
-    const first = toDbDate(`${query.month}-01`);
-    const last = toDbDate(monthEndOf(`${query.month}-01`));
-    const scope = costClientScope(caller);
-    const client = query.clientId
-      ? Prisma.sql`AND c."id" = ${query.clientId}`
-      : Prisma.empty;
-    const search = query.q
-      ? Prisma.sql`AND c."name" ILIKE ${likePattern(query.q)}`
-      : Prisma.empty;
-    return Prisma.sql`
-      ${payrollCtes(query.month)},
-      need AS (
-        SELECT m."clientId",
-          COUNT(*)::int AS "headcount",
-          COUNT(pay."userId")::int AS "payslipCount",
-          COALESCE(SUM(pay."grossPaise" + pay."earningsPaise" - pay."unpaidLeavePaise" - pay."deductionsPaise"), 0)::bigint AS "netPayPaise",
-          COALESCE(SUM(pay."employerContributionsPaise"), 0)::bigint AS "employerCostPaise",
-          COALESCE(SUM(pay."disbursedPaise"), 0)::bigint AS "disbursedPaise"
-        FROM main m
-        LEFT JOIN pay ON pay."userId" = m."userId"
-        GROUP BY m."clientId"
-      ),
-      adv AS (
-        SELECT d."clientId", SUM(e."deltaPaise")::bigint AS "advanceBalancePaise"
-        FROM "client_deposits" d
-        JOIN "client_deposit_entries" e ON e."depositId" = d."id"
-        JOIN "clients" c ON c."id" = d."clientId"
-        WHERE d."kind" = 'ADVANCE' AND e."occurredOn" <= ${last}::date ${scope}
-        GROUP BY d."clientId"
-      ),
-      staffing AS (
-        SELECT i."id", i."clientId"
-        FROM "invoices" i
-        JOIN "clients" c ON c."id" = i."clientId"
-        WHERE i."status" = 'ISSUED' AND i."kind" = 'STAFFING' AND i."billingMonth" = ${first}::date ${scope}
-      ),
-      cash AS (
-        SELECT s."clientId", SUM(p."amountPaise")::bigint AS "paise"
-        FROM staffing s
-        JOIN "payments" p ON p."invoiceId" = s."id" AND p."archivedAt" IS NULL AND p."receivedOn" <= ${last}::date
-        GROUP BY s."clientId"
-      ),
-      applied AS (
-        SELECT s."clientId", (-SUM(e."deltaPaise"))::bigint AS "paise"
-        FROM staffing s
-        JOIN "client_deposit_entries" e ON e."invoiceId" = s."id" AND e."kind" IN ('OFFSET', 'REVERSAL') AND e."occurredOn" <= ${last}::date
-        GROUP BY s."clientId"
-      ),
-      rev AS (
-        SELECT c."id" AS "clientId", (COALESCE(cash."paise", 0) + COALESCE(applied."paise", 0))::bigint AS "prefundedPaise"
-        FROM "clients" c
-        LEFT JOIN cash ON cash."clientId" = c."id"
-        LEFT JOIN applied ON applied."clientId" = c."id"
-        WHERE cash."clientId" IS NOT NULL OR applied."clientId" IS NOT NULL
-      ),
-      merged AS (
-        SELECT c."id" AS "clientId", c."name" AS "clientName", c."code" AS "clientCode",
-          COALESCE(need."headcount", 0) AS "headcount",
-          COALESCE(need."payslipCount", 0) AS "payslipCount",
-          COALESCE(need."netPayPaise", 0) AS "netPayPaise",
-          COALESCE(need."employerCostPaise", 0) AS "employerCostPaise",
-          COALESCE(adv."advanceBalancePaise", 0) AS "advanceBalancePaise",
-          COALESCE(rev."prefundedPaise", 0) AS "prefundedPaise",
-          COALESCE(need."disbursedPaise", 0) AS "disbursedPaise"
-        FROM "clients" c
-        LEFT JOIN need ON need."clientId" = c."id"
-        LEFT JOIN adv ON adv."clientId" = c."id"
-        LEFT JOIN rev ON rev."clientId" = c."id"
-        WHERE (need."clientId" IS NOT NULL OR COALESCE(adv."advanceBalancePaise", 0) <> 0
-            OR COALESCE(rev."prefundedPaise", 0) <> 0)
-          ${scope} ${client} ${search}
-      ),
-      grouped AS (
-        SELECT f.*,
-          GREATEST(f."netPayPaise" + f."employerCostPaise" - f."advanceBalancePaise" - f."prefundedPaise", 0)::bigint AS "shortagePaise",
-          GREATEST(f."advanceBalancePaise" + f."prefundedPaise" - f."netPayPaise" - f."employerCostPaise", 0)::bigint AS "surplusPaise",
-          GREATEST(f."disbursedPaise" - f."advanceBalancePaise" - f."prefundedPaise", 0)::bigint AS "exposurePaise"
-        FROM merged f
-      )`;
   }
 }

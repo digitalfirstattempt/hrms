@@ -95,6 +95,14 @@ export class DashboardService {
       'clients.contractAlertDays',
       user.agencyId,
     );
+    const fundingPayoutDay = await this.settings.get(
+      'payroll.fundingPayoutDay',
+      user.agencyId,
+    );
+    const fundingAlertDays = await this.settings.get(
+      'payroll.fundingAlertDays',
+      user.agencyId,
+    );
     const body = await this.prisma.$transaction(
       async (db) => ({
         ...(await this.forRole(db, user, periods)),
@@ -102,6 +110,8 @@ export class DashboardService {
           now,
           today: periods.today,
           contractAlertDays,
+          fundingPayoutDay,
+          fundingAlertDays,
         }),
         // Target against achievement (T-808): the recruiting roles; Accounts has none.
         targets: await dashboardTargets(

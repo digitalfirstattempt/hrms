@@ -20,6 +20,9 @@ const figures = (
   disbursedPaise: 700_000,
   exposurePaise: 0,
   shortClients: 1,
+  promisedPaise: 0,
+  expectedPaise: 0,
+  uncoveredPaise: 3_100_050,
   ...over,
 });
 
@@ -27,6 +30,7 @@ const row = (over: Partial<PayrollFundingRow> = {}): PayrollFundingRow => ({
   clientId: 'c1',
   clientName: 'Deepa Traders',
   clientCode: 7,
+  nextPromiseOn: null,
   ...figures(),
   ...over,
 });

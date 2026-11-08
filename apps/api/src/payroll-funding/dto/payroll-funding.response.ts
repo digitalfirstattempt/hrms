@@ -50,6 +50,18 @@ export class PayrollFundingFigures {
   @ApiProperty({ type: Number })
   exposurePaise: number;
 
+  /** Live promises for the month (T-1162): what the client has said it will pay, lapsed or not. */
+  @ApiProperty({ type: Number })
+  promisedPaise: number;
+
+  /** The shortage that live promises due by the payout day (not lapsed) will cover, never above the shortage. */
+  @ApiProperty({ type: Number })
+  expectedPaise: number;
+
+  /** The shortage no promise covers: the part to find, and what the alert is about. */
+  @ApiProperty({ type: Number })
+  uncoveredPaise: number;
+
   /** Clients with a shortage; on a row 0 or 1. On the totals it counts every client in scope, whatever `shortageOnly` says. */
   @ApiProperty()
   shortClients: number;
@@ -64,6 +76,10 @@ export class PayrollFundingRow extends PayrollFundingFigures {
 
   @ApiProperty()
   clientCode: number;
+
+  /** The earliest promised day not yet past (`YYYY-MM-DD`), null when none. */
+  @ApiProperty({ type: String, nullable: true })
+  nextPromiseOn: string | null;
 }
 
 /** One page of client rows. `totals` cover every client matching month, client and search, never the `shortageOnly` filter. */
@@ -85,4 +101,12 @@ export class PayrollFundingPage {
 
   @ApiProperty({ type: PayrollFundingFigures })
   totals: PayrollFundingFigures;
+
+  /** The day (`YYYY-MM-DD`) this month's salaries are paid out, the Owner's payout day of the next month (T-1162). */
+  @ApiProperty({ type: String, example: '2026-11-07' })
+  payoutOn: string;
+
+  /** The Owner's alert window before the payout day, in days. */
+  @ApiProperty()
+  alertDays: number;
 }
