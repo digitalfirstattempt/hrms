@@ -400,7 +400,7 @@ describe('Multi-site payroll billing (e2e)', () => {
       const around = (d: number) => new Date(Date.now() + d * 86_400_000).toISOString().slice(0, 10);
       const sales = await get(cookies.accounts, `/invoices/accounting-export?kind=SALES&target=TALLY&from=${around(-3)}&to=${around(3)}`);
       expect(sales.status).toBe(200);
-      expect(sales.text.split('\r\n').some((r) => r.includes(pune.body.number) && r.endsWith(',Exempt supply'))).toBe(true);
+      expect(sales.text.split('\r\n').some((r) => r.includes(pune.body.number) && r.endsWith(',Exempt supply,0.00'))).toBe(true);
 
       // The site-billing history records the treatment.
       const log = await get(cookies.boss, `/clients/${client.id}/site-billing/changes`);
@@ -615,19 +615,19 @@ describe('Multi-site payroll billing (e2e)', () => {
       const tally = await exportOf('TALLY');
       expect(tally.status, JSON.stringify(tally.body)).toBe(200);
       const [head, ...rows] = tally.text.split('\r\n');
-      expect(head.endsWith(',Voucher Status,Cost Centre,Tax Treatment')).toBe(true);
+      expect(head.endsWith(',Voucher Status,Cost Centre,Tax Treatment,Non-GST Value')).toBe(true);
       expect(
         rows.filter(
-          (r) => r.includes(nashik.body.number) && r.endsWith(',Active,CC-NSK,Taxable at the standard rate'),
+          (r) => r.includes(nashik.body.number) && r.endsWith(',Active,CC-NSK,Taxable at the standard rate,0.00'),
         ),
       ).toHaveLength(1);
       expect(
         rows.filter(
-          (r) => r.includes(pune.body.number) && r.endsWith(',Active,CC-PUNE,Taxable at the standard rate'),
+          (r) => r.includes(pune.body.number) && r.endsWith(',Active,CC-PUNE,Taxable at the standard rate,0.00'),
         ),
       ).toHaveLength(1);
       const zoho = await exportOf('ZOHO');
-      expect(zoho.text.split('\r\n')[0].endsWith(',Cost Centre,Tax Treatment')).toBe(true);
+      expect(zoho.text.split('\r\n')[0].endsWith(',Cost Centre,Tax Treatment,Non-GST Item Price')).toBe(true);
     });
 
     it('frees a site when its invoice is voided and refuses the site on a client billed as one', async () => {
