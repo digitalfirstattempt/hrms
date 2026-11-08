@@ -13,6 +13,7 @@ const VIEWS = [
   { key: "write-offs", label: "Write-offs", href: "/invoices/write-offs", icon: FileMinus },
   { key: "disputes", label: "Disputes", href: "/invoices/disputes", icon: Scale },
   { key: "staffing", label: "Staffing", href: "/invoices/staffing", icon: UsersRound },
+  { key: "staffing-bulk", label: "Staffing, all clients", href: "/invoices/staffing/bulk", icon: UsersRound },
   { key: "notes", label: "Credit & debit notes", href: "/invoices/notes", icon: FileDiff },
   { key: "deposits", label: "Deposits", href: "/invoices/deposits", icon: PiggyBank },
   { key: "export", label: "Accounting export", href: "/invoices/accounting-export", icon: BookOpenCheck },
@@ -22,6 +23,6 @@ const VIEWS = [
 export function InvoicesViewSwitch({ current }: { current: (typeof VIEWS)[number]["key"] }) {
   const { role } = useCurrentUser();
   const canExport = useCan("accounting", "export");
-  const views = VIEWS.filter((v) => (v.key !== "export" || canExport) && (v.key !== "staffing" || canWriteInvoices(role)));
+  const views = VIEWS.filter((v) => (v.key !== "export" || canExport) && ((v.key !== "staffing" && v.key !== "staffing-bulk") || canWriteInvoices(role)));
   return <ViewSwitch label="Invoices views" views={views} current={current} />;
 }

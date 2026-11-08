@@ -6068,6 +6068,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/invoices/staffing/bulk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["StaffingInvoicesController_bulkPreview"];
+        put?: never;
+        post: operations["StaffingInvoicesController_bulkRaise"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/invoices/staffing/preview": {
         parameters: {
             query?: never;
@@ -17040,6 +17056,61 @@ export interface components {
             mode: "CONSOLIDATED" | "PER_SITE";
             sites: components["schemas"]["StaffingSiteRow"][];
             consolidatedInvoice: components["schemas"]["StaffingExistingInvoice"] | null;
+        };
+        StaffingBulkRow: {
+            site: string | null;
+            /** @enum {string} */
+            status: "READY" | "PROBLEM" | "INVOICED";
+            problem: string | null;
+            headcount: number | null;
+            subtotalPaise: number | null;
+            totalPaise: number | null;
+            warning: string | null;
+            invoice: components["schemas"]["StaffingExistingInvoice"] | null;
+        };
+        StaffingBulkClient: {
+            /** Format: uuid */
+            clientId: string;
+            clientName: string;
+            rows: components["schemas"]["StaffingBulkRow"][];
+        };
+        StaffingBulkPage: {
+            items: components["schemas"]["StaffingBulkClient"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        StaffingBulkItemDto: {
+            /** Format: uuid */
+            clientId: string;
+            site?: string | null;
+        };
+        StaffingBulkRaiseDto: {
+            /**
+             * @description The month to bill, YYYY-MM.
+             * @example 2026-10
+             */
+            month: string;
+            items: components["schemas"]["StaffingBulkItemDto"][];
+            /**
+             * Format: date
+             * @description Leave out for today (India).
+             */
+            invoiceDate?: string | null;
+        };
+        StaffingBulkResult: {
+            /** Format: uuid */
+            clientId: string;
+            clientName: string | null;
+            site: string | null;
+            invoice: components["schemas"]["StaffingExistingInvoice"] | null;
+            totalPaise: number | null;
+            error: string | null;
+        };
+        StaffingBulkRaised: {
+            raised: number;
+            failed: number;
+            results: components["schemas"]["StaffingBulkResult"][];
         };
         StaffingAdjustmentDto: {
             description: string;
@@ -37434,6 +37505,69 @@ export interface operations {
             };
             /** @description The client was not found. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    StaffingInvoicesController_bulkPreview: {
+        parameters: {
+            query: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                /** @description The month, YYYY-MM. */
+                month: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffingBulkPage"];
+                };
+            };
+            /** @description The month has not started. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    StaffingInvoicesController_bulkRaise: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StaffingBulkRaiseDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffingBulkRaised"];
+                };
+            };
+            /** @description The month has not started, or an invoice is ticked twice. */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };

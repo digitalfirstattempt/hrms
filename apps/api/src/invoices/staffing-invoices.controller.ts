@@ -20,6 +20,15 @@ import {
   StaffingInvoicePreview,
   StaffingSites,
 } from './dto/staffing-invoice.response.js';
+import {
+  StaffingBulkQuery,
+  StaffingBulkRaiseDto,
+} from './dto/staffing-bulk.dto.js';
+import {
+  StaffingBulkPage,
+  StaffingBulkRaised,
+} from './dto/staffing-bulk.response.js';
+import { StaffingBulkService } from './staffing-bulk.service.js';
 import { StaffingInvoicesService } from './staffing-invoices.service.js';
 
 /**
@@ -31,6 +40,7 @@ import { StaffingInvoicesService } from './staffing-invoices.service.js';
 export class StaffingInvoicesController {
   constructor(
     private readonly staffing: StaffingInvoicesService,
+    private readonly bulk: StaffingBulkService,
     private readonly webhooks: WebhookDeliveryService,
   ) {}
 
@@ -43,6 +53,37 @@ export class StaffingInvoicesController {
     @Query() query: StaffingSitesQuery,
   ): Promise<StaffingSites> {
     return this.staffing.sites(user, query);
+  }
+
+  /** Every payroll staffing client in scope previewed for the month, a page at a time (T-1071, D-1124). */
+  @Get('bulk')
+  @ApiOkResponse({ type: StaffingBulkPage })
+  @ApiBadRequestResponse({ description: 'The month has not started.' })
+  bulkPreview(
+    @CurrentUser() user: SessionUser,
+    @Query() query: StaffingBulkQuery,
+  ): Promise<StaffingBulkPage> {
+    return this.bulk.preview(user, query);
+  }
+
+  /** Raises the ticked invoices, each on its own number; one that fails is reported and the rest still go (T-1071, D-1124). */
+  @Post('bulk')
+  @HttpCode(200)
+  @ApiOkResponse({ type: StaffingBulkRaised })
+  @ApiBadRequestResponse({
+    description: 'The month has not started, or an invoice is ticked twice.',
+  })
+  bulkRaise(
+    @CurrentUser() user: SessionUser,
+    @Body() body: StaffingBulkRaiseDto,
+  ): Promise<StaffingBulkRaised> {
+    return this.bulk.raise(user, body, ({ invoiceId, clientId }) =>
+      this.webhooks.emit(
+        'invoice.issued',
+        { invoiceId, clientId },
+        user.agencyId,
+      ),
+    );
   }
 
   /** What the raise would write, with nothing written. */
