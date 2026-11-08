@@ -1,6 +1,6 @@
 import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomInt, randomUUID } from 'node:crypto';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { INestApplication } from '@nestjs/common';
@@ -11,6 +11,7 @@ import {
   type TestUser,
   bootApp,
   createDeepa,
+  deleteAgencySubscriptions,
   sessionFor,
   userIds,
 } from './helpers.js';
@@ -51,6 +52,8 @@ describe('Vendor commercial agreement (e2e)', () => {
   const run = randomUUID().slice(0, 8);
   const vendorIds: string[] = [];
   const candidateIds: string[] = [];
+  const agencyIds: string[] = [];
+  const planIds: string[] = [];
 
   const http = () => request(app.getHttpServer());
   const get = (cookie: string, path: string) =>
@@ -239,6 +242,9 @@ describe('Vendor commercial agreement (e2e)', () => {
       });
     }
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    await deleteAgencySubscriptions(prisma, agencyIds);
+    await prisma.agency.deleteMany({ where: { id: { in: agencyIds } } });
+    await prisma.subscriptionPlan.deleteMany({ where: { id: { in: planIds } } });
     await app.close();
     await rm(uploadDir, { recursive: true, force: true });
     if (previousUploadDir === undefined) delete process.env.UPLOAD_DIR;
@@ -605,7 +611,12 @@ describe('Vendor commercial agreement (e2e)', () => {
     };
     expect(listed.pdf?.fileName).toBe('Deepa.pdf');
 
-    // Replace.
+    // Replace: the old file is removed, the new one is kept.
+    const before = await prisma.vendorCommercialAgreement.findUniqueOrThrow({
+      where: { id: v1.id },
+      select: { pdfKey: true },
+    });
+    expect(await exists(before.pdfKey!)).toBe(true);
     const bigger = Buffer.concat([PDF, Buffer.from('more')]);
     const again = await putFile(
       c.boss,
@@ -615,6 +626,13 @@ describe('Vendor commercial agreement (e2e)', () => {
       'Deepa v2.pdf',
     ).expect(200);
     expect(again.body.sizeBytes).toBe(bigger.length);
+    const after = await prisma.vendorCommercialAgreement.findUniqueOrThrow({
+      where: { id: v1.id },
+      select: { pdfKey: true },
+    });
+    expect(after.pdfKey).not.toBe(before.pdfKey);
+    expect(await exists(before.pdfKey!)).toBe(false);
+    expect(await exists(after.pdfKey!)).toBe(true);
 
     // A vendor id that is not the version's vendor is 404.
     const otherVendor = await newVendor();
@@ -629,6 +647,111 @@ describe('Vendor commercial agreement (e2e)', () => {
       reason: 'Mistake.',
     }).expect(200);
     await putFile(c.boss, id, v1.id).expect(400);
+  });
+
+  const exists = (key: string) =>
+    stat(join(uploadDir, key)).then(
+      () => true,
+      () => false,
+    );
+
+  it('refuses a signed PDF over the plan storage allowance and keeps the version and the files as they were (T-1006)', async () => {
+    const plan = await prisma.subscriptionPlan.create({
+      data: {
+        code: `T1006_${randomUUID().slice(0, 8)}`,
+        name: 'Deepa test plan',
+        description: 'Test plan',
+        monthlyPaise: 0,
+        yearlyPaise: 0,
+        sortOrder: 9000 + randomInt(0, 1000),
+        active: false,
+        maxStorageMb: 0,
+      },
+    });
+    planIds.push(plan.id);
+    const agency = await prisma.agency.create({ data: { name: 'Deepa T1006' } });
+    agencyIds.push(agency.id);
+    const now = new Date();
+    await prisma.agencySubscription.create({
+      data: {
+        agencyId: agency.id,
+        planId: plan.id,
+        interval: 'MONTHLY',
+        status: 'ACTIVE',
+        pricePaise: 0,
+        currentPeriodStart: now,
+        currentPeriodEnd: new Date(now.getTime() + 30 * 86_400_000),
+      },
+    });
+    const owner = await createDeepa('BOSS', null, { agencyId: agency.id });
+    const cookie = await sessionFor(owner);
+    const vendor = await prisma.vendor.create({
+      data: {
+        agencyId: agency.id,
+        name: `Deepa ${run} quota agency`,
+        city: 'Pune',
+        contactName: 'Deepa',
+        contactPhone: randomPhone(),
+        ownerId: owner.id,
+        createdById: owner.id,
+      },
+      select: { id: true },
+    });
+    vendorIds.push(vendor.id);
+    const version = await prisma.vendorCommercialAgreement.create({
+      data: {
+        vendorId: vendor.id,
+        version: 1,
+        effectiveFrom: new Date('2099-03-01'),
+        payoutKind: 'FLAT',
+        payoutFlatPaise: 7_000_000,
+        payoutDays: 10,
+        createdById: owner.id,
+      },
+      select: { id: true },
+    });
+    const dirBefore = await readdir(uploadDir);
+
+    // No room: refused, nothing attached, no stray file left behind.
+    const refused = await putFile(cookie, vendor.id, version.id).expect(402);
+    expect(refused.body.kind).toBe('STORAGE_BYTES');
+    expect(
+      (
+        await prisma.vendorCommercialAgreement.findUniqueOrThrow({
+          where: { id: version.id },
+          select: { pdfKey: true },
+        })
+      ).pdfKey,
+    ).toBeNull();
+    expect(await readdir(uploadDir)).toEqual(dirBefore);
+
+    // A PDF already attached stays when a bigger one is refused.
+    const oldKey = `${randomUUID()}.pdf`;
+    await writeFile(join(uploadDir, oldKey), PDF);
+    await prisma.vendorCommercialAgreement.update({
+      where: { id: version.id },
+      data: {
+        pdfKey: oldKey,
+        pdfFileName: 'Deepa.pdf',
+        pdfMimeType: 'application/pdf',
+        pdfSizeBytes: PDF.length,
+        pdfUploadedAt: new Date(),
+      },
+    });
+    const dirWith = await readdir(uploadDir);
+    await putFile(
+      cookie,
+      vendor.id,
+      version.id,
+      Buffer.concat([PDF, Buffer.from('more')]),
+    ).expect(402);
+    const kept = await prisma.vendorCommercialAgreement.findUniqueOrThrow({
+      where: { id: version.id },
+      select: { pdfKey: true, pdfSizeBytes: true },
+    });
+    expect(kept).toEqual({ pdfKey: oldKey, pdfSizeBytes: PDF.length });
+    expect(await exists(oldKey)).toBe(true);
+    expect(await readdir(uploadDir)).toEqual(dirWith);
   });
 
   it('shows the vendor the version a payout was raised under and its signed PDF, only its own (T-1006)', async () => {
