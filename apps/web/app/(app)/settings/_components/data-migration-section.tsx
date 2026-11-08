@@ -192,7 +192,7 @@ function ImportCard() {
             </p>
             <p>
               CSV (UTF-8) or Excel .xlsx, up to {CANDIDATE_IMPORT_MAX_MB} MB and {CANDIDATE_IMPORT_MAX_ROWS} rows a file. Split a bigger export into several files and import them one after the
-              other. Jobs name their client by the client&apos;s id in the old system, so import the clients file first. Records start with you unless you map a column with the email of the Manager (clients) or the owner (candidates) who should have them.
+              other. Jobs name their client by the client&apos;s id in the old system, so import the clients file first. Records start with you unless you map a column with the email of the Manager (clients) or the owner (candidates) who should have them. A candidates file can also name a job (by its id in the old system) and a stage to put the candidate on that job; approve the imported jobs first, and a row with an unknown or closed job is not added.
             </p>
           </div>
           <FormErrorNote />

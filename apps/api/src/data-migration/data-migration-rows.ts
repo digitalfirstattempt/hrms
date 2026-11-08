@@ -1,3 +1,4 @@
+import { STAGES, STAGE_LABEL, type Stage } from '@fa/shared';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import {
@@ -102,4 +103,24 @@ export async function convertRequirementRow(
     location: cells.location,
     description: cells.description,
   });
+}
+
+export const MIGRATION_STAGE_UNKNOWN =
+  'This stage is not one of Interested, CV submitted, Screening, Interview scheduled, Interview completed, Selected or Dropped.';
+export const MIGRATION_STAGE_NEEDS_JOB =
+  'A stage needs a job id on the same row.';
+export const MIGRATION_STAGE_JOINED =
+  'Joined needs a joining date, which a candidate file does not carry. Import the row as Selected and record the joining in the app.';
+
+/** A stage cell (`CV submitted`, `cv-submitted`, `CV_SUBMITTED`) as a `Stage`; empty = the submission's own start, Interested (T-1030, D-962). */
+export function convertStage(text: string): Stage | { reason: string } {
+  if (text === '') return 'INTERESTED';
+  const key = text.toUpperCase().replace(/[\s-]+/g, '_');
+  const found = STAGES.find(
+    (stage) =>
+      stage === key || STAGE_LABEL[stage].toUpperCase() === text.toUpperCase(),
+  );
+  if (!found) return { reason: MIGRATION_STAGE_UNKNOWN };
+  if (found === 'JOINED') return { reason: MIGRATION_STAGE_JOINED };
+  return found;
 }
