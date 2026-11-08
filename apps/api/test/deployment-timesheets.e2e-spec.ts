@@ -348,6 +348,75 @@ describe('Deployment timesheets (e2e)', () => {
     );
   });
 
+  it('reverses a client approval with a reason, keeps the evidence and approves again (T-981)', async () => {
+    const { manager, accounts, recruiter } = await org();
+    const { deployment } = await seedDeployment(manager, recruiter, {
+      startsOn: '2026-10-30',
+    });
+    const created = await post(manager, '/timesheets', {
+      deploymentId: deployment.id,
+      month: MONTH,
+    }).then((r) => r.expect(201));
+    const id = created.body.id as string;
+    await post(manager, `/timesheets/${id}/reverse-approval`, {
+      note: 'x',
+    }).then((r) => r.expect(409));
+    await put(manager, `/timesheets/${id}/days`, {
+      days: [present('2026-10-30'), present('2026-10-31')],
+    }).then((r) => r.expect(200));
+    await post(manager, `/timesheets/${id}/verify`, {}).then((r) =>
+      r.expect(201),
+    );
+    await upload(manager, id, PDF, 'approval.pdf').then((r) =>
+      expect(r.status).toBe(201),
+    );
+    const approval = {
+      approverName: 'Deepa',
+      approvedOn: indiaDay(new Date()),
+    };
+    await post(manager, `/timesheets/${id}/client-approval`, approval).then(
+      (r) => r.expect(201),
+    );
+    await post(accounts, `/timesheets/${id}/reverse-approval`, {
+      note: 'x',
+    }).then((r) => r.expect(403));
+    await post(manager, `/timesheets/${id}/reverse-approval`, {
+      note: ' ',
+    }).then((r) => r.expect(400));
+    const reversed = await post(manager, `/timesheets/${id}/reverse-approval`, {
+      note: 'Client sent a corrected sheet',
+    }).then((r) => r.expect(201));
+    expect(reversed.body).toMatchObject({
+      status: 'VERIFIED',
+      approval: null,
+    });
+    expect(reversed.body.evidence).toHaveLength(1);
+    expect(reversed.body.changes.at(-1)).toMatchObject({
+      fromStatus: 'CLIENT_APPROVED',
+      toStatus: 'VERIFIED',
+      note: 'Approval reversed: Client sent a corrected sheet',
+    });
+    // It is verified again: reopen, fix a day, verify and approve once more.
+    await post(manager, `/timesheets/${id}/reverse-approval`, {
+      note: 'again',
+    }).then((r) => r.expect(409));
+    await post(manager, `/timesheets/${id}/reopen`, { note: 'fix' }).then((r) =>
+      r.expect(201),
+    );
+    await put(manager, `/timesheets/${id}/days`, {
+      days: [{ day: '2026-10-31', status: 'ABSENT' }],
+    }).then((r) => r.expect(200));
+    await post(manager, `/timesheets/${id}/verify`, {}).then((r) =>
+      r.expect(201),
+    );
+    const again = await post(
+      manager,
+      `/timesheets/${id}/client-approval`,
+      approval,
+    ).then((r) => r.expect(201));
+    expect(again.body.status).toBe('CLIENT_APPROVED');
+  });
+
   it('validates the days and the month', async () => {
     const { manager, recruiter } = await org();
     const { deployment } = await seedDeployment(manager, recruiter, {

@@ -5757,6 +5757,52 @@
         ]
       }
     },
+    "/timesheets/{id}/reverse-approval": {
+      "post": {
+        "operationId": "TimesheetsController_reverseApproval",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReverseTimesheetApprovalDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimesheetResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Timesheet not found, or not yours."
+          },
+          "409": {
+            "description": "The timesheet is not client approved, or a live staffing invoice already bills the month."
+          }
+        },
+        "tags": [
+          "Timesheets"
+        ]
+      }
+    },
     "/timesheets/{id}/evidence": {
       "post": {
         "operationId": "TimesheetsController_uploadEvidence",
@@ -43949,6 +43995,15 @@
           "note": {
             "type": "string",
             "description": "Why the timesheet is reopened."
+          }
+        }
+      },
+      "ReverseTimesheetApprovalDto": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string",
+            "description": "Why the client approval is being reversed."
           }
         }
       },

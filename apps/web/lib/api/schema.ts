@@ -1876,6 +1876,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/timesheets/{id}/reverse-approval": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["TimesheetsController_reverseApproval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/timesheets/{id}/evidence": {
         parameters: {
             query?: never;
@@ -12211,6 +12227,10 @@ export interface components {
         };
         ReopenTimesheetDto: {
             /** @description Why the timesheet is reopened. */
+            note?: string;
+        };
+        ReverseTimesheetApprovalDto: {
+            /** @description Why the client approval is being reversed. */
             note?: string;
         };
         ApproveTimesheetDto: {
@@ -26080,6 +26100,45 @@ export interface operations {
                 content?: never;
             };
             /** @description The timesheet is not verified. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    TimesheetsController_reverseApproval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReverseTimesheetApprovalDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimesheetResponse"];
+                };
+            };
+            /** @description Timesheet not found, or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The timesheet is not client approved, or a live staffing invoice already bills the month. */
             409: {
                 headers: {
                     [name: string]: unknown;

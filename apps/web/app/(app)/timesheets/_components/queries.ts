@@ -90,6 +90,14 @@ export function useReopenTimesheet() {
   });
 }
 
+export function useReverseTimesheetApproval() {
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: ({ id, note }: { id: string; note: string }) => unwrap(api.POST("/timesheets/{id}/reverse-approval", { params: { path: { id } }, body: { note } })),
+    onSuccess: refresh,
+  });
+}
+
 export function useApproveTimesheet() {
   const refresh = useRefresh();
   return useMutation({

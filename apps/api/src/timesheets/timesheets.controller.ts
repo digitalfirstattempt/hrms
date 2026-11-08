@@ -35,6 +35,7 @@ import { MissingTimesheetsQuery } from './dto/missing-timesheets.query.js';
 import { SaveTimesheetDaysDto } from './dto/save-timesheet-days.dto.js';
 import {
   ReopenTimesheetDto,
+  ReverseTimesheetApprovalDto,
   VerifyTimesheetDto,
 } from './dto/timesheet-step.dto.js';
 import {
@@ -144,6 +145,22 @@ export class TimesheetsController {
     @Body() body: ReopenTimesheetDto,
   ): Promise<TimesheetResponse> {
     return this.timesheets.reopen(user, id, body);
+  }
+
+  @Post(':id/reverse-approval')
+  @Roles('BOSS', 'MANAGER')
+  @ApiCreatedResponse({ type: TimesheetResponse })
+  @ApiNotFoundResponse({ description: 'Timesheet not found, or not yours.' })
+  @ApiConflictResponse({
+    description:
+      'The timesheet is not client approved, or a live staffing invoice already bills the month.',
+  })
+  reverseApproval(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: ReverseTimesheetApprovalDto,
+  ): Promise<TimesheetResponse> {
+    return this.timesheets.reverseApproval(user, id, body);
   }
 
   @Post(':id/evidence')

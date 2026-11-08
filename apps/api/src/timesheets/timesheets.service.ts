@@ -44,6 +44,7 @@ import type { MissingTimesheetsQuery } from './dto/missing-timesheets.query.js';
 import type { SaveTimesheetDaysDto } from './dto/save-timesheet-days.dto.js';
 import type {
   ReopenTimesheetDto,
+  ReverseTimesheetApprovalDto,
   VerifyTimesheetDto,
 } from './dto/timesheet-step.dto.js';
 import type {
@@ -138,6 +139,9 @@ const ALREADY_EXISTS =
   'This deployment already has a timesheet for that month.';
 const NOT_DRAFT = 'Only a draft timesheet can be changed. Reopen it first.';
 const NOT_VERIFIED = 'Only a verified timesheet can take this step.';
+const NOT_APPROVED = 'Only a client-approved timesheet can be reversed.';
+const BILLED = (number: string) =>
+  `Staffing invoice ${number} already bills this month. Void it first, then reverse the approval.`;
 const NO_EVIDENCE =
   'Attach the client approval (a PDF, JPG or PNG) before you record it.';
 const NO_FILE = 'Choose a file to upload.';
@@ -605,6 +609,55 @@ export class TimesheetsService {
         'CLIENT_APPROVED',
         caller.id,
         `Approved by ${dto.approverName} on ${dto.approvedOn}${dto.note ? `. ${dto.note}` : ''}`,
+      );
+    });
+    return this.get(caller, id);
+  }
+
+  /**
+   * CLIENT_APPROVED back to VERIFIED, with a reason (T-981, D-1130). The approval fields are cleared and the evidence stays,
+   * so a corrected timesheet is approved again. Refused while a live staffing invoice bills the client's month.
+   */
+  async reverseApproval(
+    caller: Caller,
+    id: string,
+    dto: ReverseTimesheetApprovalDto,
+  ): Promise<TimesheetResponse> {
+    const probe = await this.writable(caller, id);
+    await this.prisma.$transaction(async (tx) => {
+      await lockClient(tx, probe.clientId);
+      const row = await this.writable(caller, id, tx);
+      if (row.status !== 'CLIENT_APPROVED') {
+        throw new ConflictException(NOT_APPROVED);
+      }
+      const invoice = await tx.invoice.findFirst({
+        where: {
+          clientId: row.clientId,
+          kind: 'STAFFING',
+          status: 'ISSUED',
+          billingMonth: row.month,
+        },
+        select: { number: true },
+      });
+      if (invoice) throw new ConflictException(BILLED(invoice.number));
+      await tx.deploymentTimesheet.update({
+        where: { id },
+        data: {
+          status: 'VERIFIED',
+          approverName: null,
+          approvedOn: null,
+          approvedNote: null,
+          clientApprovedAt: null,
+          clientApprovedById: null,
+        },
+      });
+      await this.step(
+        tx,
+        id,
+        'CLIENT_APPROVED',
+        'VERIFIED',
+        caller.id,
+        `Approval reversed: ${dto.note}`,
       );
     });
     return this.get(caller, id);
