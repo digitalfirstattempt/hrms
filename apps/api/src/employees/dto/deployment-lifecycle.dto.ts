@@ -2,10 +2,15 @@ import { DEPLOYMENT_REASON_MAX } from '@fa/shared';
 import { ApiProperty, ApiPropertyOptional, OmitType } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  ArrayUnique,
+  IsArray,
   IsISO8601,
   IsNotEmpty,
   IsOptional,
   IsString,
+  IsUUID,
   Matches,
   MaxLength,
 } from 'class-validator';
@@ -67,4 +72,20 @@ export class ExitDeploymentDto {
   @IsNotEmpty({ message: 'Enter the reason for the exit.' })
   @MaxLength(DEPLOYMENT_REASON_MAX)
   reason: string;
+}
+
+/** Most deployments one bulk exit takes (T-1094, D-1107). */
+export const MAX_BULK_EXIT = 50;
+
+/** Exit several people in one go: the same last working day, notice date and reason for each (T-1094, D-1107). */
+export class BulkExitDeploymentsDto extends ExitDeploymentDto {
+  @ApiProperty({ type: [String], format: 'uuid', maxItems: MAX_BULK_EXIT })
+  @IsArray()
+  @ArrayMinSize(1, { message: 'Choose at least one deployment.' })
+  @ArrayMaxSize(MAX_BULK_EXIT, {
+    message: `Choose at most ${MAX_BULK_EXIT} deployments at a time.`,
+  })
+  @ArrayUnique({ message: 'A deployment is listed twice.' })
+  @IsUUID('all', { each: true, message: 'Choose valid deployments.' })
+  deploymentIds: string[];
 }
