@@ -3,10 +3,15 @@ import {
   IMPORT_YES,
   type CandidateImportFieldKey,
 } from '@fa/shared';
+import { BadRequestException } from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { CreateCandidateDto } from '../candidates/dto/create-candidate.dto.js';
 import { PHONE_MESSAGE } from '@fa/shared';
+import {
+  normalizeCustomChanges,
+  type FieldDef,
+} from '../candidates/candidate-fields.js';
 
 export type ImportRejectCode =
   | 'INVALID'
@@ -116,4 +121,52 @@ export async function convertRow(cells: ImportCells): Promise<ConvertedRow> {
         ? 'INVALID_PHONE'
         : 'INVALID',
   };
+}
+
+const NUMERIC = /^-?\d+(\.\d+)?$/;
+
+/**
+ * One row's custom-field cells (field id to text; empty = not given) through the same per-type rules as the candidate
+ * form (T-987, T-845 `normalizeCustomChanges`). Returns the values in stored form, or the API's sentence for the first
+ * value that does not fit.
+ */
+export function convertCustomCells(
+  defs: FieldDef[],
+  cells: Record<string, string>,
+): { values: Record<string, string | number | boolean> } | { reason: string } {
+  const byId = new Map(defs.map((d) => [d.id, d]));
+  const input: Record<string, unknown> = {};
+  for (const [id, text] of Object.entries(cells)) {
+    if (text === '') continue;
+    const type = byId.get(id)?.type;
+    const word = text.toLowerCase();
+    if (type === 'NUMBER' && NUMERIC.test(text)) input[id] = Number(text);
+    else if (
+      type === 'BOOLEAN' &&
+      (IMPORT_YES as readonly string[]).includes(word)
+    )
+      input[id] = true;
+    else if (
+      type === 'BOOLEAN' &&
+      (IMPORT_NO as readonly string[]).includes(word)
+    )
+      input[id] = false;
+    else input[id] = text;
+  }
+  try {
+    const changes = normalizeCustomChanges(defs, input);
+    const values: Record<string, string | number | boolean> = {};
+    for (const [id, value] of Object.entries(changes)) {
+      if (value !== null) values[id] = value;
+    }
+    return { values };
+  } catch (error) {
+    if (error instanceof BadRequestException) {
+      const body = error.getResponse() as { message?: string[] };
+      return {
+        reason: body.message?.[0] ?? 'This row has a value that is not valid.',
+      };
+    }
+    throw error;
+  }
 }

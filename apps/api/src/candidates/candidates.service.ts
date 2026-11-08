@@ -53,7 +53,7 @@ type Owner = Pick<SessionUser, 'id' | 'agencyId'> &
   Partial<Pick<SessionUser, 'role'>>;
 
 /** The live custom fields of an agency that `role` may see and fill in (T-990, D-945); no role (a vendor) sees all. */
-function fieldsFor(
+export function fieldsFor(
   agencyId: string,
   role: Role | undefined,
 ): Prisma.CandidateFieldWhereInput {

@@ -20,6 +20,13 @@ export class ImportCandidatesDto {
   @MaxLength(8000)
   mapping: string;
 
+  /** JSON object: custom candidate field id to the file's header text (T-987). Optional; a field id that is not live is refused. */
+  @ApiPropertyOptional({ example: '{"<field id>":"Shift"}' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(8000)
+  customMapping?: string;
+
   /** Where the consent in the file's consent column came from; needed when that column is mapped. */
   @ApiPropertyOptional({ enum: CONSENT_SOURCES })
   @IsOptional()

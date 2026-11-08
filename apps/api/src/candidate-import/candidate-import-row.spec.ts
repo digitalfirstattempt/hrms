@@ -1,5 +1,10 @@
 import { CANDIDATE_IMPORT_FIELD_KEYS } from '@fa/shared';
-import { convertRow, type ImportCells } from './candidate-import-row.js';
+import {
+  convertCustomCells,
+  convertRow,
+  type ImportCells,
+} from './candidate-import-row.js';
+import type { FieldDef } from '../candidates/candidate-fields.js';
 
 function cells(given: Partial<ImportCells>): ImportCells {
   const all = {} as ImportCells;
@@ -68,5 +73,47 @@ describe('convertRow', () => {
     const result = await convertRow(cells(given));
     expect(result).toMatchObject({ code });
     expect('reason' in result && result.reason).toMatch(reason);
+  });
+});
+
+describe('convertCustomCells', () => {
+  const defs: FieldDef[] = [
+    { id: 'n', label: 'Shift hours', type: 'NUMBER', options: [] },
+    { id: 'b', label: 'Night shift', type: 'BOOLEAN', options: [] },
+    { id: 'd', label: 'Available from', type: 'DATE', options: [] },
+    { id: 's', label: 'Grade', type: 'SELECT', options: ['A', 'B'] },
+    { id: 't', label: 'Remark', type: 'TEXT', options: [] },
+  ];
+
+  it('reads each cell by its field type and skips empty cells', () => {
+    expect(
+      convertCustomCells(defs, {
+        n: '8.5',
+        b: 'Yes',
+        d: '2026-12-01',
+        s: 'A',
+        t: ' ok ',
+      }),
+    ).toEqual({
+      values: { n: 8.5, b: true, d: '2026-12-01', s: 'A', t: 'ok' },
+    });
+    expect(convertCustomCells(defs, { n: '', b: 'no' })).toEqual({
+      values: { b: false },
+    });
+  });
+
+  it('gives the form sentence for a value that does not fit', () => {
+    expect(convertCustomCells(defs, { n: 'abc' })).toEqual({
+      reason: 'Enter a number for Shift hours.',
+    });
+    expect(convertCustomCells(defs, { b: 'maybe' })).toEqual({
+      reason: 'Night shift must be yes or no.',
+    });
+    expect(convertCustomCells(defs, { d: '2026-02-31' })).toEqual({
+      reason: 'Enter a real date for Available from, as YYYY-MM-DD.',
+    });
+    expect(convertCustomCells(defs, { s: 'Z' })).toEqual({
+      reason: 'Choose one of the listed options for Grade.',
+    });
   });
 });

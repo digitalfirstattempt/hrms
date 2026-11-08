@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { useCandidateFields } from "@/lib/candidate-fields";
 import { vendorCode } from "@/lib/codes";
 import { useCurrentUser } from "@/lib/session";
 import { saveBlob } from "@/lib/save-blob";
@@ -56,6 +57,8 @@ function ImportFlow({ onClose, onImported }: { onClose: () => void; onImported?:
   const [file, setFile] = useState<File | null>(null);
   const [read, setRead] = useState<CandidateImportPreview | null>(null);
   const [mapping, setMapping] = useState<Record<string, string>>({});
+  const [customMapping, setCustomMapping] = useState<Record<string, string>>({});
+  const fields = useCandidateFields();
   const [consentSource, setConsentSource] = useState("");
   const [fileError, setFileError] = useState<string | null>(null);
   const [mappingError, setMappingError] = useState<string | null>(null);
@@ -70,6 +73,7 @@ function ImportFlow({ onClose, onImported }: { onClose: () => void; onImported?:
     setFile(null);
     setRead(null);
     setMapping({});
+    setCustomMapping({});
     setResult(null);
     setVendor(null);
     setVendorAgreed(false);
@@ -140,7 +144,7 @@ function ImportFlow({ onClose, onImported }: { onClose: () => void; onImported?:
   }
 
   const mapped = (key: string) => mapping[key];
-  const used = new Set(Object.values(mapping));
+  const used = new Set([...Object.values(mapping), ...Object.values(customMapping)]);
   const submit = (validateOnly: boolean) => {
     const missing = CANDIDATE_IMPORT_FIELDS.filter((field) => field.required && !mapped(field.key));
     if (missing.length > 0) {
@@ -157,7 +161,7 @@ function ImportFlow({ onClose, onImported }: { onClose: () => void; onImported?:
     }
     setMappingError(null);
     run.mutate(
-      { file, mapping, consentSource: mapped("consent") ? consentSource : undefined, validateOnly, vendorId: vendor?.id, requirementId: requirement?.id },
+      { file, mapping, customMapping, consentSource: mapped("consent") ? consentSource : undefined, validateOnly, vendorId: vendor?.id, requirementId: requirement?.id },
       {
         onSuccess: (data) => {
           setResult(data);
@@ -216,6 +220,46 @@ function ImportFlow({ onClose, onImported }: { onClose: () => void; onImported?:
             );
           })}
         </fieldset>
+        {fields.data && fields.data.items.length > 0 && (
+          <fieldset className="grid gap-3" disabled={imported}>
+            <legend className="mb-1 text-sm font-medium">Custom fields (optional)</legend>
+            {fields.data.items.map((field) => {
+              const column = customMapping[field.id];
+              const sample = read.sample.map((row) => row[read.headers.indexOf(column ?? "")] ?? "").filter(Boolean);
+              return (
+                <Field key={field.id} id={`map-custom-${field.id}`} label={field.label} hint={sample.length > 0 ? `For example: ${sample.join(" · ")}` : undefined}>
+                  <Select
+                    value={column ?? SKIP}
+                    onValueChange={(value) => {
+                      setCustomMapping((current) => {
+                        const next = { ...current };
+                        if (value === SKIP) delete next[field.id];
+                        else next[field.id] = value;
+                        return next;
+                      });
+                      setMappingError(null);
+                      setResult(null);
+                    }}
+                  >
+                    <SelectTrigger id={`map-custom-${field.id}`} className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={SKIP}>Do not import</SelectItem>
+                      {read.headers.map((header, index) =>
+                        header === "" || (used.has(header) && column !== header) ? null : (
+                          <SelectItem key={index} value={header}>
+                            {header}
+                          </SelectItem>
+                        ),
+                      )}
+                    </SelectContent>
+                  </Select>
+                </Field>
+              );
+            })}
+          </fieldset>
+        )}
         {mapped("consent") && (
           <Field id="consent-source" label="How was the consent given?" required hint="Recorded with each “yes” in the consent column. A “no” or an empty cell records nothing.">
             <Select value={consentSource} onValueChange={(value) => setConsentSource(value)} disabled={imported}>
