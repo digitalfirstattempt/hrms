@@ -373,6 +373,28 @@ describe('Vendor claw-back netting (e2e)', () => {
     ).toBe(200);
   });
 
+  it('nets a claw-back at most once when two nets race against different payouts', async () => {
+    const { id } = await openClawback();
+    const a = await payout();
+    const b = await payout();
+    const [ra, rb] = await Promise.all([
+      net(c.accounts, id, a.id),
+      net(c.boss, id, b.id),
+    ]);
+    expect([ra.status, rb.status].sort()).toEqual([200, 409]);
+    const adjusted = [
+      (await reread(a.id)).adjustmentPaise,
+      (await reread(b.id)).adjustmentPaise,
+    ];
+    expect(adjusted.filter((v) => v === -4_888_889)).toHaveLength(1);
+    expect(adjusted.filter((v) => v === 0)).toHaveLength(1);
+    const rows = await prisma.vendorPayoutAdjustment.findMany({
+      where: { payoutId: { in: [a.id, b.id] } },
+    });
+    expect(rows).toHaveLength(1);
+    expect(rows[0].amountPaise).toBe(-4_888_889);
+  });
+
   it('takes back the target payout approval and answers 404 for an unknown liability', async () => {
     const { id } = await openClawback();
     const next = await payout();
