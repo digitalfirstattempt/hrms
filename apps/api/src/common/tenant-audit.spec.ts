@@ -92,7 +92,7 @@ const AUDITED: Record<string, number> = {
   'reports/report-builder.ts': 2,
   'reports/report-defs.ts': 12,
   'requirements/filled-rule.ts': 1,
-  'requirements/requirements.service.ts': 4,
+  'requirements/requirements.service.ts': 3,
   'requirements/vacancy-inventory.service.ts': 1,
   'scheduled-reports/scheduled-reports.service.ts': 3,
   'shifts/shifts.service.ts': 2,
@@ -139,6 +139,7 @@ const RAW_USERS: Record<string, number> = {
   'permissions/permissions.service.ts': 1,
   'platform-admins/platform-admins.service.ts': 1,
   'policies/policies.service.ts': 1,
+  'requirements/requirements.service.ts': 1,
   'shifts/shifts.service.ts': 1,
   'usage-analytics/usage-analytics.service.ts': 3,
 };

@@ -429,14 +429,13 @@ export class RequirementsService {
         null,
         NOT_SUBMITTABLE,
       );
-      const people = await tx.user.findMany({
-        where: {
-          ...inAgency(caller),
-          archivedAt: null,
-          OR: [{ role: 'BOSS' }, { id: row.managerId }],
-        },
-        select: { id: true },
-      });
+      // Key-share locked: an Owner deleted meanwhile (a test teardown on the shared database) would
+      // otherwise fail the notice's foreign key and turn the whole submit into a 409 (T-966).
+      const people = await tx.$queryRaw<{ id: string }[]>`
+        SELECT "id" FROM "users"
+        WHERE "agencyId" = ${caller.agencyId} AND "archivedAt" IS NULL
+          AND ("role" = 'BOSS' OR "id" = ${row.managerId})
+        FOR KEY SHARE`;
       await createNotifications(
         tx,
         people
