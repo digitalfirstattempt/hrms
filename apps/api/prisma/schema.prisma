@@ -6180,10 +6180,10 @@ model InvoiceNote {
   createdAt      DateTime          @default(now())
   updatedAt      DateTime          @updatedAt
 
-  invoice   Invoice         @relation(fields: [invoiceId], references: [id])
-  dispute   BillingDispute?
-  createdBy User            @relation("InvoiceNoteCreatedBy", fields: [createdById], references: [id])
-  paidBy    User?           @relation("InvoiceNotePaidBy", fields: [paidById], references: [id])
+  invoice     Invoice                 @relation(fields: [invoiceId], references: [id])
+  dispute     BillingDispute?
+  createdBy   User                    @relation("InvoiceNoteCreatedBy", fields: [createdById], references: [id])
+  paidBy      User?                   @relation("InvoiceNotePaidBy", fields: [paidById], references: [id])
   paidChanges InvoiceNotePaidChange[]
 
   @@unique([agencyId, financialYear, kind, seq])
@@ -6199,13 +6199,13 @@ model InvoiceNote {
 
 /// Audit log: one row per mark-paid or undo of a debit note (T-1465, D-881), never edited. `fromPaid` and `toPaid` are the state before and after.
 model InvoiceNotePaidChange {
-  id          String      @id @default(uuid())
+  id          String   @id @default(uuid())
   noteId      String
   fromPaid    Boolean
   toPaid      Boolean
   changedById String
-  createdAt   DateTime    @default(now())
-  updatedAt   DateTime    @updatedAt
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
   note      InvoiceNote @relation(fields: [noteId], references: [id])
   changedBy User        @relation("InvoiceNotePaidChangeBy", fields: [changedById], references: [id])
@@ -7586,7 +7586,7 @@ model AgencyRegistration {
   decidedBy User?   @relation("AgencyRegistrationDecidedBy", fields: [decidedById], references: [id])
   agency    Agency? @relation(fields: [agencyId], references: [id])
 
-  @@unique([email], where: raw("\"status\" IN ('PENDING_VERIFICATION', 'PENDING_APPROVAL')"))
+  @@unique([email], where: raw("\"status\" = 'PENDING_VERIFICATION' OR \"status\" = 'PENDING_APPROVAL'"), map: "agency_registrations_email_key")
   @@index([status, createdAt])
   @@index([decidedById])
   @@map("agency_registrations")
@@ -7768,10 +7768,10 @@ model SupportRequest {
   createdAt      DateTime               @default(now())
   updatedAt      DateTime               @updatedAt
 
-  agency     Agency                 @relation(fields: [agencyId], references: [id])
-  raisedBy   User                   @relation("SupportRequestRaisedBy", fields: [raisedById], references: [id])
-  assignedTo User?                  @relation("SupportRequestAssignedTo", fields: [assignedToId], references: [id])
-  resolvedBy User?                  @relation("SupportRequestResolvedBy", fields: [resolvedById], references: [id])
+  agency     Agency                   @relation(fields: [agencyId], references: [id])
+  raisedBy   User                     @relation("SupportRequestRaisedBy", fields: [raisedById], references: [id])
+  assignedTo User?                    @relation("SupportRequestAssignedTo", fields: [assignedToId], references: [id])
+  resolvedBy User?                    @relation("SupportRequestResolvedBy", fields: [resolvedById], references: [id])
   changes    SupportRequestChange[]
   evidence   SupportRequestEvidence[]
 
@@ -7920,13 +7920,14 @@ model PlatformInvoice {
 
   agency       Agency                @relation(fields: [agencyId], references: [id])
   subscription AgencySubscription    @relation(fields: [subscriptionId], references: [id])
-  issuedBy     User?                 @relation("PlatformInvoiceIssuedBy", fields: [issuedById], references: [id])
+  issuedBy     User?                 @relation("PlatformInvoiceIssuedBy", fields: [issuedById], references: [id], onDelete: Restrict)
   voidedBy     User?                 @relation("PlatformInvoiceVoidedBy", fields: [voidedById], references: [id])
   payments     PlatformPayment[]
   transactions PlatformTransaction[]
   creditNotes  PlatformCreditNote[]
 
   @@unique([financialYear, seq])
+  @@unique([agencyId, periodStart, periodEnd], where: raw("\"status\" = 'ISSUED'"), map: "platform_invoices_live_period_key")
   @@index([agencyId, createdAt])
   @@index([agencyId, status, dueDate])
   @@index([subscriptionId])
@@ -8128,10 +8129,10 @@ model PlatformCreditNote {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
-  agency       Agency              @relation(fields: [agencyId], references: [id])
-  subscription AgencySubscription  @relation(fields: [subscriptionId], references: [id])
-  invoice      PlatformInvoice     @relation(fields: [invoiceId], references: [id])
-  createdBy    User?               @relation("PlatformCreditNoteBy", fields: [createdById], references: [id])
+  agency       Agency             @relation(fields: [agencyId], references: [id])
+  subscription AgencySubscription @relation(fields: [subscriptionId], references: [id])
+  invoice      PlatformInvoice    @relation(fields: [invoiceId], references: [id])
+  createdBy    User?              @relation("PlatformCreditNoteBy", fields: [createdById], references: [id])
 
   @@unique([financialYear, seq])
   @@index([agencyId, createdAt])
