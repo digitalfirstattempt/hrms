@@ -7156,6 +7156,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/vendors/{id}/agreements/{agreementId}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorsController_downloadAgreementFile"];
+        put: operations["VendorsController_uploadAgreementFile"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/vendors/{id}/agreements/{agreementId}/void": {
         parameters: {
             query?: never;
@@ -8028,6 +8044,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["VendorPortalPayoutsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendor-portal/payouts/{id}/agreement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorPortalPayoutsController_agreement"];
         put?: never;
         post?: never;
         delete?: never;
@@ -17923,6 +17955,12 @@ export interface components {
             field: "AADHAAR" | "PAN" | "COMPANY_PAN" | "BANK_ACCOUNT" | "GSTIN";
             value: string;
         };
+        VendorAgreementFileResponse: {
+            fileName: string;
+            sizeBytes: number;
+            /** Format: date-time */
+            uploadedAt: string;
+        };
         VendorAgreementVersionResponse: {
             /** Format: uuid */
             id: string;
@@ -17945,6 +17983,7 @@ export interface components {
             voidedAt: string | null;
             voidedBy: components["schemas"]["PersonSummary"] | null;
             voidReason: string | null;
+            pdf: components["schemas"]["VendorAgreementFileResponse"] | null;
             canVoid: boolean;
         };
         VendorAgreementVersionPage: {
@@ -18651,6 +18690,8 @@ export interface components {
             tdsPaise: number | null;
             vendorInvoiceNo: string | null;
             liability: components["schemas"]["PortalPayoutLiability"] | null;
+            agreementVersion: number | null;
+            hasAgreementPdf: boolean;
         };
         PortalPayoutPage: {
             items: components["schemas"]["PortalPayoutResponse"][];
@@ -39866,6 +39907,80 @@ export interface operations {
             };
         };
     };
+    VendorsController_downloadAgreementFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                agreementId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The signed PDF, as an attachment. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            /** @description Not found, outside your vendors, or no PDF on the version. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorsController_uploadAgreementFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                agreementId: string;
+            };
+            cookie?: never;
+        };
+        /** @description A signed PDF, at most 2 MB. Replaces the version file. */
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorAgreementFileResponse"];
+                };
+            };
+            /** @description No file, not a PDF, larger than 2 MB, or a voided version. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your vendors. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     VendorsController_voidAgreement: {
         parameters: {
             query?: never;
@@ -42116,6 +42231,35 @@ export interface operations {
             };
             /** @description No valid vendor session. */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorPortalPayoutsController_agreement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The signed PDF, as an attachment. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            /** @description Not your payout, no version, or no PDF on it. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

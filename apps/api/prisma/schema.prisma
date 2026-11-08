@@ -7227,6 +7227,12 @@ model VendorCommercialAgreement {
   voidedAt          DateTime?
   voidedById        String?
   voidReason        String?
+  /// The signed PDF of this version (T-1006, D-961): all five set or all null (CHECK). Replaceable; terms never change.
+  pdfKey            String?
+  pdfFileName       String?
+  pdfMimeType       String?
+  pdfSizeBytes      Int?
+  pdfUploadedAt     DateTime?
   createdAt         DateTime         @default(now())
   updatedAt         DateTime         @updatedAt
 

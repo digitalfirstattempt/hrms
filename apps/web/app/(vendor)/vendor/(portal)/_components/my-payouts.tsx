@@ -1,12 +1,16 @@
 "use client";
 
 import { DEFAULT_PAGE_SIZE, PAYMENT_METHOD_LABEL } from "@fa/shared";
-import { Wallet } from "lucide-react";
+import { Download, Wallet } from "lucide-react";
+import { toast } from "sonner";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { LoadError } from "@/components/patterns/load-error";
 import { Pager } from "@/components/patterns/pager";
 import { PayoutTiles } from "@/components/patterns/payout-tiles";
 import { VendorPayoutStatusBadge } from "@/components/patterns/vendor-payout-status-badge";
+import { Button } from "@/components/ui/button";
+import { errorMessage } from "@/lib/api/errors";
+import { saveBlob } from "@/lib/save-blob";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { vendorPayoutCode } from "@/lib/codes";
@@ -15,7 +19,7 @@ import { pageParam, useListParams } from "@/lib/list-params";
 import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
 import { describePayoutTerms, portalLiabilityText } from "@/lib/vendor-payouts";
-import { usePortalPayouts, type PortalPayout } from "./queries";
+import { useDownloadPayoutAgreement, usePortalPayouts, type PortalPayout } from "./queries";
 
 /**
  * "Payouts" (T-702, D-100): what First Attempt owes this vendor and has paid, one row per candidate who
@@ -62,6 +66,7 @@ export function MyPayouts() {
 
 function PayoutRow({ payout }: { payout: PortalPayout }) {
   const paid = payout.status === "PAID" && payout.paidOn !== null;
+  const download = useDownloadPayoutAgreement();
   const liability = payout.liability ? portalLiabilityText(payout.liability) : null;
   return (
     <article className="grid gap-1 rounded-xl border bg-card px-4 py-3 text-sm" aria-label={`Payout for ${payout.candidateName}`}>
@@ -90,6 +95,28 @@ function PayoutRow({ payout }: { payout: PortalPayout }) {
         <span className="font-mono">{vendorPayoutCode(payout.code)}</span> · Joined {formatBusinessDate(payout.joiningDate)} ·{" "}
         {describePayoutTerms({ kind: payout.kind, basisPoints: payout.basisPoints, flatPaise: payout.flatPaise, days: null })}
       </p>
+      {payout.agreementVersion !== null && (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+          <span>Agreement version {payout.agreementVersion}</span>
+          {payout.hasAgreementPdf && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={download.isPending}
+              aria-label={`Download signed agreement, version ${payout.agreementVersion}, for ${payout.candidateName}`}
+              onClick={() =>
+                download.mutate(payout.id, {
+                  onSuccess: (blob) => saveBlob(blob, `agreement-v${payout.agreementVersion}.pdf`),
+                  onError: (e) => toast.error(errorMessage(e)),
+                })
+              }
+            >
+              <Download /> Signed PDF
+            </Button>
+          )}
+        </div>
+      )}
       {paid && (
         <p className="text-xs text-muted-foreground">
           {[payout.method ? PAYMENT_METHOD_LABEL[payout.method] : null, payout.reference, payout.tdsPaise ? `TDS ${formatPaise(payout.tdsPaise)}` : null, payout.vendorInvoiceNo ? `Your invoice ${payout.vendorInvoiceNo}` : null]

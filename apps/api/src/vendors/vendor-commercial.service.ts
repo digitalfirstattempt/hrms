@@ -59,6 +59,9 @@ const VERSION_SELECT = {
   voidedAt: true,
   voidedBy: { select: PERSON_SELECT },
   voidReason: true,
+  pdfFileName: true,
+  pdfSizeBytes: true,
+  pdfUploadedAt: true,
   _count: { select: { payouts: true } },
 } satisfies Prisma.VendorCommercialAgreementSelect;
 
@@ -71,7 +74,16 @@ function toResponse(
   today: string,
   inForceId: string | null,
 ): VendorAgreementVersionResponse {
-  const { effectiveFrom, voidedAt, createdAt, _count, ...fields } = row;
+  const {
+    effectiveFrom,
+    voidedAt,
+    createdAt,
+    _count,
+    pdfFileName,
+    pdfSizeBytes,
+    pdfUploadedAt,
+    ...fields
+  } = row;
   const from = fromDbDate(effectiveFrom);
   let state: AgreementState;
   if (voidedAt) state = 'VOIDED';
@@ -84,6 +96,14 @@ function toResponse(
     state,
     createdAt: createdAt.toISOString(),
     voidedAt: voidedAt?.toISOString() ?? null,
+    pdf:
+      pdfFileName && pdfSizeBytes !== null && pdfUploadedAt
+        ? {
+            fileName: pdfFileName,
+            sizeBytes: pdfSizeBytes,
+            uploadedAt: pdfUploadedAt.toISOString(),
+          }
+        : null,
     canVoid: !voidedAt && from > today && _count.payouts === 0,
   };
 }

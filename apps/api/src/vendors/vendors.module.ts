@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { FileStorageService } from '../common/file-storage.service.js';
 import { VendorDocumentsService } from './vendor-documents.service.js';
 import { VendorRequirementsService } from './vendor-requirements.service.js';
+import { VendorAgreementFileService } from './vendor-agreement-file.service.js';
 import { VendorAgreementService } from './vendor-agreement.service.js';
 import { VendorPerformanceService } from './vendor-performance.service.js';
 import { VendorIdentityService } from './vendor-identity.service.js';
@@ -28,6 +29,7 @@ import { LimitsModule } from '../limits/limits.module.js';
     VendorDraftsService,
     VendorPerformanceService,
     VendorAgreementService,
+    VendorAgreementFileService,
     VendorDocumentsService,
     VendorRequirementsService,
     VendorIdentityService,
