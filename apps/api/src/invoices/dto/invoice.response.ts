@@ -17,7 +17,7 @@ import {
   type SiteTaxTreatment,
   type Page,
 } from '@fa/shared';
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { PersonSummary } from '../../common/person-summary.response.js';
 
 /** The client an invoice is addressed to. */
@@ -67,6 +67,19 @@ export class StaffingMinimumBasisResponse {
   exception: MinimumExceptionKind | null;
 }
 
+/** One stretch of a month split by a rate revision, with the revision that priced it (T-1017). */
+export class StaffingRatePartResponse {
+  @ApiProperty({ type: String, format: 'date' })
+  from: string;
+
+  @ApiProperty()
+  days: number;
+
+  /** Null when the client never had a dated revision. */
+  @ApiProperty({ type: String, nullable: true })
+  revisionId: string | null;
+}
+
 export class StaffingBasisResponse {
   /** The month billed, `YYYY-MM`. */
   @ApiProperty()
@@ -89,6 +102,10 @@ export class StaffingBasisResponse {
   /** The day the terms in force began; null when the client never had a dated revision. */
   @ApiProperty({ type: String, format: 'date', nullable: true })
   effectiveFrom: string | null;
+
+  /** Every revision that priced a stretch of the month, when a revision started inside it; absent otherwise. */
+  @ApiPropertyOptional({ type: [StaffingRatePartResponse] })
+  rateParts?: StaffingRatePartResponse[];
 
   /** People billed: client-approved timesheet and a payslip for the month. */
   @ApiProperty()

@@ -68,6 +68,7 @@ export function toStaffingBasis(
   };
   const minimum = toMinimumBasis(value.minimum);
   if (minimum === undefined) return null;
+  const rateParts = toRateParts(value.rateParts);
   return {
     month,
     model,
@@ -87,8 +88,28 @@ export function toStaffingBasis(
     extrasMarkupPaise: extras.markup,
     quarterTrueUpPaise:
       typeof value.quarterTrueUpPaise === 'number' ? value.quarterTrueUpPaise : 0,
+    ...(rateParts ? { rateParts } : {}),
     minimum,
   };
+}
+
+/** The revisions that priced a split month (T-1017); absent on a month that was not split. */
+function toRateParts(value: Prisma.JsonValue | undefined) {
+  if (!Array.isArray(value)) return undefined;
+  const out: { from: string; days: number; revisionId: string | null }[] = [];
+  for (const p of value) {
+    if (typeof p !== 'object' || p === null || Array.isArray(p)) return undefined;
+    const { from, days, revisionId } = p;
+    if (
+      typeof from !== 'string' ||
+      typeof days !== 'number' ||
+      (revisionId !== null && typeof revisionId !== 'string')
+    ) {
+      return undefined;
+    }
+    out.push({ from, days, revisionId });
+  }
+  return out;
 }
 
 /** The minimum block (T-896, D-374); absent on an invoice raised before it, which reads as none. undefined = malformed. */

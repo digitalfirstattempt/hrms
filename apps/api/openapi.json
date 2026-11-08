@@ -61500,6 +61500,27 @@
           "outstandingPaise"
         ]
       },
+      "StaffingRatePartResponse": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "days": {
+            "type": "number"
+          },
+          "revisionId": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "from",
+          "days",
+          "revisionId"
+        ]
+      },
       "StaffingMinimumBasisResponse": {
         "type": "object",
         "properties": {
@@ -61577,6 +61598,12 @@
             "type": "string",
             "format": "date",
             "nullable": true
+          },
+          "rateParts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StaffingRatePartResponse"
+            }
           },
           "headcount": {
             "type": "number"

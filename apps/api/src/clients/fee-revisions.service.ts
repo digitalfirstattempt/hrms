@@ -17,8 +17,10 @@ import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { clientScope } from '../common/data-scope.js';
 import { createNotifications } from '../common/create-notifications.js';
 import {
+  daysBetween,
   fromDbDate,
   indiaDay,
+  monthEndOf,
   sentenceDay,
   toDbDate,
 } from '../common/date-only.js';
@@ -70,6 +72,9 @@ export interface FeeInForce {
   decidedById: string | null;
 }
 
+/** A month cannot be priced across a revision that changes the fee model (T-1017): the revision must start on the first. */
+export const MODEL_CHANGE_IN_MONTH =
+  'A fee revision inside this month changes the fee model, so the month cannot be priced. Start the new model on the first of a month.';
 const REVISION_NOT_FOUND = 'This fee revision was not found.';
 const BASELINE_REASON = 'Terms in place when dated revisions began.';
 const WHO = { select: { id: true, name: true } } as const;
@@ -406,6 +411,90 @@ export class FeeRevisionsService {
       effectiveTo: endsOnBefore(next ? fromDbDate(next.effectiveFrom) : null),
       terms: termsOf({ ...current, feeRules: current.feeRules }),
       decidedById: current.decidedById,
+    };
+  }
+
+  /**
+   * The month cut at every approved revision that starts inside it (T-1017, D-1141): each stretch with the terms in
+   * force on its days. Terms in force on the month's first day open the month; a client with none then (its first
+   * revision starts mid-month) is priced whole on the last day's terms, as before. Null when no terms apply at all.
+   * **Not scoped**, like `inForce`.
+   */
+  async partsOf(
+    clientId: string,
+    month: string,
+    db: Db = this.prisma,
+  ): Promise<{
+    first: FeeInForce;
+    parts: {
+      from: string;
+      days: number;
+      terms: CommercialTerms;
+      revisionId: string | null;
+    }[];
+    /** A revision inside the month changes the fee model: the month cannot be priced as one (T-1017). */
+    modelChanges: boolean;
+  } | null> {
+    const monthFirst = `${month}-01`;
+    const monthLast = monthEndOf(monthFirst);
+    const monthDays = daysBetween(monthFirst, monthLast) + 1;
+    const atFirst = await this.inForce(clientId, monthFirst, db);
+    if (!atFirst) {
+      const atLast = await this.inForce(clientId, monthLast, db);
+      return atLast
+        ? {
+            first: atLast,
+            parts: [
+              {
+                from: monthFirst,
+                days: monthDays,
+                terms: atLast.terms,
+                revisionId: atLast.revisionId,
+              },
+            ],
+            modelChanges: false,
+          }
+        : null;
+    }
+    const starts = await db.clientFeeRevision.findMany({
+      where: {
+        clientId,
+        status: 'APPROVED',
+        effectiveFrom: {
+          gt: toDbDate(monthFirst),
+          lte: toDbDate(monthLast),
+        },
+      },
+      select: { effectiveFrom: true },
+      distinct: ['effectiveFrom'],
+      orderBy: { effectiveFrom: 'asc' },
+      take: 31,
+    });
+    const days = [
+      monthFirst,
+      ...starts.map((r) => fromDbDate(r.effectiveFrom)),
+    ];
+    const parts: {
+      from: string;
+      days: number;
+      terms: CommercialTerms;
+      revisionId: string | null;
+    }[] = [];
+    for (const [i, from] of days.entries()) {
+      const found = i === 0 ? atFirst : await this.inForce(clientId, from, db);
+      if (!found) return null;
+      const next = days[i + 1];
+      parts.push({
+        from,
+        days: next ? daysBetween(from, next) : daysBetween(from, monthLast) + 1,
+        terms: found.terms,
+        revisionId: found.revisionId,
+      });
+    }
+    return {
+      first: atFirst,
+      parts,
+      modelChanges: parts.some((p) => p.terms.model !== atFirst.terms.model),
     };
   }
 

@@ -242,9 +242,14 @@ describe('planStaffingLines extras (T-906, D-388)', () => {
     expect(line?.amountPaise).toBe(250_000);
     expect(line?.description).toContain('pure agent, no GST');
     expect(plan?.exemptPaise).toBe(250_000);
-    const withoutIt = planStaffingLines(BASE, '2026-10', GROUPS, [], undefined, [
-      extra(),
-    ]);
+    const withoutIt = planStaffingLines(
+      BASE,
+      '2026-10',
+      GROUPS,
+      [],
+      undefined,
+      [extra()],
+    );
     expect(plan?.subtotalPaise).toBe((withoutIt?.subtotalPaise ?? 0) + 250_000);
     expect(withoutIt?.exemptPaise).toBe(0);
   });
@@ -407,12 +412,20 @@ describe('planStaffingLines for one site of a split month (T-910, D-406)', () =>
 describe('planStaffingLines with a quarterly commitment (T-1150, D-1133)', () => {
   // This month bills 5 heads x 2,000 = 1,000,000 paise of fee.
   const plan = (
-    q: { commitmentPaise: number; billedFeePaise: number; alreadyTrueUpPaise: number },
+    q: {
+      commitmentPaise: number;
+      billedFeePaise: number;
+      alreadyTrueUpPaise: number;
+    },
     minimum = NO_MINIMUM,
   ) => planStaffingLines(BASE, '2026-12', GROUPS, [], minimum, [], null, q);
 
   it('bills the quarter shortfall once, as a labelled line', () => {
-    const p = plan({ commitmentPaise: 4_000_000, billedFeePaise: 2_000_000, alreadyTrueUpPaise: 0 });
+    const p = plan({
+      commitmentPaise: 4_000_000,
+      billedFeePaise: 2_000_000,
+      alreadyTrueUpPaise: 0,
+    });
     const last = p?.lines.at(-1);
     expect(last).toMatchObject({
       lineKind: 'STAFFING_MINIMUM',
@@ -425,23 +438,78 @@ describe('planStaffingLines with a quarterly commitment (T-1150, D-1133)', () =>
   });
 
   it('bills nothing when earlier surplus covers the quarter', () => {
-    const p = plan({ commitmentPaise: 4_000_000, billedFeePaise: 3_500_000, alreadyTrueUpPaise: 0 });
+    const p = plan({
+      commitmentPaise: 4_000_000,
+      billedFeePaise: 3_500_000,
+      alreadyTrueUpPaise: 0,
+    });
     expect(p?.quarterTrueUpPaise).toBe(0);
     expect(p?.lines.some((l) => l.title.includes('Quarterly'))).toBe(false);
   });
 
   it('does not bill it twice when another invoice of the month already did', () => {
-    const p = plan({ commitmentPaise: 4_000_000, billedFeePaise: 2_000_000, alreadyTrueUpPaise: 1_000_000 });
+    const p = plan({
+      commitmentPaise: 4_000_000,
+      billedFeePaise: 2_000_000,
+      alreadyTrueUpPaise: 1_000_000,
+    });
     expect(p?.quarterTrueUpPaise).toBe(0);
   });
 
   it('counts the monthly top-up toward the quarter', () => {
     const p = plan(
-      { commitmentPaise: 4_000_000, billedFeePaise: 2_000_000, alreadyTrueUpPaise: 0 },
+      {
+        commitmentPaise: 4_000_000,
+        billedFeePaise: 2_000_000,
+        alreadyTrueUpPaise: 0,
+      },
       { minMonthlyPaise: 1_500_000, minHeadcount: null },
     );
     // fee 1,000,000 + top-up 500,000 + 2,000,000 billed = 3,500,000; shortfall 500,000
     expect(p?.minimumTopUpPaise).toBe(500_000);
     expect(p?.quarterTrueUpPaise).toBe(500_000);
+  });
+});
+
+describe('planStaffingLines across a mid-month rate change (T-1017, D-1141)', () => {
+  const NEW = { ...BASE, feePaise: 300_000 };
+  const parts = [
+    { terms: BASE, days: 15, from: '2026-10-01' },
+    { terms: NEW, days: 16, from: '2026-10-16' },
+  ];
+  const plan = (p: typeof parts) =>
+    planStaffingLines(
+      BASE,
+      '2026-10',
+      GROUPS,
+      [],
+      undefined,
+      [],
+      null,
+      null,
+      p,
+    );
+
+  it('prices the first 15 days on the old rate and the rest on the new', () => {
+    // Per head: (200000 * 15 + 300000 * 16) / 31 = 251612.9 per head; Mumbai 3 heads, Pune 2.
+    expect(plan(parts)?.lines.map((l) => [l.site, l.amountPaise])).toEqual([
+      ['Mumbai', 754_839],
+      ['Pune', 503_226],
+    ]);
+    expect(plan(parts)?.lines[0]?.description).toBe(
+      'October 2026: service fee per head, 3 people; rate changed from 16 Oct 2026, priced by days',
+    );
+  });
+
+  it('lands between the old and the new whole-month fee', () => {
+    const old = planStaffingLines(BASE, '2026-10', GROUPS, []);
+    const next = planStaffingLines(NEW, '2026-10', GROUPS, []);
+    const split = plan(parts)?.subtotalPaise ?? 0;
+    expect(split).toBeGreaterThan(old?.subtotalPaise ?? 0);
+    expect(split).toBeLessThan(next?.subtotalPaise ?? 0);
+  });
+
+  it('refuses days that do not fill the month', () => {
+    expect(plan([parts[0]!, { ...parts[1]!, days: 10 }])).toBeNull();
   });
 });

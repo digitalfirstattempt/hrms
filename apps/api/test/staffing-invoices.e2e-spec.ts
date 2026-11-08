@@ -389,7 +389,7 @@ describe('Payroll staffing invoice (e2e)', () => {
     });
   });
 
-  it('warns when fee terms change inside the month, and prices on the first set', async () => {
+  it('splits the month at a rate change inside it and prices each part on its terms (T-1017)', async () => {
     const client = await twoSites();
     const revision = (effectiveFrom: string, feePaise: number) =>
       prisma.clientFeeRevision.create({
@@ -417,9 +417,57 @@ describe('Payroll staffing invoice (e2e)', () => {
       month: MONTH,
     });
     expect(res.status, JSON.stringify(res.body)).toBe(200);
-    expect(res.body.warning).toContain('1 Jan 2026');
     expect(res.body.warning).toContain('16 Aug 2026');
-    expect(res.body.subtotalPaise).toBe(400_000);
+    // August has 31 days: 15 on 2,000 and 16 on 3,000 per head, two sites of one head each.
+    expect(
+      res.body.lines.map((l: { amountPaise: number }) => l.amountPaise),
+    ).toEqual([251_613, 251_613]);
+    expect(res.body.subtotalPaise).toBe(503_226);
+  });
+
+  it('refuses a month a revision splits across fee models, and stores every revision of a split month (T-1017)', async () => {
+    const client = await twoSites();
+    const revision = (
+      effectiveFrom: string,
+      feePaise: number,
+      model: 'PER_HEAD' | 'RETAINER' = 'PER_HEAD',
+    ) =>
+      prisma.clientFeeRevision.create({
+        data: {
+          clientId: client.id,
+          effectiveFrom: day(effectiveFrom),
+          model,
+          feePaise,
+          status: 'APPROVED',
+          reason: 'Deepa test',
+          requestedById: boss.id,
+          decidedById: boss.id,
+          decidedAt: new Date(),
+        },
+      });
+    const first = await revision('2026-01-01', 200_000);
+    const second = await revision('2026-08-16', 300_000);
+    const body = { clientId: client.id, month: MONTH };
+    const res = await raise(cookies.accounts, body);
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    const stored = await prisma.invoice.findFirstOrThrow({
+      where: { clientId: client.id, kind: 'STAFFING' },
+      select: { staffingBasis: true },
+    });
+    const parts = (
+      stored.staffingBasis as {
+        rateParts: { from: string; days: number; revisionId: string }[];
+      }
+    ).rateParts;
+    expect(parts).toEqual([
+      { from: '2026-08-01', days: 15, revisionId: first.id },
+      { from: '2026-08-16', days: 16, revisionId: second.id },
+    ]);
+    expect(res.body.staffingBasis.rateParts).toEqual(parts);
+    await revision('2026-08-20', 3_100_000, 'RETAINER');
+    const refused = await preview(cookies.accounts, body);
+    expect(refused.status, JSON.stringify(refused.body)).toBe(400);
+    expect(refused.body.message).toContain('changes the fee model');
   });
 
   it('validates the body', async () => {

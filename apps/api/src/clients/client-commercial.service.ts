@@ -9,7 +9,7 @@ import {
   ignoredMinimumNote,
   isStaffingFeeModel,
   quoteFee,
-  staffingFee,
+  staffingFeeParts,
   type CommercialTerms,
 } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
@@ -35,7 +35,10 @@ import type {
 } from './dto/client-commercial.response.js';
 import type { SetClientCommercialDto } from './dto/set-client-commercial.dto.js';
 import { ClientBillingMinimumService } from './client-billing-minimum.service.js';
-import { FeeRevisionsService } from './fee-revisions.service.js';
+import {
+  FeeRevisionsService,
+  MODEL_CHANGE_IN_MONTH,
+} from './fee-revisions.service.js';
 import { CLIENT_NOT_FOUND, lockClient } from './lock-client.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
@@ -199,18 +202,26 @@ export class ClientCommercialService {
     await this.get(caller, clientId);
     const monthFirst = `${month}-01`;
     const monthLast = monthEndOf(monthFirst);
-    const inForce =
-      (await this.revisions.inForce(clientId, monthFirst)) ??
-      (await this.revisions.inForce(clientId, monthLast));
-    if (!inForce) {
+    const priced = await this.revisions.partsOf(clientId, month);
+    if (!priced) {
       throw new BadRequestException(
         'No fee terms were in force in that month.',
       );
     }
+    const inForce = priced.first;
     const { terms } = inForce;
-    if (!isStaffingFeeModel(terms.model)) {
+    if (!priced.parts.every((p) => isStaffingFeeModel(p.terms.model))) {
       throw new BadRequestException('Set a payroll staffing fee model first.');
     }
+    if (priced.modelChanges) {
+      throw new BadRequestException(MODEL_CHANGE_IN_MONTH);
+    }
+    // Each part's own calendar range, to count the person-days that fall in it (PER_HEAD prices those).
+    const partRanges = priced.parts.map((p, i) => {
+      const next = priced.parts[i + 1];
+      return { from: p.from, to: next ? addDays(next.from, -1) : monthLast };
+    });
+    const partPersonDays = priced.parts.map(() => 0);
     const first = toDbDate(monthFirst);
     const last = toDbDate(monthLast);
     // Deployments of the month for the people at this client, so a person moved between clients is
@@ -255,23 +266,26 @@ export class ClientCommercialService {
         orderBy: [{ userId: 'asc' }, { startsOn: 'asc' }, { id: 'asc' }],
         take: STAFFING_ROWS_PAGE,
       });
-      const pageShares = personShares(
-        rows.map((r) => ({
-          userId: r.userId,
-          clientId: r.clientId,
-          startsOn: fromDbDate(r.startsOn),
-          endsOn: fromDbDate(r.endsOn),
-          status: r.status,
-          updatedOn: indiaDay(r.updatedAt),
-          changes: r.changes.map((c) => ({
-            on: indiaDay(c.createdAt),
-            toStatus: c.toStatus,
-          })),
+      const inputs = rows.map((r) => ({
+        userId: r.userId,
+        clientId: r.clientId,
+        startsOn: fromDbDate(r.startsOn),
+        endsOn: fromDbDate(r.endsOn),
+        status: r.status,
+        updatedOn: indiaDay(r.updatedAt),
+        changes: r.changes.map((c) => ({
+          on: indiaDay(c.createdAt),
+          toStatus: c.toStatus,
         })),
-        clientId,
-        monthFirst,
-        monthLast,
-      );
+      }));
+      const pageShares = personShares(inputs, clientId, monthFirst, monthLast);
+      if (priced.parts.length > 1) {
+        for (const [i, range] of partRanges.entries()) {
+          const inPart = personShares(inputs, clientId, range.from, range.to);
+          partPersonDays[i] =
+            (partPersonDays[i] ?? 0) + inPart.reduce((n, x) => n + x.days, 0);
+        }
+      }
       shares.push(...pageShares);
       // Monthly and weekly payslips both count; each lands on this client by its days, whole paise per payslip.
       const dayOf = new Map(pageShares.map((s) => [s.userId, s]));
@@ -311,17 +325,28 @@ export class ClientCommercialService {
     const costs = { grossPaise, employerContributionsPaise };
     const payslipCount = payslipUsers.size;
     const deployed = shares;
-    // PER_HEAD prices the days: one head at the rate pro-rated, so a whole month is a whole head.
-    const feeTerms =
-      terms.model === 'PER_HEAD' && terms.feePaise !== null
-        ? {
-            ...terms,
-            feePaise: Math.round((terms.feePaise * personDays) / monthDays),
-          }
-        : terms;
-    const quote = staffingFee(
-      feeTerms,
-      terms.model === 'PER_HEAD' ? 1 : deployed.length,
+    // PER_HEAD prices the days: one head at the rate pro-rated, so a whole month is a whole head. A revision inside the
+    // month prices each stretch on its own terms, and each on the person-days that fall in that stretch (T-1017, D-1141).
+    const perHead = terms.model === 'PER_HEAD';
+    const quote = staffingFeeParts(
+      priced.parts.map((p, i) => ({
+        ...p,
+        terms:
+          perHead && p.terms.feePaise !== null
+            ? {
+                ...p.terms,
+                feePaise: Math.round(
+                  (p.terms.feePaise *
+                    (priced.parts.length > 1
+                      ? (partPersonDays[i] ?? 0)
+                      : personDays)) /
+                    p.days,
+                ),
+              }
+            : p.terms,
+      })),
+      monthDays,
+      perHead ? 1 : deployed.length,
       costs,
     );
     if (!quote) {

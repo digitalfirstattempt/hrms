@@ -194,6 +194,45 @@ export function staffingFee(terms: CommercialTerms, headcount: number, costs: St
   return { basePaise, feePaise: fee, passThroughPaise, totalPaise: fee + passThroughPaise };
 }
 
+/** One stretch of a month priced on one set of terms (T-1017, D-1141): `days` calendar days from `from`. */
+export interface StaffingFeePart {
+  terms: CommercialTerms;
+  days: number;
+  /** First day of the stretch, `YYYY-MM-DD`; only used to word the line. */
+  from: string;
+}
+
+/**
+ * The fee for a month that a rate revision splits (T-1017, D-1141). Each part is priced as a whole month on its own
+ * terms with `staffingFee`; the month's figure is the day-weighted sum, rounded once, so the parts add up to the month
+ * with no paisa lost. One part is the plain `staffingFee`. Null when any part cannot be priced or the days do not fill the month.
+ */
+export function staffingFeeParts(
+  parts: StaffingFeePart[],
+  monthDays: number,
+  headcount: number,
+  costs: StaffingCosts,
+): StaffingFeeQuote | null {
+  const only = parts[0];
+  if (!only) return null;
+  if (parts.length === 1) return staffingFee(only.terms, headcount, costs);
+  if (parts.reduce((n, p) => n + p.days, 0) !== monthDays) return null;
+  let base = 0;
+  let fee = 0;
+  let pass = 0;
+  for (const p of parts) {
+    const q = staffingFee(p.terms, headcount, costs);
+    if (!q) return null;
+    base += q.basePaise * p.days;
+    fee += q.feePaise * p.days;
+    pass += q.passThroughPaise * p.days;
+    if (!Number.isSafeInteger(base) || !Number.isSafeInteger(fee) || !Number.isSafeInteger(pass)) return null;
+  }
+  const feePaise = Math.round(fee / monthDays);
+  const passThroughPaise = Math.round(pass / monthDays);
+  return { basePaise: Math.round(base / monthDays), feePaise, passThroughPaise, totalPaise: feePaise + passThroughPaise };
+}
+
 /** A problem with the terms and the property it belongs to, so a form shows it by that field (T-1120). */
 export interface CommercialTermsFieldError {
   field: "feePaise" | "feeBasisPoints" | "feeBase" | "minFeePaise" | "slabs" | "milestones";
