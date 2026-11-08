@@ -5,7 +5,7 @@ import { ROLES } from '@fa/shared';
 import request from 'supertest';
 import { addDays, indiaDay, toDbDate } from './../src/common/date-only.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
-import { invoiceNumbering } from './invoice-fixture.js';
+import { invoiceNumbering, noteNumbering } from './invoice-fixture.js';
 import {
   type TestUser,
   bootApp,
@@ -18,6 +18,7 @@ type Row = {
   invoiceId: string;
   daysOverdue: number;
   outstandingPaise: number;
+  debitOwedPaise: number;
   reminders: { count: number; lastAt: string | null };
   commitment: {
     id: string;
@@ -164,6 +165,7 @@ describe('Collections follow-up (e2e)', () => {
       where: { escalation: mine },
     });
     await prisma.collectionEscalation.deleteMany({ where: mine });
+    await prisma.invoiceNote.deleteMany({ where: mine });
     await prisma.invoiceEmail.deleteMany({ where: mine });
     await prisma.billingDisputeChange.deleteMany({
       where: { dispute: mine },
@@ -234,6 +236,40 @@ describe('Collections follow-up (e2e)', () => {
       expect(body.total).toBe(2);
       expect(body.overdueCount).toBe(2);
       expect(body.overduePaise).toBe(125_000);
+    });
+
+    it('adds unpaid debit notes to what an overdue invoice owes, not paid ones (D-972)', async () => {
+      const mine = await client(manager.id);
+      const inv = await invoice(mine, -4, 10_000);
+      const note = async (total: number, paid: boolean) =>
+        prisma.invoiceNote.create({
+          data: {
+            agencyId: BOOTSTRAP_AGENCY_ID,
+            ...noteNumbering('DEBIT', today),
+            invoiceId: inv,
+            kind: 'DEBIT',
+            reason: 'CORRECTION',
+            noteDate: toDbDate(today),
+            description: 'Deepa',
+            subtotalPaise: total,
+            gstRatePercent: 0,
+            cgstPaise: 0,
+            sgstPaise: 0,
+            igstPaise: 0,
+            totalPaise: total,
+            createdById: boss.id,
+            ...(paid ? { paidAt: new Date(), paidById: boss.id } : {}),
+          },
+        });
+      await note(2_500, false);
+      await note(900, true);
+      const res = await api(cookies.boss).get(`?clientId=${mine.id}`);
+      const body = res.body as List;
+      expect(body.items[0]).toMatchObject({
+        outstandingPaise: 10_000,
+        debitOwedPaise: 2_500,
+      });
+      expect(body.overduePaise).toBe(12_500);
     });
 
     it('counts only sent reminders, not failed attempts or the invoice mail', async () => {

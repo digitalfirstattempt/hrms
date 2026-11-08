@@ -5,7 +5,7 @@ import { AGING_BUCKETS, ROLES } from '@fa/shared';
 import request from 'supertest';
 import { addDays, indiaDay, toDbDate } from './../src/common/date-only.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
-import { invoiceNumbering } from './invoice-fixture.js';
+import { invoiceNumbering, noteNumbering } from './invoice-fixture.js';
 import {
   type TestUser,
   bootApp,
@@ -76,7 +76,8 @@ describe('Receivables aging (e2e)', () => {
   ) {
     const date = addDays(today, -ageDays);
     const half = Math.floor(total / 4);
-    await prisma.invoice.create({
+    const created = await prisma.invoice.create({
+      select: { id: true },
       data: {
         agencyId: BOOTSTRAP_AGENCY_ID,
         ...invoiceNumbering(date),
@@ -96,6 +97,29 @@ describe('Receivables aging (e2e)', () => {
         settledPaise: settled,
         status,
         createdById: boss.id,
+      },
+    });
+    return created.id;
+  }
+
+  async function debit(invoiceId: string, total: number, paid = false) {
+    await prisma.invoiceNote.create({
+      data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
+        ...noteNumbering('DEBIT', today),
+        invoiceId,
+        kind: 'DEBIT',
+        reason: 'CORRECTION',
+        noteDate: toDbDate(today),
+        description: 'Deepa',
+        subtotalPaise: total,
+        gstRatePercent: 0,
+        cgstPaise: 0,
+        sgstPaise: 0,
+        igstPaise: 0,
+        totalPaise: total,
+        createdById: boss.id,
+        ...(paid ? { paidAt: new Date(), paidById: boss.id } : {}),
       },
     });
   }
@@ -135,6 +159,7 @@ describe('Receivables aging (e2e)', () => {
 
   afterAll(async () => {
     const mine = { clientId: { in: clientIds } };
+    await prisma.invoiceNote.deleteMany({ where: { invoice: mine } });
     await prisma.invoice.deleteMany({ where: mine });
     await prisma.client.deleteMany({ where: { id: { in: clientIds } } });
     for (const role of [...ROLES].reverse()) {
@@ -170,6 +195,30 @@ describe('Receivables aging (e2e)', () => {
       });
       expect(body.outstandingPaise).toBe(226_500);
     }
+  });
+
+  it('counts an unpaid debit note, also on a paid invoice, and not a paid one or one on a void invoice (D-972)', async () => {
+    const mine = await client(manager.id);
+    const open = await invoice(mine, 5, 1_000);
+    const paidInvoice = await invoice(mine, 40, 2_000, 2_000);
+    const voided = await invoice(mine, 40, 4_000, 0, 'VOID');
+    await debit(open, 300);
+    await debit(paidInvoice, 700);
+    await debit(paidInvoice, 50, true);
+    await debit(voided, 9_000);
+    const res = await get(cookies.boss, `?clientId=${mine.id}`);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    const body = res.body as Aging;
+    expect(body.buckets.map((b) => b.outstandingPaise)).toEqual([
+      1_300,
+      700,
+      0,
+      0,
+    ]);
+    expect(body.items[0]).toMatchObject({
+      invoiceCount: 2,
+      outstandingPaise: 2_000,
+    });
   });
 
   it('sums more than an Int and sorts clients by outstanding, largest first', async () => {

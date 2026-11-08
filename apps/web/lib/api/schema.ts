@@ -16769,6 +16769,7 @@ export interface components {
             daysOverdue: number;
             totalPaise: number;
             outstandingPaise: number;
+            debitOwedPaise: number;
             reminders: components["schemas"]["ReminderSummary"];
             commitment: components["schemas"]["OpenCommitment"] | null;
             disputed: boolean;

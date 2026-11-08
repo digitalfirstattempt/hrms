@@ -184,6 +184,10 @@ export class CollectionRow {
   @ApiProperty({ type: 'integer', minimum: 0 })
   outstandingPaise: number;
 
+  /** Unpaid debit notes on this invoice (D-972): owed on top of `outstandingPaise`, 0 on a void invoice. */
+  @ApiProperty({ type: 'integer', minimum: 0 })
+  debitOwedPaise: number;
+
   @ApiProperty({ type: ReminderSummary })
   reminders: ReminderSummary;
 
@@ -212,7 +216,7 @@ export class CollectionPage implements Page<CollectionRow> {
   @ApiProperty()
   pageSize: number;
 
-  /** Over every overdue invoice matching client and search (the focus is ignored): how many, and what they owe. A paid or void invoice with an open follow-up is not counted here. */
+  /** Over every overdue invoice matching client and search (the focus is ignored): how many, and what they owe, unpaid debit notes included (D-972). A paid or void invoice with an open follow-up is not counted here. */
   @ApiProperty({ type: 'integer', minimum: 0 })
   overdueCount: number;
 
