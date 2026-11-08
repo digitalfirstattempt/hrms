@@ -127,6 +127,9 @@ describe('Credit and debit notes (e2e)', () => {
   const settledOf = async (id: string) =>
     (await prisma.invoice.findUniqueOrThrow({ where: { id } })).settledPaise;
 
+  const offsetOf = async (id: string) =>
+    (await prisma.invoice.findUniqueOrThrow({ where: { id } })).offsetPaise;
+
   const raise = (
     cookie: string,
     invoiceId: string,
@@ -204,6 +207,8 @@ describe('Credit and debit notes (e2e)', () => {
       });
       expect(body.number).toMatch(/^CN\/\d{2}-\d{2}\/\d{4,}$/);
       expect(await settledOf(id)).toBe(79_000);
+      // Only the credit counts as an offset, not the cash that was paid (T-1212).
+      expect(await offsetOf(id)).toBe(59_000);
     });
 
     it('numbers credit notes one after another, apart from debit notes', async () => {

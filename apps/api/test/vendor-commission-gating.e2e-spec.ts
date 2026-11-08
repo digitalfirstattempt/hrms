@@ -35,7 +35,8 @@ type Invoice =
   | 'WRITTEN_OFF'
   | 'PART_CREDITED_PAID'
   | 'PART_WRITTEN_OFF_PAID'
-  | 'PART_CREDITED_UNPAID';
+  | 'PART_CREDITED_UNPAID'
+  | 'API_CREDITED_PAID';
 type Liability = 'NONE' | 'PROPOSED' | 'APPROVED' | 'REJECTED';
 type Case = {
   status: Status;
@@ -60,6 +61,7 @@ const INVOICES: Invoice[] = [
   'PART_CREDITED_PAID',
   'PART_WRITTEN_OFF_PAID',
   'PART_CREDITED_UNPAID',
+  'API_CREDITED_PAID',
 ];
 const LIABILITIES: Liability[] = ['NONE', 'PROPOSED', 'APPROVED', 'REJECTED'];
 
@@ -120,6 +122,7 @@ function expectedOf(c: Case): VendorCommissionEligibility {
     c.invoice === 'PAID_JOINING' ||
     c.invoice === 'PAID_SELECTION' ||
     c.invoice === 'PART_CREDITED_PAID' ||
+    c.invoice === 'API_CREDITED_PAID' ||
     c.invoice === 'PART_WRITTEN_OFF_PAID';
   return clientPaid && c.liability !== 'PROPOSED' ? 'ELIGIBLE' : 'BLOCKED';
 }
@@ -339,6 +342,27 @@ describe('Vendor commission gating (e2e)', () => {
             createdById: boss.id,
           },
           select: { id: true },
+        });
+        return;
+      }
+      case 'API_CREDITED_PAID': {
+        // The credit goes through the API (so offsetPaise is what the service writes), then the client pays the rest in cash.
+        const id = await make(false);
+        const res = await request(app.getHttpServer())
+          .post('/api/v1/invoice-notes')
+          .set('Cookie', cookie)
+          .set('X-Requested-With', 'e2e')
+          .send({
+            invoiceId: id,
+            kind: 'CREDIT',
+            reason: 'CORRECTION',
+            amountPaise: 200_000,
+            description: 'Credited through the API.',
+          });
+        expect(res.status).toBe(201);
+        await prisma.invoice.update({
+          where: { id },
+          data: { settledPaise: 1_180_000 },
         });
         return;
       }
