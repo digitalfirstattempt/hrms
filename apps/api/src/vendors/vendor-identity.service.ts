@@ -26,6 +26,7 @@ import {
 } from '../employees/identity/identity-crypto.js';
 import { fieldKeyRing } from '../employees/identity/identity-keys.js';
 import type { KeyRotationReport } from '../employees/employee-identity.service.js';
+import { vendorScope } from '../common/data-scope.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { UpdateVendorIdentityDto } from './dto/vendor-identity.dto.js';
@@ -138,6 +139,11 @@ export function filledFields(
 }
 
 const ROTATE_BATCH = 100;
+const IDENTITY_SELECT_WITH_ID = {
+  ...IDENTITY_SELECT,
+  id: true,
+  vendorId: true,
+} satisfies Prisma.VendorIdentitySelect;
 
 /**
  * A vendor's Aadhaar, PAN, company PAN and bank account (T-846, D-294), encrypted like an employee's (D-096) with the
@@ -300,6 +306,7 @@ export class VendorIdentityService {
     row: IdentityRow | null,
   ): Promise<VendorIdentitySecretField[]> {
     if (!row) return [];
+    await this.backfillBlind(caller.agencyId);
     const found: VendorIdentitySecretField[] = [];
     for (const field of BLIND_FIELDS) {
       const stored = row[CIPHER_COLUMN[field]];
@@ -315,7 +322,13 @@ export class VendorIdentityService {
       const other = await this.prisma.vendorIdentity.findFirst({
         where: {
           vendorId: { not: vendorId },
-          vendor: { agencyId: caller.agencyId, archivedAt: null },
+          // Only vendors the caller may see, so a duplicate never reveals one outside their scope.
+          vendor: {
+            AND: [
+              { agencyId: caller.agencyId, archivedAt: null },
+              vendorScope(caller),
+            ],
+          },
           OR: columns.map((column) => ({ [column]: { in: candidates } })),
         },
         select: { id: true },
@@ -323,6 +336,61 @@ export class VendorIdentityService {
       if (other) found.push(field);
     }
     return found;
+  }
+
+  /**
+   * Gives the blind index to rows saved before T-846d (a cipher with no blind), so a duplicate of their value is found
+   * without waiting for `identity:rotate`. Cheap once nothing is missing: one indexed-free count-like read.
+   */
+  private async backfillBlind(agencyId: string): Promise<void> {
+    let after: string | undefined;
+    for (;;) {
+      const rows = await this.prisma.vendorIdentity.findMany({
+        where: {
+          vendor: { agencyId },
+          ...(after === undefined ? {} : { id: { gt: after } }),
+          OR: [
+            { panCipher: { not: null }, panBlind: null },
+            { companyPanCipher: { not: null }, companyPanBlind: null },
+            { bankAccountCipher: { not: null }, bankAccountBlind: null },
+          ],
+        },
+        orderBy: { id: 'asc' },
+        take: ROTATE_BATCH,
+        select: IDENTITY_SELECT_WITH_ID,
+      });
+      for (const row of rows) {
+        for (const field of BLIND_FIELDS) {
+          const stored = row[CIPHER_COLUMN[field]];
+          const { column, kind } = BLIND[field];
+          if (stored === null || row[column] !== null) continue;
+          try {
+            await this.prisma.vendorIdentity.updateMany({
+              where: { id: row.id, [column]: null, [CIPHER_COLUMN[field]]: stored },
+              data: {
+                [column]: blindIndex(
+                  this.ring,
+                  decryptField(
+                    this.ring,
+                    stored,
+                    aad(CIPHER_COLUMN[field], row.vendorId),
+                  ),
+                  blindContext(agencyId, kind),
+                ),
+              },
+            });
+          } catch (error) {
+            if (!(error instanceof IdentityDecryptError)) throw error;
+            // Left unindexed; `read` reports the unreadable value on its own.
+            this.logger.error(
+              `The ${field} value of vendor ${row.vendorId} could not be indexed.`,
+            );
+          }
+        }
+      }
+      if (rows.length < ROTATE_BATCH) return;
+      after = rows[rows.length - 1]?.id;
+    }
   }
 
   /** One secret value in plain text, logged in the same transaction before it is returned. */

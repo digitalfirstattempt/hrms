@@ -30,6 +30,7 @@ describe('Vendor duplicate PAN and bank account detection (e2e)', () => {
   let boss: string;
   let manager: string;
   let accounts: string;
+  let managerBId: string;
 
   const identity = (cookie: string, id: string) =>
     http().get(`/api/v1/vendors/${id}/identity`).set('Cookie', cookie);
@@ -64,6 +65,7 @@ describe('Vendor duplicate PAN and bank account detection (e2e)', () => {
     boss = await sessionFor(b);
     manager = await sessionFor(m);
     accounts = await sessionFor(a);
+    managerBId = (await createDeepa('MANAGER', b.id)).id;
   });
 
   afterAll(async () => {
@@ -145,5 +147,44 @@ describe('Vendor duplicate PAN and bank account detection (e2e)', () => {
     expect(
       (await save(c, { pan: randomPan() }).expect(200)).body.duplicates,
     ).toEqual([]);
+  });
+
+  it('does not reveal a duplicate held by a vendor outside the caller scope', async () => {
+    const pan = randomPan();
+    const mine = await addVendor();
+    await save(mine, { pan }).expect(200);
+    // A vendor with the same PAN that belongs to another Manager.
+    const other = await addVendor();
+    await save(other, { pan }).expect(200);
+    await prisma.vendor.update({
+      where: { id: other },
+      data: { ownerId: managerBId },
+    });
+    // The Owner sees both, so it is a duplicate for the Owner; the first Manager no longer sees `other`.
+    expect((await identity(boss, mine).expect(200)).body.duplicates).toEqual([
+      'PAN',
+    ]);
+    expect((await identity(manager, mine).expect(200)).body.duplicates).toEqual(
+      [],
+    );
+  });
+
+  it('indexes a vendor saved before the blind index existed, so a new vendor sharing its PAN is flagged', async () => {
+    const pan = randomPan();
+    const legacy = await addVendor();
+    await save(legacy, { pan }).expect(200);
+    await prisma.vendorIdentity.update({
+      where: { vendorId: legacy },
+      data: { panBlind: null },
+    });
+    const fresh = await addVendor();
+    expect((await save(fresh, { pan }).expect(200)).body.duplicates).toEqual([
+      'PAN',
+    ]);
+    const row = await prisma.vendorIdentity.findUniqueOrThrow({
+      where: { vendorId: legacy },
+      select: { panBlind: true },
+    });
+    expect(row.panBlind).not.toBeNull();
   });
 });
