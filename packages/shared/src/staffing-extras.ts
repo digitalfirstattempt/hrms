@@ -70,3 +70,21 @@ export function staffingExtraMarkup(costPaise: number, t: StaffingExtraTreatment
     ? Math.round((costPaise * t.markupBasisPoints) / 10_000)
     : 0;
 }
+
+export interface StaffingExtraDefaultRow extends StaffingExtraTreatmentInput {
+  kind: StaffingExtraKind;
+}
+
+/**
+ * What the record form starts with for `kind` (T-1201, D-964): the client's standing default when it has one, else the
+ * shipped start (`STAFFING_EXTRA_DEFAULT_TREATMENT`, no markup typed). A start only; the amount keeps what is submitted.
+ */
+export function staffingExtraStart(
+  kind: StaffingExtraKind,
+  defaults: readonly StaffingExtraDefaultRow[],
+): StaffingExtraTreatmentInput {
+  const own = defaults.find((d) => d.kind === kind);
+  return own
+    ? { treatment: own.treatment, markupBasisPoints: own.markupBasisPoints }
+    : { treatment: STAFFING_EXTRA_DEFAULT_TREATMENT[kind], markupBasisPoints: null };
+}

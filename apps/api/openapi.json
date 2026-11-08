@@ -21745,6 +21745,122 @@
         ]
       }
     },
+    "/clients/{clientId}/staffing-extra-defaults": {
+      "get": {
+        "operationId": "StaffingExtraDefaultsController_list",
+        "parameters": [
+          {
+            "name": "clientId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtraDefaultList"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your clients."
+          }
+        },
+        "tags": [
+          "StaffingExtraDefaults"
+        ]
+      },
+      "put": {
+        "operationId": "StaffingExtraDefaultsController_set",
+        "parameters": [
+          {
+            "name": "clientId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetExtraDefaultDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtraDefaultResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The treatment does not fit."
+          },
+          "404": {
+            "description": "Not found or outside your clients."
+          }
+        },
+        "tags": [
+          "StaffingExtraDefaults"
+        ]
+      }
+    },
+    "/clients/{clientId}/staffing-extra-defaults/{kind}": {
+      "delete": {
+        "operationId": "StaffingExtraDefaultsController_clear",
+        "parameters": [
+          {
+            "name": "clientId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "enum": [
+                "OVERTIME",
+                "INCENTIVE",
+                "REIMBURSEMENT"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The shipped start applies again."
+          },
+          "404": {
+            "description": "Not found or outside your clients."
+          }
+        },
+        "tags": [
+          "StaffingExtraDefaults"
+        ]
+      }
+    },
     "/collections": {
       "get": {
         "operationId": "CollectionsController_list",
@@ -60383,6 +60499,80 @@
         },
         "required": [
           "reason"
+        ]
+      },
+      "ExtraDefaultResponse": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "OVERTIME",
+              "INCENTIVE",
+              "REIMBURSEMENT"
+            ]
+          },
+          "treatment": {
+            "type": "string",
+            "enum": [
+              "PASS_THROUGH",
+              "MARKUP"
+            ]
+          },
+          "markupBasisPoints": {
+            "type": "number",
+            "nullable": true
+          }
+        },
+        "required": [
+          "kind",
+          "treatment",
+          "markupBasisPoints"
+        ]
+      },
+      "ExtraDefaultList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExtraDefaultResponse"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "SetExtraDefaultDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "OVERTIME",
+              "INCENTIVE",
+              "REIMBURSEMENT"
+            ]
+          },
+          "treatment": {
+            "type": "string",
+            "enum": [
+              "PASS_THROUGH",
+              "MARKUP"
+            ]
+          },
+          "markupBasisPoints": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 10000,
+            "description": "Basis points on the cost. Required for MARKUP, not allowed for PASS_THROUGH."
+          }
+        },
+        "required": [
+          "kind",
+          "treatment"
         ]
       },
       "ReminderSummary": {

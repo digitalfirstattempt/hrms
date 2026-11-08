@@ -131,3 +131,21 @@ export class StaffingExtraChangePage implements Page<StaffingExtraChangeResponse
   @ApiProperty()
   pageSize: number;
 }
+
+/** A client's standing treatment for one kind (T-1201, D-964). */
+export class ExtraDefaultResponse {
+  @ApiProperty({ enum: STAFFING_EXTRA_KINDS })
+  kind: StaffingExtraKind;
+
+  @ApiProperty({ enum: STAFFING_EXTRA_TREATMENTS })
+  treatment: StaffingExtraTreatment;
+
+  @ApiProperty({ type: Number, nullable: true })
+  markupBasisPoints: number | null;
+}
+
+/** At most one per kind, so never more than `STAFFING_EXTRA_KINDS.length`. */
+export class ExtraDefaultList {
+  @ApiProperty({ type: [ExtraDefaultResponse] })
+  items: ExtraDefaultResponse[];
+}

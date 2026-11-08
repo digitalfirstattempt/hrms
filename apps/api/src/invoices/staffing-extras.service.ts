@@ -5,9 +5,11 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  STAFFING_EXTRA_KINDS,
   staffingExtraMarkup,
   staffingExtraTreatmentError,
   type StaffingExtraAction,
+  type StaffingExtraKind,
 } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { CLIENT_NOT_FOUND, lockClient } from '../clients/lock-client.js';
@@ -20,8 +22,11 @@ import type {
   ApproveStaffingExtraDto,
   ListStaffingExtrasQuery,
   RecordStaffingExtraDto,
+  SetExtraDefaultDto,
 } from './dto/staffing-extra.dto.js';
 import type {
+  ExtraDefaultList,
+  ExtraDefaultResponse,
   StaffingExtraChangePage,
   StaffingExtraPage,
   StaffingExtraResponse,
@@ -136,6 +141,62 @@ export class StaffingExtrasService {
       page: query.page,
       pageSize: query.pageSize,
     };
+  }
+
+  /**
+   * What the record form starts from, per kind (T-1201, D-964). Only a start: `record` still takes the treatment from the
+   * request and never reads this, so changing a default never changes an amount or a raised invoice.
+   */
+  async defaults(caller: Caller, clientId: string): Promise<ExtraDefaultList> {
+    await this.assertInScope(caller, clientId, this.prisma);
+    const rows = await this.prisma.clientExtraDefault.findMany({
+      where: { clientId },
+      select: { kind: true, treatment: true, markupBasisPoints: true },
+      orderBy: { kind: 'asc' },
+      take: STAFFING_EXTRA_KINDS.length,
+    });
+    return { items: rows };
+  }
+
+  async setDefault(
+    caller: Caller,
+    clientId: string,
+    dto: SetExtraDefaultDto,
+  ): Promise<ExtraDefaultResponse> {
+    const markupBasisPoints = dto.markupBasisPoints ?? null;
+    const error = staffingExtraTreatmentError({
+      treatment: dto.treatment,
+      markupBasisPoints,
+    });
+    if (error) throw new BadRequestException(error);
+    return this.prisma.$transaction(async (tx) => {
+      await lockClient(tx, clientId);
+      await this.assertInScope(caller, clientId, tx);
+      return tx.clientExtraDefault.upsert({
+        where: { clientId_kind: { clientId, kind: dto.kind } },
+        create: {
+          clientId,
+          kind: dto.kind,
+          treatment: dto.treatment,
+          markupBasisPoints,
+        },
+        update: { treatment: dto.treatment, markupBasisPoints },
+        select: { kind: true, treatment: true, markupBasisPoints: true },
+      });
+    });
+  }
+
+  /** Back to the shipped start for the kind. Nothing else changes. */
+  async clearDefault(
+    caller: Caller,
+    clientId: string,
+    kind: StaffingExtraKind,
+  ): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      await lockClient(tx, clientId);
+      await this.assertInScope(caller, clientId, tx);
+      await tx.clientExtraDefault.deleteMany({ where: { clientId, kind } });
+    });
   }
 
   async record(

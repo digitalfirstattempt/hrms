@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  STAFFING_EXTRA_DEFAULT_TREATMENT,
   STAFFING_EXTRA_KIND_LABEL,
   STAFFING_EXTRA_KINDS,
   STAFFING_EXTRA_NOTE_MAX,
@@ -9,6 +8,7 @@ import {
   STAFFING_EXTRA_TEXT_MAX,
   STAFFING_EXTRA_TREATMENT_LABEL,
   STAFFING_EXTRA_TREATMENTS,
+  staffingExtraStart,
   staffingExtraTreatmentError,
   type StaffingExtraKind,
   type StaffingExtraStatus,
@@ -27,12 +27,15 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatBusinessDate, formatMonth } from "@/lib/datetime";
-import { formatPaise, percentInputToBasisPoints, rupeeInputToPaise } from "@/lib/money";
+import { basisPointsToPercentInput, formatPaise, percentInputToBasisPoints, rupeeInputToPaise } from "@/lib/money";
 import {
   EXTRAS_PAGE_SIZE,
   useApproveExtra,
   useCancelExtra,
+  useClearExtraDefault,
+  useExtraDefaults,
   useRecordExtra,
+  useSaveExtraDefault,
   useStaffingExtras,
   type StaffingExtra,
 } from "./staffing-extras-queries";
@@ -46,17 +49,30 @@ const treatmentText = (e: StaffingExtra) =>
 
 function RecordForm({ clientId, month, onDone }: { clientId: string; month: string; onDone: () => void }) {
   const record = useRecordExtra(clientId);
+  const defaults = useExtraDefaults(clientId);
+  const saveDefault = useSaveExtraDefault(clientId);
+  const clearDefault = useClearExtraDefault(clientId);
   const [kind, setKind] = useState<StaffingExtraKind>("OVERTIME");
-  const [treatment, setTreatment] = useState<StaffingExtraTreatment>(STAFFING_EXTRA_DEFAULT_TREATMENT.OVERTIME);
+  // What the person changed for this kind; until then the form shows the client's default for it (T-1201, D-964).
+  const [edited, setEdited] = useState<{ kind: StaffingExtraKind; treatment: StaffingExtraTreatment; markup: string } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const [saveAsDefault, setSaveAsDefault] = useState(false);
+  const rows = defaults.data?.items ?? [];
+  const saved = rows.find((d) => d.kind === kind) ?? null;
+  const start = staffingExtraStart(kind, rows);
+  const startMarkup = start.markupBasisPoints === null ? "" : basisPointsToPercentInput(start.markupBasisPoints);
+  const own = edited?.kind === kind ? edited : null;
+  const treatment = own?.treatment ?? start.treatment;
+  const markup = own?.markup ?? startMarkup;
+  const change = (patch: { treatment?: StaffingExtraTreatment; markup?: string }) =>
+    setEdited({ kind, treatment: patch.treatment ?? treatment, markup: patch.markup ?? markup });
 
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     const cost = rupeeInputToPaise(String(data.get("cost") ?? ""));
     if (!cost) return setProblem("Enter the amount in rupees, above zero.");
-    const markupText = String(data.get("markup") ?? "").trim();
-    const markupBasisPoints = treatment === "MARKUP" ? percentInputToBasisPoints(markupText) : null;
+    const markupBasisPoints = treatment === "MARKUP" ? percentInputToBasisPoints(markup.trim()) : null;
     const error = staffingExtraTreatmentError({ treatment, markupBasisPoints });
     if (error) return setProblem(error);
     setProblem(null);
@@ -64,6 +80,12 @@ function RecordForm({ clientId, month, onDone }: { clientId: string; month: stri
       { month, kind, description: String(data.get("description") ?? "").trim(), costPaise: cost, treatment, markupBasisPoints },
       {
         onSuccess: () => {
+          if (saveAsDefault) {
+            saveDefault.mutate(
+              { kind, treatment, markupBasisPoints },
+              { onSuccess: () => toast.success(`${STAFFING_EXTRA_KIND_LABEL[kind]} default saved for this client.`) },
+            );
+          }
           toast.success("Amount recorded. Add the client's approval before it can be billed.");
           onDone();
         },
@@ -82,7 +104,7 @@ function RecordForm({ clientId, month, onDone }: { clientId: string; month: stri
               const next = STAFFING_EXTRA_KINDS.find((k) => k === v);
               if (!next) return;
               setKind(next);
-              setTreatment(STAFFING_EXTRA_DEFAULT_TREATMENT[next]);
+              setSaveAsDefault(false);
             }}
           >
             <SelectTrigger aria-label="Kind" className="w-full">
@@ -111,7 +133,7 @@ function RecordForm({ clientId, month, onDone }: { clientId: string; month: stri
             value={treatment}
             onValueChange={(v) => {
               const next = STAFFING_EXTRA_TREATMENTS.find((t) => t === v);
-              if (next) setTreatment(next);
+              if (next) change({ treatment: next });
             }}
           >
             <SelectTrigger aria-label="Treatment" className="w-full">
@@ -128,8 +150,32 @@ function RecordForm({ clientId, month, onDone }: { clientId: string; month: stri
         </div>
         {treatment === "MARKUP" && (
           <Field id="extra-markup" name="markup" label="Markup (%)" required hint="0.01 to 100, on the cost.">
-            <Input id="extra-markup" name="markup" inputMode="decimal" required />
+            <Input id="extra-markup" name="markup" inputMode="decimal" required value={markup} onChange={(e) => change({ markup: e.target.value })} />
           </Field>
+        )}
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+        <label className="flex items-center gap-2">
+          <input type="checkbox" className="size-4 accent-primary" checked={saveAsDefault} onChange={(e) => setSaveAsDefault(e.target.checked)} />
+          Use this as the client&apos;s default for {STAFFING_EXTRA_KIND_LABEL[kind].toLowerCase()}
+        </label>
+        {saved && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={clearDefault.isPending}
+            onClick={() =>
+              clearDefault.mutate(kind, {
+                onSuccess: () => {
+                  setEdited(null);
+                  toast.success(`${STAFFING_EXTRA_KIND_LABEL[kind]} default cleared.`);
+                },
+              })
+            }
+          >
+            Clear saved default
+          </Button>
         )}
       </div>
       <p className="text-xs text-muted-foreground">

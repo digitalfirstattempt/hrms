@@ -6020,6 +6020,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/clients/{clientId}/staffing-extra-defaults": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["StaffingExtraDefaultsController_list"];
+        put: operations["StaffingExtraDefaultsController_set"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/staffing-extra-defaults/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["StaffingExtraDefaultsController_clear"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/collections": {
         parameters: {
             query?: never;
@@ -16671,6 +16703,24 @@ export interface components {
         };
         CancelStaffingExtraDto: {
             reason: string;
+        };
+        ExtraDefaultResponse: {
+            /** @enum {string} */
+            kind: "OVERTIME" | "INCENTIVE" | "REIMBURSEMENT";
+            /** @enum {string} */
+            treatment: "PASS_THROUGH" | "MARKUP";
+            markupBasisPoints: number | null;
+        };
+        ExtraDefaultList: {
+            items: components["schemas"]["ExtraDefaultResponse"][];
+        };
+        SetExtraDefaultDto: {
+            /** @enum {string} */
+            kind: "OVERTIME" | "INCENTIVE" | "REIMBURSEMENT";
+            /** @enum {string} */
+            treatment: "PASS_THROUGH" | "MARKUP";
+            /** @description Basis points on the cost. Required for MARKUP, not allowed for PASS_THROUGH. */
+            markupBasisPoints?: number | null;
         };
         ReminderSummary: {
             count: number;
@@ -36643,6 +36693,101 @@ export interface operations {
             };
             /** @description Already cancelled or billed. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    StaffingExtraDefaultsController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExtraDefaultList"];
+                };
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    StaffingExtraDefaultsController_set: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetExtraDefaultDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExtraDefaultResponse"];
+                };
+            };
+            /** @description The treatment does not fit. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    StaffingExtraDefaultsController_clear: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+                kind: "OVERTIME" | "INCENTIVE" | "REIMBURSEMENT";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The shipped start applies again. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your clients. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
