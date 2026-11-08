@@ -258,6 +258,8 @@ function payoutSelect(
       },
       take: 1,
     },
+    // Every liability, rejected or not: the row flag follows LIABILITY_TO_RECORD_WHERE (D-926).
+    _count: { select: { liabilities: true } },
     approvedAt: true,
     approvedBy: { select: PERSON_SELECT },
     heldAt: true,
@@ -284,6 +286,7 @@ function toResponse(row: PayoutRow, today: string): VendorPayoutResponse {
     vendor,
     agreement,
     liabilities,
+    _count: counts,
     ...fields
   } = row;
   const joiningDate = fromDbDate(joining.joiningDate);
@@ -322,7 +325,7 @@ function toResponse(row: PayoutRow, today: string): VendorPayoutResponse {
     liabilityToRecord:
       droppedInPeriodOn !== null &&
       fields.status !== 'CANCELLED' &&
-      liabilities.length === 0,
+      counts.liabilities === 0,
     liability: liabilities[0]
       ? {
           id: liabilities[0].id,

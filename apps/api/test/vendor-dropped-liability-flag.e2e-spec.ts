@@ -268,6 +268,29 @@ describe('Vendor dropped-in-period liability flag (e2e)', () => {
     expect(back.droppedInPeriodOn).toBeNull();
   });
 
+  it('a rejected liability ends the flag on the row, the list filter and the alert alike', async () => {
+    const before = await flaggedTotal(c.boss);
+    const { submissionId, payoutId } = await placed();
+    await payInFull(payoutId);
+    await post(c.boss, `/submissions/${submissionId}/move`, {
+      stage: 'DROPPED',
+    }).expect(200);
+    expect((await rowOf(payoutId)).liabilityToRecord).toBe(true);
+    expect(await flaggedTotal(c.boss)).toBe(before + 1);
+
+    const made = await post(c.accounts, `/vendor-payouts/${payoutId}/liabilities`, {
+      reason: 'DROPOUT',
+      droppedOn: TODAY,
+    }).expect(201);
+    await post(c.boss, `/vendor-payouts/liabilities/${made.body.id}/reject`, {
+      note: 'Not agreed.',
+    }).expect(200);
+
+    expect((await rowOf(payoutId)).liabilityToRecord).toBe(false);
+    expect(await flaggedTotal(c.boss)).toBe(before);
+    expect(await alertCount(c.boss)).toBe(await flaggedTotal(c.boss));
+  });
+
   it('a drop after the period is not flagged', async () => {
     const { submissionId, payoutId } = await placed();
     await payInFull(payoutId);
