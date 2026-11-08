@@ -42,6 +42,16 @@ export class VendorIdentityResponse {
   @ApiProperty({ type: String, nullable: true })
   gstin: string | null;
 
+  /**
+   * Which of the PAN, company PAN and bank account another vendor of the agency also holds (T-846d, D-936). Fields
+   * only: never whose vendor, how many, or the value.
+   */
+  @ApiProperty({
+    enum: VENDOR_IDENTITY_SECRET_FIELDS,
+    isArray: true,
+  })
+  duplicates: VendorIdentitySecretField[];
+
   @ApiProperty({ type: String, nullable: true })
   authorizedPersonName: string | null;
 

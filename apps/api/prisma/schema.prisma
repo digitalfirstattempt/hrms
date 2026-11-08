@@ -4599,6 +4599,11 @@ model VendorIdentity {
   bankAccountCipher    String?
   /// An agency's optional GSTIN, encrypted like the others (T-846e, D-923). Part of its tax step, never required.
   gstinCipher          String?
+  /// Keyed HMAC blind indexes (T-846d, D-936) of the PAN, company PAN and bank account: `keyId.hex`, equality search only,
+  /// never the value. A PAN and a company PAN share one kind, so either column finds the other.
+  panBlind             String?
+  companyPanBlind      String?
+  bankAccountBlind     String?
   authorizedPersonName String?
   bankName             String?
   ifsc                 String?
@@ -4611,6 +4616,9 @@ model VendorIdentity {
   updatedBy User   @relation("VendorIdentityUpdatedBy", fields: [updatedById], references: [id])
 
   @@index([updatedById])
+  @@index([panBlind])
+  @@index([companyPanBlind])
+  @@index([bankAccountBlind])
   @@map("vendor_identities")
 }
 

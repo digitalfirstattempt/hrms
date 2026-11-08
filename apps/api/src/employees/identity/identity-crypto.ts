@@ -1,4 +1,10 @@
-import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
+import {
+  createCipheriv,
+  createDecipheriv,
+  createHmac,
+  hkdfSync,
+  randomBytes,
+} from 'node:crypto';
 
 /**
  * AES-256-GCM for the employee identity columns (T-407, D-096). Only `EmployeeIdentityService`
@@ -84,6 +90,47 @@ export function encryptField(
     cipher.getAuthTag().toString('base64'),
     body.toString('base64'),
   ].join('.');
+}
+
+/**
+ * A keyed HMAC-SHA256 blind index of `plain` (T-846d, D-936): `keyId.hex`. The HMAC key is derived (HKDF) from the
+ * ring's writing key, so a copy of the database cannot be searched by guessing PANs. `context` (the agency and kind)
+ * is part of the input, so the same value never matches across agencies or kinds. Equality search only.
+ */
+export function blindIndex(
+  ring: KeyRing,
+  plain: string,
+  context: string,
+): string {
+  return blindIndexWith(ring, ring.writeKeyId, plain, context);
+}
+
+/** The index of `plain` under every key of the ring: what to look for while rows are on older keys. */
+export function blindIndexCandidates(
+  ring: KeyRing,
+  plain: string,
+  context: string,
+): string[] {
+  return [...ring.keys.keys()].map((keyId) =>
+    blindIndexWith(ring, keyId, plain, context),
+  );
+}
+
+function blindIndexWith(
+  ring: KeyRing,
+  keyId: string,
+  plain: string,
+  context: string,
+): string {
+  const key = ring.keys.get(keyId);
+  if (!key) throw new Error('The key is not in the key ring.');
+  const subKey = Buffer.from(
+    hkdfSync('sha256', key, '', 'fa-blind-index-v1', KEY_BYTES),
+  );
+  const hex = createHmac('sha256', subKey)
+    .update(`${context}\u0000${plain}`, 'utf8')
+    .digest('hex');
+  return `${keyId}.${hex}`;
 }
 
 /** The key id a stored value was written with, or null when it is not in the format. */

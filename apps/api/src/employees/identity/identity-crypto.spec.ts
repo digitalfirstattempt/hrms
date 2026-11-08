@@ -3,6 +3,8 @@ import {
   decryptField,
   encryptField,
   IdentityDecryptError,
+  blindIndex,
+  blindIndexCandidates,
   keyIdOf,
   parseKeyRing,
 } from './identity-crypto.js';
@@ -170,5 +172,29 @@ describe('encryptField / decryptField', () => {
   it('keyIdOf returns null for text that is not in the format', () => {
     expect(keyIdOf('nope')).toBeNull();
     expect(keyIdOf('.a.b.c')).toBeNull();
+  });
+});
+
+describe('blindIndex', () => {
+  const ring = parseKeyRing(`1:${key()},2:${key()}`, '2');
+
+  it('is the same for the same value and context, and carries the key id', () => {
+    const a = blindIndex(ring, 'ABCDE1234F', 'agency-1.PAN');
+    expect(a).toBe(blindIndex(ring, 'ABCDE1234F', 'agency-1.PAN'));
+    expect(a).toMatch(/^2\.[0-9a-f]{64}$/);
+  });
+
+  it('differs by value, by context and by key', () => {
+    const a = blindIndex(ring, 'ABCDE1234F', 'agency-1.PAN');
+    expect(a).not.toBe(blindIndex(ring, 'ABCDE1234G', 'agency-1.PAN'));
+    expect(a).not.toBe(blindIndex(ring, 'ABCDE1234F', 'agency-2.PAN'));
+    const other = parseKeyRing(`2:${key()}`, '2');
+    expect(a).not.toBe(blindIndex(other, 'ABCDE1234F', 'agency-1.PAN'));
+  });
+
+  it('candidates cover every key of the ring, including the writing one', () => {
+    const candidates = blindIndexCandidates(ring, 'x', 'c');
+    expect(candidates).toHaveLength(2);
+    expect(candidates).toContain(blindIndex(ring, 'x', 'c'));
   });
 });
