@@ -61,6 +61,10 @@ function Figures({ figures }: { figures: ProfitabilityFigures }) {
       <TableCell className="tabular hidden text-right md:table-cell">{formatPaise(figures.expectedFeePaise)}</TableCell>
       <TableCell className="tabular hidden text-right md:table-cell">{formatPaise(figures.payrollCostPaise)}</TableCell>
       <TableCell className="tabular hidden text-right md:table-cell">{formatPaise(figures.employerCostPaise)}</TableCell>
+      <TableCell className="tabular hidden text-right md:table-cell">
+        {formatPaise(figures.extrasCostPaise)}
+        {figures.extrasMarkupPaise !== 0 && <p className="text-xs font-normal text-muted-foreground">Markup {formatPaise(figures.extrasMarkupPaise)}</p>}
+      </TableCell>
       <TableCell className={cn("tabular text-right font-medium", lossClass(figures.feeMarginPaise))}>
         {formatPaise(figures.feeMarginPaise)}
         <p className="text-xs font-normal text-muted-foreground">{percent(figures.marginBasisPoints)}</p>
@@ -142,6 +146,7 @@ function Profitability() {
                   <TableHead className="hidden text-right text-overline uppercase md:table-cell" title="The fee the terms in force on the month promised, as priced on the staffing invoice (service fee, committed head count and minimum top-up)">Expected fee</TableHead>
                   <TableHead className="hidden text-right text-overline uppercase md:table-cell">Payroll</TableHead>
                   <TableHead className="hidden text-right text-overline uppercase md:table-cell">Employer</TableHead>
+                  <TableHead className="hidden text-right text-overline uppercase md:table-cell" title="What the overtime, incentives and reimbursements billed this month cost; their billed amount is in revenue, their markup is margin">Extras</TableHead>
                   <TableHead className="text-right text-overline uppercase">Fee margin</TableHead>
                   <TableHead className="hidden text-right text-overline uppercase sm:table-cell" title="Still owed today on the invoices dated in this month">Outstanding on this month&apos;s invoices</TableHead>
                 </TableRow>
@@ -174,7 +179,7 @@ function Profitability() {
             </div>
             <p className="border-t px-4 py-3 text-xs text-muted-foreground">
               Revenue is the issued staffing invoices for the billing month (placement invoices are not counted) before GST, plus debit notes less credit notes, less approved write-offs; expected fee is what the fee terms in force on the month promised on the invoice; outstanding is what is still owed today on those invoices. Payroll is salary, benefits and adjustments; employer is the
-              statutory share. Invoices do not record a site, so the figures are per client.
+              statutory share; extras are the cost of overtime, incentives and reimbursements billed on those invoices (their billed amount is in revenue, so only the markup adds margin). Invoices do not record a site, so the figures are per client.
             </p>
           </div>
         )}

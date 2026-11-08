@@ -44571,6 +44571,12 @@
           "employerCostPaise": {
             "type": "number"
           },
+          "extrasCostPaise": {
+            "type": "number"
+          },
+          "extrasMarkupPaise": {
+            "type": "number"
+          },
           "feeMarginPaise": {
             "type": "number"
           },
@@ -44608,6 +44614,8 @@
           "revenuePaise",
           "payrollCostPaise",
           "employerCostPaise",
+          "extrasCostPaise",
+          "extrasMarkupPaise",
           "feeMarginPaise",
           "marginBasisPoints",
           "outstandingPaise",
@@ -44648,6 +44656,12 @@
           "employerCostPaise": {
             "type": "number"
           },
+          "extrasCostPaise": {
+            "type": "number"
+          },
+          "extrasMarkupPaise": {
+            "type": "number"
+          },
           "feeMarginPaise": {
             "type": "number"
           },
@@ -44669,6 +44683,8 @@
           "revenuePaise",
           "payrollCostPaise",
           "employerCostPaise",
+          "extrasCostPaise",
+          "extrasMarkupPaise",
           "feeMarginPaise",
           "marginBasisPoints",
           "outstandingPaise"

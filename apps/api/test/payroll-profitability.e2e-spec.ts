@@ -348,6 +348,36 @@ describe('Client-wise payroll profitability (e2e)', () => {
     });
   });
 
+  it('counts a billed extra as revenue and its markup as margin (T-1202)', async () => {
+    const { boss, manager } = await build();
+    const only = await client(manager);
+    const path = `/payroll-profitability?month=${MONTH}&clientId=${only.id}`;
+    // Subtotal 1_000_000 holds an overtime line of 110_000 that cost 100_000 (10% markup).
+    const inv = await invoice(only.id, boss.id);
+    await prisma.invoiceLine.create({
+      data: {
+        invoiceId: inv.id,
+        candidateName: 'Deepa',
+        requirementTitle: 'Overtime',
+        feePaise: 110_000,
+        lineKind: 'STAFFING_EXTRA',
+        costPaise: 100_000,
+        markupBasisPoints: 1000,
+      },
+    });
+    const res = await (await get(boss, path)).expect(200);
+    expect(res.body.items[0]).toMatchObject({
+      revenuePaise: 1_000_000,
+      extrasCostPaise: 100_000,
+      extrasMarkupPaise: 10_000,
+      feeMarginPaise: 900_000,
+    });
+    expect(res.body.totals).toMatchObject({
+      extrasCostPaise: 100_000,
+      extrasMarkupPaise: 10_000,
+    });
+  });
+
   it('ignores a placement invoice: it changes neither revenue nor outstanding (T-1163)', async () => {
     const { boss, manager } = await build();
     const only = await client(manager);
@@ -651,6 +681,8 @@ describe('Client-wise payroll profitability (e2e)', () => {
         rupees(Number(f.revenuePaise)),
         rupees(Number(f.payrollCostPaise)),
         rupees(Number(f.employerCostPaise)),
+        rupees(Number(f.extrasCostPaise)),
+        rupees(Number(f.extrasMarkupPaise)),
         rupees(Number(f.feeMarginPaise)),
         percent(f.marginBasisPoints as number | null),
         rupees(Number(f.outstandingPaise)),
@@ -794,6 +826,8 @@ describe('Client-wise payroll profitability (e2e)', () => {
           '',
           '0',
           '0',
+          '0.00',
+          '0.00',
           '0.00',
           '0.00',
           '0.00',

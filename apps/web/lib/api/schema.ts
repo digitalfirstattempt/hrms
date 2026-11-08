@@ -12404,6 +12404,8 @@ export interface components {
             revenuePaise: number;
             payrollCostPaise: number;
             employerCostPaise: number;
+            extrasCostPaise: number;
+            extrasMarkupPaise: number;
             feeMarginPaise: number;
             marginBasisPoints: number | null;
             outstandingPaise: number;
@@ -12424,6 +12426,8 @@ export interface components {
             revenuePaise: number;
             payrollCostPaise: number;
             employerCostPaise: number;
+            extrasCostPaise: number;
+            extrasMarkupPaise: number;
             feeMarginPaise: number;
             marginBasisPoints: number | null;
             outstandingPaise: number;
