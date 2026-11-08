@@ -1,13 +1,20 @@
 import {
   ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { CLIENT_ONBOARDING_INVITE_DAYS } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { clientOnboardingInviteScope } from '../common/data-scope.js';
 import { pageArgs } from '../common/pagination.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import {
+  MAIL_NOT_SET_UP,
+  MailSendError,
+  MailService,
+} from '../mail/mail.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type {
   CreatedOnboardingInviteResponse,
@@ -87,13 +94,24 @@ function stateWhere(
  */
 @Injectable()
 export class OnboardingInvitesService {
-  constructor(private readonly prisma: PrismaService) {}
+  private readonly logger = new Logger(OnboardingInvitesService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly mail: MailService,
+    private readonly config: ConfigService,
+  ) {}
 
   async create(
     caller: Caller,
     dto: CreateOnboardingInviteDto,
     now = new Date(),
   ): Promise<CreatedOnboardingInviteResponse> {
+    const email = dto.email ?? null;
+    // Refused before anything is made, so a failed ask leaves no link behind.
+    if (email && !this.mail.isSetUp()) {
+      throw new ConflictException(MAIL_NOT_SET_UP);
+    }
     const token = newOnboardingToken();
     const days = dto.days ?? CLIENT_ONBOARDING_INVITE_DAYS;
     const row = await this.prisma.$transaction(async (tx) => {
@@ -111,7 +129,47 @@ export class OnboardingInvitesService {
       });
       return created;
     });
-    return { ...toResponse(row, now), token };
+    const sent = email ? await this.email(caller, row, email, token) : null;
+    return {
+      ...toResponse(row, now),
+      token,
+      emailedTo: sent?.error === null ? email : null,
+      emailError: sent?.error ?? null,
+    };
+  }
+
+  /** Mails the link and logs an EMAILED event on success; a failed send never undoes the link. */
+  private async email(
+    caller: Caller,
+    row: InviteRow,
+    to: string,
+    token: string,
+  ): Promise<{ error: string | null }> {
+    const origin = this.config.getOrThrow<string>('WEB_ORIGIN');
+    const link = `${origin.replace(/\/$/, '')}/onboard/${token}`;
+    const greeting = row.companyHint
+      ? `Hello ${row.companyHint.replace(/\s+/g, ' ').trim()},`
+      : 'Hello,';
+    try {
+      await this.mail.send({
+        to,
+        subject: 'Your onboarding link',
+        text: `${greeting}\n\nPlease share your company details and documents using this private link:\n${link}\n\nThe link is open until ${row.expiresAt.toISOString().slice(0, 10)}. Please do not forward it.\n`,
+      });
+    } catch (err) {
+      if (!(err instanceof MailSendError)) throw err;
+      this.logger.warn(`Onboarding link email failed: ${err.message}`);
+      return { error: err.message };
+    }
+    await this.prisma.clientOnboardingEvent.create({
+      data: {
+        inviteId: row.id,
+        kind: 'EMAILED',
+        reason: to,
+        changedById: caller.id,
+      },
+    });
+    return { error: null };
   }
 
   async list(

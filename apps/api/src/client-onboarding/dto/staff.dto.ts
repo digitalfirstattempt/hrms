@@ -8,6 +8,7 @@ import {
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
+  IsEmail,
   IsIn,
   IsInt,
   IsNotEmpty,
@@ -52,6 +53,19 @@ export class CreateOnboardingInviteDto {
     message: `The link can stay open at most ${CLIENT_ONBOARDING_INVITE_MAX_DAYS} days.`,
   })
   days?: number;
+
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description:
+      'Email the link to this address. 409 while email is not set up.',
+    example: 'deepa@example.test',
+  })
+  @Transform(trimOrNull)
+  @IsOptional()
+  @IsEmail({}, { message: 'Enter a valid email address.' })
+  @MaxLength(254)
+  email?: string | null;
 }
 
 export class ListOnboardingInvitesQuery extends PaginationQuery {

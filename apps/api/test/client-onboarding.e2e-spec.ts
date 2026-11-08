@@ -9,6 +9,7 @@ import {
   ROLES,
 } from '@fa/shared';
 import request from 'supertest';
+import { MAIL_TRANSPORT_FACTORY } from './../src/mail/mail.service.js';
 import { IntakeThrottle } from './../src/client-onboarding/intake-throttle.js';
 import {
   hashOnboardingToken,
@@ -37,6 +38,15 @@ function binary(
   res.on('data', (chunk: Buffer) => chunks.push(chunk));
   res.on('end', () => done(null, Buffer.concat(chunks)));
 }
+
+const MAIL_ENV = {
+  SMTP_HOST: 'smtp.example.test',
+  SMTP_PORT: '587',
+  SMTP_USER: 'deepa',
+  SMTP_PASSWORD: 'deepa-smtp-password',
+  MAIL_FROM: 'First Attempt <hello@example.test>',
+};
+const sentMail: { to: string; text: string }[] = [];
 
 const DETAILS = {
   companyName: 'Deepa Textiles Pvt Ltd',
@@ -121,7 +131,19 @@ describe('Client self-onboarding (e2e)', () => {
     process.env.UPLOAD_DIR = uploadDir;
     // The real limits get their own test below; the rest of the file makes many requests from one IP.
     ({ app, prisma } = await bootApp({
-      overrides: [{ provide: IntakeThrottle, useValue: { hit: () => {} } }],
+      overrides: [
+        { provide: IntakeThrottle, useValue: { hit: () => {} } },
+        {
+          provide: MAIL_TRANSPORT_FACTORY,
+          useValue: () => ({
+            sendMail: (m: { to: string; text: string }) => {
+              sentMail.push(m);
+              return Promise.resolve({ messageId: '<m@test>' });
+            },
+            close: () => {},
+          }),
+        },
+      ],
     }));
     boss = await createDeepa('BOSS');
     manager = await createDeepa('MANAGER', boss.id);
@@ -262,6 +284,65 @@ describe('Client self-onboarding (e2e)', () => {
           (i: { state: string }) => i.state === 'REVOKED',
         ),
       ).toBe(true);
+    });
+  });
+
+  describe('emailing the link (T-830d)', () => {
+    const saved = Object.fromEntries(
+      Object.keys(MAIL_ENV).map((k) => [k, process.env[k]]),
+    );
+    const restore = () => {
+      for (const [k, v] of Object.entries(saved)) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+    };
+    afterEach(restore);
+
+    it('is 409 and makes no link while mail is not set up', async () => {
+      for (const k of Object.keys(MAIL_ENV)) process.env[k] = '';
+      const before = await prisma.clientOnboardingInvite.count();
+      const res = await staffPost(c.manager, '/invites', {
+        email: 'deepa@example.test',
+      });
+      expect(res.status).toBe(409);
+      expect(res.body.message).toBe('Email is not set up.');
+      expect(await prisma.clientOnboardingInvite.count()).toBe(before);
+    });
+
+    it('rejects a bad address with 400', async () => {
+      await staffPost(c.manager, '/invites', { email: 'not-an-email' }).expect(
+        400,
+      );
+    });
+
+    it('emails the link and logs an EMAILED event', async () => {
+      Object.assign(process.env, MAIL_ENV);
+      sentMail.length = 0;
+      const res = await staffPost(c.manager, '/invites', {
+        email: 'deepa@example.test',
+        companyHint: 'Deepa Textiles',
+      }).expect(201);
+      inviteIds.push(res.body.id);
+      expect(res.body.emailedTo).toBe('deepa@example.test');
+      expect(sentMail).toHaveLength(1);
+      expect(sentMail[0]!.to).toBe('deepa@example.test');
+      expect(sentMail[0]!.text).toContain(`/onboard/${res.body.token}`);
+      const events = await prisma.clientOnboardingEvent.findMany({
+        where: { inviteId: res.body.id },
+        select: { kind: true, reason: true },
+        orderBy: { createdAt: 'asc' },
+      });
+      expect(events.map((e) => e.kind).sort()).toEqual(['EMAILED', 'INVITED']);
+    });
+
+    it('makes a link and sends nothing without an email', async () => {
+      Object.assign(process.env, MAIL_ENV);
+      sentMail.length = 0;
+      const res = await staffPost(c.manager, '/invites', {}).expect(201);
+      inviteIds.push(res.body.id);
+      expect(res.body.emailedTo).toBeNull();
+      expect(sentMail).toHaveLength(0);
     });
   });
 

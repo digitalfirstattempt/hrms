@@ -1,4 +1,10 @@
 import { ConflictException, NotFoundException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import {
+  MAIL_NOT_SET_UP,
+  MailSendError,
+  type MailService,
+} from '../mail/mail.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import {
   OnboardingInvitesService,
@@ -44,6 +50,8 @@ describe('OnboardingInvitesService', () => {
   let inviteUpdateMany: ReturnType<typeof vi.fn>;
   let eventCreate: ReturnType<typeof vi.fn>;
   let service: OnboardingInvitesService;
+  let mailSend: ReturnType<typeof vi.fn>;
+  let mailSetUp: boolean;
 
   beforeEach(() => {
     inviteCreate = vi.fn().mockResolvedValue(row);
@@ -64,6 +72,7 @@ describe('OnboardingInvitesService', () => {
       $queryRaw: vi.fn().mockResolvedValue([]),
     };
     const prisma = {
+      clientOnboardingEvent: { create: eventCreate },
       clientOnboardingInvite: {
         findMany: inviteFindMany,
         count: vi.fn().mockResolvedValue(1),
@@ -74,7 +83,14 @@ describe('OnboardingInvitesService', () => {
           : Promise.all(arg as Promise<unknown>[]),
       ),
     } as unknown as PrismaService;
-    service = new OnboardingInvitesService(prisma);
+    mailSend = vi.fn().mockResolvedValue({ messageId: 'm' });
+    mailSetUp = true;
+    const mail = {
+      isSetUp: () => mailSetUp,
+      send: mailSend,
+    } as unknown as MailService;
+    const config = new ConfigService({ WEB_ORIGIN: 'http://localhost:3000/' });
+    service = new OnboardingInvitesService(prisma, mail, config);
   });
 
   it('creates a link with only the hash stored, the default 14 days and an INVITED event', async () => {
@@ -93,6 +109,55 @@ describe('OnboardingInvitesService', () => {
       changedById: MANAGER.id,
     });
     expect(res).toMatchObject({ state: 'OPEN', submissionId: null });
+  });
+
+  it('emails the link and logs an EMAILED event', async () => {
+    const res = await service.create(
+      MANAGER,
+      { email: 'deepa@example.test' },
+      NOW,
+    );
+    const msg = mailSend.mock.calls[0]![0];
+    expect(msg.to).toBe('deepa@example.test');
+    expect(msg.text).toContain(`http://localhost:3000/onboard/${res.token}`);
+    expect(eventCreate.mock.calls.at(-1)![0].data).toMatchObject({
+      kind: 'EMAILED',
+      reason: 'deepa@example.test',
+    });
+    expect(res).toMatchObject({
+      emailedTo: 'deepa@example.test',
+      emailError: null,
+    });
+  });
+
+  it('is a 409 with nothing created when mail is not set up', async () => {
+    mailSetUp = false;
+    await expect(
+      service.create(MANAGER, { email: 'deepa@example.test' }, NOW),
+    ).rejects.toThrow(MAIL_NOT_SET_UP);
+    expect(inviteCreate).not.toHaveBeenCalled();
+  });
+
+  it('keeps the link and reports the reason when the relay refuses', async () => {
+    mailSend.mockRejectedValue(new MailSendError('Relay said no.'));
+    const res = await service.create(
+      MANAGER,
+      { email: 'deepa@example.test' },
+      NOW,
+    );
+    expect(res).toMatchObject({
+      emailedTo: null,
+      emailError: 'Relay said no.',
+    });
+    expect(
+      eventCreate.mock.calls.every((c) => c[0].data.kind !== 'EMAILED'),
+    ).toBe(true);
+  });
+
+  it('sends nothing without an email', async () => {
+    const res = await service.create(MANAGER, {}, NOW);
+    expect(mailSend).not.toHaveBeenCalled();
+    expect(res.emailedTo).toBeNull();
   });
 
   it('honours the requested days and an empty hint', async () => {

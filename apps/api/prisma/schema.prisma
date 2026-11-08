@@ -597,6 +597,7 @@ enum ClientOnboardingEventKind {
   REVOKED
   APPROVED
   REJECTED
+  EMAILED
 }
 
 /// Why vendors were told about a job (T-890, D-300). Matches VENDOR_BROADCAST_KINDS in @fa/shared.

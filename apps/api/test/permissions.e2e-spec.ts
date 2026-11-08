@@ -165,7 +165,8 @@ describe('Permission builder (e2e)', () => {
           AND query LIKE '%FOR UPDATE%' AND query LIKE '%"users"%'
           AND pid <> pg_backend_pid()`;
       waiting = rows[0]?.n ?? 0;
-      if (waiting === 0) await new Promise((resolve) => setTimeout(resolve, 25));
+      if (waiting === 0)
+        await new Promise((resolve) => setTimeout(resolve, 25));
     }
     expect(waiting).toBeGreaterThan(0);
     release();

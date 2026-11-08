@@ -19893,6 +19893,11 @@ export interface components {
             companyHint?: string | null;
             /** @description Days the link stays open. Default 14. */
             days?: number;
+            /**
+             * @description Email the link to this address. 409 while email is not set up.
+             * @example deepa@example.test
+             */
+            email?: string | null;
         };
         OnboardingPerson: {
             /** Format: uuid */
@@ -19913,6 +19918,8 @@ export interface components {
             /** Format: uuid */
             submissionId: string | null;
             token: string;
+            emailedTo: string | null;
+            emailError: string | null;
         };
         OnboardingInviteResponse: {
             /** Format: uuid */

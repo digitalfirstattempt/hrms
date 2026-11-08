@@ -9,11 +9,12 @@ import { OnboardingInvitesService } from './onboarding-invites.service.js';
 import { OnboardingPublicController } from './onboarding-public.controller.js';
 import { OnboardingPublicService } from './onboarding-public.service.js';
 import { OnboardingSubmissionsService } from './onboarding-submissions.service.js';
+import { MailModule } from '../mail/mail.module.js';
 import { LimitsModule } from '../limits/limits.module.js';
 
 /** Client self-onboarding (T-830, F-097, D-324): staff links and review, and the public intake. */
 @Module({
-  imports: [LimitsModule, ClientsModule],
+  imports: [LimitsModule, ClientsModule, MailModule],
   controllers: [ClientOnboardingController, OnboardingPublicController],
   providers: [
     OnboardingInvitesService,

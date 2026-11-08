@@ -50,15 +50,14 @@ export async function openCounts(
   seatIds: string[],
 ): Promise<Map<string, number>> {
   const counts = await Promise.all(
-    seatIds.map((id) => db.submission.count({ where: openOfSeat(vendorId, id) })),
+    seatIds.map((id) =>
+      db.submission.count({ where: openOfSeat(vendorId, id) }),
+    ),
   );
   return new Map(seatIds.map((id, i) => [id, counts[i]]));
 }
 
-export function toSeatResponse(
-  row: SeatRow,
-  open: number,
-): VendorSeatResponse {
+export function toSeatResponse(row: SeatRow, open: number): VendorSeatResponse {
   return {
     id: row.id,
     name: row.name ?? '',
