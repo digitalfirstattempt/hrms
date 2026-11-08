@@ -1,4 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
+import { STATEMENT_KINDS, type StatementKind } from '../bank-file.js';
 
 export const STATEMENT_LINE_OUTCOMES = [
   'MATCHED',
@@ -35,6 +36,20 @@ export class StatementLineResult {
   employee: string | null;
 
   @ApiProperty({
+    enum: STATEMENT_KINDS,
+    description:
+      'PAID is a payment; FAILED the bank refused it (a FAILED row with its reason); RETURNED the bank took a paid one back (it is reversed with the bank reason).',
+  })
+  kind: StatementKind;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: "The bank's reason for a FAILED or RETURNED line.",
+  })
+  reason: string | null;
+
+  @ApiProperty({
     enum: STATEMENT_LINE_OUTCOMES,
     description:
       'MATCHED (a dry run: would be recorded), RECORDED, ALREADY_RECORDED (this reference was recorded for the payslip before) or ERROR.',
@@ -56,8 +71,16 @@ export class StatementImportResponse {
   @ApiProperty({ description: 'Lines that are (or would be) recorded.' })
   matchedCount: number;
 
-  @ApiProperty({ description: 'Their total, integer paise.' })
+  @ApiProperty({ description: 'The total of the PAID ones, integer paise.' })
   matchedPaise: number;
+
+  @ApiProperty({ description: 'How many matched lines are FAILED rows.' })
+  failedCount: number;
+
+  @ApiProperty({
+    description: 'How many matched lines reverse a paid payment.',
+  })
+  returnedCount: number;
 
   @ApiProperty()
   alreadyRecordedCount: number;

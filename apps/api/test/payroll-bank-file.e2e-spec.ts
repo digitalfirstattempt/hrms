@@ -492,6 +492,77 @@ describe('Bank file and statement import (e2e)', () => {
     expect(res.body.lines[0].message).toContain('failed');
   });
 
+  it('records a failed line and a returned line with the bank reason (T-1220)', async () => {
+    const failSlip = await payslip();
+    const retSlip = await payslip();
+    const failRef = ref();
+    const paidRef = ref();
+    const retRef = ref();
+    // The payment that the bank later takes back.
+    const paid = await upload(
+      accounts,
+      IMPORT,
+      statement([{ ref: paidRef, amount: '10000', code: retSlip.code }]),
+    );
+    expect(paid.body.lines[0].outcome).toBe('RECORDED');
+
+    const csv =
+      'Reference,Date,Amount,Narration,Status,Reason,Original reference\n' +
+      `${failRef},2005-07-01,10000,Salary ${codeText(failSlip.code)},Failed,Account closed,\n` +
+      `${retRef},2005-07-02,10000,Salary ${codeText(retSlip.code)},Returned,R03 No such account,${paidRef}\n`;
+    const dry = await upload(accounts, PREVIEW, csv);
+    expect(dry.status).toBe(200);
+    expect(dry.body).toMatchObject({
+      failedCount: 1,
+      returnedCount: 1,
+      matchedPaise: 0,
+      errorCount: 0,
+    });
+    expect(await count(failSlip.id)).toBe(0);
+
+    const res = await upload(accounts, IMPORT, csv);
+    expect(res.body.lines.map((l: { outcome: string }) => l.outcome)).toEqual([
+      'RECORDED',
+      'RECORDED',
+    ]);
+    const failed = await prisma.payslipDisbursement.findFirstOrThrow({
+      where: { payslipId: failSlip.id },
+    });
+    expect(failed).toMatchObject({
+      status: 'FAILED',
+      failureReason: 'Account closed',
+      reference: failRef,
+    });
+    const back = await prisma.payslipDisbursement.findFirstOrThrow({
+      where: { payslipId: retSlip.id },
+    });
+    expect(back).toMatchObject({
+      status: 'REVERSED',
+      reverseReason: 'R03 No such account',
+    });
+    const slipRow = await prisma.payslip.findUniqueOrThrow({
+      where: { id: retSlip.id },
+    });
+    expect(slipRow).toMatchObject({
+      disbursedPaise: 0,
+      reversedDisbursements: 1,
+    });
+
+    // A re-upload adds nothing.
+    const again = await upload(accounts, IMPORT, csv);
+    expect(again.body.lines.map((l: { outcome: string }) => l.outcome)).toEqual(
+      ['ALREADY_RECORDED', 'ALREADY_RECORDED'],
+    );
+    // A return that matches no paid payment is listed, not guessed at.
+    const lost = await upload(
+      accounts,
+      PREVIEW,
+      `Reference,Date,Amount,Narration,Return code\n${ref()},2005-07-02,10000,Salary ${codeText(failSlip.code)},R01\n`,
+    );
+    expect(lost.body.lines[0].outcome).toBe('ERROR');
+    expect(lost.body.lines[0].message).toContain('no paid payment');
+  });
+
   it('reads a quoted comma, and refuses a file that is not UTF-8 or is too large', async () => {
     const slip = await payslip();
     const quoted = `Reference,Date,Amount,Narration\n${ref()},2005-07-01,"10,000.00","Salary, ${codeText(slip.code)}"\n`;

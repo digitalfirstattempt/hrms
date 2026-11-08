@@ -1,4 +1,8 @@
-import { importHeaderKey, MAX_DISBURSEMENT_REFERENCE } from '@fa/shared';
+import {
+  importHeaderKey,
+  MAX_DISBURSEMENT_REASON,
+  MAX_DISBURSEMENT_REFERENCE,
+} from '@fa/shared';
 import { ImportFileError } from '../candidate-import/import-file-error.js';
 import type { ImportFile } from '../candidate-import/import-file.js';
 import { csvField, rupeesText } from '../reports/report-csv.js';
@@ -67,7 +71,16 @@ export interface StatementLine {
   /** The payslip number found in the narration, or null. */
   code: number | null;
   problem: string | null;
+  /** PAID is a payment; FAILED the bank refused it; RETURNED the bank took a paid one back (T-1220, D-1113). */
+  kind: StatementKind;
+  /** The bank's reason (its reason text, else its return code); set for FAILED and RETURNED. */
+  reason: string | null;
+  /** RETURNED: the reference of the payment taken back (the Original reference column, else the line's own). */
+  originalReference: string;
 }
+
+export const STATEMENT_KINDS = ['PAID', 'FAILED', 'RETURNED'] as const;
+export type StatementKind = (typeof STATEMENT_KINDS)[number];
 
 /** The statement's columns, by the spellings banks use (compared by `importHeaderKey`). */
 const COLUMNS = {
@@ -106,6 +119,46 @@ const DIRECTION = {
   credit: ['credit', 'creditamount', 'deposit', 'deposits'],
   debit: ['debit', 'debitamount', 'withdrawal', 'withdrawals'],
 } as const;
+
+/** Optional columns that say what the bank did with the payment (T-1220, D-1113). */
+const OUTCOME = {
+  status: [
+    'status',
+    'txnstatus',
+    'transactionstatus',
+    'paymentstatus',
+    'result',
+  ],
+  returnCode: [
+    'returncode',
+    'rtncode',
+    'reasoncode',
+    'failurecode',
+    'errorcode',
+  ],
+  reason: [
+    'reason',
+    'bankreason',
+    'returnreason',
+    'failurereason',
+    'rejectreason',
+    'returndescription',
+  ],
+  original: [
+    'originalreference',
+    'originalutr',
+    'origutr',
+    'originalref',
+    'originalreferenceno',
+  ],
+} as const;
+
+/** A status cell: the bank refused it, took it back, or paid it. Anything else is not guessed at. */
+const STATUS_FAILED =
+  /^(fail|failed|failure|reject|rejected|unsuccessful|declined)$/i;
+const STATUS_RETURNED = /^(return|returned|rtn|reversed|reversal)$/i;
+const STATUS_PAID =
+  /^(success|successful|paid|processed|completed|credited|settled)$/i;
 
 /** A narration that reads like money coming back; only used when the statement has no direction column. */
 const RETURN_WORDS = /\b(RTN|RETURN|RETURNED|REV|REVERSAL|REFUND)\b/i;
@@ -173,6 +226,10 @@ export function parseStatement(file: ImportFile): StatementLine[] {
   const typeAt = find(DIRECTION.type);
   const creditAt = find(DIRECTION.credit);
   const debitAt = find(DIRECTION.debit);
+  const statusAt = find(OUTCOME.status);
+  const returnCodeAt = find(OUTCOME.returnCode);
+  const reasonAt = find(OUTCOME.reason);
+  const originalAt = find(OUTCOME.original);
   // Separate Credit and Debit columns: the debit one is the payment, the other is money in.
   const split = creditAt >= 0 && debitAt >= 0;
   if (split) at.amount = debitAt;
@@ -185,14 +242,40 @@ export function parseStatement(file: ImportFile): StatementLine[] {
     const cell = (key: ColumnKey) => (fields[at[key]] ?? '').trim();
     const reference = cell('reference').toUpperCase();
     const paidOn = parseStatementDate(cell('date'));
-    const amountPaise = parseRupees(cell('amount'));
     const credit =
       split && cell('amount') === '' && (fields[creditAt] ?? '').trim() !== '';
     const narration = cell('narration');
+    const text = (index: number) =>
+      index < 0 ? '' : (fields[index] ?? '').trim();
+    const status = text(statusAt);
+    const returnCode = text(returnCodeAt);
+    // The bank's own signals decide, not the narration: a status word, else a return code (a Dr/Cr type alone is
+    // direction, not outcome). A status that is none of the known words is refused rather than read as a payment.
+    let kind: StatementKind = 'PAID';
+    let unknownStatus = false;
+    if (STATUS_FAILED.test(status)) kind = 'FAILED';
+    else if (STATUS_RETURNED.test(status)) kind = 'RETURNED';
+    else if (status !== '' && !STATUS_PAID.test(status)) unknownStatus = true;
+    else if (status === '' && returnCode !== '') kind = 'RETURNED';
+    // A return comes back as money in: with split columns its amount is in the Credit column.
+    const amountPaise = parseRupees(
+      cell('amount') || (split && kind === 'RETURNED' ? text(creditAt) : ''),
+    );
+    const reason = (text(reasonAt) || returnCode).slice(
+      0,
+      MAX_DISBURSEMENT_REASON,
+    );
+    const original = (text(originalAt) || reference).toUpperCase();
     const moneyIn =
-      credit ||
-      (typeAt >= 0 && /^(cr|credit)/i.test((fields[typeAt] ?? '').trim()));
-    const looksReturned = typeAt < 0 && !split && RETURN_WORDS.test(narration);
+      kind === 'PAID' &&
+      (credit ||
+        (typeAt >= 0 && /^(cr|credit)/i.test((fields[typeAt] ?? '').trim())));
+    const looksReturned =
+      kind === 'PAID' &&
+      typeAt < 0 &&
+      !split &&
+      statusAt < 0 &&
+      RETURN_WORDS.test(narration);
     const codes = [
       ...new Set([...narration.matchAll(CODE)].map((m) => Number(m[1]))),
     ];
@@ -203,17 +286,21 @@ export function parseStatement(file: ImportFile): StatementLine[] {
           ? `The reference is longer than ${MAX_DISBURSEMENT_REFERENCE} characters.`
           : paidOn === null
             ? 'The date is not YYYY-MM-DD or DD/MM/YYYY.'
-            : moneyIn
-              ? 'This is money in (a credit), not a payment.'
-              : amountPaise === null
-                ? 'The amount is not a number above zero.'
-                : looksReturned
-                  ? 'The narration looks like a return or refund, not a payment.'
-                  : codes.length === 0
-                    ? 'No payslip code (PAY-0001) in the narration.'
-                    : codes.length > 1
-                      ? 'The narration names more than one payslip.'
-                      : null;
+            : unknownStatus
+              ? `The status "${status}" is not one this import understands.`
+              : moneyIn
+                ? 'This is money in (a credit), not a payment.'
+                : amountPaise === null
+                  ? 'The amount is not a number above zero.'
+                  : kind !== 'PAID' && reason === ''
+                    ? "The bank's reason or return code is missing."
+                    : looksReturned
+                      ? 'The narration looks like a return or refund, not a payment.'
+                      : codes.length === 0
+                        ? 'No payslip code (PAY-0001) in the narration.'
+                        : codes.length > 1
+                          ? 'The narration names more than one payslip.'
+                          : null;
     return {
       line,
       reference,
@@ -221,6 +308,9 @@ export function parseStatement(file: ImportFile): StatementLine[] {
       amountPaise,
       code: codes.length === 1 ? codes[0] : null,
       problem,
+      kind,
+      reason: kind === 'PAID' ? null : reason,
+      originalReference: original,
     };
   });
 }

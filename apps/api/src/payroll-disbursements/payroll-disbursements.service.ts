@@ -446,39 +446,9 @@ export class PayrollDisbursementsService {
       select: { payslipId: true },
     });
     if (!found) throw new NotFoundException(DISBURSEMENT_NOT_FOUND);
-    const row = await this.prisma.$transaction(async (tx) => {
-      const payslip = await lockPayslip(tx, found.payslipId, {
-        inForce: false,
-      });
-      // Guarded on PAID, so a second reversal racing this one gets 409.
-      const { count } = await tx.payslipDisbursement.updateMany({
-        where: { id, status: 'PAID' },
-        data: {
-          status: 'REVERSED',
-          reverseReason: dto.reason,
-          reversedAt: new Date(),
-          reversedById: caller.id,
-        },
-      });
-      if (count === 0) {
-        throw new ConflictException('Only a paid payment can be reversed.');
-      }
-      await tx.payslipDisbursementEvent.create({
-        data: {
-          disbursementId: id,
-          toStatus: 'REVERSED',
-          note: dto.reason,
-          byId: caller.id,
-        },
-        select: { id: true },
-      });
-      await this.settle(tx, found.payslipId, netPayPaise(payslip));
-      const row = await tx.payslipDisbursement.findUniqueOrThrow({
-        where: { id },
-        select: DISBURSEMENT_SELECT,
-      });
-      return toResponse(row);
-    });
+    const row = await this.prisma.$transaction((tx) =>
+      this.reverseRow(tx, caller, id, found.payslipId, dto.reason),
+    );
     await this.notifyPaymentProblem(caller, row);
     return row;
   }
@@ -703,6 +673,8 @@ export class PayrollDisbursementsService {
         amountPaise: line.amountPaise,
         payslipCode: line.code,
         employee: null,
+        kind: line.kind,
+        reason: line.reason,
       };
       const failed = (message: string): StatementLineResult => ({
         ...base,
@@ -713,7 +685,7 @@ export class PayrollDisbursementsService {
         results.push(failed(line.problem));
         continue;
       }
-      const key = `${line.code}:${line.reference}`;
+      const key = `${line.code}:${line.kind}:${line.kind === 'RETURNED' ? line.originalReference : line.reference}`;
       if (seen.has(key)) {
         results.push(
           failed(
@@ -724,7 +696,7 @@ export class PayrollDisbursementsService {
       }
       seen.add(key);
       try {
-        const result = dryRun
+        const judged = dryRun
           ? await this.judge(
               this.prisma,
               caller,
@@ -735,7 +707,12 @@ export class PayrollDisbursementsService {
           : await this.prisma.$transaction((tx) =>
               this.judge(tx, caller, line, true, 0),
             );
-        if (dryRun && result.outcome === 'MATCHED') {
+        const result = judged.result;
+        // Told after the commit, like a hand-recorded failure or reversal (D-417).
+        if (judged.written) {
+          await this.notifyPaymentProblem(caller, judged.written);
+        }
+        if (dryRun && result.outcome === 'MATCHED' && line.kind === 'PAID') {
           claimed.set(
             line.code as number,
             (claimed.get(line.code as number) ?? 0) + (line.amountPaise ?? 0),
@@ -764,7 +741,11 @@ export class PayrollDisbursementsService {
     return {
       dryRun,
       matchedCount: matched.length,
-      matchedPaise: matched.reduce((sum, r) => sum + (r.amountPaise ?? 0), 0),
+      matchedPaise: matched
+        .filter((r) => r.kind === 'PAID')
+        .reduce((sum, r) => sum + (r.amountPaise ?? 0), 0),
+      failedCount: matched.filter((r) => r.kind === 'FAILED').length,
+      returnedCount: matched.filter((r) => r.kind === 'RETURNED').length,
       alreadyRecordedCount: results.filter(
         (r) => r.outcome === 'ALREADY_RECORDED',
       ).length,
@@ -785,7 +766,10 @@ export class PayrollDisbursementsService {
     line: StatementLine,
     record: boolean,
     claimedPaise: number,
-  ): Promise<StatementLineResult> {
+  ): Promise<{
+    result: StatementLineResult;
+    written: DisbursementResponse | null;
+  }> {
     const paidOn = line.paidOn as string;
     const amountPaise = line.amountPaise as number;
     const code = line.code as number;
@@ -795,6 +779,8 @@ export class PayrollDisbursementsService {
       paidOn,
       amountPaise,
       payslipCode: code,
+      kind: line.kind,
+      reason: line.reason,
     };
     const found = await db.payslip.findFirst({
       where: { AND: [{ code }, payslipScope(caller), { archivedAt: null }] },
@@ -821,12 +807,23 @@ export class PayrollDisbursementsService {
             approvedAt: true,
           },
         });
+    if (line.kind === 'RETURNED') {
+      return this.judgeReturn(
+        db,
+        caller,
+        line,
+        base,
+        found.id,
+        employee,
+        record,
+      );
+    }
     const earlier = await db.payslipDisbursement.findFirst({
       where: { payslipId: found.id, reference: line.reference },
       select: { status: true },
     });
     if (earlier) {
-      return {
+      const result: StatementLineResult = {
         ...base,
         employee,
         outcome: 'ALREADY_RECORDED',
@@ -837,10 +834,39 @@ export class PayrollDisbursementsService {
               ? 'This reference was recorded as a failed payment. Record the payment by hand if the bank paid it.'
               : 'This reference is already recorded for this payslip.',
       };
+      return { result, written: null };
     }
     this.assertDay(paidOn);
     this.assertPayable(payslip, paidOn);
     const net = netPayPaise(payslip);
+    if (line.kind === 'FAILED') {
+      // A refused payment moves no money: it only has to be a plausible one (the manual rule), not the exact balance.
+      if (amountPaise > net) {
+        throw new BadRequestException(
+          "The amount is more than this payslip's net pay.",
+        );
+      }
+      const written = record
+        ? await this.write(db, caller, {
+            payslipId: found.id,
+            net,
+            status: 'FAILED',
+            amountPaise,
+            reference: line.reference,
+            paidOn,
+            reason: line.reason,
+          })
+        : null;
+      return {
+        result: {
+          ...base,
+          employee,
+          outcome: record ? 'RECORDED' : 'MATCHED',
+          message: null,
+        },
+        written,
+      };
+    }
     const owed = net - payslip.disbursedPaise - claimedPaise;
     if (net <= 0 || owed <= 0) {
       throw new ConflictException(
@@ -864,10 +890,82 @@ export class PayrollDisbursementsService {
       });
     }
     return {
-      ...base,
-      employee,
-      outcome: record ? 'RECORDED' : 'MATCHED',
-      message: null,
+      result: {
+        ...base,
+        employee,
+        outcome: record ? 'RECORDED' : 'MATCHED',
+        message: null,
+      },
+      written: null,
+    };
+  }
+
+  /**
+   * A returned line (T-1220, D-1113): the bank took a paid payment back. The payment is found by the original
+   * reference on the same payslip and reversed with the bank's reason, exactly as `reverse` does. Anything that is
+   * not one paid payment of the same amount is listed, not guessed at.
+   */
+  private async judgeReturn(
+    db: Prisma.TransactionClient,
+    caller: Caller,
+    line: StatementLine,
+    base: Omit<StatementLineResult, 'employee' | 'outcome' | 'message'>,
+    payslipId: string,
+    employee: string,
+    record: boolean,
+  ): Promise<{
+    result: StatementLineResult;
+    written: DisbursementResponse | null;
+  }> {
+    this.assertDay(line.paidOn as string);
+    const target = await db.payslipDisbursement.findFirst({
+      where: {
+        payslipId,
+        reference: line.originalReference,
+        status: { in: ['PAID', 'REVERSED'] },
+      },
+      orderBy: { createdAt: 'desc' },
+      select: { id: true, status: true, amountPaise: true },
+    });
+    const code = payslipCodeText(line.code as number);
+    if (!target) {
+      throw new NotFoundException(
+        `There is no paid payment with reference ${line.originalReference} on ${code} to take back.`,
+      );
+    }
+    if (target.status === 'REVERSED') {
+      return {
+        result: {
+          ...base,
+          employee,
+          outcome: 'ALREADY_RECORDED',
+          message: 'This payment was already reversed.',
+        },
+        written: null,
+      };
+    }
+    if (target.amountPaise !== line.amountPaise) {
+      throw new ConflictException(
+        `The return is ${formatRupees(line.amountPaise as number)} but the payment was ${formatRupees(target.amountPaise)}. Reverse it by hand if only part came back.`,
+      );
+    }
+    const written = record
+      ? await this.reverseRow(
+          db,
+          caller,
+          target.id,
+          payslipId,
+          line.reason as string,
+        )
+      : null;
+    return {
+      result: {
+        ...base,
+        employee,
+        outcome: record ? 'RECORDED' : 'MATCHED',
+        message: null,
+      },
+      written,
     };
   }
 
@@ -932,6 +1030,45 @@ export class PayrollDisbursementsService {
       return rows.length;
     });
     return { approved, needOtherApprover: open.length - mine.length };
+  }
+
+  /** Marks one paid payment reversed and settles the payslip, under the payslip's lock; the one reversal writer. */
+  private async reverseRow(
+    tx: Prisma.TransactionClient,
+    caller: Caller,
+    id: string,
+    payslipId: string,
+    reason: string,
+  ): Promise<DisbursementResponse> {
+    const payslip = await lockPayslip(tx, payslipId, { inForce: false });
+    // Guarded on PAID, so a second reversal racing this one gets 409.
+    const { count } = await tx.payslipDisbursement.updateMany({
+      where: { id, status: 'PAID' },
+      data: {
+        status: 'REVERSED',
+        reverseReason: reason,
+        reversedAt: new Date(),
+        reversedById: caller.id,
+      },
+    });
+    if (count === 0) {
+      throw new ConflictException('Only a paid payment can be reversed.');
+    }
+    await tx.payslipDisbursementEvent.create({
+      data: {
+        disbursementId: id,
+        toStatus: 'REVERSED',
+        note: reason,
+        byId: caller.id,
+      },
+      select: { id: true },
+    });
+    await this.settle(tx, payslipId, netPayPaise(payslip));
+    const row = await tx.payslipDisbursement.findUniqueOrThrow({
+      where: { id },
+      select: DISBURSEMENT_SELECT,
+    });
+    return toResponse(row);
   }
 
   /** 404 unless every payslip is in the caller's scope and in force; the scope itself is `payslipScope`. */
