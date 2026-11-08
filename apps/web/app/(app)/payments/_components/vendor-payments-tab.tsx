@@ -100,6 +100,7 @@ export function VendorPaymentsTab({
   const status = VENDOR_PAYOUT_STATUSES.find((s) => s === searchParams.get("status"));
   const eligibility = VENDOR_COMMISSION_ELIGIBILITIES.find((e) => e === searchParams.get("eligibility"));
   const approval = VENDOR_PAYOUT_APPROVAL_STATES.find((a) => a === searchParams.get("approval"));
+  const liabilityToRecord = searchParams.get("liabilityToRecord") === "true";
   const step = useApprovePayoutStep();
   const isBoss = isOwner(useCurrentUser().role);
   const runStep = (payout: VendorPayout, which: "approve" | "release") =>
@@ -108,9 +109,9 @@ export function VendorPaymentsTab({
       { onSuccess: () => toast.success(`${vendorPayoutCode(payout.code)} ${STEP_DONE[which]}`), onError: (e) => toast.error(e.message) },
     );
   const showActions = canWrite || canApprove || canHold || canRecordLiability || canDecideLiability;
-  const { data, isPending, error, isFetching } = useVendorPayoutList({ q: q || undefined, status, eligibility, approval, page, pageSize: DEFAULT_PAGE_SIZE });
+  const { data, isPending, error, isFetching } = useVendorPayoutList({ q: q || undefined, status, eligibility, approval, liabilityToRecord: liabilityToRecord || undefined, page, pageSize: DEFAULT_PAGE_SIZE });
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
-  const filtered = Boolean(q || status || eligibility || approval);
+  const filtered = Boolean(q || status || eligibility || approval || liabilityToRecord);
   const today = todayInIndia();
 
   return (
@@ -166,6 +167,15 @@ export function VendorPaymentsTab({
                 {VENDOR_COMMISSION_ELIGIBILITY_LABEL[e]}
               </SelectItem>
             ))}
+          </SelectContent>
+        </Select>
+        <Select value={liabilityToRecord ? "true" : ALL} onValueChange={(v) => setParams({ liabilityToRecord: v === "true" ? "true" : null, page: null })}>
+          <SelectTrigger className="w-full sm:w-52" aria-label="Filter by liability">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALL}>All payouts</SelectItem>
+            <SelectItem value="true">Liability to record</SelectItem>
           </SelectContent>
         </Select>
       </div>
@@ -245,6 +255,12 @@ export function VendorPaymentsTab({
                       <span className="mt-1 block max-w-56 text-xs whitespace-normal text-muted-foreground">Blocked: {payout.blockedBy.map((b) => VENDOR_COMMISSION_BLOCKER_LABEL[b]).join("; ")}</span>
                     )}
                     {payout.status === "DUE" && payout.paidPaise > 0 && <span className="mt-1 block text-xs text-muted-foreground">Part paid {formatPaise(payout.paidPaise)}</span>}
+                    {payout.liabilityToRecord && payout.droppedInPeriodOn && (
+                      <span className="mt-1 block">
+                        <StatusBadge tone="warning">Liability to record</StatusBadge>
+                        <span className="block max-w-56 text-xs whitespace-normal text-muted-foreground">Dropped {formatBusinessDate(payout.droppedInPeriodOn)}, inside the replacement period</span>
+                      </span>
+                    )}
                     {payout.liability && payout.liability.status !== "REJECTED" && (
                       <span className="mt-1 block">
                         <VendorLiabilityBadge liability={payout.liability} />

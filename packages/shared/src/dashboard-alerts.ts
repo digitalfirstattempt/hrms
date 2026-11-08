@@ -5,6 +5,7 @@ import { RENEWAL_WRITE_ROLES } from "./client-renewals.js";
 import { canAccess, findNavItem } from "./nav.js";
 import { MANAGEMENT_ROLES, ROLES, SCHEDULING_ROLES, RECRUITING_ROLES, type Role } from "./roles.js";
 import { VENDOR_PAYOUT_WRITE_ROLES } from "./vendors.js";
+import { VENDOR_LIABILITY_RECORD_ROLES } from "./vendor-liability.js";
 
 /**
  * Dashboard alerts and to-dos (T-779, F-011): a clickable count of things that wait for the signed-in person
@@ -26,6 +27,7 @@ export const ALERT_KINDS = [
   "JOININGS_TOMORROW",
   "INTERVIEWS_TO_UPDATE",
   "VENDOR_PAYOUTS_DUE",
+  "VENDOR_LIABILITIES_TO_RECORD",
   "POLICIES_TO_READ",
   "CLIENT_ESCALATIONS_OPEN",
   "AGREEMENT_RENEWALS_OPEN",
@@ -60,6 +62,7 @@ export const ALERTS: Record<AlertKind, AlertInfo> = {
   JOININGS_TOMORROW: { label: "Joinings tomorrow", slug: "joinings", href: "/joinings?view=tomorrow", roles: JOINING_WRITE_ROLES },
   INTERVIEWS_TO_UPDATE: { label: "Interviews to update", slug: "interviews", href: "/interviews?when=PAST&outcome=SCHEDULED", roles: RECRUITING_ROLES },
   VENDOR_PAYOUTS_DUE: { label: "Vendor payouts due", slug: "payments", href: "/payments?tab=vendors&status=DUE", roles: VENDOR_PAYOUT_WRITE_ROLES },
+  VENDOR_LIABILITIES_TO_RECORD: { label: "Vendor liabilities to record", slug: "payments", href: "/payments?tab=vendors&liabilityToRecord=true", roles: VENDOR_LIABILITY_RECORD_ROLES },
   POLICIES_TO_READ: { label: "Policies to read", slug: "policies", href: "/policies", roles: ROLES },
   CLIENT_ESCALATIONS_OPEN: { label: "Open client escalations", slug: "clients", href: "/clients", roles: MANAGEMENT_ROLES },
   AGREEMENT_RENEWALS_OPEN: { label: "Agreements to renew", slug: "clients", href: "/clients/renewals", roles: RENEWAL_WRITE_ROLES },

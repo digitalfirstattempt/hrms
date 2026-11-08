@@ -5124,6 +5124,9 @@ model VendorPayout {
   /// Joining date + the replacement days of the terms the row was raised under (T-995, D-390); null when none. Moves with
   /// `dueOn` when the joining date moves. A `DUE` payout is not eligible before it.
   replacementEndsOn DateTime?          @db.Date
+  /// The India day the candidate was moved out of Joined to Dropped inside the replacement period (T-1081, D-926); null otherwise.
+  /// With no liability row on the payout it is the "Liability to record" flag. Cleared when the candidate is moved back to Joined.
+  droppedInPeriodOn DateTime?          @db.Date
   status            VendorPayoutStatus @default(DUE)
   // The payment (T-514). All set when `status` is PAID, all null otherwise (CHECK).
   paidOn            DateTime?          @db.Date

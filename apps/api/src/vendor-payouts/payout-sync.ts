@@ -5,6 +5,7 @@ import {
   addDays,
   daysBetween,
   fromDbDate,
+  indiaDay,
   sentenceDay,
   toDbDate,
 } from '../common/date-only.js';
@@ -43,7 +44,39 @@ export async function syncVendorPayout(
     await raisePayout(tx, move);
   } else if (move.from === 'JOINED' && move.to !== 'JOINED') {
     await cancelDuePayout(tx, move);
+    if (move.to === 'DROPPED') await flagDropInPeriod(tx, move);
   }
+  if (move.to === 'JOINED' && move.from === 'DROPPED') {
+    // Back at Joined: the earlier drop no longer stands (T-1081, D-926).
+    await tx.vendorPayout.updateMany({
+      where: {
+        joining: { submissionId: move.submissionId },
+        droppedInPeriodOn: { not: null },
+      },
+      data: { droppedInPeriodOn: null },
+    });
+  }
+}
+
+/**
+ * Stamps the payout of a candidate moved to Dropped inside its replacement period (T-1081, D-926): the day is today's India
+ * day, which must fall before the stored period end. A payout the move cancelled, one with no period and one dropped
+ * after the period are not stamped. The stamp with no liability on the payout is the "Liability to record" flag.
+ */
+async function flagDropInPeriod(
+  tx: Prisma.TransactionClient,
+  move: StageMove,
+  now: Date = new Date(),
+): Promise<void> {
+  const today = indiaDay(now);
+  await tx.vendorPayout.updateMany({
+    where: {
+      joining: { submissionId: move.submissionId },
+      status: { not: 'CANCELLED' },
+      replacementEndsOn: { gt: toDbDate(today) },
+    },
+    data: { droppedInPeriodOn: toDbDate(today) },
+  });
 }
 
 /**
