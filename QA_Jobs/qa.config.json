@@ -1,0 +1,15 @@
+{
+  "name": "First Attempt HRMS",
+  "xlsx": "feature-test-matrix.xlsx",
+  "flow_sheets": [
+    "Flows"
+  ],
+  "sheet_order": [
+    "Staff app",
+    "Vendor portal",
+    "Public",
+    "API"
+  ],
+  "e2e_dir": "apps/web/e2e",
+  "spec_dir": "flows"
+}

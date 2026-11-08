@@ -28,3 +28,8 @@ apps/web/playwright-report/
 supabase/.temp/
 # Backup files (BACKUP_DIR, D-265)
 backups/
+
+# QA ledger (local state)
+QA_Jobs/qa.db*
+QA_Jobs/runs/
+QA_Jobs/dashboard.html
