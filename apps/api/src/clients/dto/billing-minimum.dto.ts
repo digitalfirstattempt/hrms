@@ -51,6 +51,16 @@ export class SetBillingMinimumDto {
   @Min(1, { message: 'Set the committed head count above zero.' })
   @Max(MINIMUM_HEADCOUNT_MAX, { message: 'That head count is too large.' })
   minHeadcount?: number | null;
+
+  @ApiPropertyOptional({
+    type: String,
+    example: '2026-12',
+    description:
+      'The month these figures start to apply (YYYY-MM). Left out = no start month: they apply to every month before the first dated step.',
+  })
+  @IsOptional()
+  @Matches(MONTH_PATTERN, { message: 'Enter the month as YYYY-MM.' })
+  effectiveFrom?: string;
 }
 
 /** One month's exception (T-896, D-373): WAIVED clears the minimum, OVERRIDE replaces the figures it names. */

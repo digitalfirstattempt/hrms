@@ -50007,6 +50007,28 @@
           "totalPaise"
         ]
       },
+      "ScheduledMinimum": {
+        "type": "object",
+        "properties": {
+          "effectiveFrom": {
+            "type": "string",
+            "format": "date"
+          },
+          "minMonthlyPaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "minHeadcount": {
+            "type": "number",
+            "nullable": true
+          }
+        },
+        "required": [
+          "effectiveFrom",
+          "minMonthlyPaise",
+          "minHeadcount"
+        ]
+      },
       "BillingMinimumResponse": {
         "type": "object",
         "properties": {
@@ -50016,6 +50038,11 @@
           },
           "minHeadcount": {
             "type": "number",
+            "nullable": true
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "format": "date",
             "nullable": true
           },
           "updatedAt": {
@@ -50032,6 +50059,12 @@
               }
             ]
           },
+          "later": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScheduledMinimum"
+            }
+          },
           "warning": {
             "type": "string",
             "nullable": true
@@ -50040,8 +50073,10 @@
         "required": [
           "minMonthlyPaise",
           "minHeadcount",
+          "effectiveFrom",
           "updatedAt",
           "updatedBy",
+          "later",
           "warning"
         ]
       },
@@ -50061,6 +50096,11 @@
             "minimum": 1,
             "maximum": 100000,
             "description": "People billed for at least this many each month. Per head only."
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "example": "2026-12",
+            "description": "The month these figures start to apply (YYYY-MM). Left out = no start month: they apply to every month before the first dated step."
           }
         }
       },

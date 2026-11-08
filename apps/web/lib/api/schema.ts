@@ -13913,12 +13913,21 @@ export interface components {
             minimumTopUpPaise: number;
             totalPaise: number;
         };
+        ScheduledMinimum: {
+            /** Format: date */
+            effectiveFrom: string;
+            minMonthlyPaise: number | null;
+            minHeadcount: number | null;
+        };
         BillingMinimumResponse: {
             minMonthlyPaise: number | null;
             minHeadcount: number | null;
+            /** Format: date */
+            effectiveFrom: string | null;
             /** Format: date-time */
             updatedAt: string | null;
             updatedBy: components["schemas"]["ClientManager"] | null;
+            later: components["schemas"]["ScheduledMinimum"][];
             warning: string | null;
         };
         SetBillingMinimumDto: {
@@ -13926,6 +13935,11 @@ export interface components {
             minMonthlyPaise?: number | null;
             /** @description People billed for at least this many each month. Per head only. */
             minHeadcount?: number | null;
+            /**
+             * @description The month these figures start to apply (YYYY-MM). Left out = no start month: they apply to every month before the first dated step.
+             * @example 2026-12
+             */
+            effectiveFrom?: string;
         };
         MinimumExceptionResponse: {
             /** Format: uuid */

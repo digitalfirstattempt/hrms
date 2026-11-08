@@ -364,6 +364,88 @@ describe('Minimum billing (e2e)', () => {
     });
   });
 
+  it('a minimum set from a later month does not apply to an earlier month (T-1151, D-1106)', async () => {
+    const client = await twoSites();
+    const quoteFor = (month: string) =>
+      get(
+        cookies.manager,
+        `/clients/${client.id}/commercial-terms/staffing-quote?month=${month}`,
+      );
+    // From September: August is priced without it, September with it.
+    const dated = await put(cookies.boss, path(client.id), {
+      minMonthlyPaise: 1_000_000,
+      effectiveFrom: '2026-09',
+    });
+    expect(dated.status, JSON.stringify(dated.body)).toBe(200);
+    expect((await quoteFor('2026-08')).body).toMatchObject({
+      minMonthlyPaise: null,
+      totalPaise: 600_000,
+    });
+    expect((await quoteFor('2026-09')).body.minMonthlyPaise).toBe(1_000_000);
+    // August's invoice preview is not topped up either.
+    const aug = await preview(cookies.accounts, {
+      clientId: client.id,
+      month: MONTH,
+    });
+    expect(aug.status, JSON.stringify(aug.body)).toBe(200);
+    expect(aug.body.basis.minimum).toBeNull();
+    expect(JSON.stringify(aug.body)).not.toContain('STAFFING_MINIMUM');
+
+    // A step from August on top: August now has its figure, a later one its own.
+    await put(cookies.boss, path(client.id), {
+      minMonthlyPaise: 700_000,
+      effectiveFrom: '2026-08',
+    });
+    expect((await quoteFor('2026-08')).body.minMonthlyPaise).toBe(700_000);
+    expect((await quoteFor('2026-09')).body.minMonthlyPaise).toBe(1_000_000);
+    // Before every step: none.
+    expect((await quoteFor('2026-07')).body.minMonthlyPaise).toBeNull();
+
+    // Equal to what already applies from that month: no new row.
+    const before = await prisma.clientBillingMinimumChange.count({
+      where: { clientId: client.id },
+    });
+    await put(cookies.boss, path(client.id), {
+      minMonthlyPaise: 1_000_000,
+      effectiveFrom: '2026-10',
+    });
+    expect(
+      await prisma.clientBillingMinimumChange.count({
+        where: { clientId: client.id },
+      }),
+    ).toBe(before);
+
+    // A far step is listed as later, and a bad month is a 400.
+    await put(cookies.boss, path(client.id), {
+      minMonthlyPaise: 2_000_000,
+      effectiveFrom: '2099-01',
+    });
+    const shown = await get(cookies.boss, path(client.id));
+    expect(shown.body.later).toEqual([
+      {
+        effectiveFrom: '2099-01-01',
+        minMonthlyPaise: 2_000_000,
+        minHeadcount: null,
+      },
+    ]);
+    expect(
+      (
+        await put(cookies.boss, path(client.id), {
+          minMonthlyPaise: 1,
+          effectiveFrom: '2026-13',
+        })
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await put(cookies.manager, path(client.id), {
+          minMonthlyPaise: 1,
+          effectiveFrom: '2026-09',
+        })
+      ).status,
+    ).toBe(403);
+  });
+
   it('a month exception waives or replaces the figures, once, with a reason, until it is cancelled', async () => {
     const client = await twoSites();
     await put(cookies.boss, path(client.id), { minMonthlyPaise: 1_000_000 });
