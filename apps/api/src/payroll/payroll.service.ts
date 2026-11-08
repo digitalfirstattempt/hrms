@@ -799,6 +799,23 @@ export class PayrollService {
       names.add(row.componentName);
       exemptByPerson.set(row.userId, names);
     }
+    // People whose approved final settlement pays their pay for this month (T-1095, D-1110): the run writes no
+    // payslip for them and names them. A settlement covered by a live payslip pays no pending salary, so it
+    // never skips (a later void of that payslip must still be paid by the re-run).
+    const settledIds = new Set(
+      (
+        await this.prisma.deploymentSettlement.findMany({
+          where: {
+            userId: { in: people.map((p) => p.id) },
+            month: monthDate,
+            status: 'APPROVED',
+            coveredByPayslip: false,
+          },
+          select: { userId: true },
+        })
+      ).map((row) => row.userId),
+    );
+    const settledNames: string[] = [];
     const overridesByPerson = new Map<string, typeof overrides>();
     for (const override of overrides) {
       const list = overridesByPerson.get(override.userId) ?? [];
@@ -848,6 +865,10 @@ export class PayrollService {
     for (const person of people) {
       if (person.payslips.some((slip) => slip.archivedAt === null)) {
         alreadyGenerated += 1;
+        continue;
+      }
+      if (settledIds.has(person.id)) {
+        settledNames.push(person.name);
         continue;
       }
       if (!person.salaryPaise || person.salaryPaise <= 0) {
@@ -947,6 +968,8 @@ export class PayrollService {
       if (open) openVoids.set(person.id, open.id);
     }
     const negativeNetPeople = negativeNet.slice(0, NEGATIVE_NET_NAMES_MAX);
+    const settled = settledNames.length;
+    const settledPeople = settledNames.slice(0, NEGATIVE_NET_NAMES_MAX);
     if (data.length === 0) {
       return {
         month,
@@ -956,6 +979,8 @@ export class PayrollService {
         missingSalary,
         negativeNet: negativeNet.length,
         negativeNetPeople,
+        settled,
+        settledPeople,
         ...NO_COST,
       };
     }
@@ -1130,6 +1155,8 @@ export class PayrollService {
       missingSalary,
       negativeNet: negativeNet.length,
       negativeNetPeople,
+      settled,
+      settledPeople,
       ...totals,
       agencyCostPaise: agencyCostPaise(totals),
     };

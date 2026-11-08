@@ -10,6 +10,8 @@ const RUN: PayrollRun = {
   missingSalary: 0,
   negativeNet: 0,
   negativeNetPeople: [],
+  settled: 0,
+  settledPeople: [],
   grossPaise: 0,
   earningsPaise: 0,
   unpaidLeavePaise: 0,
@@ -44,6 +46,11 @@ describe("runSummary", () => {
     expect(text).toContain("2 without a salary were skipped.");
     expect(text).toContain("1 skipped because their deductions are more than their pay and earnings (Deepa).");
     expect(text).toContain("then run again.");
+  });
+
+  it("names people skipped for an approved settlement", () => {
+    const text = runSummary({ ...RUN, settled: 1, settledPeople: ["Deepa"] });
+    expect(text).toContain("1 skipped because their final settlement for this month is approved (Deepa).");
   });
 
   it('says "and others" when more people were skipped than are named', () => {

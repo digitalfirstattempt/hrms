@@ -53814,6 +53814,15 @@
               "type": "string"
             }
           },
+          "settled": {
+            "type": "number"
+          },
+          "settledPeople": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "grossPaise": {
             "type": "number"
           },
@@ -53838,6 +53847,8 @@
           "missingSalary",
           "negativeNet",
           "negativeNetPeople",
+          "settled",
+          "settledPeople",
           "grossPaise",
           "earningsPaise",
           "unpaidLeavePaise",

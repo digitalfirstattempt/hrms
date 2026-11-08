@@ -15,6 +15,11 @@ export function runSummary(result: PayrollRun) {
     const more = result.negativeNet > result.negativeNetPeople.length ? " and others" : "";
     parts.push(`${result.negativeNet} skipped because their deductions are more than their pay and earnings (${names}${more}). Lower a deduction in Settings or raise their salary, then run again.`);
   }
+  if (result.settled > 0) {
+    const names = result.settledPeople.join(", ");
+    const more = result.settled > result.settledPeople.length ? " and others" : "";
+    parts.push(`${result.settled} skipped because their final settlement for this month is approved (${names}${more}).`);
+  }
   return parts.join(" ");
 }
 
