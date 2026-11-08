@@ -62,6 +62,13 @@ import {
 } from './staffing-invoice.js';
 import { toStaffingBasis, type StaffingBasis } from './staffing-basis.js';
 
+/** The month after `YYYY-MM`. */
+function nextMonth(month: string): string {
+  const y = Number(month.slice(0, 4));
+  const m = Number(month.slice(5, 7));
+  return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`;
+}
+
 /** The figures a month's invoice was built from: the same standing figures and the same live exception, or it is stale. */
 function sameMinimum(a: MinimumForMonth, b: MinimumForMonth): boolean {
   return (
@@ -512,6 +519,9 @@ export class StaffingInvoicesService {
             ...(await this.quarterBilled(client.id, dto.month, this.prisma)),
           }
         : null;
+    if (raising && quarter) {
+      await this.assertQuarterInvoiced(client.id, dto.month);
+    }
     const plan = planStaffingLines(
       terms,
       dto.month,
@@ -721,7 +731,11 @@ export class StaffingInvoicesService {
     clientId: string,
     month: string,
     db: Pick<Prisma.TransactionClient, 'invoice'>,
-  ): Promise<{ billedFeePaise: number; alreadyTrueUpPaise: number }> {
+  ): Promise<{
+    billedFeePaise: number;
+    alreadyTrueUpPaise: number;
+    unreadable: string[];
+  }> {
     const rows = await db.invoice.findMany({
       where: {
         clientId,
@@ -732,20 +746,79 @@ export class StaffingInvoicesService {
           lte: toDbDate(`${month}-01`),
         },
       },
-      select: { staffingBasis: true },
+      select: { number: true, staffingBasis: true },
     });
     let billedFeePaise = 0;
     let alreadyTrueUpPaise = 0;
+    const unreadable: string[] = [];
     for (const r of rows) {
       const basis = toStaffingBasis(r.staffingBasis);
-      if (!basis) continue;
+      if (!basis) {
+        unreadable.push(r.number);
+        continue;
+      }
       billedFeePaise +=
         basis.serviceFeePaise +
         (basis.minimum?.commitmentPaise ?? 0) +
         (basis.minimum?.topUpPaise ?? 0);
       alreadyTrueUpPaise += basis.quarterTrueUpPaise;
     }
-    return { billedFeePaise, alreadyTrueUpPaise };
+    return { billedFeePaise, alreadyTrueUpPaise, unreadable };
+  }
+
+  /**
+   * The true-up counts only what the quarter's live invoices billed, so the quarter-end raise waits until every earlier
+   * month that has approved cost is invoiced (every billable site, for a client billed per site) and until every
+   * invoice of the quarter has a readable basis. Otherwise a month raised afterwards would bill on top of the true-up.
+   */
+  private async assertQuarterInvoiced(
+    clientId: string,
+    month: string,
+  ): Promise<void> {
+    const billed = await this.quarterBilled(clientId, month, this.prisma);
+    if (billed.unreadable.length > 0) {
+      throw new ConflictException(
+        `${billed.unreadable.join(', ')} ${billed.unreadable.length === 1 ? 'has' : 'have'} no readable billing basis, so this quarter's true-up can't be worked out. Void and re-raise ${billed.unreadable.length === 1 ? 'it' : 'them'} first.`,
+      );
+    }
+    const mode = await this.siteBilling.modeOf(clientId);
+    const live = await this.prisma.invoice.findMany({
+      where: {
+        clientId,
+        kind: 'STAFFING',
+        status: 'ISSUED',
+        billingMonth: {
+          gte: toDbDate(`${quarterStartMonth(month)}-01`),
+          lt: toDbDate(`${month}-01`),
+        },
+      },
+      select: { billingMonth: true, siteKey: true },
+    });
+    const first = quarterStartMonth(month);
+    for (let m = first; m < month; m = nextMonth(m)) {
+      const { groups } = await this.groups(clientId, m);
+      if (groups.length === 0) continue;
+      const rows = live.filter(
+        (r) => r.billingMonth?.toISOString().slice(0, 7) === m,
+      );
+      if (rows.some((r) => r.siteKey === '')) continue;
+      if (mode === 'CONSOLIDATED') {
+        if (rows.length === 0) {
+          throw new ConflictException(
+            `${monthLabel(m)} has approved cost but no invoice. Raise it before the quarter-end invoice, so the quarterly true-up counts it.`,
+          );
+        }
+        continue;
+      }
+      const missing = groups
+        .map((g) => g.site)
+        .filter((site) => !rows.some((r) => r.siteKey === siteKeyOf(site)));
+      if (missing.length > 0) {
+        throw new ConflictException(
+          `${monthLabel(m)} has no invoice for ${missing.join(', ')}. Raise it before the quarter-end invoice, so the quarterly true-up counts it.`,
+        );
+      }
+    }
   }
 
   private basisOf(

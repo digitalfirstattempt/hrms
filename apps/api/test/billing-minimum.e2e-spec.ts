@@ -435,6 +435,51 @@ describe('Minimum billing (e2e)', () => {
     expect(twice.status).toBe(409);
   });
 
+  it('refuses the quarter-end invoice until the quarter\'s earlier months are invoiced (T-1150)', async () => {
+    const client = await twoSites();
+    await put(cookies.boss, path(client.id), { minQuarterlyPaise: 1_500_000 });
+    await septemberFor(client.id);
+    // August has approved cost but no invoice: raising September first would bill a true-up that August then adds to.
+    const early = await raise(cookies.accounts, {
+      clientId: client.id,
+      month: '2026-09',
+    });
+    expect(early.status, JSON.stringify(early.body)).toBe(409);
+    expect(early.body.message).toMatch(/August 2026/);
+    const aug = await raise(cookies.accounts, {
+      clientId: client.id,
+      month: MONTH,
+    });
+    expect(aug.status, JSON.stringify(aug.body)).toBe(201);
+    const sep = await raise(cookies.accounts, {
+      clientId: client.id,
+      month: '2026-09',
+    });
+    expect(sep.status, JSON.stringify(sep.body)).toBe(201);
+    expect(sep.body.subtotalPaise).toBe(1_100_000);
+  });
+
+  it('refuses the quarter-end invoice when an earlier invoice has no readable basis (T-1150)', async () => {
+    const client = await twoSites();
+    await put(cookies.boss, path(client.id), { minQuarterlyPaise: 1_500_000 });
+    await septemberFor(client.id);
+    const aug = await raise(cookies.accounts, {
+      clientId: client.id,
+      month: MONTH,
+    });
+    expect(aug.status, JSON.stringify(aug.body)).toBe(201);
+    await prisma.invoice.update({
+      where: { id: aug.body.id },
+      data: { staffingBasis: { legacy: true } },
+    });
+    const sep = await raise(cookies.accounts, {
+      clientId: client.id,
+      month: '2026-09',
+    });
+    expect(sep.status, JSON.stringify(sep.body)).toBe(409);
+    expect(sep.body.message).toMatch(/readable billing basis/);
+  });
+
   it('a quarter that reaches the commitment bills no true-up and a waiver clears it', async () => {
     const met = await twoSites();
     await put(cookies.boss, path(met.id), { minQuarterlyPaise: 700_000 });
