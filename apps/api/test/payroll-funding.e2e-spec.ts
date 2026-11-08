@@ -180,13 +180,14 @@ describe('Payroll funding (e2e)', () => {
     amountPaise: number,
     tdsPaise = 0,
     archived = false,
+    receivedOn = day('2032-07-12'),
   ) =>
     createPaymentRow(prisma, {
       data: {
         invoiceId,
         amountPaise,
         tdsPaise,
-        receivedOn: day('2032-07-12'),
+        receivedOn,
         method: 'BANK_TRANSFER',
         recordedById: by,
         ...(archived && { archivedAt: new Date() }),
@@ -369,6 +370,41 @@ describe('Payroll funding (e2e)', () => {
       prefundedPaise: 900_000,
       fundsPaise: 2_500_000,
       shortagePaise: 3_100_000,
+    });
+  });
+
+  it('cuts cash, offsets and advances at month end, counting an entry dated on the last day', async () => {
+    const { boss, manager, first } = await build();
+    const adv = await deposit(first.id, boss.id, 'ADVANCE');
+    await entry(adv.id, boss.id, 'RECEIVED', 1_000_000, {
+      occurredOn: day('2032-07-31'),
+    });
+    await entry(adv.id, boss.id, 'RECEIVED', 500_000, {
+      occurredOn: day('2032-08-01'),
+    });
+    const july = await invoice(first.id, boss.id, {
+      kind: 'STAFFING',
+      billingMonth: '2032-07-01',
+      date: '2032-08-01',
+      settled: 0,
+    });
+    await entry(adv.id, boss.id, 'OFFSET', -200_000, {
+      invoiceId: july.id,
+      occurredOn: day('2032-07-31'),
+    });
+    await entry(adv.id, boss.id, 'OFFSET', -300_000, {
+      invoiceId: july.id,
+      occurredOn: day('2032-08-01'),
+    });
+    await cashPayment(july.id, boss.id, 100_000, 0, false, day('2032-07-31'));
+    await cashPayment(july.id, boss.id, 400_000, 0, false, day('2032-08-01'));
+    const res = await (
+      await get(manager, `/payroll-funding?month=${MONTH}`)
+    ).expect(200);
+    // Advance as of July 31: 1_000_000 - 200_000; prefunded 100_000 cash + 200_000 applied.
+    expect(res.body.items[0]).toMatchObject({
+      advanceBalancePaise: 800_000,
+      prefundedPaise: 300_000,
     });
   });
 

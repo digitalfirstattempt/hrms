@@ -232,7 +232,7 @@ export class PayrollFundingService {
       cash AS (
         SELECT s."clientId", SUM(p."amountPaise")::bigint AS "paise"
         FROM staffing s
-        JOIN "payments" p ON p."invoiceId" = s."id" AND p."archivedAt" IS NULL
+        JOIN "payments" p ON p."invoiceId" = s."id" AND p."archivedAt" IS NULL AND p."receivedOn" <= ${last}::date
         GROUP BY s."clientId"
       ),
       applied AS (
