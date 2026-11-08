@@ -94,18 +94,24 @@ describe('Client-wise payroll profitability (e2e)', () => {
       select: { id: true },
     });
 
+  let siteSeq = 0;
+
   /** An invoice of 1_180_000 with a subtotal of 1_000_000 (18% GST) unless `total` is given. */
   const invoice = (
     clientId: string,
     createdById: string,
     options: {
       date?: string;
+      billingMonth?: string;
       total?: number;
       settled?: number;
       status?: 'ISSUED' | 'VOID';
+      kind?: 'PLACEMENT' | 'STAFFING';
     } = {},
   ) => {
     const date = options.date ?? '2032-05-10';
+    const kind = options.kind ?? 'STAFFING';
+    siteSeq += 1;
     const total = options.total ?? 1_180_000;
     const gst = Math.round((total * 18) / 118);
     return prisma.invoice.create({
@@ -127,6 +133,17 @@ describe('Client-wise payroll profitability (e2e)', () => {
         totalPaise: total,
         settledPaise: options.settled ?? 0,
         status: options.status ?? 'ISSUED',
+        kind,
+        // A staffing invoice bills a month (T-1163); the site key keeps several in one month apart.
+        ...(kind === 'STAFFING'
+          ? {
+              billingMonth: toDbDate(
+                options.billingMonth ?? `${date.slice(0, 7)}-01`,
+              ),
+              siteKey: `s${siteSeq}`,
+              site: `S${siteSeq}`,
+            }
+          : {}),
         createdById,
       },
       select: { id: true },
@@ -325,6 +342,73 @@ describe('Client-wise payroll profitability (e2e)', () => {
       revenuePaise: 1_400_000,
       feeMarginPaise: -4_310_000,
       outstandingPaise: 1_370_000,
+    });
+  });
+
+  it('ignores a placement invoice: it changes neither revenue nor outstanding (T-1163)', async () => {
+    const { boss, manager } = await build();
+    const only = await client(manager);
+    await invoice(only.id, boss.id, { kind: 'PLACEMENT', total: 236_000 });
+    const path = `/payroll-profitability?month=${MONTH}&clientId=${only.id}`;
+    const before = await (await get(boss, path)).expect(200);
+    expect(before.body.items).toHaveLength(0);
+    await invoice(only.id, boss.id, { total: 236_000 });
+    const after = await (await get(boss, path)).expect(200);
+    expect(after.body.items[0]).toMatchObject({
+      invoicedPaise: 200_000,
+      outstandingPaise: 236_000,
+    });
+  });
+
+  it('counts a staffing invoice in its billing month, not its invoice date month (T-1163)', async () => {
+    const { boss, manager } = await build();
+    const only = await client(manager);
+    await invoice(only.id, boss.id, {
+      date: '2032-06-03',
+      billingMonth: '2032-05-01',
+      total: 236_000,
+    });
+    await invoice(only.id, boss.id, {
+      date: '2032-05-28',
+      billingMonth: '2032-04-01',
+      total: 118_000,
+    });
+    const may = await (
+      await get(
+        boss,
+        `/payroll-profitability?month=${MONTH}&clientId=${only.id}`,
+      )
+    ).expect(200);
+    expect(may.body.items).toHaveLength(1);
+    expect(may.body.items[0]).toMatchObject({
+      invoicedPaise: 200_000,
+      outstandingPaise: 236_000,
+    });
+    const june = await (
+      await get(boss, `/payroll-profitability?month=2032-06&clientId=${only.id}`)
+    ).expect(200);
+    expect(june.body.items).toHaveLength(0);
+  });
+
+  it('ignores a write-off on a placement invoice (T-1163)', async () => {
+    const { boss, manager } = await build();
+    const only = await client(manager);
+    await invoice(only.id, boss.id, { total: 236_000 });
+    const placement = await invoice(only.id, boss.id, {
+      kind: 'PLACEMENT',
+      total: 118_000,
+    });
+    await writeOff(placement.id, 118_000, 'APPROVED', boss.id);
+    const res = await (
+      await get(
+        boss,
+        `/payroll-profitability?month=${MONTH}&clientId=${only.id}`,
+      )
+    ).expect(200);
+    expect(res.body.items[0]).toMatchObject({
+      invoicedPaise: 200_000,
+      writtenOffPaise: 0,
+      revenuePaise: 200_000,
     });
   });
 

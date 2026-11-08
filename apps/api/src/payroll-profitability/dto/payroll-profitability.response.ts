@@ -10,7 +10,7 @@ export class PayrollProfitabilityFigures {
   @ApiProperty()
   payslipCount: number;
 
-  /** Subtotals (before GST) of the issued invoices dated in the month. */
+  /** Subtotals (before GST) of the issued staffing invoices billed for the month. */
   @ApiProperty({ type: Number })
   invoicedPaise: number;
 

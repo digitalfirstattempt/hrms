@@ -41,7 +41,7 @@ describe('payrollProfitabilityCsv', () => {
     const lines = csv.trimEnd().split('\r\n');
     expect(lines).toHaveLength(3);
     expect(lines[0]).toBe(
-      'Client,Client code,Sites,People,People with a payslip,Invoiced (INR),Written off (INR),Revenue by invoice date (INR),Payroll (INR),Employer (INR),Fee margin (INR),Margin (%),Outstanding (INR)',
+      'Client,Client code,Sites,People,People with a payslip,Invoiced (INR),Written off (INR),Revenue by billing month (INR),Payroll (INR),Employer (INR),Fee margin (INR),Margin (%),Outstanding (INR)',
     );
     expect(lines[1]).toBe(
       'Deepa Traders,CLI-0007,"Nashik, Pune",3,2,15000.00,1000.00,14000.00,51100.00,6000.00,-43100.00,-307.86,13700.50',
