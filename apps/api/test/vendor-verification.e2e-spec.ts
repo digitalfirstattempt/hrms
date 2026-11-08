@@ -312,6 +312,55 @@ describe('Vendor onboarding and verification (e2e)', () => {
       ).toBe(before + 2);
     });
 
+    it('keeps an optional GSTIN encrypted, masked, revealed with a log row, and refuses a mistyped one', async () => {
+      const GSTIN = '27AAPFU0939F1ZV';
+      const id = await addVendor();
+      await fillAgency(id);
+      const saved = await write(c.manager, 'patch', `/vendors/${id}/identity`, {
+        gstin: GSTIN.toLowerCase(),
+      }).expect(200);
+      expect(saved.body.gstin).toBe('XXXXXXXXXXXF1ZV');
+      expect(JSON.stringify(saved.body)).not.toContain(GSTIN);
+      const row = await prisma.vendorIdentity.findUniqueOrThrow({
+        where: { vendorId: id },
+      });
+      expect(row.gstinCipher).toMatch(/^1\./);
+      expect(JSON.stringify(row)).not.toContain(GSTIN);
+      const read = await get(c.accounts, `/vendors/${id}/identity`).expect(200);
+      expect(read.body.gstin).toBe(saved.body.gstin);
+      const revealed = await write(
+        c.accounts,
+        'post',
+        `/vendors/${id}/identity/reveal`,
+        { field: 'GSTIN' },
+      ).expect(200);
+      expect(revealed.body).toEqual({ field: 'GSTIN', value: GSTIN });
+      expect(
+        await prisma.vendorIdentityEvent.count({
+          where: { vendorId: id, field: 'GSTIN', kind: 'REVEALED' },
+        }),
+      ).toBe(1);
+      expect(
+        await prisma.vendorIdentityEvent.count({
+          where: { vendorId: id, field: 'GSTIN', kind: 'CHANGED' },
+        }),
+      ).toBe(1);
+      // The plain vendor responses never carry the encrypted value; a tl cannot read it.
+      await write(c.tl, 'post', `/vendors/${id}/identity/reveal`, {
+        field: 'GSTIN',
+      }).expect(403);
+      const bad = await write(c.manager, 'patch', `/vendors/${id}/identity`, {
+        gstin: '27AAPFU0939F1ZA',
+      }).expect(400);
+      expect(Object.keys(bad.body.fields)).toEqual(['gstin']);
+      await write(c.manager, 'patch', `/vendors/${id}/identity`, {
+        gstin: null,
+      }).expect(200);
+      await write(c.manager, 'post', `/vendors/${id}/identity/reveal`, {
+        field: 'GSTIN',
+      }).expect(404);
+    });
+
     it('checks formats without repeating the value', async () => {
       const id = await addVendor();
       const res = await write(c.manager, 'patch', `/vendors/${id}/identity`, {

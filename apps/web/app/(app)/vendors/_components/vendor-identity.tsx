@@ -17,7 +17,7 @@ import { useRevealVendorIdentity, useUpdateVendorIdentity, useVendorIdentity, ty
 /** How long a revealed value stays on screen before it is masked again. */
 const REVEAL_MS = 30_000;
 
-type SecretKey = "aadhaar" | "pan" | "companyPan" | "bankAccount";
+type SecretKey = "aadhaar" | "pan" | "companyPan" | "gstin" | "bankAccount";
 type SecretRow = { field: VendorIdentitySecretField; key: SecretKey; label: string; placeholder: string; inputMode: "numeric" | "text" };
 
 /** The labels say whose number it is: the freelancer's own, or the authorized person's. */
@@ -28,6 +28,7 @@ function secretRows(type: VendorType): SecretRow[] {
     { field: "PAN", key: "pan", label: `${person}PAN`, placeholder: "ABCDE1234F", inputMode: "text" },
   ];
   if (type === "AGENCY") rows.push({ field: "COMPANY_PAN", key: "companyPan", label: VENDOR_IDENTITY_FIELD_LABEL.COMPANY_PAN, placeholder: "ABCDE1234F", inputMode: "text" });
+  if (type === "AGENCY") rows.push({ field: "GSTIN", key: "gstin", label: `${VENDOR_IDENTITY_FIELD_LABEL.GSTIN} (optional)`, placeholder: "27AAPFU0939F1ZV", inputMode: "text" });
   rows.push({ field: "BANK_ACCOUNT", key: "bankAccount", label: VENDOR_IDENTITY_FIELD_LABEL.BANK_ACCOUNT, placeholder: "9 to 18 digits", inputMode: "numeric" });
   return rows;
 }
@@ -39,7 +40,7 @@ const PLAIN: { key: "bankName" | "ifsc" | "accountHolderName"; field: VendorIden
 ];
 
 /**
- * A vendor's identity, tax and bank details (T-846, F-113, D-294): Aadhaar, PAN, company PAN and the bank account
+ * A vendor's identity, tax and bank details (T-846, F-113, D-294): Aadhaar, PAN, company PAN, the optional GSTIN and the bank account
  * arrive masked and "Reveal" asks the API for one plain value (logged), hidden again after 30 seconds. The Owner and
  * Managers edit (`canWrite`) while the review is open; the API refuses a change once it is decided. Only the Owner,
  * Managers and Accounts reach this at all.

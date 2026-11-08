@@ -48,6 +48,7 @@ const CIPHER_COLUMN = {
   PAN: 'panCipher',
   COMPANY_PAN: 'companyPanCipher',
   BANK_ACCOUNT: 'bankAccountCipher',
+  GSTIN: 'gstinCipher',
 } as const satisfies Record<VendorIdentitySecretField, string>;
 type CipherColumn = (typeof CIPHER_COLUMN)[VendorIdentitySecretField];
 
@@ -57,6 +58,7 @@ const MASK: Record<VendorIdentitySecretField, (plain: string) => string> = {
   PAN: (plain) => `XXXXXX${plain.slice(-4)}`,
   COMPANY_PAN: (plain) => `XXXXXX${plain.slice(-4)}`,
   BANK_ACCOUNT: (plain) => `XXXXXX${plain.slice(-4)}`,
+  GSTIN: (plain) => `XXXXXXXXXXX${plain.slice(-4)}`,
 };
 
 /** Request key of each secret field. */
@@ -65,6 +67,7 @@ const DTO_KEY = {
   PAN: 'pan',
   COMPANY_PAN: 'companyPan',
   BANK_ACCOUNT: 'bankAccount',
+  GSTIN: 'gstin',
 } as const satisfies Record<
   VendorIdentitySecretField,
   keyof UpdateVendorIdentityDto
@@ -86,6 +89,7 @@ export const IDENTITY_SELECT = {
   panCipher: true,
   companyPanCipher: true,
   bankAccountCipher: true,
+  gstinCipher: true,
   authorizedPersonName: true,
   bankName: true,
   ifsc: true,
@@ -304,6 +308,7 @@ export class VendorIdentityService {
           panCipher: true,
           companyPanCipher: true,
           bankAccountCipher: true,
+          gstinCipher: true,
           updatedAt: true,
         },
       });
@@ -344,6 +349,7 @@ export class VendorIdentityService {
               panCipher: row.panCipher,
               companyPanCipher: row.companyPanCipher,
               bankAccountCipher: row.bankAccountCipher,
+              gstinCipher: row.gstinCipher,
             },
             data: { ...data, updatedAt: row.updatedAt },
           });
@@ -382,6 +388,7 @@ export class VendorIdentityService {
       pan: mask('PAN'),
       companyPan: mask('COMPANY_PAN'),
       bankAccount: mask('BANK_ACCOUNT'),
+      gstin: mask('GSTIN'),
       authorizedPersonName: row?.authorizedPersonName ?? null,
       bankName: row?.bankName ?? null,
       ifsc: row?.ifsc ?? null,

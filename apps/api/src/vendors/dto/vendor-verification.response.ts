@@ -23,7 +23,7 @@ import {
 import { PersonSummary } from '../../common/person-summary.response.js';
 
 /**
- * A vendor's identity and bank details, masked (T-846, D-294). The four secret values carry their last four characters
+ * A vendor's identity and bank details, masked (T-846, D-294). The five secret values carry their last four characters
  * only; `null` means not added. The full value is only ever in `RevealedVendorIdentityResponse`.
  */
 export class VendorIdentityResponse {
@@ -38,6 +38,9 @@ export class VendorIdentityResponse {
 
   @ApiProperty({ type: String, nullable: true })
   bankAccount: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  gstin: string | null;
 
   @ApiProperty({ type: String, nullable: true })
   authorizedPersonName: string | null;

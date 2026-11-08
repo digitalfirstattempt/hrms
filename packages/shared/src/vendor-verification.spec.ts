@@ -37,6 +37,9 @@ describe("vendor verification", () => {
     expect(stepsUsingField("AGENCY", "PAN")).toEqual(["IDENTITY"]);
     expect(stepsUsingField("FREELANCER", "PAN")).toEqual(["TAX"]);
     expect(stepsUsingField("AGENCY", "COMPANY_PAN")).toEqual(["TAX"]);
+    expect(stepsUsingField("AGENCY", "GSTIN")).toEqual(["TAX"]);
+    expect(stepsUsingField("FREELANCER", "GSTIN")).toEqual([]);
+    expect(missingStepFields("AGENCY", "TAX", new Set(["COMPANY_PAN"]))).toEqual([]);
   });
 
   it("only APPROVED passes the gate", () => {
@@ -54,8 +57,8 @@ describe("canRevealVendorIdentity", () => {
     expect(canRevealVendorIdentity("ACCOUNTS", "AADHAAR")).toBe(false);
   });
 
-  it("lets Accounts reveal a PAN, a company PAN and a bank account", () => {
-    for (const field of ["PAN", "COMPANY_PAN", "BANK_ACCOUNT"] as const) {
+  it("lets Accounts reveal a PAN, a company PAN, a GSTIN and a bank account", () => {
+    for (const field of ["PAN", "COMPANY_PAN", "GSTIN", "BANK_ACCOUNT"] as const) {
       expect(canRevealVendorIdentity("ACCOUNTS", field)).toBe(true);
     }
   });
