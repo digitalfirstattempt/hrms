@@ -47,6 +47,8 @@ const SELECT = {
   status: true,
   createdAt: true,
   closedAt: true,
+  autoOffset: true,
+  expiresOn: true,
   clientId: true,
   client: { select: { name: true } },
   agreementId: true,
@@ -64,6 +66,7 @@ function respond(row: Row, balancePaise: number): DepositResponse {
     clientName: client.name,
     agreementTitle: agreement?.title ?? null,
     balancePaise,
+    expiresOn: row.expiresOn ? fromDbDate(row.expiresOn) : null,
     createdAt: row.createdAt.toISOString(),
     closedAt: row.closedAt?.toISOString() ?? null,
   };
@@ -241,12 +244,24 @@ export class ClientDepositsService {
         );
       }
     }
+    if (dto.kind !== 'ADVANCE' && (dto.autoOffset || dto.expiresOn)) {
+      throw new BadRequestException(
+        'Only an advance can offset invoices or expire.',
+      );
+    }
+    if (dto.expiresOn && dto.expiresOn < day.toISOString().slice(0, 10)) {
+      throw new BadRequestException(
+        'The expiry can not be before the day received.',
+      );
+    }
     const created = await this.prisma.clientDeposit.create({
       data: {
         clientId: dto.clientId,
         agreementId: dto.agreementId ?? null,
         kind: dto.kind,
         title: dto.title,
+        autoOffset: dto.autoOffset ?? false,
+        expiresOn: dto.expiresOn ? toDbDate(dto.expiresOn) : null,
         openedById: caller.id,
         entries: {
           create: {

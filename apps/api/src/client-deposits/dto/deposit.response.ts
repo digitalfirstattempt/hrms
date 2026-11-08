@@ -45,6 +45,12 @@ export class DepositResponse {
   @ApiProperty({ type: String, nullable: true })
   agreementTitle: string | null;
 
+  @ApiProperty()
+  autoOffset: boolean;
+
+  @ApiProperty({ type: String, format: 'date', nullable: true })
+  expiresOn: string | null;
+
   /** What is held now: the sum of the ledger. 0 once closed. */
   @ApiProperty({ type: 'integer', minimum: 0 })
   balancePaise: number;

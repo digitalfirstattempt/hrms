@@ -11,6 +11,7 @@ import {
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
+  IsBoolean,
   IsIn,
   IsInt,
   IsISO8601,
@@ -100,4 +101,20 @@ export class CreateDepositDto {
   @IsString()
   @MaxLength(DEPOSIT_NOTE_MAX)
   note?: string | null;
+
+  /** ADVANCE only: offset this balance against every later staffing invoice of the client until it runs out (T-1154, D-1142). */
+  @ApiPropertyOptional({ type: Boolean })
+  @IsOptional()
+  @IsBoolean({ message: 'Choose whether to offset invoices automatically.' })
+  autoOffset?: boolean;
+
+  /** ADVANCE only: the last day the advance is offset against invoices, `YYYY-MM-DD`; empty = no expiry. */
+  @ApiPropertyOptional({ type: String, format: 'date', nullable: true })
+  @IsOptional()
+  @Transform(trimOrNull)
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, {
+    message: 'Enter the expiry as YYYY-MM-DD.',
+  })
+  @IsISO8601({ strict: true }, { message: 'Enter a real expiry date.' })
+  expiresOn?: string | null;
 }

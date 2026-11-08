@@ -17855,6 +17855,9 @@ export interface components {
             /** Format: uuid */
             agreementId: string | null;
             agreementTitle: string | null;
+            autoOffset: boolean;
+            /** Format: date */
+            expiresOn: string | null;
             balancePaise: number;
             openedBy: components["schemas"]["DepositPerson"];
             /** Format: date-time */
@@ -17920,6 +17923,9 @@ export interface components {
             method?: "BANK_TRANSFER" | "UPI" | "CHEQUE" | "CASH" | "OTHER" | null;
             reference?: string | null;
             note?: string | null;
+            autoOffset?: boolean;
+            /** Format: date */
+            expiresOn?: string | null;
         };
         RecordDepositEntryDto: {
             /** @enum {string} */

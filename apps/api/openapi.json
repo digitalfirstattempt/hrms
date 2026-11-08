@@ -64889,6 +64889,14 @@
             "type": "string",
             "nullable": true
           },
+          "autoOffset": {
+            "type": "boolean"
+          },
+          "expiresOn": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
           "balancePaise": {
             "type": "integer",
             "minimum": 0
@@ -64924,6 +64932,8 @@
           "clientName",
           "agreementId",
           "agreementTitle",
+          "autoOffset",
+          "expiresOn",
           "balancePaise",
           "openedBy",
           "createdAt",
@@ -65141,6 +65151,14 @@
             "type": "string",
             "nullable": true,
             "maxLength": 1000
+          },
+          "autoOffset": {
+            "type": "boolean"
+          },
+          "expiresOn": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
           }
         },
         "required": [
