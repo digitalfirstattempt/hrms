@@ -13,6 +13,7 @@ import {
   disbursementExceptionOf,
   disbursementStateOf,
   netPayPaise,
+  type BankFileLayout,
   type DisbursementState,
   STATEMENT_IMPORT_MAX_ROWS,
 } from '@fa/shared';
@@ -31,7 +32,8 @@ import { EmployeeIdentityService } from '../employees/employee-identity.service.
 import { formatRupees } from '../payments/rupees.js';
 import { monthBounds, PAYROLL_RUN_MAX } from '../payroll/payroll.service.js';
 import {
-  bankFileCsv,
+  bankFileFor,
+  bankFileName,
   parseStatement,
   payslipCodeText,
   type BankFileRow,
@@ -621,6 +623,7 @@ export class PayrollDisbursementsService {
   async bankFile(
     caller: Caller,
     month: string,
+    layout: BankFileLayout = 'GENERIC',
   ): Promise<{ fileName: string; csv: string }> {
     const rows = await this.payables(caller, month);
     const payees = await this.identity.revealPayees(caller, [
@@ -645,7 +648,10 @@ export class PayrollDisbursementsService {
         'No approved payslip of this month has a balance and bank details to put in a file.',
       );
     }
-    return { fileName: `bank-file-${month}.csv`, csv: bankFileCsv(file) };
+    return {
+      fileName: bankFileName(month, layout),
+      csv: bankFileFor(layout, file),
+    };
   }
 
   /** Dry run of a statement: every line judged, nothing written (T-1023, D-394). */

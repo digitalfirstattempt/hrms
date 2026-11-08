@@ -1,4 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { BankFileLayout } from "@fa/shared";
 import { api } from "@/lib/api/client";
 import { saveBlob } from "@/lib/save-blob";
 import { unwrap } from "@/lib/api/errors";
@@ -102,9 +103,9 @@ export function useBankFilePreview(month: string, enabled: boolean) {
 /** Downloads the bank bulk-transfer CSV (`GET /payroll-disbursements/bank-file`); the API logs each account number it reveals. */
 export function useDownloadBankFile() {
   return useMutation({
-    mutationFn: async (month: string) => {
-      const blob = await unwrap(api.GET("/payroll-disbursements/bank-file", { params: { query: { month } }, parseAs: "blob" }));
-      saveBlob(blob, `bank-file-${month}.csv`);
+    mutationFn: async ({ month, layout }: { month: string; layout: BankFileLayout }) => {
+      const blob = await unwrap(api.GET("/payroll-disbursements/bank-file", { params: { query: { month, layout } }, parseAs: "blob" }));
+      saveBlob(blob, layout === "GENERIC" ? `bank-file-${month}.csv` : `bank-file-${layout.toLowerCase()}-${month}.csv`);
     },
   });
 }

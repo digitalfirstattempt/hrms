@@ -1,4 +1,5 @@
 import {
+  type BankFileLayout,
   importHeaderKey,
   MAX_DISBURSEMENT_REASON,
   MAX_DISBURSEMENT_REFERENCE,
@@ -61,6 +62,103 @@ export function bankFileCsv(rows: readonly BankFileRow[]): string {
     line(['Total', null, null, null, null, rupeesText(total), null]),
   ];
   return BOM + out.join('\r\n') + '\r\n';
+}
+
+/** One bank's template: its header row and how one payment becomes one row. */
+interface BankLayout {
+  headers: string[];
+  row: (r: BankFileRow) => (string | number | null)[];
+}
+
+/** RTGS from 2 lakh up, NEFT below (the RBI floor for RTGS). */
+const RTGS_FLOOR_PAISE = 200000 * 100;
+const narration = (r: BankFileRow) =>
+  `Salary ${r.month} ${payslipCodeText(r.code)}`;
+
+/**
+ * Bank-specific upload templates (T-1221, D-1122): the header row and column order each bank's bulk-payment
+ * upload expects. They have no totals row and no byte-order mark (a bank tool reads the first row as headers).
+ * Every layout keeps the payslip code in the narration so the statement still matches (D-394).
+ */
+const BANK_LAYOUTS: Record<Exclude<BankFileLayout, 'GENERIC'>, BankLayout> = {
+  HDFC: {
+    headers: [
+      'Transaction Type',
+      'Beneficiary Code',
+      'Beneficiary Account Number',
+      'Transaction Amount',
+      'Beneficiary Name',
+      'Beneficiary IFSC',
+      'Narration',
+    ],
+    row: (r) => [
+      r.amountPaise >= RTGS_FLOOR_PAISE ? 'R' : 'N',
+      payslipCodeText(r.code),
+      r.accountNumber,
+      rupeesText(r.amountPaise),
+      r.beneficiary,
+      r.ifsc,
+      narration(r),
+    ],
+  },
+  ICICI: {
+    headers: [
+      'Payment Mode',
+      'Beneficiary Name',
+      'Beneficiary Account No',
+      'Beneficiary IFSC',
+      'Amount',
+      'Payment Remarks',
+    ],
+    row: (r) => [
+      r.amountPaise >= RTGS_FLOOR_PAISE ? 'RTGS' : 'NEFT',
+      r.beneficiary,
+      r.accountNumber,
+      r.ifsc,
+      rupeesText(r.amountPaise),
+      narration(r),
+    ],
+  },
+  SBI: {
+    headers: [
+      'Sr No',
+      'Beneficiary Name',
+      'Beneficiary Account Number',
+      'IFSC Code',
+      'Amount',
+      'Remarks',
+    ],
+    row: (r) => [
+      r.code,
+      r.beneficiary,
+      r.accountNumber,
+      r.ifsc,
+      rupeesText(r.amountPaise),
+      narration(r),
+    ],
+  },
+};
+
+/** The file name for a layout: the generic file keeps its old name. */
+export function bankFileName(month: string, layout: BankFileLayout): string {
+  return layout === 'GENERIC'
+    ? `bank-file-${month}.csv`
+    : `bank-file-${layout.toLowerCase()}-${month}.csv`;
+}
+
+/** The bank file in the chosen layout; `GENERIC` is `bankFileCsv`. */
+export function bankFileFor(
+  layout: BankFileLayout,
+  rows: readonly BankFileRow[],
+): string {
+  if (layout === 'GENERIC') return bankFileCsv(rows);
+  const spec = BANK_LAYOUTS[layout];
+  const line = (cells: (string | number | null)[]) =>
+    cells.map((cell) => csvField(cell)).join(',');
+  return (
+    [line(spec.headers), ...rows.map((r) => line(spec.row(r)))].join('\r\n') +
+    '\r\n'
+  );
 }
 
 /** One statement line, read. `problem` is set when the line cannot be used; the other fields are what could be read. */
