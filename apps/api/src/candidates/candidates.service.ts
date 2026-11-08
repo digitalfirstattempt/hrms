@@ -15,6 +15,9 @@ import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import {
   applyCustomChanges,
+  compareCustom,
+  customFilterWhere,
+  liveFieldOf,
   normalizeCustomChanges,
   readCustomValues,
   type CustomChanges,
@@ -55,6 +58,8 @@ export type VendorOrigin = {
   submittedByVendorUserId: string;
 };
 
+/** Most matches a sort by a custom field orders in memory (T-986, D-933). */
+const CUSTOM_SORT_MAX = 5000;
 const NOT_FOUND = 'This candidate was not found.';
 const NO_RESUME = 'This candidate has no resume yet.';
 const NOT_A_VENDOR_CANDIDATE =
@@ -234,7 +239,38 @@ export class CandidatesService {
     }
     if (query.ownerId) filters.push({ ownerId: query.ownerId });
     if (query.q) filters.push(candidateSearch(query.q));
+    if (query.customValue && !query.customField) {
+      throw new BadRequestException({
+        statusCode: 400,
+        message: ['Choose the field to filter by.'],
+        error: 'Bad Request',
+        fields: { customField: ['Choose the field to filter by.'] },
+      });
+    }
+    const defs =
+      query.customField || query.sortField
+        ? await this.prisma.candidateField.findMany({
+            where: { agencyId: caller.agencyId, archivedAt: null },
+            select: { id: true, label: true, type: true, options: true },
+          })
+        : [];
+    if (query.customField && query.customValue) {
+      filters.push(
+        customFilterWhere(
+          liveFieldOf(defs, query.customField, 'customField'),
+          query.customValue,
+        ),
+      );
+    }
     const where: Prisma.CandidateWhereInput = { AND: filters };
+    if (query.sortField) {
+      return this.listByCustomField(
+        caller,
+        query,
+        where,
+        liveFieldOf(defs, query.sortField, 'sortField').id,
+      );
+    }
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.candidate.findMany({
         where,
@@ -247,6 +283,57 @@ export class CandidatesService {
     return {
       items: rows.map(toResponse),
       total,
+      page: query.page,
+      pageSize: query.pageSize,
+    };
+  }
+
+  /**
+   * The list ordered by one custom field (T-986, D-933). The values sit in a JSON column, so the matches' ids and
+   * values (at most `CUSTOM_SORT_MAX`, else a 400 asking to narrow) are ordered here, one page is cut and only that
+   * page is read in full. Candidates with no value come last whatever the direction; ties keep newest first.
+   */
+  private async listByCustomField(
+    caller: Caller,
+    query: ListCandidatesQuery,
+    where: Prisma.CandidateWhereInput,
+    fieldId: string,
+  ): Promise<CandidatePage> {
+    const found = await this.prisma.candidate.findMany({
+      where,
+      select: { id: true, customFields: true },
+      orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+      take: CUSTOM_SORT_MAX + 1,
+    });
+    if (found.length > CUSTOM_SORT_MAX) {
+      throw new BadRequestException(
+        `Too many candidates match to sort by a custom field (more than ${CUSTOM_SORT_MAX}). Narrow the search, then sort again.`,
+      );
+    }
+    const dir = query.sortDir ?? 'asc';
+    const ordered = found
+      .map((c, i) => ({
+        id: c.id,
+        i,
+        value: readCustomValues(c.customFields)[fieldId],
+      }))
+      .sort((a, b) => compareCustom(a.value, b.value, dir) || a.i - b.i);
+    const ids = ordered
+      .slice((query.page - 1) * query.pageSize, query.page * query.pageSize)
+      .map((c) => c.id);
+    const rows = ids.length
+      ? await this.prisma.candidate.findMany({
+          where: { AND: [where, { id: { in: ids } }] },
+          select: candidateSelect(caller),
+        })
+      : [];
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    return {
+      items: ids.flatMap((id) => {
+        const row = byId.get(id);
+        return row ? [toResponse(row)] : [];
+      }),
+      total: found.length,
       page: query.page,
       pageSize: query.pageSize,
     };

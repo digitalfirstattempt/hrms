@@ -1,6 +1,11 @@
 import { BadRequestException } from '@nestjs/common';
 import {
   BUILDER_FILTER,
+  CANDIDATE_FIELDS_MAX,
+  CUSTOM_COLUMN_PREFIX,
+  builderColumnsFor,
+  customBuilderColumn,
+  type BuilderColumn,
   stageName,
   INVOICE_STANDING_LABEL,
   type BuilderDataset,
@@ -20,6 +25,7 @@ import {
   submissionSearch,
 } from '../common/live-submission.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { readCustomValues } from '../candidates/candidate-fields.js';
 import { loadPipelineRules } from '../pipeline-config/pipeline-rules.js';
 import { outstandingOf, standingOf } from '../invoices/gst.js';
 import { standingWhere } from '../invoices/invoice-totals.js';
@@ -63,6 +69,26 @@ export type BuilderDatasetDef = {
     fee: boolean,
   ): Promise<BuilderRow[]>;
 };
+
+/**
+ * The columns a role is offered for a dataset: the fixed list, and for candidates one column per live custom field of
+ * the caller's agency (T-986, D-933), oldest field first. The one place the offered list is built for the API.
+ */
+export async function offeredColumns(
+  db: Pick<Prisma.TransactionClient, 'candidateField'>,
+  user: Pick<Caller, 'role' | 'agencyId'>,
+  dataset: BuilderDataset,
+): Promise<BuilderColumn[]> {
+  const fixed = builderColumnsFor(user.role, dataset);
+  if (dataset !== 'CANDIDATES') return fixed;
+  const fields = await db.candidateField.findMany({
+    where: { agencyId: user.agencyId, archivedAt: null },
+    select: { id: true, label: true },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    take: CANDIDATE_FIELDS_MAX,
+  });
+  return [...fixed, ...fields.map(customBuilderColumn)];
+}
 
 const contains = (q: string) => ({ contains: q, mode: 'insensitive' as const });
 
@@ -138,6 +164,7 @@ const candidates: BuilderDatasetDef = {
         noticePeriodDays: true,
         education: true,
         createdAt: true,
+        customFields: true,
         owner: { select: { name: true } },
         vendor: { select: { name: true } },
       },
@@ -148,6 +175,13 @@ const candidates: BuilderDatasetDef = {
     return rows.map((r) => ({
       id: r.id,
       values: {
+        // One value per stored custom value, keyed `cf:<field id>` (T-986, D-933); the service keeps the live ones asked for.
+        ...Object.fromEntries(
+          Object.entries(readCustomValues(r.customFields)).map(([id, v]) => [
+            `${CUSTOM_COLUMN_PREFIX}${id}`,
+            typeof v === 'boolean' ? (v ? 'Yes' : 'No') : v,
+          ]),
+        ),
         code: padded('CAND', r.code),
         name: r.name,
         recruiter: r.owner.name,

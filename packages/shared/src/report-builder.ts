@@ -145,6 +145,14 @@ export function builderColumnsFor(role: Role, dataset: BuilderDataset): BuilderC
   return BUILDER_COLUMNS[dataset].filter((c) => c.isAllowed?.(role) ?? true);
 }
 
+/** Key prefix of a custom candidate field's column (T-986, D-933): `cf:<field id>`. */
+export const CUSTOM_COLUMN_PREFIX = "cf:";
+
+/** The candidates dataset's column for one live custom candidate field: text, never ticked by default. */
+export function customBuilderColumn(field: { id: string; label: string }): BuilderColumn {
+  return { key: `${CUSTOM_COLUMN_PREFIX}${field.id}`, label: field.label, format: "TEXT", preset: false };
+}
+
 /** The most rows one Excel or PDF download holds. A match with more rows is refused (400), never cut short, so the file always equals the preview total. */
 export const BUILDER_EXPORT_MAX_ROWS = 5000;
 

@@ -3,7 +3,6 @@ import {
   BUILDER_DATASET_LABEL,
   DATA_EXPORT_FIRST_DAY,
   DATA_EXPORT_MAX_ROWS,
-  builderColumnsFor,
   type BuilderDataset,
 } from '@fa/shared';
 import { inAgency } from '../common/agency.js';
@@ -12,7 +11,10 @@ import { PaginationQuery, pageArgs } from '../common/pagination.query.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { csvCell, csvField } from '../reports/report-csv.js';
-import { BUILDER_DATASET_DEFS } from '../reports/report-builder.js';
+import {
+  BUILDER_DATASET_DEFS,
+  offeredColumns,
+} from '../reports/report-builder.js';
 import type { Caller } from '../reports/report-metrics.js';
 import type {
   ReportCell,
@@ -63,7 +65,7 @@ export class DataExportsService {
         'The from date must be on or before the to date.',
       );
     }
-    const offered = builderColumnsFor(user.role, dataset);
+    const offered = await offeredColumns(this.prisma, user, dataset);
     const columns = offered.map((c) => ({
       key: c.key,
       label: c.label,
