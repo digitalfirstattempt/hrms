@@ -467,8 +467,42 @@ describe('Clients (e2e)', () => {
         name: client.name,
         status: 'ON_HOLD',
         city: null,
-        feePaise: 100000,
+        feePaise: null,
       });
+    });
+
+    it("a Manager's new fee waits as a pending revision, the Owner's applies at once (T-1040)", async () => {
+      const { boss, manager } = await org();
+      const client = await seedClient(manager, uniqueName());
+      const asked = await send(manager, 'patch', `/clients/${client.id}`, {
+        feePaise: 150000,
+        city: 'Pune',
+      }).then((r) => r.expect(200));
+      expect(asked.body).toMatchObject({ city: 'Pune', feePaise: null });
+      const pending = await prisma.clientFeeRevision.findMany({
+        where: { clientId: client.id, status: 'PENDING' },
+      });
+      expect(pending).toHaveLength(1);
+      expect(pending[0].feePaise).toBe(150000);
+      expect(pending[0].requestedById).toBe(manager.id);
+      // A second ask while one waits is refused.
+      await send(manager, 'patch', `/clients/${client.id}`, {
+        feePaise: 160000,
+      }).then((r) => r.expect(409));
+      // The same fee again is no change, so no request.
+      await send(manager, 'patch', `/clients/${client.id}`, {
+        city: 'Delhi',
+      }).then((r) => r.expect(200));
+
+      const direct = await send(boss, 'patch', `/clients/${client.id}`, {
+        feePaise: 200000,
+      }).then((r) => r.expect(200));
+      expect(direct.body.feePaise).toBe(200000);
+      expect(
+        await prisma.clientFeeRevision.count({
+          where: { clientId: client.id, status: 'APPROVED', feePaise: 200000 },
+        }),
+      ).toBe(1);
     });
 
     it('changes the service type, leaves it alone when absent, and is scoped (T-892)', async () => {

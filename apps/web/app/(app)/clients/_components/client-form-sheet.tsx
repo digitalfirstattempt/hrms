@@ -92,7 +92,15 @@ function ClientForm({ client, onCancel, onSaved }: { client: Client | null; onCa
       contractEndsOn: text("contractEndsOn") || null,
     };
     const onSuccess = (saved: Client) => {
-      toast.success(client ? `${saved.name} updated.` : `${saved.name} added.`);
+      // A Manager's new fee is not applied: the API holds it as a revision for approval (T-1040, D-954).
+      const feeAsked = client !== undefined && !meIsOwner && saved.feePaise !== feePaise;
+      toast.success(
+        feeAsked
+          ? `${saved.name} updated. The new fee is waiting for approval.`
+          : client
+            ? `${saved.name} updated.`
+            : `${saved.name} added.`,
+      );
       onSaved(saved);
     };
     if (client) update.mutate({ id: client.id, body }, { onSuccess });
@@ -181,7 +189,12 @@ function ClientForm({ client, onCancel, onSaved }: { client: Client | null; onCa
               </SelectContent>
             </Select>
           </Field>
-          <Field id="fee" label="Fee (₹)" error={feeError}>
+          <Field
+            id="fee"
+            label="Fee (₹)"
+            error={feeError}
+            hint={client && !meIsOwner ? "A new fee is sent for approval before it applies." : undefined}
+          >
             <Input
               id="fee"
               name="fee"
