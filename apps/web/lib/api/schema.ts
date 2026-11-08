@@ -19498,7 +19498,7 @@ export interface components {
             id: string;
             name: string;
             /** @enum {string} */
-            event: "candidate.created" | "submission.stage_changed";
+            event: "candidate.created" | "submission.stage_changed" | "joining.scheduled" | "invoice.issued";
             conditions: components["schemas"]["AutomationConditionResponse"][];
             actions: components["schemas"]["AutomationActionResponse"][];
             /** @description False while paused: it does not run. */
@@ -19536,14 +19536,14 @@ export interface components {
         CreateAutomationRuleDto: {
             name: string;
             /** @enum {string} */
-            event: "candidate.created" | "submission.stage_changed";
+            event: "candidate.created" | "submission.stage_changed" | "joining.scheduled" | "invoice.issued";
             conditions: components["schemas"]["RuleConditionDto"][];
             actions: components["schemas"]["RuleActionDto"][];
         };
         UpdateAutomationRuleDto: {
             name?: string;
             /** @enum {string} */
-            event?: "candidate.created" | "submission.stage_changed";
+            event?: "candidate.created" | "submission.stage_changed" | "joining.scheduled" | "invoice.issued";
             conditions?: components["schemas"]["RuleConditionDto"][];
             actions?: components["schemas"]["RuleActionDto"][];
         };
@@ -19560,8 +19560,8 @@ export interface components {
             ruleId: string;
             ruleName: string;
             /** @enum {string} */
-            event: "candidate.created" | "submission.stage_changed";
-            /** @description The id the event carried (a candidate or a submission). */
+            event: "candidate.created" | "submission.stage_changed" | "joining.scheduled" | "invoice.issued";
+            /** @description The id the event carried (a candidate, submission, joining or invoice). */
             subjectId: string;
             /** @enum {string} */
             status: "SUCCEEDED" | "PARTIAL" | "FAILED" | "BLOCKED";

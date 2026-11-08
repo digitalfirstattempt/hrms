@@ -71106,7 +71106,9 @@
             "type": "string",
             "enum": [
               "candidate.created",
-              "submission.stage_changed"
+              "submission.stage_changed",
+              "joining.scheduled",
+              "invoice.issued"
             ]
           },
           "conditions": {
@@ -71253,7 +71255,9 @@
             "type": "string",
             "enum": [
               "candidate.created",
-              "submission.stage_changed"
+              "submission.stage_changed",
+              "joining.scheduled",
+              "invoice.issued"
             ]
           },
           "conditions": {
@@ -71287,7 +71291,9 @@
             "type": "string",
             "enum": [
               "candidate.created",
-              "submission.stage_changed"
+              "submission.stage_changed",
+              "joining.scheduled",
+              "invoice.issued"
             ]
           },
           "conditions": {
@@ -71346,12 +71352,14 @@
             "type": "string",
             "enum": [
               "candidate.created",
-              "submission.stage_changed"
+              "submission.stage_changed",
+              "joining.scheduled",
+              "invoice.issued"
             ]
           },
           "subjectId": {
             "type": "string",
-            "description": "The id the event carried (a candidate or a submission)."
+            "description": "The id the event carried (a candidate, submission, joining or invoice)."
           },
           "status": {
             "type": "string",

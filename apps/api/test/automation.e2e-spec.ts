@@ -390,6 +390,39 @@ describe('Workflow automation (e2e)', () => {
     expect(JSON.stringify(runs[0])).not.toContain(phone);
   });
 
+  it('runs on a joining scheduled and an invoice issued, and refuses conditions on them', async () => {
+    for (const [event, key] of [
+      ['joining.scheduled', 'joiningId'],
+      ['invoice.issued', 'invoiceId'],
+    ] as const) {
+      const res = await send('post', '/automation-rules', ownerCookie, {
+        name: `Deepa ${event}`,
+        event,
+        conditions: [],
+        actions: [notice('New event')],
+      }).expect(201);
+      ruleIds.push(res.body.id);
+      await send('post', '/automation-rules', ownerCookie, {
+        name: 'Deepa filtered',
+        event,
+        conditions: [{ field: 'stage', op: 'IN', values: ['SELECTED'] }],
+        actions: [notice('New event')],
+      }).expect(400);
+      const subject = randomUUID();
+      await runner.handle(
+        event,
+        { [key]: subject, clientId: randomUUID() },
+        BOOTSTRAP_AGENCY_ID,
+      );
+      const runs = await runsOf(res.body.id, subject);
+      expect(runs).toHaveLength(1);
+      expect(runs[0].status).toBe('SUCCEEDED');
+      // An event with no usable id is ignored.
+      await runner.handle(event, { other: subject }, BOOTSTRAP_AGENCY_ID);
+      expect(await runsOf(res.body.id)).toHaveLength(1);
+    }
+  });
+
   it('reports a failed action and keeps going', async () => {
     const away = await createDeepa('RECRUITER');
     const rule = await makeRule([
