@@ -1,5 +1,5 @@
 "use client";
-import { CANDIDATE_IMPORT_MAX_MB, STATEMENT_IMPORT_MAX_ROWS } from "@fa/shared";
+import { CANDIDATE_IMPORT_MAX_MB, STATEMENT_IMPORT_MAX_ROWS, STATEMENT_KIND } from "@fa/shared";
 
 import { Upload } from "lucide-react";
 import { useRef, useState } from "react";
@@ -91,7 +91,7 @@ function ImportForm({ onClose }: { onClose: () => void }) {
                     <TableCell className="tabular text-right whitespace-nowrap">{l.amountPaise !== null ? formatPaise(l.amountPaise) : "—"}</TableCell>
                     <TableCell>
                       <StatusBadge tone={TONE[l.outcome]}>{LABEL[l.outcome]}</StatusBadge>
-                      {l.kind !== "PAID" && l.outcome !== "ERROR" && <span className="block text-xs">{l.kind === "FAILED" ? "Failed payment" : "Returned payment"}{l.reason ? `: ${l.reason}` : ""}</span>}
+                      {l.kind !== STATEMENT_KIND.PAID && l.outcome !== "ERROR" && <span className="block text-xs">{l.kind === STATEMENT_KIND.FAILED ? "Failed payment" : "Returned payment"}{l.reason ? `: ${l.reason}` : ""}</span>}
                       {l.message && <span className="block text-xs text-muted-foreground">{l.message}</span>}
                     </TableCell>
                   </TableRow>

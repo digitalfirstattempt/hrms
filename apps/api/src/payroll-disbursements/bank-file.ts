@@ -2,6 +2,7 @@ import {
   importHeaderKey,
   MAX_DISBURSEMENT_REASON,
   MAX_DISBURSEMENT_REFERENCE,
+  type StatementKind,
 } from '@fa/shared';
 import { ImportFileError } from '../candidate-import/import-file-error.js';
 import type { ImportFile } from '../candidate-import/import-file.js';
@@ -75,12 +76,9 @@ export interface StatementLine {
   kind: StatementKind;
   /** The bank's reason (its reason text, else its return code); set for FAILED and RETURNED. */
   reason: string | null;
-  /** RETURNED: the reference of the payment taken back (the Original reference column, else the line's own). */
+  /** RETURNED: the reference of the payment taken back (the Original reference column; empty when the line has none). */
   originalReference: string;
 }
-
-export const STATEMENT_KINDS = ['PAID', 'FAILED', 'RETURNED'] as const;
-export type StatementKind = (typeof STATEMENT_KINDS)[number];
 
 /** The statement's columns, by the spellings banks use (compared by `importHeaderKey`). */
 const COLUMNS = {
@@ -156,6 +154,8 @@ const OUTCOME = {
 /** A status cell: the bank refused it, took it back, or paid it. Anything else is not guessed at. */
 const STATUS_FAILED =
   /^(fail|failed|failure|reject|rejected|unsuccessful|declined)$/i;
+/** A return code column that says nothing went wrong (a success marker), not a return. */
+const RETURN_CODE_NONE = /^(0+|na|n\/a|nil|none|null|-+)$/i;
 const STATUS_RETURNED = /^(return|returned|rtn|reversed|reversal)$/i;
 const STATUS_PAID =
   /^(success|successful|paid|processed|completed|credited|settled)$/i;
@@ -256,7 +256,12 @@ export function parseStatement(file: ImportFile): StatementLine[] {
     if (STATUS_FAILED.test(status)) kind = 'FAILED';
     else if (STATUS_RETURNED.test(status)) kind = 'RETURNED';
     else if (status !== '' && !STATUS_PAID.test(status)) unknownStatus = true;
-    else if (status === '' && returnCode !== '') kind = 'RETURNED';
+    else if (
+      status === '' &&
+      returnCode !== '' &&
+      !RETURN_CODE_NONE.test(returnCode)
+    )
+      kind = 'RETURNED';
     // A return comes back as money in: with split columns its amount is in the Credit column.
     const amountPaise = parseRupees(
       cell('amount') || (split && kind === 'RETURNED' ? text(creditAt) : ''),
@@ -265,7 +270,7 @@ export function parseStatement(file: ImportFile): StatementLine[] {
       0,
       MAX_DISBURSEMENT_REASON,
     );
-    const original = (text(originalAt) || reference).toUpperCase();
+    const original = text(originalAt).toUpperCase();
     const moneyIn =
       kind === 'PAID' &&
       (credit ||
@@ -294,7 +299,9 @@ export function parseStatement(file: ImportFile): StatementLine[] {
                   ? 'The amount is not a number above zero.'
                   : kind !== 'PAID' && reason === ''
                     ? "The bank's reason or return code is missing."
-                    : looksReturned
+                    : kind === 'RETURNED' && original === ''
+                      ? 'A returned line needs the Original reference of the payment taken back.'
+                      : looksReturned
                       ? 'The narration looks like a return or refund, not a payment.'
                       : codes.length === 0
                         ? 'No payslip code (PAY-0001) in the narration.'

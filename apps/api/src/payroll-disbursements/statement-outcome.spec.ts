@@ -8,14 +8,22 @@ describe('parseStatement failed and returned lines (T-1220)', () => {
       headers,
       rows: rows.map((fields, i) => ({ line: i + 2, fields })),
     });
-  const H = ['Reference', 'Date', 'Amount', 'Narration', 'Status', 'Reason'];
+  const H = [
+    'Reference',
+    'Date',
+    'Amount',
+    'Narration',
+    'Status',
+    'Reason',
+    'Original reference',
+  ];
   it('reads a status word, not the narration', () => {
     const [failed, returned, paid, odd, noReason] = lines(H, [
-      ['u1', '2026-11-05', '10', 'PAY-0007', 'Failed', 'Account closed'],
-      ['u2', '2026-11-05', '10', 'PAY-0007', 'RETURNED', 'Bank rejected'],
-      ['u3', '2026-11-05', '10', 'PAY-0007', 'Success', ''],
-      ['u4', '2026-11-05', '10', 'PAY-0007', 'Pending', ''],
-      ['u5', '2026-11-05', '10', 'PAY-0007', 'Failed', ''],
+      ['u1', '2026-11-05', '10', 'PAY-0007', 'Failed', 'Account closed', ''],
+      ['u2', '2026-11-05', '10', 'PAY-0007', 'RETURNED', 'Bank rejected', 'u1'],
+      ['u3', '2026-11-05', '10', 'PAY-0007', 'Success', '', ''],
+      ['u4', '2026-11-05', '10', 'PAY-0007', 'Pending', '', ''],
+      ['u5', '2026-11-05', '10', 'PAY-0007', 'Failed', '', ''],
     ]);
     expect(failed).toMatchObject({
       kind: 'FAILED',
@@ -24,7 +32,7 @@ describe('parseStatement failed and returned lines (T-1220)', () => {
     });
     expect(returned).toMatchObject({
       kind: 'RETURNED',
-      originalReference: 'U2',
+      originalReference: 'U1',
       problem: null,
     });
     expect(paid).toMatchObject({ kind: 'PAID', reason: null, problem: null });
@@ -50,12 +58,38 @@ describe('parseStatement failed and returned lines (T-1220)', () => {
       problem: null,
     });
   });
+  it('reads a success return code as a payment and asks a return for its original', () => {
+    const cols = ['Reference', 'Date', 'Amount', 'Narration', 'Return code'];
+    const [ok, zero, na, noOriginal] = lines(
+      [...cols, 'Original reference'],
+      [
+        ['p1', '2026-11-05', '10', 'PAY-0007', '00', ''],
+        ['p2', '2026-11-05', '10', 'PAY-0007', '0', ''],
+        ['p3', '2026-11-05', '10', 'PAY-0007', 'NA', ''],
+        ['p4', '2026-11-05', '10', 'PAY-0007', 'R03', ''],
+      ],
+    );
+    for (const l of [ok, zero, na]) {
+      expect(l).toMatchObject({ kind: 'PAID', problem: null });
+    }
+    expect(noOriginal.kind).toBe('RETURNED');
+    expect(noOriginal.problem).toContain('Original reference');
+  });
   it('lets a return arrive as a credit; a plain credit stays refused', () => {
     const [ret, credit] = lines(
-      ['UTR', 'Date', 'Debit', 'Credit', 'Narration', 'Status', 'Reason'],
       [
-        ['r1', '2026-11-05', '', '10', 'PAY-0007', 'Returned', 'No account'],
-        ['c1', '2026-11-05', '', '10', 'PAY-0007', '', ''],
+        'UTR',
+        'Date',
+        'Debit',
+        'Credit',
+        'Narration',
+        'Status',
+        'Reason',
+        'Original reference',
+      ],
+      [
+        ['r1', '2026-11-05', '', '10', 'PAY-0007', 'Returned', 'No account', 'u1'],
+        ['c1', '2026-11-05', '', '10', 'PAY-0007', '', '', ''],
       ],
     );
     expect(ret).toMatchObject({

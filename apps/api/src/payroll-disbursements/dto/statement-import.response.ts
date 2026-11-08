@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { STATEMENT_KINDS, type StatementKind } from '../bank-file.js';
+import { STATEMENT_KINDS, type StatementKind } from '@fa/shared';
 
 export const STATEMENT_LINE_OUTCOMES = [
   'MATCHED',

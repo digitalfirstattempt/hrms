@@ -560,7 +560,116 @@ describe('Bank file and statement import (e2e)', () => {
       `Reference,Date,Amount,Narration,Return code\n${ref()},2005-07-02,10000,Salary ${codeText(failSlip.code)},R01\n`,
     );
     expect(lost.body.lines[0].outcome).toBe('ERROR');
-    expect(lost.body.lines[0].message).toContain('no paid payment');
+    expect(lost.body.lines[0].message).toContain('Original reference');
+    // With the column, a reference that matches no paid payment is the not-found error.
+    const missing = await upload(
+      accounts,
+      PREVIEW,
+      `Reference,Date,Amount,Narration,Return code,Original reference\n${ref()},2005-07-02,10000,Salary ${codeText(failSlip.code)},R01,${ref()}\n`,
+    );
+    expect(missing.body.lines[0].outcome).toBe('ERROR');
+    expect(missing.body.lines[0].message).toContain('no paid payment');
+  });
+
+  it('never reads a success return code as a return (T-1220)', async () => {
+    const slip = await payslip();
+    const paidRef = ref();
+    const csv = `Reference,Date,Amount,Narration,Return code\n${paidRef},2005-07-01,10000,Salary ${codeText(slip.code)},00\n`;
+    const first = await upload(accounts, IMPORT, csv);
+    expect(first.body.lines[0]).toMatchObject({
+      kind: 'PAID',
+      outcome: 'RECORDED',
+    });
+    for (const url of [PREVIEW, IMPORT]) {
+      const again = await upload(accounts, url, csv);
+      expect(again.body.lines[0]).toMatchObject({
+        kind: 'PAID',
+        outcome: 'ALREADY_RECORDED',
+      });
+    }
+    const row = await prisma.payslipDisbursement.findFirstOrThrow({
+      where: { payslipId: slip.id },
+    });
+    expect(row.status).toBe('PAID');
+    const after = await prisma.payslip.findUniqueOrThrow({
+      where: { id: slip.id },
+    });
+    expect(after.disbursedPaise).toBe(10000 * 100);
+  });
+
+  it('reports the same for a payment and its return in one file (T-1220)', async () => {
+    const slip = await payslip();
+    const paidRef = ref();
+    const csv =
+      'Reference,Date,Amount,Narration,Status,Reason,Original reference\n' +
+      `${paidRef},2005-07-01,10000,Salary ${codeText(slip.code)},Paid,,\n` +
+      `${ref()},2005-07-02,10000,Salary ${codeText(slip.code)},Returned,R03,${paidRef}\n`;
+    const dry = await upload(accounts, PREVIEW, csv);
+    expect(dry.body.lines.map((l: { outcome: string }) => l.outcome)).toEqual([
+      'MATCHED',
+      'MATCHED',
+    ]);
+    expect(await count(slip.id)).toBe(0);
+    const res = await upload(accounts, IMPORT, csv);
+    expect(res.body.lines.map((l: { outcome: string }) => l.outcome)).toEqual([
+      'RECORDED',
+      'RECORDED',
+    ]);
+    const row = await prisma.payslipDisbursement.findFirstOrThrow({
+      where: { payslipId: slip.id },
+    });
+    expect(row.status).toBe('REVERSED');
+  });
+
+  it('lists a failed amount above net pay, a return of another amount, and a return of a failed row (T-1220)', async () => {
+    const slip = await payslip();
+    const failRef = ref();
+    const paidRef = ref();
+    const header = 'Reference,Date,Amount,Narration,Status,Reason,Original reference\n';
+    const narr = `Salary ${codeText(slip.code)}`;
+    const tooMuch = await upload(
+      accounts,
+      IMPORT,
+      `${header}${ref()},2005-07-01,99999,${narr},Failed,Closed,\n`,
+    );
+    expect(tooMuch.body.lines[0].outcome).toBe('ERROR');
+    expect(tooMuch.body.lines[0].message).toContain('net pay');
+    expect(await count(slip.id)).toBe(0);
+
+    await upload(
+      accounts,
+      IMPORT,
+      `${header}${failRef},2005-07-01,10000,${narr},Failed,Closed,\n`,
+    );
+    const failedReturn = await upload(
+      accounts,
+      IMPORT,
+      `${header}${ref()},2005-07-02,10000,${narr},Returned,R03,${failRef}\n`,
+    );
+    expect(failedReturn.body.lines[0].outcome).toBe('ERROR');
+    expect(failedReturn.body.lines[0].message).toContain('no paid payment');
+
+    const paid = await upload(
+      accounts,
+      IMPORT,
+      statement([{ ref: paidRef, amount: '10000', code: slip.code }]),
+    );
+    expect(paid.body.lines[0].outcome).toBe('RECORDED');
+    const partial = await upload(
+      accounts,
+      IMPORT,
+      `${header}${ref()},2005-07-02,5000,${narr},Returned,R03,${paidRef}\n`,
+    );
+    expect(partial.body.lines[0].outcome).toBe('ERROR');
+    expect(partial.body.lines[0].message).toContain('Reverse it by hand');
+    const after = await prisma.payslip.findUniqueOrThrow({
+      where: { id: slip.id },
+    });
+    expect(after.disbursedPaise).toBe(10000 * 100);
+    const paidRow = await prisma.payslipDisbursement.findFirstOrThrow({
+      where: { payslipId: slip.id, reference: paidRef },
+    });
+    expect(paidRow.status).toBe('PAID');
   });
 
   it('reads a quoted comma, and refuses a file that is not UTF-8 or is too large', async () => {

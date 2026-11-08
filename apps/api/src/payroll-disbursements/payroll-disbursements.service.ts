@@ -664,6 +664,9 @@ export class PayrollDisbursementsService {
     // Paise already matched per payslip earlier in a dry run, so two lines cannot both claim one balance. A real
     // import needs none: each recorded line is already in the payslip's paid sum under the lock.
     const claimed = new Map<number, number>();
+    // PAID lines matched earlier in this dry run, by payslip code and reference, so a RETURNED line later in the
+    // same file finds its payment as the real import (sequential commits) would.
+    const paidInFile = new Map<string, number>();
     const results: StatementLineResult[] = [];
     for (const line of lines) {
       const base = {
@@ -703,9 +706,10 @@ export class PayrollDisbursementsService {
               line,
               false,
               claimed.get(line.code as number) ?? 0,
+              paidInFile,
             )
           : await this.prisma.$transaction((tx) =>
-              this.judge(tx, caller, line, true, 0),
+              this.judge(tx, caller, line, true, 0, paidInFile),
             );
         const result = judged.result;
         // Told after the commit, like a hand-recorded failure or reversal (D-417).
@@ -716,6 +720,10 @@ export class PayrollDisbursementsService {
           claimed.set(
             line.code as number,
             (claimed.get(line.code as number) ?? 0) + (line.amountPaise ?? 0),
+          );
+          paidInFile.set(
+            `${line.code}:${line.reference}`,
+            line.amountPaise as number,
           );
         }
         results.push(result);
@@ -766,6 +774,7 @@ export class PayrollDisbursementsService {
     line: StatementLine,
     record: boolean,
     claimedPaise: number,
+    paidInFile: ReadonlyMap<string, number>,
   ): Promise<{
     result: StatementLineResult;
     written: DisbursementResponse | null;
@@ -816,6 +825,7 @@ export class PayrollDisbursementsService {
         found.id,
         employee,
         record,
+        paidInFile,
       );
     }
     const earlier = await db.payslipDisbursement.findFirst({
@@ -913,6 +923,7 @@ export class PayrollDisbursementsService {
     payslipId: string,
     employee: string,
     record: boolean,
+    paidInFile: ReadonlyMap<string, number>,
   ): Promise<{
     result: StatementLineResult;
     written: DisbursementResponse | null;
@@ -928,6 +939,21 @@ export class PayrollDisbursementsService {
       select: { id: true, status: true, amountPaise: true },
     });
     const code = payslipCodeText(line.code as number);
+    if (!target && !record) {
+      // Dry run: the payment may be an earlier line of this same file, which a real import would have recorded first.
+      const inFile = paidInFile.get(`${line.code}:${line.originalReference}`);
+      if (inFile !== undefined) {
+        if (inFile !== line.amountPaise) {
+          throw new ConflictException(
+            `The return is ${formatRupees(line.amountPaise as number)} but the payment was ${formatRupees(inFile)}. Reverse it by hand if only part came back.`,
+          );
+        }
+        return {
+          result: { ...base, employee, outcome: 'MATCHED', message: null },
+          written: null,
+        };
+      }
+    }
     if (!target) {
       throw new NotFoundException(
         `There is no paid payment with reference ${line.originalReference} on ${code} to take back.`,
