@@ -1,3 +1,4 @@
+import type { StatutoryLayout } from "@fa/shared";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
@@ -56,14 +57,21 @@ export function useVoidPayslip() {
   });
 }
 
-/** Fetches the month's employer PF and ESIC per person as a CSV (`GET /payslips/cost-report/statutory-export`, T-1102) and hands it to the browser. */
+/** The file name each statutory layout downloads as (T-1340, D-1123). */
+const STATUTORY_FILE_NAME: Record<StatutoryLayout, (month: string) => string> = {
+  SUMMARY: (month) => `statutory-returns-${month}.csv`,
+  EPFO_ECR: (month) => `ecr-${month}.txt`,
+  ESIC_SHEET: (month) => `esic-contribution-${month}.csv`,
+};
+
+/** Fetches the month's statutory file (`GET /payslips/cost-report/statutory-export`, T-1102, T-1340) and hands it to the browser. */
 export function useDownloadStatutoryReturn() {
   return useMutation({
-    mutationFn: async (month: string) => {
+    mutationFn: async ({ month, layout }: { month: string; layout: StatutoryLayout }) => {
       const blob = await unwrap(
-        api.GET("/payslips/cost-report/statutory-export", { params: { query: { month } }, parseAs: "blob" }),
+        api.GET("/payslips/cost-report/statutory-export", { params: { query: { month, layout } }, parseAs: "blob" }),
       );
-      saveBlob(blob, `statutory-returns-${month}.csv`);
+      saveBlob(blob, STATUTORY_FILE_NAME[layout](month));
     },
   });
 }

@@ -250,6 +250,132 @@ describe('Statutory returns export (e2e)', () => {
       .expect(403);
   });
 
+  it('writes the EPFO ECR file and the ESIC sheet from payslips, employee PF share and IDs (T-1340)', async () => {
+    const boss = await createDeepa('BOSS');
+    const accounts = await createDeepa('ACCOUNTS', boss.id);
+    const tl = await createDeepa('TL', boss.id);
+    const person = await createDeepa('RECRUITER', tl.id);
+    const tag = randomUUID().slice(0, 8);
+    const month = '2033-05';
+    const monthDate = new Date('2033-05-01T00:00:00.000Z');
+    const pf = await prisma.employerContributionComponent.create({
+      data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
+        name: `PF ${tag}`,
+        kind: 'PERCENT_OF_GROSS',
+        value: 1200,
+        category: 'EMPLOYER_PF',
+        createdById: boss.id,
+      },
+      select: { id: true, name: true },
+    });
+    const esic = await prisma.employerContributionComponent.create({
+      data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
+        name: `ESIC ${tag}`,
+        kind: 'PERCENT_OF_GROSS',
+        value: 325,
+        category: 'EMPLOYER_ESIC',
+        createdById: boss.id,
+      },
+      select: { id: true, name: true },
+    });
+    const employeePf = await prisma.deductionComponent.create({
+      data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
+        name: `Employee PF ${tag}`,
+        kind: 'PERCENT_OF_GROSS',
+        value: 1200,
+        category: 'EMPLOYEE_PF',
+        createdById: boss.id,
+      },
+      select: { id: true, name: true },
+    });
+    await prisma.payslip.create({
+      data: {
+        userId: person.id,
+        month: monthDate,
+        grossPaise: 1_800_000,
+        unpaidLeaveHalfDays: 2,
+        unpaidLeavePaise: 60_000,
+        deductionsPaise: 180_000,
+        employerContributionsPaise: 240_000,
+        generatedById: boss.id,
+        employerContributions: {
+          create: [
+            {
+              componentId: pf.id,
+              name: pf.name,
+              kind: 'PERCENT_OF_GROSS',
+              value: 1200,
+              amountPaise: 180_000,
+              sortOrder: 0,
+            },
+            {
+              componentId: esic.id,
+              name: esic.name,
+              kind: 'PERCENT_OF_GROSS',
+              value: 325,
+              amountPaise: 60_000,
+              sortOrder: 1,
+            },
+          ],
+        },
+        deductions: {
+          create: [
+            {
+              componentId: employeePf.id,
+              name: employeePf.name,
+              kind: 'PERCENT_OF_GROSS',
+              value: 1200,
+              amountPaise: 180_000,
+              sortOrder: 0,
+            },
+          ],
+        },
+      },
+    });
+    const get = async (
+      user: Parameters<typeof sessionFor>[0],
+      layout: string,
+      status: number,
+    ) =>
+      http()
+        .get('/api/v1/payslips/cost-report/statutory-export')
+        .query({ month, layout })
+        .set('Cookie', await sessionFor(user))
+        .expect(status);
+
+    // No UAN yet: the ECR refuses with a sentence naming the person.
+    const refused = await get(accounts, 'EPFO_ECR', 400);
+    expect(refused.body.message).toMatch(/no UAN/);
+
+    await http()
+      .patch(`/api/v1/employees/${person.id}/identity`)
+      .set('Cookie', await sessionFor(boss))
+      .set('X-Requested-With', 'fetch')
+      .send({ uan: UAN, esicNumber: ESIC_NUMBER })
+      .expect(200);
+
+    const ecr = await get(accounts, 'EPFO_ECR', 200);
+    expect(ecr.headers['content-type']).toContain('text/plain');
+    expect(ecr.headers['content-disposition']).toContain(`ecr-${month}.txt`);
+    // Gross 18,000 - 600 unpaid = 17,400; wages capped at 15,000; EPF 1,800; EPS 1,250; diff 550; 1 NCP day.
+    expect(ecr.text).toContain(
+      `${UAN}#~#Deepa#~#17400#~#15000#~#15000#~#15000#~#1800#~#1250#~#550#~#1#~#0\r\n`,
+    );
+
+    const sheet = await get(boss, 'ESIC_SHEET', 200);
+    expect(sheet.headers['content-type']).toContain('text/csv');
+    const lines = sheet.text.split('\r\n');
+    expect(lines[0].startsWith('IP Number,IP Name,')).toBe(true);
+    expect(lines).toContain(`${ESIC_NUMBER},Deepa,30,17400,0,`);
+
+    // A bad layout is a 400, and a role outside the route stays 403.
+    await get(boss, 'NOPE', 400);
+    await get(tl, 'EPFO_ECR', 403);
+  });
+
   it('refuses other roles and a bad month', async () => {
     const boss = await createDeepa('BOSS');
     const manager = await createDeepa('MANAGER', boss.id);
@@ -283,11 +409,17 @@ describe('Statutory returns export (e2e)', () => {
         OR: [{ userId: { in: userIds } }, { updatedById: { in: userIds } }],
       },
     });
+    await prisma.payslipDeduction.deleteMany({
+      where: { payslip: { userId: { in: userIds } } },
+    });
     await prisma.payslipEmployerContribution.deleteMany({
       where: { payslip: { userId: { in: userIds } } },
     });
     await prisma.payslip.deleteMany({ where: { userId: { in: userIds } } });
     await prisma.employerContributionComponent.deleteMany({
+      where: { createdById: { in: userIds } },
+    });
+    await prisma.deductionComponent.deleteMany({
       where: { createdById: { in: userIds } },
     });
     for (const role of [...ROLES].reverse()) {

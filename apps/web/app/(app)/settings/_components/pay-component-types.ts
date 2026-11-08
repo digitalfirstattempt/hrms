@@ -1,4 +1,4 @@
-import type { EmployeeType, PayComponentKind, Role } from "@fa/shared";
+import type { DeductionCategory, EmployeeType, PayComponentKind, Role } from "@fa/shared";
 
 /** What the shared deduction and earning panels read from a component (T-505, T-750, D-083); an earning has no yearly limit. */
 export type PayComponent = {
@@ -8,6 +8,8 @@ export type PayComponent = {
   value: number;
   capPaise: number | null;
   yearlyCapPaise?: number | null;
+  /** Deductions only (T-1340, D-1123). */
+  category?: DeductionCategory;
   /** Deductions only (T-752, D-085): empty = everyone. */
   appliesToRoles?: Role[];
   appliesToEmployeeTypes?: EmployeeType[];
@@ -22,6 +24,7 @@ export type PayComponentBody = {
   value: number;
   capPaise: number | null;
   yearlyCapPaise?: number | null;
+  category?: DeductionCategory;
   appliesToRoles?: Role[];
   appliesToEmployeeTypes?: EmployeeType[];
   active: boolean;

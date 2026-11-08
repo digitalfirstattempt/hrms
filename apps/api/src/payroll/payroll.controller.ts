@@ -30,7 +30,10 @@ import {
   PayslipResponse,
   PayslipVoidResponse,
 } from './dto/payslip.response.js';
-import { PayrollCostReportQuery } from './dto/payroll-cost-report.query.js';
+import {
+  PayrollCostReportQuery,
+  StatutoryExportQuery,
+} from './dto/payroll-cost-report.query.js';
 import { RunPayrollDto } from './dto/run-payroll.dto.js';
 import { VoidPayslipDto } from './dto/void-payslip.dto.js';
 import { PayrollService } from './payroll.service.js';
@@ -71,22 +74,28 @@ export class PayrollController {
   /** The month's employer PF and ESIC per person as a CSV attachment (T-1102, D-381). Declared before `:id`. */
   @Get('cost-report/statutory-export')
   @RequirePermission('payroll', 'export')
-  @ApiProduces('text/csv')
+  @ApiProduces('text/csv', 'text/plain')
   @ApiOkResponse({
-    description: 'Employer PF and ESIC per person for the month, as a CSV.',
+    description:
+      'Employer PF and ESIC per person for the month as a CSV, or with `layout` the EPFO ECR text file or the ESIC contribution sheet (T-1340).',
     schema: { type: 'string', format: 'binary' },
   })
   @ApiBadRequestResponse({
-    description: 'A bad month, or too many payslips to export.',
+    description:
+      'A bad month, too many payslips to export, or a person the chosen portal layout cannot take (no UAN, no ESIC number, no employee PF deduction).',
   })
   async statutoryExport(
     @CurrentUser() user: SessionUser,
-    @Query() query: PayrollCostReportQuery,
+    @Query() query: StatutoryExportQuery,
   ): Promise<StreamableFile> {
-    const file = await this.payroll.statutoryReturn(user, query.month);
+    const file = await this.payroll.statutoryReturn(
+      user,
+      query.month,
+      query.layout,
+    );
     const bytes = Buffer.from(file.csv, 'utf8');
     return new StreamableFile(bytes, {
-      type: 'text/csv; charset=utf-8',
+      type: file.contentType,
       length: bytes.length,
       disposition: attachmentDisposition(file.fileName),
     });

@@ -1,5 +1,7 @@
 import {
+  DEDUCTION_CATEGORIES,
   DEDUCTION_COMPONENT_ACTIONS,
+  type DeductionCategory,
   EMPLOYEE_TYPES,
   ROLES,
   type DeductionComponentAction,
@@ -18,6 +20,10 @@ export class DeductionFieldsResponse extends PayComponentFieldsResponse {
   /** Null on rows written before the yearly ceiling existed. */
   @ApiProperty({ type: Number, nullable: true })
   yearlyCapPaise: number | null;
+
+  /** OTHER on rows written before the statutory kind existed (T-1340, D-1123). */
+  @ApiProperty({ enum: DEDUCTION_CATEGORIES })
+  category: DeductionCategory;
 
   /** Empty on rows written before applicability existed (T-752, D-085). */
   @ApiProperty({ enum: ROLES, isArray: true })

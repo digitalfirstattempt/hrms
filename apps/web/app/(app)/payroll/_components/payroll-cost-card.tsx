@@ -1,5 +1,6 @@
 "use client";
 
+import { STATUTORY_LAYOUTS, STATUTORY_LAYOUT_LABEL } from "@fa/shared";
 import { Download } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -32,16 +33,21 @@ export function PayrollCostCard({ month }: { month: string }) {
       </dl>
       {data.statutoryPayslips > 0 && (
         <div className="mt-3 grid justify-items-start gap-1">
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={download.isPending}
-            onClick={() => download.mutate(month, { onError: (err) => toast.error(errorMessage(err)) })}
-          >
-            <Download aria-hidden /> Statutory returns CSV
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            {STATUTORY_LAYOUTS.map((layout) => (
+              <Button
+                key={layout}
+                variant="outline"
+                size="sm"
+                disabled={download.isPending}
+                onClick={() => download.mutate({ month, layout }, { onError: (err) => toast.error(errorMessage(err)) })}
+              >
+                <Download aria-hidden /> {STATUTORY_LAYOUT_LABEL[layout]}
+              </Button>
+            ))}
+          </div>
           <p className="text-xs text-muted-foreground">
-            Open in Excel with the UAN and ESIC number columns set to Text, or import the CSV, so long numbers keep every digit.
+            Open in Excel with the UAN and ESIC number columns set to Text, or import the CSV, so long numbers keep every digit. The ECR and ESIC files follow the portal layouts: upload them as they are.
           </p>
         </div>
       )}

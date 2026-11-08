@@ -15791,13 +15791,33 @@
               "example": "2026-10",
               "type": "string"
             }
+          },
+          {
+            "name": "layout",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "SUMMARY",
+              "type": "string",
+              "enum": [
+                "SUMMARY",
+                "EPFO_ECR",
+                "ESIC_SHEET"
+              ]
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Employer PF and ESIC per person for the month, as a CSV.",
+            "description": "Employer PF and ESIC per person for the month as a CSV, or with `layout` the EPFO ECR text file or the ESIC contribution sheet (T-1340).",
             "content": {
               "text/csv": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "text/plain": {
                 "schema": {
                   "type": "string",
                   "format": "binary"
@@ -15806,7 +15826,7 @@
             }
           },
           "400": {
-            "description": "A bad month, or too many payslips to export."
+            "description": "A bad month, too many payslips to export, or a person the chosen portal layout cannot take (no UAN, no ESIC number, no employee PF deduction)."
           }
         },
         "tags": [
@@ -57708,6 +57728,13 @@
             "type": "number",
             "nullable": true
           },
+          "category": {
+            "type": "string",
+            "enum": [
+              "EMPLOYEE_PF",
+              "OTHER"
+            ]
+          },
           "appliesToRoles": {
             "type": "array",
             "items": {
@@ -57742,6 +57769,7 @@
           "sortOrder",
           "updatedAt",
           "yearlyCapPaise",
+          "category",
           "appliesToRoles",
           "appliesToEmployeeTypes"
         ]
@@ -57802,6 +57830,13 @@
             "type": "number",
             "nullable": true
           },
+          "category": {
+            "type": "string",
+            "enum": [
+              "EMPLOYEE_PF",
+              "OTHER"
+            ]
+          },
           "appliesToRoles": {
             "type": "array",
             "items": {
@@ -57834,6 +57869,7 @@
           "active",
           "sortOrder",
           "yearlyCapPaise",
+          "category",
           "appliesToRoles",
           "appliesToEmployeeTypes"
         ]
@@ -57964,6 +58000,13 @@
             "nullable": true,
             "minimum": 1
           },
+          "category": {
+            "type": "string",
+            "enum": [
+              "EMPLOYEE_PF",
+              "OTHER"
+            ]
+          },
           "appliesToRoles": {
             "type": "array",
             "items": {
@@ -58033,6 +58076,13 @@
             "type": "number",
             "nullable": true,
             "minimum": 1
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "EMPLOYEE_PF",
+              "OTHER"
+            ]
           },
           "appliesToRoles": {
             "type": "array",
