@@ -885,6 +885,15 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     detail: null,
   },
   {
+    key: 'api-key',
+    table: 'api_key_changes',
+    area: 'SETTINGS',
+    actor: ACTOR,
+    action: `'API key ' || lower(replace("kind"::text, '_', ' '))`,
+    subject: lookup('api_keys', 'apiKeyId'),
+    detail: null,
+  },
+  {
     key: 'integration',
     table: 'integration_changes',
     area: 'SETTINGS',
