@@ -72,6 +72,8 @@ const ROW_SELECT = {
   },
 } satisfies Prisma.DeploymentSettlementSelect;
 
+type StatusCounts = Record<'PAID' | 'FAILED' | 'REVERSED', number>;
+
 interface LockedSettlement {
   status: string;
   netPaise: number;
@@ -133,10 +135,22 @@ export class SettlementPaymentsService {
         ],
         READ_TRANSACTION,
       );
+    // State and counts come from every payment, not the 20 newest each row shows.
+    const grouped = await this.prisma.settlementDisbursement.groupBy({
+      by: ['settlementId', 'status'],
+      where: { settlementId: { in: rows.map((r) => r.id) } },
+      _count: { _all: true },
+    });
+    const counts = new Map<string, StatusCounts>();
+    for (const g of grouped) {
+      const c = counts.get(g.settlementId) ?? { PAID: 0, FAILED: 0, REVERSED: 0 };
+      c[g.status] = g._count._all;
+      counts.set(g.settlementId, c);
+    }
     const approvedPaise = approved._sum.netPaise ?? 0;
     const paidPaise = paidSum._sum.amountPaise ?? 0;
     return {
-      items: rows.map(toRow),
+      items: rows.map((r) => toRow(r, counts.get(r.id))),
       total,
       page: query.page,
       pageSize: query.pageSize,
@@ -179,13 +193,15 @@ export class SettlementPaymentsService {
           "The date can't be before the month this settlement is for.",
         );
       }
-      if (dto.outcome === 'PAID') {
-        const paid = await tx.settlementDisbursement.count({
-          where: { settlementId: dto.settlementId, status: 'PAID' },
-        });
-        if (paid > 0) {
-          throw new ConflictException('This settlement is already paid.');
-        }
+      const paid = await tx.settlementDisbursement.count({
+        where: { settlementId: dto.settlementId, status: 'PAID' },
+      });
+      if (paid > 0) {
+        throw new ConflictException(
+          dto.outcome === 'PAID'
+            ? 'This settlement is already paid.'
+            : 'This settlement is already paid; reverse the payment before recording a failure.',
+        );
       }
       const same = await tx.settlementDisbursement.count({
         where: {
@@ -295,6 +311,7 @@ async function lockSettlement(
 
 function toRow(
   row: Prisma.DeploymentSettlementGetPayload<{ select: typeof ROW_SELECT }>,
+  counts: StatusCounts = { PAID: 0, FAILED: 0, REVERSED: 0 },
 ): SettlementPaymentRow {
   const payments = row.disbursements.map(toPayment);
   return {
@@ -305,9 +322,9 @@ function toRow(
     lastWorkingDay: fromDbDate(row.lastWorkingDay),
     netPaise: row.netPaise,
     approvedAt: row.approvedAt?.toISOString() ?? null,
-    state: payments.some((p) => p.status === 'PAID') ? 'PAID' : 'UNPAID',
-    failedCount: payments.filter((p) => p.status === 'FAILED').length,
-    reversedCount: payments.filter((p) => p.status === 'REVERSED').length,
+    state: counts.PAID > 0 ? 'PAID' : 'UNPAID',
+    failedCount: counts.FAILED,
+    reversedCount: counts.REVERSED,
     payments,
   };
 }

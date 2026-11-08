@@ -8,6 +8,7 @@ import {
   type TestUser,
   bootApp,
   createDeepa,
+  deleteAgencySubscriptions,
   sessionFor,
   userIds,
 } from './helpers.js';
@@ -15,6 +16,7 @@ import {
 describe('Paying an approved settlement (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
+  let otherAgencyId: string;
 
   async function call(
     method: 'get' | 'post',
@@ -36,6 +38,9 @@ describe('Paying an approved settlement (e2e)', () => {
 
   beforeAll(async () => {
     ({ app, prisma } = await bootApp());
+    otherAgencyId = (
+      await prisma.agency.create({ data: { name: 'Settlement Other' } })
+    ).id;
   });
 
   afterAll(async () => {
@@ -65,7 +70,9 @@ describe('Paying an approved settlement (e2e)', () => {
         where: { id: { in: userIds }, role, reportsToId: { not: null } },
       });
     }
+    await deleteAgencySubscriptions(prisma, [otherAgencyId]);
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    await prisma.agency.delete({ where: { id: otherAgencyId } });
     await app.close();
   });
 
@@ -191,6 +198,43 @@ describe('Paying an approved settlement (e2e)', () => {
     await post(boss, '/settlement-payments', pay(settlementId)).then((r) =>
       expect(r.status).toBe(409),
     );
+
+    // A bank refusal cannot be recorded on a settlement that is paid.
+    await post(
+      accounts,
+      '/settlement-payments',
+      pay(settlementId, { outcome: 'FAILED', reason: 'Late refusal.' }),
+    ).then((r) => expect(r.status).toBe(409));
+
+    // Roles: a TL and a Recruiter cannot pay, reverse or list.
+    const tl = await createDeepa('TL', manager.id);
+    const recruiter = await createDeepa('RECRUITER', tl.id);
+    for (const user of [tl, recruiter]) {
+      await post(user, '/settlement-payments', pay(settlementId)).then((r) =>
+        expect(r.status).toBe(403),
+      );
+      await post(user, `/settlement-payments/${paid.id}/reverse`, {
+        reason: 'x',
+      }).then((r) => expect(r.status).toBe(403));
+      await get(user, '/settlement-payments?month=2026-01').then((r) =>
+        expect(r.status).toBe(403),
+      );
+    }
+
+    // Another agency's Accounts sees nothing of this settlement: 404 to pay and reverse, absent from the list.
+    const outsider = await createDeepa('ACCOUNTS', null, {
+      agencyId: otherAgencyId,
+    });
+    await post(outsider, '/settlement-payments', pay(settlementId)).then((r) =>
+      expect(r.status).toBe(404),
+    );
+    await post(outsider, `/settlement-payments/${paid.id}/reverse`, {
+      reason: 'x',
+    }).then((r) => expect(r.status).toBe(404));
+    await get(outsider, '/settlement-payments?month=2026-01').then((r) => {
+      expect(r.status).toBe(200);
+      expect(JSON.stringify(r.body)).not.toContain(settlementId);
+    });
 
     // The reconciliation lists it.
     const list = await get(
