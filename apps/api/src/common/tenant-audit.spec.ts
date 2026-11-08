@@ -19,6 +19,7 @@ const AUDITED: Record<string, number> = {
   'audit/audit.service.ts': 1,
   'auth/auth.service.ts': 5,
   'auth/login-identity.ts': 2,
+  'auth/mfa/mfa-secret-rotation.ts': 2,
   'auth/mfa/mfa.service.ts': 10,
   'automation/automation-rules.service.ts': 2,
   'automation/automation-runner.service.ts': 1,
