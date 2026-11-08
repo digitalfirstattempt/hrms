@@ -195,8 +195,9 @@ describe('Client commercial terms (e2e)', () => {
   });
 
   it('creating a client and the client form changing the flat amount each add a snapshot', async () => {
-    const { manager } = await org();
+    const { boss, manager } = await org();
     const cookie = await sessionFor(manager);
+    const bossCookie = await sessionFor(boss);
     const created = await http()
       .post('/api/v1/clients')
       .set('Cookie', cookie)
@@ -209,7 +210,7 @@ describe('Client commercial terms (e2e)', () => {
     const id = created.body.id as string;
     await http()
       .patch(`/api/v1/clients/${id}`)
-      .set('Cookie', cookie)
+      .set('Cookie', bossCookie)
       .set('X-Requested-With', 'fetch')
       .send({ feePaise: 500000 })
       .expect(200);

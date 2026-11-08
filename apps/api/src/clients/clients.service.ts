@@ -6,7 +6,12 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { isOwner, MANAGEMENT_ROLES, type ClientStatus } from '@fa/shared';
+import {
+  commercialTermsError,
+  isOwner,
+  MANAGEMENT_ROLES,
+  type ClientStatus,
+} from '@fa/shared';
 import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { clientScope, clientWriteScope } from '../common/data-scope.js';
@@ -27,6 +32,8 @@ import type { DecideClientApprovalDto } from './dto/decide-client-approval.dto.j
 import type { UpdateClientDto } from './dto/update-client.dto.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
+/** An edit may ask for a fee revision, whose notice names the asker. */
+type EditCaller = Caller & Pick<SessionUser, 'name'>;
 
 /** The fields of `ClientResponse` (`primaryContact` is the one active primary contact). */
 const CLIENT_SELECT = {
@@ -264,7 +271,7 @@ export class ClientsService {
   }
 
   async update(
-    caller: Caller,
+    caller: EditCaller,
     id: string,
     dto: UpdateClientDto,
   ): Promise<ClientResponse> {
@@ -273,7 +280,13 @@ export class ClientsService {
     if (managerId !== current.managerId) {
       await this.assertActiveManager(caller, managerId);
     }
-    const { closingDate, contractStartsOn, contractEndsOn, ...fields } = dto;
+    const {
+      closingDate,
+      contractStartsOn,
+      contractEndsOn,
+      feePaise: newFee,
+      ...fields
+    } = dto;
     const row = await this.prisma.$transaction(async (tx) => {
       // Row lock: Prisma can't express FOR UPDATE. Two edits at once would otherwise both log
       // the same `from` (the same reason as `EmployeesService.setSalary`).
@@ -311,12 +324,18 @@ export class ClientsService {
         throw new ConflictException(CHANGED);
       }
       // A first change of the fee keeps the terms it replaces as the baseline of the history (D-336).
-      if (dto.feePaise !== undefined)
+      // Only the Owner changes the fee at once; anyone else's new fee waits as a PENDING revision (T-1040, D-954).
+      const askForFee =
+        !isOwner(caller.role) &&
+        newFee !== undefined &&
+        newFee !== before.feePaise;
+      if (newFee !== undefined && !askForFee)
         await this.revisions.ensureBaseline(tx, id);
       const updated = await tx.client.update({
         where: { id },
         data: {
           ...fields,
+          feePaise: askForFee ? undefined : newFee,
           // Left out when the body names no manager, so an edit that runs behind another
           // edit's lock can't write back the manager it read before waiting.
           managerId: dto.managerId === undefined ? undefined : managerId,
@@ -326,9 +345,46 @@ export class ClientsService {
         },
         select: CLIENT_SELECT,
       });
+      if (askForFee) {
+        // The terms in force today, not the row: the row lags when a revision started since the last sync.
+        const due = await this.revisions.inForce(id, indiaDay(new Date()), tx);
+        const live =
+          due?.terms ??
+          termsOf(
+            await tx.client.findUniqueOrThrow({
+              where: { id },
+              select: {
+                commercialModel: true,
+                feePaise: true,
+                feeBasisPoints: true,
+                minFeePaise: true,
+                feeBase: true,
+                feeRules: true,
+              },
+            }),
+          );
+        const terms = { ...live, feePaise: newFee };
+        const problem = commercialTermsError(terms);
+        if (problem) throw new BadRequestException(problem);
+        await this.revisions.createPending(
+          tx,
+          caller,
+          id,
+          terms,
+          indiaDay(new Date()),
+          'Asked on the client record.',
+        );
+      }
       // The flat amount is part of the commercial terms: a new one is a snapshot too (D-268).
       if (updated.feePaise !== before.feePaise) {
         await recordSnapshot(tx, id, caller.id);
+        // The Owner's direct change settles any request still waiting, so an approval can't revert it.
+        await this.revisions.cancelPending(
+          tx,
+          caller,
+          id,
+          "Replaced by the Owner's change on the client record.",
+        );
         // Billing reads the fee in force from the dated revisions (D-337), so this change is one too.
         const live = await tx.client.findUniqueOrThrow({
           where: { id },

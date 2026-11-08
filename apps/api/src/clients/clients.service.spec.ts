@@ -27,12 +27,14 @@ const id = (n: number) =>
 const BOSS = {
   agencyId: '00000000-0000-4000-8000-000000000001',
   id: id(1),
+  name: 'Deepa',
   role: 'BOSS' as const,
   reportsToId: null,
 };
 const MANAGER = {
   agencyId: '00000000-0000-4000-8000-000000000001',
   id: id(2),
+  name: 'Deepa',
   role: 'MANAGER' as const,
   reportsToId: id(1),
 };
@@ -61,6 +63,9 @@ const row = {
 const noRevisions = {
   ensureBaseline: () => Promise.resolve(),
   recordApprovedToday: () => Promise.resolve(),
+  cancelPending: () => Promise.resolve(),
+  inForce: () => Promise.resolve(null),
+  createPending: () => Promise.resolve(),
 } as unknown as FeeRevisionsService;
 
 describe('parseClientCode', () => {
