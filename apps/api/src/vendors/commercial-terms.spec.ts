@@ -20,6 +20,8 @@ const version = (
   payoutFlatPaise: 500_000,
   payoutDays: 30,
   replacementDays: 90,
+  requireClientPaid: true,
+  minSeatDays: null,
   ...over,
 });
 const standard: StandardTerms = {
@@ -57,7 +59,13 @@ describe('effectiveTerms', () => {
   it('falls back to the standard terms when no version covers the day', () => {
     expect(
       effectiveTerms(standard, [version(1, '2026-06-01')], '2026-05-31'),
-    ).toEqual({ ...standard, agreementId: null, agreementVersion: null });
+    ).toEqual({
+      ...standard,
+      agreementId: null,
+      agreementVersion: null,
+      requireClientPaid: true,
+      minSeatDays: null,
+    });
   });
 
   it('replaces the whole set from the version, replacement period included', () => {

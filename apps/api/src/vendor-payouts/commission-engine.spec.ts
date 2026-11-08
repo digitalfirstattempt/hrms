@@ -11,9 +11,28 @@ const ready: CommissionInput = {
   status: 'DUE',
   dueOn: '2026-12-03',
   replacementEndsOn: null,
+  seatEligibleOn: null,
+  clientPaidRequired: true,
   clientPaid: true,
   liabilityOpen: false,
 };
+
+describe('eligibilityOf payout conditions (T-1004)', () => {
+  it('waits for the minimum days in seat', () => {
+    const seat = { ...ready, seatEligibleOn: '2027-01-10' };
+    expect(eligibilityOf(seat, '2027-01-09').eligibility).toBe('NOT_YET_DUE');
+    expect(eligibilityOf(seat, '2027-01-10').eligibility).toBe('ELIGIBLE');
+  });
+
+  it('does not wait for the client invoice when the agreement says so', () => {
+    const unpaid = { ...ready, clientPaid: false };
+    expect(eligibilityOf(unpaid, '2027-01-10').eligibility).toBe('BLOCKED');
+    expect(
+      eligibilityOf({ ...unpaid, clientPaidRequired: false }, '2027-01-10')
+        .eligibility,
+    ).toBe('ELIGIBLE');
+  });
+});
 
 describe('eligibilityOf', () => {
   it('is not yet due before the due day', () => {

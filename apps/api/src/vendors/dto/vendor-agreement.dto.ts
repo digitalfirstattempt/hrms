@@ -5,6 +5,7 @@ import {
   IsIn,
   IsInt,
   IsNotEmpty,
+  IsBoolean,
   IsOptional,
   IsString,
   Matches,
@@ -101,6 +102,28 @@ export class CreateVendorAgreementDto {
     message: `The replacement period can be at most ${MAX_PAYOUT_DAYS} days.`,
   })
   replacementDays?: number | null;
+
+  /** Payout condition: wait for the client invoice to be paid. Left out means yes (the usual rule). */
+  @ApiPropertyOptional({ type: Boolean, default: true })
+  @IsOptional()
+  @IsBoolean({ message: 'Say whether the client invoice must be paid first.' })
+  requireClientPaid?: boolean;
+
+  /** Payout condition: days the person must stay in the seat after joining; left out or `null` means no minimum. */
+  @ApiPropertyOptional({
+    type: 'integer',
+    nullable: true,
+    minimum: 0,
+    maximum: MAX_PAYOUT_DAYS,
+    example: 30,
+  })
+  @IsOptional()
+  @IsInt({ message: 'Enter the minimum days in seat as a whole number.' })
+  @Min(0, { message: 'The minimum days in seat cannot be negative.' })
+  @Max(MAX_PAYOUT_DAYS, {
+    message: `The minimum days in seat can be at most ${MAX_PAYOUT_DAYS}.`,
+  })
+  minSeatDays?: number | null;
 
   @ApiPropertyOptional({
     type: String,

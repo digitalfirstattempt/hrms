@@ -14,6 +14,10 @@ export type CommissionInput = {
   dueOn: string;
   /** The end of the replacement period the row was raised under; null when none is agreed. */
   replacementEndsOn: string | null;
+  /** First day the placement's days in seat satisfy the agreement's minimum (T-1004, D-970); null = no minimum. */
+  seatEligibleOn: string | null;
+  /** The agreement's condition: wait for the client invoice to be paid (the vendor's standard terms always do). */
+  clientPaidRequired: boolean;
   /** The placement's client invoice, in force, is paid in full (`standingOf` is `PAID`), whoever asks. */
   clientPaid: boolean;
   /** A replacement liability on the payout is proposed and not yet decided (T-851). */
@@ -31,7 +35,7 @@ export type CommissionResult = {
  * `CANCELLED`, a paid one `SETTLED`; a `DUE` one is `NOT_YET_DUE` while its due day or the end of its replacement
  * period is still ahead; once both have come it is `BLOCKED` when the client invoice is not paid in full or a liability
  * is undecided, and `ELIGIBLE` otherwise. Pure; `eligibilityWhere` and `commissionTotals` are its database twins:
- * change the three together (`test/vendor-commission-gating.e2e-spec.ts` fails when they differ).
+ * change the three together; payout conditions of the agreement (T-1004, D-970) are inputs of all three (`test/vendor-commission-gating.e2e-spec.ts` fails when they differ).
  */
 export function eligibilityOf(
   input: CommissionInput,
@@ -45,12 +49,13 @@ export function eligibilityOf(
     return { eligibility: 'SETTLED', blockedBy: none };
   if (
     input.dueOn > today ||
-    (input.replacementEndsOn !== null && input.replacementEndsOn > today)
+    (input.replacementEndsOn !== null && input.replacementEndsOn > today) ||
+    (input.seatEligibleOn !== null && input.seatEligibleOn > today)
   ) {
     return { eligibility: 'NOT_YET_DUE', blockedBy: none };
   }
   const blockedBy: VendorCommissionBlocker[] = [];
-  if (!input.clientPaid) blockedBy.push('CLIENT_NOT_PAID');
+  if (input.clientPaidRequired && !input.clientPaid) blockedBy.push('CLIENT_NOT_PAID');
   if (input.liabilityOpen) blockedBy.push('LIABILITY_OPEN');
   return {
     eligibility: blockedBy.length === 0 ? 'ELIGIBLE' : 'BLOCKED',
@@ -113,7 +118,10 @@ export function approvalWhere(
 function timeReachedWhere(day: Date): Prisma.VendorPayoutWhereInput {
   return {
     dueOn: { lte: day },
-    OR: [{ replacementEndsOn: null }, { replacementEndsOn: { lte: day } }],
+    AND: [
+      { OR: [{ replacementEndsOn: null }, { replacementEndsOn: { lte: day } }] },
+      { OR: [{ seatEligibleOn: null }, { seatEligibleOn: { lte: day } }] },
+    ],
   };
 }
 
@@ -147,9 +155,14 @@ function clientPaidWhere(
 ): Prisma.VendorPayoutWhereInput {
   const line = { some: paidLineWhere(today, fields) };
   return {
-    joining: {
-      OR: [{ invoiceLines: line }, { submission: { invoiceLines: line } }],
-    },
+    OR: [
+      { needsClientPaid: false },
+      {
+        joining: {
+          OR: [{ invoiceLines: line }, { submission: { invoiceLines: line } }],
+        },
+      },
+    ],
   };
 }
 

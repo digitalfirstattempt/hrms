@@ -133,6 +133,8 @@ describe('syncVendorPayout', () => {
         payoutFlatPaise: 700_000,
         payoutDays: 5,
         replacementDays: 90,
+        requireClientPaid: false,
+        minSeatDays: 30,
       },
       {
         // Starts after the joining day: not used.
@@ -144,6 +146,8 @@ describe('syncVendorPayout', () => {
         payoutFlatPaise: 900_000,
         payoutDays: 0,
         replacementDays: null,
+        requireClientPaid: true,
+        minSeatDays: null,
       },
     ]);
     await syncVendorPayout(db, move('SELECTED', 'JOINED'));
@@ -157,7 +161,9 @@ describe('syncVendorPayout', () => {
       kind: 'FLAT',
       flatPaise: 700_000,
       amountPaise: 700_000,
+      needsClientPaid: false,
     });
+    expect(data.seatEligibleOn).toEqual(new Date('2026-12-03T00:00:00.000Z'));
     expect(data.dueOn).toEqual(new Date('2026-11-08T00:00:00.000Z'));
   });
 
@@ -305,6 +311,7 @@ describe('moveDuePayout', () => {
       id: 'p-1',
       dueOn,
       replacementEndsOn: new Date('2027-02-01T00:00:00.000Z'),
+      seatEligibleOn: new Date('2027-01-01T00:00:00.000Z'),
     });
     tx.vendorPayout.updateMany.mockResolvedValue({ count: 1 });
     await moveDuePayout(db, move);
@@ -313,6 +320,7 @@ describe('moveDuePayout', () => {
       data: {
         dueOn: new Date('2026-12-10T00:00:00.000Z'),
         replacementEndsOn: new Date('2027-02-08T00:00:00.000Z'),
+        seatEligibleOn: new Date('2027-01-08T00:00:00.000Z'),
       },
     });
     expect(tx.vendorPayoutEvent.create).toHaveBeenCalledWith(

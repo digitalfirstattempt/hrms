@@ -5197,6 +5197,10 @@ model VendorPayout {
   /// Joining date + the replacement days of the terms the row was raised under (T-995, D-390); null when none. Moves with
   /// `dueOn` when the joining date moves. A `DUE` payout is not eligible before it.
   replacementEndsOn DateTime?          @db.Date
+  /// Snapshot of the version's conditions (T-1004, D-970): whether eligibility waits for the client invoice to be paid,
+  /// and the first day it can be eligible by days in seat (joining date + `minSeatDays`; null = no minimum).
+  needsClientPaid   Boolean            @default(true)
+  seatEligibleOn    DateTime?          @db.Date
   /// The India day the candidate was moved out of Joined to Dropped inside the replacement period (T-1081, D-926); null otherwise.
   /// With no liability row on the payout it is the "Liability to record" flag. Cleared when the candidate is moved back to Joined.
   droppedInPeriodOn DateTime?          @db.Date
@@ -7257,6 +7261,10 @@ model VendorCommercialAgreement {
   payoutDays        Int
   /// Replacement period in days; null = none agreed under this version.
   replacementDays   Int?
+  /// Payout conditions (T-1004, D-970): the client invoice must be paid before the payout is eligible (default, as before).
+  requireClientPaid Boolean          @default(true)
+  /// Days after joining the placement must stay in the seat before the payout is eligible; null = no minimum.
+  minSeatDays       Int?
   note              String?
   createdById       String
   voidedAt          DateTime?

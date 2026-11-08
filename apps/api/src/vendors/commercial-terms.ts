@@ -12,6 +12,9 @@ export type AgreementVersion = {
   payoutFlatPaise: number | null;
   payoutDays: number;
   replacementDays: number | null;
+  /** Payout conditions of the version (T-1004, D-970). */
+  requireClientPaid: boolean;
+  minSeatDays: number | null;
 };
 
 /** The vendor's own columns: its standard terms and standard replacement period. */
@@ -27,6 +30,9 @@ export type EffectiveTerms = {
   payoutFlatPaise: number | null;
   payoutDays: number | null;
   replacementDays: number | null;
+  /** The vendor's standard terms carry no conditions: the client invoice must be paid, no minimum days in seat. */
+  requireClientPaid: boolean;
+  minSeatDays: number | null;
 };
 
 /**
@@ -57,7 +63,13 @@ export function effectiveTerms(
 ): EffectiveTerms {
   const v = agreementOn(versions, day);
   if (v === null) {
-    return { ...standard, agreementId: null, agreementVersion: null };
+    return {
+      ...standard,
+      agreementId: null,
+      agreementVersion: null,
+      requireClientPaid: true,
+      minSeatDays: null,
+    };
   }
   return {
     agreementId: v.id,
@@ -67,6 +79,8 @@ export function effectiveTerms(
     payoutFlatPaise: v.payoutFlatPaise,
     payoutDays: v.payoutDays,
     replacementDays: v.replacementDays,
+    requireClientPaid: v.requireClientPaid,
+    minSeatDays: v.minSeatDays,
   };
 }
 
@@ -82,5 +96,7 @@ export const LIVE_AGREEMENTS_SELECT = {
     payoutFlatPaise: true,
     payoutDays: true,
     replacementDays: true,
+    requireClientPaid: true,
+    minSeatDays: true,
   },
 } as const;

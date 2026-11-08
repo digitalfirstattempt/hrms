@@ -179,6 +179,14 @@ async function raisePayout(
           : toDbDate(
               addDays(fromDbDate(joining.joiningDate), terms.replacementDays),
             ),
+      // The conditions of the terms in force (T-1004, D-970), copied so a later version never moves them.
+      needsClientPaid: terms.requireClientPaid,
+      seatEligibleOn:
+        terms.minSeatDays === null
+          ? null
+          : toDbDate(
+              addDays(fromDbDate(joining.joiningDate), terms.minSeatDays),
+            ),
       events: {
         create: {
           kind: 'CREATED',
@@ -275,7 +283,12 @@ export async function moveDuePayout(
   }
   const payout = await tx.vendorPayout.findFirst({
     where: { joiningId: move.joiningId, status: 'DUE' },
-    select: { id: true, dueOn: true, replacementEndsOn: true },
+    select: {
+      id: true,
+      dueOn: true,
+      replacementEndsOn: true,
+      seatEligibleOn: true,
+    },
   });
   if (!payout) return;
   const fromDue = fromDbDate(payout.dueOn);
@@ -289,6 +302,15 @@ export async function moveDuePayout(
         ? toDbDate(
             addDays(
               fromDbDate(payout.replacementEndsOn),
+              daysBetween(move.from, move.to),
+            ),
+          )
+        : null,
+      // Days in seat count from the joining date too (T-1004, D-970).
+      seatEligibleOn: payout.seatEligibleOn
+        ? toDbDate(
+            addDays(
+              fromDbDate(payout.seatEligibleOn),
               daysBetween(move.from, move.to),
             ),
           )

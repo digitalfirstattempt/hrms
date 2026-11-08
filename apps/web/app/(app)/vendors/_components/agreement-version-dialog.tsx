@@ -30,6 +30,7 @@ export function AgreementVersionDialog({ vendor, open, onOpenChange }: { vendor:
 
 function VersionForm({ vendor, onDone }: { vendor: Vendor; onDone: () => void }) {
   const add = useAddVendorAgreement(vendor.id);
+  const [clientPaid, setClientPaid] = useState(true);
   const [kind, setKind] = useState<VendorPayoutKind>(vendor.payoutKind ?? "PERCENT_OF_CTC");
   // A blank day or days field would fail every rule of its DTO at once; say the one thing missing instead.
   const [missing, setMissing] = useState<{ effectiveFrom?: string; payoutDays?: string }>({});
@@ -50,6 +51,8 @@ function VersionForm({ vendor, onDone }: { vendor: Vendor; onDone: () => void })
         payoutFlatPaise: kind === "FLAT" ? (rupeeInputToPaise(text("payoutFlat")) ?? null) : null,
         payoutDays: days,
         replacementDays: text("replacementDays") === "" ? null : Number(text("replacementDays")),
+        requireClientPaid: clientPaid,
+        minSeatDays: text("minSeatDays") === "" ? null : Number(text("minSeatDays")),
         note: text("note") || null,
       },
       {
@@ -104,6 +107,16 @@ function VersionForm({ vendor, onDone }: { vendor: Vendor; onDone: () => void })
       <Field id="agreementReplacement" name="replacementDays" label="Replacement period (days)" hint="Leave empty if none is agreed under this version.">
         <Input id="agreementReplacement" name="replacementDays" type="number" inputMode="numeric" min={0} max={MAX_PAYOUT_DAYS} step={1} placeholder="90" className="tabular sm:max-w-40" />
       </Field>
+      <Field id="agreementSeat" name="minSeatDays" label="Minimum days in seat (days)" hint="The payout is not payable before the person has been in the seat this long. Leave empty for no minimum.">
+        <Input id="agreementSeat" name="minSeatDays" type="number" inputMode="numeric" min={0} max={MAX_PAYOUT_DAYS} step={1} placeholder="30" className="tabular sm:max-w-40" />
+      </Field>
+      <label className="flex items-start gap-2 text-sm">
+        <input type="checkbox" checked={clientPaid} onChange={(e) => setClientPaid(e.target.checked)} className="mt-0.5 size-4 accent-primary" />
+        <span>
+          Payable only after the client invoice is paid
+          <span className="block text-xs text-muted-foreground">Untick to let the payout be paid before the client pays.</span>
+        </span>
+      </label>
       <Field id="agreementNote" name="note" label="Note">
         <Textarea id="agreementNote" name="note" maxLength={MAX_VENDOR_AGREEMENT_NOTE} placeholder="Anything else agreed, for example the signing date" />
       </Field>

@@ -33,6 +33,8 @@ const ELIGIBLE_FACTS = {
   status: 'DUE',
   dueOn: new Date('2026-10-01T00:00:00.000Z'),
   replacementEndsOn: null,
+  seatEligibleOn: null,
+  needsClientPaid: true,
   liabilities: [],
   joining: {
     _count: { invoiceLines: 1 },

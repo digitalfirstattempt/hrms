@@ -58,6 +58,14 @@ export class VendorAgreementVersionResponse {
   @ApiProperty({ type: 'integer', nullable: true })
   replacementDays: number | null;
 
+  /** Payout condition: the client invoice must be paid before the payout is eligible (T-1004, D-970). */
+  @ApiProperty()
+  requireClientPaid: boolean;
+
+  /** Payout condition: days in seat after joining before the payout is eligible; null = no minimum. */
+  @ApiProperty({ type: 'integer', nullable: true })
+  minSeatDays: number | null;
+
   @ApiProperty({ type: String, nullable: true })
   note: string | null;
 

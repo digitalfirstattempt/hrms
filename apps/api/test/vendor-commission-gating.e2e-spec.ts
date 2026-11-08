@@ -46,6 +46,10 @@ type Case = {
   rep: number | null;
   invoice: Invoice;
   liability: Liability;
+  /** T-1004 (D-970): days from today the minimum days in seat is met; null = no minimum. */
+  seat?: number | null;
+  /** T-1004: the agreement does not wait for the client invoice. */
+  noClientGate?: boolean;
 };
 
 const INVOICES: Invoice[] = [
@@ -86,6 +90,36 @@ const CASES: Case[] = [
       liability: 'NONE',
     })),
   ),
+  // Agreement conditions (T-1004): minimum days in seat, and an agreement that does not wait for the client invoice.
+  ...[-1, 0, 1].flatMap((seat) =>
+    (['PAID_JOINING', 'OPEN'] as const).map<Case>((invoice) => ({
+      status: 'DUE',
+      due: -1,
+      rep: null,
+      invoice,
+      liability: 'NONE',
+      seat,
+    })),
+  ),
+  ...(['ABSENT', 'OPEN', 'VOID'] as const).flatMap((invoice) =>
+    (['NONE', 'PROPOSED'] as const).map<Case>((liability) => ({
+      status: 'DUE',
+      due: -1,
+      rep: null,
+      invoice,
+      liability,
+      noClientGate: true,
+    })),
+  ),
+  {
+    status: 'DUE',
+    due: -1,
+    rep: null,
+    invoice: 'OPEN',
+    liability: 'NONE',
+    seat: 1,
+    noClientGate: true,
+  },
   // The time not reached with everything else bad is still NOT_YET_DUE, not BLOCKED.
   { status: 'DUE', due: 1, rep: 1, invoice: 'OPEN', liability: 'PROPOSED' },
   // Paid and cancelled payouts are settled and cancelled whatever else is true.
@@ -117,14 +151,22 @@ const CASES: Case[] = [
 function expectedOf(c: Case): VendorCommissionEligibility {
   if (c.status === 'PAID') return 'SETTLED';
   if (c.status === 'CANCELLED') return 'CANCELLED';
-  if (c.due > 0 || (c.rep !== null && c.rep > 0)) return 'NOT_YET_DUE';
+  if (
+    c.due > 0 ||
+    (c.rep !== null && c.rep > 0) ||
+    (c.seat != null && c.seat > 0)
+  ) {
+    return 'NOT_YET_DUE';
+  }
   const clientPaid =
     c.invoice === 'PAID_JOINING' ||
     c.invoice === 'PAID_SELECTION' ||
     c.invoice === 'PART_CREDITED_PAID' ||
     c.invoice === 'API_CREDITED_PAID' ||
     c.invoice === 'PART_WRITTEN_OFF_PAID';
-  return clientPaid && c.liability !== 'PROPOSED' ? 'ELIGIBLE' : 'BLOCKED';
+  return (clientPaid || c.noClientGate === true) && c.liability !== 'PROPOSED'
+    ? 'ELIGIBLE'
+    : 'BLOCKED';
 }
 
 function randomPhone(): string {
@@ -206,6 +248,8 @@ describe('Vendor commission gating (e2e)', () => {
         amountPaise: 5_000_000,
         dueOn: toDbDate(day(c.due)),
         replacementEndsOn: c.rep === null ? null : toDbDate(day(c.rep)),
+        seatEligibleOn: c.seat == null ? null : toDbDate(day(c.seat)),
+        needsClientPaid: c.noClientGate !== true,
         status: c.status,
         ...money,
       },
