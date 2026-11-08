@@ -7,9 +7,15 @@ import {
   ParseUUIDPipe,
   Post,
   Query,
+  StreamableFile,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
+  ApiBody,
+  ApiConsumes,
+  ApiProduces,
   ApiConflictResponse,
   ApiCreatedResponse,
   ApiForbiddenResponse,
@@ -17,6 +23,7 @@ import {
   ApiOkResponse,
 } from '@nestjs/swagger';
 import {
+  EMPLOYEE_DOCUMENT_MIME_TYPES,
   BILLING_DISPUTE_DECIDE_ROLES,
   BILLING_DISPUTE_READ_ROLES,
   BILLING_DISPUTE_WRITE_ROLES,
@@ -24,8 +31,12 @@ import {
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
+import { storedFileDownload } from '../common/stored-file-download.js';
+import type { UploadedDocument } from '../employees/document-file.js';
+import { DocumentUploadInterceptor } from '../employees/document-upload.interceptor.js';
 import { BillingDisputesService } from './billing-disputes.service.js';
 import {
+  BillingDisputeAttachmentResponse,
   BillingDisputeDetailResponse,
   BillingDisputePage,
   BillingDisputeResponse,
@@ -146,5 +157,51 @@ export class BillingDisputesController {
     @Body() body: WithdrawBillingDisputeDto,
   ): Promise<BillingDisputeResponse> {
     return this.disputes.withdraw(user, id, body);
+  }
+
+  @Post(':id/attachments')
+  @Roles(...BILLING_DISPUTE_WRITE_ROLES)
+  @UseInterceptors(DocumentUploadInterceptor)
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    description:
+      'The client email or deduction statement: PDF, JPG or PNG, at most 2 MB.',
+    schema: {
+      type: 'object',
+      required: ['file'],
+      properties: { file: { type: 'string', format: 'binary' } },
+    },
+  })
+  @ApiCreatedResponse({ type: BillingDisputeAttachmentResponse })
+  @ApiBadRequestResponse({
+    description: 'No file, not a PDF/JPG/PNG, or larger than 2 MB.',
+  })
+  @ApiNotFoundResponse({ description: 'Dispute not found or not yours.' })
+  @ApiConflictResponse({ description: 'Decided, or already holds five files.' })
+  attach(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @UploadedFile() file: UploadedDocument | undefined,
+  ): Promise<BillingDisputeAttachmentResponse> {
+    return this.disputes.attach(user, id, file);
+  }
+
+  @Get(':id/attachments/:attachmentId')
+  @ApiProduces(...EMPLOYEE_DOCUMENT_MIME_TYPES)
+  @ApiOkResponse({
+    description: 'The file, as an attachment.',
+    schema: { type: 'string', format: 'binary' },
+  })
+  @ApiNotFoundResponse({
+    description: 'No such dispute or file, or not yours.',
+  })
+  async attachment(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('attachmentId', ParseUUIDPipe) attachmentId: string,
+  ): Promise<StreamableFile> {
+    return storedFileDownload(
+      await this.disputes.attachment(user, id, attachmentId),
+    );
   }
 }

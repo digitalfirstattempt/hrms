@@ -130,10 +130,35 @@ export class BillingDisputeChangeResponse {
   createdAt: string;
 }
 
+/** A file on a dispute (T-1172, D-951); its bytes come from `GET /billing-disputes/:id/attachments/:attachmentId`. */
+export class BillingDisputeAttachmentResponse {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty()
+  fileName: string;
+
+  @ApiProperty()
+  mimeType: string;
+
+  @ApiProperty({ type: 'integer' })
+  sizeBytes: number;
+
+  @ApiProperty({ type: BillingDisputePerson })
+  uploadedBy: BillingDisputePerson;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  createdAt: string;
+}
+
 export class BillingDisputeDetailResponse extends BillingDisputeResponse {
   /** Oldest first. */
   @ApiProperty({ type: [BillingDisputeChangeResponse] })
   trail: BillingDisputeChangeResponse[];
+
+  /** Oldest first. */
+  @ApiProperty({ type: [BillingDisputeAttachmentResponse] })
+  attachments: BillingDisputeAttachmentResponse[];
 }
 
 export class BillingDisputePage implements Page<BillingDisputeResponse> {

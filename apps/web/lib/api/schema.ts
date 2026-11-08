@@ -6532,6 +6532,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/billing-disputes/{id}/attachments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["BillingDisputesController_attach"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/billing-disputes/{id}/attachments/{attachmentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["BillingDisputesController_attachment"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/invoices/{id}/reconciliation": {
         parameters: {
             query?: never;
@@ -17164,6 +17196,16 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
         };
+        BillingDisputeAttachmentResponse: {
+            /** Format: uuid */
+            id: string;
+            fileName: string;
+            mimeType: string;
+            sizeBytes: number;
+            uploadedBy: components["schemas"]["BillingDisputePerson"];
+            /** Format: date-time */
+            createdAt: string;
+        };
         BillingDisputeDetailResponse: {
             /** Format: uuid */
             id: string;
@@ -17204,6 +17246,7 @@ export interface components {
             noteSubtotalPaise: number | null;
             noteTotalPaise: number | null;
             trail: components["schemas"]["BillingDisputeChangeResponse"][];
+            attachments: components["schemas"]["BillingDisputeAttachmentResponse"][];
         };
         CreateBillingDisputeDto: {
             /** Format: uuid */
@@ -38077,6 +38120,88 @@ export interface operations {
             };
             /** @description Already decided. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    BillingDisputesController_attach: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description The client email or deduction statement: PDF, JPG or PNG, at most 2 MB. */
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillingDisputeAttachmentResponse"];
+                };
+            };
+            /** @description No file, not a PDF/JPG/PNG, or larger than 2 MB. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Dispute not found or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Decided, or already holds five files. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    BillingDisputesController_attachment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                attachmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file, as an attachment. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                    "image/jpeg": string;
+                    "image/png": string;
+                };
+            };
+            /** @description No such dispute or file, or not yours. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

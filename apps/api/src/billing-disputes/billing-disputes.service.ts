@@ -4,14 +4,23 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import {
+  BILLING_DISPUTE_ATTACHMENT_MAX,
   BILLING_DISPUTE_LIVE_STATUSES,
+  EMPLOYEE_DOCUMENT_MAX_BYTES,
   isOwner,
   type BillingDisputeStatus,
 } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
+import { storedFileName } from '../candidates/resume-file.js';
+import {
+  documentType,
+  type UploadedDocument,
+} from '../employees/document-file.js';
+import { DOCUMENT_TOO_LARGE } from '../employees/document-upload.interceptor.js';
 import { createNotifications } from '../common/create-notifications.js';
 import { invoiceScope } from '../common/data-scope.js';
 import { pageArgs } from '../common/pagination.query.js';
@@ -20,9 +29,13 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { InvoiceNotesService } from '../invoice-notes/invoice-notes.service.js';
 import { outstandingOf } from '../invoices/gst.js';
 import { formatRupees } from '../payments/rupees.js';
+import { FileStorageService } from '../common/file-storage.service.js';
+import type { StoredFile } from '../common/stored-file-download.js';
+import { LimitsService } from '../limits/limits.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { disputeBase, disputeTotals } from './dispute-totals.js';
 import type {
+  BillingDisputeAttachmentResponse,
   BillingDisputeDetailResponse,
   BillingDisputePage,
   BillingDisputeResponse,
@@ -40,6 +53,7 @@ type Caller = Pick<SessionUser, 'id' | 'role' | 'name' | 'agencyId'>;
 
 const INVOICE_NOT_FOUND = 'This invoice was not found.';
 const DISPUTE_NOT_FOUND = 'This dispute was not found.';
+const ATTACHMENT_NOT_FOUND = 'This file was not found.';
 const WHO = { select: { id: true, name: true } } as const;
 
 const SELECT = {
@@ -81,6 +95,23 @@ const SELECT = {
   },
 } satisfies Prisma.BillingDisputeSelect;
 
+const ATTACHMENT_SELECT = {
+  id: true,
+  fileName: true,
+  mimeType: true,
+  sizeBytes: true,
+  createdAt: true,
+  uploadedBy: WHO,
+} satisfies Prisma.BillingDisputeAttachmentSelect;
+
+function toAttachment(
+  row: Prisma.BillingDisputeAttachmentGetPayload<{
+    select: typeof ATTACHMENT_SELECT;
+  }>,
+): BillingDisputeAttachmentResponse {
+  return { ...row, createdAt: row.createdAt.toISOString() };
+}
+
 type Row = Prisma.BillingDisputeGetPayload<{ select: typeof SELECT }>;
 
 function respond(row: Row): BillingDisputeResponse {
@@ -110,9 +141,13 @@ function respond(row: Row): BillingDisputeResponse {
  */
 @Injectable()
 export class BillingDisputesService {
+  private readonly logger = new Logger(BillingDisputesService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly notes: InvoiceNotesService,
+    private readonly storage: FileStorageService,
+    private readonly limits: LimitsService,
   ) {}
 
   async list(
@@ -170,12 +205,17 @@ export class BillingDisputesService {
           },
           orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
         },
+        attachments: {
+          select: ATTACHMENT_SELECT,
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        },
       },
     });
     if (!row) throw new NotFoundException(DISPUTE_NOT_FOUND);
-    const { changes, ...rest } = row;
+    const { changes, attachments, ...rest } = row;
     return {
       ...respond(rest),
+      attachments: attachments.map(toAttachment),
       trail: changes.map((c) => ({
         ...c,
         createdAt: c.createdAt.toISOString(),
@@ -203,23 +243,23 @@ export class BillingDisputesService {
     const row = await this.prisma.$transaction(async (tx) => {
       await this.lockInvoice(tx, dto.invoiceId);
       return tx.billingDispute.create({
-      data: {
-        invoiceId: dto.invoiceId,
-        kind: dto.kind,
-        reason: dto.reason,
-        amountPaise: dto.amountPaise,
-        description: dto.description,
-        raisedById: caller.id,
-        changes: {
-          create: {
-            fromStatus: null,
-            toStatus: 'OPEN',
-            note: dto.description,
-            changedById: caller.id,
+        data: {
+          invoiceId: dto.invoiceId,
+          kind: dto.kind,
+          reason: dto.reason,
+          amountPaise: dto.amountPaise,
+          description: dto.description,
+          raisedById: caller.id,
+          changes: {
+            create: {
+              fromStatus: null,
+              toStatus: 'OPEN',
+              note: dto.description,
+              changedById: caller.id,
+            },
           },
         },
-      },
-      select: SELECT,
+        select: SELECT,
       });
     });
     return respond(row);
@@ -404,6 +444,103 @@ export class BillingDisputesService {
       return updated;
     });
     return respond(row);
+  }
+
+  /**
+   * Attaches the client's email or deduction statement (T-1172, D-951) while the dispute is live. The file is written
+   * first and removed when the row is refused; the count and the status are checked under the invoice's row lock.
+   */
+  async attach(
+    caller: Caller,
+    id: string,
+    file: UploadedDocument | undefined,
+  ): Promise<BillingDisputeAttachmentResponse> {
+    const found = await this.visible(caller, id);
+    if (!file) throw new BadRequestException('Choose a file to upload.');
+    if (file.size === 0) throw new BadRequestException('The file is empty.');
+    if (file.size > EMPLOYEE_DOCUMENT_MAX_BYTES) {
+      throw new BadRequestException(DOCUMENT_TOO_LARGE);
+    }
+    const type = documentType(file);
+    if (!type) {
+      throw new BadRequestException('The file must be a PDF, JPG or PNG.');
+    }
+    const key = this.storage.newKey(type.extension);
+    await this.storage.write(key, file.buffer);
+    try {
+      const row = await this.prisma.$transaction(async (tx) => {
+        await this.lockInvoice(tx, found.invoiceId);
+        const live = await tx.billingDispute.findFirst({
+          where: { id, status: { in: [...BILLING_DISPUTE_LIVE_STATUSES] } },
+          select: { id: true },
+        });
+        if (!live) {
+          throw new ConflictException(
+            'This dispute is decided; it takes no more files.',
+          );
+        }
+        const held = await tx.billingDisputeAttachment.count({
+          where: { disputeId: id },
+        });
+        if (held >= BILLING_DISPUTE_ATTACHMENT_MAX) {
+          throw new ConflictException(
+            `A dispute holds at most ${BILLING_DISPUTE_ATTACHMENT_MAX} files.`,
+          );
+        }
+        await this.limits.assertWithin(
+          tx,
+          caller.agencyId,
+          'STORAGE_BYTES',
+          file.size,
+        );
+        return tx.billingDisputeAttachment.create({
+          data: {
+            disputeId: id,
+            key,
+            fileName: storedFileName(
+              file.originalname,
+              type.extension,
+              'attachment',
+            ),
+            mimeType: type.mimeType,
+            sizeBytes: file.size,
+            uploadedById: caller.id,
+          },
+          select: ATTACHMENT_SELECT,
+        });
+      });
+      return toAttachment(row);
+    } catch (error) {
+      await this.storage.remove(key);
+      throw error;
+    }
+  }
+
+  /** One file of a dispute in the caller's scope, opened for streaming; 404 outside it. */
+  async attachment(
+    caller: Caller,
+    id: string,
+    attachmentId: string,
+  ): Promise<StoredFile> {
+    const row = await this.prisma.billingDisputeAttachment.findFirst({
+      where: {
+        id: attachmentId,
+        dispute: { AND: [{ id }, { invoice: invoiceScope(caller) }] },
+      },
+      select: { id: true, key: true, fileName: true, mimeType: true },
+    });
+    if (!row) throw new NotFoundException(ATTACHMENT_NOT_FOUND);
+    const file = await this.storage.read(row.key);
+    if (!file) {
+      this.logger.error(`Dispute file missing for ${row.id}.`);
+      throw new NotFoundException(ATTACHMENT_NOT_FOUND);
+    }
+    return {
+      stream: file.stream,
+      fileName: row.fileName,
+      mimeType: row.mimeType,
+      sizeBytes: file.size,
+    };
   }
 
   /** Nobody above the Owner can check the Owner's own proposal; everyone else is checked by someone else (D-378, as D-204). */
