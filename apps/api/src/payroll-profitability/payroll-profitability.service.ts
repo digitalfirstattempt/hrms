@@ -40,6 +40,8 @@ interface RawFigures {
   adjustmentsPaise: number | bigint;
   employerCostPaise: number | bigint;
   outstandingPaise: number | bigint;
+  extrasCostPaise: number | bigint;
+  extrasBilledPaise: number | bigint;
 }
 
 interface RawRow extends RawFigures {
@@ -54,7 +56,7 @@ interface RawTotals extends RawFigures {
   groups: number | bigint;
 }
 
-/** The pure part: raw sums to the figures a row shows. Revenue is invoiced, plus debit notes less credit notes, less written off (D-232, D-1132). */
+/** The pure part: raw sums to the figures a row shows. Revenue is invoiced (extras included), plus debit notes less credit notes, less written off (D-232, D-1132). */
 export function profitabilityFigures(
   raw: RawFigures,
 ): PayrollProfitabilityFigures {
@@ -69,7 +71,9 @@ export function profitabilityFigures(
   });
   const noteAdjustmentPaise = Number(raw.noteAdjustmentPaise);
   const revenuePaise = invoicedPaise + noteAdjustmentPaise - writtenOffPaise;
-  const feeMarginPaise = revenuePaise - totalCost;
+  const extrasCostPaise = Number(raw.extrasCostPaise);
+  const extrasMarkupPaise = Number(raw.extrasBilledPaise) - extrasCostPaise;
+  const feeMarginPaise = revenuePaise - totalCost - extrasCostPaise;
   return {
     headcount: Number(raw.headcount),
     payslipCount: Number(raw.payslipCount),
@@ -80,6 +84,8 @@ export function profitabilityFigures(
     revenuePaise,
     payrollCostPaise: totalCost - employerCostPaise,
     employerCostPaise,
+    extrasCostPaise,
+    extrasMarkupPaise,
     feeMarginPaise,
     marginBasisPoints: marginBasisPoints(revenuePaise, feeMarginPaise),
     outstandingPaise: Number(raw.outstandingPaise),
@@ -174,7 +180,9 @@ export class PayrollProfitabilityService {
             COALESCE(SUM("benefitsPaise"), 0)::bigint AS "benefitsPaise",
             COALESCE(SUM("adjustmentsPaise"), 0)::bigint AS "adjustmentsPaise",
             COALESCE(SUM("employerCostPaise"), 0)::bigint AS "employerCostPaise",
-            COALESCE(SUM("outstandingPaise"), 0)::bigint AS "outstandingPaise"
+            COALESCE(SUM("outstandingPaise"), 0)::bigint AS "outstandingPaise",
+            COALESCE(SUM("extrasCostPaise"), 0)::bigint AS "extrasCostPaise",
+            COALESCE(SUM("extrasBilledPaise"), 0)::bigint AS "extrasBilledPaise"
           FROM grouped`);
       const pageRows = await tx.$queryRaw<RawRow[]>(Prisma.sql`
           ${base}
@@ -261,6 +269,17 @@ export class PayrollProfitabilityService {
           AND i."kind" = 'STAFFING' AND i."billingMonth" = ${first}::date
         GROUP BY i."clientId"
       ),
+      ext AS (
+        SELECT i."clientId",
+          SUM(il."costPaise")::bigint AS "extrasCostPaise",
+          SUM(il."feePaise")::bigint AS "extrasBilledPaise"
+        FROM "invoice_lines" il
+        JOIN "invoices" i ON i."id" = il."invoiceId"
+        WHERE i."agencyId" = ${caller.agencyId} AND i."status" = 'ISSUED'
+          AND i."kind" = 'STAFFING' AND i."billingMonth" = ${first}::date
+          AND il."lineKind" = 'STAFFING_EXTRA' AND il."archivedAt" IS NULL
+        GROUP BY i."clientId"
+      ),
       grouped AS (
         SELECT c."id" AS "clientId", c."name" AS "clientName", c."code" AS "clientCode",
           COALESCE(cost."sites", '') AS "sites",
@@ -275,12 +294,15 @@ export class PayrollProfitabilityService {
           COALESCE(cost."benefitsPaise", 0) AS "benefitsPaise",
           COALESCE(cost."adjustmentsPaise", 0) AS "adjustmentsPaise",
           COALESCE(cost."employerCostPaise", 0) AS "employerCostPaise",
-          COALESCE(rev."outstandingPaise", 0) AS "outstandingPaise"
+          COALESCE(rev."outstandingPaise", 0) AS "outstandingPaise",
+          COALESCE(ext."extrasCostPaise", 0) AS "extrasCostPaise",
+          COALESCE(ext."extrasBilledPaise", 0) AS "extrasBilledPaise"
         FROM "clients" c
         LEFT JOIN cost ON cost."clientId" = c."id"
         LEFT JOIN rev ON rev."clientId" = c."id"
         LEFT JOIN wo ON wo."clientId" = c."id"
         LEFT JOIN nt ON nt."clientId" = c."id"
+        LEFT JOIN ext ON ext."clientId" = c."id"
         WHERE (cost."clientId" IS NOT NULL OR rev."clientId" IS NOT NULL)
           ${scope} ${client} ${search}
       )`;

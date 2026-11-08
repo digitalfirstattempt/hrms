@@ -59,6 +59,8 @@ const raw = {
   adjustmentsPaise: -10_000n,
   employerCostPaise: 600_000n,
   outstandingPaise: 700_000n,
+  extrasCostPaise: 0n,
+  extrasBilledPaise: 0n,
 };
 
 describe('profitabilityFigures', () => {
@@ -73,6 +75,8 @@ describe('profitabilityFigures', () => {
       revenuePaise: 1_400_000,
       payrollCostPaise: 5_040_000,
       employerCostPaise: 600_000,
+      extrasCostPaise: 0,
+      extrasMarkupPaise: 0,
       feeMarginPaise: 1_400_000 - 5_640_000,
       marginBasisPoints: -30286,
       outstandingPaise: 700_000,
@@ -101,6 +105,21 @@ describe('profitabilityFigures', () => {
       noteAdjustmentPaise: 50_000n,
     });
     expect(debit.revenuePaise).toBe(1_450_000);
+  });
+
+  it('counts a billed extra as revenue and only its markup as margin (T-1202)', () => {
+    const base = profitabilityFigures({ ...raw, invoicedPaise: 7_000_000n, writtenOffPaise: 0n });
+    const withExtra = profitabilityFigures({
+      ...raw,
+      invoicedPaise: 7_110_000n,
+      writtenOffPaise: 0n,
+      extrasCostPaise: 100_000n,
+      extrasBilledPaise: 110_000n,
+    });
+    expect(withExtra.revenuePaise).toBe(7_110_000);
+    expect(withExtra.extrasCostPaise).toBe(100_000);
+    expect(withExtra.extrasMarkupPaise).toBe(10_000);
+    expect(withExtra.feeMarginPaise).toBe(base.feeMarginPaise + 10_000);
   });
 
   it('shows a profit as a positive ratio', () => {

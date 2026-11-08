@@ -37,7 +37,15 @@ export class PayrollProfitabilityFigures {
   @ApiProperty({ type: Number })
   employerCostPaise: number;
 
-  /** Revenue less payroll cost less employer cost. May be negative. */
+  /** What the month's billed overtime, incentives and reimbursements cost (T-1202): the cost on their invoice lines. Their billed amount is already in revenue. */
+  @ApiProperty({ type: Number })
+  extrasCostPaise: number;
+
+  /** What those extras were billed above their cost (the markup): the margin they add. */
+  @ApiProperty({ type: Number })
+  extrasMarkupPaise: number;
+
+  /** Revenue less payroll cost less employer cost less extras cost. May be negative. */
   @ApiProperty({ type: Number })
   feeMarginPaise: number;
 
