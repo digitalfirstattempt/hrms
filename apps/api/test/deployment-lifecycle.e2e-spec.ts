@@ -80,6 +80,15 @@ describe('Deployment lifecycle and settlement (e2e)', () => {
       OR: [{ managerId: { in: userIds } }, { createdById: { in: userIds } }],
     };
     const deployments = { deployment: { client: owned } };
+    const mine = { OR: [{ recipientId: { in: userIds } }] };
+    await prisma.incentiveEvent.deleteMany({ where: { incentive: mine } });
+    await prisma.incentive.deleteMany({ where: mine });
+    await prisma.incentiveRule.deleteMany({
+      where: { createdById: { in: userIds } },
+    });
+    await prisma.earningComponent.deleteMany({
+      where: { createdById: { in: userIds } },
+    });
     await prisma.deploymentSettlement.deleteMany({ where: deployments });
     await prisma.employeeDeploymentEvent.deleteMany({ where: deployments });
     await prisma.employeeDeploymentChange.deleteMany({ where: deployments });
@@ -802,7 +811,10 @@ describe('Deployment lifecycle and settlement (e2e)', () => {
       noticeShortfallUnrecoveredPaise: 0,
     });
     expect(a.netPaise).toBe(
-      a.salaryDuePaise -
+      a.salaryDuePaise +
+        a.earningsPaise +
+        a.incentivesPaise -
+        a.tdsPaise -
         a.unpaidLeavePaise -
         a.deductionsPaise -
         a.noticeShortfallPaise,
@@ -854,5 +866,90 @@ describe('Deployment lifecycle and settlement (e2e)', () => {
       reason: 'x',
       noticeGivenOn: '2026-01-25',
     }).then((r) => r.expect(400));
+  });
+
+  it('the settlement adds earning components and approved incentives, and approving pays the incentives once (T-1090)', async () => {
+    const { boss, manager, accounts } = await org();
+    const client = await seedClient(manager);
+    const person = await createDeepa('RECRUITER', manager.id);
+    await setSalary(person.id, 3_000_000);
+    const rule = await prisma.incentiveRule.create({
+      data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
+        name: `Deepa rule ${randomUUID().slice(0, 8)}`,
+        roleScope: 'RECRUITER',
+        kind: 'PER_JOINING',
+        amountPaise: 200_000,
+        activeFrom: new Date('2026-01-01T00:00:00.000Z'),
+        active: false,
+        createdById: boss.id,
+      },
+    });
+    const incentive = await prisma.incentive.create({
+      data: {
+        ruleId: rule.id,
+        recipientId: person.id,
+        month: new Date('2026-01-01T00:00:00.000Z'),
+        ruleName: 'Deepa slab',
+        kind: 'SLAB',
+        ratePaise: 100_000,
+        joiningCount: 2,
+        amountPaise: 200_000,
+        dueOn: new Date('2026-02-01T00:00:00.000Z'),
+        status: 'APPROVED',
+        approvedById: boss.id,
+        approvedAt: new Date('2026-01-10T00:00:00.000Z'),
+      },
+    });
+    const dep = await deploy(manager, person.id, client.id);
+    await post(manager, `/deployments/${dep.id}/exit`, {
+      lastWorkingDay: LAST,
+      reason: 'Resigned.',
+    }).then((r) => r.expect(201));
+    // The component exists only while the draft is worked out: the agency's components are shared by parallel files.
+    const component = await prisma.earningComponent.create({
+      data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
+        name: `Deepa allowance ${randomUUID().slice(0, 8)}`,
+        kind: 'PERCENT_OF_GROSS',
+        value: 1000,
+        createdById: boss.id,
+      },
+    });
+    let s: Record<string, number> & { earningLines: { name: string }[] };
+    try {
+      s = (
+        await post(
+          accounts,
+          `/deployments/${dep.id}/settlement/calculate`,
+        ).then((r) => r.expect(201))
+      ).body;
+    } finally {
+      await prisma.earningComponent.delete({ where: { id: component.id } });
+    }
+    expect(s.incentivesPaise).toBe(200_000);
+    expect(s.earningLines.map((l) => l.name)).toContain(component.name);
+    expect(s.earningsPaise).toBeGreaterThan(0);
+    expect(s.netPaise).toBe(
+      s.salaryDuePaise +
+        s.earningsPaise +
+        s.incentivesPaise -
+        s.unpaidLeavePaise -
+        s.deductionsPaise -
+        s.tdsPaise -
+        s.noticeShortfallPaise,
+    );
+    // The incentive is still owed until the settlement is approved.
+    await post(accounts, `/deployments/${dep.id}/settlement/approve`).then((r) =>
+      r.expect(201),
+    );
+    const paid = await prisma.incentive.findUniqueOrThrow({
+      where: { id: incentive.id },
+      select: { status: true, paidVia: true },
+    });
+    expect(paid).toEqual({ status: 'PAID', paidVia: 'DIRECT' });
+    await post(accounts, `/deployments/${dep.id}/settlement/approve`).then((r) =>
+      r.expect(409),
+    );
   });
 });

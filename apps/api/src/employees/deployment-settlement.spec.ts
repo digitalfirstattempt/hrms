@@ -23,6 +23,10 @@ const base = {
   coveredByPayslip: false,
   unpaidHalfDays: 0,
   components: [],
+  earningComponents: [],
+  incentivesPaise: 0,
+  paidThisYear: new Map<string, number>(),
+  tax: null,
   noticePeriodDays: null,
   noticeGivenOn: null,
   lastWorkingDay: '2026-11-10',
@@ -140,5 +144,61 @@ describe('settlementAmounts (D-355)', () => {
         r.deductionsPaise -
         r.noticeShortfallPaise,
     );
+  });
+
+  it('adds earnings pro-rated by days and the approved incentives', () => {
+    const hra = {
+      id: 'hra',
+      name: 'HRA',
+      kind: 'PERCENT_OF_GROSS' as const,
+      value: 1000,
+      capPaise: null,
+    };
+    const r = settlementAmounts({
+      ...base,
+      earningComponents: [hra],
+      incentivesPaise: 200_000,
+    });
+    expect(r.earningLines).toEqual([{ name: 'HRA', amountPaise: 150_000 }]);
+    expect(r.earningsPaise).toBe(150_000);
+    expect(r.netPaise).toBe(1_500_000 + 150_000 + 200_000);
+    const covered = settlementAmounts({
+      ...base,
+      coveredByPayslip: true,
+      earningComponents: [hra],
+      incentivesPaise: 200_000,
+    });
+    expect(covered.earningsPaise).toBe(0);
+    expect(covered.netPaise).toBe(200_000);
+  });
+
+  it('holds a yearly-capped deduction to what the year has left', () => {
+    const capped = { ...pf, yearlyCapPaise: 100_000 };
+    const r = settlementAmounts({
+      ...base,
+      components: [capped],
+      paidThisYear: new Map([['pf', 70_000]]),
+    });
+    expect(r.lines).toEqual([{ name: 'PF', amountPaise: 30_000 }]);
+  });
+
+  it('takes the TDS true-up on the year paid so far plus this pay', () => {
+    const rule = {
+      standardDeductionPaise: 0,
+      rebateLimitPaise: 0,
+      rebateMaxPaise: 0,
+      cessBasisPoints: 0,
+      slabs: [
+        { fromPaise: 0, rateBasisPoints: 0 },
+        { fromPaise: 10_000_000, rateBasisPoints: 1000 },
+      ],
+    };
+    const r = settlementAmounts({
+      ...base,
+      tax: { rule, paidThisYearPaise: 10_000_000, tdsThisYearPaise: 50_000 },
+    });
+    // tax on 1,00,00,000 + 15,00,000 pay = 10% of 15,00,000 = 150,000; 50,000 already taken
+    expect(r.tdsPaise).toBe(100_000);
+    expect(r.netPaise).toBe(1_500_000 - 100_000);
   });
 });

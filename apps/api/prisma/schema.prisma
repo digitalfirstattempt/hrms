@@ -1758,6 +1758,15 @@ model DeploymentSettlement {
   noticeShortDays      Int              @default(0)
   dailySalaryPaise     Int              @default(0)
   noticeShortfallPaise Int              @default(0)
+  /// Completeness (T-1090, D-1131): the payslip's earning components (pro-rated by days worked), the approved incentives owed
+  /// (their ids, paid on approval) and the TDS true-up. `netPaise = salaryDue + earnings + incentives - unpaidLeave - deductions - tds - noticeShortfall`.
+  earningsPaise        Int              @default(0)
+  /// One entry per earning component: `[{ name, amountPaise }]`.
+  earningLines         Json             @default("[]")
+  incentivesPaise      Int              @default(0)
+  incentiveIds         Json             @default("[]")
+  tdsPaise             Int              @default(0)
+  tdsRegime            TaxRegime?
   netPaise             Int
   computedAt           DateTime         @default(now())
   createdById          String

@@ -3,11 +3,13 @@ import {
   CLIENT_AGREEMENT_STATUSES,
   DEPLOYMENT_EVENT_KINDS,
   SETTLEMENT_STATUSES,
+  TAX_REGIMES,
   type ClientAgreementKind,
   type ClientAgreementStatus,
   type DeploymentEventKind,
   type Page,
   type SettlementStatus,
+  type TaxRegime,
 } from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
 import { ClientEscalationClient } from '../../clients/dto/client-escalation.response.js';
@@ -140,6 +142,24 @@ export class SettlementResponse {
   /** The part of the shortfall the pay could not cover, paise. */
   @ApiProperty()
   noticeShortfallUnrecoveredPaise: number;
+
+  /** Earning components, pro-rated by days worked, as the payslip has them (T-1090, D-1131). */
+  @ApiProperty()
+  earningsPaise: number;
+
+  @ApiProperty({ type: [SettlementLineResponse] })
+  earningLines: SettlementLineResponse[];
+
+  /** Approved incentives owed, paid when the settlement is approved. */
+  @ApiProperty()
+  incentivesPaise: number;
+
+  /** TDS true-up on the year's income, paise. */
+  @ApiProperty()
+  tdsPaise: number;
+
+  @ApiProperty({ enum: TAX_REGIMES, nullable: true })
+  tdsRegime: TaxRegime | null;
 
   @ApiProperty()
   netPaise: number;

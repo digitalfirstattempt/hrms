@@ -11884,6 +11884,12 @@ export interface components {
             dailySalaryPaise: number;
             noticeShortfallPaise: number;
             noticeShortfallUnrecoveredPaise: number;
+            earningsPaise: number;
+            earningLines: components["schemas"]["SettlementLineResponse"][];
+            incentivesPaise: number;
+            tdsPaise: number;
+            /** @enum {string|null} */
+            tdsRegime: "NEW" | "OLD" | null;
             netPaise: number;
             /** Format: date-time */
             computedAt: string;
