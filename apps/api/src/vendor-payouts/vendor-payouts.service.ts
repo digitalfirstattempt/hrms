@@ -99,6 +99,8 @@ function commissionFactsSelect(today: string, fields: Prisma.InvoiceFieldRefs) {
     status: true,
     dueOn: true,
     replacementEndsOn: true,
+    seatEligibleOn: true,
+    needsClientPaid: true,
     liabilities: {
       where: { status: 'PROPOSED' },
       select: { id: true },
@@ -128,6 +130,8 @@ async function eligibilityNow(
       status: row.status,
       dueOn: fromDbDate(row.dueOn),
       replacementEndsOn: fromDbDate(row.replacementEndsOn),
+      seatEligibleOn: fromDbDate(row.seatEligibleOn),
+      clientPaidRequired: row.needsClientPaid,
       clientPaid:
         row.joining._count.invoiceLines +
           row.joining.submission._count.invoiceLines >
@@ -237,6 +241,8 @@ function payoutSelect(
     paidPaise: true,
     dueOn: true,
     replacementEndsOn: true,
+    seatEligibleOn: true,
+    needsClientPaid: true,
     droppedInPeriodOn: true,
     status: true,
     paidOn: true,
@@ -278,6 +284,8 @@ function toResponse(row: PayoutRow, today: string): VendorPayoutResponse {
     joining,
     dueOn,
     replacementEndsOn,
+    seatEligibleOn,
+    needsClientPaid,
     droppedInPeriodOn,
     paidOn,
     createdAt,
@@ -300,6 +308,8 @@ function toResponse(row: PayoutRow, today: string): VendorPayoutResponse {
       status: fields.status,
       dueOn: dueDay,
       replacementEndsOn: replacementEnd,
+      seatEligibleOn: fromDbDate(seatEligibleOn),
+      clientPaidRequired: needsClientPaid,
       clientPaid,
       liabilityOpen,
     },

@@ -79,6 +79,9 @@ export function VendorCommercial({ vendor, canWrite }: { vendor: Vendor; canWrit
                 <p className="text-xs text-muted-foreground">
                   From {formatBusinessDate(v.effectiveFrom)} · {v.replacementDays === null ? "no replacement period" : `replacement period ${v.replacementDays} ${v.replacementDays === 1 ? "day" : "days"}`}
                 </p>
+                <p className="text-xs text-muted-foreground">
+                  {v.requireClientPaid ? "Payable after the client invoice is paid" : "Payable before the client pays"} · {v.minSeatDays === null ? "no minimum days in seat" : `minimum ${v.minSeatDays} ${v.minSeatDays === 1 ? "day" : "days"} in seat`}
+                </p>
                 {v.note && <p className="text-xs text-muted-foreground">{v.note}</p>}
                 <p className="text-xs text-muted-foreground">
                   Added by {v.createdBy.name} · {formatDateTime(v.createdAt)}

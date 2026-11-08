@@ -18041,6 +18041,8 @@ export interface components {
             payoutFlatPaise: number | null;
             payoutDays: number;
             replacementDays: number | null;
+            requireClientPaid: boolean;
+            minSeatDays: number | null;
             note: string | null;
             createdBy: components["schemas"]["PersonSummary"];
             /** Format: date-time */
@@ -18071,6 +18073,10 @@ export interface components {
             payoutDays: number;
             /** @example 90 */
             replacementDays?: number | null;
+            /** @default true */
+            requireClientPaid: boolean;
+            /** @example 30 */
+            minSeatDays?: number | null;
             note?: string | null;
         };
         VoidVendorAgreementDto: {

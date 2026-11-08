@@ -244,7 +244,9 @@ describe('Vendor commercial agreement (e2e)', () => {
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
     await deleteAgencySubscriptions(prisma, agencyIds);
     await prisma.agency.deleteMany({ where: { id: { in: agencyIds } } });
-    await prisma.subscriptionPlan.deleteMany({ where: { id: { in: planIds } } });
+    await prisma.subscriptionPlan.deleteMany({
+      where: { id: { in: planIds } },
+    });
     await app.close();
     await rm(uploadDir, { recursive: true, force: true });
     if (previousUploadDir === undefined) delete process.env.UPLOAD_DIR;
@@ -424,6 +426,43 @@ describe('Vendor commercial agreement (e2e)', () => {
       amountPaise: 9_000_000,
       replacementEndsOn: null,
       agreementVersion: 2,
+    });
+  });
+
+  it('carries payout conditions on a version and copies them to the payout it prices (T-1004)', async () => {
+    const id = await newVendor();
+    await post(c.boss, `/vendors/${id}/agreements`, {
+      effectiveFrom: '2026-01-01',
+      ...FLAT,
+      requireClientPaid: false,
+      minSeatDays: 45,
+    }).expect(201);
+    const listed = await versions(id);
+    expect(listed[0]).toMatchObject({
+      requireClientPaid: false,
+      minSeatDays: 45,
+    });
+    await post(c.boss, `/vendors/${id}/agreements`, {
+      effectiveFrom: '2026-01-02',
+      ...FLAT,
+      minSeatDays: -1,
+    }).expect(400);
+    const p = await joined(id, '2026-11-03');
+    const row = await prisma.vendorPayout.findUniqueOrThrow({
+      where: { id: p.id },
+      select: { needsClientPaid: true, seatEligibleOn: true },
+    });
+    expect(row.needsClientPaid).toBe(false);
+    expect(row.seatEligibleOn?.toISOString().slice(0, 10)).toBe('2026-12-18');
+    // A version that says nothing keeps the usual rule: the client pays first, no minimum.
+    const plain = await newVendor();
+    await post(c.boss, `/vendors/${plain}/agreements`, {
+      effectiveFrom: '2026-01-01',
+      ...FLAT,
+    }).expect(201);
+    expect((await versions(plain))[0]).toMatchObject({
+      requireClientPaid: true,
+      minSeatDays: null,
     });
   });
 
@@ -669,7 +708,9 @@ describe('Vendor commercial agreement (e2e)', () => {
       },
     });
     planIds.push(plan.id);
-    const agency = await prisma.agency.create({ data: { name: 'Deepa T1006' } });
+    const agency = await prisma.agency.create({
+      data: { name: 'Deepa T1006' },
+    });
     agencyIds.push(agency.id);
     const now = new Date();
     await prisma.agencySubscription.create({

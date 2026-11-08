@@ -30,6 +30,8 @@ function factsFor(locked: object, clientPaid = true) {
     status: 'DUE',
     dueOn: (locked as { dueOn: Date }).dueOn,
     replacementEndsOn: null,
+    seatEligibleOn: null,
+    needsClientPaid: true,
     liabilities: [],
     joining: {
       _count: { invoiceLines: clientPaid ? 1 : 0 },

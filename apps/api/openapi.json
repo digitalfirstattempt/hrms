@@ -65506,6 +65506,13 @@
             "type": "integer",
             "nullable": true
           },
+          "requireClientPaid": {
+            "type": "boolean"
+          },
+          "minSeatDays": {
+            "type": "integer",
+            "nullable": true
+          },
           "note": {
             "type": "string",
             "nullable": true
@@ -65558,6 +65565,8 @@
           "payoutFlatPaise",
           "payoutDays",
           "replacementDays",
+          "requireClientPaid",
+          "minSeatDays",
           "note",
           "createdBy",
           "createdAt",
@@ -65634,6 +65643,17 @@
             "minimum": 0,
             "maximum": 3650,
             "example": 90
+          },
+          "requireClientPaid": {
+            "type": "boolean",
+            "default": true
+          },
+          "minSeatDays": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 3650,
+            "example": 30
           },
           "note": {
             "type": "string",
