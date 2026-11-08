@@ -567,6 +567,11 @@ describe('Permission builder (e2e)', () => {
       effect: 'DENY',
     }).expect(200);
     await send('get', '/candidates', recruiter.cookie).expect(403);
+    // The candidate's notes, history and field list close with it.
+    await send('get', `/candidates/${anyId}/notes`, recruiter.cookie).expect(403);
+    await send('post', `/candidates/${anyId}/notes`, recruiter.cookie, {}).expect(403);
+    await send('get', `/candidates/${anyId}/history`, recruiter.cookie).expect(403);
+    await send('get', '/candidate-fields', recruiter.cookie).expect(403);
   });
   it('T-864b: a view block also closes the secret reveal, the requirement history and the invoice reconciliation', async () => {
     const owner = await person('BOSS');
