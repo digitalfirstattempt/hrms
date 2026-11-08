@@ -71,6 +71,8 @@ function StaffingInvoiceForm() {
   const [raised, setRaised] = useState<Invoice | null>(null);
   /** The approved extras to bill, as unticked in the preview; null = every approved one (what the API does when the list is left out). */
   const [extraIds, setExtraIds] = useState<string[] | null>(null);
+  // Credit and debit notes to carry onto this invoice (T-1073): none unless ticked.
+  const [noteIds, setNoteIds] = useState<string[]>([]);
   /** The site to invoice, for a client billed one invoice per site (T-910); empty = none chosen. */
   const [site, setSite] = useState("");
   const preview = usePreviewStaffingInvoice();
@@ -108,6 +110,7 @@ function StaffingInvoiceForm() {
       adjustments,
       ...(perSite ? { site } : {}),
       ...(extraIds ? { extraIds } : {}),
+      ...(noteIds.length > 0 ? { noteIds } : {}),
     };
   };
 
@@ -136,7 +139,10 @@ function StaffingInvoiceForm() {
     const body = bodyOrNull();
     if (!body) return;
     const shown = (preview.data?.availableExtras ?? []).filter((e) => e.included).map((e) => e.id);
-    saveDraft.mutate({ ...body, extraIds: shown }, {
+    // A draft keeps no carried notes: they are carried only by a direct raise.
+    const { noteIds: _notes, ...draftBody } = body;
+    void _notes;
+    saveDraft.mutate({ ...draftBody, extraIds: shown }, {
       onSuccess: (draft) => {
         toast.success(`Draft saved for ${draft.clientName}. Submit it from Drafts.`);
         preview.reset();
@@ -153,6 +159,20 @@ function StaffingInvoiceForm() {
     if (!client) return;
     const body = bodyOrNull();
     if (body) preview.mutate({ ...body, extraIds: next });
+  };
+
+  /** Ticking a note re-previews at once, like the approved amounts. */
+  const toggleNote = (id: string, included: boolean) => {
+    const next = included ? [...noteIds, id] : noteIds.filter((x) => x !== id);
+    setNoteIds(next);
+    raise.reset();
+    if (!client) return;
+    const body = bodyOrNull();
+    if (body) {
+      const { noteIds: _old, ...rest } = body;
+      void _old;
+      preview.mutate({ ...rest, ...(next.length > 0 ? { noteIds: next } : {}) });
+    }
   };
 
   const result = preview.data;
@@ -438,6 +458,21 @@ function StaffingInvoiceForm() {
                       </span>
                     </label>
                   ))}
+                </fieldset>
+              )}
+              {result.availableNotes.length > 0 && (
+                <fieldset className="grid gap-1 rounded-lg border p-3">
+                  <legend className="px-1 text-sm font-medium">Credit and debit notes to carry onto this invoice</legend>
+                  {result.availableNotes.map((n) => (
+                    <label key={n.id} className="flex items-start gap-2 text-sm">
+                      <input type="checkbox" className="mt-1" checked={n.included} disabled={preview.isPending} onChange={(ev) => toggleNote(n.id, ev.target.checked)} />
+                      <span className="min-w-0 break-words">
+                        {n.kind === "CREDIT" ? "Credit" : "Debit"} note {n.number} (invoice {n.invoiceNumber}){" "}
+                        <span className="tabular text-muted-foreground">{formatPaise(n.amountPaise)}</span>
+                      </span>
+                    </label>
+                  ))}
+                  <p className="text-xs text-muted-foreground">A carried note is billed once, here, and is taxed with the rest of this invoice. Carried notes are not kept in a draft.</p>
                 </fieldset>
               )}
               <div className="overflow-x-auto rounded-lg border">

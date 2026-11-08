@@ -50,6 +50,29 @@ export class StaffingPreviewLine {
   pureAgent?: boolean;
 }
 
+/** A credit or debit note of the client that can be carried onto this invoice, and whether this preview carries it (T-1073). */
+export class StaffingPreviewNote {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty()
+  number: string;
+
+  @ApiProperty({ enum: ['CREDIT', 'DEBIT'] })
+  kind: 'CREDIT' | 'DEBIT';
+
+  /** The statutory number of the invoice the note is against. */
+  @ApiProperty()
+  invoiceNumber: string;
+
+  /** Taxable paise it puts on this invoice: negative for a credit note, positive for a debit note. */
+  @ApiProperty()
+  amountPaise: number;
+
+  @ApiProperty()
+  included: boolean;
+}
+
 /** An approved amount the month could bill, and whether this preview includes it. */
 export class StaffingPreviewExtra {
   @ApiProperty({ format: 'uuid' })
@@ -189,6 +212,10 @@ export class StaffingInvoicePreview {
   /** Every client-approved, unbilled overtime, incentive and reimbursement of the month, ticked or not (T-906). */
   @ApiProperty({ type: [StaffingPreviewExtra] })
   availableExtras: StaffingPreviewExtra[];
+
+  /** Credit and debit notes of the client waiting to be carried, ticked or not (T-1073, D-1160). */
+  @ApiProperty({ type: [StaffingPreviewNote] })
+  availableNotes: StaffingPreviewNote[];
 
   @ApiProperty()
   subtotalPaise: number;

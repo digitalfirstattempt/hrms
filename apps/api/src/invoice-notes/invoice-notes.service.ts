@@ -52,6 +52,11 @@ const SELECT = {
   createdAt: true,
   paidAt: true,
   paidBy: { select: { id: true, name: true } },
+  carriedLines: {
+    where: { archivedAt: null },
+    select: { invoice: { select: { id: true, number: true } } },
+    take: 1,
+  },
   createdBy: { select: { id: true, name: true } },
   invoice: {
     select: {
@@ -84,9 +89,13 @@ type LockedInvoice = {
 };
 
 function respond(row: Row): InvoiceNoteResponse {
-  const { invoice, ...rest } = row;
+  const { invoice, carriedLines, ...rest } = row;
+  const carried = carriedLines[0]?.invoice;
   return {
     ...rest,
+    carriedOn: carried
+      ? { invoiceId: carried.id, number: carried.number }
+      : null,
     invoiceNumber: invoice.number,
     clientId: invoice.clientId,
     clientName: invoice.clientName,
@@ -145,12 +154,30 @@ export class InvoiceNotesService {
           _sum: { totalPaise: true },
         }),
         tx.invoiceNote.aggregate({
-          where: { AND: [base, { kind: 'DEBIT', paidAt: null }] },
+          where: {
+            AND: [
+              base,
+              {
+                kind: 'DEBIT',
+                paidAt: null,
+                carriedLines: { none: { archivedAt: null } },
+              },
+            ],
+          },
           _count: { _all: true },
           _sum: { totalPaise: true },
         }),
         tx.invoiceNote.aggregate({
-          where: { AND: [base, { kind: 'CREDIT', excessMode: 'HELD' }] },
+          where: {
+            AND: [
+              base,
+              {
+                kind: 'CREDIT',
+                excessMode: 'HELD',
+                carriedLines: { none: { archivedAt: null } },
+              },
+            ],
+          },
           _sum: { excessPaise: true },
         }),
       ]);
@@ -191,9 +218,24 @@ export class InvoiceNotesService {
     await this.prisma.$transaction(async (tx) => {
       const note = await tx.invoiceNote.findFirst({
         where: { AND: [{ id }, { invoice: invoiceScope(caller) }] },
-        select: { kind: true, number: true, paidAt: true },
+        select: {
+          kind: true,
+          number: true,
+          paidAt: true,
+          carriedLines: {
+            where: { archivedAt: null },
+            select: { invoice: { select: { number: true } } },
+            take: 1,
+          },
+        },
       });
       if (!note) throw new NotFoundException('This note was not found.');
+      const carried = note.carriedLines[0]?.invoice.number;
+      if (carried) {
+        throw new ConflictException(
+          `${note.number} is carried onto invoice ${carried}, which bills it. Mark that invoice paid instead.`,
+        );
+      }
       if (note.kind !== 'DEBIT') {
         throw new BadRequestException(
           'Only a debit note is paid by the client.',

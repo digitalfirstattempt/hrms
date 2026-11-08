@@ -70,6 +70,27 @@ export interface QuarterCommitment {
 export interface StaffingAdjustment {
   description: string;
   amountPaise: number;
+  /** The credit or debit note this line carries (T-1073, D-1160); absent on a typed-in adjustment. */
+  noteId?: string;
+}
+
+/**
+ * The taxable amount a note puts on the next staffing invoice (T-1073, D-1160). A debit note carries its taxable value. A
+ * credit note carries only its excess (D-981): the rest already settled on its own invoice, so carrying it again would
+ * change that invoice's balance twice. The excess is gross, so it is scaled back to taxable value by the note's own GST
+ * share, then taxed again with the rest of this invoice. Credits are negative; never zero.
+ */
+export function carriedNoteAmount(note: {
+  kind: 'CREDIT' | 'DEBIT';
+  subtotalPaise: number;
+  totalPaise: number;
+  excessPaise: number;
+}): number {
+  if (note.kind === 'DEBIT') return note.subtotalPaise;
+  const taxable = Math.round(
+    (note.excessPaise * note.subtotalPaise) / note.totalPaise,
+  );
+  return -Math.max(1, taxable);
 }
 
 /** A line as the invoice will store it: `title` and `description` are the two print lines. */
@@ -85,6 +106,8 @@ export interface StaffingLine {
   markupBasisPoints?: number;
   /** STAFFING_EXTRA only: a pure-agent reimbursement, outside GST value (D-1135). */
   pureAgent?: boolean;
+  /** ADJUSTMENT only: the note this line carries (T-1073). */
+  noteId?: string;
 }
 
 export interface StaffingPlan {
@@ -373,11 +396,12 @@ export function planStaffingLines(
     adjustmentsPaise += a.amountPaise;
     lines.push({
       lineKind: 'ADJUSTMENT',
-      title: 'Adjustment',
+      title: a.noteId ? 'Note carried' : 'Adjustment',
       description: a.description,
       site: null,
       headcount: null,
       amountPaise: a.amountPaise,
+      ...(a.noteId ? { noteId: a.noteId } : {}),
     });
   }
   const subtotalPaise =

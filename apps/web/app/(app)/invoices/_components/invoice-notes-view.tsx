@@ -159,10 +159,11 @@ function InvoiceNotesList() {
                         <StatusBadge tone={row.kind === "CREDIT" ? "success" : "warning"}>{INVOICE_NOTE_KIND_LABEL[row.kind]}</StatusBadge>
                         <StatusBadge>{INVOICE_NOTE_REASON_LABEL[row.reason]}</StatusBadge>
                         {row.excessMode && <StatusBadge tone="warning">{INVOICE_NOTE_EXCESS_MODE_LABEL[row.excessMode]}</StatusBadge>}
-                        {row.kind === "DEBIT" && <StatusBadge tone={row.paidAt ? "success" : "warning"}>{row.paidAt ? "Paid" : "Unpaid"}</StatusBadge>}
+                        {row.kind === "DEBIT" && !row.carriedOn && <StatusBadge tone={row.paidAt ? "success" : "warning"}>{row.paidAt ? "Paid" : "Unpaid"}</StatusBadge>}
+                        {row.carriedOn && <StatusBadge>Carried on {row.carriedOn.number}</StatusBadge>}
                       </span>
                       <span className="mt-1 block text-xs whitespace-normal break-words text-muted-foreground md:hidden">{row.description}</span>
-                      {row.kind === "DEBIT" && canWriteInvoiceNote(me.role) && <PaidToggle id={row.id} number={row.number} paid={Boolean(row.paidAt)} />}
+                      {row.kind === "DEBIT" && !row.carriedOn && canWriteInvoiceNote(me.role) && <PaidToggle id={row.id} number={row.number} paid={Boolean(row.paidAt)} />}
                     </TableCell>
                     <TableCell className="min-w-36 max-w-56">
                       <span className="block font-medium whitespace-normal">{row.clientName}</span>

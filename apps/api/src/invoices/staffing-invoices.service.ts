@@ -10,6 +10,7 @@ import {
   isQuarterEndMonth,
   quarterStartMonth,
   MAX_INVOICE_LINES,
+  MAX_STAFFING_ADJUSTMENTS,
   isStaffingFeeModel,
   monthSettledBy,
   siteBillingError,
@@ -58,14 +59,26 @@ import { gstSplit, isInterState } from './gst.js';
 import { InvoicesService } from './invoices.service.js';
 import { StaffingExtrasService } from './staffing-extras.service.js';
 import {
+  carriedNoteAmount,
   planStaffingLines,
   type SiteSplit,
   type StaffingExtraInput,
+  type StaffingAdjustment,
   type StaffingGroup,
   type QuarterCommitment,
   type StaffingPlan,
 } from './staffing-invoice.js';
 import { toStaffingBasis, type StaffingBasis } from './staffing-basis.js';
+
+/** A note as the preview offers it: `amountPaise` is signed taxable paise (credit negative). */
+interface CarryableNote {
+  id: string;
+  number: string;
+  kind: 'CREDIT' | 'DEBIT';
+  invoiceNumber: string;
+  amountPaise: number;
+}
+type CarriedNote = CarryableNote & { description: string };
 
 /** The month after `YYYY-MM`. */
 function nextMonth(month: string): string {
@@ -245,6 +258,7 @@ export class StaffingInvoicesService {
       minimum,
       quarter,
       billedExtras,
+      carriedNotes,
       split,
       supplementary,
     } = await this.build(caller, dto, now, true);
@@ -277,6 +291,7 @@ export class StaffingInvoicesService {
               'The minimum billing for this month changed while the invoice was being raised. Refresh and try again.',
             );
           }
+          await this.assertNotesCarryable(caller, client.id, carriedNotes, tx);
           await this.assertSplitUnchanged(client.id, dto.month, split, tx);
           if (quarter) {
             const again = await this.quarterBilled(client.id, dto.month, tx);
@@ -300,6 +315,7 @@ export class StaffingInvoicesService {
           costPaise: line.costPaise ?? null,
           markupBasisPoints: line.markupBasisPoints ?? null,
           pureAgent: line.pureAgent ?? false,
+          noteId: line.noteId ?? null,
         })),
         extra: {
           kind: 'STAFFING',
@@ -622,7 +638,21 @@ export class StaffingInvoicesService {
         split.context.state.blocking.site,
       );
     }
-    const adjustments = dto.adjustments ?? [];
+    if (supplementary && (dto.noteIds ?? []).length > 0) {
+      throw new BadRequestException(
+        'A supplementary invoice carries no credit or debit notes: leave the notes out.',
+      );
+    }
+    const { available: availableNotes, chosen: carriedNotes } =
+      await this.pickNotes(caller, client.id, dto.noteIds ?? [], this.prisma);
+    const adjustments: StaffingAdjustment[] = [
+      ...(dto.adjustments ?? []),
+      ...carriedNotes.map((n) => ({
+        description: n.description,
+        amountPaise: n.amountPaise,
+        noteId: n.id,
+      })),
+    ];
     const { available, billed: billedExtras } = await this.pickExtras(
       client.id,
       dto,
@@ -720,6 +750,10 @@ export class StaffingInvoicesService {
       dueDate,
       basis,
       lines: plan.lines,
+      availableNotes: availableNotes.map((n) => ({
+        ...n,
+        included: carriedNotes.some((c) => c.id === n.id),
+      })),
       availableExtras: available.map((e) => ({
         ...e,
         employeeName: e.employeeName,
@@ -777,9 +811,110 @@ export class StaffingInvoicesService {
       minimum,
       quarter,
       billedExtras,
+      carriedNotes,
       supplementary,
       split: split.context,
     };
+  }
+
+  /** Notes of a client that can still be carried (T-1073, D-1160): an unpaid debit note, or a credit note's held excess, on an issued invoice, with no live carrying line. */
+  private carryableNotes(
+    caller: Caller,
+    clientId: string,
+    db: Pick<Prisma.TransactionClient, 'invoiceNote'>,
+    ids?: string[],
+  ) {
+    return db.invoiceNote.findMany({
+      where: {
+        agencyId: caller.agencyId,
+        ...(ids ? { id: { in: ids } } : {}),
+        invoice: { clientId, status: 'ISSUED' },
+        carriedLines: { none: { archivedAt: null } },
+        OR: [
+          { kind: 'DEBIT', paidAt: null },
+          { kind: 'CREDIT', excessMode: 'HELD', excessPaise: { gt: 0 } },
+        ],
+      },
+      select: {
+        id: true,
+        number: true,
+        kind: true,
+        subtotalPaise: true,
+        totalPaise: true,
+        excessPaise: true,
+        invoice: { select: { number: true } },
+      },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      take: MAX_STAFFING_ADJUSTMENTS * 2,
+    });
+  }
+
+  /** The notes waiting to be carried and the ones this invoice carries, in the order chosen. A chosen note must still be carryable (400). */
+  private async pickNotes(
+    caller: Caller,
+    clientId: string,
+    noteIds: string[],
+    db: Pick<Prisma.TransactionClient, 'invoiceNote'>,
+  ): Promise<{ available: CarryableNote[]; chosen: CarriedNote[] }> {
+    const toNote = (n: {
+      id: string;
+      number: string;
+      kind: 'CREDIT' | 'DEBIT';
+      subtotalPaise: number;
+      totalPaise: number;
+      excessPaise: number;
+      invoice: { number: string };
+    }): CarriedNote => {
+      const amountPaise = carriedNoteAmount(n);
+      return {
+        id: n.id,
+        number: n.number,
+        kind: n.kind,
+        invoiceNumber: n.invoice.number,
+        amountPaise,
+        description: `${n.kind === 'CREDIT' ? 'Credit' : 'Debit'} note ${n.number} carried from invoice ${n.invoice.number}`,
+      };
+    };
+    const available = (await this.carryableNotes(caller, clientId, db)).map(
+      toNote,
+    );
+    if (noteIds.length === 0) return { available, chosen: [] };
+    const rows = await this.carryableNotes(caller, clientId, db, noteIds);
+    if (rows.length !== noteIds.length) {
+      throw new BadRequestException(
+        "One of the chosen notes is not this client's, is already carried, is a debit note already paid, or has no held credit left to carry.",
+      );
+    }
+    const order = new Map(noteIds.map((id, i) => [id, i]));
+    const chosen = rows
+      .map(toNote)
+      .sort((x, y) => (order.get(x.id) ?? 0) - (order.get(y.id) ?? 0));
+    return { available, chosen };
+  }
+
+  /**
+   * Under the client lock, the chosen notes are looked at again and touched (a guarded `updateMany` takes their row
+   * locks): one that was carried, paid or voided since the preview is 409 and the raise rolls back. The partial unique
+   * index on `invoice_lines.noteId` is the last backstop, so a note is never carried twice.
+   */
+  private async assertNotesCarryable(
+    caller: Caller,
+    clientId: string,
+    chosen: CarriedNote[],
+    tx: Prisma.TransactionClient,
+  ): Promise<void> {
+    if (chosen.length === 0) return;
+    const ids = chosen.map((n) => n.id);
+    const again = await this.carryableNotes(caller, clientId, tx, ids);
+    const touched = await tx.invoiceNote.updateMany({
+      where: { id: { in: ids }, agencyId: caller.agencyId },
+      data: { updatedAt: new Date() },
+    });
+    if (again.length !== ids.length || touched.count !== ids.length) {
+      throw new ConflictException(
+        'A credit or debit note was carried, paid or changed while the invoice was being raised. Refresh and try again.',
+      );
+    }
   }
 
   /**
