@@ -32,12 +32,12 @@ function unpaid(caller: Caller, query: ReceivablesAgingQuery): Prisma.Sql {
       (${query.today}::date - i."invoiceDate") AS "age"
     FROM "invoices" i
     JOIN "clients" c ON c."id" = i."clientId"
-    LEFT JOIN (
-      SELECT n."invoiceId", SUM(n."totalPaise")::bigint AS "owed"
+    LEFT JOIN LATERAL (
+      SELECT SUM(n."totalPaise")::bigint AS "owed"
       FROM "invoice_notes" n
-      WHERE n."kind" = 'DEBIT' AND n."paidAt" IS NULL
-      GROUP BY n."invoiceId"
-    ) d ON d."invoiceId" = i."id"
+      WHERE n."invoiceId" = i."id" AND n."agencyId" = ${caller.agencyId}
+        AND n."kind" = 'DEBIT' AND n."paidAt" IS NULL
+    ) d ON TRUE
     WHERE ${invoiceClientSql(caller)}
       AND i."status" = 'ISSUED'
       AND (i."settledPaise" < i."totalPaise" OR COALESCE(d."owed", 0) > 0)

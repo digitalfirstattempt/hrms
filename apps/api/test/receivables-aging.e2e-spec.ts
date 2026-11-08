@@ -219,6 +219,15 @@ describe('Receivables aging (e2e)', () => {
       invoiceCount: 2,
       outstandingPaise: 2_000,
     });
+    const detail = async (id: string) =>
+      (
+        await request(app.getHttpServer())
+          .get(`/api/v1/invoices/${id}`)
+          .set('Cookie', cookies.boss)
+      ).body as { debitOwedPaise: number };
+    expect((await detail(open)).debitOwedPaise).toBe(300);
+    expect((await detail(paidInvoice)).debitOwedPaise).toBe(700);
+    expect((await detail(voided)).debitOwedPaise).toBe(0);
   });
 
   it('sums more than an Int and sorts clients by outstanding, largest first', async () => {

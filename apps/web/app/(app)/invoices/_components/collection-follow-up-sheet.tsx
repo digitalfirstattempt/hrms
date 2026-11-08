@@ -82,8 +82,13 @@ function FollowUp({ row, canWrite, canResolve }: { row: CollectionRow; canWrite:
       <div className="grid grid-cols-[minmax(0,1fr)] gap-6 px-4 pb-6">
         <div className="flex items-end justify-between gap-3">
           <div>
-            <p className="text-xs text-muted-foreground">Still owed of {formatPaise(row.totalPaise)}</p>
+            <p className="text-xs text-muted-foreground">Invoice still owed of {formatPaise(row.totalPaise)}</p>
             <p className="tabular text-2xl font-semibold tracking-tight">{formatPaise(row.outstandingPaise)}</p>
+            {row.debitOwedPaise > 0 ? (
+              <p className="text-xs text-muted-foreground tabular">
+                plus {formatPaise(row.debitOwedPaise)} debit note, {formatPaise(row.outstandingPaise + row.debitOwedPaise)} in all. A promise covers the invoice amount only.
+              </p>
+            ) : null}
           </div>
         </div>
 

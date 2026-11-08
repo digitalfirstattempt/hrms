@@ -59451,6 +59451,10 @@
           "tdsPaise": {
             "type": "number"
           },
+          "debitOwedPaise": {
+            "type": "integer",
+            "minimum": 0
+          },
           "clientGstin": {
             "type": "string"
           },
@@ -59537,6 +59541,7 @@
           "createdAt",
           "receivedPaise",
           "tdsPaise",
+          "debitOwedPaise",
           "clientGstin",
           "companyGstin",
           "interState",

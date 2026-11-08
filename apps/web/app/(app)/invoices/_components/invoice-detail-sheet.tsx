@@ -130,6 +130,12 @@ function InvoiceBody({ invoice, canWrite, onVoid }: { invoice: Invoice; canWrite
             )}
             <dt className="text-muted-foreground">Outstanding</dt>
             <dd className="tabular text-right font-medium">{formatPaise(invoice.outstandingPaise)}</dd>
+            {invoice.debitOwedPaise > 0 && (
+              <>
+                <dt className="text-muted-foreground">Unpaid debit note</dt>
+                <dd className="tabular text-right font-medium">{formatPaise(invoice.debitOwedPaise)}</dd>
+              </>
+            )}
           </dl>
         </section>
 

@@ -16446,6 +16446,7 @@ export interface components {
             createdAt: string;
             receivedPaise: number;
             tdsPaise: number;
+            debitOwedPaise: number;
             clientGstin: string;
             companyGstin: string;
             interState: boolean;
