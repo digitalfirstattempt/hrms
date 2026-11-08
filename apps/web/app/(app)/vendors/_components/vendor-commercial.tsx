@@ -1,9 +1,10 @@
 "use client";
 
 import { MAX_VENDOR_AGREEMENT_NOTE } from "@fa/shared";
-import { Plus } from "lucide-react";
-import { useState } from "react";
+import { Download, FileText, Plus, Upload } from "lucide-react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
+import { ErrorNote } from "@/components/patterns/error-note";
 import { Field, invalidProps } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
 import { LoadError } from "@/components/patterns/load-error";
@@ -13,10 +14,14 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
+import { errorMessage } from "@/lib/api/errors";
 import { formatBusinessDate, formatDateTime } from "@/lib/datetime";
+import { formatFileSize } from "@/lib/file-size";
+import { saveBlob } from "@/lib/save-blob";
 import { describePayoutTerms } from "@/lib/vendor-payouts";
 import { AgreementVersionDialog } from "./agreement-version-dialog";
-import { useVendorAgreementVersions, useVoidVendorAgreement, type Vendor, type VendorAgreementVersion } from "./queries";
+import { AGREEMENT_ACCEPT, agreementProblem } from "./format";
+import { useDownloadVersionPdf, useUploadVersionPdf, useVendorAgreementVersions, useVoidVendorAgreement, type Vendor, type VendorAgreementVersion } from "./queries";
 
 const STATE_LABEL: Record<VendorAgreementVersion["state"], string> = { IN_FORCE: "In force", UPCOMING: "Upcoming", SUPERSEDED: "Replaced", VOIDED: "Voided" };
 const STATE_TONE: Record<VendorAgreementVersion["state"], Tone> = { IN_FORCE: "success", UPCOMING: "info", SUPERSEDED: "neutral", VOIDED: "danger" };
@@ -78,6 +83,7 @@ export function VendorCommercial({ vendor, canWrite }: { vendor: Vendor; canWrit
                 <p className="text-xs text-muted-foreground">
                   Added by {v.createdBy.name} · {formatDateTime(v.createdAt)}
                 </p>
+                <VersionPdf vendor={vendor} version={v} canWrite={canWrite && !v.voidedAt} />
                 {v.voidedAt && v.voidedBy && (
                   <p className="text-xs text-danger">
                     Voided by {v.voidedBy.name} · {formatDateTime(v.voidedAt)}: {v.voidReason}
@@ -146,5 +152,70 @@ function VoidForm({ vendor, version, onDone }: { vendor: Vendor; version: Vendor
         </Button>
       </DialogFooter>
     </Form>
+  );
+}
+
+/** The signed PDF of one version (T-1006, D-961): download for everyone who reads the versions, attach or replace for writers. */
+function VersionPdf({ vendor, version, canWrite }: { vendor: Vendor; version: VendorAgreementVersion; canWrite: boolean }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const upload = useUploadVersionPdf(vendor.id);
+  const download = useDownloadVersionPdf(vendor.id);
+  const { pdf } = version;
+
+  const onChoose = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    const refused = agreementProblem(file);
+    setProblem(refused);
+    if (refused) return;
+    upload.mutate(
+      { agreementId: version.id, file },
+      {
+        onSuccess: () => toast.success(`Signed PDF saved on version ${version.version}.`),
+        onError: (e) => setProblem(errorMessage(e)),
+      },
+    );
+  };
+
+  if (!pdf && !canWrite) return null;
+  return (
+    <div className="grid gap-1">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+        {pdf ? (
+          <span className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
+            <FileText className="size-3.5 shrink-0" aria-hidden />
+            <span className="truncate">{pdf.fileName}</span>
+            <span className="shrink-0">· {formatFileSize(pdf.sizeBytes)}</span>
+          </span>
+        ) : (
+          <span className="text-muted-foreground">No signed PDF yet.</span>
+        )}
+        <span className="flex gap-2">
+          {pdf && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={download.isPending}
+              onClick={() => download.mutate(version.id, { onSuccess: (blob) => saveBlob(blob, pdf.fileName), onError: (e) => toast.error(errorMessage(e)) })}
+              aria-label={`Download signed PDF of version ${version.version}`}
+            >
+              <Download /> Download
+            </Button>
+          )}
+          {canWrite && (
+            <>
+              <input ref={input} type="file" accept={AGREEMENT_ACCEPT} className="sr-only" tabIndex={-1} aria-label={`Signed PDF for version ${version.version}`} onChange={onChoose} />
+              <Button type="button" variant="outline" size="sm" disabled={upload.isPending} onClick={() => input.current?.click()}>
+                <Upload /> {upload.isPending ? "Uploading…" : pdf ? "Replace PDF" : "Attach PDF"}
+              </Button>
+            </>
+          )}
+        </span>
+      </div>
+      {problem && <ErrorNote variant="plain" size="xs">{problem}</ErrorNote>}
+    </div>
   );
 }

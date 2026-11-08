@@ -14,6 +14,18 @@ export const AGREEMENT_STATES = [
 ] as const;
 export type AgreementState = (typeof AGREEMENT_STATES)[number];
 
+/** The signed PDF a version carries (T-1006, D-961): name, size and upload time only. */
+export class VendorAgreementFileResponse {
+  @ApiProperty()
+  fileName: string;
+
+  @ApiProperty()
+  sizeBytes: number;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  uploadedAt: string;
+}
+
 /**
  * One version of a vendor's commercial agreement (T-847, D-330). `state` is worked out on read from the day: the
  * version in force today, one that starts later, one a later version has replaced, or one that was withdrawn.
@@ -63,6 +75,10 @@ export class VendorAgreementVersionResponse {
 
   @ApiProperty({ type: String, nullable: true })
   voidReason: string | null;
+
+  /** The signed PDF of this version, null until one is attached (T-1006). */
+  @ApiProperty({ type: VendorAgreementFileResponse, nullable: true })
+  pdf: VendorAgreementFileResponse | null;
 
   /** Whether the version can be voided now: not started, not voided, and no payout raised under it. */
   @ApiProperty()

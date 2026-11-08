@@ -33,6 +33,13 @@ export function useSubmissionLimits() {
   });
 }
 
+/** The signed PDF of the agreement version a payout was raised under (`GET /vendor-portal/payouts/:id/agreement`, T-1006). */
+export function useDownloadPayoutAgreement() {
+  return useMutation({
+    mutationFn: (id: string) => unwrap(api.GET("/vendor-portal/payouts/{id}/agreement", { params: { path: { id } }, parseAs: "blob" })),
+  });
+}
+
 /** One page of the signed-in vendor's own payouts, with its totals (`GET /vendor-portal/payouts`, T-702). */
 export function usePortalPayouts(params: PayoutListParams) {
   return useQuery({

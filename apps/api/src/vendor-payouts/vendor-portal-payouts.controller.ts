@@ -1,5 +1,18 @@
-import { Controller, Get, Query } from '@nestjs/common';
-import { ApiOkResponse, ApiUnauthorizedResponse } from '@nestjs/swagger';
+import {
+  Controller,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Query,
+  StreamableFile,
+} from '@nestjs/common';
+import {
+  ApiNotFoundResponse,
+  ApiOkResponse,
+  ApiProduces,
+  ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
+import { storedFileDownload } from '../common/stored-file-download.js';
 import { VendorPortal } from '../auth/audience.decorator.js';
 import { CurrentVendor } from '../auth/current-vendor.decorator.js';
 import type { VendorSession } from '../auth/vendor-session.js';
@@ -25,5 +38,22 @@ export class VendorPortalPayoutsController {
     @Query() query: PaginationQuery,
   ): Promise<PortalPayoutPage> {
     return this.payouts.list(vendor, query);
+  }
+
+  /** The signed PDF of the agreement version this payout was raised under (T-1006, D-961). Main login only. */
+  @Get(':id/agreement')
+  @ApiProduces('application/pdf')
+  @ApiOkResponse({
+    description: 'The signed PDF, as an attachment.',
+    schema: { type: 'string', format: 'binary' },
+  })
+  @ApiNotFoundResponse({
+    description: 'Not your payout, no version, or no PDF on it.',
+  })
+  async agreement(
+    @CurrentVendor() vendor: VendorSession,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<StreamableFile> {
+    return storedFileDownload(await this.payouts.agreementPdf(vendor, id));
   }
 }

@@ -495,6 +495,14 @@ export class PortalPayoutResponse {
   /** The approved liability on this payout, if any (T-1083). */
   @ApiProperty({ type: PortalPayoutLiability, nullable: true })
   liability: PortalPayoutLiability | null;
+
+  /** Number of the agreement version the payout was raised under; null when standard terms applied (T-1006). */
+  @ApiProperty({ type: 'integer', nullable: true })
+  agreementVersion: number | null;
+
+  /** Whether that version carries a signed PDF the vendor can download (T-1006). */
+  @ApiProperty()
+  hasAgreementPdf: boolean;
 }
 
 export class PortalPayoutPage implements Page<PortalPayoutResponse> {

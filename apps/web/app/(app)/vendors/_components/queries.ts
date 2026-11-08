@@ -710,6 +710,34 @@ export function useVoidVendorAgreement(id: string) {
   });
 }
 
+/** Attaches or replaces the signed PDF of one version (`PUT /vendors/:id/agreements/:agreementId/file`, multipart; T-1006). */
+export function useUploadVersionPdf(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ agreementId, file }: { agreementId: string; file: File }) =>
+      unwrap(
+        api.PUT("/vendors/{id}/agreements/{agreementId}/file", {
+          params: { path: { id, agreementId } },
+          // The generated type says `string` (binary); the real body is the file, sent as multipart.
+          body: { file: "" },
+          bodySerializer: () => {
+            const form = new FormData();
+            form.append("file", file);
+            return form;
+          },
+        }),
+      ),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [VENDORS, "agreements", id] }),
+  });
+}
+
+/** The signed PDF of one version as a blob (`GET /vendors/:id/agreements/:agreementId/file`). */
+export function useDownloadVersionPdf(id: string) {
+  return useMutation({
+    mutationFn: (agreementId: string) => unwrap(api.GET("/vendors/{id}/agreements/{agreementId}/file", { params: { path: { id, agreementId } }, parseAs: "blob" })),
+  });
+}
+
 /** The vendors by success rate with their tier under the Owner's visibility rule (`GET /vendor-visibility/ranking`, T-883, D-360). Owner and Manager. */
 export function useVisibilityRanking(page: number, enabled: boolean) {
   return useQuery({

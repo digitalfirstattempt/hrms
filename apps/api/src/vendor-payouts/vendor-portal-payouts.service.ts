@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { VENDOR_LIABILITY_REASON_LABEL } from '@fa/shared';
 import type { VendorSession } from '../auth/vendor-session.js';
 import { vendorPayoutPortalScope } from '../common/data-scope.js';
@@ -12,6 +12,7 @@ import type {
   PortalPayoutResponse,
 } from './dto/vendor-payout.response.js';
 import { payoutTotals } from './payout-totals.js';
+import { VendorAgreementFileService } from '../vendors/vendor-agreement-file.service.js';
 
 /**
  * What the portal sends a vendor about one payout: its own candidate's name, the rate, what it
@@ -41,6 +42,8 @@ const PORTAL_SELECT = {
   reference: true,
   tdsPaise: true,
   vendorInvoiceNo: true,
+  // Only the version number and whether a PDF exists: never the version's terms note, void reason or staff (T-1006, D-961).
+  agreement: { select: { version: true, pdfKey: true } },
   // The one approved liability, if any (one live per payout). No note, person or decision text (T-1083, D-510).
   liabilities: {
     where: { status: 'APPROVED' },
@@ -61,10 +64,12 @@ type PortalRow = Prisma.VendorPayoutGetPayload<{
 }>;
 
 function toResponse(row: PortalRow): PortalPayoutResponse {
-  const { joining, dueOn, paidOn, liabilities, ...fields } = row;
+  const { joining, dueOn, paidOn, liabilities, agreement, ...fields } = row;
   const liability = liabilities[0];
   return {
     ...fields,
+    agreementVersion: agreement?.version ?? null,
+    hasAgreementPdf: Boolean(agreement?.pdfKey),
     candidateName: joining.submission.candidate.name,
     joiningDate: fromDbDate(joining.joiningDate),
     dueOn: fromDbDate(dueOn),
@@ -91,7 +96,27 @@ function toResponse(row: PortalRow): PortalPayoutResponse {
 /** The signed-in vendor's own payouts (T-702, D-100), read through `vendorPayoutPortalScope`. */
 @Injectable()
 export class VendorPortalPayoutsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly files: VendorAgreementFileService,
+  ) {}
+
+  /** The signed PDF of the version one of the vendor's own payouts was raised under (T-1006, D-961). */
+  async agreementPdf(vendor: Pick<VendorSession, 'id'>, payoutId: string) {
+    const payout = await this.prisma.vendorPayout.findFirst({
+      where: { AND: [{ id: payoutId }, vendorPayoutPortalScope(vendor.id)] },
+      select: {
+        agreement: {
+          select: { pdfKey: true, pdfFileName: true, pdfMimeType: true },
+        },
+      },
+    });
+    if (!payout) throw new NotFoundException('This payout was not found.');
+    if (!payout.agreement) {
+      throw new NotFoundException('This payout has no agreement version.');
+    }
+    return this.files.open(payout.agreement);
+  }
 
   /** Latest due day first; the totals cover all the vendor's payouts, whatever page is shown. */
   async list(

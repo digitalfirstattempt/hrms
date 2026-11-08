@@ -26350,6 +26350,110 @@
         ]
       }
     },
+    "/vendors/{id}/agreements/{agreementId}/file": {
+      "put": {
+        "operationId": "VendorsController_uploadAgreementFile",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "agreementId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "A signed PDF, at most 2 MB. Replaces the version file.",
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorAgreementFileResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No file, not a PDF, larger than 2 MB, or a voided version."
+          },
+          "404": {
+            "description": "Not found or outside your vendors."
+          }
+        },
+        "tags": [
+          "Vendors"
+        ]
+      },
+      "get": {
+        "operationId": "VendorsController_downloadAgreementFile",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "agreementId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The signed PDF, as an attachment.",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, outside your vendors, or no PDF on the version."
+          }
+        },
+        "tags": [
+          "Vendors"
+        ]
+      }
+    },
     "/vendors/{id}/agreements/{agreementId}/void": {
       "post": {
         "operationId": "VendorsController_voidAgreement",
@@ -29219,6 +29323,40 @@
           },
           "401": {
             "description": "No valid vendor session."
+          }
+        },
+        "tags": [
+          "VendorPortalPayouts"
+        ]
+      }
+    },
+    "/vendor-portal/payouts/{id}/agreement": {
+      "get": {
+        "operationId": "VendorPortalPayoutsController_agreement",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The signed PDF, as an attachment.",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not your payout, no version, or no PDF on it."
           }
         },
         "tags": [
@@ -65065,6 +65203,26 @@
           "value"
         ]
       },
+      "VendorAgreementFileResponse": {
+        "type": "object",
+        "properties": {
+          "fileName": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "number"
+          },
+          "uploadedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "fileName",
+          "sizeBytes",
+          "uploadedAt"
+        ]
+      },
       "VendorAgreementVersionResponse": {
         "type": "object",
         "properties": {
@@ -65139,6 +65297,15 @@
             "type": "string",
             "nullable": true
           },
+          "pdf": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/VendorAgreementFileResponse"
+              }
+            ]
+          },
           "canVoid": {
             "type": "boolean"
           }
@@ -65159,6 +65326,7 @@
           "voidedAt",
           "voidedBy",
           "voidReason",
+          "pdf",
           "canVoid"
         ]
       },
@@ -67904,6 +68072,13 @@
                 "$ref": "#/components/schemas/PortalPayoutLiability"
               }
             ]
+          },
+          "agreementVersion": {
+            "type": "integer",
+            "nullable": true
+          },
+          "hasAgreementPdf": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -67924,7 +68099,9 @@
           "reference",
           "tdsPaise",
           "vendorInvoiceNo",
-          "liability"
+          "liability",
+          "agreementVersion",
+          "hasAgreementPdf"
         ]
       },
       "PortalPayoutPage": {

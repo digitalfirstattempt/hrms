@@ -70,6 +70,7 @@ import {
 } from './dto/vendor-document.response.js';
 import { VendorStatusChangeDto } from './dto/vendor-status-change.dto.js';
 import { VendorStatusChangePage } from './dto/vendor-status-change.response.js';
+import { VendorAgreementFileService } from './vendor-agreement-file.service.js';
 import { VendorAgreementService } from './vendor-agreement.service.js';
 import { VendorDocumentsService } from './vendor-documents.service.js';
 import { VendorRequirementsService } from './vendor-requirements.service.js';
@@ -98,6 +99,7 @@ import {
   VoidVendorAgreementDto,
 } from './dto/vendor-agreement.dto.js';
 import {
+  VendorAgreementFileResponse,
   VendorAgreementVersionPage,
   VendorAgreementVersionResponse,
 } from './dto/vendor-agreement-version.response.js';
@@ -115,6 +117,7 @@ export class VendorsController {
     private readonly vendors: VendorsService,
     private readonly performance: VendorPerformanceService,
     private readonly agreements: VendorAgreementService,
+    private readonly agreementFiles: VendorAgreementFileService,
     private readonly documents: VendorDocumentsService,
     private readonly sharedRequirements: VendorRequirementsService,
     private readonly identity: VendorIdentityService,
@@ -545,6 +548,54 @@ export class VendorsController {
     @Body() dto: CreateVendorAgreementDto,
   ): Promise<VendorAgreementVersionResponse> {
     return this.commercial.create(user, id, dto);
+  }
+
+  /** Attaches (or replaces) the signed PDF of one version (T-1006, D-961). */
+  @Put(':id/agreements/:agreementId/file')
+  @Roles(...VENDOR_AGREEMENT_WRITE_ROLES)
+  @UseInterceptors(AgreementUploadInterceptor)
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    description: 'A signed PDF, at most 2 MB. Replaces the version file.',
+    schema: {
+      type: 'object',
+      required: ['file'],
+      properties: { file: { type: 'string', format: 'binary' } },
+    },
+  })
+  @ApiOkResponse({ type: VendorAgreementFileResponse })
+  @ApiBadRequestResponse({
+    description: 'No file, not a PDF, larger than 2 MB, or a voided version.',
+  })
+  @ApiNotFoundResponse({ description: 'Not found or outside your vendors.' })
+  uploadAgreementFile(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('agreementId', ParseUUIDPipe) agreementId: string,
+    @UploadedFile() file: UploadedResume | undefined,
+  ): Promise<VendorAgreementFileResponse> {
+    return this.agreementFiles.upload(user, id, agreementId, file);
+  }
+
+  /** The signed PDF of one version as an attachment (T-1006). */
+  @Get(':id/agreements/:agreementId/file')
+  @Roles(...VENDOR_AGREEMENT_READ_ROLES)
+  @ApiProduces(...AGREEMENT_MIME_TYPES)
+  @ApiOkResponse({
+    description: 'The signed PDF, as an attachment.',
+    schema: { type: 'string', format: 'binary' },
+  })
+  @ApiNotFoundResponse({
+    description: 'Not found, outside your vendors, or no PDF on the version.',
+  })
+  async downloadAgreementFile(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('agreementId', ParseUUIDPipe) agreementId: string,
+  ): Promise<StreamableFile> {
+    return storedFileDownload(
+      await this.agreementFiles.download(user, id, agreementId),
+    );
   }
 
   @Post(':id/agreements/:agreementId/void')

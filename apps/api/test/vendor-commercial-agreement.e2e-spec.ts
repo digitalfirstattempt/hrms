@@ -1,5 +1,8 @@
 import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomInt, randomUUID } from 'node:crypto';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
 import request from 'supertest';
@@ -30,6 +33,8 @@ type Version = {
   voidedAt: string | null;
   voidReason: string | null;
 };
+
+const PDF = Buffer.from('%PDF-1.7\nDeepa signed agreement\n%%EOF\n');
 
 type PayoutBody = {
   id: string;
@@ -150,7 +155,12 @@ describe('Vendor commercial agreement (e2e)', () => {
     return (read.body.items as PayoutBody[]).find((p) => p.id === found.id)!;
   }
 
+  let uploadDir: string;
+  const previousUploadDir = process.env.UPLOAD_DIR;
+
   beforeAll(async () => {
+    uploadDir = await mkdtemp(join(tmpdir(), 'fa-t1006-uploads-'));
+    process.env.UPLOAD_DIR = uploadDir;
     ({ app, prisma } = await bootApp());
     boss = await createDeepa('BOSS');
     manager = await createDeepa('MANAGER', boss.id);
@@ -212,6 +222,9 @@ describe('Vendor commercial agreement (e2e)', () => {
     });
     await prisma.candidate.deleteMany({ where: { id: { in: candidateIds } } });
     await prisma.requirement.deleteMany({ where: { clientId } });
+    await prisma.vendorUser.deleteMany({
+      where: { vendorId: { in: vendorIds } },
+    });
     await prisma.vendorAgreementEvent.deleteMany({
       where: { agreement: { vendorId: { in: vendorIds } } },
     });
@@ -227,6 +240,9 @@ describe('Vendor commercial agreement (e2e)', () => {
     }
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
     await app.close();
+    await rm(uploadDir, { recursive: true, force: true });
+    if (previousUploadDir === undefined) delete process.env.UPLOAD_DIR;
+    else process.env.UPLOAD_DIR = previousUploadDir;
   });
 
   it('limits the routes by role and by the vendor scope', async () => {
@@ -533,5 +549,185 @@ describe('Vendor commercial agreement (e2e)', () => {
     await post(c.boss, `/vendors/${id}/agreements/${version.id}/void`, {
       reason: 'Mistake.',
     }).expect(409);
+  });
+
+  const putFile = (
+    cookie: string,
+    vendorId: string,
+    versionId: string,
+    data: Buffer = PDF,
+    name = 'Deepa.pdf',
+  ) =>
+    http()
+      .put(`/api/v1/vendors/${vendorId}/agreements/${versionId}/file`)
+      .set('Cookie', cookie)
+      .set('X-Requested-With', 'fetch')
+      .attach('file', data, name);
+
+  it('attaches, replaces and downloads the signed PDF of a version, within role and scope (T-1006)', async () => {
+    const id = await newVendor();
+    const v1 = (
+      await post(c.boss, `/vendors/${id}/agreements`, {
+        effectiveFrom: '2099-03-01',
+        ...FLAT,
+      }).expect(201)
+    ).body as Version & { pdf: unknown };
+    expect(v1.pdf).toBeNull();
+    const path = `/vendors/${id}/agreements/${v1.id}/file`;
+    await get(c.boss, path).expect(404);
+
+    // Role and scope.
+    await putFile(c.accounts, id, v1.id).expect(403);
+    await putFile(c.recruiter, id, v1.id).expect(403);
+    await putFile(c.other, id, v1.id).expect(404);
+    await get(c.other, path).expect(404);
+    await get(c.tl, path).expect(403);
+
+    // Bad files.
+    await putFile(
+      c.manager,
+      id,
+      v1.id,
+      Buffer.from('not a pdf'),
+      'x.pdf',
+    ).expect(400);
+    await putFile(c.manager, id, v1.id, Buffer.alloc(0), 'x.pdf').expect(400);
+
+    const saved = await putFile(c.manager, id, v1.id).expect(200);
+    expect(saved.body.fileName).toBe('Deepa.pdf');
+    expect(saved.body.sizeBytes).toBe(PDF.length);
+    for (const cookie of [c.boss, c.manager, c.accounts]) {
+      const res = await get(cookie, path).expect(200);
+      expect(res.headers['content-type']).toContain('application/pdf');
+    }
+    const listed = (await versions(id))[0] as Version & {
+      pdf: { fileName: string } | null;
+    };
+    expect(listed.pdf?.fileName).toBe('Deepa.pdf');
+
+    // Replace.
+    const bigger = Buffer.concat([PDF, Buffer.from('more')]);
+    const again = await putFile(
+      c.boss,
+      id,
+      v1.id,
+      bigger,
+      'Deepa v2.pdf',
+    ).expect(200);
+    expect(again.body.sizeBytes).toBe(bigger.length);
+
+    // A vendor id that is not the version's vendor is 404.
+    const otherVendor = await newVendor();
+    await get(
+      c.boss,
+      `/vendors/${otherVendor}/agreements/${v1.id}/file`,
+    ).expect(404);
+    await putFile(c.boss, otherVendor, v1.id).expect(404);
+
+    // A voided version takes no file.
+    await post(c.boss, `/vendors/${id}/agreements/${v1.id}/void`, {
+      reason: 'Mistake.',
+    }).expect(200);
+    await putFile(c.boss, id, v1.id).expect(400);
+  });
+
+  it('shows the vendor the version a payout was raised under and its signed PDF, only its own (T-1006)', async () => {
+    const id = await newVendor();
+    const v1 = (
+      await post(c.boss, `/vendors/${id}/agreements`, {
+        effectiveFrom: '2099-04-01',
+        ...FLAT,
+      }).expect(201)
+    ).body as Version;
+    const withPdf = await joined(id, '2099-05-01');
+    expect(withPdf.agreementVersion).toBe(1);
+
+    const email = `deepa.vendor.${randomUUID().slice(0, 8)}@agency.test`;
+    const password = 'Deepa-portal-pass-1';
+    await post(c.boss, `/vendors/${id}/login`, { email, password }).expect(201);
+    const login = await http()
+      .post('/api/v1/vendor-portal/auth/login')
+      .set('X-Requested-With', 'fetch')
+      .send({ email, password })
+      .expect(200);
+    const vendorCookie = (login.headers['set-cookie'] as unknown as string[])
+      .find((h) => h.startsWith('fa_vendor_session='))!
+      .split(';')[0];
+
+    type Portal = {
+      id: string;
+      agreementVersion: number | null;
+      hasAgreementPdf: boolean;
+    };
+    const mine = async () =>
+      (
+        (
+          await get(vendorCookie, '/vendor-portal/payouts?pageSize=100').expect(
+            200,
+          )
+        ).body.items as Portal[]
+      ).find((i) => i.id === withPdf.id)!;
+    expect(await mine()).toMatchObject({
+      agreementVersion: 1,
+      hasAgreementPdf: false,
+    });
+    await get(
+      vendorCookie,
+      `/vendor-portal/payouts/${withPdf.id}/agreement`,
+    ).expect(404);
+
+    await putFile(c.manager, id, v1.id).expect(200);
+    const row = await mine();
+    expect(row).toMatchObject({ agreementVersion: 1, hasAgreementPdf: true });
+    // No staff-only field leaks into the portal row.
+    expect(JSON.stringify(row)).not.toMatch(/note|voidReason|createdBy|pdfKey/);
+    const file = await get(
+      vendorCookie,
+      `/vendor-portal/payouts/${withPdf.id}/agreement`,
+    ).expect(200);
+    expect(file.headers['content-type']).toContain('application/pdf');
+
+    // Another vendor cannot reach it; a staff session is 401; a payout on standard terms has no version.
+    const otherId = await newVendor();
+    const otherEmail = `deepa.vendor.${randomUUID().slice(0, 8)}@agency.test`;
+    await post(c.boss, `/vendors/${otherId}/login`, {
+      email: otherEmail,
+      password,
+    }).expect(201);
+    const otherLogin = await http()
+      .post('/api/v1/vendor-portal/auth/login')
+      .set('X-Requested-With', 'fetch')
+      .send({ email: otherEmail, password })
+      .expect(200);
+    const otherCookie = (
+      otherLogin.headers['set-cookie'] as unknown as string[]
+    )
+      .find((h) => h.startsWith('fa_vendor_session='))!
+      .split(';')[0];
+    await get(
+      otherCookie,
+      `/vendor-portal/payouts/${withPdf.id}/agreement`,
+    ).expect(404);
+    await get(c.boss, `/vendor-portal/payouts/${withPdf.id}/agreement`).expect(
+      401,
+    );
+
+    const standard = await joined(otherId, '2026-01-10');
+    expect(standard.agreementVersion).toBeNull();
+    await get(
+      otherCookie,
+      `/vendor-portal/payouts/${standard.id}/agreement`,
+    ).expect(404);
+    const theirs = (
+      (
+        await get(otherCookie, '/vendor-portal/payouts?pageSize=100').expect(
+          200,
+        )
+      ).body.items as Portal[]
+    ).find((i) => i.id === standard.id)!;
+    expect(theirs).toMatchObject({
+      agreementVersion: null,
+      hasAgreementPdf: false,
+    });
   });
 });
