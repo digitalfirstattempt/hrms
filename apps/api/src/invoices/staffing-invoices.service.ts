@@ -907,7 +907,15 @@ export class StaffingInvoicesService {
     const ids = chosen.map((n) => n.id);
     const again = await this.carryableNotes(caller, clientId, tx, ids);
     const touched = await tx.invoiceNote.updateMany({
-      where: { id: { in: ids }, agencyId: caller.agencyId },
+      where: {
+        id: { in: ids },
+        agencyId: caller.agencyId,
+        // Same predicate as `carryableNotes`, so a note paid since is not touched and the count mismatch is a 409.
+        OR: [
+          { kind: 'DEBIT', paidAt: null },
+          { kind: 'CREDIT', excessMode: 'HELD' },
+        ],
+      },
       data: { updatedAt: new Date() },
     });
     if (again.length !== ids.length || touched.count !== ids.length) {

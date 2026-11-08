@@ -216,6 +216,9 @@ export class InvoiceNotesService {
     paid: boolean,
   ): Promise<InvoiceNoteResponse> {
     await this.prisma.$transaction(async (tx) => {
+      // Lock the note row first: a staffing raise that carries it touches the same row, so paying and carrying
+      // serialise and the one that comes second sees the other's result (T-1073).
+      await tx.$queryRaw`SELECT "id" FROM "invoice_notes" WHERE "id" = ${id} FOR UPDATE`;
       const note = await tx.invoiceNote.findFirst({
         where: { AND: [{ id }, { invoice: invoiceScope(caller) }] },
         select: {

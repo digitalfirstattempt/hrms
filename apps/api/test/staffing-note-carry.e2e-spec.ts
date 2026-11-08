@@ -347,4 +347,44 @@ describe('Carry notes onto a staffing invoice (e2e)', () => {
     );
     expect(supplementary.status).toBe(400);
   });
+
+  it('refuses to carry a debit note that is paid while the raise is in flight, and the note stays uncarried', async () => {
+    const client = await staffingClient();
+    const own = await earlier(client);
+    const debit = await note(own, { kind: 'DEBIT', amountPaise: 10_000 });
+    expect(debit.status, JSON.stringify(debit.body)).toBe(201);
+    const withNote = {
+      clientId: client.id,
+      month: MONTH,
+      noteIds: [debit.body.id],
+    };
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let locked!: () => void;
+    const hasLock = new Promise<void>((resolve) => (locked = resolve));
+    // Another writer holds the note row and pays it; the raise passes its carryable read, then waits on the row.
+    const payer = prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "invoice_notes" WHERE "id" = ${debit.body.id} FOR UPDATE`;
+      locked();
+      await held;
+      await tx.invoiceNote.update({
+        where: { id: debit.body.id },
+        data: { paidAt: new Date(), paidById: accounts.id },
+      });
+    });
+    await hasLock;
+    const raising = post(cookies.accounts, '/invoices/staffing', withNote).then(
+      (r) => r,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    release();
+    await payer;
+    const raised = await raising;
+    expect(raised.status, JSON.stringify(raised.body)).toBe(409);
+    expect(
+      await prisma.invoiceLine.count({
+        where: { noteId: debit.body.id, archivedAt: null },
+      }),
+    ).toBe(0);
+  });
 });
