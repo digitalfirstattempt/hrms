@@ -72,6 +72,9 @@ export interface FeeInForce {
   decidedById: string | null;
 }
 
+/** A month cannot be priced across a revision that changes the fee model (T-1017): the revision must start on the first. */
+export const MODEL_CHANGE_IN_MONTH =
+  'A fee revision inside this month changes the fee model, so the month cannot be priced. Start the new model on the first of a month.';
 const REVISION_NOT_FOUND = 'This fee revision was not found.';
 const BASELINE_REASON = 'Terms in place when dated revisions began.';
 const WHO = { select: { id: true, name: true } } as const;
@@ -423,7 +426,14 @@ export class FeeRevisionsService {
     db: Db = this.prisma,
   ): Promise<{
     first: FeeInForce;
-    parts: { from: string; days: number; terms: CommercialTerms }[];
+    parts: {
+      from: string;
+      days: number;
+      terms: CommercialTerms;
+      revisionId: string | null;
+    }[];
+    /** A revision inside the month changes the fee model: the month cannot be priced as one (T-1017). */
+    modelChanges: boolean;
   } | null> {
     const monthFirst = `${month}-01`;
     const monthLast = monthEndOf(monthFirst);
@@ -434,7 +444,15 @@ export class FeeRevisionsService {
       return atLast
         ? {
             first: atLast,
-            parts: [{ from: monthFirst, days: monthDays, terms: atLast.terms }],
+            parts: [
+              {
+                from: monthFirst,
+                days: monthDays,
+                terms: atLast.terms,
+                revisionId: atLast.revisionId,
+              },
+            ],
+            modelChanges: false,
           }
         : null;
     }
@@ -456,7 +474,12 @@ export class FeeRevisionsService {
       monthFirst,
       ...starts.map((r) => fromDbDate(r.effectiveFrom)),
     ];
-    const parts: { from: string; days: number; terms: CommercialTerms }[] = [];
+    const parts: {
+      from: string;
+      days: number;
+      terms: CommercialTerms;
+      revisionId: string | null;
+    }[] = [];
     for (const [i, from] of days.entries()) {
       const found = i === 0 ? atFirst : await this.inForce(clientId, from, db);
       if (!found) return null;
@@ -465,9 +488,14 @@ export class FeeRevisionsService {
         from,
         days: next ? daysBetween(from, next) : daysBetween(from, monthLast) + 1,
         terms: found.terms,
+        revisionId: found.revisionId,
       });
     }
-    return { first: atFirst, parts };
+    return {
+      first: atFirst,
+      parts,
+      modelChanges: parts.some((p) => p.terms.model !== atFirst.terms.model),
+    };
   }
 
   /** `inForce` for a caller: 404 unless the client is in their scope. */

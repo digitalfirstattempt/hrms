@@ -348,6 +348,46 @@ describe('Payroll staffing fee models (e2e)', () => {
     expect(res.body.feePaise).toBe(6_200_000);
   });
 
+  it('prices PER_HEAD on the person-days of each part when a person joins before a revision (T-1017)', async () => {
+    const { boss, manager } = await org();
+    const client = await seedClient(manager);
+    const joiner = await createDeepa('RECRUITER', manager.id);
+    const revision = (
+      effectiveFrom: string,
+      feePaise: number,
+      model: 'PER_HEAD' | 'RETAINER' = 'PER_HEAD',
+    ) =>
+      prisma.clientFeeRevision.create({
+        data: {
+          clientId: client.id,
+          effectiveFrom: day(effectiveFrom),
+          model,
+          feePaise,
+          status: 'APPROVED',
+          reason: 'Deepa test',
+          requestedById: boss.id,
+          decidedById: boss.id,
+          decidedAt: new Date(),
+        },
+      });
+    // March has 31 days; the person starts on the 11th: 5 days before the revision on the 16th, 16 days after it.
+    await deploy(client.id, joiner.id, manager.id, {
+      startsOn: day('2031-03-11'),
+    });
+    await revision('2031-01-01', 310_000);
+    const path = `/clients/${client.id}/commercial-terms/staffing-quote?month=${MONTH}`;
+    let res = await get(manager, path).then((r) => r.expect(200));
+    expect(res.body.feePaise).toBe((310_000 * 21) / 31);
+    await revision('2031-03-16', 620_000);
+    res = await get(manager, path).then((r) => r.expect(200));
+    // (5 days on 3,100 + 16 days on 6,200) over 31 days, not day-scaled a second time.
+    expect(res.body.feePaise).toBe((310_000 * 5 + 620_000 * 16) / 31);
+    // A revision that changes the fee model inside the month is refused, not priced on the first day's model.
+    await revision('2031-03-20', 3_100_000, 'RETAINER');
+    res = await get(manager, path).then((r) => r.expect(400));
+    expect(res.body.message).toContain('changes the fee model');
+  });
+
   it('splits a person moved between clients by days and reads the hold from the log (T-997)', async () => {
     const { boss, manager, accounts } = await org();
     const a = await seedClient(manager);

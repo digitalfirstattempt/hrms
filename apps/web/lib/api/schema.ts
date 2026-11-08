@@ -16988,6 +16988,12 @@ export interface components {
             buckets: components["schemas"]["AgingBucketTotal"][];
             outstandingPaise: number;
         };
+        StaffingRatePartResponse: {
+            /** Format: date */
+            from: string;
+            days: number;
+            revisionId: string | null;
+        };
         StaffingMinimumBasisResponse: {
             minMonthlyPaise: number | null;
             minHeadcount: number | null;
@@ -17007,6 +17013,7 @@ export interface components {
             feeBase: "GROSS_PAY" | "EMPLOYER_COST" | null;
             /** Format: date */
             effectiveFrom: string | null;
+            rateParts?: components["schemas"]["StaffingRatePartResponse"][];
             headcount: number;
             excludedHeadcount: number;
             grossPaise: number;

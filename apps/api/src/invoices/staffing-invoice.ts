@@ -193,6 +193,8 @@ export function planStaffingLines(
   rateParts: StaffingFeePart[] = [],
 ): StaffingPlan | null {
   if (!isStaffingFeeModel(terms.model)) return null;
+  // A revision that changes the fee model inside the month cannot be priced as one (T-1017).
+  if (rateParts.some((p) => p.terms.model !== terms.model)) return null;
   // A revision that starts inside the month splits it: each stretch is priced on its own terms (T-1017, D-1141).
   const monthDays = daysBetween(`${month}-01`, monthEndOf(`${month}-01`)) + 1;
   const parts: StaffingFeePart[] =
