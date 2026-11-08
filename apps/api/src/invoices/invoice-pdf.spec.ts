@@ -1,3 +1,4 @@
+import { taxStatementOf } from '@fa/shared';
 import type { InvoiceResponse } from './dto/invoice.response.js';
 import { invoiceFileName, invoicePdf } from './invoice-pdf.js';
 
@@ -388,6 +389,42 @@ describe('invoicePdf', () => {
     expect(pdf).not.toContain('(CGST');
     expect(pdf).toContain('(TAX TREATMENT)');
     expect(pdf).toContain('Exempt supply: no GST is charged');
+  });
+
+  it('prints Reverse charge Yes and the Section 9(3) wording for a reverse charge invoice (T-1270)', () => {
+    const pdf = text(
+      invoice({
+        statutory: STATUTORY,
+        taxTreatment: 'REVERSE_CHARGE',
+        taxStatement: taxStatementOf('REVERSE_CHARGE'),
+        gstRatePercent: 0,
+        cgstPaise: 0,
+        sgstPaise: 0,
+        igstPaise: 0,
+        totalPaise: 3600000,
+        subtotalPaise: 3600000,
+      }),
+    );
+    expect(pdf).toContain('(Yes)');
+    expect(pdf).toContain('Section 9\\(3\\)');
+  });
+
+  it('prints the LUT wording for an SEZ invoice (T-1270)', () => {
+    const pdf = text(
+      invoice({
+        statutory: STATUTORY,
+        taxTreatment: 'SEZ',
+        taxStatement: taxStatementOf('SEZ'),
+        gstRatePercent: 0,
+        cgstPaise: 0,
+        sgstPaise: 0,
+        igstPaise: 0,
+        totalPaise: 3600000,
+        subtotalPaise: 3600000,
+      }),
+    );
+    expect(pdf).toContain('Letter of Undertaking');
+    expect(pdf).toContain('(No GST)');
   });
 
   it('prints a signatory without a title, and bank lines that are stored', () => {

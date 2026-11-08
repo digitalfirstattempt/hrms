@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { monthSettledBy, siteBillingError, siteKeyOf } from "./site-billing.js";
+import { monthSettledBy, siteBillingError, siteKeyOf, taxStatementOf } from "./site-billing.js";
 
 describe("siteKeyOf", () => {
   it("makes capitals, edges and inner spaces one site", () => {
@@ -41,5 +41,15 @@ describe("monthSettledBy", () => {
   });
   it("ignores an invoice for a site that is no longer billable", () => {
     expect(monthSettledBy("a", ["a", "b"], ["b", "gone"])).toEqual({ settles: true, sitesLeft: 0 });
+  });
+});
+
+describe("taxStatementOf", () => {
+  it("prints nothing for STANDARD and the statutory wording for the rest", () => {
+    expect(taxStatementOf("STANDARD")).toBeNull();
+    expect(taxStatementOf("EXEMPT")).toContain("Exempt supply");
+    expect(taxStatementOf("ZERO_RATED")).toContain("GST is charged at 0%");
+    expect(taxStatementOf("SEZ")).toContain("Letter of Undertaking");
+    expect(taxStatementOf("REVERSE_CHARGE")).toContain("Section 9(3)");
   });
 });

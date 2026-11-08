@@ -109,6 +109,14 @@ export class ClientSiteBillingService {
       const terms = await this.revisions.inForce(clientId, indiaDay(now), tx);
       const error = siteBillingError(terms?.terms.model ?? null, dto.mode);
       if (error) throw new BadRequestException(error);
+      if (
+        dto.mode === 'CONSOLIDATED' &&
+        dto.sites.some((s) => (s.taxTreatment ?? 'STANDARD') !== 'STANDARD')
+      ) {
+        throw new BadRequestException(
+          'Tax treatments apply to per-site invoices. Set billing to one invoice per site, or leave every site taxable at the standard rate.',
+        );
+      }
 
       const [row, current] = await Promise.all([
         tx.clientSiteBilling.findUnique({

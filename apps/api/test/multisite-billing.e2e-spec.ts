@@ -333,6 +333,17 @@ describe('Multi-site payroll billing (e2e)', () => {
     });
   });
 
+  describe('tax treatment needs per-site invoices', () => {
+    it('rejects a non-standard treatment in consolidated mode (T-1270)', async () => {
+      const client = await threeSites();
+      const res = await setSites(client.id, 'CONSOLIDATED', [
+        { site: 'Pune', taxTreatment: 'EXEMPT' },
+      ]);
+      expect(res.status).toBe(400);
+      expect(JSON.stringify(res.body)).toContain('per-site');
+    });
+  });
+
   describe('one invoice per site', () => {
     it('an exempt site raises an invoice with no tax, the PDF says why, and a credit note and the export follow (T-1270)', async () => {
       const client = await threeSites();

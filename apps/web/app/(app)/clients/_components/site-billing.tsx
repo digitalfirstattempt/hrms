@@ -36,7 +36,10 @@ const MODE_HINT: Record<SiteBillingMode, string> = {
 function changeText(c: SiteBillingChange): string {
   if (c.action === "MODE_SET") return `Billing set to "${SITE_BILLING_MODE_LABEL[c.toMode ?? "CONSOLIDATED"].toLowerCase()}"`;
   if (c.action === "SITE_REMOVED") return `${c.site}: details removed`;
-  return `${c.site}: cost centre ${c.fromCostCentre ?? "none"} to ${c.toCostCentre ?? "none"}, GSTIN ${c.fromGstin ?? "client's"} to ${c.toGstin ?? "client's"}`;
+  const base = `${c.site}: cost centre ${c.fromCostCentre ?? "none"} to ${c.toCostCentre ?? "none"}, GSTIN ${c.fromGstin ?? "client's"} to ${c.toGstin ?? "client's"}`;
+  if (c.fromTaxTreatment === c.toTaxTreatment) return base;
+  const label = (t: SiteTaxTreatment | null | undefined) => (t ? SITE_TAX_TREATMENT_LABEL[t] : SITE_TAX_TREATMENT_LABEL.STANDARD).toLowerCase();
+  return `${base}, tax treatment ${label(c.fromTaxTreatment)} to ${label(c.toTaxTreatment)}`;
 }
 
 function SiteForm({ clientId, current, onDone }: { clientId: string; current: SiteBilling; onDone: () => void }) {
@@ -51,7 +54,7 @@ function SiteForm({ clientId, current, onDone }: { clientId: string; current: Si
     set.mutate(
       {
         mode,
-        sites: rows.map((r) => ({ site: r.site, costCentre: r.costCentre.trim() || null, gstin: r.gstin.trim() || null, address: r.address.trim() || null, taxTreatment: r.taxTreatment })),
+        sites: rows.map((r) => ({ site: r.site, costCentre: r.costCentre.trim() || null, gstin: r.gstin.trim() || null, address: r.address.trim() || null, taxTreatment: mode === "PER_SITE" ? r.taxTreatment : "STANDARD" })),
       },
       {
         onSuccess: () => {
@@ -101,20 +104,22 @@ function SiteForm({ clientId, current, onDone }: { clientId: string; current: Si
                 <Input id={`gstin-${row.key}`} className="font-mono uppercase" value={row.gstin} maxLength={15} onChange={(e) => edit(row.key, { gstin: e.target.value })} />
               </Field>
             </div>
-            <Field id={`tax-${row.key}`} name={`sites.${i}.taxTreatment`} label="Tax treatment" hint={row.taxTreatment === "STANDARD" ? undefined : "No GST is charged on this site's invoice; the PDF says why."}>
-              <Select value={row.taxTreatment} onValueChange={(v) => edit(row.key, { taxTreatment: SITE_TAX_TREATMENTS.find((t) => t === v) ?? "STANDARD" })}>
-                <SelectTrigger id={`tax-${row.key}`} className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {SITE_TAX_TREATMENTS.map((t) => (
-                    <SelectItem key={t} value={t}>
-                      {SITE_TAX_TREATMENT_LABEL[t]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
+            {mode === "PER_SITE" && (
+              <Field id={`tax-${row.key}`} name={`sites.${i}.taxTreatment`} label="Tax treatment" hint={row.taxTreatment === "STANDARD" ? undefined : "No GST is charged on this site's invoice; the PDF says why."}>
+                <Select value={row.taxTreatment} onValueChange={(v) => edit(row.key, { taxTreatment: SITE_TAX_TREATMENTS.find((t) => t === v) ?? "STANDARD" })}>
+                  <SelectTrigger id={`tax-${row.key}`} className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {SITE_TAX_TREATMENTS.map((t) => (
+                      <SelectItem key={t} value={t}>
+                        {SITE_TAX_TREATMENT_LABEL[t]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
+            )}
             <Field id={`address-${row.key}`} name={`sites.${i}.address`} label="Billing address">
               <Input id={`address-${row.key}`} value={row.address} maxLength={SITE_ADDRESS_MAX} onChange={(e) => edit(row.key, { address: e.target.value })} />
             </Field>
