@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import {
   DEDUCTION_COMPONENTS_MAX,
+  type DeductionCategory,
   type EmployeeType,
   type Role,
 } from '@fa/shared';
@@ -41,6 +42,7 @@ const SELECT = {
   value: true,
   capPaise: true,
   yearlyCapPaise: true,
+  category: true,
   appliesToRoles: true,
   appliesToEmployeeTypes: true,
   active: true,
@@ -53,6 +55,7 @@ type Row = Prisma.DeductionComponentGetPayload<{ select: typeof SELECT }>;
 /** The fields an audit row keeps, `from` and `to` alike. */
 type Fields = PayComponentFields & {
   yearlyCapPaise: number | null;
+  category: DeductionCategory;
   appliesToRoles: Role[];
   appliesToEmployeeTypes: EmployeeType[];
 };
@@ -67,6 +70,7 @@ function fieldsOf(row: Fields): Fields {
     value: row.value,
     capPaise: row.capPaise,
     yearlyCapPaise: row.yearlyCapPaise,
+    category: row.category,
     appliesToRoles: [...row.appliesToRoles],
     appliesToEmployeeTypes: [...row.appliesToEmployeeTypes],
     active: row.active,
@@ -84,6 +88,7 @@ function parseFields(json: Prisma.JsonValue): DeductionFieldsResponse {
   return {
     ...parsePayComponentFields(json),
     yearlyCapPaise: raw.yearlyCapPaise ?? null,
+    category: raw.category ?? 'OTHER',
     appliesToRoles: raw.appliesToRoles ?? [],
     appliesToEmployeeTypes: raw.appliesToEmployeeTypes ?? [],
   };
@@ -171,6 +176,7 @@ export class DeductionComponentsService {
       value: dto.value,
       capPaise: dto.capPaise ?? null,
       yearlyCapPaise: dto.yearlyCapPaise ?? null,
+      category: dto.category ?? 'OTHER',
       appliesToRoles: dto.appliesToRoles ?? [],
       appliesToEmployeeTypes: dto.appliesToEmployeeTypes ?? [],
       active: dto.active ?? true,
@@ -239,6 +245,7 @@ export class DeductionComponentsService {
             dto.yearlyCapPaise === undefined
               ? from.yearlyCapPaise
               : dto.yearlyCapPaise,
+          category: dto.category ?? from.category,
           appliesToRoles: dto.appliesToRoles ?? from.appliesToRoles,
           appliesToEmployeeTypes:
             dto.appliesToEmployeeTypes ?? from.appliesToEmployeeTypes,

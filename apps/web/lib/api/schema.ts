@@ -15993,6 +15993,8 @@ export interface components {
             /** Format: date-time */
             updatedAt: string;
             yearlyCapPaise: number | null;
+            /** @enum {string} */
+            category: "EMPLOYEE_PF" | "OTHER";
             appliesToRoles: ("BOSS" | "MANAGER" | "TL" | "RECRUITER" | "ACCOUNTS")[];
             appliesToEmployeeTypes: ("FULL_TIME" | "INTERN")[];
         };
@@ -16011,6 +16013,8 @@ export interface components {
             active: boolean;
             sortOrder: number;
             yearlyCapPaise: number | null;
+            /** @enum {string} */
+            category: "EMPLOYEE_PF" | "OTHER";
             appliesToRoles: ("BOSS" | "MANAGER" | "TL" | "RECRUITER" | "ACCOUNTS")[];
             appliesToEmployeeTypes: ("FULL_TIME" | "INTERN")[];
         };
@@ -16048,6 +16052,8 @@ export interface components {
             /** @default 0 */
             sortOrder: number;
             yearlyCapPaise?: number | null;
+            /** @enum {string} */
+            category?: "EMPLOYEE_PF" | "OTHER";
             appliesToRoles?: ("BOSS" | "MANAGER" | "TL" | "RECRUITER" | "ACCOUNTS")[];
             appliesToEmployeeTypes?: ("FULL_TIME" | "INTERN")[];
         };
@@ -16063,6 +16069,8 @@ export interface components {
             /** @default 0 */
             sortOrder: number;
             yearlyCapPaise?: number | null;
+            /** @enum {string} */
+            category?: "EMPLOYEE_PF" | "OTHER";
             appliesToRoles?: ("BOSS" | "MANAGER" | "TL" | "RECRUITER" | "ACCOUNTS")[];
             appliesToEmployeeTypes?: ("FULL_TIME" | "INTERN")[];
         };
@@ -32656,6 +32664,7 @@ export interface operations {
         parameters: {
             query: {
                 month: string;
+                layout?: "SUMMARY" | "EPFO_ECR" | "ESIC_SHEET";
             };
             header?: never;
             path?: never;
@@ -32663,16 +32672,17 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Employer PF and ESIC per person for the month, as a CSV. */
+            /** @description Employer PF and ESIC per person for the month as a CSV, or with `layout` the EPFO ECR text file or the ESIC contribution sheet (T-1340). */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "text/csv": string;
+                    "text/plain": string;
                 };
             };
-            /** @description A bad month, or too many payslips to export. */
+            /** @description A bad month, too many payslips to export, or a person the chosen portal layout cannot take (no UAN, no ESIC number, no employee PF deduction). */
             400: {
                 headers: {
                     [name: string]: unknown;

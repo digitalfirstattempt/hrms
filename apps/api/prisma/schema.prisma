@@ -3233,6 +3233,12 @@ enum DeductionKind {
 /// A payroll deduction the Owner defines in Settings (T-505, D-077), e.g. a provident fund share. No rows ship: with none,
 /// payslips have no deductions. `value` is basis points for PERCENT_OF_GROSS (1% = 100) and paise for FLAT_PAISE. `capPaise`
 /// is an optional monthly ceiling on a percentage. Archived, never deleted: issued payslips keep their own copy of the lines.
+/// The statutory kind of a deduction (T-1340, D-1123). Matches `DEDUCTION_CATEGORIES` in @fa/shared.
+enum DeductionCategory {
+  EMPLOYEE_PF
+  OTHER
+}
+
 model DeductionComponent {
   id                     String         @id @default(uuid())
   /// The agency (tenant) whose row this is (T-1500, D-780): read and written through the caller's agency only.
@@ -3244,6 +3250,8 @@ model DeductionComponent {
   capPaise               Int?
   /// Most this component may take from one person in a financial year (1 April to 31 March), paise; null = none (D-079).
   yearlyCapPaise         Int?
+  /// T-1340 (D-1123): the statutory kind, a label the portal upload layouts read the employee PF and ESIC share by. Payroll never reads it.
+  category               DeductionCategory @default(OTHER)
   /// Only people with one of these roles pay it; empty = every role (T-752, D-085).
   appliesToRoles         Role[]         @default([])
   /// Only people of one of these employee types pay it; empty = every type (T-752, D-085).

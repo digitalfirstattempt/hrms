@@ -1,7 +1,9 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import {
+  DEDUCTION_CATEGORIES,
   EMPLOYEE_TYPES,
   ROLES,
+  type DeductionCategory,
   type EmployeeType,
   type Role,
 } from '@fa/shared';
@@ -33,6 +35,12 @@ export class CreateDeductionComponentDto extends CreatePayComponentDto {
   @Min(1, { message: 'The yearly cap must be more than 0.' })
   @Max(PAY_INT_MAX, { message: 'The yearly cap is too large.' })
   yearlyCapPaise?: number | null;
+
+  /** The statutory kind: the EPFO and ESIC upload layouts read the employee share by it (T-1340, D-1123). Leave out for OTHER. */
+  @ApiPropertyOptional({ enum: DEDUCTION_CATEGORIES })
+  @IsOptional()
+  @IsIn(DEDUCTION_CATEGORIES, { message: 'Choose a valid category.' })
+  category?: DeductionCategory;
 
   /** Only people with one of these roles pay it. Leave out or empty for every role (T-752, D-085). */
   @ApiPropertyOptional({ enum: ROLES, isArray: true })

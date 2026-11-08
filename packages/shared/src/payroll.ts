@@ -45,6 +45,23 @@ export const BASIS_POINTS_MAX = 10_000;
 /** Most deduction components that may exist at once (archived ones don't count): they all print on one payslip page. */
 export const DEDUCTION_COMPONENTS_MAX = 12;
 
+/** The statutory kind of a deduction (T-1340, D-1123). Mirrors the Prisma enum; the portal upload layouts read the employee PF share by it. */
+export const DEDUCTION_CATEGORIES = ["EMPLOYEE_PF", "OTHER"] as const;
+export type DeductionCategory = (typeof DEDUCTION_CATEGORIES)[number];
+export const DEDUCTION_CATEGORY_LABEL: Record<DeductionCategory, string> = {
+  EMPLOYEE_PF: "Employee PF",
+  OTHER: "Other",
+};
+
+/** The file the statutory export writes (T-1340, D-1123): our summary CSV, the EPFO ECR text file, or the ESIC monthly contribution sheet. */
+export const STATUTORY_LAYOUTS = ["SUMMARY", "EPFO_ECR", "ESIC_SHEET"] as const;
+export type StatutoryLayout = (typeof STATUTORY_LAYOUTS)[number];
+export const STATUTORY_LAYOUT_LABEL: Record<StatutoryLayout, string> = {
+  SUMMARY: "Statutory returns CSV",
+  EPFO_ECR: "EPFO ECR file",
+  ESIC_SHEET: "ESIC contribution sheet",
+};
+
 export const DEDUCTION_NAME_MAX = PAY_COMPONENT_NAME_MAX;
 
 /** Who reads and changes the payroll earning components (T-750, D-083): the Owner only. */

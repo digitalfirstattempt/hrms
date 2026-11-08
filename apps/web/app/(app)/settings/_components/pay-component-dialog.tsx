@@ -1,6 +1,6 @@
 "use client";
 
-import { EMPLOYEE_TYPES, EMPLOYEE_TYPE_LABEL, PAY_COMPONENT_KINDS, PAY_COMPONENT_KIND_LABEL, PAY_COMPONENT_NAME_MAX, ROLES, ROLE_LABEL, type EmployeeType, type PayComponentKind, type Role } from "@fa/shared";
+import { DEDUCTION_CATEGORIES, DEDUCTION_CATEGORY_LABEL, EMPLOYEE_TYPES, EMPLOYEE_TYPE_LABEL, PAY_COMPONENT_KINDS, PAY_COMPONENT_KIND_LABEL, PAY_COMPONENT_NAME_MAX, ROLES, ROLE_LABEL, type DeductionCategory, type EmployeeType, type PayComponentKind, type Role } from "@fa/shared";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ChoiceGroup } from "@/components/patterns/choice-group";
@@ -28,6 +28,8 @@ type Props = {
   yearlyLimit: boolean;
   /** A deduction may apply to only some roles or employee types (T-752, D-085); an earning applies to everyone. */
   applicability?: boolean;
+  /** A deduction carries a statutory kind: the EPFO file reads the employee PF share by it (T-1340, D-1123). */
+  statutoryKind?: boolean;
   placeholders: { percent: string; flat: string; cap: string; yearlyCap: string };
   create: SaveMutation<PayComponentBody>;
   update: SaveMutation<{ id: string; body: PayComponentBody }>;
@@ -42,7 +44,7 @@ export function PayComponentDialog({ open, component, onOpenChange, ...form }: P
   );
 }
 
-function PayComponentForm({ component, onDone, noun, action, activeLabel, yearlyLimit, applicability = false, placeholders, create, update }: Omit<Props, "open" | "onOpenChange"> & { onDone: () => void }) {
+function PayComponentForm({ component, onDone, noun, action, activeLabel, yearlyLimit, applicability = false, statutoryKind = false, placeholders, create, update }: Omit<Props, "open" | "onOpenChange"> & { onDone: () => void }) {
   const mutation = component ? update : create;
 
   const [name, setName] = useState(component?.name ?? "");
@@ -50,6 +52,7 @@ function PayComponentForm({ component, onDone, noun, action, activeLabel, yearly
   const [value, setValue] = useState(component ? (component.kind === "FLAT_PAISE" ? paiseToRupeeInput(component.value) : basisPointsToPercentText(component.value)) : "");
   const [cap, setCap] = useState(component?.capPaise != null ? paiseToRupeeInput(component.capPaise) : "");
   const [yearlyCap, setYearlyCap] = useState(component?.yearlyCapPaise != null ? paiseToRupeeInput(component.yearlyCapPaise) : "");
+  const [category, setCategory] = useState<DeductionCategory>(component?.category ?? "OTHER");
   const [roles, setRoles] = useState<Role[]>(component?.appliesToRoles ?? []);
   const [types, setTypes] = useState<EmployeeType[]>(component?.appliesToEmployeeTypes ?? []);
   const [order, setOrder] = useState(String(component?.sortOrder ?? 0));
@@ -76,7 +79,7 @@ function PayComponentForm({ component, onDone, noun, action, activeLabel, yearly
     setErrors(found);
     if (Object.keys(found).length > 0 || !amount || capPaise === undefined || yearlyCapPaise === undefined) return;
 
-    const body: PayComponentBody = { name: name.trim(), kind, value: amount, capPaise, active, sortOrder, ...(yearlyLimit ? { yearlyCapPaise } : {}), ...(applicability ? { appliesToRoles: roles, appliesToEmployeeTypes: types } : {}) };
+    const body: PayComponentBody = { name: name.trim(), kind, value: amount, capPaise, active, sortOrder, ...(yearlyLimit ? { yearlyCapPaise } : {}), ...(statutoryKind ? { category } : {}), ...(applicability ? { appliesToRoles: roles, appliesToEmployeeTypes: types } : {}) };
     const done = () => {
       toast.success(component ? `${Noun} saved.` : `${Noun} added.`);
       onDone();
@@ -122,6 +125,22 @@ function PayComponentForm({ component, onDone, noun, action, activeLabel, yearly
       <Field id="yearlyCapPaise" label="Most per financial year (₹)" error={errors.yearlyCapPaise} hint="Optional. For a yearly limit by law: it stops once a person has paid this much from 1 April to 31 March.">
         <Input id="yearlyCapPaise" inputMode="decimal" value={yearlyCap} onChange={(event) => setYearlyCap(event.target.value)} placeholder={placeholders.yearlyCap} />
       </Field>
+      )}
+      {statutoryKind && (
+        <Field id="category" label="Statutory kind" hint="Mark the employee's own PF so the EPFO ECR file can carry it. Leave as Other for everything else.">
+          <Select value={category} onValueChange={(next) => setCategory(next as DeductionCategory)}>
+            <SelectTrigger id="category" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {DEDUCTION_CATEGORIES.map((option) => (
+                <SelectItem key={option} value={option}>
+                  {DEDUCTION_CATEGORY_LABEL[option]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
       )}
       {applicability && (
         <>

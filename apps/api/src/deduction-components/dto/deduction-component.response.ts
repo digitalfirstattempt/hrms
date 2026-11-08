@@ -1,6 +1,8 @@
 import {
+  DEDUCTION_CATEGORIES,
   EMPLOYEE_TYPES,
   ROLES,
+  type DeductionCategory,
   type EmployeeType,
   type Page,
   type Role,
@@ -13,6 +15,10 @@ export class DeductionComponentResponse extends PayComponentResponse {
   /** Yearly ceiling in paise per person (1 April to 31 March), or null for none (T-753, D-079). */
   @ApiProperty({ type: Number, nullable: true })
   yearlyCapPaise: number | null;
+
+  /** The statutory kind (T-1340, D-1123). */
+  @ApiProperty({ enum: DEDUCTION_CATEGORIES })
+  category: DeductionCategory;
 
   /** Roles that pay it; empty = every role (T-752, D-085). */
   @ApiProperty({ enum: ROLES, isArray: true })

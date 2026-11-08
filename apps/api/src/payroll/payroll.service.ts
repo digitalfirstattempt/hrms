@@ -20,6 +20,7 @@ import {
   type TaxRegime,
   findNavItem,
   netPayPaise,
+  type StatutoryLayout,
 } from '@fa/shared';
 import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
@@ -49,6 +50,11 @@ import {
 import { computeEarnings } from './earnings.js';
 import { EmployeeIdentityService } from '../employees/employee-identity.service.js';
 import { statutoryReturnCsv } from './statutory-csv.js';
+import {
+  epfoEcrFile,
+  esicContributionSheet,
+  type StatutoryLayoutRow,
+} from './statutory-layouts.js';
 import { monthlyTds, tdsLineName, type TaxRule } from './tds.js';
 import {
   INCENTIVE_LINE_NAME,
@@ -454,7 +460,8 @@ export class PayrollService {
   async statutoryReturn(
     caller: Caller,
     month: string,
-  ): Promise<{ fileName: string; csv: string }> {
+    layout: StatutoryLayout = 'SUMMARY',
+  ): Promise<{ fileName: string; csv: string; contentType: string }> {
     const payslips = await this.prisma.payslip.findMany({
       where: {
         AND: [
@@ -465,6 +472,10 @@ export class PayrollService {
         ],
       },
       select: {
+        grossPaise: true,
+        earningsPaise: true,
+        unpaidLeavePaise: true,
+        unpaidLeaveHalfDays: true,
         user: { select: { id: true, name: true, email: true } },
         employerContributions: {
           where: {
@@ -474,6 +485,10 @@ export class PayrollService {
             amountPaise: true,
             component: { select: { category: true } },
           },
+        },
+        deductions: {
+          where: { component: { category: 'EMPLOYEE_PF' } },
+          select: { amountPaise: true },
         },
       },
       orderBy: [{ user: { name: 'asc' } }, { code: 'asc' }],
@@ -491,19 +506,48 @@ export class PayrollService {
         email: p.user.email,
         pfPaise: sumCategory(p.employerContributions, 'EMPLOYER_PF'),
         esicPaise: sumCategory(p.employerContributions, 'EMPLOYER_ESIC'),
+        wagesPaise: p.grossPaise + p.earningsPaise - p.unpaidLeavePaise,
+        unpaidHalfDays: p.unpaidLeaveHalfDays,
+        employeePfPaise: p.deductions.reduce(
+          (sum, d) => sum + d.amountPaise,
+          0,
+        ),
       }))
       .filter((r) => r.pfPaise !== 0 || r.esicPaise !== 0);
     // The UAN and ESIC number columns exist only for the Owner and Accounts (T-1180, D-440). The values are
     // decrypted by the identity service, which logs one REVEALED row per value before the file is built.
     const withIds = canManageEmployeeIdentity(caller.role);
+    if (layout !== 'SUMMARY' && !withIds) {
+      throw new ForbiddenException('You do not have permission to do this.');
+    }
     const ids = withIds
       ? await this.identity.revealStatutoryIds(
           caller,
           rows.map((r) => r.userId),
         )
       : new Map<string, { uan: string | null; esicNumber: string | null }>();
+    if (layout !== 'SUMMARY') {
+      // Portal upload layouts (T-1340, D-1123).
+      const people: StatutoryLayoutRow[] = rows.map((r) => ({
+        ...r,
+        uan: ids.get(r.userId)?.uan ?? null,
+        esicNumber: ids.get(r.userId)?.esicNumber ?? null,
+      }));
+      return layout === 'EPFO_ECR'
+        ? {
+            fileName: `ecr-${month}.txt`,
+            csv: epfoEcrFile(month, people),
+            contentType: 'text/plain; charset=utf-8',
+          }
+        : {
+            fileName: `esic-contribution-${month}.csv`,
+            csv: esicContributionSheet(month, people),
+            contentType: 'text/csv; charset=utf-8',
+          };
+    }
     return {
       fileName: `statutory-returns-${month}.csv`,
+      contentType: 'text/csv; charset=utf-8',
       csv: statutoryReturnCsv(
         month,
         rows.map(({ userId, ...row }) => ({ ...row, ...ids.get(userId) })),
