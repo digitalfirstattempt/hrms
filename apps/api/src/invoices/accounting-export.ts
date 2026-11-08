@@ -73,6 +73,22 @@ export type DisputeRow = {
   } | null;
 };
 
+/** One credit or debit note as a voucher (T-9858, D-960). Money is integer paise. */
+export type NoteRow = {
+  /** `CN/26-27/0001` or `DN/26-27/0001`. */
+  number: string;
+  kind: InvoiceNoteKind;
+  /** `YYYY-MM-DD`. */
+  noteDate: string;
+  clientName: string;
+  invoiceNumber: string;
+  subtotalPaise: number;
+  cgstPaise: number;
+  sgstPaise: number;
+  igstPaise: number;
+  totalPaise: number;
+};
+
 type Column<R> = readonly [header: string, cell: (row: R) => string];
 type Layout<R> = Record<AccountingExportTarget, readonly Column<R>[]>;
 
@@ -193,6 +209,38 @@ const DISPUTES: Layout<DisputeRow> = {
   ],
 };
 
+const NOTES: Layout<NoteRow> = {
+  TALLY: [
+    ['Voucher Date', (r) => dmy(r.noteDate)],
+    [
+      'Voucher Type Name',
+      (r) => (r.kind === 'CREDIT' ? 'Credit Note' : 'Debit Note'),
+    ],
+    ['Voucher Number', (r) => r.number],
+    ['Party Ledger Name', (r) => r.clientName],
+    ['Against Invoice', (r) => r.invoiceNumber],
+    ['Sales Ledger', () => 'Placement Fees'],
+    ['Taxable Value', (r) => rupeesText(r.subtotalPaise)],
+    ['CGST', (r) => rupeesText(r.cgstPaise)],
+    ['SGST', (r) => rupeesText(r.sgstPaise)],
+    ['IGST', (r) => rupeesText(r.igstPaise)],
+    ['Note Amount', (r) => rupeesText(r.totalPaise)],
+  ],
+  ZOHO: [
+    ['Note Date', (r) => iso(r.noteDate)],
+    ['Note Type', (r) => INVOICE_NOTE_KIND_LABEL[r.kind]],
+    ['Note Number', (r) => r.number],
+    ['Customer Name', (r) => r.clientName],
+    ['Invoice Number', (r) => r.invoiceNumber],
+    ['Item Name', () => 'Placement Fees'],
+    ['Item Price', (r) => rupeesText(r.subtotalPaise)],
+    ['CGST', (r) => rupeesText(r.cgstPaise)],
+    ['SGST', (r) => rupeesText(r.sgstPaise)],
+    ['IGST', (r) => rupeesText(r.igstPaise)],
+    ['Total', (r) => rupeesText(r.totalPaise)],
+  ],
+};
+
 function build<R>(columns: readonly Column<R>[], rows: R[]): string {
   const lines = [
     columns.map(([header]) => csvField(header)),
@@ -231,12 +279,18 @@ export function accountingCsv(
   rows: DisputeRow[],
 ): string;
 export function accountingCsv(
+  kind: 'NOTES',
+  target: AccountingExportTarget,
+  rows: NoteRow[],
+): string;
+export function accountingCsv(
   kind: AccountingExportKind,
   target: AccountingExportTarget,
-  rows: SalesRow[] | ReceiptRow[] | DisputeRow[],
+  rows: SalesRow[] | ReceiptRow[] | DisputeRow[] | NoteRow[],
 ): string {
   if (kind === 'SALES')
     return build(SALES[target], (rows as SalesRow[]).map(cancelled));
   if (kind === 'RECEIPTS') return build(RECEIPTS[target], rows as ReceiptRow[]);
+  if (kind === 'NOTES') return build(NOTES[target], rows as NoteRow[]);
   return build(DISPUTES[target], rows as DisputeRow[]);
 }

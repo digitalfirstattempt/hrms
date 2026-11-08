@@ -36004,7 +36004,7 @@ export interface operations {
     InvoicesController_accountingExport: {
         parameters: {
             query: {
-                kind: "SALES" | "RECEIPTS" | "DISPUTES";
+                kind: "SALES" | "RECEIPTS" | "DISPUTES" | "NOTES";
                 target: "TALLY" | "ZOHO";
                 from: string;
                 to: string;

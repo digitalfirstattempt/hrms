@@ -6,13 +6,14 @@ import type { Role } from "./roles.js";
  * (a sales voucher), RECEIPTS = one row per payment that still counts (a receipt voucher), DISPUTES = one row per
  * billing dispute that was not withdrawn, with the credit or debit note it raised (T-1170, D-530).
  */
-export const ACCOUNTING_EXPORT_KINDS = ["SALES", "RECEIPTS", "DISPUTES"] as const;
+export const ACCOUNTING_EXPORT_KINDS = ["SALES", "RECEIPTS", "DISPUTES", "NOTES"] as const;
 export type AccountingExportKind = (typeof ACCOUNTING_EXPORT_KINDS)[number];
 
 export const ACCOUNTING_EXPORT_KIND_LABEL: Record<AccountingExportKind, string> = {
   SALES: "Sales vouchers (invoices)",
   RECEIPTS: "Receipt vouchers (payments)",
   DISPUTES: "Billing disputes and the notes they raised",
+  NOTES: "Credit and debit note vouchers",
 };
 
 /** What one row is and which date it is filed under, shown under the kind picker. */
@@ -21,11 +22,12 @@ export const ACCOUNTING_EXPORT_KIND_HINT: Record<AccountingExportKind, string> =
   RECEIPTS: "One row per payment that still counts, with TDS. Dated by date received.",
   DISPUTES:
     "One row per billing dispute that was not withdrawn, dated by the day it was recorded, with its taxable contested, credited, debited and upheld amounts and the credit or debit note it raised.",
+  NOTES: "One row per credit or debit note, dated by note date, with its CN or DN number, the invoice it is against, taxable value, GST and total.",
 };
 
 /** The file name of an export, the same in the API's download header and the web app's saved file. */
 export function accountingExportFileName(kind: AccountingExportKind, target: AccountingExportTarget, from: string, to: string): string {
-  const name = { SALES: "sales", RECEIPTS: "receipts", DISPUTES: "disputes" }[kind];
+  const name = { SALES: "sales", RECEIPTS: "receipts", DISPUTES: "disputes", NOTES: "notes" }[kind];
   return `${name}-${target.toLowerCase()}-${from}-to-${to}.csv`;
 }
 

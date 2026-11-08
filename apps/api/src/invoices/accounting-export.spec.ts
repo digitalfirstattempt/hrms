@@ -1,6 +1,7 @@
 import {
   accountingCsv,
   type DisputeRow,
+  type NoteRow,
   type ReceiptRow,
   type SalesRow,
 } from './accounting-export.js';
@@ -130,5 +131,36 @@ describe('accountingCsv', () => {
       { ...dispute, status: 'UPHELD', note: null },
     ]).split('\r\n');
     expect(upheld.endsWith('Upheld,200.05,0.00,0.00,200.05,,,')).toBe(true);
+  });
+
+  it('lists credit and debit notes with their CN and DN numbers in each layout', () => {
+    const credit: NoteRow = {
+      number: 'CN/26-27/0001',
+      kind: 'CREDIT',
+      noteDate: '2026-11-03',
+      clientName: 'Deepa Textiles',
+      invoiceNumber: 'FA/26-27/0007',
+      subtotalPaise: 10_000,
+      cgstPaise: 900,
+      sgstPaise: 900,
+      igstPaise: 0,
+      totalPaise: 11_800,
+    };
+    const debit: NoteRow = {
+      ...credit,
+      number: 'DN/26-27/0001',
+      kind: 'DEBIT',
+    };
+    const [head, cn, dn] = accountingCsv('NOTES', 'TALLY', [
+      credit,
+      debit,
+    ]).split('\r\n');
+    expect(head).toContain('Voucher Type Name,Voucher Number');
+    expect(cn).toBe(
+      '03-11-2026,Credit Note,CN/26-27/0001,Deepa Textiles,FA/26-27/0007,Placement Fees,100.00,9.00,9.00,0.00,118.00',
+    );
+    expect(dn).toContain(',Debit Note,DN/26-27/0001,');
+    const [, zoho] = accountingCsv('NOTES', 'ZOHO', [credit]).split('\r\n');
+    expect(zoho.startsWith('2026-11-03,Credit note,CN/26-27/0001,')).toBe(true);
   });
 });

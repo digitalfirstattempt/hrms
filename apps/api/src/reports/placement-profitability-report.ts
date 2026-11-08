@@ -18,7 +18,7 @@ import type { Caller, Db } from './report-metrics.js';
 /**
  * Placement profitability (T-964, F-102, D-273 to D-275): the client report's numbers one level down. A placement is a
  * submission (a candidate at a job). Its revenue is its invoice lines on the window's issued invoices, less its share
- * of the invoice's approved write-offs; its cost is its joining's live vendor payouts due in the window. Money is
+ * of the invoice's approved write-offs and of its credit notes (D-960); its cost is its joining's live vendor payouts due in the window. Money is
  * integer paise, the margin integer basis points, so the placements of a client add up to the client's row.
  */
 
@@ -62,7 +62,7 @@ function placementsWhere(
   };
 }
 
-type Money = { invoiced: number; writtenOff: number };
+type Money = { invoiced: number; writtenOff: number; credited: number };
 
 /**
  * Invoiced and written off per placement, grouped by placement (`ids` = the page) or as one total over every placement
@@ -79,7 +79,7 @@ async function lineMoney(
   ids: string[] | null,
 ): Promise<Map<string | null, Money>> {
   const rows = await db.$queryRaw<
-    { sid: string | null; invoiced: bigint; written_off: bigint }[]
+    { sid: string | null; invoiced: bigint; written_off: bigint; credited: bigint }[]
   >(Prisma.sql`
     WITH wo AS (
       SELECT w."invoiceId", SUM(w."amountPaise"::bigint * i."subtotalPaise" / NULLIF(i."totalPaise", 0)) AS paise
@@ -89,23 +89,34 @@ async function lineMoney(
         AND i."status" = 'ISSUED'
         AND i."invoiceDate" BETWEEN ${toDbDate(f.from)} AND ${toDbDate(f.to)}
       GROUP BY w."invoiceId"
+    ), cn AS (
+      SELECT n."invoiceId", SUM(n."subtotalPaise"::bigint) AS paise
+      FROM invoice_notes n
+      JOIN invoices i ON i.id = n."invoiceId"
+      WHERE n."kind" = 'CREDIT'
+        AND i."status" = 'ISSUED'
+        AND i."invoiceDate" BETWEEN ${toDbDate(f.from)} AND ${toDbDate(f.to)}
+      GROUP BY n."invoiceId"
     ), ln AS (
       SELECT COALESCE(l."submissionId", j."submissionId") AS sid,
         l."feePaise"::bigint AS fee,
         i."subtotalPaise"::bigint AS subtotal,
         COALESCE(wo.paise, 0) AS wo,
+        COALESCE(cn.paise, 0) AS cn,
         SUM(l."feePaise") OVER (PARTITION BY l."invoiceId" ORDER BY l."createdAt", l.id) AS cum
       FROM invoice_lines l
       JOIN invoices i ON i.id = l."invoiceId"
       LEFT JOIN joinings j ON j.id = l."joiningId"
       LEFT JOIN wo ON wo."invoiceId" = i.id
+      LEFT JOIN cn ON cn."invoiceId" = i.id
       WHERE l."archivedAt" IS NULL
         AND i."status" = 'ISSUED'
         AND i."invoiceDate" BETWEEN ${toDbDate(f.from)} AND ${toDbDate(f.to)}
     )
     SELECT ${ids === null ? Prisma.sql`NULL::text` : Prisma.sql`ln.sid`} AS sid,
       SUM(ln.fee) AS invoiced,
-      SUM(ln.wo * ln.cum / NULLIF(ln.subtotal, 0) - ln.wo * (ln.cum - ln.fee) / NULLIF(ln.subtotal, 0)) AS written_off
+      SUM(ln.wo * ln.cum / NULLIF(ln.subtotal, 0) - ln.wo * (ln.cum - ln.fee) / NULLIF(ln.subtotal, 0)) AS written_off,
+      SUM(ln.cn * ln.cum / NULLIF(ln.subtotal, 0) - ln.cn * (ln.cum - ln.fee) / NULLIF(ln.subtotal, 0)) AS credited
     FROM ln
     JOIN submissions s ON s.id = ln.sid
     JOIN candidates cd ON cd.id = s."candidateId"
@@ -118,7 +129,11 @@ async function lineMoney(
   return new Map(
     rows.map((r) => [
       r.sid,
-      { invoiced: Number(r.invoiced), writtenOff: Number(r.written_off) },
+      {
+        invoiced: Number(r.invoiced),
+        writtenOff: Number(r.written_off),
+        credited: Number(r.credited),
+      },
     ]),
   );
 }
@@ -130,6 +145,7 @@ export const placementProfitability: RunnableReport = {
     { key: 'job', label: 'Job', format: 'TEXT' },
     { key: 'invoiced', label: 'Invoiced', format: 'MONEY' },
     { key: 'writtenOff', label: 'Written off', format: 'MONEY' },
+    { key: 'credited', label: 'Credit notes', format: 'MONEY' },
     { key: 'revenue', label: 'Revenue', format: 'MONEY' },
     { key: 'payout', label: 'Vendor payout', format: 'MONEY' },
     { key: 'profit', label: 'Profit', format: 'MONEY' },
@@ -202,6 +218,7 @@ export const placementProfitability: RunnableReport = {
           ...profitFigures(
             m?.invoiced ?? 0,
             m?.writtenOff ?? 0,
+            m?.credited ?? 0,
             p.joining ? (costOf.get(p.joining.id) ?? 0) : 0,
           ),
         ],
@@ -218,6 +235,7 @@ export const placementProfitability: RunnableReport = {
         ...profitFigures(
           t?.invoiced ?? 0,
           t?.writtenOff ?? 0,
+          t?.credited ?? 0,
           (totalPayouts._sum.amountPaise ?? 0) +
             (totalPayouts._sum.adjustmentPaise ?? 0),
         ),
