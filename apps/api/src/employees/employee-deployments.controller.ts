@@ -26,11 +26,13 @@ import {
 } from './dto/deployment.response.js';
 import { ListDeploymentsQuery } from './dto/list-deployments.query.js';
 import {
+  BulkExitDeploymentsDto,
   ConfirmJoiningDto,
   ExitDeploymentDto,
   TransferDeploymentDto,
 } from './dto/deployment-lifecycle.dto.js';
 import {
+  BulkExitResponse,
   ContractImpactResponse,
   DeploymentEventPage,
   DeploymentExitResponse,
@@ -76,6 +78,17 @@ export class EmployeeDeploymentsController {
     @Body() body: CreateDeploymentDto,
   ): Promise<DeploymentResponse> {
     return this.deployments.create(user, body);
+  }
+
+  @Post('bulk-exit')
+  @Roles('BOSS', 'MANAGER')
+  @ApiCreatedResponse({ type: BulkExitResponse })
+  @ApiBadRequestResponse({ description: 'Invalid input or dates.' })
+  bulkExit(
+    @CurrentUser() user: SessionUser,
+    @Body() body: BulkExitDeploymentsDto,
+  ): Promise<BulkExitResponse> {
+    return this.lifecycle.bulkExit(user, body);
   }
 
   @Patch(':id')

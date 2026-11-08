@@ -392,6 +392,81 @@ describe('Deployment lifecycle and settlement (e2e)', () => {
     ]);
   });
 
+  it('a bulk exit ends each person once with one draft each; a failure on one does not undo the rest', async () => {
+    const { boss, manager, otherManager, accounts, tl, recruiter } =
+      await org();
+    const client = await seedClient(manager);
+    const foreign = await seedClient(otherManager);
+    const second = await createDeepa('RECRUITER', tl.id);
+    const third = await createDeepa('RECRUITER', tl.id);
+    await setSalary(recruiter.id, 3_000_000);
+    await setSalary(second.id, 2_000_000);
+    const a = await deploy(manager, recruiter.id, client.id);
+    const b = await deploy(manager, second.id, client.id);
+    const c = await deploy(otherManager, third.id, foreign.id);
+    const path = '/deployments/bulk-exit';
+    const exit = { lastWorkingDay: LAST, reason: 'Contract ended.' };
+
+    await post(accounts, path, { ...exit, deploymentIds: [a.id] }).then((r) =>
+      r.expect(403),
+    );
+    await post(manager, path, { ...exit, deploymentIds: [] }).then((r) =>
+      r.expect(400),
+    );
+    await post(manager, path, { ...exit, deploymentIds: [a.id, a.id] }).then(
+      (r) => r.expect(400),
+    );
+    await post(manager, path, { ...exit, deploymentIds: ['nope'] }).then((r) =>
+      r.expect(400),
+    );
+
+    // c is another Manager's client: reported as not found, a and b still exit.
+    const res = await post(manager, path, {
+      ...exit,
+      deploymentIds: [a.id, c.id, b.id],
+    }).then((r) => r.expect(201));
+    expect(res.body).toMatchObject({ exited: 2, failed: 1 });
+    expect(res.body.results.map((r: { ok: boolean }) => r.ok)).toEqual([
+      true,
+      false,
+      true,
+    ]);
+    expect(res.body.results[1].error).toBe('This deployment was not found.');
+    expect(res.body.results[0].exit.settlement).toBeNull();
+
+    // Running it again: the first is already ended.
+    const again = await post(manager, path, {
+      ...exit,
+      deploymentIds: [a.id],
+    }).then((r) => r.expect(201));
+    expect(again.body).toMatchObject({ exited: 0, failed: 1 });
+
+    for (const id of [a.id, b.id]) {
+      const events = await prisma.employeeDeploymentEvent.count({
+        where: { deploymentId: id, kind: 'EXIT' },
+      });
+      expect(events).toBe(1);
+      const s = await get(boss, `/deployments/${id}/settlement`).then((r) =>
+        r.expect(200),
+      );
+      expect(s.body).toMatchObject({ status: 'DRAFT', lastWorkingDay: LAST });
+    }
+    const untouched = await prisma.employeeDeployment.findUniqueOrThrow({
+      where: { id: c.id },
+    });
+    expect(untouched.status).toBe('ACTIVE');
+
+    // The Owner's response carries the draft.
+    const fourth = await createDeepa('RECRUITER', tl.id);
+    await setSalary(fourth.id, 2_500_000);
+    const d = await deploy(manager, fourth.id, client.id);
+    const owner = await post(boss, path, {
+      ...exit,
+      deploymentIds: [d.id],
+    }).then((r) => r.expect(201));
+    expect(owner.body.results[0].exit.settlement).not.toBeNull();
+  });
+
   it('a month a live payslip already pays has no pending salary; no salary or weekly pay gives no draft', async () => {
     const { boss, manager } = await org();
     const client = await seedClient(manager);

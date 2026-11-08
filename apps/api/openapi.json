@@ -4920,6 +4920,40 @@
         ]
       }
     },
+    "/deployments/bulk-exit": {
+      "post": {
+        "operationId": "EmployeeDeploymentsController_bulkExit",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkExitDeploymentsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkExitResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or dates."
+          }
+        },
+        "tags": [
+          "EmployeeDeployments"
+        ]
+      }
+    },
     "/deployments/{id}": {
       "patch": {
         "operationId": "EmployeeDeploymentsController_update",
@@ -42085,6 +42119,258 @@
           "startsOn"
         ]
       },
+      "BulkExitDeploymentsDto": {
+        "type": "object",
+        "properties": {
+          "lastWorkingDay": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-11-03"
+          },
+          "noticeGivenOn": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-10-04"
+          },
+          "reason": {
+            "type": "string",
+            "example": "Resigned."
+          },
+          "deploymentIds": {
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        },
+        "required": [
+          "lastWorkingDay",
+          "reason",
+          "deploymentIds"
+        ]
+      },
+      "SettlementLineResponse": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "amountPaise": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "amountPaise"
+        ]
+      },
+      "SettlementResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "deploymentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "APPROVED"
+            ]
+          },
+          "lastWorkingDay": {
+            "type": "string",
+            "format": "date"
+          },
+          "month": {
+            "type": "string",
+            "example": "2026-11"
+          },
+          "monthlySalaryPaise": {
+            "type": "number"
+          },
+          "workedDays": {
+            "type": "number"
+          },
+          "workingDays": {
+            "type": "number"
+          },
+          "coveredByPayslip": {
+            "type": "boolean"
+          },
+          "salaryDuePaise": {
+            "type": "number"
+          },
+          "unpaidLeaveHalfDays": {
+            "type": "number"
+          },
+          "unpaidLeavePaise": {
+            "type": "number"
+          },
+          "deductionsPaise": {
+            "type": "number"
+          },
+          "deductionLines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SettlementLineResponse"
+            }
+          },
+          "noticePeriodDays": {
+            "type": "integer",
+            "nullable": true
+          },
+          "noticeGivenOn": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "noticeShortDays": {
+            "type": "number"
+          },
+          "dailySalaryPaise": {
+            "type": "number"
+          },
+          "noticeShortfallPaise": {
+            "type": "number"
+          },
+          "noticeShortfallUnrecoveredPaise": {
+            "type": "number"
+          },
+          "netPaise": {
+            "type": "number"
+          },
+          "computedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "approvedBy": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PersonSummary"
+              }
+            ]
+          },
+          "approvedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "deploymentId",
+          "status",
+          "lastWorkingDay",
+          "month",
+          "monthlySalaryPaise",
+          "workedDays",
+          "workingDays",
+          "coveredByPayslip",
+          "salaryDuePaise",
+          "unpaidLeaveHalfDays",
+          "unpaidLeavePaise",
+          "deductionsPaise",
+          "deductionLines",
+          "noticePeriodDays",
+          "noticeGivenOn",
+          "noticeShortDays",
+          "dailySalaryPaise",
+          "noticeShortfallPaise",
+          "noticeShortfallUnrecoveredPaise",
+          "netPaise",
+          "computedAt",
+          "approvedBy",
+          "approvedAt"
+        ]
+      },
+      "DeploymentExitResponse": {
+        "type": "object",
+        "properties": {
+          "deployment": {
+            "$ref": "#/components/schemas/DeploymentResponse"
+          },
+          "settlement": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SettlementResponse"
+              }
+            ]
+          },
+          "settlementNote": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "deployment",
+          "settlement",
+          "settlementNote"
+        ]
+      },
+      "BulkExitResult": {
+        "type": "object",
+        "properties": {
+          "deploymentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "exit": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DeploymentExitResponse"
+              }
+            ]
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "deploymentId",
+          "ok",
+          "exit",
+          "error"
+        ]
+      },
+      "BulkExitResponse": {
+        "type": "object",
+        "properties": {
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BulkExitResult"
+            }
+          },
+          "exited": {
+            "type": "number"
+          },
+          "failed": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "results",
+          "exited",
+          "failed"
+        ]
+      },
       "UpdateDeploymentDto": {
         "type": "object",
         "properties": {
@@ -42412,173 +42698,6 @@
         "required": [
           "lastWorkingDay",
           "reason"
-        ]
-      },
-      "SettlementLineResponse": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string"
-          },
-          "amountPaise": {
-            "type": "number"
-          }
-        },
-        "required": [
-          "name",
-          "amountPaise"
-        ]
-      },
-      "SettlementResponse": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "deploymentId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "DRAFT",
-              "APPROVED"
-            ]
-          },
-          "lastWorkingDay": {
-            "type": "string",
-            "format": "date"
-          },
-          "month": {
-            "type": "string",
-            "example": "2026-11"
-          },
-          "monthlySalaryPaise": {
-            "type": "number"
-          },
-          "workedDays": {
-            "type": "number"
-          },
-          "workingDays": {
-            "type": "number"
-          },
-          "coveredByPayslip": {
-            "type": "boolean"
-          },
-          "salaryDuePaise": {
-            "type": "number"
-          },
-          "unpaidLeaveHalfDays": {
-            "type": "number"
-          },
-          "unpaidLeavePaise": {
-            "type": "number"
-          },
-          "deductionsPaise": {
-            "type": "number"
-          },
-          "deductionLines": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/SettlementLineResponse"
-            }
-          },
-          "noticePeriodDays": {
-            "type": "integer",
-            "nullable": true
-          },
-          "noticeGivenOn": {
-            "type": "string",
-            "format": "date",
-            "nullable": true
-          },
-          "noticeShortDays": {
-            "type": "number"
-          },
-          "dailySalaryPaise": {
-            "type": "number"
-          },
-          "noticeShortfallPaise": {
-            "type": "number"
-          },
-          "noticeShortfallUnrecoveredPaise": {
-            "type": "number"
-          },
-          "netPaise": {
-            "type": "number"
-          },
-          "computedAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "approvedBy": {
-            "nullable": true,
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/PersonSummary"
-              }
-            ]
-          },
-          "approvedAt": {
-            "type": "string",
-            "format": "date-time",
-            "nullable": true
-          }
-        },
-        "required": [
-          "id",
-          "deploymentId",
-          "status",
-          "lastWorkingDay",
-          "month",
-          "monthlySalaryPaise",
-          "workedDays",
-          "workingDays",
-          "coveredByPayslip",
-          "salaryDuePaise",
-          "unpaidLeaveHalfDays",
-          "unpaidLeavePaise",
-          "deductionsPaise",
-          "deductionLines",
-          "noticePeriodDays",
-          "noticeGivenOn",
-          "noticeShortDays",
-          "dailySalaryPaise",
-          "noticeShortfallPaise",
-          "noticeShortfallUnrecoveredPaise",
-          "netPaise",
-          "computedAt",
-          "approvedBy",
-          "approvedAt"
-        ]
-      },
-      "DeploymentExitResponse": {
-        "type": "object",
-        "properties": {
-          "deployment": {
-            "$ref": "#/components/schemas/DeploymentResponse"
-          },
-          "settlement": {
-            "nullable": true,
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/SettlementResponse"
-              }
-            ]
-          },
-          "settlementNote": {
-            "type": "string",
-            "nullable": true
-          }
-        },
-        "required": [
-          "deployment",
-          "settlement",
-          "settlementNote"
         ]
       },
       "PlanLimitsResponse": {

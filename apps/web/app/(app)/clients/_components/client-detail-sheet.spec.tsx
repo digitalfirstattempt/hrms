@@ -30,6 +30,7 @@ vi.mock("./client-escalations", () => ({ ClientEscalations: () => null }));
 vi.mock("./client-contacts", () => ({ ClientContacts: () => null }));
 vi.mock("./client-agreements", () => ({ ClientAgreements: () => null }));
 vi.mock("./client-history", () => ({ ClientHistory: () => null }));
+vi.mock("./client-deployments", () => ({ ClientDeployments: () => null }));
 
 beforeEach(() => {
   installDomPolyfills();

@@ -1604,6 +1604,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/deployments/bulk-exit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["EmployeeDeploymentsController_bulkExit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/deployments/{id}": {
         parameters: {
             query?: never;
@@ -11690,6 +11706,76 @@ export interface components {
             status?: "ACTIVE" | "ON_HOLD";
             note?: string | null;
         };
+        BulkExitDeploymentsDto: {
+            /**
+             * Format: date
+             * @example 2026-11-03
+             */
+            lastWorkingDay: string;
+            /**
+             * Format: date
+             * @example 2026-10-04
+             */
+            noticeGivenOn?: string;
+            /** @example Resigned. */
+            reason: string;
+            deploymentIds: string[];
+        };
+        SettlementLineResponse: {
+            name: string;
+            amountPaise: number;
+        };
+        SettlementResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            deploymentId: string;
+            /** @enum {string} */
+            status: "DRAFT" | "APPROVED";
+            /** Format: date */
+            lastWorkingDay: string;
+            /** @example 2026-11 */
+            month: string;
+            monthlySalaryPaise: number;
+            workedDays: number;
+            workingDays: number;
+            coveredByPayslip: boolean;
+            salaryDuePaise: number;
+            unpaidLeaveHalfDays: number;
+            unpaidLeavePaise: number;
+            deductionsPaise: number;
+            deductionLines: components["schemas"]["SettlementLineResponse"][];
+            noticePeriodDays: number | null;
+            /** Format: date */
+            noticeGivenOn: string | null;
+            noticeShortDays: number;
+            dailySalaryPaise: number;
+            noticeShortfallPaise: number;
+            noticeShortfallUnrecoveredPaise: number;
+            netPaise: number;
+            /** Format: date-time */
+            computedAt: string;
+            approvedBy: components["schemas"]["PersonSummary"] | null;
+            /** Format: date-time */
+            approvedAt: string | null;
+        };
+        DeploymentExitResponse: {
+            deployment: components["schemas"]["DeploymentResponse"];
+            settlement: components["schemas"]["SettlementResponse"] | null;
+            settlementNote: string | null;
+        };
+        BulkExitResult: {
+            /** Format: uuid */
+            deploymentId: string;
+            ok: boolean;
+            exit: components["schemas"]["DeploymentExitResponse"] | null;
+            error: string | null;
+        };
+        BulkExitResponse: {
+            results: components["schemas"]["BulkExitResult"][];
+            exited: number;
+            failed: number;
+        };
         UpdateDeploymentDto: {
             /** Format: uuid */
             agreementId?: string | null;
@@ -11803,49 +11889,6 @@ export interface components {
             noticeGivenOn?: string;
             /** @example Resigned. */
             reason: string;
-        };
-        SettlementLineResponse: {
-            name: string;
-            amountPaise: number;
-        };
-        SettlementResponse: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            deploymentId: string;
-            /** @enum {string} */
-            status: "DRAFT" | "APPROVED";
-            /** Format: date */
-            lastWorkingDay: string;
-            /** @example 2026-11 */
-            month: string;
-            monthlySalaryPaise: number;
-            workedDays: number;
-            workingDays: number;
-            coveredByPayslip: boolean;
-            salaryDuePaise: number;
-            unpaidLeaveHalfDays: number;
-            unpaidLeavePaise: number;
-            deductionsPaise: number;
-            deductionLines: components["schemas"]["SettlementLineResponse"][];
-            noticePeriodDays: number | null;
-            /** Format: date */
-            noticeGivenOn: string | null;
-            noticeShortDays: number;
-            dailySalaryPaise: number;
-            noticeShortfallPaise: number;
-            noticeShortfallUnrecoveredPaise: number;
-            netPaise: number;
-            /** Format: date-time */
-            computedAt: string;
-            approvedBy: components["schemas"]["PersonSummary"] | null;
-            /** Format: date-time */
-            approvedAt: string | null;
-        };
-        DeploymentExitResponse: {
-            deployment: components["schemas"]["DeploymentResponse"];
-            settlement: components["schemas"]["SettlementResponse"] | null;
-            settlementNote: string | null;
         };
         PlanLimitsResponse: {
             seats: number | null;
@@ -25009,6 +25052,36 @@ export interface operations {
             };
             /** @description The employee is already deployed. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    EmployeeDeploymentsController_bulkExit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkExitDeploymentsDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkExitResponse"];
+                };
+            };
+            /** @description Invalid input or dates. */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };

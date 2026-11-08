@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import {
   BadRequestException,
   ConflictException,
+  HttpException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -27,11 +28,13 @@ import { unpaidHalfDaysIn, workingDaysIn } from '../payroll/unpaid-leave.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { settlementAmounts } from './deployment-settlement.js';
 import type {
+  BulkExitDeploymentsDto,
   ConfirmJoiningDto,
   ExitDeploymentDto,
   TransferDeploymentDto,
 } from './dto/deployment-lifecycle.dto.js';
 import type {
+  BulkExitResponse,
   ContractImpactResponse,
   DeploymentEventPage,
   DeploymentExitResponse,
@@ -343,6 +346,30 @@ export class EmployeeDeploymentLifecycleService {
       settlementNote:
         !settlement && canSeeSettlement(caller.role) ? note : null,
     };
+  }
+
+  /**
+   * Exits several deployments with the same day and reason (T-1094, D-1107). Each goes through `exit` in its own
+   * transaction, so one person gets one exit event and one settlement draft, and a failure (out of scope, already
+   * ended, timesheets) is reported for that person without undoing the rest.
+   */
+  async bulkExit(
+    caller: Caller,
+    dto: BulkExitDeploymentsDto,
+  ): Promise<BulkExitResponse> {
+    const { deploymentIds, ...body } = dto;
+    const results: BulkExitResponse['results'] = [];
+    for (const deploymentId of deploymentIds) {
+      try {
+        const exit = await this.exit(caller, deploymentId, body);
+        results.push({ deploymentId, ok: true, exit, error: null });
+      } catch (e) {
+        if (!(e instanceof HttpException) || e.getStatus() >= 500) throw e;
+        results.push({ deploymentId, ok: false, exit: null, error: e.message });
+      }
+    }
+    const exited = results.filter((r) => r.ok).length;
+    return { results, exited, failed: results.length - exited };
   }
 
   async events(

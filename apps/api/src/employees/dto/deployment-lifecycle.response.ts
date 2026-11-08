@@ -177,6 +177,35 @@ export class DeploymentExitResponse {
   settlementNote: string | null;
 }
 
+export class BulkExitResult {
+  @ApiProperty({ format: 'uuid' })
+  deploymentId: string;
+
+  /** True when this person was exited and (for Owner and Accounts, where possible) a draft made. */
+  @ApiProperty()
+  ok: boolean;
+
+  /** The exit result; null when it failed. */
+  @ApiProperty({ type: DeploymentExitResponse, nullable: true })
+  exit: DeploymentExitResponse | null;
+
+  /** Why this one failed; null when it worked. */
+  @ApiProperty({ type: String, nullable: true })
+  error: string | null;
+}
+
+/** One entry per requested deployment, in request order. Each exit is its own transaction (D-1107). */
+export class BulkExitResponse {
+  @ApiProperty({ type: [BulkExitResult] })
+  results: BulkExitResult[];
+
+  @ApiProperty()
+  exited: number;
+
+  @ApiProperty()
+  failed: number;
+}
+
 export class ContractImpactAgreement {
   @ApiProperty({ format: 'uuid' })
   id: string;
