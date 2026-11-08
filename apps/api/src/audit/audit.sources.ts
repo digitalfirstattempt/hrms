@@ -389,6 +389,15 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     detail: '"note"',
   },
   {
+    key: 'settlement-disbursement',
+    table: 'settlement_disbursement_events',
+    area: 'FINANCE',
+    actor: '"byId"',
+    action: `'Settlement payment ' || lower("toStatus"::text)`,
+    subject: `(SELECT u."name" FROM "settlement_disbursements" d JOIN "deployment_settlements" s ON s."id" = d."settlementId" JOIN "users" u ON u."id" = s."userId" WHERE d."id" = t."disbursementId")`,
+    detail: '"note"',
+  },
+  {
     key: 'payment-reversal',
     table: 'payment_reversals',
     area: 'FINANCE',

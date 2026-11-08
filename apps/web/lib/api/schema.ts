@@ -2164,6 +2164,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/settlement-payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SettlementPaymentsController_list"];
+        put?: never;
+        post: operations["SettlementPaymentsController_pay"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settlement-payments/{id}/reverse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SettlementPaymentsController_reverse"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/assets": {
         parameters: {
             query?: never;
@@ -12307,6 +12339,78 @@ export interface components {
         ReverseDisbursementDto: {
             /** @example Account closed; the bank returned the credit. */
             reason: string;
+        };
+        SettlementPaymentResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            settlementId: string;
+            /** @enum {string} */
+            status: "PAID" | "FAILED" | "REVERSED";
+            /** @description Integer paise; the settlement net. */
+            amountPaise: number;
+            reference: string;
+            /** Format: date */
+            paidOn: string;
+            failureReason: string | null;
+            reverseReason: string | null;
+            /** Format: date-time */
+            reversedAt: string | null;
+            recordedBy: components["schemas"]["DisbursementPerson"];
+            reversedBy: components["schemas"]["DisbursementPerson"] | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        SettlementPaymentRow: {
+            /** Format: uuid */
+            settlementId: string;
+            /** Format: uuid */
+            deploymentId: string;
+            employee: components["schemas"]["DisbursementPerson"];
+            /** @example 2026-11 */
+            month: string;
+            /** Format: date */
+            lastWorkingDay: string;
+            /** @description Integer paise. */
+            netPaise: number;
+            /** Format: date-time */
+            approvedAt: string | null;
+            /** @enum {string} */
+            state: "UNPAID" | "PAID";
+            /** @description Payments the bank refused. */
+            failedCount: number;
+            /** @description Payments the bank took back. */
+            reversedCount: number;
+            payments: components["schemas"]["SettlementPaymentResponse"][];
+        };
+        SettlementPaymentTotals: {
+            /** @description Net of every approved settlement matched. */
+            approvedPaise: number;
+            paidPaise: number;
+            unpaidPaise: number;
+            unpaidCount: number;
+        };
+        SettlementPaymentPage: {
+            items: components["schemas"]["SettlementPaymentRow"][];
+            total: number;
+            page: number;
+            pageSize: number;
+            totals: components["schemas"]["SettlementPaymentTotals"];
+        };
+        PaySettlementDto: {
+            /** @example UTR2026110512345 */
+            reference: string;
+            /**
+             * Format: date
+             * @example 2026-11-05
+             */
+            paidOn: string;
+            /** Format: uuid */
+            settlementId: string;
+            /** @enum {string} */
+            outcome: "PAID" | "FAILED";
+            /** @description The bank's reason; required when the outcome is failed. */
+            reason?: string | null;
         };
         AssetHolder: {
             /** Format: uuid */
@@ -26218,6 +26322,130 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DisbursementResponse"];
+                };
+            };
+            /** @description No reason given. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This payment was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only a paid payment can be reversed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SettlementPaymentsController_list: {
+        parameters: {
+            query: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                /** @description YYYY-MM, the exit month. */
+                month: string;
+                state?: "UNPAID" | "PAID";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettlementPaymentPage"];
+                };
+            };
+            /** @description A bad month or filter. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SettlementPaymentsController_pay: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PaySettlementDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettlementPaymentResponse"];
+                };
+            };
+            /** @description A bad field, a future date, or no reason on a failure. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This settlement was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The settlement is not approved, is already paid, or the reference is already recorded. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SettlementPaymentsController_reverse: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReverseDisbursementDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettlementPaymentResponse"];
                 };
             };
             /** @description No reason given. */
