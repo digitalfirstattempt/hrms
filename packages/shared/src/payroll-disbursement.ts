@@ -26,6 +26,12 @@ export function canApprovePayslip(approver: { id: string; role: Role }, generate
 export const DISBURSEMENT_OUTCOMES = ["PAID", "FAILED"] as const satisfies readonly DisbursementStatus[];
 export type DisbursementOutcome = (typeof DISBURSEMENT_OUTCOMES)[number];
 
+/** What one bank statement line is (T-1220, D-1113): a payment, a refused payment, or a paid one the bank took back. */
+export const STATEMENT_KINDS = ["PAID", "FAILED", "RETURNED"] as const;
+export type StatementKind = (typeof STATEMENT_KINDS)[number];
+/** The kinds by name, for code that branches on one. */
+export const STATEMENT_KIND = { PAID: "PAID", FAILED: "FAILED", RETURNED: "RETURNED" } as const satisfies Record<StatementKind, StatementKind>;
+
 /** How much of a payslip's net the bank has paid. */
 export const DISBURSEMENT_STATES = ["PENDING", "PART_PAID", "PAID"] as const;
 export type DisbursementState = (typeof DISBURSEMENT_STATES)[number];

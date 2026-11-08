@@ -1,5 +1,5 @@
 "use client";
-import { CANDIDATE_IMPORT_MAX_MB, STATEMENT_IMPORT_MAX_ROWS } from "@fa/shared";
+import { CANDIDATE_IMPORT_MAX_MB, STATEMENT_IMPORT_MAX_ROWS, STATEMENT_KIND } from "@fa/shared";
 
 import { Upload } from "lucide-react";
 import { useRef, useState } from "react";
@@ -48,7 +48,7 @@ function ImportForm({ onClose }: { onClose: () => void }) {
       <DialogHeader>
         <DialogTitle>Import bank statement</DialogTitle>
         <DialogDescription>
-          A CSV (preferred; .xlsx also works) with Reference, Date, Amount and Narration columns. The narration must hold the payslip code (PAY-0001), as the bank file&apos;s narration does. A line is recorded as paid only when its amount equals what is still owed. Credits and lines that look like returns are not recorded. Up to {STATEMENT_IMPORT_MAX_ROWS} lines and {CANDIDATE_IMPORT_MAX_MB} MB.
+          A CSV (preferred; .xlsx also works) with Reference, Date, Amount and Narration columns. The narration must hold the payslip code (PAY-0001), as the bank file&apos;s narration does. A line is recorded as paid only when its amount equals what is still owed. Optional Status (failed, returned, success), Reason or Return code, and Original reference columns record a failed payment or reverse a returned one with the bank&apos;s reason. Other credits and lines that look like returns are not recorded. Up to {STATEMENT_IMPORT_MAX_ROWS} lines and {CANDIDATE_IMPORT_MAX_MB} MB.
         </DialogDescription>
       </DialogHeader>
       <div className="flex flex-wrap items-center gap-2">
@@ -62,7 +62,9 @@ function ImportForm({ onClose }: { onClose: () => void }) {
       {result && (
         <>
           <p className="text-sm" role="status">
-            {done ? "Recorded" : "Would record"} <span className="font-medium">{result.matchedCount}</span> payments, {formatPaise(result.matchedPaise)}.{" "}
+            {done ? "Recorded" : "Would record"} <span className="font-medium">{result.matchedCount}</span> lines ({formatPaise(result.matchedPaise)} paid
+            {result.failedCount > 0 && `, ${result.failedCount} failed`}
+            {result.returnedCount > 0 && `, ${result.returnedCount} returned`}).{" "}
             {result.alreadyRecordedCount > 0 && `${result.alreadyRecordedCount} already recorded. `}
             {result.errorCount > 0 && `${result.errorCount} lines not matched.`}
           </p>
@@ -89,6 +91,7 @@ function ImportForm({ onClose }: { onClose: () => void }) {
                     <TableCell className="tabular text-right whitespace-nowrap">{l.amountPaise !== null ? formatPaise(l.amountPaise) : "—"}</TableCell>
                     <TableCell>
                       <StatusBadge tone={TONE[l.outcome]}>{LABEL[l.outcome]}</StatusBadge>
+                      {l.kind !== STATEMENT_KIND.PAID && l.outcome !== "ERROR" && <span className="block text-xs">{l.kind === STATEMENT_KIND.FAILED ? "Failed payment" : "Returned payment"}{l.reason ? `: ${l.reason}` : ""}</span>}
                       {l.message && <span className="block text-xs text-muted-foreground">{l.message}</span>}
                     </TableCell>
                   </TableRow>
@@ -106,9 +109,9 @@ function ImportForm({ onClose }: { onClose: () => void }) {
           <Button
             type="button"
             disabled={!file || !check.data || check.data.matchedCount === 0 || record.isPending}
-            onClick={() => file && record.mutate(file, { onSuccess: (r) => toast.success(`Recorded ${r.matchedCount} payments.`) })}
+            onClick={() => file && record.mutate(file, { onSuccess: (r) => toast.success(`Recorded ${r.matchedCount} lines.`) })}
           >
-            {record.isPending ? "Recording…" : `Record ${check.data?.matchedCount ?? 0} payments`}
+            {record.isPending ? "Recording…" : `Record ${check.data?.matchedCount ?? 0} lines`}
           </Button>
         )}
       </DialogFooter>

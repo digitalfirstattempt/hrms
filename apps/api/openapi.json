@@ -44187,6 +44187,20 @@
             "type": "string",
             "nullable": true
           },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "PAID",
+              "FAILED",
+              "RETURNED"
+            ],
+            "description": "PAID is a payment; FAILED the bank refused it (a FAILED row with its reason); RETURNED the bank took a paid one back (it is reversed with the bank reason)."
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true,
+            "description": "The bank's reason for a FAILED or RETURNED line."
+          },
           "outcome": {
             "type": "string",
             "enum": [
@@ -44210,6 +44224,8 @@
           "amountPaise",
           "payslipCode",
           "employee",
+          "kind",
+          "reason",
           "outcome",
           "message"
         ]
@@ -44227,7 +44243,15 @@
           },
           "matchedPaise": {
             "type": "number",
-            "description": "Their total, integer paise."
+            "description": "The total of the PAID ones, integer paise."
+          },
+          "failedCount": {
+            "type": "number",
+            "description": "How many matched lines are FAILED rows."
+          },
+          "returnedCount": {
+            "type": "number",
+            "description": "How many matched lines reverse a paid payment."
           },
           "alreadyRecordedCount": {
             "type": "number"
@@ -44246,6 +44270,8 @@
           "dryRun",
           "matchedCount",
           "matchedPaise",
+          "failedCount",
+          "returnedCount",
           "alreadyRecordedCount",
           "errorCount",
           "lines"

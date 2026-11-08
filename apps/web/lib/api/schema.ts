@@ -12323,6 +12323,13 @@ export interface components {
             payslipCode: number | null;
             employee: string | null;
             /**
+             * @description PAID is a payment; FAILED the bank refused it (a FAILED row with its reason); RETURNED the bank took a paid one back (it is reversed with the bank reason).
+             * @enum {string}
+             */
+            kind: "PAID" | "FAILED" | "RETURNED";
+            /** @description The bank's reason for a FAILED or RETURNED line. */
+            reason: string | null;
+            /**
              * @description MATCHED (a dry run: would be recorded), RECORDED, ALREADY_RECORDED (this reference was recorded for the payslip before) or ERROR.
              * @enum {string}
              */
@@ -12335,8 +12342,12 @@ export interface components {
             dryRun: boolean;
             /** @description Lines that are (or would be) recorded. */
             matchedCount: number;
-            /** @description Their total, integer paise. */
+            /** @description The total of the PAID ones, integer paise. */
             matchedPaise: number;
+            /** @description How many matched lines are FAILED rows. */
+            failedCount: number;
+            /** @description How many matched lines reverse a paid payment. */
+            returnedCount: number;
             alreadyRecordedCount: number;
             errorCount: number;
             lines: components["schemas"]["StatementLineResult"][];
