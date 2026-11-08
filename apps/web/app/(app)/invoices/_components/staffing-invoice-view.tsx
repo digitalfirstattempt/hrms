@@ -468,6 +468,11 @@ function StaffingInvoiceForm() {
                 <dt className="border-t pt-1 font-medium">Total</dt>
                 <dd className="tabular border-t pt-1 text-right font-semibold">{formatPaise(result.totalPaise)}</dd>
               </dl>
+              {result.siteBilling?.taxStatement && (
+                <p role="status" className="rounded-lg border border-info/40 bg-info-soft p-3 text-sm">
+                  {result.siteBilling.taxStatement}
+                </p>
+              )}
               <div className="flex justify-end">
                 <Button type="button" onClick={onRaise} disabled={raise.isPending || result.existingInvoice !== null}>
                   {raise.isPending ? "Raising…" : "Raise invoice"}

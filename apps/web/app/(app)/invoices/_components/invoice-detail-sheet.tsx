@@ -114,6 +114,9 @@ function InvoiceBody({ invoice, canWrite, onVoid }: { invoice: Invoice; canWrite
                 <dd className="tabular text-right">{formatPaise(invoice.sgstPaise)}</dd>
               </>
             )}
+            {invoice.taxStatement && (
+              <dd className="col-span-2 border-t pt-1 text-xs text-muted-foreground">{invoice.taxStatement}</dd>
+            )}
             <dt className="border-t pt-1 font-medium">Total</dt>
             <dd className="tabular border-t pt-1 text-right font-semibold">{formatPaise(invoice.totalPaise)}</dd>
             {invoice.settledPaise > 0 && (

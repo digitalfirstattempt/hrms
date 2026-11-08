@@ -14262,6 +14262,8 @@ export interface components {
             costCentre: string | null;
             gstin: string | null;
             address: string | null;
+            /** @enum {string} */
+            taxTreatment: "STANDARD" | "EXEMPT" | "ZERO_RATED" | "SEZ" | "REVERSE_CHARGE";
         };
         SiteBillingResponse: {
             /** @enum {string} */
@@ -14284,6 +14286,11 @@ export interface components {
             gstin?: string | null;
             /** @description The billing address of that registration. Empty = the client’s. */
             address?: string | null;
+            /**
+             * @description How the site’s invoice is taxed (D-1115). Anything but STANDARD charges no GST and prints the reason. Left out = STANDARD.
+             * @enum {string}
+             */
+            taxTreatment?: "STANDARD" | "EXEMPT" | "ZERO_RATED" | "SEZ" | "REVERSE_CHARGE";
         };
         SetSiteBillingDto: {
             /** @enum {string} */
@@ -14304,6 +14311,10 @@ export interface components {
             toCostCentre: string | null;
             fromGstin: string | null;
             toGstin: string | null;
+            /** @enum {string|null} */
+            fromTaxTreatment: "STANDARD" | "EXEMPT" | "ZERO_RATED" | "SEZ" | "REVERSE_CHARGE" | null;
+            /** @enum {string|null} */
+            toTaxTreatment: "STANDARD" | "EXEMPT" | "ZERO_RATED" | "SEZ" | "REVERSE_CHARGE" | null;
             /** Format: date-time */
             createdAt: string;
             changedBy: components["schemas"]["ClientManager"];
@@ -16515,6 +16526,9 @@ export interface components {
             site: string | null;
             costCentre: string | null;
             /** @enum {string} */
+            taxTreatment: "STANDARD" | "EXEMPT" | "ZERO_RATED" | "SEZ" | "REVERSE_CHARGE";
+            taxStatement: string | null;
+            /** @enum {string} */
             standing: "OPEN" | "PART_PAID" | "PAID" | "OVERDUE" | "VOID";
             lineCount: number;
             firstLine: components["schemas"]["InvoiceFirstLine"] | null;
@@ -16739,6 +16753,9 @@ export interface components {
             site: string | null;
             costCentre: string | null;
             /** @enum {string} */
+            taxTreatment: "STANDARD" | "EXEMPT" | "ZERO_RATED" | "SEZ" | "REVERSE_CHARGE";
+            taxStatement: string | null;
+            /** @enum {string} */
             standing: "OPEN" | "PART_PAID" | "PAID" | "OVERDUE" | "VOID";
             lineCount: number;
             firstLine: components["schemas"]["InvoiceFirstLine"] | null;
@@ -16908,6 +16925,9 @@ export interface components {
             site: string;
             costCentre: string | null;
             gstin: string;
+            /** @enum {string} */
+            taxTreatment: "STANDARD" | "EXEMPT" | "ZERO_RATED" | "SEZ" | "REVERSE_CHARGE";
+            taxStatement: string | null;
             sitesLeft: number;
         };
         StaffingInvoicePreview: {

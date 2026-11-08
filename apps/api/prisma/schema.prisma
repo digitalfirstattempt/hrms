@@ -277,6 +277,15 @@ enum SiteBillingMode {
   PER_SITE
 }
 
+/// How a site's invoice is taxed (T-1270, D-1115); the list is `SITE_TAX_TREATMENTS` in `@fa/shared`.
+enum SiteTaxTreatment {
+  STANDARD
+  EXEMPT
+  ZERO_RATED
+  SEZ
+  REVERSE_CHARGE
+}
+
 /// Matches `SITE_BILLING_ACTIONS` in @fa/shared (T-910, D-405).
 enum SiteBillingAction {
   MODE_SET
@@ -760,16 +769,16 @@ model User {
   privacyRequestsResolved CandidatePrivacyRequest[] @relation("PrivacyRequestResolvedBy")
 
   // Deployed employee mapping (T-897, D-270).
-  deployments         EmployeeDeployment[]       @relation("DeploymentEmployee")
-  deploymentsCreated  EmployeeDeployment[]       @relation("DeploymentCreatedBy")
-  deploymentChanges   EmployeeDeploymentChange[] @relation("DeploymentChangedBy")
-  deploymentEvents    EmployeeDeploymentEvent[]  @relation("DeploymentEventBy")
-  settlementsMade     DeploymentSettlement[]     @relation("SettlementCreatedBy")
-  settlementsApproved DeploymentSettlement[]     @relation("SettlementApprovedBy")
-  settlementDisbursementsRecorded SettlementDisbursement[] @relation("SettlementDisbursementRecordedBy")
-  settlementDisbursementsReversed SettlementDisbursement[] @relation("SettlementDisbursementReversedBy")
-  settlementDisbursementEvents SettlementDisbursementEvent[] @relation("SettlementDisbursementEventBy")
-  settlements         DeploymentSettlement[]     @relation("SettlementEmployee")
+  deployments                     EmployeeDeployment[]          @relation("DeploymentEmployee")
+  deploymentsCreated              EmployeeDeployment[]          @relation("DeploymentCreatedBy")
+  deploymentChanges               EmployeeDeploymentChange[]    @relation("DeploymentChangedBy")
+  deploymentEvents                EmployeeDeploymentEvent[]     @relation("DeploymentEventBy")
+  settlementsMade                 DeploymentSettlement[]        @relation("SettlementCreatedBy")
+  settlementsApproved             DeploymentSettlement[]        @relation("SettlementApprovedBy")
+  settlementDisbursementsRecorded SettlementDisbursement[]      @relation("SettlementDisbursementRecordedBy")
+  settlementDisbursementsReversed SettlementDisbursement[]      @relation("SettlementDisbursementReversedBy")
+  settlementDisbursementEvents    SettlementDisbursementEvent[] @relation("SettlementDisbursementEventBy")
+  settlements                     DeploymentSettlement[]        @relation("SettlementEmployee")
 
   // Approved attendance and timesheets (T-898, D-309).
   timesheetsCreated   DeploymentTimesheet[]         @relation("TimesheetCreatedBy")
@@ -1735,10 +1744,10 @@ model DeploymentSettlement {
   createdAt            DateTime         @default(now())
   updatedAt            DateTime         @updatedAt
 
-  deployment EmployeeDeployment @relation(fields: [deploymentId], references: [id])
-  user       User               @relation("SettlementEmployee", fields: [userId], references: [id])
-  createdBy  User               @relation("SettlementCreatedBy", fields: [createdById], references: [id])
-  approvedBy User?              @relation("SettlementApprovedBy", fields: [approvedById], references: [id])
+  deployment    EmployeeDeployment       @relation(fields: [deploymentId], references: [id])
+  user          User                     @relation("SettlementEmployee", fields: [userId], references: [id])
+  createdBy     User                     @relation("SettlementCreatedBy", fields: [createdById], references: [id])
+  approvedBy    User?                    @relation("SettlementApprovedBy", fields: [approvedById], references: [id])
   disbursements SettlementDisbursement[]
 
   @@index([userId])
@@ -4167,13 +4176,13 @@ model AppSettingChange {
 /// the tax split is fixed when the invoice is raised, so a later client or settings edit never changes it.
 /// Voided, never deleted: `status` VOID plus an `invoice_voids` row, written together.
 model Invoice {
-  id                String        @id @default(uuid())
+  id                String           @id @default(uuid())
   /// The agency (tenant) whose row this is (T-1500, D-780): read and written through the caller's agency only.
   agencyId          String
-  agency            Agency        @relation(fields: [agencyId], references: [id])
+  agency            Agency           @relation(fields: [agencyId], references: [id])
   /// Internal reference, shown as INV-0001. Not the statutory number (`number`), and it may skip: a Postgres sequence
   /// keeps a value a rolled-back raise took.
-  code              Int           @unique @default(autoincrement())
+  code              Int              @unique @default(autoincrement())
   /// The financial year (1 April to 31 March, by `invoiceDate`) the invoice belongs to, `2026-27`, `seq` counts within it.
   financialYear     String
   /// 1, 2, 3 ... within `financialYear`, from `invoice_series` inside the raise transaction: consecutive, no gap, never reused
@@ -4210,8 +4219,8 @@ model Invoice {
   signatoryTitle    String?
   /// True when the client's state differs from ours: all the tax is IGST. Otherwise CGST + SGST.
   interState        Boolean
-  invoiceDate       DateTime      @db.Date
-  dueDate           DateTime      @db.Date
+  invoiceDate       DateTime         @db.Date
+  dueDate           DateTime         @db.Date
   /// Sum of the lines' fees.
   subtotalPaise     Int
   gstRatePercent    Int
@@ -4222,18 +4231,18 @@ model Invoice {
   totalPaise        Int
   /// What live payments have settled: their cash (`amountPaise`) plus the TDS the client withheld (`tdsPaise`).
   /// Kept in step with `payments` in the same transaction, under a row lock (T-502, D-039). CHECK 0 <= settled <= total.
-  settledPaise      Int           @default(0)
+  settledPaise      Int              @default(0)
   /// The part of `settledPaise` that is not money: credit notes plus approved write-offs, kept in step with them in the
   /// same transaction (T-1212, D-946). Cash and TDS received = `settledPaise - offsetPaise`; a payout counts the client as
   /// paid when settled >= total and `offsetPaise < totalPaise` (something was really owed). CHECK 0 <= offset <= settled.
-  offsetPaise       Int           @default(0)
+  offsetPaise       Int              @default(0)
   notes             String?
-  status            InvoiceStatus @default(ISSUED)
+  status            InvoiceStatus    @default(ISSUED)
   /// PLACEMENT (joinings and selections) or STAFFING (one month of payroll staffing, T-901, D-348). Both share `seq`.
-  kind              InvoiceKind   @default(PLACEMENT)
+  kind              InvoiceKind      @default(PLACEMENT)
   /// STAFFING only: the first day of the month billed (CHECK: set exactly when `kind` is STAFFING). One live
   /// (ISSUED) staffing invoice per client and month is a partial unique index.
-  billingMonth      DateTime?     @db.Date
+  billingMonth      DateTime?        @db.Date
   /// STAFFING only: the fee revision the month was priced on (null when the client never had a dated revision) and the
   /// terms and figures used, as `{ terms, headcount, costs, ... }`, so a later revision never recomputes a past invoice (D-349).
   feeRevisionId     String?
@@ -4242,11 +4251,13 @@ model Invoice {
   /// the deployments, and `siteKey` its `siteKeyOf` form ('' = the one invoice for every site). `costCentre` and the site's
   /// own GSTIN (in `clientGstin`) were copied from the client's site details when it was raised and never read again.
   site              String?
-  siteKey           String        @default("")
+  siteKey           String           @default("")
   costCentre        String?
+  /// How the invoice was taxed when raised (T-1270, D-1115): STANDARD, or a treatment that charges no GST and prints its wording.
+  taxTreatment      SiteTaxTreatment @default(STANDARD)
   createdById       String
-  createdAt         DateTime      @default(now())
-  updatedAt         DateTime      @updatedAt
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
 
   client                Client                      @relation(fields: [clientId], references: [id])
   createdBy             User                        @relation("InvoiceCreatedBy", fields: [createdById], references: [id])
@@ -6303,17 +6314,17 @@ enum InvoiceNoteReason {
 /// nothing on the invoice. The number is `CN/26-27/0001` or `DN/26-27/0001`, `seq` counting per year and kind from
 /// `invoice_note_series`. CHECKs: totals add up, a debit note is a CORRECTION.
 model InvoiceNote {
-  id             String            @id @default(uuid())
+  id             String                 @id @default(uuid())
   /// The agency (tenant) whose row this is (T-1500, D-780): read and written through the caller's agency only.
   agencyId       String
-  agency         Agency            @relation(fields: [agencyId], references: [id])
+  agency         Agency                 @relation(fields: [agencyId], references: [id])
   invoiceId      String
   kind           InvoiceNoteKind
   reason         InvoiceNoteReason
   financialYear  String
   seq            Int
   number         String
-  noteDate       DateTime          @db.Date
+  noteDate       DateTime               @db.Date
   description    String
   /// Taxable value, 1 or more paise (CHECK).
   subtotalPaise  Int
@@ -6325,15 +6336,15 @@ model InvoiceNote {
   totalPaise     Int
   /// The part of a credit note's total above what the invoice still owed, which could not settle on it (T-9860, D-981).
   /// 0 on a debit note and on a credit that fits. CHECK 0 <= excess <= total, and `excessMode` is set exactly when it is above 0.
-  excessPaise    Int               @default(0)
+  excessPaise    Int                    @default(0)
   excessMode     InvoiceNoteExcessMode?
   createdById    String
   /// When the client paid a DEBIT note (T-1465, D-881); null while unpaid, and always null on a credit note (CHECK).
   paidAt         DateTime?
   /// Who recorded the payment; set exactly when `paidAt` is (CHECK). Each toggle also writes `invoice_note_paid_changes`.
   paidById       String?
-  createdAt      DateTime          @default(now())
-  updatedAt      DateTime          @updatedAt
+  createdAt      DateTime               @default(now())
+  updatedAt      DateTime               @updatedAt
 
   invoice     Invoice                 @relation(fields: [invoiceId], references: [id])
   dispute     BillingDispute?
@@ -7660,16 +7671,17 @@ model ClientSiteBilling {
 /// What an invoice for one site of a client carries (T-910, D-405, D-407): the cost centre to print and, when the site is
 /// registered for GST in another state, its GSTIN (the place of supply) and billing address. `siteKey` is `siteKeyOf(site)`.
 model ClientBillingSite {
-  id          String   @id @default(uuid())
-  clientId    String
-  site        String
-  siteKey     String
-  costCentre  String?
-  gstin       String?
-  address     String?
-  updatedById String
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id           String           @id @default(uuid())
+  clientId     String
+  site         String
+  siteKey      String
+  costCentre   String?
+  gstin        String?
+  address      String?
+  taxTreatment SiteTaxTreatment @default(STANDARD)
+  updatedById  String
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
 
   client    Client @relation(fields: [clientId], references: [id])
   updatedBy User   @relation("BillingSiteSetBy", fields: [updatedById], references: [id])
@@ -7681,19 +7693,21 @@ model ClientBillingSite {
 
 /// Audit log of site billing (T-910, D-405): one row per mode change and per site added, changed or removed.
 model ClientSiteBillingChange {
-  id             String            @id @default(uuid())
-  clientId       String
-  action         SiteBillingAction
-  fromMode       SiteBillingMode?
-  toMode         SiteBillingMode?
+  id               String            @id @default(uuid())
+  clientId         String
+  action           SiteBillingAction
+  fromMode         SiteBillingMode?
+  toMode           SiteBillingMode?
   /// The site for a site step.
-  site           String?
-  fromCostCentre String?
-  toCostCentre   String?
-  fromGstin      String?
-  toGstin        String?
-  changedById    String
-  createdAt      DateTime          @default(now())
+  site             String?
+  fromCostCentre   String?
+  toCostCentre     String?
+  fromGstin        String?
+  toGstin          String?
+  fromTaxTreatment SiteTaxTreatment?
+  toTaxTreatment   SiteTaxTreatment?
+  changedById      String
+  createdAt        DateTime          @default(now())
 
   client    Client @relation(fields: [clientId], references: [id])
   changedBy User   @relation("SiteBillingChangeBy", fields: [changedById], references: [id])

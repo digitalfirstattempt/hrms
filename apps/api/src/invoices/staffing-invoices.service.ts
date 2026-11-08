@@ -11,6 +11,8 @@ import {
   siteBillingError,
   siteKeyOf,
   staffingExtraMarkup,
+  taxRateFor,
+  taxStatementOf,
   type CommercialTerms,
   type SiteBillingMode,
 } from '@fa/shared';
@@ -141,7 +143,8 @@ const sameSiblings = (a: Sibling[], b: Sibling[]) =>
 const sameDetails = (a: SiteDetails | null, b: SiteDetails | null) =>
   (a?.costCentre ?? null) === (b?.costCentre ?? null) &&
   (a?.gstin ?? null) === (b?.gstin ?? null) &&
-  (a?.address ?? null) === (b?.address ?? null);
+  (a?.address ?? null) === (b?.address ?? null) &&
+  (a?.taxTreatment ?? 'STANDARD') === (b?.taxTreatment ?? 'STANDARD');
 
 interface RawGroup {
   site: string;
@@ -246,6 +249,7 @@ export class StaffingInvoicesService {
           site: split.site,
           siteKey: split.siteKey,
           costCentre: split.costCentre,
+          taxTreatment: split.details?.taxTreatment ?? 'STANDARD',
         },
       },
       async (tx, invoiceId) => {
@@ -507,8 +511,13 @@ export class StaffingInvoicesService {
       );
     }
 
-    const gstRatePercent = Number(
-      await this.settings.get('invoices.gstRatePercent', caller.agencyId),
+    // A site's tax treatment other than STANDARD charges no GST (D-1115); the one invoice for every site is always STANDARD.
+    const taxTreatment = split.context.details?.taxTreatment ?? 'STANDARD';
+    const gstRatePercent = taxRateFor(
+      taxTreatment,
+      Number(
+        await this.settings.get('invoices.gstRatePercent', caller.agencyId),
+      ),
     );
     // The tax place is the site's own GSTIN when it has one, else the client's (D-407).
     const taxGstin = split.context.client.gstin ?? client.gstin;
@@ -559,6 +568,8 @@ export class StaffingInvoicesService {
               site: split.context.site,
               costCentre: split.context.costCentre,
               gstin: taxGstin,
+              taxTreatment,
+              taxStatement: taxStatementOf(taxTreatment),
               sitesLeft: split.context.sitesLeft,
             },
       warning:

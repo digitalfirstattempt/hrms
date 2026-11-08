@@ -2073,6 +2073,7 @@ describe('InvoicesService.accountingExport', () => {
     placeOfSupply: null,
     sacCode: null,
     costCentre: null,
+    taxTreatment: 'STANDARD',
     subtotalPaise: 100_000,
     cgstPaise: 9_000,
     sgstPaise: 9_000,
@@ -2133,7 +2134,7 @@ describe('InvoicesService.accountingExport', () => {
     const { result } = run([{ ...row, status: 'VOID' }]);
     const [, line] = (await result()).csv.split('\r\n');
     expect(line).toContain(',0.00,0.00,0.00,0.00,0.00,');
-    expect(line.endsWith(',Cancelled,')).toBe(true);
+    expect(line.endsWith(',Cancelled,,Taxable at the standard rate')).toBe(true);
   });
 
   it('reads under the invoice scope of the caller', async () => {

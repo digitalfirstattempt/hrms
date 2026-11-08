@@ -4,10 +4,12 @@ import {
   BILLING_DISPUTE_STATUS_LABEL,
   INVOICE_NOTE_KIND_LABEL,
   PAYMENT_METHOD_LABEL,
+  SITE_TAX_TREATMENT_LABEL,
   type BillingDisputeKind,
   type BillingDisputeReason,
   type BillingDisputeStatus,
   type InvoiceNoteKind,
+  type SiteTaxTreatment,
   type AccountingExportKind,
   type AccountingExportTarget,
   type PaymentMethod,
@@ -30,6 +32,8 @@ export type SalesRow = {
   sacCode: string | null;
   /** The cost centre of a site invoice (D-405), else null (T-1272, D-631). */
   costCentre: string | null;
+  /** How the invoice was taxed (D-1115). */
+  taxTreatment: SiteTaxTreatment;
   subtotalPaise: number;
   cgstPaise: number;
   sgstPaise: number;
@@ -118,6 +122,7 @@ const SALES: Layout<SalesRow> = {
     ['Due Date', (r) => dmy(r.dueDate)],
     ['Voucher Status', (r) => (r.void ? 'Cancelled' : 'Active')],
     ['Cost Centre', (r) => text(r.costCentre)],
+    ['Tax Treatment', (r) => SITE_TAX_TREATMENT_LABEL[r.taxTreatment]],
   ],
   ZOHO: [
     ['Invoice Date', (r) => iso(r.invoiceDate)],
@@ -136,6 +141,7 @@ const SALES: Layout<SalesRow> = {
     ['Due Date', (r) => iso(r.dueDate)],
     ['Invoice Status', (r) => (r.void ? 'Void' : 'Sent')],
     ['Cost Centre', (r) => text(r.costCentre)],
+    ['Tax Treatment', (r) => SITE_TAX_TREATMENT_LABEL[r.taxTreatment]],
   ],
 };
 

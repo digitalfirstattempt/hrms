@@ -91,6 +91,8 @@ function invoice(overrides: Partial<InvoiceResponse> = {}): InvoiceResponse {
     billingMonth: null,
     site: null,
     costCentre: null,
+    taxTreatment: 'STANDARD',
+    taxStatement: null,
     standing: 'OPEN',
     lineCount: 1,
     firstLine: { candidateName: 'Deepa 1', requirementTitle: 'Telecaller' },
@@ -365,6 +367,27 @@ describe('invoicePdf', () => {
     expect(pdf.match(/\(PAY TO\)/g)).toHaveLength(1);
     expect(pdf.match(/\(Authorised signatory\)/g)).toHaveLength(1);
     expect(pdf.match(/\(AMOUNT IN WORDS\)/g)).toHaveLength(1);
+  });
+
+  it('prints no GST and the reason on an exempt site invoice (T-1270, D-1115)', () => {
+    const pdf = text(
+      invoice({
+        statutory: STATUTORY,
+        taxTreatment: 'EXEMPT',
+        taxStatement: 'Exempt supply: no GST is charged on this invoice.',
+        gstRatePercent: 0,
+        cgstPaise: 0,
+        sgstPaise: 0,
+        igstPaise: 0,
+        totalPaise: 3600000,
+        subtotalPaise: 3600000,
+      }),
+    );
+    expect(pdf).toContain('(No GST)');
+    expect(pdf).toContain('(GST 0%)');
+    expect(pdf).not.toContain('(CGST');
+    expect(pdf).toContain('(TAX TREATMENT)');
+    expect(pdf).toContain('Exempt supply: no GST is charged');
   });
 
   it('prints a signatory without a title, and bank lines that are stored', () => {

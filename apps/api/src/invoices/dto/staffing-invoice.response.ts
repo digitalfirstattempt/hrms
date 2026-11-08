@@ -2,11 +2,13 @@ import {
   INVOICE_LINE_KINDS,
   MINIMUM_EXCEPTION_KINDS,
   SITE_BILLING_MODES,
+  SITE_TAX_TREATMENTS,
   STAFFING_EXTRA_KINDS,
   STAFFING_EXTRA_TREATMENTS,
   type InvoiceLineKind,
   type MinimumExceptionKind,
   type SiteBillingMode,
+  type SiteTaxTreatment,
   type StaffingExtraKind,
   type StaffingExtraTreatment,
 } from '@fa/shared';
@@ -94,6 +96,14 @@ export class StaffingSiteBilling {
   /** The GSTIN the tax place follows: the site's own, else the client's. */
   @ApiProperty()
   gstin: string;
+
+  /** How the site is taxed (D-1115). Anything but STANDARD charges no GST. */
+  @ApiProperty({ enum: SITE_TAX_TREATMENTS })
+  taxTreatment: SiteTaxTreatment;
+
+  /** The wording the PDF prints for the treatment; null for STANDARD. */
+  @ApiProperty({ type: String, nullable: true })
+  taxStatement: string | null;
 
   /** Sites of the month with nobody billed yet besides this one. Above 0, the client's minimum waits (D-406). */
   @ApiProperty()
