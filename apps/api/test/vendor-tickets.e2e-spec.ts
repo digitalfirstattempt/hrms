@@ -1,4 +1,3 @@
-import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomInt, randomUUID } from 'node:crypto';
 import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -13,6 +12,7 @@ import {
   type TestUser,
   bootApp,
   createDeepa,
+  deleteAgencySubscriptions,
   sessionFor,
   userIds,
 } from './helpers.js';
@@ -52,6 +52,9 @@ describe('Vendor tickets (e2e)', () => {
   const run = randomUUID().slice(0, 8);
   const vendorIds: string[] = [];
   const candidateIds: string[] = [];
+  // A private agency (T-963): every notice goes to the agency's Owner and Manager, so in the shared one a person another
+  // spec deletes mid-request broke the notice insert (a foreign-key 409).
+  let agencyId: string;
 
   const http = () => request(app.getHttpServer());
   const get = (cookie: string, path: string) =>
@@ -78,7 +81,7 @@ describe('Vendor tickets (e2e)', () => {
   async function vendorWithLogin(ownerId: string, label: string) {
     const vendor = await prisma.vendor.create({
       data: {
-        agencyId: BOOTSTRAP_AGENCY_ID,
+        agencyId,
         name: `Deepa ${run} ${label}`,
         city: 'Pune',
         contactName: 'Deepa',
@@ -113,7 +116,7 @@ describe('Vendor tickets (e2e)', () => {
   async function placement(vendorId: string, ownerId: string) {
     const candidate = await prisma.candidate.create({
       data: {
-        agencyId: BOOTSTRAP_AGENCY_ID,
+        agencyId,
         name: `Deepa ${run} ${randomUUID().slice(0, 6)}`,
         phone: randomPhone(),
         ownerId,
@@ -172,12 +175,16 @@ describe('Vendor tickets (e2e)', () => {
     uploadDir = await mkdtemp(join(tmpdir(), 'fa-t884-uploads-'));
     process.env.UPLOAD_DIR = uploadDir;
     ({ app, prisma } = await bootApp());
-    boss = await createDeepa('BOSS');
-    manager = await createDeepa('MANAGER', boss.id);
-    otherManager = await createDeepa('MANAGER', boss.id);
-    accounts = await createDeepa('ACCOUNTS', manager.id);
-    const tl = await createDeepa('TL', manager.id);
-    const rec = await createDeepa('RECRUITER', tl.id);
+    agencyId = (
+      await prisma.agency.create({ data: { name: `Deepa Vendor Desk ${run}` } })
+    ).id;
+    const here = { agencyId };
+    boss = await createDeepa('BOSS', null, here);
+    manager = await createDeepa('MANAGER', boss.id, here);
+    otherManager = await createDeepa('MANAGER', boss.id, here);
+    accounts = await createDeepa('ACCOUNTS', manager.id, here);
+    const tl = await createDeepa('TL', manager.id, here);
+    const rec = await createDeepa('RECRUITER', tl.id, here);
     c.boss = await sessionFor(boss);
     c.manager = await sessionFor(manager);
     c.other = await sessionFor(otherManager);
@@ -187,7 +194,7 @@ describe('Vendor tickets (e2e)', () => {
     clientId = (
       await prisma.client.create({
         data: {
-          agencyId: BOOTSTRAP_AGENCY_ID,
+          agencyId,
           name: `Deepa ${run} Textiles`,
           managerId: manager.id,
           createdById: boss.id,
@@ -245,6 +252,8 @@ describe('Vendor tickets (e2e)', () => {
       });
     }
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    await deleteAgencySubscriptions(prisma, [agencyId]);
+    await prisma.agency.deleteMany({ where: { id: agencyId } });
     await app.close();
     await rm(uploadDir, { recursive: true, force: true });
     if (previousUploadDir === undefined) delete process.env.UPLOAD_DIR;
