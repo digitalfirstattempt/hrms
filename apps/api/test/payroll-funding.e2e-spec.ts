@@ -154,7 +154,7 @@ describe('Payroll funding (e2e)', () => {
     by: string,
     kind: 'RECEIVED' | 'OFFSET' | 'REFUND' | 'REVERSAL',
     deltaPaise: number,
-    extra: { invoiceId?: string; reversesId?: string } = {},
+    extra: { invoiceId?: string; reversesId?: string; occurredOn?: Date } = {},
   ) =>
     prisma.clientDepositEntry.create({
       data: {
@@ -281,6 +281,22 @@ describe('Payroll funding (e2e)', () => {
     }
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
     await app.close();
+  });
+
+  it('counts only advance received up to the end of the viewed month', async () => {
+    const { boss, manager, first } = await build();
+    const adv = await deposit(first.id, boss.id, 'ADVANCE');
+    await entry(adv.id, boss.id, 'RECEIVED', 1_000_000);
+    await entry(adv.id, boss.id, 'RECEIVED', 700_000, {
+      occurredOn: day('2032-08-02'),
+    });
+    const res = await (
+      await get(manager, `/payroll-funding?month=${MONTH}`)
+    ).expect(200);
+    expect(res.body.items[0]).toMatchObject({
+      clientId: first.id,
+      advanceBalancePaise: 1_000_000,
+    });
   });
 
   it('counts advance balance after refunds, reversals and offsets, and ignores a security deposit', async () => {

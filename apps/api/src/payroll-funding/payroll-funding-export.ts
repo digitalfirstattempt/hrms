@@ -21,7 +21,7 @@ const COLUMNS: ReportColumn[] = [
   { key: 'netPay', label: 'Net pay (INR)', format: 'MONEY' },
   { key: 'employer', label: 'Employer contributions (INR)', format: 'MONEY' },
   { key: 'required', label: 'Needed (INR)', format: 'MONEY' },
-  { key: 'advance', label: 'Advance today (INR)', format: 'MONEY' },
+  { key: 'advance', label: 'Advance at month end (INR)', format: 'MONEY' },
   { key: 'prefunded', label: 'Paid for month (INR)', format: 'MONEY' },
   { key: 'shortage', label: 'Shortage (INR)', format: 'MONEY' },
   { key: 'surplus', label: 'Surplus (INR)', format: 'MONEY' },

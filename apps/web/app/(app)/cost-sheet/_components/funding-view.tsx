@@ -85,7 +85,7 @@ function Funding() {
         </div>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <StatCard label="Needed (net pay + employer)" value={data && formatPaise(data.totals.requiredPaise)} error={Boolean(error)} />
-          <StatCard label="Funds (advance today + paid)" value={data && formatPaise(data.totals.fundsPaise)} error={Boolean(error)} />
+          <StatCard label="Funds (advance at month end + paid)" value={data && formatPaise(data.totals.fundsPaise)} error={Boolean(error)} />
           <StatCard label={data ? `Shortage · ${data.totals.shortClients} clients` : "Shortage"} value={data && formatPaise(data.totals.shortagePaise)} error={Boolean(error)} />
           <StatCard label="Exposure (paid out unfunded)" value={data && formatPaise(data.totals.exposurePaise)} error={Boolean(error)} />
         </div>
@@ -119,7 +119,7 @@ function Funding() {
                 <TableRow>
                   <TableHead className="text-overline uppercase">Client</TableHead>
                   <TableHead className="text-right text-overline uppercase" title="Net pay plus employer contributions of the month's payslips">Needed</TableHead>
-                  <TableHead className="hidden text-right text-overline uppercase md:table-cell" title="Balance held today on the client's advances, not as of the month">Advance today</TableHead>
+                  <TableHead className="hidden text-right text-overline uppercase md:table-cell" title="Balance on the client's advances as of the last day of the month">Advance at month end</TableHead>
                   <TableHead className="hidden text-right text-overline uppercase md:table-cell" title="Cash paid plus advance applied to this work month's staffing invoice">Paid for month</TableHead>
                   <TableHead className="text-right text-overline uppercase" title="Needed above advance and received, per client">Shortage</TableHead>
                   <TableHead className="hidden text-right text-overline uppercase sm:table-cell" title="Net pay already paid out above the funds">Exposure</TableHead>
@@ -153,8 +153,7 @@ function Funding() {
               <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={(p) => setParams({ page: p > 1 ? String(p) : null })} />
             </div>
             <p className="border-t px-4 py-3 text-xs text-muted-foreground">
-              Shortage and surplus are worked out per client, so one client&apos;s surplus never covers another&apos;s shortage; the footer adds the rows. Advance today is the balance on the client&apos;s advances now, not as of the month, so only the current month is reliable; a past month looks
-              better when an advance arrived later. Paid for month is the cash paid (GST included, TDS not) plus advance applied to the staffing invoice for this work month. Need is net pay plus employer contributions; It leaves out TDS and
+              Shortage and surplus are worked out per client, so one client&apos;s surplus never covers another&apos;s shortage; the footer adds the rows. Advance at month end is the balance on the client&apos;s advances up to the last day of the month, so a later advance never changes an earlier month. Paid for month is the cash paid (GST included, TDS not) plus advance applied to the staffing invoice for this work month. Need is net pay plus employer contributions; It leaves out TDS and
               employee PF withheld from staff, which the agency remits separately. The footer always covers every client, even with the shortage filter on.
             </p>
           </div>
