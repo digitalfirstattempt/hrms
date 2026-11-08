@@ -925,6 +925,36 @@ export class InvoicesService {
           contestedPaise: amountPaise,
         })),
       );
+    } else if (query.kind === 'NOTES') {
+      // Credit and debit notes (T-9858, D-960): dated by note date, read under the invoice scope like the notes list.
+      const found = await this.prisma.invoiceNote.findMany({
+        where: { AND: [{ noteDate: range }, { invoice: invoiceScope(caller) }] },
+        select: {
+          number: true,
+          kind: true,
+          noteDate: true,
+          subtotalPaise: true,
+          cgstPaise: true,
+          sgstPaise: true,
+          igstPaise: true,
+          totalPaise: true,
+          invoice: { select: { number: true, clientName: true } },
+        },
+        orderBy: [{ noteDate: 'asc' }, { kind: 'asc' }, { seq: 'asc' }],
+        take,
+      });
+      if (found.length > ACCOUNTING_EXPORT_MAX_ROWS) throw tooMany();
+      rowCount = found.length;
+      csv = accountingCsv(
+        'NOTES',
+        query.target,
+        found.map(({ invoice, noteDate, ...row }) => ({
+          ...row,
+          noteDate: day(noteDate),
+          invoiceNumber: invoice.number,
+          clientName: invoice.clientName,
+        })),
+      );
     } else {
       const unknown: never = query.kind;
       throw new BadRequestException(`Unknown export kind ${String(unknown)}.`);

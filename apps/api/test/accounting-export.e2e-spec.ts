@@ -104,10 +104,33 @@ describe('Accounting export (e2e)', () => {
       });
     await pay('2005-04-15', 50_000, null);
     await pay('2005-04-16', 7_000, new Date());
+    const note = (kind: 'CREDIT' | 'DEBIT', day: string) =>
+      prisma.invoiceNote.create({
+        data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
+          ...invoiceNumbering(day),
+          invoiceId: first.id,
+          kind,
+          reason: 'CORRECTION',
+          noteDate: toDbDate(day),
+          description: 'Deepa',
+          subtotalPaise: 10_000,
+          gstRatePercent: 18,
+          cgstPaise: 900,
+          sgstPaise: 900,
+          igstPaise: 0,
+          totalPaise: 11_800,
+          createdById: accounts.id,
+        },
+      });
+    await note('CREDIT', '2005-04-18');
+    await note('DEBIT', '2005-04-19');
+    await note('CREDIT', '2005-07-01');
   });
 
   afterAll(async () => {
     const mine = { invoice: { clientId: { in: clientIds } } };
+    await prisma.invoiceNote.deleteMany({ where: mine });
     await prisma.payment.deleteMany({ where: mine });
     await prisma.receipt.deleteMany({ where: { clientId: { in: clientIds } } });
     await prisma.invoice.deleteMany({ where: { clientId: { in: clientIds } } });
@@ -158,6 +181,23 @@ describe('Accounting export (e2e)', () => {
         `^2005-04-15,PMT-\\d{4},UTR123,${name},FA/.*,UPI,500.00,10.00$`,
       ),
     );
+  });
+
+  it('lists the credit and debit notes of the range with their numbers', async () => {
+    const res = await get(
+      cookies.accounts,
+      '?kind=NOTES&target=TALLY&from=2005-04-01&to=2005-04-30',
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers['content-disposition']).toContain(
+      'notes-tally-2005-04-01-to-2005-04-30.csv',
+    );
+    const lines = res.text.split('\r\n');
+    expect(lines).toHaveLength(4);
+    expect(lines[1]).toMatch(/^18-04-2005,Credit Note,FA\/.*,/);
+    expect(lines[2]).toContain(',Debit Note,');
+    expect(lines[1]).toContain(',100.00,9.00,9.00,0.00,118.00');
+    expect((await get(cookies.manager, '?kind=NOTES&target=ZOHO&from=2005-04-01&to=2005-04-30')).status).toBe(403);
   });
 
   it('refuses a Manager and a Team Lead with 403', async () => {

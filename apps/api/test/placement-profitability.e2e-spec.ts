@@ -145,6 +145,32 @@ describe('Placement profitability report (e2e, T-964)', () => {
     });
   }
 
+  /** A credit or debit note on the invoice (T-9858, D-960); the amount is taxable value, no GST. */
+  async function note(
+    invoiceId: string,
+    kind: 'CREDIT' | 'DEBIT',
+    subtotalPaise: number,
+  ) {
+    await prisma.invoiceNote.create({
+      data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
+        ...invoiceNumbering(today),
+        invoiceId,
+        kind,
+        reason: 'CORRECTION',
+        noteDate: toDbDate(today),
+        description: 'Deepa',
+        subtotalPaise,
+        gstRatePercent: 0,
+        cgstPaise: 0,
+        sgstPaise: 0,
+        igstPaise: 0,
+        totalPaise: subtotalPaise,
+        createdById: c.accounts.id,
+      },
+    });
+  }
+
   /** A placement (candidate, submission, optional joining) at the client. */
   async function placement(clientId: string, label: string, joined = true) {
     const requirement =
@@ -279,6 +305,9 @@ describe('Placement profitability report (e2e, T-964)', () => {
     ]);
     await writeOff(first, 118_000, 'APPROVED');
     await writeOff(first, 50_000, 'PENDING');
+    // A credit note of 50_000 splits 30_000 / 20_000 by fee; a debit note changes nothing (D-287).
+    await note(first, 'CREDIT', 50_000);
+    await note(first, 'DEBIT', 70_000);
     // Second invoice: three odd lines, so the write-off share does not divide evenly.
     const second = await billed(alpha, [
       [a3, 166_667],
@@ -286,6 +315,8 @@ describe('Placement profitability report (e2e, T-964)', () => {
       [a6, 166_666],
     ]);
     await writeOff(second, 100_000, 'APPROVED');
+    // 100_000 over 166_667 / 166_667 / 166_666 by running total: 33_333 / 33_333 / 33_334.
+    await note(second, 'CREDIT', 100_000);
     // A void invoice (its line archived, as voiding does) and an old one are left out.
     const voided = await billed(alpha, [[a2, 90_000]], today, true);
     await prisma.invoice.update({
@@ -302,6 +333,9 @@ describe('Placement profitability report (e2e, T-964)', () => {
   });
 
   afterAll(async () => {
+    await prisma.invoiceNote.deleteMany({
+      where: { invoiceId: { in: invoiceIds } },
+    });
     await prisma.invoiceWriteOff.deleteMany({
       where: { invoiceId: { in: invoiceIds } },
     });
@@ -347,10 +381,11 @@ describe('Placement profitability report (e2e, T-964)', () => {
     expect(rows.a2).toMatchObject({
       invoiced: 400_000,
       writtenOff: 40_000,
-      revenue: 360_000,
+      credited: 20_000,
+      revenue: 340_000,
       payout: 200_000,
-      profit: 160_000,
-      margin: 4444,
+      profit: 140_000,
+      margin: 4118,
     });
     expect(rows.a4).toMatchObject({
       invoiced: 0,
@@ -383,6 +418,8 @@ describe('Placement profitability report (e2e, T-964)', () => {
       }, 0);
     expect(sum('invoiced')).toBe(clientCells.invoiced);
     expect(sum('writtenOff')).toBe(clientCells.writtenOff);
+    expect(sum('credited')).toBe(clientCells.credited);
+    expect(clientCells.credited).toBe(150_000);
     expect(sum('revenue')).toBe(clientCells.revenue);
     expect(sum('payout')).toBe(clientCells.payouts);
     expect(sum('profit')).toBe(clientCells.profit);

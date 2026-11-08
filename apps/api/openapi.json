@@ -20970,7 +20970,8 @@
               "enum": [
                 "SALES",
                 "RECEIPTS",
-                "DISPUTES"
+                "DISPUTES",
+                "NOTES"
               ]
             }
           },

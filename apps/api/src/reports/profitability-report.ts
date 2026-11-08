@@ -14,7 +14,7 @@ import type { Caller, Db } from './report-metrics.js';
  * Client profitability (T-835, F-102, D-231 to D-233): revenue less the vendor payouts on the
  * client's placements. Money is integer paise in every cell, the margin integer basis points.
  * Revenue is the issued invoices' subtotals (GST is the government's, not ours) dated in the window,
- * less the approved write-offs on them with their GST share taken out. A payout counts when it is due in
+ * less the approved write-offs on them with their GST share taken out and the credit notes on them (D-960). A payout counts when it is due in
  * the window and not cancelled. The caller's client scope (`invoiceClientScope`) is `AND`ed into every
  * query, so a Manager's numbers cover the clients they manage and Accounts' every client.
  */
@@ -111,6 +111,30 @@ async function writtenOffPaise(
   return Number(rows[0]?.paise ?? 0);
 }
 
+/**
+ * The credit notes on the window's issued invoices (T-9858, D-960): their taxable value, which is revenue given back.
+ * Same invoice window, scope and name search as `writtenOffPaise`; change them together. Debit notes are not added (D-287).
+ */
+async function creditedPaise(
+  db: Db,
+  user: Caller,
+  f: ReportFilters,
+  clientId: string | null,
+): Promise<number> {
+  const rows = await db.$queryRaw<{ paise: bigint | null }[]>(Prisma.sql`
+    SELECT SUM(n."subtotalPaise"::bigint) AS paise
+    FROM invoice_notes n
+    JOIN invoices i ON i.id = n."invoiceId"
+    JOIN clients c ON c.id = i."clientId"
+    WHERE n."kind" = 'CREDIT'
+      AND i."status" = 'ISSUED'
+      AND i."invoiceDate" BETWEEN ${toDbDate(f.from)} AND ${toDbDate(f.to)}
+      AND ${invoiceClientSql(user)}
+      AND ${clientId === null ? Prisma.sql`TRUE` : Prisma.sql`c.id = ${clientId}`}
+      AND ${f.q ? Prisma.sql`c."name" ILIKE ${`%${f.q.replace(/[\\%_]/g, '\\$&')}%`}` : Prisma.sql`TRUE`}`);
+  return Number(rows[0]?.paise ?? 0);
+}
+
 /** Margin in basis points, rounded half up (away from zero for a loss); null when there is no revenue. */
 export function marginBasisPoints(
   revenuePaise: number,
@@ -126,17 +150,19 @@ export function marginBasisPoints(
   );
 }
 
-/** The six money cells every profitability row shows: invoiced, written off, revenue, cost, profit, margin (T-964). */
+/** The seven money cells every profitability row shows: invoiced, written off, credit notes, revenue, cost, profit, margin (T-964, T-9858). */
 export function profitFigures(
   invoicedPaise: number,
   writtenOffPaise: number,
+  creditedPaise: number,
   costPaise: number,
 ): ReportCell[] {
-  const revenue = invoicedPaise - writtenOffPaise;
+  const revenue = invoicedPaise - writtenOffPaise - creditedPaise;
   const profit = revenue - costPaise;
   return [
     invoicedPaise,
     writtenOffPaise,
+    creditedPaise,
     revenue,
     costPaise,
     profit,
@@ -151,7 +177,7 @@ async function profitCells(
   f: ReportFilters,
   slice: Slice,
 ): Promise<ReportCell[]> {
-  const [invoiced, payouts, writtenOff] = await Promise.all([
+  const [invoiced, payouts, writtenOff, credited] = await Promise.all([
     db.invoice.aggregate({
       where: { AND: [issuedBetween(f.from, f.to), invoiceSlice(slice)] },
       _sum: { subtotalPaise: true },
@@ -161,10 +187,12 @@ async function profitCells(
       _sum: { amountPaise: true, adjustmentPaise: true },
     }),
     writtenOffPaise(db, user, f, 'clientId' in slice ? slice.clientId : null),
+    creditedPaise(db, user, f, 'clientId' in slice ? slice.clientId : null),
   ]);
   return profitFigures(
     invoiced._sum.subtotalPaise ?? 0,
     writtenOff,
+    credited,
     (payouts._sum.amountPaise ?? 0) + (payouts._sum.adjustmentPaise ?? 0),
   );
 }
@@ -175,6 +203,7 @@ export const clientProfitability: RunnableReport = {
     { key: 'code', label: 'Code', format: 'CODE' },
     { key: 'invoiced', label: 'Invoiced', format: 'MONEY' },
     { key: 'writtenOff', label: 'Written off', format: 'MONEY' },
+    { key: 'credited', label: 'Credit notes', format: 'MONEY' },
     { key: 'revenue', label: 'Revenue', format: 'MONEY' },
     { key: 'payouts', label: 'Vendor payouts', format: 'MONEY' },
     { key: 'profit', label: 'Profit', format: 'MONEY' },
