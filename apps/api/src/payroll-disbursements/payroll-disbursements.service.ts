@@ -26,6 +26,7 @@ import { Prisma } from '../generated/prisma/client.js';
 import { readImportFile } from '../candidate-import/import-file.js';
 import { ImportFileError } from '../candidate-import/import-file-error.js';
 import type { UploadedImport } from '../candidate-import/candidate-import.service.js';
+import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import { EmployeeIdentityService } from '../employees/employee-identity.service.js';
 import { formatRupees } from '../payments/rupees.js';
 import { monthBounds, PAYROLL_RUN_MAX } from '../payroll/payroll.service.js';
@@ -44,12 +45,14 @@ import type {
 } from './dto/statement-import.response.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { ApprovePayslipsDto } from './dto/approve-payslips.dto.js';
+import type { RevokePayslipApprovalDto } from './dto/revoke-payslip-approval.dto.js';
 import type { BatchDisbursementDto } from './dto/batch-disbursement.dto.js';
 import type { ListDisbursementsQuery } from './dto/list-disbursements.query.js';
 import type { ExportReconciliationQuery } from './dto/export-reconciliation.query.js';
 import type { ListReconciliationQuery } from './dto/list-reconciliation.query.js';
 import type {
   ApprovePayslipsResponse,
+  RevokePayslipApprovalResponse,
   BatchDisbursementResponse,
   DisbursementPage,
   DisbursementResponse,
@@ -61,6 +64,13 @@ import type { RecordDisbursementDto } from './dto/record-disbursement.dto.js';
 import type { ReverseDisbursementDto } from './dto/reverse-disbursement.dto.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
+
+function requiredMonth(dto: ApprovePayslipsDto): string {
+  if (!dto.month) {
+    throw new BadRequestException('Choose a month or some payslips.');
+  }
+  return dto.month;
+}
 
 /** Most payslips one approval touches; a larger month is approved by approving again. */
 const MAX_APPROVE_BATCH = 5000;
@@ -120,7 +130,11 @@ type ReconciliationSource = Prisma.PayslipGetPayload<{
   select: typeof RECONCILIATION_SELECT;
 }>;
 
-function toRow(row: ReconciliationSource, caller: Caller): ReconciliationRow {
+function toRow(
+  row: ReconciliationSource,
+  caller: Caller,
+  requireSecond: boolean,
+): ReconciliationRow {
   const netPaise = netPayPaise(row);
   return {
     id: row.id,
@@ -140,7 +154,13 @@ function toRow(row: ReconciliationSource, caller: Caller): ReconciliationRow {
     approvedAt: row.approvedAt?.toISOString() ?? null,
     approvedBy: row.approvedBy,
     canApprove:
-      row.approvedAt === null && canApprovePayslip(caller, row.generatedById),
+      row.approvedAt === null &&
+      canApprovePayslip(caller, row.generatedById, requireSecond),
+    canRevoke:
+      row.approvedAt !== null &&
+      row.disbursedPaise === 0 &&
+      row.failedDisbursements === 0 &&
+      row.reversedDisbursements === 0,
     failedCount: row.failedDisbursements,
     reversedCount: row.reversedDisbursements,
   };
@@ -197,6 +217,7 @@ export class PayrollDisbursementsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly identity: EmployeeIdentityService,
+    private readonly settings: AppSettingsService,
   ) {}
 
   /** One page of the month's reconciliation with the totals over every match (the screen). */
@@ -259,6 +280,10 @@ export class PayrollDisbursementsService {
     if (query.state) filters.push({ disbursementState: query.state });
     if (query.exceptionsOnly) filters.push(EXCEPTION_WHERE);
     const where: Prisma.PayslipWhereInput = { AND: filters };
+    const requireSecond = await this.settings.get(
+      'payroll.requireSecondApprover',
+      caller.agencyId,
+    );
 
     const [rows, total, sum, byState, exceptionCount, unapprovedCount] =
       await this.prisma.$transaction(
@@ -305,7 +330,7 @@ export class PayrollDisbursementsService {
     const countOf = (state: DisbursementState) =>
       byState.find((g) => g.disbursementState === state)?._count._all ?? 0;
     return {
-      items: rows.map((row) => toRow(row, caller)),
+      items: rows.map((row) => toRow(row, caller, requireSecond)),
       total,
       totals: {
         duePaise,
@@ -1020,26 +1045,35 @@ export class PayrollDisbursementsService {
   }
 
   /**
-   * Approves the month's payslips in force that are not approved yet (D-339). Whoever ran a payslip cannot approve it
-   * unless they are the Owner, so a payslip the caller generated is counted in `needOtherApprover` and left alone.
+   * Approves payslips in force that are not approved yet (D-339): the month's, or only `payslipIds` (T-1022, D-1121).
+   * Whoever ran a payslip cannot approve it unless they are the Owner (and the agency does not require a second
+   * approver), so a payslip the caller generated is counted in `needOtherApprover` and left alone.
    * The write is guarded on `approvedAt IS NULL`, so two approvers racing approve each payslip once.
    */
   async approve(
     caller: Caller,
     dto: ApprovePayslipsDto,
   ): Promise<ApprovePayslipsResponse> {
+    const requireSecond = await this.settings.get(
+      'payroll.requireSecondApprover',
+      caller.agencyId,
+    );
     const open = await this.prisma.payslip.findMany({
       where: {
         AND: [
           payslipScope(caller),
           { archivedAt: null, approvedAt: null },
-          { month: monthBounds(dto.month).first },
+          dto.payslipIds?.length
+            ? { id: { in: dto.payslipIds } }
+            : { month: monthBounds(requiredMonth(dto)).first },
         ],
       },
       select: { id: true, generatedById: true },
       take: MAX_APPROVE_BATCH,
     });
-    const mine = open.filter((p) => canApprovePayslip(caller, p.generatedById));
+    const mine = open.filter((p) =>
+      canApprovePayslip(caller, p.generatedById, requireSecond),
+    );
     const approved = await this.prisma.$transaction(async (tx) => {
       const rows = await tx.payslip.updateManyAndReturn({
         where: {
@@ -1056,6 +1090,59 @@ export class PayrollDisbursementsService {
       return rows.length;
     });
     return { approved, needOtherApprover: open.length - mine.length };
+  }
+
+  /**
+   * Takes back the approval of the named payslips with a reason (T-1022, D-1121). Refused (409, nothing changed)
+   * for a payslip that is not approved or has any bank payment recorded (paid, refused or reversed), checked under
+   * the payslip lock the payment writers use, so a payment racing a revoke cannot slip between them.
+   */
+  async revoke(
+    caller: Caller,
+    dto: RevokePayslipApprovalDto,
+  ): Promise<RevokePayslipApprovalResponse> {
+    const ids = [...new Set(dto.payslipIds)].sort();
+    const visible = await this.prisma.payslip.findMany({
+      where: {
+        AND: [payslipScope(caller), { archivedAt: null }, { id: { in: ids } }],
+      },
+      select: { id: true },
+    });
+    if (visible.length !== ids.length) {
+      throw new NotFoundException('Payslip not found.');
+    }
+    const revoked = await this.prisma.$transaction(async (tx) => {
+      for (const id of ids) {
+        const payslip = await lockPayslip(tx, id, { inForce: true });
+        const code = `PAY-${String(payslip.code).padStart(4, '0')}`;
+        if (!payslip.approvedAt) {
+          throw new ConflictException(`${code} is not approved for payment.`);
+        }
+        const payments = await tx.payslipDisbursement.count({
+          where: { payslipId: id },
+        });
+        if (payments > 0) {
+          throw new ConflictException(
+            `${code} has a bank payment recorded, so its approval can no longer be revoked.`,
+          );
+        }
+      }
+      const rows = await tx.payslip.updateManyAndReturn({
+        where: { id: { in: ids }, archivedAt: null, approvedAt: { not: null } },
+        data: { approvedAt: null, approvedById: null },
+        select: { id: true },
+      });
+      await tx.payslipApprovalEvent.createMany({
+        data: rows.map((row) => ({
+          payslipId: row.id,
+          byId: caller.id,
+          kind: 'REVOKED' as const,
+          reason: dto.reason,
+        })),
+      });
+      return rows.length;
+    });
+    return { revoked };
   }
 
   /** Marks one paid payment reversed and settles the payslip, under the payslip's lock; the one reversal writer. */

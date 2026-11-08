@@ -52,4 +52,9 @@ describe("canApprovePayslip", () => {
     expect(canApprovePayslip({ id: "a", role: "ACCOUNTS" }, "b")).toBe(true);
     expect(canApprovePayslip({ id: "a", role: "ACCOUNTS" }, "a")).toBe(false);
   });
+
+  it("makes the Owner find a second approver for their own run when the agency requires one", () => {
+    expect(canApprovePayslip({ id: "a", role: "BOSS" }, "a", true)).toBe(false);
+    expect(canApprovePayslip({ id: "a", role: "BOSS" }, "b", true)).toBe(true);
+  });
 });

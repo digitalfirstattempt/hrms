@@ -56,11 +56,20 @@ export function useReverseDisbursement() {
   });
 }
 
-/** Approves the month's payslips for payment (`POST /payroll-disbursements/approve`); the API leaves out the ones the caller ran unless they are the Owner. */
+/** Approves for payment: the whole month, or only the named payslips (`POST /payroll-disbursements/approve`); the API leaves out the ones the caller ran unless they may approve their own run. */
 export function useApprovePayslips() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (month: string) => unwrap(api.POST("/payroll-disbursements/approve", { body: { month } })),
+    mutationFn: (body: { month: string } | { payslipIds: string[] }) => unwrap(api.POST("/payroll-disbursements/approve", { body })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [PAYROLL] }),
+  });
+}
+
+/** Takes back approval for payment, with a reason, before any bank payment (`POST /payroll-disbursements/revoke-approval`, T-1022). */
+export function useRevokePayslipApproval() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { payslipIds: string[]; reason: string }) => unwrap(api.POST("/payroll-disbursements/revoke-approval", { body })),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: [PAYROLL] }),
   });
 }

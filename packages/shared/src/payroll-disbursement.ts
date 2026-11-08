@@ -16,10 +16,10 @@ export type DisbursementStatus = (typeof DISBURSEMENT_STATUSES)[number];
 
 /**
  * May this person approve a payslip for payment (D-339)? A second pair of eyes: whoever ran the payroll cannot approve
- * their own run, except the Owner, who may approve anything. Accounts approves what the Owner ran, or another Accounts person ran.
+ * their own run, except the Owner, who may approve anything unless the agency requires a second approver (T-1022, D-1121). Accounts approves what the Owner ran, or another Accounts person ran.
  */
-export function canApprovePayslip(approver: { id: string; role: Role }, generatedById: string): boolean {
-  return isOwner(approver.role) || approver.id !== generatedById;
+export function canApprovePayslip(approver: { id: string; role: Role }, generatedById: string, requireSecondApprover = false): boolean {
+  return (isOwner(approver.role) && !requireSecondApprover) || approver.id !== generatedById;
 }
 
 /** What may be recorded: the bank paid it, or refused it (with a reason). A reversal is a separate step on a PAID one. */

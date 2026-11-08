@@ -21,6 +21,7 @@ function row(over: Partial<ReconciliationRow>): ReconciliationRow {
     canApprove: false,
     failedCount: 1,
     reversedCount: 0,
+    canRevoke: false,
     ...over,
   };
 }
