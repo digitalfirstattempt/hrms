@@ -342,7 +342,16 @@ export function useUndoMerge() {
 }
 
 /** What the import needs besides the file: the column choices, where a consent column's "yes" came from, and whether to only check. */
-export type CandidateImportInput = { file: File; mapping: Record<string, string>; consentSource?: string; validateOnly: boolean };
+export type CandidateImportInput = {
+  file: File;
+  mapping: Record<string, string>;
+  consentSource?: string;
+  validateOnly: boolean;
+  /** One vendor for every row, with the confirmation that the candidates agreed to be represented (T-985). */
+  vendorId?: string;
+  /** An open requirement every added candidate is put forward for (T-985). */
+  requirementId?: string;
+};
 
 /** Reads a CSV or Excel file and suggests a column mapping (`POST /candidates/import/preview`, multipart field `file`). Nothing is saved. */
 export function usePreviewCandidateImport() {
@@ -366,7 +375,7 @@ export function usePreviewCandidateImport() {
 export function useImportCandidates() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ file, mapping, consentSource, validateOnly }: CandidateImportInput) =>
+    mutationFn: ({ file, mapping, consentSource, validateOnly, vendorId, requirementId }: CandidateImportInput) =>
       unwrap(
         api.POST("/candidates/import", {
           body: { file: "", mapping: "" },
@@ -376,10 +385,29 @@ export function useImportCandidates() {
             form.append("mapping", JSON.stringify(mapping));
             if (consentSource) form.append("consentSource", consentSource);
             form.append("validateOnly", String(validateOnly));
+            if (vendorId) {
+              form.append("vendorId", vendorId);
+              form.append("vendorConsent", "true");
+            }
+            if (requirementId) form.append("requirementId", requirementId);
             return form;
           },
         }),
       ),
-    onSuccess: (result) => (result.validateOnly ? undefined : queryClient.invalidateQueries({ queryKey: [CANDIDATES] })),
+    onSuccess: (result) => {
+      if (result.validateOnly) return;
+      if (result.submitted > 0) invalidateStageDependents(queryClient);
+      return queryClient.invalidateQueries({ queryKey: [CANDIDATES] });
+    },
+  });
+}
+
+/** Active vendors the caller may use as an import's source, by name or code (`GET /vendors`, one small page). Owner and Manager only (T-985). */
+export function useImportVendorOptions(enabled: boolean, q: string) {
+  return useQuery({
+    queryKey: [CANDIDATES, "import-vendor-options", q],
+    queryFn: () => unwrap(api.GET("/vendors", { params: { query: { q: q || undefined, status: "ACTIVE", pageSize: 8 } } })),
+    enabled,
+    placeholderData: keepPreviousData,
   });
 }

@@ -14,6 +14,7 @@ export type ImportRejectCode =
   | 'PHONE_TAKEN'
   | 'EMAIL_TAKEN'
   | 'DUPLICATE_IN_FILE'
+  | 'NOT_SUBMITTED'
   | 'FAILED';
 
 /** The trimmed text of each mapped field of one row; a field with no column, or an empty cell, is `''`. */

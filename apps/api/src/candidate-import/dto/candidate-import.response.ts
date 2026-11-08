@@ -9,6 +9,7 @@ export const IMPORT_REJECT_CODES = [
   'PHONE_TAKEN',
   'EMAIL_TAKEN',
   'DUPLICATE_IN_FILE',
+  'NOT_SUBMITTED',
   'FAILED',
 ] as const;
 
@@ -93,6 +94,10 @@ export class CandidateImportResponse {
   /** Of the added rows, how many also got a consent record. */
   @ApiProperty({ example: 40 })
   consentRecorded: number;
+
+  /** Of the added rows, how many were put forward for the chosen requirement (T-985). 0 when none was chosen. */
+  @ApiProperty({ example: 118 })
+  submitted: number;
 
   @ApiProperty({ type: [CandidateImportRejected] })
   rejected: CandidateImportRejected[];

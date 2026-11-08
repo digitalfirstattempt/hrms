@@ -52,8 +52,8 @@ function importInterceptor(fields: number) {
   return ImportInterceptor;
 }
 
-/** `mapping` and `consentSource`, `validateOnly`: three text fields. */
-export class CandidateImportInterceptor extends importInterceptor(3) {}
+/** `mapping`, `consentSource`, `validateOnly`, and (T-985) `vendorId`, `vendorConsent`, `requirementId`: six text fields. */
+export class CandidateImportInterceptor extends importInterceptor(6) {}
 
 /** The data migration adds `entity`: four text fields (T-870). */
 export class DataMigrationInterceptor extends importInterceptor(4) {}

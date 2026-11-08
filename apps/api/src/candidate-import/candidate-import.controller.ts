@@ -79,6 +79,9 @@ export class CandidateImportController {
         mapping: { type: 'string' },
         consentSource: { type: 'string' },
         validateOnly: { type: 'string', enum: ['true', 'false'] },
+        vendorId: { type: 'string', format: 'uuid' },
+        vendorConsent: { type: 'string', enum: ['true', 'false'] },
+        requirementId: { type: 'string', format: 'uuid' },
       },
     },
   })

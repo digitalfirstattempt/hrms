@@ -20,12 +20,13 @@ function useRequirementOptions(q: string) {
 }
 
 /** Picks one open requirement the caller works on by searching title, client or location. Used by "Add to pipeline" and "Assign to requirement". */
-export function RequirementPicker(props: PickerProps) {
+export function RequirementPicker({ required, ...props }: PickerProps & { required?: boolean }) {
   const search = useSettledSearch();
   const { data, error, isPending } = useRequirementOptions(search.q);
   return (
     <OptionPicker
       {...props}
+      required={required}
       id="add-requirement"
       label="Requirement"
       placeholder="Search title, client or location"

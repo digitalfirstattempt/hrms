@@ -7,6 +7,7 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
+  IsUUID,
   MaxLength,
 } from 'class-validator';
 
@@ -36,4 +37,28 @@ export class ImportCandidatesDto {
   @IsOptional()
   @IsBoolean({ message: 'Send validateOnly as true or false.' })
   validateOnly?: boolean;
+
+  /** The vendor every imported candidate came through (T-985, D-944). Owner and Manager only. */
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID('all', { message: 'Choose a vendor.' })
+  vendorId?: string;
+
+  /** Confirms the candidates agreed to be represented by the vendor; needed with `vendorId`. */
+  @ApiPropertyOptional({ enum: ['true', 'false'] })
+  @Transform(({ value }: { value: unknown }) => {
+    const word = typeof value === 'string' ? value.trim().toLowerCase() : value;
+    if (word === 'true') return true;
+    if (word === 'false') return false;
+    return value;
+  })
+  @IsOptional()
+  @IsBoolean({ message: 'Send vendorConsent as true or false.' })
+  vendorConsent?: boolean;
+
+  /** An open requirement to put every imported candidate forward for, at Interested (T-985, D-944). */
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID('all', { message: 'Choose a requirement.' })
+  requirementId?: string;
 }

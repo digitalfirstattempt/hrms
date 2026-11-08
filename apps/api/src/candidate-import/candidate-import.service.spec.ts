@@ -1,8 +1,13 @@
-import { BadRequestException, ConflictException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  HttpException,
+} from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import type { CandidatesService } from '../candidates/candidates.service.js';
 import { EMAIL_TAKEN, PHONE_TAKEN } from '../candidates/candidates.service.js';
+import type { SubmissionsService } from '../submissions/submissions.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import {
   CandidateImportService,
@@ -13,8 +18,10 @@ import { ImportCandidatesDto } from './dto/import-candidates.dto.js';
 
 const caller = {
   id: '00000000-0000-4000-8000-000000000001',
+  role: 'BOSS' as const,
   agencyId: '00000000-0000-4000-8000-000000000001',
 };
+const REQUIREMENT_ID = '00000000-0000-4000-8000-0000000000aa';
 const MAPPING = JSON.stringify({
   name: 'Name',
   phone: 'Phone',
@@ -36,6 +43,7 @@ const dto = (over: Partial<ImportCandidatesDto> = {}) =>
 function setup(
   create?: (...args: unknown[]) => unknown,
   assertUnique?: (...args: unknown[]) => unknown,
+  submit?: (...args: unknown[]) => unknown,
 ) {
   const events: unknown[] = [];
   const tx = {
@@ -43,7 +51,18 @@ function setup(
   };
   const prisma = {
     $transaction: (fn: (t: typeof tx) => unknown) => fn(tx),
+    requirement: {
+      findFirst: async () => ({
+        id: REQUIREMENT_ID,
+        status: 'OPEN',
+        approvalStatus: 'APPROVED',
+        client: { archivedAt: null },
+      }),
+    },
   } as unknown as PrismaService;
+  const submissions = {
+    create: vi.fn(async (...args: unknown[]) => submit?.(...args)),
+  } as unknown as SubmissionsService;
   const created: unknown[] = [];
   const candidates = {
     create: vi.fn(async (owner: unknown, candidate: unknown) => {
@@ -54,8 +73,9 @@ function setup(
     assertUnique: vi.fn(async (...args: unknown[]) => assertUnique?.(...args)),
   } as unknown as CandidatesService;
   return {
-    service: new CandidateImportService(prisma, candidates),
+    service: new CandidateImportService(prisma, candidates, submissions),
     candidates,
+    submissions,
     events,
     created,
   };
@@ -228,5 +248,49 @@ describe('ImportCandidatesDto validateOnly', () => {
   it('allows it to be left out', async () => {
     const body = plainToInstance(ImportCandidatesDto, { mapping: '{}' });
     expect(await validate(body)).toHaveLength(0);
+  });
+
+  it('puts each added row forward for the requirement, as the caller, in the row transaction', async () => {
+    const { service, submissions } = setup();
+    const result = await service.run(
+      caller,
+      file(csv('Deepa,9876543210,,', 'Asha,9876543211,,')),
+      dto({ requirementId: REQUIREMENT_ID }),
+    );
+    expect(result).toMatchObject({ imported: 2, submitted: 2, rejected: [] });
+    const calls = vi.mocked(submissions.create).mock.calls;
+    expect(calls).toHaveLength(2);
+    expect(calls[0][0]).toBe(caller);
+    expect(calls[0][1]).toEqual({
+      candidateId: 'id-1',
+      requirementId: REQUIREMENT_ID,
+    });
+  });
+
+  it('rejects a row the requirement refuses and counts it as not imported', async () => {
+    const { service } = setup(undefined, undefined, () => {
+      throw new HttpException('Answer the required questions first.', 400);
+    });
+    const result = await service.run(
+      caller,
+      file(csv('Deepa,9876543210,,')),
+      dto({ requirementId: REQUIREMENT_ID }),
+    );
+    expect(result.rejected).toMatchObject([
+      { code: 'NOT_SUBMITTED', reason: 'Answer the required questions first.' },
+    ]);
+    expect(result.submitted).toBe(0);
+  });
+
+  it('needs the vendor consent confirmation with a vendor', async () => {
+    const { service, candidates } = setup();
+    await expect(
+      service.run(
+        caller,
+        file(csv('Deepa,9876543210,,')),
+        dto({ vendorId: REQUIREMENT_ID }),
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(candidates.create).not.toHaveBeenCalled();
   });
 });
