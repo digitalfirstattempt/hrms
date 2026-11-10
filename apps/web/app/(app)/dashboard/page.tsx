@@ -7,6 +7,7 @@ import { ContractsEnding } from "./_components/contracts-ending";
 import { DashboardView } from "./_components/dashboard-view";
 import { InterviewStatusChart } from "./_components/interview-status-chart";
 import { LiveActivity } from "./_components/live-activity";
+import { PartnerSummary } from "./_components/partner-summary";
 import { QuickActions } from "./_components/quick-actions";
 import { RevenueChart } from "./_components/revenue-chart";
 import { TargetProgress } from "./_components/target-progress";
@@ -31,6 +32,7 @@ export default function DashboardPage() {
       <InterviewStatusChart />
       <LiveActivity />
       <TeamPerformers />
+      <PartnerSummary />
       <TodaysInterviews />
     </>
   );
