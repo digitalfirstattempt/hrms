@@ -3,8 +3,8 @@ import { Inbox, Plus } from "lucide-react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { PageHeader } from "@/components/patterns/page-header";
 import { StatCard } from "@/components/patterns/stat-card";
-import { STAGES } from "@fa/shared";
-import { StageBadge, StatusBadge, type Tone } from "@/components/patterns/status-badge";
+import { STAGES, STAGE_LABEL } from "@fa/shared";
+import { StageLabelBadge, StatusBadge, type Tone } from "@/components/patterns/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -89,7 +89,7 @@ export default function DesignPage() {
           <Badge variant="outline">Outline</Badge>
         </div>
         <div className="flex flex-wrap gap-2">
-          {STAGES.map((s) => <StageBadge key={s} stage={s} />)}
+          {STAGES.map((s) => <StageLabelBadge key={s} stage={s} label={STAGE_LABEL[s]} />)}
         </div>
       </Section>
 
@@ -131,7 +131,7 @@ export default function DesignPage() {
                     <TableRow key={id}>
                       <TableCell className="font-mono text-xs">{id}</TableCell>
                       <TableCell>{n}</TableCell>
-                      <TableCell><StageBadge stage={s} /></TableCell>
+                      <TableCell><StageLabelBadge stage={s} label={STAGE_LABEL[s]} /></TableCell>
                       <TableCell className="text-right">{c}</TableCell>
                     </TableRow>
                   ))}
