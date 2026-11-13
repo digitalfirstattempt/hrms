@@ -3460,39 +3460,39 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/data-log": {
+    "/client-prospects": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["DataLogController_list"];
+        get: operations["ClientProspectsController_list"];
         put?: never;
-        post: operations["DataLogController_create"];
+        post: operations["ClientProspectsController_create"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/data-log/{id}": {
+    "/client-prospects/{id}": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["DataLogController_findOne"];
+        get: operations["ClientProspectsController_findOne"];
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
-        patch: operations["DataLogController_update"];
+        patch: operations["ClientProspectsController_update"];
         trace?: never;
     };
-    "/data-log/{id}/archive": {
+    "/client-prospects/{id}/stage": {
         parameters: {
             query?: never;
             header?: never;
@@ -3501,30 +3501,14 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["DataLogController_archive"];
+        post: operations["ClientProspectsController_move"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/stage-change-requests": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["StageRequestsController_list"];
-        put?: never;
-        post: operations["StageRequestsController_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/stage-change-requests/{id}/approve": {
+    "/client-prospects/{id}/convert": {
         parameters: {
             query?: never;
             header?: never;
@@ -3533,14 +3517,14 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["StageRequestsController_approve"];
+        post: operations["ClientProspectsController_convert"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/stage-change-requests/{id}/reject": {
+    "/client-prospects/{id}/archive": {
         parameters: {
             query?: never;
             header?: never;
@@ -3549,14 +3533,46 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["StageRequestsController_reject"];
+        post: operations["ClientProspectsController_archive"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/stage-change-requests/{id}/cancel": {
+    "/client-inquiries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientInquiriesController_list"];
+        put?: never;
+        post: operations["ClientInquiriesController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/client-inquiry-routes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientInquiryRoutesController_routes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/client-inquiry-routes/{source}": {
         parameters: {
             query?: never;
             header?: never;
@@ -3564,8 +3580,8 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        put?: never;
-        post: operations["StageRequestsController_cancel"];
+        put: operations["ClientInquiryRoutesController_setRoute"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4302,6 +4318,118 @@ export interface paths {
         get: operations["RateEscalationsController_list"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/data-log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DataLogController_list"];
+        put?: never;
+        post: operations["DataLogController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/data-log/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DataLogController_findOne"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["DataLogController_update"];
+        trace?: never;
+    };
+    "/data-log/{id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DataLogController_archive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stage-change-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["StageRequestsController_list"];
+        put?: never;
+        post: operations["StageRequestsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stage-change-requests/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["StageRequestsController_approve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stage-change-requests/{id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["StageRequestsController_reject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stage-change-requests/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["StageRequestsController_cancel"];
         delete?: never;
         options?: never;
         head?: never;
@@ -14154,114 +14282,124 @@ export interface components {
             lead: components["schemas"]["LeadResponse"];
             submission: components["schemas"]["SubmissionResponse"];
         };
-        DataLogEntryResponse: {
+        ClientProspectResponse: {
             /** Format: uuid */
             id: string;
-            name: string;
-            /** @example 9876543210 */
-            phone: string;
+            company: string;
+            contactName: string | null;
+            email: string | null;
+            phone: string | null;
+            industry: string | null;
+            location: string | null;
             /** @enum {string} */
-            source: "NAUKRI" | "LINKEDIN" | "INDEED" | "APNA" | "WORK_INDIA" | "SHINE" | "FOUNDIT" | "INSTAGRAM" | "FACEBOOK" | "WHATSAPP" | "REFERRAL" | "WALK_IN" | "OTHER";
+            source: "WEBSITE" | "REFERRAL" | "MANUAL" | "OTHER";
+            notes: string | null;
             /** @enum {string} */
-            status: "NEW" | "CONTACTED" | "INTERESTED" | "CALLBACK" | "NOT_INTERESTED" | "CLOSED";
-            /** Format: date */
-            nextFollowUpOn: string | null;
-            remark: string | null;
+            stage: "NEW" | "CONTACTED" | "PROPOSAL" | "NEGOTIATION" | "WON" | "LOST";
+            lostReason: string | null;
             owner: components["schemas"]["PersonSummary"];
+            /** Format: uuid */
+            inquiryId: string | null;
+            /** Format: uuid */
+            clientId: string | null;
+            /** Format: date-time */
+            convertedAt: string | null;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
             archivedAt: string | null;
         };
-        DataLogEntryPage: {
-            items: components["schemas"]["DataLogEntryResponse"][];
+        ClientProspectPage: {
+            items: components["schemas"]["ClientProspectResponse"][];
             total: number;
             page: number;
             pageSize: number;
         };
-        CreateDataLogEntryDto: {
+        CreateClientProspectDto: {
+            /** @example Deepa Textiles Pvt Ltd */
+            company: string;
+            /** @example Deepa */
+            contactName?: string | null;
+            /** @example deepa@example.test */
+            email?: string | null;
+            /** @example +91 98765 43210 */
+            phone?: string | null;
+            /** @example BFSI */
+            industry?: string | null;
+            /** @example Pune */
+            location?: string | null;
+            /** @enum {string} */
+            source: "WEBSITE" | "REFERRAL" | "MANUAL" | "OTHER";
+            notes?: string | null;
+        };
+        UpdateClientProspectDto: {
+            /** @example Deepa Textiles Pvt Ltd */
+            company?: string;
+            /** @example Deepa */
+            contactName?: string | null;
+            /** @example deepa@example.test */
+            email?: string | null;
+            /** @example +91 98765 43210 */
+            phone?: string | null;
+            /** @example BFSI */
+            industry?: string | null;
+            /** @example Pune */
+            location?: string | null;
+            /** @enum {string} */
+            source?: "WEBSITE" | "REFERRAL" | "MANUAL" | "OTHER";
+            notes?: string | null;
+        };
+        MoveClientProspectDto: {
+            /** @enum {string} */
+            stage: "NEW" | "CONTACTED" | "PROPOSAL" | "NEGOTIATION" | "WON" | "LOST";
+            lostReason?: string | null;
+        };
+        ClientInquiryResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            source: "WEBSITE" | "REFERRAL" | "MANUAL" | "OTHER";
+            name: string;
+            company: string | null;
+            email: string | null;
+            phone: string | null;
+            message: string;
+            assignee: components["schemas"]["PersonSummary"];
+            /** Format: uuid */
+            prospectId: string | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        ClientInquiryPage: {
+            items: components["schemas"]["ClientInquiryResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        CreateClientInquiryDto: {
+            /** @enum {string} */
+            source: "WEBSITE" | "REFERRAL" | "MANUAL" | "OTHER";
             /** @example Deepa */
             name: string;
+            /** @example Deepa Textiles Pvt Ltd */
+            company?: string | null;
+            /** @example deepa@example.test */
+            email?: string | null;
             /** @example +91 98765 43210 */
-            phone: string;
-            /** @enum {string} */
-            source: "NAUKRI" | "LINKEDIN" | "INDEED" | "APNA" | "WORK_INDIA" | "SHINE" | "FOUNDIT" | "INSTAGRAM" | "FACEBOOK" | "WHATSAPP" | "REFERRAL" | "WALK_IN" | "OTHER";
-            /** @enum {string} */
-            status?: "NEW" | "CONTACTED" | "INTERESTED" | "CALLBACK" | "NOT_INTERESTED" | "CLOSED";
-            /**
-             * Format: date
-             * @example 2026-11-10
-             */
-            nextFollowUpOn?: string | null;
-            remark?: string | null;
+            phone?: string | null;
+            message: string;
         };
-        UpdateDataLogEntryDto: {
-            /** @example Deepa */
-            name?: string;
-            /** @example +91 98765 43210 */
-            phone?: string;
+        InquiryRouteResponse: {
             /** @enum {string} */
-            source?: "NAUKRI" | "LINKEDIN" | "INDEED" | "APNA" | "WORK_INDIA" | "SHINE" | "FOUNDIT" | "INSTAGRAM" | "FACEBOOK" | "WHATSAPP" | "REFERRAL" | "WALK_IN" | "OTHER";
-            /** @enum {string} */
-            status?: "NEW" | "CONTACTED" | "INTERESTED" | "CALLBACK" | "NOT_INTERESTED" | "CLOSED";
-            /**
-             * Format: date
-             * @example 2026-11-10
-             */
-            nextFollowUpOn?: string | null;
-            remark?: string | null;
+            source: "WEBSITE" | "REFERRAL" | "MANUAL" | "OTHER";
+            assignee: components["schemas"]["PersonSummary"] | null;
         };
-        StageRequestSubmission: {
+        InquiryRoutesResponse: {
+            items: components["schemas"]["InquiryRouteResponse"][];
+        };
+        SetInquiryRouteDto: {
             /** Format: uuid */
-            id: string;
-            /** @enum {string} */
-            stage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
-            candidate: components["schemas"]["SubmissionCandidateSummary"];
-            requirement: components["schemas"]["SubmissionRequirementSummary"];
-        };
-        StageRequestResponse: {
-            /** Format: uuid */
-            id: string;
-            rejectionReason: components["schemas"]["SubmissionRejectionReason"] | null;
-            submission: components["schemas"]["StageRequestSubmission"];
-            /** @enum {string} */
-            fromStage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
-            /** @enum {string} */
-            toStage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
-            /** @enum {string} */
-            status: "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED" | "OUT_OF_DATE";
-            requestedBy: components["schemas"]["PersonSummary"];
-            /** Format: date-time */
-            requestedAt: string;
-            note: string | null;
-            decidedBy: components["schemas"]["PersonSummary"] | null;
-            /** Format: date-time */
-            decidedAt: string | null;
-            decisionNote: string | null;
-            canDecide: boolean;
-            canCancel: boolean;
-        };
-        StageRequestPage: {
-            items: components["schemas"]["StageRequestResponse"][];
-            total: number;
-            page: number;
-            pageSize: number;
-        };
-        CreateStageRequestDto: {
-            /** Format: uuid */
-            submissionId: string;
-            /** @enum {string} */
-            stage: "SELECTED" | "JOINED" | "DROPPED";
-            note?: string | null;
-            /** Format: uuid */
-            rejectionReasonId?: string | null;
-        };
-        StageRequestNoteDto: {
-            note?: string | null;
-        };
-        RejectStageRequestDto: {
-            /** @example The client has not confirmed the offer yet. */
-            note: string;
+            assigneeId: string;
         };
         ClientManager: {
             /** Format: uuid */
@@ -15261,6 +15399,115 @@ export interface components {
             total: number;
             page: number;
             pageSize: number;
+        };
+        DataLogEntryResponse: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @example 9876543210 */
+            phone: string;
+            /** @enum {string} */
+            source: "NAUKRI" | "LINKEDIN" | "INDEED" | "APNA" | "WORK_INDIA" | "SHINE" | "FOUNDIT" | "INSTAGRAM" | "FACEBOOK" | "WHATSAPP" | "REFERRAL" | "WALK_IN" | "OTHER";
+            /** @enum {string} */
+            status: "NEW" | "CONTACTED" | "INTERESTED" | "CALLBACK" | "NOT_INTERESTED" | "CLOSED";
+            /** Format: date */
+            nextFollowUpOn: string | null;
+            remark: string | null;
+            owner: components["schemas"]["PersonSummary"];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            archivedAt: string | null;
+        };
+        DataLogEntryPage: {
+            items: components["schemas"]["DataLogEntryResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        CreateDataLogEntryDto: {
+            /** @example Deepa */
+            name: string;
+            /** @example +91 98765 43210 */
+            phone: string;
+            /** @enum {string} */
+            source: "NAUKRI" | "LINKEDIN" | "INDEED" | "APNA" | "WORK_INDIA" | "SHINE" | "FOUNDIT" | "INSTAGRAM" | "FACEBOOK" | "WHATSAPP" | "REFERRAL" | "WALK_IN" | "OTHER";
+            /** @enum {string} */
+            status?: "NEW" | "CONTACTED" | "INTERESTED" | "CALLBACK" | "NOT_INTERESTED" | "CLOSED";
+            /**
+             * Format: date
+             * @example 2026-11-10
+             */
+            nextFollowUpOn?: string | null;
+            remark?: string | null;
+        };
+        UpdateDataLogEntryDto: {
+            /** @example Deepa */
+            name?: string;
+            /** @example +91 98765 43210 */
+            phone?: string;
+            /** @enum {string} */
+            source?: "NAUKRI" | "LINKEDIN" | "INDEED" | "APNA" | "WORK_INDIA" | "SHINE" | "FOUNDIT" | "INSTAGRAM" | "FACEBOOK" | "WHATSAPP" | "REFERRAL" | "WALK_IN" | "OTHER";
+            /** @enum {string} */
+            status?: "NEW" | "CONTACTED" | "INTERESTED" | "CALLBACK" | "NOT_INTERESTED" | "CLOSED";
+            /**
+             * Format: date
+             * @example 2026-11-10
+             */
+            nextFollowUpOn?: string | null;
+            remark?: string | null;
+        };
+        StageRequestSubmission: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            stage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
+            candidate: components["schemas"]["SubmissionCandidateSummary"];
+            requirement: components["schemas"]["SubmissionRequirementSummary"];
+        };
+        StageRequestResponse: {
+            /** Format: uuid */
+            id: string;
+            rejectionReason: components["schemas"]["SubmissionRejectionReason"] | null;
+            submission: components["schemas"]["StageRequestSubmission"];
+            /** @enum {string} */
+            fromStage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
+            /** @enum {string} */
+            toStage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
+            /** @enum {string} */
+            status: "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED" | "OUT_OF_DATE";
+            requestedBy: components["schemas"]["PersonSummary"];
+            /** Format: date-time */
+            requestedAt: string;
+            note: string | null;
+            decidedBy: components["schemas"]["PersonSummary"] | null;
+            /** Format: date-time */
+            decidedAt: string | null;
+            decisionNote: string | null;
+            canDecide: boolean;
+            canCancel: boolean;
+        };
+        StageRequestPage: {
+            items: components["schemas"]["StageRequestResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        CreateStageRequestDto: {
+            /** Format: uuid */
+            submissionId: string;
+            /** @enum {string} */
+            stage: "SELECTED" | "JOINED" | "DROPPED";
+            note?: string | null;
+            /** Format: uuid */
+            rejectionReasonId?: string | null;
+        };
+        StageRequestNoteDto: {
+            note?: string | null;
+        };
+        RejectStageRequestDto: {
+            /** @example The client has not confirmed the offer yet. */
+            note: string;
         };
         ExpensePerson: {
             /** Format: uuid */
@@ -30854,15 +31101,15 @@ export interface operations {
             };
         };
     };
-    DataLogController_list: {
+    ClientProspectsController_list: {
         parameters: {
             query?: {
                 page?: number;
                 pageSize?: number;
                 /** @description Search text. */
                 q?: string;
-                source?: "NAUKRI" | "LINKEDIN" | "INDEED" | "APNA" | "WORK_INDIA" | "SHINE" | "FOUNDIT" | "INSTAGRAM" | "FACEBOOK" | "WHATSAPP" | "REFERRAL" | "WALK_IN" | "OTHER";
-                status?: "NEW" | "CONTACTED" | "INTERESTED" | "CALLBACK" | "NOT_INTERESTED" | "CLOSED";
+                stage?: "NEW" | "CONTACTED" | "PROPOSAL" | "NEGOTIATION" | "WON" | "LOST";
+                source?: "WEBSITE" | "REFERRAL" | "MANUAL" | "OTHER";
             };
             header?: never;
             path?: never;
@@ -30875,12 +31122,12 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DataLogEntryPage"];
+                    "application/json": components["schemas"]["ClientProspectPage"];
                 };
             };
         };
     };
-    DataLogController_create: {
+    ClientProspectsController_create: {
         parameters: {
             query?: never;
             header?: never;
@@ -30889,7 +31136,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CreateDataLogEntryDto"];
+                "application/json": components["schemas"]["CreateClientProspectDto"];
             };
         };
         responses: {
@@ -30898,7 +31145,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DataLogEntryResponse"];
+                    "application/json": components["schemas"]["ClientProspectResponse"];
                 };
             };
             /** @description Invalid input. */
@@ -30908,16 +31155,9 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Your data log already has this phone number. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
         };
     };
-    DataLogController_findOne: {
+    ClientProspectsController_findOne: {
         parameters: {
             query?: never;
             header?: never;
@@ -30933,7 +31173,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DataLogEntryResponse"];
+                    "application/json": components["schemas"]["ClientProspectResponse"];
                 };
             };
             /** @description Not found or outside your scope. */
@@ -30945,7 +31185,7 @@ export interface operations {
             };
         };
     };
-    DataLogController_update: {
+    ClientProspectsController_update: {
         parameters: {
             query?: never;
             header?: never;
@@ -30956,7 +31196,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["UpdateDataLogEntryDto"];
+                "application/json": components["schemas"]["UpdateClientProspectDto"];
             };
         };
         responses: {
@@ -30965,7 +31205,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DataLogEntryResponse"];
+                    "application/json": components["schemas"]["ClientProspectResponse"];
                 };
             };
             /** @description Invalid input. */
@@ -30975,14 +31215,53 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Not found, archived or not yours. */
+            /** @description Not found, archived or outside your scope. */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description Your data log already has this phone number. */
+        };
+    };
+    ClientProspectsController_move: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoveClientProspectDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientProspectResponse"];
+                };
+            };
+            /** @description Same stage, or Lost without a reason. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found, archived or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already a client, or moved meanwhile. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -30991,7 +31270,7 @@ export interface operations {
             };
         };
     };
-    DataLogController_archive: {
+    ClientProspectsController_convert: {
         parameters: {
             query?: never;
             header?: never;
@@ -31007,10 +31286,52 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DataLogEntryResponse"];
+                    "application/json": components["schemas"]["ClientProspectResponse"];
                 };
             };
-            /** @description Not found, archived or not yours. */
+            /** @description The prospect is not Won. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found, archived or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already a client. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientProspectsController_archive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientProspectResponse"];
+                };
+            };
+            /** @description Not found, archived or outside your scope. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -31019,15 +31340,15 @@ export interface operations {
             };
         };
     };
-    StageRequestsController_list: {
+    ClientInquiriesController_list: {
         parameters: {
             query?: {
                 page?: number;
                 pageSize?: number;
                 /** @description Search text. */
                 q?: string;
-                status?: "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED" | "OUT_OF_DATE";
-                toDecide?: boolean;
+                stage?: "NEW" | "CONTACTED" | "PROPOSAL" | "NEGOTIATION" | "WON" | "LOST";
+                source?: "WEBSITE" | "REFERRAL" | "MANUAL" | "OTHER";
             };
             header?: never;
             path?: never;
@@ -31040,12 +31361,12 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["StageRequestPage"];
+                    "application/json": components["schemas"]["ClientInquiryPage"];
                 };
             };
         };
     };
-    StageRequestsController_create: {
+    ClientInquiriesController_create: {
         parameters: {
             query?: never;
             header?: never;
@@ -31054,7 +31375,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CreateStageRequestDto"];
+                "application/json": components["schemas"]["CreateClientInquiryDto"];
             };
         };
         responses: {
@@ -31063,44 +31384,49 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["StageRequestResponse"];
+                    "application/json": components["schemas"]["ClientInquiryResponse"];
                 };
             };
-            /** @description Not an approval stage, the same stage, or no joining date. */
+            /** @description Invalid input. */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description Not found or not your candidate. */
-            404: {
+        };
+    };
+    ClientInquiryRoutesController_routes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
-            };
-            /** @description A request is already pending. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
+                content: {
+                    "application/json": components["schemas"]["InquiryRoutesResponse"];
                 };
-                content?: never;
             };
         };
     };
-    StageRequestsController_approve: {
+    ClientInquiryRoutesController_setRoute: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                source: "WEBSITE" | "REFERRAL" | "MANUAL" | "OTHER";
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["StageRequestNoteDto"];
+                "application/json": components["schemas"]["SetInquiryRouteDto"];
             };
         };
         responses: {
@@ -31109,124 +31435,11 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["StageRequestResponse"];
+                    "application/json": components["schemas"]["InquiryRoutesResponse"];
                 };
             };
-            /** @description You may not decide this request. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Not found or outside your scope. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description No longer pending, or the candidate moved meanwhile. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    StageRequestsController_reject: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RejectStageRequestDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StageRequestResponse"];
-                };
-            };
-            /** @description The reason is missing. */
+            /** @description The person is not an active manager or Owner. */
             400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description You may not decide this request. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Not found or outside your scope. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description No longer pending. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    StageRequestsController_cancel: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["StageRequestNoteDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StageRequestResponse"];
-                };
-            };
-            /** @description Not your request. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Not found or outside your scope. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description No longer pending. */
-            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -33381,6 +33594,386 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["RateEscalationItemPage"];
                 };
+            };
+        };
+    };
+    DataLogController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                source?: "NAUKRI" | "LINKEDIN" | "INDEED" | "APNA" | "WORK_INDIA" | "SHINE" | "FOUNDIT" | "INSTAGRAM" | "FACEBOOK" | "WHATSAPP" | "REFERRAL" | "WALK_IN" | "OTHER";
+                status?: "NEW" | "CONTACTED" | "INTERESTED" | "CALLBACK" | "NOT_INTERESTED" | "CLOSED";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataLogEntryPage"];
+                };
+            };
+        };
+    };
+    DataLogController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateDataLogEntryDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataLogEntryResponse"];
+                };
+            };
+            /** @description Invalid input. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Your data log already has this phone number. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DataLogController_findOne: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataLogEntryResponse"];
+                };
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DataLogController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateDataLogEntryDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataLogEntryResponse"];
+                };
+            };
+            /** @description Invalid input. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found, archived or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Your data log already has this phone number. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DataLogController_archive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataLogEntryResponse"];
+                };
+            };
+            /** @description Not found, archived or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    StageRequestsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                status?: "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED" | "OUT_OF_DATE";
+                toDecide?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StageRequestPage"];
+                };
+            };
+        };
+    };
+    StageRequestsController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateStageRequestDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StageRequestResponse"];
+                };
+            };
+            /** @description Not an approval stage, the same stage, or no joining date. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or not your candidate. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A request is already pending. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    StageRequestsController_approve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StageRequestNoteDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StageRequestResponse"];
+                };
+            };
+            /** @description You may not decide this request. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No longer pending, or the candidate moved meanwhile. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    StageRequestsController_reject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RejectStageRequestDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StageRequestResponse"];
+                };
+            };
+            /** @description The reason is missing. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description You may not decide this request. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No longer pending. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    StageRequestsController_cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StageRequestNoteDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StageRequestResponse"];
+                };
+            };
+            /** @description Not your request. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No longer pending. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

@@ -12085,9 +12085,9 @@
         ]
       }
     },
-    "/data-log": {
+    "/client-prospects": {
       "get": {
-        "operationId": "DataLogController_list",
+        "operationId": "ClientProspectsController_list",
         "parameters": [
           {
             "name": "page",
@@ -12118,6 +12118,22 @@
             "description": "Search text.",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "stage",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "NEW",
+                "CONTACTED",
+                "PROPOSAL",
+                "NEGOTIATION",
+                "WON",
+                "LOST"
+              ]
             }
           },
           {
@@ -12127,35 +12143,10 @@
             "schema": {
               "type": "string",
               "enum": [
-                "NAUKRI",
-                "LINKEDIN",
-                "INDEED",
-                "APNA",
-                "WORK_INDIA",
-                "SHINE",
-                "FOUNDIT",
-                "INSTAGRAM",
-                "FACEBOOK",
-                "WHATSAPP",
+                "WEBSITE",
                 "REFERRAL",
-                "WALK_IN",
+                "MANUAL",
                 "OTHER"
-              ]
-            }
-          },
-          {
-            "name": "status",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "NEW",
-                "CONTACTED",
-                "INTERESTED",
-                "CALLBACK",
-                "NOT_INTERESTED",
-                "CLOSED"
               ]
             }
           }
@@ -12166,25 +12157,25 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DataLogEntryPage"
+                  "$ref": "#/components/schemas/ClientProspectPage"
                 }
               }
             }
           }
         },
         "tags": [
-          "DataLog"
+          "ClientProspects"
         ]
       },
       "post": {
-        "operationId": "DataLogController_create",
+        "operationId": "ClientProspectsController_create",
         "parameters": [],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CreateDataLogEntryDto"
+                "$ref": "#/components/schemas/CreateClientProspectDto"
               }
             }
           }
@@ -12195,26 +12186,23 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DataLogEntryResponse"
+                  "$ref": "#/components/schemas/ClientProspectResponse"
                 }
               }
             }
           },
           "400": {
             "description": "Invalid input."
-          },
-          "409": {
-            "description": "Your data log already has this phone number."
           }
         },
         "tags": [
-          "DataLog"
+          "ClientProspects"
         ]
       }
     },
-    "/data-log/{id}": {
+    "/client-prospects/{id}": {
       "get": {
-        "operationId": "DataLogController_findOne",
+        "operationId": "ClientProspectsController_findOne",
         "parameters": [
           {
             "name": "id",
@@ -12231,7 +12219,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DataLogEntryResponse"
+                  "$ref": "#/components/schemas/ClientProspectResponse"
                 }
               }
             }
@@ -12241,11 +12229,11 @@
           }
         },
         "tags": [
-          "DataLog"
+          "ClientProspects"
         ]
       },
       "patch": {
-        "operationId": "DataLogController_update",
+        "operationId": "ClientProspectsController_update",
         "parameters": [
           {
             "name": "id",
@@ -12261,7 +12249,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/UpdateDataLogEntryDto"
+                "$ref": "#/components/schemas/UpdateClientProspectDto"
               }
             }
           }
@@ -12272,7 +12260,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DataLogEntryResponse"
+                  "$ref": "#/components/schemas/ClientProspectResponse"
                 }
               }
             }
@@ -12281,20 +12269,66 @@
             "description": "Invalid input."
           },
           "404": {
-            "description": "Not found, archived or not yours."
-          },
-          "409": {
-            "description": "Your data log already has this phone number."
+            "description": "Not found, archived or outside your scope."
           }
         },
         "tags": [
-          "DataLog"
+          "ClientProspects"
         ]
       }
     },
-    "/data-log/{id}/archive": {
+    "/client-prospects/{id}/stage": {
       "post": {
-        "operationId": "DataLogController_archive",
+        "operationId": "ClientProspectsController_move",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveClientProspectDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientProspectResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Same stage, or Lost without a reason."
+          },
+          "404": {
+            "description": "Not found, archived or outside your scope."
+          },
+          "409": {
+            "description": "Already a client, or moved meanwhile."
+          }
+        },
+        "tags": [
+          "ClientProspects"
+        ]
+      }
+    },
+    "/client-prospects/{id}/convert": {
+      "post": {
+        "operationId": "ClientProspectsController_convert",
         "parameters": [
           {
             "name": "id",
@@ -12311,23 +12345,62 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DataLogEntryResponse"
+                  "$ref": "#/components/schemas/ClientProspectResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The prospect is not Won."
+          },
+          "404": {
+            "description": "Not found, archived or outside your scope."
+          },
+          "409": {
+            "description": "Already a client."
+          }
+        },
+        "tags": [
+          "ClientProspects"
+        ]
+      }
+    },
+    "/client-prospects/{id}/archive": {
+      "post": {
+        "operationId": "ClientProspectsController_archive",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientProspectResponse"
                 }
               }
             }
           },
           "404": {
-            "description": "Not found, archived or not yours."
+            "description": "Not found, archived or outside your scope."
           }
         },
         "tags": [
-          "DataLog"
+          "ClientProspects"
         ]
       }
     },
-    "/stage-change-requests": {
+    "/client-inquiries": {
       "get": {
-        "operationId": "StageRequestsController_list",
+        "operationId": "ClientInquiriesController_list",
         "parameters": [
           {
             "name": "page",
@@ -12361,26 +12434,33 @@
             }
           },
           {
-            "name": "status",
+            "name": "stage",
             "required": false,
             "in": "query",
             "schema": {
               "type": "string",
               "enum": [
-                "PENDING",
-                "APPROVED",
-                "REJECTED",
-                "CANCELLED",
-                "OUT_OF_DATE"
+                "NEW",
+                "CONTACTED",
+                "PROPOSAL",
+                "NEGOTIATION",
+                "WON",
+                "LOST"
               ]
             }
           },
           {
-            "name": "toDecide",
+            "name": "source",
             "required": false,
             "in": "query",
             "schema": {
-              "type": "boolean"
+              "type": "string",
+              "enum": [
+                "WEBSITE",
+                "REFERRAL",
+                "MANUAL",
+                "OTHER"
+              ]
             }
           }
         ],
@@ -12390,25 +12470,25 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/StageRequestPage"
+                  "$ref": "#/components/schemas/ClientInquiryPage"
                 }
               }
             }
           }
         },
         "tags": [
-          "StageRequests"
+          "ClientInquiries"
         ]
       },
       "post": {
-        "operationId": "StageRequestsController_create",
+        "operationId": "ClientInquiriesController_create",
         "parameters": [],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CreateStageRequestDto"
+                "$ref": "#/components/schemas/CreateClientInquiryDto"
               }
             }
           }
@@ -12419,85 +12499,57 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/StageRequestResponse"
+                  "$ref": "#/components/schemas/ClientInquiryResponse"
                 }
               }
             }
           },
           "400": {
-            "description": "Not an approval stage, the same stage, or no joining date."
-          },
-          "404": {
-            "description": "Not found or not your candidate."
-          },
-          "409": {
-            "description": "A request is already pending."
+            "description": "Invalid input."
           }
         },
         "tags": [
-          "StageRequests"
+          "ClientInquiries"
         ]
       }
     },
-    "/stage-change-requests/{id}/approve": {
-      "post": {
-        "operationId": "StageRequestsController_approve",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/StageRequestNoteDto"
-              }
-            }
-          }
-        },
+    "/client-inquiry-routes": {
+      "get": {
+        "operationId": "ClientInquiryRoutesController_routes",
+        "parameters": [],
         "responses": {
           "200": {
             "description": "",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/StageRequestResponse"
+                  "$ref": "#/components/schemas/InquiryRoutesResponse"
                 }
               }
             }
-          },
-          "403": {
-            "description": "You may not decide this request."
-          },
-          "404": {
-            "description": "Not found or outside your scope."
-          },
-          "409": {
-            "description": "No longer pending, or the candidate moved meanwhile."
           }
         },
         "tags": [
-          "StageRequests"
+          "ClientInquiryRoutes"
         ]
       }
     },
-    "/stage-change-requests/{id}/reject": {
-      "post": {
-        "operationId": "StageRequestsController_reject",
+    "/client-inquiry-routes/{source}": {
+      "put": {
+        "operationId": "ClientInquiryRoutesController_setRoute",
         "parameters": [
           {
-            "name": "id",
+            "name": "source",
             "required": true,
             "in": "path",
             "schema": {
-              "type": "string"
+              "type": "string",
+              "enum": [
+                "WEBSITE",
+                "REFERRAL",
+                "MANUAL",
+                "OTHER"
+              ]
             }
           }
         ],
@@ -12506,7 +12558,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/RejectStageRequestDto"
+                "$ref": "#/components/schemas/SetInquiryRouteDto"
               }
             }
           }
@@ -12517,75 +12569,17 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/StageRequestResponse"
+                  "$ref": "#/components/schemas/InquiryRoutesResponse"
                 }
               }
             }
           },
           "400": {
-            "description": "The reason is missing."
-          },
-          "403": {
-            "description": "You may not decide this request."
-          },
-          "404": {
-            "description": "Not found or outside your scope."
-          },
-          "409": {
-            "description": "No longer pending."
+            "description": "The person is not an active manager or Owner."
           }
         },
         "tags": [
-          "StageRequests"
-        ]
-      }
-    },
-    "/stage-change-requests/{id}/cancel": {
-      "post": {
-        "operationId": "StageRequestsController_cancel",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/StageRequestNoteDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StageRequestResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Not your request."
-          },
-          "404": {
-            "description": "Not found or outside your scope."
-          },
-          "409": {
-            "description": "No longer pending."
-          }
-        },
-        "tags": [
-          "StageRequests"
+          "ClientInquiryRoutes"
         ]
       }
     },
@@ -15915,6 +15909,510 @@
         },
         "tags": [
           "RateEscalations"
+        ]
+      }
+    },
+    "/data-log": {
+      "get": {
+        "operationId": "DataLogController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "source",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "NAUKRI",
+                "LINKEDIN",
+                "INDEED",
+                "APNA",
+                "WORK_INDIA",
+                "SHINE",
+                "FOUNDIT",
+                "INSTAGRAM",
+                "FACEBOOK",
+                "WHATSAPP",
+                "REFERRAL",
+                "WALK_IN",
+                "OTHER"
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "NEW",
+                "CONTACTED",
+                "INTERESTED",
+                "CALLBACK",
+                "NOT_INTERESTED",
+                "CLOSED"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataLogEntryPage"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "DataLog"
+        ]
+      },
+      "post": {
+        "operationId": "DataLogController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateDataLogEntryDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataLogEntryResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input."
+          },
+          "409": {
+            "description": "Your data log already has this phone number."
+          }
+        },
+        "tags": [
+          "DataLog"
+        ]
+      }
+    },
+    "/data-log/{id}": {
+      "get": {
+        "operationId": "DataLogController_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataLogEntryResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          }
+        },
+        "tags": [
+          "DataLog"
+        ]
+      },
+      "patch": {
+        "operationId": "DataLogController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateDataLogEntryDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataLogEntryResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input."
+          },
+          "404": {
+            "description": "Not found, archived or not yours."
+          },
+          "409": {
+            "description": "Your data log already has this phone number."
+          }
+        },
+        "tags": [
+          "DataLog"
+        ]
+      }
+    },
+    "/data-log/{id}/archive": {
+      "post": {
+        "operationId": "DataLogController_archive",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataLogEntryResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, archived or not yours."
+          }
+        },
+        "tags": [
+          "DataLog"
+        ]
+      }
+    },
+    "/stage-change-requests": {
+      "get": {
+        "operationId": "StageRequestsController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PENDING",
+                "APPROVED",
+                "REJECTED",
+                "CANCELLED",
+                "OUT_OF_DATE"
+              ]
+            }
+          },
+          {
+            "name": "toDecide",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StageRequestPage"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "StageRequests"
+        ]
+      },
+      "post": {
+        "operationId": "StageRequestsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateStageRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StageRequestResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not an approval stage, the same stage, or no joining date."
+          },
+          "404": {
+            "description": "Not found or not your candidate."
+          },
+          "409": {
+            "description": "A request is already pending."
+          }
+        },
+        "tags": [
+          "StageRequests"
+        ]
+      }
+    },
+    "/stage-change-requests/{id}/approve": {
+      "post": {
+        "operationId": "StageRequestsController_approve",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StageRequestNoteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StageRequestResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "You may not decide this request."
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          },
+          "409": {
+            "description": "No longer pending, or the candidate moved meanwhile."
+          }
+        },
+        "tags": [
+          "StageRequests"
+        ]
+      }
+    },
+    "/stage-change-requests/{id}/reject": {
+      "post": {
+        "operationId": "StageRequestsController_reject",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RejectStageRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StageRequestResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The reason is missing."
+          },
+          "403": {
+            "description": "You may not decide this request."
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          },
+          "409": {
+            "description": "No longer pending."
+          }
+        },
+        "tags": [
+          "StageRequests"
+        ]
+      }
+    },
+    "/stage-change-requests/{id}/cancel": {
+      "post": {
+        "operationId": "StageRequestsController_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StageRequestNoteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StageRequestResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not your request."
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          },
+          "409": {
+            "description": "No longer pending."
+          }
+        },
+        "tags": [
+          "StageRequests"
         ]
       }
     },
@@ -50990,60 +51488,81 @@
           "submission"
         ]
       },
-      "DataLogEntryResponse": {
+      "ClientProspectResponse": {
         "type": "object",
         "properties": {
           "id": {
             "type": "string",
             "format": "uuid"
           },
-          "name": {
+          "company": {
             "type": "string"
+          },
+          "contactName": {
+            "type": "string",
+            "nullable": true
+          },
+          "email": {
+            "type": "string",
+            "nullable": true
           },
           "phone": {
             "type": "string",
-            "example": "9876543210"
+            "nullable": true
+          },
+          "industry": {
+            "type": "string",
+            "nullable": true
+          },
+          "location": {
+            "type": "string",
+            "nullable": true
           },
           "source": {
             "type": "string",
             "enum": [
-              "NAUKRI",
-              "LINKEDIN",
-              "INDEED",
-              "APNA",
-              "WORK_INDIA",
-              "SHINE",
-              "FOUNDIT",
-              "INSTAGRAM",
-              "FACEBOOK",
-              "WHATSAPP",
+              "WEBSITE",
               "REFERRAL",
-              "WALK_IN",
+              "MANUAL",
               "OTHER"
             ]
           },
-          "status": {
+          "notes": {
+            "type": "string",
+            "nullable": true
+          },
+          "stage": {
             "type": "string",
             "enum": [
               "NEW",
               "CONTACTED",
-              "INTERESTED",
-              "CALLBACK",
-              "NOT_INTERESTED",
-              "CLOSED"
+              "PROPOSAL",
+              "NEGOTIATION",
+              "WON",
+              "LOST"
             ]
           },
-          "nextFollowUpOn": {
-            "type": "string",
-            "format": "date",
-            "nullable": true
-          },
-          "remark": {
+          "lostReason": {
             "type": "string",
             "nullable": true
           },
           "owner": {
             "$ref": "#/components/schemas/PersonSummary"
+          },
+          "inquiryId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "clientId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "convertedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
           },
           "createdAt": {
             "type": "string",
@@ -51057,24 +51576,31 @@
         },
         "required": [
           "id",
-          "name",
+          "company",
+          "contactName",
+          "email",
           "phone",
+          "industry",
+          "location",
           "source",
-          "status",
-          "nextFollowUpOn",
-          "remark",
+          "notes",
+          "stage",
+          "lostReason",
           "owner",
+          "inquiryId",
+          "clientId",
+          "convertedAt",
           "createdAt",
           "archivedAt"
         ]
       },
-      "DataLogEntryPage": {
+      "ClientProspectPage": {
         "type": "object",
         "properties": {
           "items": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/DataLogEntryResponse"
+              "$ref": "#/components/schemas/ClientProspectResponse"
             }
           },
           "total": {
@@ -51094,218 +51620,271 @@
           "pageSize"
         ]
       },
-      "CreateDataLogEntryDto": {
+      "CreateClientProspectDto": {
         "type": "object",
         "properties": {
-          "name": {
+          "company": {
             "type": "string",
+            "example": "Deepa Textiles Pvt Ltd"
+          },
+          "contactName": {
+            "type": "string",
+            "nullable": true,
             "example": "Deepa"
+          },
+          "email": {
+            "type": "string",
+            "nullable": true,
+            "example": "deepa@example.test"
           },
           "phone": {
             "type": "string",
+            "nullable": true,
             "example": "+91 98765 43210"
+          },
+          "industry": {
+            "type": "string",
+            "nullable": true,
+            "example": "BFSI"
+          },
+          "location": {
+            "type": "string",
+            "nullable": true,
+            "example": "Pune"
           },
           "source": {
             "type": "string",
             "enum": [
-              "NAUKRI",
-              "LINKEDIN",
-              "INDEED",
-              "APNA",
-              "WORK_INDIA",
-              "SHINE",
-              "FOUNDIT",
-              "INSTAGRAM",
-              "FACEBOOK",
-              "WHATSAPP",
+              "WEBSITE",
               "REFERRAL",
-              "WALK_IN",
+              "MANUAL",
               "OTHER"
             ]
           },
-          "status": {
-            "type": "string",
-            "enum": [
-              "NEW",
-              "CONTACTED",
-              "INTERESTED",
-              "CALLBACK",
-              "NOT_INTERESTED",
-              "CLOSED"
-            ]
-          },
-          "nextFollowUpOn": {
-            "type": "string",
-            "format": "date",
-            "nullable": true,
-            "example": "2026-11-10"
-          },
-          "remark": {
+          "notes": {
             "type": "string",
             "nullable": true,
             "maxLength": 2000
           }
         },
         "required": [
-          "name",
-          "phone",
+          "company",
           "source"
         ]
       },
-      "UpdateDataLogEntryDto": {
+      "UpdateClientProspectDto": {
         "type": "object",
         "properties": {
-          "name": {
+          "company": {
             "type": "string",
+            "example": "Deepa Textiles Pvt Ltd"
+          },
+          "contactName": {
+            "type": "string",
+            "nullable": true,
             "example": "Deepa"
+          },
+          "email": {
+            "type": "string",
+            "nullable": true,
+            "example": "deepa@example.test"
           },
           "phone": {
             "type": "string",
+            "nullable": true,
             "example": "+91 98765 43210"
+          },
+          "industry": {
+            "type": "string",
+            "nullable": true,
+            "example": "BFSI"
+          },
+          "location": {
+            "type": "string",
+            "nullable": true,
+            "example": "Pune"
           },
           "source": {
             "type": "string",
             "enum": [
-              "NAUKRI",
-              "LINKEDIN",
-              "INDEED",
-              "APNA",
-              "WORK_INDIA",
-              "SHINE",
-              "FOUNDIT",
-              "INSTAGRAM",
-              "FACEBOOK",
-              "WHATSAPP",
+              "WEBSITE",
               "REFERRAL",
-              "WALK_IN",
+              "MANUAL",
               "OTHER"
             ]
           },
-          "status": {
-            "type": "string",
-            "enum": [
-              "NEW",
-              "CONTACTED",
-              "INTERESTED",
-              "CALLBACK",
-              "NOT_INTERESTED",
-              "CLOSED"
-            ]
-          },
-          "nextFollowUpOn": {
-            "type": "string",
-            "format": "date",
-            "nullable": true,
-            "example": "2026-11-10"
-          },
-          "remark": {
+          "notes": {
             "type": "string",
             "nullable": true,
             "maxLength": 2000
           }
         }
       },
-      "StageRequestSubmission": {
+      "MoveClientProspectDto": {
+        "type": "object",
+        "properties": {
+          "stage": {
+            "type": "string",
+            "enum": [
+              "NEW",
+              "CONTACTED",
+              "PROPOSAL",
+              "NEGOTIATION",
+              "WON",
+              "LOST"
+            ]
+          },
+          "lostReason": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "stage"
+        ]
+      },
+      "ClientInquiryResponse": {
         "type": "object",
         "properties": {
           "id": {
             "type": "string",
             "format": "uuid"
           },
-          "stage": {
+          "source": {
             "type": "string",
             "enum": [
-              "INTERESTED",
-              "CV_SUBMITTED",
-              "SCREENING",
-              "INTERVIEW_SCHEDULED",
-              "INTERVIEW_COMPLETED",
-              "SELECTED",
-              "JOINED",
-              "DROPPED"
+              "WEBSITE",
+              "REFERRAL",
+              "MANUAL",
+              "OTHER"
             ]
           },
-          "candidate": {
-            "$ref": "#/components/schemas/SubmissionCandidateSummary"
+          "name": {
+            "type": "string"
           },
-          "requirement": {
-            "$ref": "#/components/schemas/SubmissionRequirementSummary"
+          "company": {
+            "type": "string",
+            "nullable": true
+          },
+          "email": {
+            "type": "string",
+            "nullable": true
+          },
+          "phone": {
+            "type": "string",
+            "nullable": true
+          },
+          "message": {
+            "type": "string"
+          },
+          "assignee": {
+            "$ref": "#/components/schemas/PersonSummary"
+          },
+          "prospectId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
           }
         },
         "required": [
           "id",
-          "stage",
-          "candidate",
-          "requirement"
+          "source",
+          "name",
+          "company",
+          "email",
+          "phone",
+          "message",
+          "assignee",
+          "prospectId",
+          "createdAt"
         ]
       },
-      "StageRequestResponse": {
+      "ClientInquiryPage": {
         "type": "object",
         "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClientInquiryResponse"
+            }
           },
-          "rejectionReason": {
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "CreateClientInquiryDto": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "WEBSITE",
+              "REFERRAL",
+              "MANUAL",
+              "OTHER"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "example": "Deepa"
+          },
+          "company": {
+            "type": "string",
             "nullable": true,
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/SubmissionRejectionReason"
-              }
-            ]
+            "example": "Deepa Textiles Pvt Ltd"
           },
-          "submission": {
-            "$ref": "#/components/schemas/StageRequestSubmission"
+          "email": {
+            "type": "string",
+            "nullable": true,
+            "example": "deepa@example.test"
           },
-          "fromStage": {
+          "phone": {
+            "type": "string",
+            "nullable": true,
+            "example": "+91 98765 43210"
+          },
+          "message": {
+            "type": "string",
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "source",
+          "name",
+          "message"
+        ]
+      },
+      "InquiryRouteResponse": {
+        "type": "object",
+        "properties": {
+          "source": {
             "type": "string",
             "enum": [
-              "INTERESTED",
-              "CV_SUBMITTED",
-              "SCREENING",
-              "INTERVIEW_SCHEDULED",
-              "INTERVIEW_COMPLETED",
-              "SELECTED",
-              "JOINED",
-              "DROPPED"
+              "WEBSITE",
+              "REFERRAL",
+              "MANUAL",
+              "OTHER"
             ]
           },
-          "toStage": {
-            "type": "string",
-            "enum": [
-              "INTERESTED",
-              "CV_SUBMITTED",
-              "SCREENING",
-              "INTERVIEW_SCHEDULED",
-              "INTERVIEW_COMPLETED",
-              "SELECTED",
-              "JOINED",
-              "DROPPED"
-            ]
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "PENDING",
-              "APPROVED",
-              "REJECTED",
-              "CANCELLED",
-              "OUT_OF_DATE"
-            ]
-          },
-          "requestedBy": {
-            "$ref": "#/components/schemas/PersonSummary"
-          },
-          "requestedAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "note": {
-            "type": "string",
-            "nullable": true
-          },
-          "decidedBy": {
+          "assignee": {
             "nullable": true,
             "type": "object",
             "allOf": [
@@ -51313,117 +51892,37 @@
                 "$ref": "#/components/schemas/PersonSummary"
               }
             ]
-          },
-          "decidedAt": {
-            "type": "string",
-            "format": "date-time",
-            "nullable": true
-          },
-          "decisionNote": {
-            "type": "string",
-            "nullable": true
-          },
-          "canDecide": {
-            "type": "boolean"
-          },
-          "canCancel": {
-            "type": "boolean"
           }
         },
         "required": [
-          "id",
-          "rejectionReason",
-          "submission",
-          "fromStage",
-          "toStage",
-          "status",
-          "requestedBy",
-          "requestedAt",
-          "note",
-          "decidedBy",
-          "decidedAt",
-          "decisionNote",
-          "canDecide",
-          "canCancel"
+          "source",
+          "assignee"
         ]
       },
-      "StageRequestPage": {
+      "InquiryRoutesResponse": {
         "type": "object",
         "properties": {
           "items": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/StageRequestResponse"
+              "$ref": "#/components/schemas/InquiryRouteResponse"
             }
-          },
-          "total": {
-            "type": "number"
-          },
-          "page": {
-            "type": "number"
-          },
-          "pageSize": {
-            "type": "number"
           }
         },
         "required": [
-          "items",
-          "total",
-          "page",
-          "pageSize"
+          "items"
         ]
       },
-      "CreateStageRequestDto": {
+      "SetInquiryRouteDto": {
         "type": "object",
         "properties": {
-          "submissionId": {
+          "assigneeId": {
             "type": "string",
             "format": "uuid"
-          },
-          "stage": {
-            "type": "string",
-            "enum": [
-              "SELECTED",
-              "JOINED",
-              "DROPPED"
-            ]
-          },
-          "note": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 500
-          },
-          "rejectionReasonId": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
           }
         },
         "required": [
-          "submissionId",
-          "stage"
-        ]
-      },
-      "StageRequestNoteDto": {
-        "type": "object",
-        "properties": {
-          "note": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 500
-          }
-        }
-      },
-      "RejectStageRequestDto": {
-        "type": "object",
-        "properties": {
-          "note": {
-            "type": "string",
-            "example": "The client has not confirmed the offer yet."
-          }
-        },
-        "required": [
-          "note"
+          "assigneeId"
         ]
       },
       "ClientManager": {
@@ -54954,6 +55453,442 @@
           "total",
           "page",
           "pageSize"
+        ]
+      },
+      "DataLogEntryResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string",
+            "example": "9876543210"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "NAUKRI",
+              "LINKEDIN",
+              "INDEED",
+              "APNA",
+              "WORK_INDIA",
+              "SHINE",
+              "FOUNDIT",
+              "INSTAGRAM",
+              "FACEBOOK",
+              "WHATSAPP",
+              "REFERRAL",
+              "WALK_IN",
+              "OTHER"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "NEW",
+              "CONTACTED",
+              "INTERESTED",
+              "CALLBACK",
+              "NOT_INTERESTED",
+              "CLOSED"
+            ]
+          },
+          "nextFollowUpOn": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "remark": {
+            "type": "string",
+            "nullable": true
+          },
+          "owner": {
+            "$ref": "#/components/schemas/PersonSummary"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "archivedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "phone",
+          "source",
+          "status",
+          "nextFollowUpOn",
+          "remark",
+          "owner",
+          "createdAt",
+          "archivedAt"
+        ]
+      },
+      "DataLogEntryPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DataLogEntryResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "CreateDataLogEntryDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Deepa"
+          },
+          "phone": {
+            "type": "string",
+            "example": "+91 98765 43210"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "NAUKRI",
+              "LINKEDIN",
+              "INDEED",
+              "APNA",
+              "WORK_INDIA",
+              "SHINE",
+              "FOUNDIT",
+              "INSTAGRAM",
+              "FACEBOOK",
+              "WHATSAPP",
+              "REFERRAL",
+              "WALK_IN",
+              "OTHER"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "NEW",
+              "CONTACTED",
+              "INTERESTED",
+              "CALLBACK",
+              "NOT_INTERESTED",
+              "CLOSED"
+            ]
+          },
+          "nextFollowUpOn": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "example": "2026-11-10"
+          },
+          "remark": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "name",
+          "phone",
+          "source"
+        ]
+      },
+      "UpdateDataLogEntryDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Deepa"
+          },
+          "phone": {
+            "type": "string",
+            "example": "+91 98765 43210"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "NAUKRI",
+              "LINKEDIN",
+              "INDEED",
+              "APNA",
+              "WORK_INDIA",
+              "SHINE",
+              "FOUNDIT",
+              "INSTAGRAM",
+              "FACEBOOK",
+              "WHATSAPP",
+              "REFERRAL",
+              "WALK_IN",
+              "OTHER"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "NEW",
+              "CONTACTED",
+              "INTERESTED",
+              "CALLBACK",
+              "NOT_INTERESTED",
+              "CLOSED"
+            ]
+          },
+          "nextFollowUpOn": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "example": "2026-11-10"
+          },
+          "remark": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 2000
+          }
+        }
+      },
+      "StageRequestSubmission": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "stage": {
+            "type": "string",
+            "enum": [
+              "INTERESTED",
+              "CV_SUBMITTED",
+              "SCREENING",
+              "INTERVIEW_SCHEDULED",
+              "INTERVIEW_COMPLETED",
+              "SELECTED",
+              "JOINED",
+              "DROPPED"
+            ]
+          },
+          "candidate": {
+            "$ref": "#/components/schemas/SubmissionCandidateSummary"
+          },
+          "requirement": {
+            "$ref": "#/components/schemas/SubmissionRequirementSummary"
+          }
+        },
+        "required": [
+          "id",
+          "stage",
+          "candidate",
+          "requirement"
+        ]
+      },
+      "StageRequestResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "rejectionReason": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SubmissionRejectionReason"
+              }
+            ]
+          },
+          "submission": {
+            "$ref": "#/components/schemas/StageRequestSubmission"
+          },
+          "fromStage": {
+            "type": "string",
+            "enum": [
+              "INTERESTED",
+              "CV_SUBMITTED",
+              "SCREENING",
+              "INTERVIEW_SCHEDULED",
+              "INTERVIEW_COMPLETED",
+              "SELECTED",
+              "JOINED",
+              "DROPPED"
+            ]
+          },
+          "toStage": {
+            "type": "string",
+            "enum": [
+              "INTERESTED",
+              "CV_SUBMITTED",
+              "SCREENING",
+              "INTERVIEW_SCHEDULED",
+              "INTERVIEW_COMPLETED",
+              "SELECTED",
+              "JOINED",
+              "DROPPED"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "APPROVED",
+              "REJECTED",
+              "CANCELLED",
+              "OUT_OF_DATE"
+            ]
+          },
+          "requestedBy": {
+            "$ref": "#/components/schemas/PersonSummary"
+          },
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "decidedBy": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PersonSummary"
+              }
+            ]
+          },
+          "decidedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "decisionNote": {
+            "type": "string",
+            "nullable": true
+          },
+          "canDecide": {
+            "type": "boolean"
+          },
+          "canCancel": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "rejectionReason",
+          "submission",
+          "fromStage",
+          "toStage",
+          "status",
+          "requestedBy",
+          "requestedAt",
+          "note",
+          "decidedBy",
+          "decidedAt",
+          "decisionNote",
+          "canDecide",
+          "canCancel"
+        ]
+      },
+      "StageRequestPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StageRequestResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "CreateStageRequestDto": {
+        "type": "object",
+        "properties": {
+          "submissionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "stage": {
+            "type": "string",
+            "enum": [
+              "SELECTED",
+              "JOINED",
+              "DROPPED"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          },
+          "rejectionReasonId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          }
+        },
+        "required": [
+          "submissionId",
+          "stage"
+        ]
+      },
+      "StageRequestNoteDto": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          }
+        }
+      },
+      "RejectStageRequestDto": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string",
+            "example": "The client has not confirmed the offer yet."
+          }
+        },
+        "required": [
+          "note"
         ]
       },
       "ExpensePerson": {
