@@ -20171,6 +20171,9 @@ export interface components {
             adjustmentPaise: number;
             paidPaise: number;
             outstandingPaise: number;
+            releasedPaise: number | null;
+            /** @example 2026-12-02 */
+            receiptDueOn: string | null;
             /** @example 2026-12-03 */
             dueOn: string;
             /** @enum {string} */

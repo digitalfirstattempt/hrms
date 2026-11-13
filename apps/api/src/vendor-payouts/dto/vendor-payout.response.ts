@@ -238,6 +238,18 @@ export class VendorPayoutResponse {
   @ApiProperty({ type: 'integer' })
   outstandingPaise: number;
 
+  /**
+   * What the client's receipts so far release of the amount owed (T-1651, FLOW-046): the collected share of the
+   * invoice in force, net of credit notes and write-offs, rounded down; never below `paidPaise`. Null when the
+   * placement has no invoice the caller may read. Informational: eligibility still follows the agreement's conditions.
+   */
+  @ApiProperty({ type: 'integer', nullable: true })
+  releasedPaise: number | null;
+
+  /** `YYYY-MM-DD`: the latest client receipt on the invoice plus 7 days (T-1651, FLOW-047); null when none. */
+  @ApiProperty({ type: String, nullable: true, example: '2026-12-02' })
+  receiptDueOn: string | null;
+
   /** `YYYY-MM-DD`: the joining date plus the vendor's payout days at the time. */
   @ApiProperty({ example: '2026-12-03' })
   dueOn: string;
