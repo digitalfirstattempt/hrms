@@ -7,22 +7,23 @@ import {
   type TestUser,
   bootApp,
   createDeepa,
+  deleteAgencyPayroll,
+  deleteOwnAgency,
   sessionFor,
+  useOwnAgency,
   userIds,
 } from './helpers.js';
 
-/** Months long past and used by no other spec (T-900, D-357): March, April and May 2010. */
+/** Months long past (T-900, D-357): March, April and May 2010. */
 const MARCH = '2010-03';
 const APRIL = '2010-04';
 const MAY = '2010-05';
-const MONTHS = [MARCH, APRIL, MAY].map(
-  (m) => new Date(`${m}-01T00:00:00.000Z`),
-);
 const BASE = '/api/v1/employer-contribution-components';
 
 describe('Employer cost configuration (e2e, T-900)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
+  let agencyId: string;
   let boss: TestUser;
   let manager: TestUser;
   let accounts: TestUser;
@@ -46,20 +47,12 @@ describe('Employer cost configuration (e2e, T-900)', () => {
     if (query) req.query(query);
     return body ? req.send(body) : req;
   };
-  /** The monthly run pays every salaried person in the shared database; the others' payslips go at once so their cleanup is not blocked. */
   const run = async (month: string) => {
     const res = await http()
       .post('/api/v1/payslips/run')
       .set('Cookie', await sessionFor(accounts))
       .set('X-Requested-With', 'fetch')
       .send({ month });
-    const others = { month: { in: MONTHS }, userId: { notIn: userIds } };
-    await prisma.payslipDeduction.deleteMany({ where: { payslip: others } });
-    await prisma.payslipEarning.deleteMany({ where: { payslip: others } });
-    await prisma.payslipEmployerContribution.deleteMany({
-      where: { payslip: others },
-    });
-    await prisma.payslip.deleteMany({ where: others });
     return res;
   };
   const slipOf = (user: TestUser, month: string) =>
@@ -97,6 +90,7 @@ describe('Employer cost configuration (e2e, T-900)', () => {
 
   beforeAll(async () => {
     ({ app, prisma } = await bootApp());
+    agencyId = await useOwnAgency();
     boss = await createDeepa('BOSS');
     manager = await createDeepa('MANAGER', boss.id);
     accounts = await createDeepa('ACCOUNTS', manager.id);
@@ -120,25 +114,14 @@ describe('Employer cost configuration (e2e, T-900)', () => {
   });
 
   afterAll(async () => {
-    const mine = {
-      OR: [{ userId: { in: userIds } }, { generatedById: { in: userIds } }],
-    };
-    await prisma.payslipEmployerContribution.deleteMany({
-      where: { payslip: mine },
-    });
-    await prisma.payslip.deleteMany({ where: mine });
-    await prisma.employerContributionComponentChange.deleteMany({
-      where: { changedById: { in: userIds } },
-    });
-    await prisma.employerContributionComponent.deleteMany({
-      where: { createdById: { in: userIds } },
-    });
+    await deleteAgencyPayroll(prisma, agencyId);
     for (const role of [...ROLES].reverse()) {
       await prisma.user.deleteMany({
         where: { id: { in: userIds }, role, reportsToId: { not: null } },
       });
     }
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    await deleteOwnAgency(prisma);
     await app.close();
   });
 
@@ -415,13 +398,6 @@ describe('Employer cost configuration (e2e, T-900)', () => {
       .set('X-Requested-With', 'fetch')
       .send({ week: '2010-03-29' });
     expect(week.status, JSON.stringify(week.body)).toBe(200);
-    const others = { month: { in: MONTHS }, userId: { notIn: userIds } };
-    await prisma.payslipDeduction.deleteMany({ where: { payslip: others } });
-    await prisma.payslipEarning.deleteMany({ where: { payslip: others } });
-    await prisma.payslipEmployerContribution.deleteMany({
-      where: { payslip: others },
-    });
-    await prisma.payslip.deleteMany({ where: others });
     const slip = await slipOf(weeklyPerson, MARCH);
     // The last of five weeks carries the rest of the month's 1,000.00: 1,000.00 - 4 x 200.00 = 200.00.
     expect(slip?.employerContributions).toContainEqual({

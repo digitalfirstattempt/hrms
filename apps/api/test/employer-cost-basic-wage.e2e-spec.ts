@@ -7,7 +7,10 @@ import {
   type TestUser,
   bootApp,
   createDeepa,
+  deleteAgencyPayroll,
+  deleteOwnAgency,
   sessionFor,
+  useOwnAgency,
   userIds,
 } from './helpers.js';
 
@@ -19,6 +22,7 @@ const BASE = '/api/v1/employer-contribution-components';
 describe('Employer cost on the basic wage (e2e, T-1101)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
+  let agencyId: string;
   let boss: TestUser;
   let manager: TestUser;
   let accounts: TestUser;
@@ -41,6 +45,7 @@ describe('Employer cost on the basic wage (e2e, T-1101)', () => {
 
   beforeAll(async () => {
     ({ app, prisma } = await bootApp());
+    agencyId = await useOwnAgency();
     boss = await createDeepa('BOSS');
     manager = await createDeepa('MANAGER', boss.id);
     accounts = await createDeepa('ACCOUNTS', manager.id);
@@ -58,30 +63,19 @@ describe('Employer cost on the basic wage (e2e, T-1101)', () => {
   });
 
   afterAll(async () => {
-    const mine = {
-      OR: [{ userId: { in: userIds } }, { generatedById: { in: userIds } }],
-    };
-    await prisma.payslipEmployerContribution.deleteMany({
-      where: { payslip: mine },
-    });
-    await prisma.payslip.deleteMany({ where: mine });
     await prisma.salaryChange.deleteMany({
       where: {
         OR: [{ userId: { in: userIds } }, { changedById: { in: userIds } }],
       },
     });
-    await prisma.employerContributionComponentChange.deleteMany({
-      where: { changedById: { in: userIds } },
-    });
-    await prisma.employerContributionComponent.deleteMany({
-      where: { createdById: { in: userIds } },
-    });
+    await deleteAgencyPayroll(prisma, agencyId);
     for (const role of [...ROLES].reverse()) {
       await prisma.user.deleteMany({
         where: { id: { in: userIds }, role, reportsToId: { not: null } },
       });
     }
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    await deleteOwnAgency(prisma);
     await app.close();
   });
 
@@ -271,13 +265,5 @@ describe('Employer cost on the basic wage (e2e, T-1101)', () => {
         });
       }
     }
-    // The run pays every salaried person in the shared database: remove the others' payslips for this month.
-    const others = { month: MONTH_DATE, userId: { notIn: userIds } };
-    await prisma.payslipDeduction.deleteMany({ where: { payslip: others } });
-    await prisma.payslipEarning.deleteMany({ where: { payslip: others } });
-    await prisma.payslipEmployerContribution.deleteMany({
-      where: { payslip: others },
-    });
-    await prisma.payslip.deleteMany({ where: others });
   });
 });
