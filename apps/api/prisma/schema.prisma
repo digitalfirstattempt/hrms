@@ -1039,6 +1039,7 @@ model User {
   vendorLiabilitiesRecovered            VendorPayoutLiability[]               @relation("VendorLiabilityRecoveredBy")
   replacementCasesOpened                ReplacementCase[]                     @relation("ReplacementCaseOpenedBy")
   replacementCasesClosed                ReplacementCase[]                     @relation("ReplacementCaseClosedBy")
+  jobApplicationsViewed                 JobApplication[]                      @relation("JobApplicationViewedBy")
   ownedLeads                            Lead[]                                @relation("LeadOwner")
   ownedVendors                          Vendor[]                              @relation("VendorOwner")
   createdVendors                        Vendor[]                              @relation("VendorCreatedBy")
@@ -2078,6 +2079,8 @@ model Requirement {
   autoStatusAt       DateTime?
   /// Published by the agency to every active vendor (T-848, D-210); false = only the vendors it is shared with (`vendor_requirements`).
   publishedToVendors Boolean                   @default(false)
+  /// The public apply link token (T-1645, D-1190): `/apply/<token>`; null = no public posting. A public job page is meant to be shared, so the token is stored as is.
+  applyToken         String?                   @unique
   /// When it was last published to every vendor (T-883, D-360): the start of the head-start window. Null while unpublished, and for rows published before this column or by a writer that never sets it (no window then).
   publishedAt        DateTime?
   /// Review before release (T-837, D-234). The column default is APPROVED so every writer that never asks (seed, tests, rows from before) stays released; `RequirementsService.create` sets NOT_SUBMITTED.
@@ -2117,6 +2120,8 @@ model Requirement {
   changes                  RequirementChange[]
   /// Pre-screening questions a recruiter answers before putting a candidate forward (T-888, D-161).
   prescreenQuestions       PrescreenQuestion[]
+  /// Forms sent through the public apply link (T-1645, D-1190).
+  jobApplications          JobApplication[]
 
   @@index([clientId])
   @@index([createdById])
@@ -9019,4 +9024,35 @@ model VendorAgreementAcceptance {
   @@unique([vendorId, version])
   @@index([acceptedById])
   @@map("vendor_agreement_acceptances")
+}
+
+/// A form sent through a requirement's public apply link (T-1645, FLOW-018 to FLOW-022, D-1190). Not a candidate: staff read it first.
+model JobApplication {
+  id            String    @id @default(uuid())
+  /// Human code, shown as APP-0001.
+  code          Int       @unique @default(autoincrement())
+  requirementId String
+  name          String
+  /// 10 digits (normalizePhone). One application per phone per requirement.
+  phone         String
+  email         String?
+  /// Free text the applicant typed; searched with contains.
+  skills        String?
+  note          String?
+  /// Where the link was shared: `source` or `utm_source` of the link, `direct` when none.
+  source        String    @default("direct")
+  utmMedium     String?
+  utmCampaign   String?
+  /// First time a member of staff opened it in the Applications tab, and who.
+  viewedAt      DateTime?
+  viewedById    String?
+  createdAt     DateTime  @default(now())
+
+  requirement Requirement @relation(fields: [requirementId], references: [id])
+  viewedBy    User?       @relation("JobApplicationViewedBy", fields: [viewedById], references: [id])
+
+  @@unique([requirementId, phone])
+  @@index([requirementId, createdAt])
+  @@index([viewedById])
+  @@map("job_applications")
 }

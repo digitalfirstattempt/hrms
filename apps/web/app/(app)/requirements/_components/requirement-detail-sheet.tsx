@@ -1,6 +1,6 @@
 "use client";
 
-import { canBroadcastToVendors, canSeeRequirementFee } from "@fa/shared";
+import { canBroadcastToVendors, canManageJobApplications, canSeeRequirementFee } from "@fa/shared";
 import { Archive, GitBranch, Megaphone, Pencil } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -22,6 +22,7 @@ import { RequirementAssignments } from "./requirement-assignments";
 import { RequirementChanges } from "./requirement-changes";
 import { RequirementHistory } from "./requirement-history";
 import { PrescreenQuestions } from "./prescreen-questions";
+import { RequirementApplyLink } from "./requirement-apply-link";
 import { RequirementApproval } from "./requirement-approval";
 import { RequirementApprovalBadge } from "./requirement-approval-badge";
 import { RequirementPriorityBadge } from "./requirement-priority-badge";
@@ -190,6 +191,7 @@ function RequirementDetail({
         <RequirementApproval requirement={req} canSubmit={canWrite} archived={archived} />
         <RequirementVendorVisibility requirement={req} canEdit={canWrite} />
         {canWrite && req.publishedToVendors && <RequirementVisibilityAccess requirementId={req.id} />}
+        {canManageJobApplications(me.role) && <RequirementApplyLink requirementId={req.id} canEdit={!archived} />}
         <RequirementVendorResponses requirementId={req.id} />
         <PrescreenQuestions requirementId={req.id} canEdit={canWrite} />
         <RequirementAssignments requirement={req} canAssign={canAssign} />

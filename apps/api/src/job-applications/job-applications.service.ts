@@ -1,0 +1,284 @@
+import { randomBytes } from 'node:crypto';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { applyLinkPath, cleanApplicationSource } from '@fa/shared';
+import type { SessionUser } from '../auth/dto/session-user.response.js';
+import { requirementScope } from '../common/data-scope.js';
+import { pageArgs } from '../common/pagination.query.js';
+import { isUniqueViolation } from '../common/prisma-errors.js';
+import { READ_TRANSACTION } from '../common/transaction-options.js';
+import type { Prisma } from '../generated/prisma/client.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import type {
+  ApplyDto,
+  ListJobApplicationsQuery,
+} from './dto/job-applications.dto.js';
+import type {
+  ApplyLinkResponse,
+  ApplyReceiptResponse,
+  JobApplicationPage,
+  JobApplicationResponse,
+  PublicJobResponse,
+} from './dto/job-applications.response.js';
+
+type Caller = Pick<
+  SessionUser,
+  'id' | 'role' | 'reportsToId' | 'agencyId' | 'recordScope' | 'branch'
+>;
+
+export const JOB_NOT_OPEN = 'This job is not open for applications.';
+const ALREADY_APPLIED = 'You have already applied for this job.';
+
+/** A public job is open while its requirement is open, approved and not archived. */
+const OPEN_JOB = {
+  archivedAt: null,
+  status: 'OPEN',
+  approvalStatus: 'APPROVED',
+} satisfies Prisma.RequirementWhereInput;
+
+const SELECT = {
+  id: true,
+  code: true,
+  name: true,
+  phone: true,
+  email: true,
+  skills: true,
+  note: true,
+  source: true,
+  utmMedium: true,
+  utmCampaign: true,
+  viewedAt: true,
+  createdAt: true,
+  viewedBy: { select: { id: true, name: true } },
+  requirement: { select: { id: true, code: true, title: true } },
+} satisfies Prisma.JobApplicationSelect;
+
+type Row = Prisma.JobApplicationGetPayload<{ select: typeof SELECT }>;
+
+function respond(row: Row): JobApplicationResponse {
+  return {
+    ...row,
+    viewedAt: row.viewedAt?.toISOString() ?? null,
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
+/** Escapes nothing: Prisma binds the text, `contains` is a plain substring match. */
+function words(text: string): string[] {
+  return text.split(/\s+/).filter((w) => w.length > 0);
+}
+
+/**
+ * Public job posting and applications (T-1645, D-1190). The public side holds only a token and never reads a
+ * client, candidate or staff record; the staff side reads applications through the requirement's data scope.
+ */
+@Injectable()
+export class JobApplicationsService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  // --- public ---
+
+  async publicJob(token: string): Promise<PublicJobResponse> {
+    const job = await this.prisma.requirement.findFirst({
+      where: { applyToken: token, ...OPEN_JOB },
+      select: {
+        title: true,
+        location: true,
+        description: true,
+        experienceMinYears: true,
+        experienceMaxYears: true,
+        qualification: true,
+        industry: true,
+      },
+    });
+    if (!job) throw new NotFoundException(JOB_NOT_OPEN);
+    return job;
+  }
+
+  async apply(token: string, dto: ApplyDto): Promise<ApplyReceiptResponse> {
+    const job = await this.prisma.requirement.findFirst({
+      where: { applyToken: token, ...OPEN_JOB },
+      select: { id: true },
+    });
+    if (!job) throw new NotFoundException(JOB_NOT_OPEN);
+    try {
+      const row = await this.prisma.jobApplication.create({
+        data: {
+          requirementId: job.id,
+          name: dto.name,
+          phone: dto.phone,
+          email: dto.email ?? null,
+          skills: dto.skills ?? null,
+          note: dto.note ?? null,
+          source: cleanApplicationSource(dto.source),
+          utmMedium: dto.utmMedium ?? null,
+          utmCampaign: dto.utmCampaign ?? null,
+        },
+        select: { code: true },
+      });
+      return { reference: `APP-${String(row.code).padStart(4, '0')}` };
+    } catch (error) {
+      if (isUniqueViolation(error))
+        throw new ConflictException(ALREADY_APPLIED);
+      throw error;
+    }
+  }
+
+  // --- staff: the link ---
+
+  private async writable(caller: Caller, requirementId: string) {
+    const requirement = await this.prisma.requirement.findFirst({
+      where: {
+        AND: [
+          { id: requirementId },
+          requirementScope(caller),
+          { archivedAt: null },
+        ],
+      },
+      select: { id: true, applyToken: true },
+    });
+    if (!requirement) throw new NotFoundException('Requirement not found.');
+    return requirement;
+  }
+
+  private async linkOf(
+    requirementId: string,
+    token: string | null,
+  ): Promise<ApplyLinkResponse> {
+    const applicationCount = await this.prisma.jobApplication.count({
+      where: { requirementId },
+    });
+    return {
+      token,
+      path: token ? applyLinkPath(token) : null,
+      applicationCount,
+    };
+  }
+
+  async link(
+    caller: Caller,
+    requirementId: string,
+  ): Promise<ApplyLinkResponse> {
+    const requirement = await this.prisma.requirement.findFirst({
+      where: { AND: [{ id: requirementId }, requirementScope(caller)] },
+      select: { id: true, applyToken: true },
+    });
+    if (!requirement) throw new NotFoundException('Requirement not found.');
+    return this.linkOf(requirement.id, requirement.applyToken);
+  }
+
+  /** Makes the link if there is none and keeps the one that exists. */
+  async enable(
+    caller: Caller,
+    requirementId: string,
+  ): Promise<ApplyLinkResponse> {
+    const requirement = await this.writable(caller, requirementId);
+    if (requirement.applyToken) {
+      return this.linkOf(requirement.id, requirement.applyToken);
+    }
+    const token = randomBytes(32).toString('base64url');
+    // Guarded on "no token yet", so two clicks at once make one link.
+    await this.prisma.requirement.updateMany({
+      where: { id: requirement.id, applyToken: null },
+      data: { applyToken: token },
+    });
+    const fresh = await this.prisma.requirement.findUniqueOrThrow({
+      where: { id: requirement.id },
+      select: { applyToken: true },
+    });
+    return this.linkOf(requirement.id, fresh.applyToken);
+  }
+
+  /** Takes the page down; an old link is a 404 from then on. Applications already sent stay. */
+  async disable(
+    caller: Caller,
+    requirementId: string,
+  ): Promise<ApplyLinkResponse> {
+    const requirement = await this.writable(caller, requirementId);
+    await this.prisma.requirement.update({
+      where: { id: requirement.id },
+      data: { applyToken: null },
+    });
+    return this.linkOf(requirement.id, null);
+  }
+
+  // --- staff: the Applications tab ---
+
+  async list(
+    caller: Caller,
+    query: ListJobApplicationsQuery,
+  ): Promise<JobApplicationPage> {
+    const filters: Prisma.JobApplicationWhereInput[] = [
+      { requirement: requirementScope(caller) },
+    ];
+    if (query.requirementId)
+      filters.push({ requirementId: query.requirementId });
+    if (query.source) filters.push({ source: query.source.toLowerCase() });
+    if (query.unviewed) filters.push({ viewedAt: null });
+    for (const word of words(query.skill ?? '')) {
+      filters.push({
+        OR: [
+          { skills: { contains: word, mode: 'insensitive' } },
+          { note: { contains: word, mode: 'insensitive' } },
+        ],
+      });
+    }
+    if (query.q) {
+      filters.push({
+        OR: [
+          { name: { contains: query.q, mode: 'insensitive' } },
+          { phone: { contains: query.q } },
+          {
+            requirement: { title: { contains: query.q, mode: 'insensitive' } },
+          },
+        ],
+      });
+    }
+    const where: Prisma.JobApplicationWhereInput = { AND: filters };
+    const [rows, total] = await this.prisma.$transaction(
+      [
+        this.prisma.jobApplication.findMany({
+          where,
+          select: SELECT,
+          orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+          ...pageArgs(query),
+        }),
+        this.prisma.jobApplication.count({ where }),
+      ],
+      READ_TRANSACTION,
+    );
+    return {
+      items: rows.map(respond),
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+    };
+  }
+
+  /** Records the first time staff open an application; later opens change nothing. */
+  async markViewed(
+    caller: Caller,
+    id: string,
+  ): Promise<JobApplicationResponse> {
+    const scope: Prisma.JobApplicationWhereInput = {
+      AND: [{ id }, { requirement: requirementScope(caller) }],
+    };
+    const found = await this.prisma.jobApplication.findFirst({
+      where: scope,
+      select: { id: true },
+    });
+    if (!found) throw new NotFoundException('Application not found.');
+    await this.prisma.jobApplication.updateMany({
+      where: { id, viewedAt: null },
+      data: { viewedAt: new Date(), viewedById: caller.id },
+    });
+    const row = await this.prisma.jobApplication.findUniqueOrThrow({
+      where: { id },
+      select: SELECT,
+    });
+    return respond(row);
+  }
+}

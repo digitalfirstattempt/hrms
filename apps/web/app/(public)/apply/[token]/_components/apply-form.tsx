@@ -1,0 +1,143 @@
+"use client";
+
+import { JOB_APPLICATION_NAME_MAX, JOB_APPLICATION_NOTE_MAX, JOB_APPLICATION_SKILLS_MAX } from "@fa/shared";
+import { CheckCircle2 } from "lucide-react";
+import { useSearchParams } from "next/navigation";
+import { useState } from "react";
+import { Field } from "@/components/patterns/field";
+import { Form, FormErrorNote } from "@/components/patterns/form";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
+import { ApiError, errorMessage } from "@/lib/api/errors";
+import { useApply, usePublicJob, type PublicJob } from "./queries";
+
+/**
+ * The job and the form a person sees from a public apply link (T-1645, D-1190). The link's `source` (or `utm_source`),
+ * `utm_medium` and `utm_campaign` travel with the form so staff see where people came from. A job that is closed, off or
+ * unknown shows one sentence and nothing else.
+ */
+export function ApplyForm({ token }: { token: string }) {
+  const job = usePublicJob(token);
+
+  if (job.isPending) return <Skeleton className="h-64 w-full max-w-xl" />;
+  if (job.error) {
+    const closed = job.error instanceof ApiError && job.error.status === 404;
+    return (
+      <Card className="w-full max-w-xl">
+        <CardHeader>
+          <CardTitle className="text-lg">{closed ? "This job is not open" : "Something went wrong"}</CardTitle>
+          <CardDescription>{closed ? "It may have been filled or taken down. Check with the person who sent you the link." : errorMessage(job.error)}</CardDescription>
+        </CardHeader>
+        {!closed && (
+          <CardContent>
+            <Button type="button" variant="outline" onClick={() => job.refetch()}>
+              Try again
+            </Button>
+          </CardContent>
+        )}
+      </Card>
+    );
+  }
+  return <Page token={token} job={job.data} />;
+}
+
+function experienceText(job: PublicJob): string | null {
+  const { experienceMinYears: min, experienceMaxYears: max } = job;
+  if (min !== null && max !== null) return `${min} to ${max} years`;
+  if (min !== null) return `${min}+ years`;
+  if (max !== null) return `Up to ${max} years`;
+  return null;
+}
+
+function Page({ token, job }: { token: string; job: PublicJob }) {
+  const params = useSearchParams();
+  const apply = useApply(token);
+  const [reference, setReference] = useState<string | null>(null);
+
+  if (reference) {
+    return (
+      <Card className="w-full max-w-xl">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-lg">
+            <CheckCircle2 className="size-5 text-success" aria-hidden /> Application sent
+          </CardTitle>
+          <CardDescription>
+            Thank you for applying for {job.title}. Your reference is <span className="font-mono font-medium text-foreground">{reference}</span>. Someone will get in touch if your profile fits.
+          </CardDescription>
+        </CardHeader>
+      </Card>
+    );
+  }
+
+  const facts = [job.location, experienceText(job), job.qualification, job.industry].filter(Boolean);
+  const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const text = (name: string) => String(form.get(name) ?? "").trim();
+    const optional = (name: string) => text(name) || null;
+    const fromLink = (name: string) => params.get(name)?.trim() || undefined;
+    apply.mutate(
+      {
+        name: text("name"),
+        phone: text("phone"),
+        email: optional("email"),
+        skills: optional("skills"),
+        note: optional("note"),
+        source: fromLink("source") ?? fromLink("utm_source"),
+        utmMedium: fromLink("utm_medium") ?? null,
+        utmCampaign: fromLink("utm_campaign") ?? null,
+      },
+      { onSuccess: (receipt) => setReference(receipt.reference) },
+    );
+  };
+
+  return (
+    <div className="grid w-full max-w-xl gap-4">
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-xl">{job.title}</CardTitle>
+          {facts.length > 0 && <CardDescription>{facts.join(" · ")}</CardDescription>}
+        </CardHeader>
+        {job.description && (
+          <CardContent>
+            <p className="text-sm break-words whitespace-pre-line">{job.description}</p>
+          </CardContent>
+        )}
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg">Apply</CardTitle>
+          <CardDescription>Fields marked * are needed.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Form error={apply.error} onSubmit={onSubmit} aria-label="Apply for this job" className="grid gap-4">
+            <Field id="name" label="Your name" required>
+              <Input id="name" name="name" required maxLength={JOB_APPLICATION_NAME_MAX} autoComplete="name" />
+            </Field>
+            <div className="grid items-start gap-4 sm:grid-cols-2">
+              <Field id="phone" label="Mobile number" required hint="10 digits.">
+                <Input id="phone" name="phone" type="tel" required maxLength={20} autoComplete="tel" />
+              </Field>
+              <Field id="email" label="Email">
+                <Input id="email" name="email" type="email" maxLength={254} autoComplete="email" />
+              </Field>
+            </div>
+            <Field id="skills" label="Skills" hint="For example: Excel, Tally, voice calls.">
+              <Textarea id="skills" name="skills" rows={2} maxLength={JOB_APPLICATION_SKILLS_MAX} />
+            </Field>
+            <Field id="note" label="Anything else">
+              <Textarea id="note" name="note" rows={3} maxLength={JOB_APPLICATION_NOTE_MAX} />
+            </Field>
+            <FormErrorNote />
+            <Button type="submit" disabled={apply.isPending}>
+              {apply.isPending ? "Sending…" : "Send application"}
+            </Button>
+          </Form>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

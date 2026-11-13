@@ -1,0 +1,136 @@
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
+import {
+  ApiCreatedResponse,
+  ApiNotFoundResponse,
+  ApiOkResponse,
+  ApiConflictResponse,
+  ApiTooManyRequestsResponse,
+} from '@nestjs/swagger';
+import {
+  JOB_APPLICATION_MANAGE_ROLES,
+  JOB_APPLICATION_READ_ROLES,
+} from '@fa/shared';
+import { CurrentUser } from '../auth/current-user.decorator.js';
+import { SessionUser } from '../auth/dto/session-user.response.js';
+import { Public } from '../auth/public.decorator.js';
+import { Roles } from '../auth/roles.decorator.js';
+import { IntakeThrottleGuard } from '../client-onboarding/intake-throttle.guard.js';
+import { ParseOnboardingTokenPipe } from '../client-onboarding/onboarding-token.js';
+import {
+  ApplyDto,
+  ListJobApplicationsQuery,
+} from './dto/job-applications.dto.js';
+import {
+  ApplyLinkResponse,
+  ApplyReceiptResponse,
+  JobApplicationPage,
+  JobApplicationResponse,
+  PublicJobResponse,
+} from './dto/job-applications.response.js';
+import { JobApplicationsService } from './job-applications.service.js';
+
+const TOO_MANY =
+  'Too many requests from this address. `Retry-After` gives the wait in seconds.';
+
+/**
+ * The public job page and its form (T-1645, D-1190): no session, the token in the path is all there is. Every
+ * request is counted per IP first. A closed, archived or unknown job is one 404.
+ */
+@Public()
+@UseGuards(IntakeThrottleGuard)
+@Controller('public/jobs/:token')
+export class PublicJobsController {
+  constructor(private readonly applications: JobApplicationsService) {}
+
+  @Get()
+  @ApiOkResponse({ type: PublicJobResponse })
+  @ApiNotFoundResponse({ description: 'The job is not open for applications.' })
+  @ApiTooManyRequestsResponse({ description: TOO_MANY })
+  job(
+    @Param('token', ParseOnboardingTokenPipe) token: string,
+  ): Promise<PublicJobResponse> {
+    return this.applications.publicJob(token);
+  }
+
+  @Post('apply')
+  @ApiCreatedResponse({ type: ApplyReceiptResponse })
+  @ApiConflictResponse({ description: 'This phone number already applied.' })
+  @ApiNotFoundResponse({ description: 'The job is not open for applications.' })
+  @ApiTooManyRequestsResponse({ description: TOO_MANY })
+  apply(
+    @Param('token', ParseOnboardingTokenPipe) token: string,
+    @Body() body: ApplyDto,
+  ): Promise<ApplyReceiptResponse> {
+    return this.applications.apply(token, body);
+  }
+}
+
+/** Staff side: the apply link of a requirement, and the Applications tab. */
+@Controller()
+@ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
+export class JobApplicationsController {
+  constructor(private readonly applications: JobApplicationsService) {}
+
+  @Get('job-applications')
+  @Roles(...JOB_APPLICATION_READ_ROLES)
+  @ApiOkResponse({ type: JobApplicationPage })
+  list(
+    @CurrentUser() user: SessionUser,
+    @Query() query: ListJobApplicationsQuery,
+  ): Promise<JobApplicationPage> {
+    return this.applications.list(user, query);
+  }
+
+  @Post('job-applications/:id/view')
+  @HttpCode(200)
+  @Roles(...JOB_APPLICATION_READ_ROLES)
+  @ApiOkResponse({ type: JobApplicationResponse })
+  view(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<JobApplicationResponse> {
+    return this.applications.markViewed(user, id);
+  }
+
+  @Get('requirements/:id/apply-link')
+  @Roles(...JOB_APPLICATION_MANAGE_ROLES)
+  @ApiOkResponse({ type: ApplyLinkResponse })
+  link(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<ApplyLinkResponse> {
+    return this.applications.link(user, id);
+  }
+
+  @Post('requirements/:id/apply-link')
+  @HttpCode(200)
+  @Roles(...JOB_APPLICATION_MANAGE_ROLES)
+  @ApiOkResponse({ type: ApplyLinkResponse })
+  enable(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<ApplyLinkResponse> {
+    return this.applications.enable(user, id);
+  }
+
+  @Post('requirements/:id/apply-link/disable')
+  @HttpCode(200)
+  @Roles(...JOB_APPLICATION_MANAGE_ROLES)
+  @ApiOkResponse({ type: ApplyLinkResponse })
+  disable(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<ApplyLinkResponse> {
+    return this.applications.disable(user, id);
+  }
+}
