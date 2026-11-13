@@ -48826,13 +48826,7 @@
             "format": "date"
           },
           "status": {
-            "type": "string",
-            "enum": [
-              "PENDING",
-              "ACTIVE",
-              "ENDED",
-              "CANCELLED"
-            ]
+            "type": "object"
           },
           "createdBy": {
             "$ref": "#/components/schemas/AssigneeSummary"
