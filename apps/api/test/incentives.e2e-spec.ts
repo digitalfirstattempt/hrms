@@ -1,4 +1,3 @@
-import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES, type Role } from '@fa/shared';
@@ -19,12 +18,15 @@ import {
   type TestUser,
   bootApp,
   createDeepa,
+  deleteAgencyPayroll,
+  deleteOwnAgency,
   sessionFor,
+  useOwnAgency,
   userIds,
   deleteHelperInvoices,
 } from './helpers.js';
 
-/** A month long past, so the payroll run in these tests can't touch real dev payslips or another spec's months. */
+/** A month long past, so the payroll run can't touch real dev payslips. The file has its own agency (T-1670). */
 const PAY_MONTH = '2005-02';
 const PAY_MONTH_DATE = new Date('2005-02-01T00:00:00.000Z');
 
@@ -39,6 +41,7 @@ const PAY_MONTH_DATE = new Date('2005-02-01T00:00:00.000Z');
 describe('Incentives (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
+  let agencyId: string;
   const run = randomUUID().slice(0, 8);
   const candidateIds: string[] = [];
   const clientIds: string[] = [];
@@ -126,7 +129,7 @@ describe('Incentives (e2e)', () => {
     requirementIds.push(requirement.id);
     const candidate = await prisma.candidate.create({
       data: {
-        agencyId: BOOTSTRAP_AGENCY_ID,
+        agencyId,
         name: `Deepa ${run} candidate`,
         phone: `9${Math.floor(Math.random() * 1e9)
           .toString()
@@ -169,6 +172,7 @@ describe('Incentives (e2e)', () => {
 
   beforeAll(async () => {
     ({ app, prisma } = await bootApp());
+    agencyId = await useOwnAgency();
     boss = await person('BOSS', 'boss', null);
     manager = await person('MANAGER', 'manager', boss.id);
     manager2 = await person('MANAGER', 'manager2', boss.id);
@@ -181,7 +185,7 @@ describe('Incentives (e2e)', () => {
     const makeClient = (name: string, extra: object) =>
       prisma.client.create({
         data: {
-          agencyId: BOOTSTRAP_AGENCY_ID,
+          agencyId,
           name: `Deepa ${run} ${name}`,
           managerId: manager.id,
           createdById: boss.id,
@@ -235,13 +239,7 @@ describe('Incentives (e2e)', () => {
       where: { createdById: { in: userIds } },
     });
     const payslips = { userId: { in: userIds } };
-    await prisma.payslipEarning.deleteMany({ where: { payslip: payslips } });
-    await prisma.payslipDeduction.deleteMany({ where: { payslip: payslips } });
-    await prisma.payslipEmployerContribution.deleteMany({
-      where: { payslip: payslips },
-    });
-    await prisma.payslipVoid.deleteMany({ where: { payslip: payslips } });
-    await prisma.payslip.deleteMany({ where: payslips });
+    await deleteAgencyPayroll(prisma, agencyId);
     const joinings = { submission: { candidateId: { in: candidateIds } } };
     await prisma.joiningChange.deleteMany({ where: { joining: joinings } });
     await deleteHelperInvoices(prisma);
@@ -266,6 +264,7 @@ describe('Incentives (e2e)', () => {
       });
     }
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    await deleteOwnAgency(prisma);
     await app.close();
   });
 
@@ -346,7 +345,7 @@ describe('Incentives (e2e)', () => {
       // A Manager may only name a client they can read; another Manager's client is a 400.
       const stranger = await prisma.client.create({
         data: {
-          agencyId: BOOTSTRAP_AGENCY_ID,
+          agencyId,
           name: `Deepa ${run} Stranger`,
           managerId: manager2.id,
           createdById: boss.id,
@@ -1076,15 +1075,6 @@ describe('Incentives (e2e)', () => {
       const runPayroll = async () => {
         const res = await post(accounts, '/payslips/run', { month: PAY_MONTH });
         // Payslips the run wrote for people other spec files made go at once, so their cleanup isn't blocked.
-        const others = { month: PAY_MONTH_DATE, userId: { notIn: userIds } };
-        await prisma.payslipDeduction.deleteMany({
-          where: { payslip: others },
-        });
-        await prisma.payslipEarning.deleteMany({ where: { payslip: others } });
-        await prisma.payslipEmployerContribution.deleteMany({
-          where: { payslip: others },
-        });
-        await prisma.payslip.deleteMany({ where: others });
         return res;
       };
       const ran = await runPayroll();
@@ -1194,13 +1184,6 @@ describe('Incentives (e2e)', () => {
       await prisma.payslip.deleteMany({ where: { userId: bea.id } });
       const res = await post(accounts, '/payslips/run', { month: PAY_MONTH });
       expect(res.status).toBe(200);
-      const others = { month: PAY_MONTH_DATE, userId: { notIn: userIds } };
-      await prisma.payslipDeduction.deleteMany({ where: { payslip: others } });
-      await prisma.payslipEarning.deleteMany({ where: { payslip: others } });
-      await prisma.payslipEmployerContribution.deleteMany({
-        where: { payslip: others },
-      });
-      await prisma.payslip.deleteMany({ where: others });
       expect(
         (
           await prisma.incentive.findUniqueOrThrow({

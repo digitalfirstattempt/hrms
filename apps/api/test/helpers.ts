@@ -53,6 +53,8 @@ let app: INestApplication | undefined;
 let prisma: PrismaService | undefined;
 const cookies = new Map<string, string>();
 let hash: Promise<string> | undefined;
+/** The agency `createDeepa` puts people in: the bootstrap one, or the file's own after `useOwnAgency` (T-1670). */
+let fileAgencyId = BOOTSTRAP_AGENCY_ID;
 
 /**
  * Builds the app the way production does (`configureApp`) and listens on 127.0.0.1 (T-025).
@@ -97,9 +99,74 @@ export function testPasswordHash(): Promise<string> {
 }
 
 /**
+ * Makes an agency for this spec file alone, and every later `createDeepa` puts its person there (T-1670). Payroll config
+ * (earning, deduction and employer contribution components) is agency-wide, and a run pays everyone salaried in the
+ * caller's agency, so files sharing the bootstrap agency read, pay and block the cleanup of each other's rows. A file
+ * that writes payroll config or runs payroll calls this in `beforeAll`, after `bootApp`. Each file has its own module
+ * instance, so the switch never leaks into another file. Cleanup: `deleteAgencyPayroll` before the file's users go,
+ * `deleteOwnAgency` after.
+ */
+export async function useOwnAgency(): Promise<string> {
+  if (!prisma) throw new Error('Call bootApp() before useOwnAgency().');
+  const agency = await prisma.agency.create({
+    data: { name: 'Deepa Staffing' },
+    select: { id: true },
+  });
+  fileAgencyId = agency.id;
+  return agency.id;
+}
+
+/**
+ * Deletes an agency's payslips (with their lines, voids, approvals and disbursements) and its payroll config: earning,
+ * deduction and employer contribution components, overrides, exemptions and their audit rows (T-1670).
+ */
+export async function deleteAgencyPayroll(
+  prisma: PrismaService,
+  agencyId: string,
+) {
+  const payslip = { user: { agencyId } };
+  await prisma.payslipVoid.deleteMany({
+    where: { OR: [{ payslip }, { replacement: payslip }] },
+  });
+  await prisma.payslipApprovalEvent.deleteMany({ where: { payslip } });
+  await prisma.payslipDisbursementEvent.deleteMany({
+    where: { disbursement: { payslip } },
+  });
+  await prisma.payslipDisbursement.deleteMany({ where: { payslip } });
+  await prisma.incentive.updateMany({
+    where: { payslip },
+    data: { payslipId: null },
+  });
+  await prisma.payslipDeduction.deleteMany({ where: { payslip } });
+  await prisma.payslipEarning.deleteMany({ where: { payslip } });
+  await prisma.payslipEmployerContribution.deleteMany({ where: { payslip } });
+  await prisma.payslip.deleteMany({ where: payslip });
+  const own = { agencyId };
+  await prisma.deductionOverrideChange.deleteMany({
+    where: { override: { component: own } },
+  });
+  await prisma.deductionOverride.deleteMany({ where: { component: own } });
+  await prisma.deductionComponentChange.deleteMany({ where: own });
+  await prisma.deductionComponent.deleteMany({ where: own });
+  await prisma.earningComponentChange.deleteMany({ where: own });
+  await prisma.earningComponent.deleteMany({ where: own });
+  await prisma.employerContributionComponentChange.deleteMany({ where: own });
+  await prisma.employerContributionComponent.deleteMany({ where: own });
+  await prisma.employerCostExemptionChange.deleteMany({ where: own });
+  await prisma.employerCostExemption.deleteMany({ where: own });
+}
+
+/** Deletes the agency `useOwnAgency` made, with its subscription rows. Call it after the file's users are gone. */
+export async function deleteOwnAgency(prisma: PrismaService) {
+  if (fileAgencyId === BOOTSTRAP_AGENCY_ID) return;
+  await deleteAgencySubscriptions(prisma, [fileAgencyId]);
+  await prisma.agency.delete({ where: { id: fileAgencyId } });
+}
+
+/**
  * A person named Deepa with a unique email, who signs in with `PASSWORD`. `extra` sets any other
  * column (`name`, `designation`, `shiftStartMinute`, `salaryPaise`, ...). The id goes into
- * `userIds` for cleanup.
+ * `userIds` for cleanup. The person is in the bootstrap agency, or the file's own after `useOwnAgency`.
  */
 export async function createDeepa(
   role: Role,
@@ -109,7 +176,7 @@ export async function createDeepa(
   if (!prisma) throw new Error('Call bootApp() before createDeepa().');
   const user = await prisma.user.create({
     data: {
-      agencyId: BOOTSTRAP_AGENCY_ID,
+      agencyId: fileAgencyId,
       name: 'Deepa',
       email: `deepa+${randomUUID()}@example.test`,
       passwordHash: await testPasswordHash(),
