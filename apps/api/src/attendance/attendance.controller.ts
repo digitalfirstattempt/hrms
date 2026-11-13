@@ -22,6 +22,7 @@ import {
   TodayAttendanceResponse,
 } from './dto/attendance.response.js';
 import { IdleBreakDto } from './dto/idle-break.dto.js';
+import { StartBreakDto } from './dto/shortfall.dto.js';
 import { MonthAttendanceQuery } from './dto/month-attendance.query.js';
 import {
   ListAttendanceQuery,
@@ -78,8 +79,9 @@ export class AttendanceController {
   })
   startBreak(
     @CurrentUser() user: SessionUser,
+    @Body() body: StartBreakDto,
   ): Promise<TodayAttendanceResponse> {
-    return this.attendance.startBreak(user);
+    return this.attendance.startBreak(user, new Date(), body.category);
   }
 
   /**

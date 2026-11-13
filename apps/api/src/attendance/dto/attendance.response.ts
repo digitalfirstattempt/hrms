@@ -1,6 +1,8 @@
 import {
   ATTENDANCE_STATUSES,
+  BREAK_CATEGORIES,
   type AttendanceStatus,
+  type BreakCategory,
   type Page,
 } from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
@@ -85,6 +87,10 @@ export class TodayAttendanceResponse {
   /** The open break was started by the web app after idle time (T-818), not by the button. */
   @ApiProperty()
   breakAuto: boolean;
+
+  /** What the open break is called (T-1634): BREAK unless the person chose lunch or tea. */
+  @ApiProperty({ enum: BREAK_CATEGORIES })
+  breakCategory: BreakCategory;
 
   /** Minutes with no input before the web app starts an automatic break (`presence.idleMinutes`). */
   @ApiProperty({ type: Number })

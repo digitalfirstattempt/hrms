@@ -87,3 +87,23 @@ export const LEAVE_POLICY_ACTION_LABEL: Record<LeavePolicyAction, string> = {
 
 /** Longest leave type name and holiday name, in characters. */
 export const MAX_LEAVE_NAME_LENGTH = 60;
+
+/** What a break is called (T-1634). Automatic (idle) breaks are always BREAK. The API's Prisma enum `BreakCategory` uses this list. */
+export const BREAK_CATEGORIES = ["BREAK", "LUNCH", "TEA"] as const;
+export type BreakCategory = (typeof BREAK_CATEGORIES)[number];
+
+export const BREAK_CATEGORY_LABEL: Record<BreakCategory, string> = {
+  BREAK: "Break",
+  LUNCH: "Lunch",
+  TEA: "Tea",
+};
+
+/** Where a day's active-hours shortfall is (T-1634): approved = excused, rejected = stands. The Prisma enum `ShortfallStatus` uses this list. */
+export const SHORTFALL_STATUSES = ["PENDING", "APPROVED", "REJECTED"] as const;
+export type ShortfallStatus = (typeof SHORTFALL_STATUSES)[number];
+
+export const SHORTFALL_STATUS_LABEL: Record<ShortfallStatus, string> = {
+  PENDING: "Waiting",
+  APPROVED: "Excused",
+  REJECTED: "Not excused",
+};

@@ -245,7 +245,7 @@ describe('AttendanceService breaks (T-798)', () => {
       checkOutAt: null,
     });
     expect(prisma.attendanceBreak.create).toHaveBeenCalledWith({
-      data: { attendanceDayId: 'a1', startedAt: NOW },
+      data: { attendanceDayId: 'a1', startedAt: NOW, category: 'BREAK' },
       select: { id: true },
     });
   });

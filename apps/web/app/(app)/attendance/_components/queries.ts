@@ -36,7 +36,7 @@ export function useBreak() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (action: "start" | "end") =>
-      action === "start" ? unwrap(api.POST("/attendance/break/start")) : unwrap(api.POST("/attendance/break/end")),
+      action === "start" ? unwrap(api.POST("/attendance/break/start", { body: {} })) : unwrap(api.POST("/attendance/break/end")),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: [ATTENDANCE] }),
   });
 }
