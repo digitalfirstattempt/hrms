@@ -236,6 +236,15 @@ export const APP_SETTINGS = {
     description:
       "When off, only recruiters have monthly targets and a rank (D-055). When on, the Owner and Managers can set a Team Lead's targets, Team Leads are ranked in their own list (recruiter ranks do not change) and each Team Lead sees their own month.",
   },
+  "attendance.activeHoursTargetMinutes": {
+    type: "integer",
+    default: 0,
+    min: 0,
+    max: 1440,
+    label: "Daily active-hours target (minutes)",
+    description:
+      "Minutes a person should work in a day, breaks taken out (D-156). A checked-out day under it raises a shortfall their manager approves (excused) or rejects. 0 turns the target off.",
+  },
   "presence.idleMinutes": {
     type: "integer",
     default: 10,

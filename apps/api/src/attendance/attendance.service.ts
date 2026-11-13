@@ -4,6 +4,7 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
+import type { BreakCategory } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { formatShiftTime } from '../auth/shift.js';
 import {
@@ -205,7 +206,7 @@ export class AttendanceService {
       record && !record.checkOutAt
         ? await this.prisma.attendanceBreak.findFirst({
             where: { attendanceDayId: record.id, endedAt: null },
-            select: { startedAt: true, auto: true },
+            select: { startedAt: true, auto: true, category: true },
           })
         : null;
     return {
@@ -216,6 +217,7 @@ export class AttendanceService {
       record: record ? toRecord(record, now) : null,
       breakStartedAt: onBreak?.startedAt.toISOString() ?? null,
       breakAuto: onBreak?.auto ?? false,
+      breakCategory: onBreak?.category ?? 'BREAK',
       idleMinutes: await this.settings.get(
         'presence.idleMinutes',
         caller.agencyId,
@@ -325,6 +327,7 @@ export class AttendanceService {
         data: { endedAt: now },
       });
     });
+    await this.raiseShortfall(caller, record.id, now);
     // Show the row that was closed, which may be the previous day's.
     const closed = await this.prisma.attendanceDay.findFirst({
       where: { id: record.id },
@@ -340,12 +343,55 @@ export class AttendanceService {
   }
 
   /**
+   * Raises a PENDING shortfall when the closed day's worked minutes (breaks out) are under the agency's
+   * `attendance.activeHoursTargetMinutes` (T-1634). 0 = no target. One per day (unique); a repeat is a no-op.
+   * Never fails the check-out: an error is logged.
+   */
+  private async raiseShortfall(
+    caller: Caller,
+    dayId: string,
+    now: Date,
+  ): Promise<void> {
+    try {
+      const target = await this.settings.get(
+        'attendance.activeHoursTargetMinutes',
+        caller.agencyId,
+      );
+      if (target <= 0) return;
+      const day = await this.prisma.attendanceDay.findFirst({
+        where: { id: dayId },
+        select: {
+          checkInAt: true,
+          checkOutAt: true,
+          breaks: { select: { startedAt: true, endedAt: true } },
+        },
+      });
+      const worked = day
+        ? workedMinutes(day.checkInAt, day.checkOutAt ?? now, day.breaks)
+        : null;
+      if (worked === null || worked >= target) return;
+      await this.prisma.attendanceShortfall.create({
+        data: {
+          attendanceDayId: dayId,
+          targetMinutes: target,
+          shortMinutes: target - worked,
+        },
+        select: { id: true },
+      });
+    } catch (error) {
+      if (isUniqueViolation(error)) return;
+      this.logger.error(`Could not raise a shortfall for ${dayId}`, error);
+    }
+  }
+
+  /**
    * Starts a break on the caller's open check-in (T-798, F-054, D-132). 409 when they are not checked
    * in, or already on a break (a racing second click hits the partial unique index).
    */
   async startBreak(
     caller: Caller,
     now = new Date(),
+    category: BreakCategory = 'BREAK',
   ): Promise<TodayAttendanceResponse> {
     const open = await this.openDayOf(caller, now);
     if (!open) {
@@ -353,7 +399,7 @@ export class AttendanceService {
     }
     try {
       await this.prisma.attendanceBreak.create({
-        data: { attendanceDayId: open.id, startedAt: now },
+        data: { attendanceDayId: open.id, startedAt: now, category },
         select: { id: true },
       });
     } catch (error) {

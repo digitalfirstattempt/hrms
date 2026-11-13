@@ -1268,6 +1268,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/attendance/shortfalls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ShortfallsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/attendance/shortfalls/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ShortfallsController_approve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/attendance/shortfalls/{id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ShortfallsController_reject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/leave-policy/types": {
         parameters: {
             query?: never;
@@ -11292,7 +11340,13 @@ export interface components {
             /** Format: date-time */
             breakStartedAt: string | null;
             breakAuto: boolean;
+            /** @enum {string} */
+            breakCategory: "BREAK" | "LUNCH" | "TEA";
             idleMinutes: number;
+        };
+        StartBreakDto: {
+            /** @enum {string} */
+            category?: "BREAK" | "LUNCH" | "TEA";
         };
         IdleBreakDto: {
             /** Format: date-time */
@@ -11481,6 +11535,35 @@ export interface components {
         };
         RejectLeaveDto: {
             /** @example Two people on the team are already off that week. */
+            note: string;
+        };
+        ShortfallResponse: {
+            /** Format: uuid */
+            id: string;
+            person: components["schemas"]["PersonSummary"];
+            /** Format: date */
+            day: string;
+            targetMinutes: number;
+            shortMinutes: number;
+            /** @enum {string} */
+            status: "PENDING" | "APPROVED" | "REJECTED";
+            decidedBy: components["schemas"]["PersonSummary"] | null;
+            /** Format: date-time */
+            decidedAt: string | null;
+            note: string | null;
+            canDecide: boolean;
+        };
+        ShortfallPage: {
+            items: components["schemas"]["ShortfallResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        ShortfallNoteDto: {
+            note?: string | null;
+        };
+        RejectShortfallDto: {
+            /** @example No approved reason for the missing hours. */
             note: string;
         };
         LeaveTypeResponse: {
@@ -24118,7 +24201,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartBreakDto"];
+            };
+        };
         responses: {
             200: {
                 headers: {
@@ -24537,6 +24624,123 @@ export interface operations {
                 content?: never;
             };
             /** @description Already decided, cancelled or started. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ShortfallsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                status?: "PENDING" | "APPROVED" | "REJECTED";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShortfallPage"];
+                };
+            };
+        };
+    };
+    ShortfallsController_approve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShortfallNoteDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShortfallResponse"];
+                };
+            };
+            /** @description You may not decide this shortfall. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No longer pending. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ShortfallsController_reject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RejectShortfallDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShortfallResponse"];
+                };
+            };
+            /** @description You may not decide this shortfall. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No longer pending. */
             409: {
                 headers: {
                     [name: string]: unknown;

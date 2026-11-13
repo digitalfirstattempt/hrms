@@ -1,0 +1,122 @@
+import { INestApplication } from '@nestjs/common';
+import { APP_SETTINGS, ROLES } from '@fa/shared';
+import request from 'supertest';
+import { AppSettingsService } from './../src/app-settings/app-settings.service.js';
+import { PrismaService } from './../src/prisma/prisma.service.js';
+import { bootApp, createDeepa, sessionFor, userIds } from './helpers.js';
+
+/** Break categories, auto break kept as BREAK, and the active-hours shortfall (T-1634). */
+describe('Attendance shortfall and break category (e2e, T-1634)', () => {
+  let app: INestApplication;
+  let prisma: PrismaService;
+
+  const post = (cookie: string, path: string, body: object = {}) =>
+    request(app.getHttpServer())
+      .post(`/api/v1${path}`)
+      .set('Cookie', cookie)
+      .set('X-Requested-With', 'fetch')
+      .send(body);
+  const get = (cookie: string, path: string) =>
+    request(app.getHttpServer()).get(`/api/v1${path}`).set('Cookie', cookie);
+
+  beforeAll(async () => {
+    // Every file shares the settings, so the 24-hour target is stubbed for this app only.
+    ({ app, prisma } = await bootApp({
+      overrides: [
+        {
+          provide: AppSettingsService,
+          useValue: {
+            get: async (key: keyof typeof APP_SETTINGS) =>
+              key === 'attendance.activeHoursTargetMinutes'
+                ? 1440
+                : APP_SETTINGS[key].default,
+          },
+        },
+      ],
+    }));
+  });
+
+  afterAll(async () => {
+    await prisma.attendanceDay.deleteMany({
+      where: { userId: { in: userIds } },
+    });
+    for (const role of [...ROLES].reverse()) {
+      await prisma.user.deleteMany({
+        where: { id: { in: userIds }, role, reportsToId: { not: null } },
+      });
+    }
+    await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    await app.close();
+  });
+
+  async function org() {
+    const boss = await createDeepa('BOSS');
+    const manager = await createDeepa('MANAGER', boss.id);
+    const tl = await createDeepa('TL', manager.id);
+    const recruiter = await createDeepa('RECRUITER', tl.id);
+    return { boss, manager, tl, recruiter };
+  }
+
+  it('starts a lunch break, and a plain break when no category is sent', async () => {
+    const { recruiter } = await org();
+    const cookie = await sessionFor(recruiter);
+    const lunch = await post(cookie, '/attendance/break/start', {
+      category: 'LUNCH',
+    }).expect(200);
+    expect(lunch.body.breakCategory).toBe('LUNCH');
+    await post(cookie, '/attendance/break/end').expect(200);
+    const plain = await post(cookie, '/attendance/break/start').expect(200);
+    expect(plain.body.breakCategory).toBe('BREAK');
+    await post(cookie, '/attendance/break/end').expect(200);
+    await post(cookie, '/attendance/break/start', { category: 'NAP' }).expect(
+      400,
+    );
+  });
+
+  it('raises a shortfall at check-out; the manager approves, others cannot, it is decided once', async () => {
+    const { boss, manager, tl, recruiter } = await org();
+    const rec = await sessionFor(recruiter);
+    await post(rec, '/attendance/check-out').expect(200);
+
+    const mgr = await sessionFor(manager);
+    const list = await get(mgr, '/attendance/shortfalls?status=PENDING').expect(
+      200,
+    );
+    const row = list.body.items.find(
+      (r: { person: { id: string } }) => r.person.id === recruiter.id,
+    );
+    expect(row.shortMinutes).toBeGreaterThan(0);
+    expect(row.targetMinutes).toBe(1440);
+    expect(row.canDecide).toBe(false);
+
+    // The team lead is the recruiter's own manager, so may decide.
+    const tlCookie = await sessionFor(tl);
+    const tlList = await get(tlCookie, '/attendance/shortfalls').expect(200);
+    const tlRow = tlList.body.items.find(
+      (r: { id: string }) => r.id === row.id,
+    );
+    expect(tlRow.canDecide).toBe(true);
+
+    // A recruiter has no access to the board.
+    await get(rec, '/attendance/shortfalls').expect(403);
+    // Reject needs a reason.
+    await post(tlCookie, `/attendance/shortfalls/${row.id}/reject`, {}).expect(
+      400,
+    );
+    // The Manager (two levels up) is not the person's manager: seen, not decided.
+    await post(mgr, `/attendance/shortfalls/${row.id}/approve`).expect(403);
+
+    const done = await post(
+      tlCookie,
+      `/attendance/shortfalls/${row.id}/reject`,
+      { note: 'No reason given.' },
+    ).expect(200);
+    expect(done.body.status).toBe('REJECTED');
+    expect(done.body.decidedBy.id).toBe(tl.id);
+    expect(done.body.canDecide).toBe(false);
+    await post(
+      await sessionFor(boss),
+      `/attendance/shortfalls/${row.id}/approve`,
+    ).expect(409);
+  });
+});

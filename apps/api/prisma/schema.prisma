@@ -982,6 +982,7 @@ model User {
   agencyBrandingEdits                   AgencyBranding[]                      @relation("AgencyBrandingUpdatedBy")
   agencyTemplateEdits                   AgencyNotificationTemplate[]          @relation("AgencyTemplateUpdatedBy")
   appSettingEdits                       AppSetting[]                          @relation("AppSettingUpdatedBy")
+  shortfallDecisions                    AttendanceShortfall[]                 @relation("ShortfallDecidedBy")
   appSettingChanges                     AppSettingChange[]                    @relation("AppSettingChangeBy")
   leavePolicyEdits                      LeavePolicy[]                         @relation("LeavePolicyUpdatedBy")
   leavePolicyChanges                    LeavePolicyChange[]                   @relation("LeavePolicyChangeBy")
@@ -3831,6 +3832,7 @@ model AttendanceDay {
 
   user   User              @relation("AttendanceUser", fields: [userId], references: [id], onDelete: Cascade)
   breaks AttendanceBreak[]
+  shortfall AttendanceShortfall?
 
   @@unique([userId, day])
   @@index([day])
@@ -3848,6 +3850,8 @@ model AttendanceBreak {
   endedAt         DateTime?
   /// True when the web app started it after the person sat idle (T-818); false for the button.
   auto            Boolean   @default(false)
+  /// What the person called it: a plain break, lunch or tea (T-1634). Automatic breaks are always BREAK.
+  category        BreakCategory @default(BREAK)
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
@@ -3856,6 +3860,42 @@ model AttendanceBreak {
   @@unique([attendanceDayId], where: raw("\"endedAt\" IS NULL"))
   @@index([attendanceDayId])
   @@map("attendance_breaks")
+}
+
+/// Kind of break (T-1634). Matches `BREAK_CATEGORIES` in @fa/shared.
+enum BreakCategory {
+  BREAK
+  LUNCH
+  TEA
+}
+
+/// Where a day's active-hours shortfall is (T-1634). Matches `SHORTFALL_STATUSES` in @fa/shared.
+enum ShortfallStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+/// A checked-out day whose worked minutes (breaks out) fell under the agency's `attendance.activeHoursTargetMinutes`
+/// (T-1634). Written once at check-out; the person's manager (or the Owner) approves (excused) or rejects it with a
+/// note. The decision columns are the audit: who, when, to which status. Deleted with its day.
+model AttendanceShortfall {
+  id              String          @id @default(uuid())
+  attendanceDayId String          @unique
+  /// Target minutes minus worked minutes, at least 1.
+  shortMinutes    Int
+  targetMinutes   Int
+  status          ShortfallStatus @default(PENDING)
+  decidedById     String?
+  decidedAt       DateTime?
+  note            String?
+  createdAt       DateTime        @default(now())
+
+  attendanceDay AttendanceDay @relation(fields: [attendanceDayId], references: [id], onDelete: Cascade)
+  decidedBy     User?         @relation("ShortfallDecidedBy", fields: [decidedById], references: [id])
+
+  @@index([status, createdAt])
+  @@map("attendance_shortfalls")
 }
 
 /// The last time a signed-in person sent a request that counts as activity (T-798, F-054, D-132). One row per

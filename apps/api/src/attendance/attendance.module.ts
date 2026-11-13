@@ -6,12 +6,14 @@ import { AttendanceController } from './attendance.controller.js';
 import { AttendanceService } from './attendance.service.js';
 import { LeavesController } from './leaves.controller.js';
 import { LeavesService } from './leaves.service.js';
+import { ShortfallsController } from './shortfalls.controller.js';
+import { ShortfallsService } from './shortfalls.service.js';
 
 /** Attendance and leave (T-402, D-033): both live under the `attendance` NavItem. */
 @Module({
   imports: [AppSettingsModule, LeavePolicyModule, PresenceModule],
-  controllers: [AttendanceController, LeavesController],
-  providers: [AttendanceService, LeavesService],
+  controllers: [AttendanceController, LeavesController, ShortfallsController],
+  providers: [AttendanceService, LeavesService, ShortfallsService],
   exports: [AttendanceService],
 })
 export class AttendanceModule {}
