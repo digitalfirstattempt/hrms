@@ -10260,6 +10260,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/platform/notification-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PlatformNotificationEventsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/platform/notification-events/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["PlatformNotificationEventsController_set"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/usage-analytics": {
         parameters: {
             query?: never;
@@ -21360,6 +21392,21 @@ export interface components {
             /** @description true grants platform admin, false takes it away. */
             platformAdmin: boolean;
             note?: string | null;
+        };
+        PlatformNotificationEventResponse: {
+            /** @enum {string} */
+            kind: "TASK_ASSIGNED" | "FOLLOW_UP_ASSIGNED" | "MEETING_INVITED" | "MEETING_RESCHEDULED" | "MEETING_CANCELLED" | "LEAVE_ASKED" | "LEAVE_DECIDED" | "LEAVE_CANCELLED" | "REWARD_GIVEN" | "INTERVIEW_REMINDER" | "INCENTIVE_APPROVED" | "PAYSLIP_READY" | "EXPENSE_ASKED" | "EXPENSE_DECIDED" | "POLICY_PUBLISHED" | "ANNOUNCEMENT_POSTED" | "STAGE_CHANGE_ASKED" | "STAGE_CHANGE_DECIDED" | "REWARD_CLAIMED" | "CANDIDATE_JOINED" | "REQUIREMENT_AUTO_STATUS" | "COLLECTION_ESCALATED" | "VENDOR_TICKET_RAISED" | "SLA_BREACHED" | "INVOICE_OVERDUE" | "WRITE_OFF_ASKED" | "WRITE_OFF_DECIDED" | "DISPUTE_ASKED" | "DISPUTE_DECIDED" | "REQUIREMENT_APPROVAL_ASKED" | "REQUIREMENT_APPROVAL_DECIDED" | "VENDOR_DOCUMENT_DUE" | "INVOICE_APPROVAL_ASKED" | "INVOICE_APPROVAL_DECIDED" | "AUTOMATION_NOTICE" | "AUTOMATION_APPROVAL_ASKED" | "AUTOMATION_APPROVAL_DECIDED" | "DISBURSEMENT_FAILED" | "DISBURSEMENT_REVERSED" | "FEE_REVISION_ASKED" | "FEE_REVISION_DECIDED" | "VENDOR_FILE_SUBMITTED" | "RATE_ESCALATION_DUE" | "AGREEMENT_RENEWAL_DUE" | "PLAN_LIMIT_NOTICE" | "SUBSCRIPTION_EXPIRY" | "SUBSCRIPTION_EXPIRY_INFO" | "PLATFORM_INVOICE_ISSUED" | "AGENCY_REQUEST_PENDING" | "PLATFORM_INVOICE_OVERDUE" | "SUPPORT_REQUEST_RAISED" | "SUPPORT_REQUEST_UPDATED" | "HEADCOUNT_UNDER_COMMITMENT";
+            label: string;
+            enabled: boolean;
+            /** @description A required kind cannot be switched off. */
+            required: boolean;
+        };
+        PlatformNotificationEventListResponse: {
+            items: components["schemas"]["PlatformNotificationEventResponse"][];
+        };
+        SetPlatformNotificationEventDto: {
+            /** @description false stops this kind for every agency. */
+            enabled: boolean;
         };
         UsageMonthResponse: {
             /** @example 2026-11 */
@@ -48855,6 +48902,71 @@ export interface operations {
             };
             /** @description Not an Owner, no change, or the last platform admin. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PlatformNotificationEventsController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformNotificationEventListResponse"];
+                };
+            };
+            /** @description Only a platform admin. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PlatformNotificationEventsController_set: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: "TASK_ASSIGNED" | "FOLLOW_UP_ASSIGNED" | "MEETING_INVITED" | "MEETING_RESCHEDULED" | "MEETING_CANCELLED" | "LEAVE_ASKED" | "LEAVE_DECIDED" | "LEAVE_CANCELLED" | "REWARD_GIVEN" | "INTERVIEW_REMINDER" | "INCENTIVE_APPROVED" | "PAYSLIP_READY" | "EXPENSE_ASKED" | "EXPENSE_DECIDED" | "POLICY_PUBLISHED" | "ANNOUNCEMENT_POSTED" | "STAGE_CHANGE_ASKED" | "STAGE_CHANGE_DECIDED" | "REWARD_CLAIMED" | "CANDIDATE_JOINED" | "REQUIREMENT_AUTO_STATUS" | "COLLECTION_ESCALATED" | "VENDOR_TICKET_RAISED" | "SLA_BREACHED" | "INVOICE_OVERDUE" | "WRITE_OFF_ASKED" | "WRITE_OFF_DECIDED" | "DISPUTE_ASKED" | "DISPUTE_DECIDED" | "REQUIREMENT_APPROVAL_ASKED" | "REQUIREMENT_APPROVAL_DECIDED" | "VENDOR_DOCUMENT_DUE" | "INVOICE_APPROVAL_ASKED" | "INVOICE_APPROVAL_DECIDED" | "AUTOMATION_NOTICE" | "AUTOMATION_APPROVAL_ASKED" | "AUTOMATION_APPROVAL_DECIDED" | "DISBURSEMENT_FAILED" | "DISBURSEMENT_REVERSED" | "FEE_REVISION_ASKED" | "FEE_REVISION_DECIDED" | "VENDOR_FILE_SUBMITTED" | "RATE_ESCALATION_DUE" | "AGREEMENT_RENEWAL_DUE" | "PLAN_LIMIT_NOTICE" | "SUBSCRIPTION_EXPIRY" | "SUBSCRIPTION_EXPIRY_INFO" | "PLATFORM_INVOICE_ISSUED" | "AGENCY_REQUEST_PENDING" | "PLATFORM_INVOICE_OVERDUE" | "SUPPORT_REQUEST_RAISED" | "SUPPORT_REQUEST_UPDATED" | "HEADCOUNT_UNDER_COMMITMENT";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetPlatformNotificationEventDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformNotificationEventResponse"];
+                };
+            };
+            /** @description A required kind cannot be off. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only a platform admin. */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

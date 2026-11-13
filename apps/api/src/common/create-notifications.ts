@@ -8,17 +8,31 @@ import type { Prisma } from '../generated/prisma/client.js';
  * stay one unit. Returns how many rows were written.
  */
 export async function createNotifications(
-  db: Pick<Prisma.TransactionClient, 'user' | 'notification'>,
+  db: Pick<
+    Prisma.TransactionClient,
+    'user' | 'notification' | 'platformNotificationEvent'
+  >,
   rows: readonly Prisma.NotificationCreateManyInput[],
   options: { skipDuplicates?: boolean } = {},
 ): Promise<number> {
   if (rows.length === 0) return 0;
+  // A kind the platform switched off (T-1633, D-1180) is dropped for everyone; required kinds can never be off.
+  const off = new Set(
+    (
+      await db.platformNotificationEvent.findMany({
+        where: { enabled: false },
+        select: { kind: true },
+      })
+    ).map((e) => e.kind),
+  );
+  const open = rows.filter((row) => !off.has(row.kind));
+  if (open.length === 0) return 0;
   const people = await db.user.findMany({
-    where: { id: { in: [...new Set(rows.map((row) => row.userId))] } },
+    where: { id: { in: [...new Set(open.map((row) => row.userId))] } },
     select: { id: true, mutedNotificationKinds: true },
   });
   const muted = new Map(people.map((p) => [p.id, p.mutedNotificationKinds]));
-  const wanted = rows.filter(
+  const wanted = open.filter(
     (row) =>
       isRequiredNotificationKind(row.kind) ||
       !muted.get(row.userId)?.includes(row.kind),

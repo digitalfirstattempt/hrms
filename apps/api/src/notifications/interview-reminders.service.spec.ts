@@ -132,6 +132,7 @@ describe('InterviewRemindersService.raiseFor', () => {
       {
         interview: { findMany },
         notification: { createMany },
+        platformNotificationEvent: { findMany: vi.fn().mockResolvedValue([]) },
         user: { findMany: vi.fn().mockResolvedValue([]) },
       } as unknown as PrismaService,
       { get: getSetting } as unknown as AppSettingsService,

@@ -143,6 +143,7 @@ describe('AnnouncementsService rules', () => {
       announcementPollVote: { create: voteCreate, groupBy },
       user: { findMany: userFindMany },
       notification: { createMany: notificationCreateMany },
+      platformNotificationEvent: { findMany: vi.fn().mockResolvedValue([]) },
       $transaction: vi.fn((run: (client: unknown) => Promise<unknown>) =>
         run(prisma),
       ),

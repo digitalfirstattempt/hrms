@@ -693,6 +693,7 @@ model User {
   platformAdmin          Boolean               @default(false)
   platformAdminChanges   PlatformAdminChange[] @relation("PlatformAdminTarget")
   platformAdminActs      PlatformAdminChange[] @relation("PlatformAdminActor")
+  platformEventChanges   PlatformNotificationEvent[]
   role                   Role
   /// Reporting line. A TL's team is the users whose reportsToId is that TL.
   reportsToId            String?
@@ -8479,6 +8480,19 @@ model PlatformAdminChange {
 
   @@index([userId, createdAt])
   @@map("platform_admin_changes")
+}
+
+/// A platform-wide switch for one bell kind (T-1633, D-1180). No row = on. Off writes no notice of that kind for anyone;
+/// required kinds can never be switched off (the API refuses).
+model PlatformNotificationEvent {
+  kind        NotificationKind @id
+  enabled     Boolean
+  updatedById String?
+  updatedAt   DateTime         @default(now()) @updatedAt
+
+  updatedBy User? @relation(fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@map("platform_notification_events")
 }
 
 /// The platform's own seller details on its subscription invoices (T-1584, D-816): who the platform bills as, its GSTIN and

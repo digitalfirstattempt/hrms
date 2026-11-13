@@ -42,6 +42,7 @@ function fakeTx(reportsTo: object | null) {
       findMany,
     },
     notification: { createMany: vi.fn().mockResolvedValue({ count: 2 }) },
+    platformNotificationEvent: { findMany: vi.fn().mockResolvedValue([]) },
   };
   return { tx: tx as unknown as Prisma.TransactionClient, raw: tx, findMany };
 }
