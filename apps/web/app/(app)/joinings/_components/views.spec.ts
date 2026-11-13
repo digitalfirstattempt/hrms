@@ -16,6 +16,11 @@ describe("joiningView", () => {
 });
 
 describe("joiningsFilter", () => {
+  it("is the dropped-after-joining list for the dropped view, with no date", () => {
+    expect(joiningView("dropped")).toBe("dropped");
+    expect(joiningsFilter("dropped", "2026-03")).toEqual({ droppedAfterJoining: true });
+  });
+
   it("is one India day for Today and Tomorrow, moving at India midnight (18:30 UTC)", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-10-09T18:29:59.000Z"));

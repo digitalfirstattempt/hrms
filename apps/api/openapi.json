@@ -19915,6 +19915,23 @@
               "format": "uuid",
               "type": "string"
             }
+          },
+          {
+            "name": "candidateId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "droppedAfterJoining",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -60347,6 +60364,26 @@
           "requirement"
         ]
       },
+      "JoiningVendorSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name"
+        ]
+      },
       "JoiningResponse": {
         "type": "object",
         "properties": {
@@ -60377,6 +60414,21 @@
           "submission": {
             "$ref": "#/components/schemas/JoiningSubmissionSummary"
           },
+          "recruiter": {
+            "$ref": "#/components/schemas/SubmissionPerson"
+          },
+          "vendor": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/JoiningVendorSummary"
+              }
+            ]
+          },
+          "droppedAfterJoining": {
+            "type": "boolean"
+          },
           "createdBy": {
             "$ref": "#/components/schemas/SubmissionPerson"
           },
@@ -60393,6 +60445,9 @@
           "maturesOn",
           "pendingDocuments",
           "submission",
+          "recruiter",
+          "vendor",
+          "droppedAfterJoining",
           "createdBy",
           "createdAt"
         ]

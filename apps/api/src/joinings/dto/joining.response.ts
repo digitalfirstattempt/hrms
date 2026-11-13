@@ -21,6 +21,18 @@ export class JoiningSubmissionSummary {
   requirement: SubmissionRequirementSummary;
 }
 
+/** The vendor that sourced the joiner. */
+export class JoiningVendorSummary {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty()
+  code: number;
+
+  @ApiProperty()
+  name: string;
+}
+
 /** The joining date of a selected candidate, and the body of create and update. */
 export class JoiningResponse {
   @ApiProperty({ format: 'uuid' })
@@ -48,6 +60,18 @@ export class JoiningResponse {
 
   @ApiProperty({ type: JoiningSubmissionSummary })
   submission: JoiningSubmissionSummary;
+
+  /** The recruiter on the placement. */
+  @ApiProperty({ type: SubmissionPerson })
+  recruiter: SubmissionPerson;
+
+  /** The vendor that sourced the candidate, or null for one staff added (T-1638). */
+  @ApiProperty({ type: JoiningVendorSummary, nullable: true })
+  vendor: JoiningVendorSummary | null;
+
+  /** True when the candidate was moved to Joined and then to Dropped. */
+  @ApiProperty()
+  droppedAfterJoining: boolean;
 
   @ApiProperty({ type: SubmissionPerson })
   createdBy: SubmissionPerson;

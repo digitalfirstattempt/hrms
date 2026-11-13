@@ -1,11 +1,11 @@
 import { isMonth } from "@fa/shared";
 import { currentMonthInIndia, shiftDay, todayInIndia } from "@/lib/datetime";
 
-export const JOINING_VIEWS = ["month", "today", "tomorrow"] as const;
+export const JOINING_VIEWS = ["month", "today", "tomorrow", "dropped"] as const;
 export type JoiningView = (typeof JOINING_VIEWS)[number];
 
-/** The `GET /joinings` date filter: one month, or one day as `from` = `to`. */
-export type JoiningsFilter = { month: string } | { from: string; to: string };
+/** The `GET /joinings` filter: one month, one day as `from` = `to`, or every placement dropped after joining (T-1638). */
+export type JoiningsFilter = { month: string } | { from: string; to: string } | { droppedAfterJoining: true };
 
 /** The view in `?view=`; anything else is the month view. */
 export function joiningView(value: string | null): JoiningView {
@@ -17,6 +17,7 @@ export function joiningView(value: string | null): JoiningView {
  * joining dated tomorrow moves to Today at India midnight; the month view takes `?month=` or this month.
  */
 export function joiningsFilter(view: JoiningView, queryMonth: string): JoiningsFilter {
+  if (view === "dropped") return { droppedAfterJoining: true };
   if (view === "month") return { month: isMonth(queryMonth) ? queryMonth : currentMonthInIndia() };
   const day = shiftDay(todayInIndia(), view === "tomorrow" ? 1 : 0);
   return { from: day, to: day };

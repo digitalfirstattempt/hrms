@@ -23,11 +23,12 @@ import { JoiningSheet } from "./joining-sheet";
 import { useJoinings, type Joining } from "./queries";
 import { JOINING_VIEWS, joiningView, joiningsFilter, type JoiningView } from "./views";
 
-const VIEW_LABEL: Record<JoiningView, string> = { month: "Month", today: "Today", tomorrow: "Tomorrow" };
+const VIEW_LABEL: Record<JoiningView, string> = { month: "Month", today: "Today", tomorrow: "Tomorrow", dropped: "Dropped after joining" };
 const VIEW_EMPTY: Record<JoiningView, string> = {
   month: "No joinings this month.",
   today: "No joinings today.",
   tomorrow: "No joinings tomorrow.",
+  dropped: "No placements dropped after joining.",
 };
 
 /**
@@ -87,9 +88,9 @@ export function JoiningsView() {
           </Tabs>
           {"month" in filter ? (
             <DateFilter label="Month" ariaLabel="Month" type="month" value={filter.month} onChange={goMonth} />
-          ) : (
+          ) : "from" in filter ? (
             <p className="text-sm text-muted-foreground tabular">{formatBusinessDay(filter.from)}</p>
-          )}
+          ) : null}
         </div>
         {error ? (
           <LoadError error={error} />
@@ -128,12 +129,16 @@ export function JoiningsView() {
                         <span className="font-mono">{candidateCode(joining.submission.candidate.code)}</span> · {joining.submission.requirement.title},{" "}
                         {joining.submission.requirement.client.name}
                       </p>
+                      <p className="text-xs whitespace-normal text-muted-foreground">
+                        {joining.vendor ? `Vendor ${joining.vendor.name}` : "Own sourcing"} · Recruiter {joining.recruiter.name}
+                      </p>
                       <div className="mt-1 md:hidden">
                         <DocumentsButton joining={joining} onOpen={setDocuments} />
                       </div>
                     </TableCell>
                     <TableCell>
                       <StageBadge stage={joining.submission.stage} />
+                      {joining.droppedAfterJoining && <p className="mt-1 text-xs text-muted-foreground">After joining</p>}
                     </TableCell>
                     <TableCell className="hidden md:table-cell">
                       <DocumentsButton joining={joining} onOpen={setDocuments} />

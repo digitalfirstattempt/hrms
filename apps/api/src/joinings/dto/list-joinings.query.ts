@@ -1,6 +1,13 @@
 import { MONTH_PATTERN } from '@fa/shared';
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsISO8601, IsOptional, IsUUID, Matches } from 'class-validator';
+import { Transform } from 'class-transformer';
+import {
+  IsBoolean,
+  IsISO8601,
+  IsOptional,
+  IsUUID,
+  Matches,
+} from 'class-validator';
 import { PaginationQuery } from '../../common/pagination.query.js';
 
 /**
@@ -33,4 +40,18 @@ export class ListJoiningsQuery extends PaginationQuery {
   @IsOptional()
   @IsUUID('all', { message: 'Choose a candidate from the pipeline.' })
   submissionId?: string;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID('all', { message: 'Choose a candidate.' })
+  candidateId?: string;
+
+  /** Only placements that were Joined and then Dropped (T-1638). */
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Transform(
+    ({ value }: { value: unknown }) => value === true || value === 'true',
+  )
+  @IsBoolean()
+  droppedAfterJoining?: boolean;
 }
