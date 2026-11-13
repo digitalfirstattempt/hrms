@@ -240,7 +240,8 @@ describe('wage base (T-1101, D-1120)', () => {
 
   it('falls back to the gross when no basic is set', () => {
     expect(
-      employerContributionBreakdown(onBasic, 5_000_000, 'FULL_TIME').amountPaise,
+      employerContributionBreakdown(onBasic, 5_000_000, 'FULL_TIME')
+        .amountPaise,
     ).toBe(600_000);
   });
 
@@ -253,7 +254,82 @@ describe('wage base (T-1101, D-1120)', () => {
   });
 
   it('computeEmployerContributions passes the basic through, with the week share', () => {
-    const result = compute([onBasic], 5_000_000, 'FULL_TIME', WHOLE_MONTH, 2_000_000);
+    const result = compute(
+      [onBasic],
+      5_000_000,
+      'FULL_TIME',
+      WHOLE_MONTH,
+      2_000_000,
+    );
     expect(result.totalPaise).toBe(240_000);
   });
 });
+
+{
+  describe('Payroll: employer contributions', () => {
+    it('rounds an employer cost every way and says why a cost is nothing', () => {
+      expect(roundEmployerCost(12_349, 'PAISE_HALF_UP')).toBe(12_349);
+      expect(roundEmployerCost(12_350, 'RUPEE_NEAREST')).toBe(12_400);
+      expect(roundEmployerCost(12_301, 'RUPEE_UP')).toBe(12_400);
+      expect(roundEmployerCost(12_399, 'RUPEE_DOWN')).toBe(12_300);
+      const pf: EmployerContributionRule = {
+        kind: 'PERCENT_OF_GROSS',
+        value: 1200,
+        capPaise: null,
+        appliesToEmployeeTypes: [],
+        wageCeilingPaise: 1_500_000,
+        ceilingRule: 'CAP_BASE',
+        wageBase: 'GROSS',
+        rounding: 'RUPEE_DOWN',
+      };
+      expect(
+        employerContributionBreakdown(pf, 4_000_000, 'FULL_TIME'),
+      ).toMatchObject({
+        basePaise: 1_500_000,
+        amountPaise: 180_000,
+        skipped: null,
+      });
+      expect(
+        employerContributionBreakdown(
+          { ...pf, capPaise: 100_000 },
+          4_000_000,
+          'FULL_TIME',
+        ).amountPaise,
+      ).toBe(100_000);
+      expect(
+        employerContributionBreakdown(
+          { ...pf, appliesToEmployeeTypes: ['INTERN'] },
+          1,
+          'FULL_TIME',
+        ),
+      ).toMatchObject({ skipped: 'EMPLOYEE_TYPE', amountPaise: 0 });
+      expect(
+        employerContributionBreakdown(
+          { ...pf, ceilingRule: 'EXEMPT_ABOVE' },
+          4_000_000,
+          'FULL_TIME',
+        ),
+      ).toMatchObject({ skipped: 'ABOVE_CEILING' });
+      expect(employerContributionBreakdown(pf, 50, 'FULL_TIME')).toMatchObject({
+        amountPaise: 0,
+        skipped: 'ZERO',
+      });
+      expect(
+        employerContributionBreakdown(
+          { ...pf, wageBase: 'BASIC' },
+          4_000_000,
+          'FULL_TIME',
+          500_000,
+        ),
+      ).toMatchObject({ basePaise: 500_000 });
+      expect(
+        employerContributionBreakdown(
+          { ...pf, wageBase: 'BASIC' },
+          4_000_000,
+          'FULL_TIME',
+          null,
+        ),
+      ).toMatchObject({ basePaise: 1_500_000 });
+    });
+  });
+}

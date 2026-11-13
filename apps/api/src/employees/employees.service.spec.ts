@@ -883,7 +883,11 @@ describe('EmployeesService.setSalary (T-406)', () => {
 
   it('logs a basic-only change, gross unchanged', async () => {
     lockRow.mockResolvedValueOnce([
-      { salaryPaise: 3_500_000, basicSalaryPaise: 1_000_000, role: 'RECRUITER' },
+      {
+        salaryPaise: 3_500_000,
+        basicSalaryPaise: 1_000_000,
+        role: 'RECRUITER',
+      },
     ]);
     await service.setSalary(BOSS, id(5), {
       salaryPaise: 3_500_000,
@@ -1028,3 +1032,79 @@ describe('EmployeesService.orgTree limit', () => {
     warn.mockRestore();
   });
 });
+
+{
+  describe('Employees: reporting lines and org tree', () => {
+    it('reportingLineError names every invalid line', () => {
+      const manager = { id: 'm', role: 'MANAGER' as const, archivedAt: null };
+      expect(reportingLineError({ role: 'BOSS' }, null, [])).toBeNull();
+      expect(reportingLineError({ role: 'BOSS' }, manager, [])).toBe(
+        'The Owner reports to no one.',
+      );
+      expect(reportingLineError({ role: 'TL' }, null, [])).toBe(
+        'A Team Lead must report to a Manager.',
+      );
+      expect(
+        reportingLineError({ id: 'm', role: 'TL' }, manager, []),
+      ).toContain("can't report to themselves");
+      expect(
+        reportingLineError({ id: 'x', role: 'TL' }, manager, ['q', 'x']),
+      ).toContain("can't report to themselves");
+      expect(
+        reportingLineError(
+          { role: 'TL' },
+          { ...manager, archivedAt: new Date() },
+          [],
+        ),
+      ).toBe(
+        'That reporting manager has been archived. Choose someone active.',
+      );
+      expect(
+        reportingLineError(
+          { role: 'TL' },
+          { ...manager, role: 'RECRUITER' },
+          [],
+        ),
+      ).toBe('A Team Lead must report to a Manager.');
+      expect(reportingLineError({ role: 'TL' }, manager, [])).toBeNull();
+      expect(
+        reportingLineError({ id: 'z', role: 'TL' }, manager, ['q']),
+      ).toBeNull();
+    });
+
+    it('buildOrgTree makes roots of people whose manager is missing and sorts siblings by role then name', () => {
+      const tree = buildOrgTree([
+        {
+          id: 'a',
+          name: 'Deepa B',
+          role: 'TL',
+          designation: null,
+          reportsToId: 'gone',
+        },
+        {
+          id: 'b',
+          name: 'Deepa A',
+          role: 'TL',
+          designation: null,
+          reportsToId: null,
+        },
+        {
+          id: 'c',
+          name: 'Deepa Z',
+          role: 'RECRUITER',
+          designation: 'x',
+          reportsToId: 'a',
+        },
+        {
+          id: 'd',
+          name: 'Deepa C',
+          role: 'TL',
+          designation: null,
+          reportsToId: 'a',
+        },
+      ]);
+      expect(tree.map((n) => n.id)).toEqual(['b', 'a']);
+      expect(tree[1].reports.map((n) => n.id)).toEqual(['d', 'c']);
+    });
+  });
+}

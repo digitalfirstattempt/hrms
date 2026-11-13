@@ -208,3 +208,70 @@ describe('blindIndex', () => {
     expect(candidates).toContain(blindIndex(ring, 'x', 'c'));
   });
 });
+
+{
+  const key = () => randomBytes(32).toString('base64');
+
+  describe('Employees: key ring and crypto', () => {
+    it('parses a key ring and refuses every bad shape with one sentence', () => {
+      const ring = parseKeyRing(`1:${key()},old_2:${key()}`, 'old_2');
+      expect(ring.writeKeyId).toBe('old_2');
+      expect(ring.keys.size).toBe(2);
+      expect(() => parseKeyRing(`change-me:${key()}`, 'change-me')).toThrow(
+        /placeholder/,
+      );
+      expect(() => parseKeyRing('nokeyhere', '1')).toThrow(/comma-separated/);
+      expect(() => parseKeyRing(`bad id:${key()}`, 'bad id')).toThrow(
+        /comma-separated/,
+      );
+      expect(() => parseKeyRing('1:c2hvcnQ=', '1')).toThrow(/exactly 32 bytes/);
+      const same = key();
+      expect(() => parseKeyRing(`1:${same},1:${same}`, '1')).toThrow(/twice/);
+      expect(() => parseKeyRing(`1:${key()}`, '2')).toThrow(
+        /FIELD_ENCRYPTION_KEY_ID/,
+      );
+    });
+
+    it('encrypts, decrypts and fails the same way for every bad value', () => {
+      const ring = parseKeyRing(`1:${key()}`, '1');
+      const stored = encryptField(ring, 'ABCDE1234F', 'aad');
+      expect(keyIdOf(stored)).toBe('1');
+      expect(keyIdOf('not.stored')).toBeNull();
+      expect(keyIdOf('.a.b.c')).toBeNull();
+      expect(decryptField(ring, stored, 'aad')).toBe('ABCDE1234F');
+      const [id, iv, tag, body] = stored.split('.');
+      for (const bad of [
+        'nonsense',
+        `other.${iv}.${tag}.${body}`,
+        `${id}.${iv}.${tag}`,
+        `${id}.AA.${tag}.${body}`,
+        `${id}.${iv}.AA.${body}`,
+        `${id}.${iv}.${tag}.${Buffer.from('tampered!').toString('base64')}`,
+      ]) {
+        expect(() => decryptField(ring, bad, 'aad')).toThrow(
+          IdentityDecryptError,
+        );
+      }
+      expect(() => decryptField(ring, stored, 'other aad')).toThrow(
+        IdentityDecryptError,
+      );
+      const lost = { keys: new Map<string, Buffer>(), writeKeyId: '1' };
+      expect(() => encryptField(lost, 'x', 'aad')).toThrow(/writing key/);
+      expect(() => blindIndex(lost, 'x', 'ctx')).toThrow(/not in the key ring/);
+    });
+
+    it('blind indexes are keyed, contextual and listed under every key', () => {
+      const ring = parseKeyRing(`1:${key()},2:${key()}`, '2');
+      const a = blindIndex(ring, 'ABCDE1234F', 'agency:pan');
+      expect(a).toMatch(/^2\.[0-9a-f]{64}$/);
+      expect(blindIndex(ring, 'ABCDE1234F', 'other:pan')).not.toBe(a);
+      expect(
+        blindIndexCandidates(ring, 'ABCDE1234F', 'agency:pan'),
+      ).toHaveLength(2);
+      expect(blindIndexKeyIdOf(a)).toBe('2');
+      expect(blindIndexKeyIdOf('x')).toBeNull();
+      expect(blindIndexKeyIdOf('.abc')).toBeNull();
+      expect(blindIndexKeyIdOf('a.b.c')).toBeNull();
+    });
+  });
+}

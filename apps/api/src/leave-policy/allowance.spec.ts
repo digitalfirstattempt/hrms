@@ -125,3 +125,35 @@ describe('carriedDays', () => {
     expect(carriedDays(rule({ carryForwardDays: 5 }), 2027, null, 40)).toBe(0);
   });
 });
+
+{
+  describe('Leave policy: allowance', () => {
+    it('works out the allowance and what carries over', () => {
+      const rule = {
+        yearlyAllowanceDays: 12,
+        carryForwardDays: 5,
+        prorateFirstYear: true,
+      };
+      expect(
+        baseAllowance({ ...rule, yearlyAllowanceDays: null }, 2026, null),
+      ).toBeNull();
+      expect(baseAllowance(rule, 2026, null)).toBe(12);
+      expect(baseAllowance(rule, 2026, '2025-05-01')).toBe(12);
+      expect(
+        baseAllowance({ ...rule, prorateFirstYear: false }, 2026, '2026-05-01'),
+      ).toBe(12);
+      expect(baseAllowance(rule, 2026, '2026-07-15')).toBe(6);
+      expect(carriedDays({ ...rule, carryForwardDays: 0 }, 2026, null, 0)).toBe(
+        0,
+      );
+      expect(carriedDays(rule, 2026, '2026-02-01', 0)).toBe(0);
+      expect(carriedDays(rule, 2026, '2027-02-01', 0)).toBe(0);
+      expect(
+        carriedDays({ ...rule, yearlyAllowanceDays: null }, 2026, null, 0),
+      ).toBe(0);
+      expect(carriedDays(rule, 2026, '2020-01-01', 9)).toBe(3);
+      expect(carriedDays(rule, 2026, '2020-01-01', 2)).toBe(5);
+      expect(carriedDays(rule, 2026, null, 20)).toBe(0);
+    });
+  });
+}

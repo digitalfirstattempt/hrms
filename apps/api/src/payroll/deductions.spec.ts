@@ -359,3 +359,78 @@ describe('componentsFor (T-752, D-085)', () => {
     ).toEqual(['mgr']);
   });
 });
+
+{
+  describe('Payroll: deductions', () => {
+    it('applies a deduction by role and type, and a person’s override beats it', () => {
+      const base = {
+        kind: 'FLAT_PAISE' as const,
+        value: 100,
+        capPaise: null,
+        yearlyCapPaise: null,
+      };
+      const comps = [
+        { id: 'a', ...base, appliesToRoles: [], appliesToEmployeeTypes: [] },
+        {
+          id: 'b',
+          ...base,
+          appliesToRoles: ['MANAGER' as const],
+          appliesToEmployeeTypes: [],
+        },
+        {
+          id: 'c',
+          ...base,
+          appliesToRoles: [],
+          appliesToEmployeeTypes: ['INTERN' as const],
+        },
+        { id: 'd', ...base, appliesToRoles: [], appliesToEmployeeTypes: [] },
+        { id: 'e', ...base, appliesToRoles: [], appliesToEmployeeTypes: [] },
+      ];
+      const person = {
+        role: 'RECRUITER' as const,
+        employeeType: 'FULL_TIME' as const,
+      };
+      expect(componentsFor(comps, person).map((c) => c.id)).toEqual([
+        'a',
+        'd',
+        'e',
+      ]);
+      const overrides = [
+        {
+          componentId: 'a',
+          exempt: true,
+          kind: null,
+          value: null,
+          capPaise: null,
+        },
+        {
+          componentId: 'b',
+          exempt: false,
+          kind: 'PERCENT_OF_GROSS' as const,
+          value: 500,
+          capPaise: 9,
+        },
+        // An override with no rate falls back to the component's own applicability.
+        {
+          componentId: 'd',
+          exempt: false,
+          kind: null,
+          value: null,
+          capPaise: null,
+        },
+      ];
+      const result = componentsFor(comps, person, overrides);
+      expect(result.map((c) => c.id)).toEqual(['b', 'd', 'e']);
+      expect(result[0]).toMatchObject({
+        kind: 'PERCENT_OF_GROSS',
+        value: 500,
+        capPaise: 9,
+      });
+      expect(
+        componentsFor(comps, { role: 'MANAGER', employeeType: 'INTERN' }).map(
+          (c) => c.id,
+        ),
+      ).toEqual(['a', 'b', 'c', 'd', 'e']);
+    });
+  });
+}

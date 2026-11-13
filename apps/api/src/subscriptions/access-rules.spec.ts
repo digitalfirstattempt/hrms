@@ -180,3 +180,126 @@ describe('accessOf with the platform lengths (T-1591)', () => {
     expect(accessOf(none, NOW).state).toBe('RESTRICTED');
   });
 });
+
+{
+  const DAY = 86_400_000;
+  const now = new Date('2026-06-15T10:00:00.000Z');
+  const at = (days: number) => new Date(now.getTime() + days * DAY);
+  const input = (over: Partial<AccessInput> = {}): AccessInput => ({
+    status: 'ACTIVE',
+    currentPeriodEnd: at(20),
+    cancelAtPeriodEnd: false,
+    graceUntil: null,
+    overdueSince: null,
+    agencySuspended: false,
+    lengths: { graceDays: 5, restrictedDays: 10 },
+    ...over,
+  });
+
+  describe('Subscriptions: access rules', () => {
+    it('is full while a period runs, with a notice only when it will not renew and ends soon', () => {
+      expect(accessOf(input(), now)).toMatchObject({
+        state: 'FULL',
+        notice: null,
+      });
+      expect(accessOf(input({ cancelAtPeriodEnd: true }), now)).toMatchObject({
+        state: 'FULL',
+        notice: null,
+      });
+      expect(
+        accessOf(
+          input({ cancelAtPeriodEnd: true, currentPeriodEnd: at(3) }),
+          now,
+        ),
+      ).toMatchObject({ state: 'FULL', notice: 'PLAN_ENDING' });
+      expect(
+        accessOf(input({ status: 'TRIALING', currentPeriodEnd: at(2) }), now),
+      ).toMatchObject({ state: 'FULL', notice: 'TRIAL_ENDING' });
+      expect(
+        accessOf(input({ status: 'TRIALING', currentPeriodEnd: at(60) }), now),
+      ).toMatchObject({
+        notice: null,
+      });
+    });
+
+    it('walks a lapsed agency through grace, read-only and suspended, and honours a reactivation grace', () => {
+      const lapsed = input({ status: 'EXPIRED', currentPeriodEnd: at(-1) });
+      expect(accessOf(lapsed, now)).toMatchObject({
+        state: 'GRACE',
+        nextState: 'RESTRICTED',
+      });
+      expect(
+        accessOf({ ...lapsed, currentPeriodEnd: at(-7) }, now),
+      ).toMatchObject({
+        state: 'RESTRICTED',
+        nextState: 'SUSPENDED',
+      });
+      expect(
+        accessOf({ ...lapsed, currentPeriodEnd: at(-30) }, now),
+      ).toMatchObject({
+        state: 'SUSPENDED',
+        nextState: null,
+        nextStateAt: null,
+      });
+      expect(
+        accessOf(
+          { ...lapsed, currentPeriodEnd: at(-30), graceUntil: at(1) },
+          now,
+        ),
+      ).toMatchObject({ state: 'GRACE' });
+      expect(
+        accessOf(
+          { ...lapsed, currentPeriodEnd: at(-30), graceUntil: at(-29) },
+          now,
+        ),
+      ).toMatchObject({ state: 'SUSPENDED' });
+      expect(accessOf(input({ agencySuspended: true }), now)).toMatchObject({
+        state: 'SUSPENDED',
+        notice: 'SUSPENDED_BY_PLATFORM',
+      });
+    });
+
+    it('counts an overdue platform invoice as a lapse and starts it at the earlier day', () => {
+      expect(hasLapsed(input({ overdueSince: at(1) }), now)).toBe(false);
+      expect(hasLapsed(input({ overdueSince: at(-1) }), now)).toBe(true);
+      // The invoice went overdue while the paid period still ran: the lapse starts then.
+      expect(
+        accessOf(
+          input({ overdueSince: at(-2), currentPeriodEnd: at(20) }),
+          now,
+        ),
+      ).toMatchObject({ state: 'GRACE', periodEnd: at(-2) });
+      // Both lapsed: the earlier of the two starts it.
+      expect(
+        accessOf(
+          input({
+            status: 'CANCELLED',
+            overdueSince: at(-9),
+            currentPeriodEnd: at(-3),
+          }),
+          now,
+        ),
+      ).toMatchObject({ periodEnd: at(-9) });
+      expect(
+        accessOf(
+          input({
+            status: 'CANCELLED',
+            overdueSince: at(-3),
+            currentPeriodEnd: at(-9),
+          }),
+          now,
+        ),
+      ).toMatchObject({ periodEnd: at(-9) });
+      expect(
+        hasLapsed(input({ status: 'TRIALING', currentPeriodEnd: at(-1) }), now),
+      ).toBe(true);
+      expect(
+        hasLapsed(
+          input({ cancelAtPeriodEnd: true, currentPeriodEnd: at(-1) }),
+          now,
+        ),
+      ).toBe(true);
+      expect(hasLapsed(input({ currentPeriodEnd: at(-1) }), now)).toBe(false);
+    });
+  });
+}

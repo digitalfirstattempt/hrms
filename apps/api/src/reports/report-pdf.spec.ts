@@ -59,3 +59,51 @@ describe('reportPdf', () => {
     expect(text(empty)).toContain('(Name)');
   });
 });
+
+{
+  describe('Reports: PDF writer', () => {
+    const columns = [
+      { key: 'a', label: 'Name', format: 'TEXT' as const },
+      { key: 'b', label: 'Code', format: 'CODE' as const },
+      { key: 'c', label: 'Count', format: 'COUNT' as const },
+      { key: 'd', label: 'Days', format: 'DAYS' as const },
+      { key: 'e', label: 'Percent', format: 'PERCENT' as const },
+      { key: 'f', label: 'Margin', format: 'BASIS_POINTS' as const },
+      { key: 'g', label: 'Money', format: 'MONEY' as const },
+    ];
+    const row = (i: number) => [
+      `Deepa ${i} <&> "quoted" \u0001`,
+      `CODE-${i}`,
+      i,
+      i * 2,
+      12.345,
+      1250,
+      3_500_000,
+    ];
+
+    it('writes a PDF of every format, empty, one page and many pages', () => {
+      const empty = reportPdf({
+        title: 'Empty',
+        detail: 'none',
+        columns,
+        rows: [],
+      });
+      expect(empty.subarray(0, 5).toString()).toBe('%PDF-');
+      const withNulls = reportPdf({
+        title: 'Nulls',
+        detail: 'x',
+        columns,
+        rows: [[null, null, null, null, null, null, null], row(1)],
+      });
+      expect(withNulls.toString('latin1')).toContain('INR');
+      const many = reportPdf({
+        title: 'Many',
+        detail: 'x',
+        columns,
+        rows: Array.from({ length: 120 }, (_, i) => row(i)),
+      });
+      expect(many.toString('latin1')).toContain('Page 1 of');
+      expect(many.length).toBeGreaterThan(withNulls.length);
+    });
+  });
+}
