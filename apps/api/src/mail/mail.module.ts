@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { JoiningConfirmationService } from './joining-confirmation.service.js';
 import {
   MAIL_TRANSPORT_FACTORY,
   MailService,
@@ -9,8 +10,9 @@ import {
 @Module({
   providers: [
     MailService,
+    JoiningConfirmationService,
     { provide: MAIL_TRANSPORT_FACTORY, useValue: smtpTransportFactory },
   ],
-  exports: [MailService],
+  exports: [MailService, JoiningConfirmationService],
 })
 export class MailModule {}
