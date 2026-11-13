@@ -5348,6 +5348,102 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/public/jobs/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PublicJobsController_job"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/jobs/{token}/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PublicJobsController_apply"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/job-applications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["JobApplicationsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/job-applications/{id}/view": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["JobApplicationsController_view"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/requirements/{id}/apply-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["JobApplicationsController_link"];
+        put?: never;
+        post: operations["JobApplicationsController_enable"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/requirements/{id}/apply-link/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["JobApplicationsController_disable"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/dashboard": {
         parameters: {
             query?: never;
@@ -16526,6 +16622,77 @@ export interface components {
         CancelReplacementCaseDto: {
             /** @example The client withdrew the opening. */
             reason: string;
+        };
+        PublicJobResponse: {
+            title: string;
+            location: string | null;
+            description: string | null;
+            experienceMinYears: number | null;
+            experienceMaxYears: number | null;
+            qualification: string | null;
+            industry: string | null;
+        };
+        ApplyDto: {
+            /** @example Deepa */
+            name: string;
+            /** @example 9876543210 */
+            phone: string;
+            email?: string | null;
+            /** @description Skills in the applicant’s own words. */
+            skills?: string | null;
+            note?: string | null;
+            /** @description The `source` or `utm_source` of the link. Cleaned by the API. */
+            source?: string;
+            /** @description The `utm_medium` of the link. */
+            utmMedium?: string | null;
+            /** @description The `utm_campaign` of the link. */
+            utmCampaign?: string | null;
+        };
+        ApplyReceiptResponse: {
+            /** @description Shown to the applicant, e.g. APP-0001. */
+            reference: string;
+        };
+        JobApplicationViewer: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        JobApplicationRequirement: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+            title: string;
+        };
+        JobApplicationResponse: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+            name: string;
+            phone: string;
+            email: string | null;
+            skills: string | null;
+            note: string | null;
+            source: string;
+            utmMedium: string | null;
+            utmCampaign: string | null;
+            /** Format: date-time */
+            viewedAt: string | null;
+            viewedBy: components["schemas"]["JobApplicationViewer"] | null;
+            /** Format: date-time */
+            createdAt: string;
+            requirement: components["schemas"]["JobApplicationRequirement"];
+        };
+        JobApplicationPage: {
+            items: components["schemas"]["JobApplicationResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        ApplyLinkResponse: {
+            token: string | null;
+            /** @example /apply/abc */
+            path: string | null;
+            applicationCount: number;
         };
         DashboardPeriods: {
             /** Format: date */
@@ -36714,6 +36881,238 @@ export interface operations {
             };
             /** @description The case is already closed. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PublicJobsController_job: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicJobResponse"];
+                };
+            };
+            /** @description The job is not open for applications. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Too many requests from this address. `Retry-After` gives the wait in seconds. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PublicJobsController_apply: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplyDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplyReceiptResponse"];
+                };
+            };
+            /** @description The job is not open for applications. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This phone number already applied. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Too many requests from this address. `Retry-After` gives the wait in seconds. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    JobApplicationsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                /** @description Only this requirement. */
+                requirementId?: string;
+                /** @description Only this source (exact, lower-case). */
+                source?: string;
+                /** @description Skill search: every word must appear in the skills or note. */
+                skill?: string;
+                /** @description Only applications nobody has opened yet. */
+                unviewed?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobApplicationPage"];
+                };
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    JobApplicationsController_view: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobApplicationResponse"];
+                };
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    JobApplicationsController_link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplyLinkResponse"];
+                };
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    JobApplicationsController_enable: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplyLinkResponse"];
+                };
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    JobApplicationsController_disable: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplyLinkResponse"];
+                };
+            };
+            /** @description Not found or outside your scope. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

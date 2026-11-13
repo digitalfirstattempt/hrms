@@ -424,3 +424,24 @@ export function useImportVendorOptions(enabled: boolean, q: string) {
     placeholderData: keepPreviousData,
   });
 }
+
+export type JobApplication = components["schemas"]["JobApplicationResponse"];
+export type JobApplicationParams = NonNullable<operations["JobApplicationsController_list"]["parameters"]["query"]>;
+
+/** One page of applications sent through public job links, in the caller's scope (`GET /job-applications`, T-1645). */
+export function useJobApplications(params: JobApplicationParams) {
+  return useQuery({
+    queryKey: ["job-applications", params],
+    queryFn: () => unwrap(api.GET("/job-applications", { params: { query: params } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Records that staff opened an application (`POST /job-applications/:id/view`); the first open stamps the view time. */
+export function useViewJobApplication() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => unwrap(api.POST("/job-applications/{id}/view", { params: { path: { id } } })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["job-applications"] }),
+  });
+}

@@ -320,3 +320,25 @@ export function useVendorOptions(enabled: boolean, q: string) {
     placeholderData: keepPreviousData,
   });
 }
+
+export type ApplyLink = components["schemas"]["ApplyLinkResponse"];
+
+/** The requirement's public apply link and how many applications came through it (`GET /requirements/:id/apply-link`, T-1645). */
+export function useApplyLink(requirementId: string) {
+  return useQuery({
+    queryKey: [REQUIREMENTS, "apply-link", requirementId],
+    queryFn: () => unwrap(api.GET("/requirements/{id}/apply-link", { params: { path: { id: requirementId } } })),
+  });
+}
+
+/** Turns the apply link on (the same link when there is one) or off. The answer replaces the cached link. */
+export function useSetApplyLink(requirementId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (on: boolean) =>
+      on
+        ? unwrap(api.POST("/requirements/{id}/apply-link", { params: { path: { id: requirementId } } }))
+        : unwrap(api.POST("/requirements/{id}/apply-link/disable", { params: { path: { id: requirementId } } })),
+    onSuccess: (link) => queryClient.setQueryData([REQUIREMENTS, "apply-link", requirementId], link),
+  });
+}
