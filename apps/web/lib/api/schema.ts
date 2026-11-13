@@ -5444,6 +5444,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/interviews/lineup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["InterviewsController_lineup"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/interviews/{id}": {
         parameters: {
             query?: never;
@@ -16674,6 +16690,7 @@ export interface components {
             location: string | null;
             interviewerName: string | null;
             notes: string | null;
+            rescheduleCount: number;
             submission: components["schemas"]["InterviewSubmissionSummary"];
             createdBy: components["schemas"]["SubmissionPerson"];
             /** Format: date-time */
@@ -16684,6 +16701,11 @@ export interface components {
             total: number;
             page: number;
             pageSize: number;
+        };
+        InterviewLineupResponse: {
+            fresh: number;
+            rescheduled: number;
+            total: number;
         };
         InterviewChangeResponse: {
             /** Format: uuid */
@@ -36826,6 +36848,7 @@ export interface operations {
                 when?: "TODAY" | "UPCOMING" | "PAST";
                 status?: "SCHEDULED" | "COMPLETED" | "NO_SHOW" | "CANCELLED";
                 outcome?: "SCHEDULED" | "COMPLETED" | "NO_SHOW" | "SELECTED";
+                lineup?: "FRESH" | "RESCHEDULED";
                 submissionId?: string;
                 candidateId?: string;
                 from?: string;
@@ -36888,6 +36911,38 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    InterviewsController_lineup: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                when?: "TODAY" | "UPCOMING" | "PAST";
+                status?: "SCHEDULED" | "COMPLETED" | "NO_SHOW" | "CANCELLED";
+                outcome?: "SCHEDULED" | "COMPLETED" | "NO_SHOW" | "SELECTED";
+                lineup?: "FRESH" | "RESCHEDULED";
+                submissionId?: string;
+                candidateId?: string;
+                from?: string;
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InterviewLineupResponse"];
+                };
             };
         };
     };

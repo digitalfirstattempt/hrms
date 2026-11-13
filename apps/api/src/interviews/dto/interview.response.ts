@@ -50,6 +50,10 @@ export class InterviewResponse {
   @ApiProperty({ type: String, nullable: true })
   notes: string | null;
 
+  /** Times this interview was moved to another time (T-1648): 0 is a fresh line-up. */
+  @ApiProperty()
+  rescheduleCount: number;
+
   @ApiProperty({ type: InterviewSubmissionSummary })
   submission: InterviewSubmissionSummary;
 
@@ -58,6 +62,18 @@ export class InterviewResponse {
 
   @ApiProperty({ type: String, format: 'date-time' })
   createdAt: string;
+}
+
+/** The line-up report (T-1648): fresh and rescheduled line-ups; total is their sum. */
+export class InterviewLineupResponse {
+  @ApiProperty()
+  fresh: number;
+
+  @ApiProperty()
+  rescheduled: number;
+
+  @ApiProperty()
+  total: number;
 }
 
 export class InterviewPage implements Page<InterviewResponse> {

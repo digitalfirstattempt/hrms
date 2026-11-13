@@ -292,6 +292,33 @@ describe('Interviews (e2e)', () => {
       ]);
     });
 
+    it('the line-up report counts fresh and rescheduled interviews and matches the sheet (T-1648)', async () => {
+      const { recCookie, submissionId, interview } = await scheduled();
+      const range = `submissionId=${submissionId}`;
+      const counts = () =>
+        get(recCookie, `/interviews/lineup?${range}`).then((r) => r.body);
+      expect(await counts()).toEqual({ fresh: 1, rescheduled: 0, total: 1 });
+
+      await patch(recCookie, `/interviews/${interview.id}`, {
+        status: 'NO_SHOW',
+      }).expect(200);
+      // A status change alone is not a reschedule.
+      expect(await counts()).toEqual({ fresh: 1, rescheduled: 0, total: 1 });
+
+      const moved = await patch(recCookie, `/interviews/${interview.id}`, {
+        scheduledAt: iso(4 * DAY_MS),
+      }).expect(200);
+      expect(moved.body.rescheduleCount).toBe(1);
+      expect(await counts()).toEqual({ fresh: 0, rescheduled: 1, total: 1 });
+
+      const sheet = async (lineup: string) =>
+        (await get(recCookie, `/interviews?${range}&lineup=${lineup}`)).body
+          .total as number;
+      expect(await sheet('FRESH')).toBe(0);
+      expect(await sheet('RESCHEDULED')).toBe(1);
+      await get(recCookie, '/interviews?lineup=OLD').expect(400);
+    });
+
     it('a re-done round keeps its trail: reschedule, cancel, then a new time re-opens it', async () => {
       const { recCookie, rec, submissionId, interview } = await scheduled();
       const later = iso(3 * DAY_MS);

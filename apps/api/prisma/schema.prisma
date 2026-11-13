@@ -2639,6 +2639,8 @@ model Interview {
   location        String?
   interviewerName String?
   notes           String?
+  /// How many times the interview was moved to another time (T-1648): 0 is a fresh line-up, above 0 a rescheduled one.
+  rescheduleCount Int             @default(0)
   createdById     String
   createdAt       DateTime        @default(now())
   updatedAt       DateTime        @updatedAt

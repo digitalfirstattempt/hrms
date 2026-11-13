@@ -22,6 +22,7 @@ import { PaginationQuery } from '../common/pagination.query.js';
 import { CreateInterviewDto } from './dto/create-interview.dto.js';
 import {
   InterviewChangePage,
+  InterviewLineupResponse,
   InterviewPage,
   InterviewResponse,
 } from './dto/interview.response.js';
@@ -45,6 +46,15 @@ export class InterviewsController {
     @Query() query: ListInterviewsQuery,
   ): Promise<InterviewPage> {
     return this.interviews.list(user, query);
+  }
+
+  @Get('lineup')
+  @ApiOkResponse({ type: InterviewLineupResponse })
+  lineup(
+    @CurrentUser() user: SessionUser,
+    @Query() query: ListInterviewsQuery,
+  ): Promise<InterviewLineupResponse> {
+    return this.interviews.lineup(user, query);
   }
 
   @Get(':id')

@@ -19736,6 +19736,18 @@
             }
           },
           {
+            "name": "lineup",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "FRESH",
+                "RESCHEDULED"
+              ]
+            }
+          },
+          {
             "name": "submissionId",
             "required": false,
             "in": "query",
@@ -19820,6 +19832,148 @@
           },
           "409": {
             "description": "That round already exists."
+          }
+        },
+        "tags": [
+          "Interviews"
+        ]
+      }
+    },
+    "/interviews/lineup": {
+      "get": {
+        "operationId": "InterviewsController_lineup",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "when",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "TODAY",
+                "UPCOMING",
+                "PAST"
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "SCHEDULED",
+                "COMPLETED",
+                "NO_SHOW",
+                "CANCELLED"
+              ]
+            }
+          },
+          {
+            "name": "outcome",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "SCHEDULED",
+                "COMPLETED",
+                "NO_SHOW",
+                "SELECTED"
+              ]
+            }
+          },
+          {
+            "name": "lineup",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "FRESH",
+                "RESCHEDULED"
+              ]
+            }
+          },
+          {
+            "name": "submissionId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "candidateId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "2026-10-01",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "2026-10-31",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InterviewLineupResponse"
+                }
+              }
+            }
           }
         },
         "tags": [
@@ -60330,6 +60484,9 @@
             "type": "string",
             "nullable": true
           },
+          "rescheduleCount": {
+            "type": "number"
+          },
           "submission": {
             "$ref": "#/components/schemas/InterviewSubmissionSummary"
           },
@@ -60349,6 +60506,7 @@
           "location",
           "interviewerName",
           "notes",
+          "rescheduleCount",
           "submission",
           "createdBy",
           "createdAt"
@@ -60378,6 +60536,25 @@
           "total",
           "page",
           "pageSize"
+        ]
+      },
+      "InterviewLineupResponse": {
+        "type": "object",
+        "properties": {
+          "fresh": {
+            "type": "number"
+          },
+          "rescheduled": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "fresh",
+          "rescheduled",
+          "total"
         ]
       },
       "InterviewChangeResponse": {

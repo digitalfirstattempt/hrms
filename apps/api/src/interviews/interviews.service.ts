@@ -27,6 +27,7 @@ import type { CreateInterviewDto } from './dto/create-interview.dto.js';
 import type { ListInterviewsQuery } from './dto/list-interviews.query.js';
 import type {
   InterviewChangePage,
+  InterviewLineupResponse,
   InterviewPage,
   InterviewResponse,
 } from './dto/interview.response.js';
@@ -56,6 +57,7 @@ const INTERVIEW_SELECT = {
   location: true,
   interviewerName: true,
   notes: true,
+  rescheduleCount: true,
   submission: { select: SUBMISSION_BRIEF_SELECT },
   createdBy: PERSON,
   createdAt: true,
@@ -114,6 +116,15 @@ export function stageForStatus(
   }
 }
 
+/** Fresh: never moved. Rescheduled: moved at least once (T-1648). */
+export function lineupWhere(
+  kind: 'FRESH' | 'RESCHEDULED',
+): Prisma.InterviewWhereInput {
+  return {
+    rescheduleCount: kind === 'FRESH' ? 0 : { gt: 0 },
+  };
+}
+
 /** The `scheduledAt` filter and sort for `when`, `from` and `to`. */
 export function timeFilter(
   query: Pick<ListInterviewsQuery, 'when' | 'from' | 'to'>,
@@ -154,21 +165,8 @@ export class InterviewsService {
     caller: Caller,
     query: ListInterviewsQuery,
   ): Promise<InterviewPage> {
-    const filters: Prisma.InterviewWhereInput[] = [
-      interviewScope(caller),
-      ACTIVE,
-    ];
-    const time = timeFilter(query, new Date());
-    if (time.where) filters.push({ scheduledAt: time.where });
-    if (query.status) filters.push({ status: query.status });
-    if (query.outcome) filters.push(interviewOutcomeWhere(query.outcome));
-    if (query.submissionId) filters.push({ submissionId: query.submissionId });
-    if (query.candidateId) {
-      filters.push({ submission: { candidateId: query.candidateId } });
-    }
-    if (query.q) {
-      filters.push({ submission: submissionSearch(query.q) });
-    }
+    const { filters, time } = this.filters(caller, query);
+    if (query.lineup) filters.push(lineupWhere(query.lineup));
     const where: Prisma.InterviewWhereInput = { AND: filters };
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.interview.findMany({
@@ -185,6 +183,46 @@ export class InterviewsService {
       page: query.page,
       pageSize: query.pageSize,
     };
+  }
+
+  /**
+   * The line-up report (T-1648): how many interviews in the filtered range were never moved
+   * (Fresh) and how many were moved at least once (Rescheduled). The sheet is `list` with the
+   * same filters, so the counts and the sheet's totals match. `lineup` is ignored here.
+   */
+  async lineup(
+    caller: Caller,
+    query: ListInterviewsQuery,
+  ): Promise<InterviewLineupResponse> {
+    const { filters } = this.filters(caller, query);
+    const [fresh, rescheduled] = await this.prisma.$transaction([
+      this.prisma.interview.count({
+        where: { AND: [...filters, lineupWhere('FRESH')] },
+      }),
+      this.prisma.interview.count({
+        where: { AND: [...filters, lineupWhere('RESCHEDULED')] },
+      }),
+    ]);
+    return { fresh, rescheduled, total: fresh + rescheduled };
+  }
+
+  private filters(caller: Caller, query: ListInterviewsQuery) {
+    const filters: Prisma.InterviewWhereInput[] = [
+      interviewScope(caller),
+      ACTIVE,
+    ];
+    const time = timeFilter(query, new Date());
+    if (time.where) filters.push({ scheduledAt: time.where });
+    if (query.status) filters.push({ status: query.status });
+    if (query.outcome) filters.push(interviewOutcomeWhere(query.outcome));
+    if (query.submissionId) filters.push({ submissionId: query.submissionId });
+    if (query.candidateId) {
+      filters.push({ submission: { candidateId: query.candidateId } });
+    }
+    if (query.q) {
+      filters.push({ submission: submissionSearch(query.q) });
+    }
+    return { filters, time };
   }
 
   async findOne(caller: Caller, id: string): Promise<InterviewResponse> {
@@ -314,6 +352,7 @@ export class InterviewsService {
         data: {
           scheduledAt,
           status,
+          ...(moved ? { rescheduleCount: { increment: 1 } } : {}),
           location: dto.location,
           interviewerName: dto.interviewerName,
           notes: dto.notes,
