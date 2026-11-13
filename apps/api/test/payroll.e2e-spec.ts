@@ -1,4 +1,3 @@
-import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
@@ -9,14 +8,14 @@ import {
   type TestUser,
   bootApp,
   createDeepa,
+  deleteAgencyPayroll,
+  deleteOwnAgency,
   sessionFor,
+  useOwnAgency,
   userIds,
 } from './helpers.js';
 
-/**
- * A month long past, so the run can't touch real dev payslips. People created by other spec files
- * running at the same time (no joining date) are paid by it too; `run` deletes their payslips at once.
- */
+/** A month long past, so the run can't touch real dev payslips. The file has its own agency, so a run pays only its people. */
 const MONTH = '2001-01';
 const MONTH_DATE = new Date('2001-01-01T00:00:00.000Z');
 /** The void tests (T-507) run payroll for their own month, so they don't change the one above. */
@@ -24,12 +23,10 @@ const VOID_MONTH = '2001-03';
 const VOID_MONTH_DATE = new Date('2001-03-01T00:00:00.000Z');
 /** The deduction tests (T-505, D-077) run payroll for their own months. */
 const DED_MONTH = '2001-05';
-const DED_MONTH_DATE = new Date('2001-05-01T00:00:00.000Z');
 const NEG_MONTH = '2001-06';
 const NEG_MONTH_DATE = new Date('2001-06-01T00:00:00.000Z');
 /** The earning tests (T-750, D-083) run payroll for their own months. */
 const EARN_MONTH = '2001-07';
-const EARN_MONTH_DATE = new Date('2001-07-01T00:00:00.000Z');
 const EARN_NEG_MONTH = '2001-08';
 const EARN_NEG_MONTH_DATE = new Date('2001-08-01T00:00:00.000Z');
 /** The unpaid-leave tests (T-761, D-084) run payroll for their own month: 25 working days with Sunday off. */
@@ -51,7 +48,6 @@ const WEEK_3 = '2002-01-21';
 /** Months of the later weekly tests: a monthly run beside weekly payslips, the cost report, a void, a race. */
 const WEEK_FEB_DATE = new Date('2002-02-01T00:00:00.000Z');
 const WEEK_MAR_DATE = new Date('2002-03-01T00:00:00.000Z');
-const WEEK_AUG_DATE = new Date('2002-08-01T00:00:00.000Z');
 /** Weekly components (T-521, D-101): the five Mondays of March 2004, and a week of April 2004 for unpaid leave. */
 const COMPONENT_WEEKS = [
   '2004-03-01',
@@ -60,9 +56,7 @@ const COMPONENT_WEEKS = [
   '2004-03-22',
   '2004-03-29',
 ];
-const COMPONENT_MONTH_DATE = new Date('2004-03-01T00:00:00.000Z');
 const LEAVE_WEEK = '2004-04-05';
-const LEAVE_WEEK_MONTH_DATE = new Date('2004-04-01T00:00:00.000Z');
 
 const SETTLED_MONTH = '2005-05';
 const SETTLED_MONTH_DATE = new Date('2005-05-01T00:00:00.000Z');
@@ -79,38 +73,10 @@ describe('Payroll (e2e)', () => {
       .set('Cookie', await sessionFor(user))
       .set('X-Requested-With', 'fetch')
       .send(body);
-    // Payslips the run wrote for other spec files' people go at once, so their cleanup isn't blocked.
-    const others = {
-      month: {
-        in: [
-          MONTH_DATE,
-          VOID_MONTH_DATE,
-          DED_MONTH_DATE,
-          NEG_MONTH_DATE,
-          EARN_MONTH_DATE,
-          EARN_NEG_MONTH_DATE,
-          LEAVE_MONTH_DATE,
-          OVR_MONTH_DATE,
-          EMP_MONTH_DATE,
-          WEEK_MONTH_DATE,
-          WEEK_FEB_DATE,
-          WEEK_MAR_DATE,
-          WEEK_AUG_DATE,
-          COMPONENT_MONTH_DATE,
-          LEAVE_WEEK_MONTH_DATE,
-        ],
-      },
-      userId: { notIn: userIds },
-    };
-    await prisma.payslipDeduction.deleteMany({ where: { payslip: others } });
-    await prisma.payslipEarning.deleteMany({ where: { payslip: others } });
-    await prisma.payslipEmployerContribution.deleteMany({
-      where: { payslip: others },
-    });
-    await prisma.payslip.deleteMany({ where: others });
     return res;
   }
 
+  let agencyId: string;
   let boss: TestUser;
   let manager: TestUser;
   let accounts: TestUser;
@@ -122,6 +88,7 @@ describe('Payroll (e2e)', () => {
 
   beforeAll(async () => {
     ({ app, prisma } = await bootApp());
+    agencyId = await useOwnAgency();
 
     boss = await createDeepa('BOSS');
     manager = await createDeepa('MANAGER', boss.id);
@@ -161,57 +128,21 @@ describe('Payroll (e2e)', () => {
       where: { client: heldClients },
     });
     await prisma.client.deleteMany({ where: heldClients });
-    await prisma.payslipVoid.deleteMany({
-      where: { voidedById: { in: userIds } },
-    });
-    const mine = {
-      OR: [{ userId: { in: userIds } }, { generatedById: { in: userIds } }],
-    };
     await prisma.leaveStatusChange.deleteMany({
       where: { leaveRequest: { userId: { in: userIds } } },
     });
     await prisma.leaveRequest.deleteMany({
       where: { userId: { in: userIds } },
     });
-    await prisma.leaveType.deleteMany({
-      where: { name: { startsWith: UNPAID_PREFIX } },
-    });
-    await prisma.payslipDeduction.deleteMany({ where: { payslip: mine } });
-    await prisma.payslipEarning.deleteMany({ where: { payslip: mine } });
-    await prisma.payslipEmployerContribution.deleteMany({
-      where: { payslip: mine },
-    });
-    await prisma.payslip.deleteMany({ where: mine });
-    await prisma.deductionOverrideChange.deleteMany({
-      where: { changedById: { in: userIds } },
-    });
-    await prisma.deductionOverride.deleteMany({
-      where: { createdById: { in: userIds } },
-    });
-    await prisma.deductionComponentChange.deleteMany({
-      where: { changedById: { in: userIds } },
-    });
-    await prisma.deductionComponent.deleteMany({
-      where: { createdById: { in: userIds } },
-    });
-    await prisma.employerContributionComponentChange.deleteMany({
-      where: { changedById: { in: userIds } },
-    });
-    await prisma.employerContributionComponent.deleteMany({
-      where: { createdById: { in: userIds } },
-    });
-    await prisma.earningComponentChange.deleteMany({
-      where: { changedById: { in: userIds } },
-    });
-    await prisma.earningComponent.deleteMany({
-      where: { createdById: { in: userIds } },
-    });
+    await prisma.leaveType.deleteMany({ where: { agencyId } });
+    await deleteAgencyPayroll(prisma, agencyId);
     for (const role of [...ROLES].reverse()) {
       await prisma.user.deleteMany({
         where: { id: { in: userIds }, role, reportsToId: { not: null } },
       });
     }
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    await deleteOwnAgency(prisma);
     await app.close();
   });
 
@@ -754,7 +685,7 @@ describe('Payroll (e2e)', () => {
       });
       const client = await prisma.client.create({
         data: {
-          agencyId: BOOTSTRAP_AGENCY_ID,
+          agencyId,
           name: `Deepa Textiles ${randomUUID().slice(0, 8)}`,
           managerId: manager.id,
           createdById: manager.id,
@@ -829,7 +760,7 @@ describe('Payroll (e2e)', () => {
       });
       const client = await prisma.client.create({
         data: {
-          agencyId: BOOTSTRAP_AGENCY_ID,
+          agencyId,
           name: `Deepa Textiles ${randomUUID().slice(0, 8)}`,
           managerId: manager.id,
           createdById: manager.id,
@@ -1228,14 +1159,14 @@ describe('Payroll (e2e)', () => {
       );
       const unpaid = await prisma.leaveType.create({
         data: {
-          agencyId: BOOTSTRAP_AGENCY_ID,
+          agencyId,
           name: `${UNPAID_PREFIX}${randomUUID()}`,
           paid: false,
         },
       });
       const paid = await prisma.leaveType.create({
         data: {
-          agencyId: BOOTSTRAP_AGENCY_ID,
+          agencyId,
           name: `${UNPAID_PREFIX}${randomUUID()}`,
           paid: true,
         },
@@ -2467,14 +2398,14 @@ describe('Payroll (e2e)', () => {
       ]);
       const unpaid = await prisma.leaveType.create({
         data: {
-          agencyId: BOOTSTRAP_AGENCY_ID,
+          agencyId,
           name: `${UNPAID_PREFIX}${randomUUID()}`,
           paid: false,
         },
       });
       const paid = await prisma.leaveType.create({
         data: {
-          agencyId: BOOTSTRAP_AGENCY_ID,
+          agencyId,
           name: `${UNPAID_PREFIX}${randomUUID()}`,
           paid: true,
         },
