@@ -12,6 +12,10 @@ import { PaginationQuery } from '../../common/pagination.query.js';
 export const INTERVIEW_WHEN = ['TODAY', 'UPCOMING', 'PAST'] as const;
 export type InterviewWhen = (typeof INTERVIEW_WHEN)[number];
 
+/** Line-up sheet kinds (T-1648): Fresh was never moved, Rescheduled was moved at least once. */
+export const INTERVIEW_LINEUPS = ['FRESH', 'RESCHEDULED'] as const;
+export type InterviewLineup = (typeof INTERVIEW_LINEUPS)[number];
+
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
@@ -37,6 +41,11 @@ export class ListInterviewsQuery extends PaginationQuery {
   @IsOptional()
   @IsIn(INTERVIEW_OUTCOMES, { message: 'Choose a valid outcome.' })
   outcome?: InterviewOutcome;
+
+  @ApiPropertyOptional({ enum: INTERVIEW_LINEUPS })
+  @IsOptional()
+  @IsIn(INTERVIEW_LINEUPS, { message: 'Choose fresh or rescheduled.' })
+  lineup?: InterviewLineup;
 
   @ApiPropertyOptional({ format: 'uuid' })
   @IsOptional()
