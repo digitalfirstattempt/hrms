@@ -44,8 +44,13 @@ import {
 import { NO_JOINING_DATE, NO_SUBMISSION } from './submission-messages.js';
 import type { CreateSubmissionDto } from './dto/create-submission.dto.js';
 import type { ListSubmissionsQuery } from './dto/list-submissions.query.js';
+import type { DuplicateCheckQuery } from './dto/duplicate-check.query.js';
 import type { MoveSubmissionDto } from './dto/move-submission.dto.js';
 import type { EditStageRemarkDto } from './dto/edit-stage-remark.dto.js';
+import {
+  DUPLICATE_OTHERS_SHOWN,
+  type DuplicateCheckResponse,
+} from './dto/duplicate-check.response.js';
 import type {
   StageChangePage,
   StageChangeResponse,
@@ -65,6 +70,9 @@ export const NOT_APPROVED =
 export const CLIENT_ARCHIVED = 'This job’s client is archived.';
 export const ALREADY_SUBMITTED =
   'This candidate is already in the pipeline for this requirement.';
+/** A candidate who has joined somewhere cannot be put forward again (T-1646, FLOW-025). */
+export const CANDIDATE_JOINED =
+  'This candidate has already joined, so they cannot be put forward again.';
 export { MOVED_MEANWHILE, NO_JOINING_DATE };
 
 const PERSON = { select: { id: true, name: true } } as const;
@@ -155,6 +163,75 @@ export class SubmissionsService {
 
   async findOne(caller: Caller, id: string): Promise<SubmissionResponse> {
     return toResponse(await this.visible(caller, id));
+  }
+
+  /**
+   * `GET /submissions/duplicate-check` (T-1646, FLOW-023 to FLOW-025): what a recruiter should know
+   * before putting a candidate forward: a standing application for this job (refused), a joined
+   * candidate (refused) and the candidate's other live applications that have not ended (a warning).
+   * The candidate must be one the caller may write; other applications are limited to the caller's scope.
+   */
+  async duplicateCheck(
+    caller: Caller,
+    query: DuplicateCheckQuery,
+  ): Promise<DuplicateCheckResponse> {
+    const candidate = await this.prisma.candidate.findFirst({
+      where: {
+        AND: [
+          { id: query.candidateId },
+          candidateWriteScope(caller),
+          { archivedAt: null },
+        ],
+      },
+      select: { id: true },
+    });
+    if (!candidate) throw new BadRequestException(NO_CANDIDATE);
+    const [sameJob, joined, others] = await Promise.all([
+      query.requirementId
+        ? this.prisma.submission.findFirst({
+            where: {
+              candidateId: candidate.id,
+              requirementId: query.requirementId,
+            },
+            select: { id: true },
+          })
+        : null,
+      this.prisma.submission.findFirst({
+        where: {
+          candidateId: candidate.id,
+          stage: 'JOINED',
+          ...LIVE_SUBMISSION,
+        },
+        select: { id: true },
+      }),
+      this.prisma.submission.findMany({
+        where: {
+          AND: [
+            {
+              candidateId: candidate.id,
+              stage: { notIn: ['DROPPED', 'JOINED'] },
+              ...LIVE_SUBMISSION,
+            },
+            submissionScope(caller),
+            query.requirementId
+              ? { NOT: { requirementId: query.requirementId } }
+              : {},
+          ],
+        },
+        select: {
+          id: true,
+          stage: true,
+          requirement: { select: { id: true, code: true, title: true } },
+        },
+        orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
+        take: DUPLICATE_OTHERS_SHOWN,
+      }),
+    ]);
+    return {
+      alreadyOnThisJob: Boolean(sameJob),
+      joined: joined !== null,
+      activeElsewhere: others,
+    };
   }
 
   /**
@@ -294,6 +371,11 @@ export class SubmissionsService {
       select: { id: true },
     });
     if (existing) throw new ConflictException(ALREADY_SUBMITTED);
+    const joined = await db.submission.findFirst({
+      where: { candidateId: candidate.id, stage: 'JOINED', ...LIVE_SUBMISSION },
+      select: { id: true },
+    });
+    if (joined) throw new ConflictException(CANDIDATE_JOINED);
     if (candidate.vendorId) {
       await assertWithinVendorCaps(db, candidate.vendorId, requirement.id);
       await assertWithinSeatCap(

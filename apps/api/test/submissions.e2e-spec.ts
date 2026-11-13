@@ -170,6 +170,82 @@ describe('Submissions (e2e)', () => {
     await app.close();
   });
 
+  describe('duplicate guards (T-1646)', () => {
+    async function secondJob(b: Awaited<ReturnType<typeof branch>>) {
+      return prisma.requirement.create({
+        data: {
+          clientId: b.client.id,
+          title: `Cook ${randomUUID().slice(0, 8)}`,
+          createdById: b.manager.id,
+          assignments: {
+            create: { userId: b.rec.id, assignedById: b.manager.id },
+          },
+        },
+        select: { id: true, title: true },
+      });
+    }
+
+    it('warns about another live job and refuses the same job again (409)', async () => {
+      const b = await submitted();
+      const other = await secondJob(b);
+      const check = await get(
+        b.recCookie,
+        `/submissions/duplicate-check?candidateId=${b.candidate.id}&requirementId=${other.id}`,
+      ).expect(200);
+      expect(check.body).toMatchObject({
+        alreadyOnThisJob: false,
+        joined: false,
+        activeElsewhere: [
+          { stage: 'INTERESTED', requirement: { id: b.requirement.id } },
+        ],
+      });
+      const same = await get(
+        b.recCookie,
+        `/submissions/duplicate-check?candidateId=${b.candidate.id}&requirementId=${b.requirement.id}`,
+      ).expect(200);
+      expect(same.body).toMatchObject({
+        alreadyOnThisJob: true,
+        activeElsewhere: [],
+      });
+      await post(b.recCookie, '/submissions', {
+        candidateId: b.candidate.id,
+        requirementId: b.requirement.id,
+      }).expect(409);
+    });
+
+    it('locks a joined candidate: no new application (409) and joined shows in the check', async () => {
+      const b = await submitted();
+      const other = await secondJob(b);
+      await prisma.submission.update({
+        where: { id: b.submission.id },
+        data: { stage: 'JOINED' },
+      });
+      const check = await get(
+        b.recCookie,
+        `/submissions/duplicate-check?candidateId=${b.candidate.id}&requirementId=${other.id}`,
+      ).expect(200);
+      expect(check.body).toMatchObject({ joined: true, activeElsewhere: [] });
+      const res = await post(b.recCookie, '/submissions', {
+        candidateId: b.candidate.id,
+        requirementId: other.id,
+      });
+      expect(res.status).toBe(409);
+      expect(res.body.message).toMatch(/already joined/);
+    });
+
+    it('is 400 for a candidate outside the caller’s scope and 403 for Accounts', async () => {
+      const b = await submitted();
+      await get(
+        b.otherCookie,
+        `/submissions/duplicate-check?candidateId=${b.candidate.id}`,
+      ).expect(400);
+      await get(
+        b.accountsCookie,
+        `/submissions/duplicate-check?candidateId=${b.candidate.id}`,
+      ).expect(403);
+    });
+  });
+
   describe('POST /submissions', () => {
     it('a recruiter puts their candidate forward at Interested and the first move is logged (201)', async () => {
       const { rec, candidate, requirement, client, submission, recCookie } =

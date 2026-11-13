@@ -1,0 +1,42 @@
+import { ApiProperty } from '@nestjs/swagger';
+import { STAGES, type Stage } from '@fa/shared';
+
+/** Most other live applications listed in the warning. */
+export const DUPLICATE_OTHERS_SHOWN = 5;
+
+export class DuplicateOtherRequirement {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty()
+  code: number;
+
+  @ApiProperty()
+  title: string;
+}
+
+export class DuplicateOtherJob {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty({ enum: STAGES })
+  stage: Stage;
+
+  @ApiProperty({ type: DuplicateOtherRequirement })
+  requirement: DuplicateOtherRequirement;
+}
+
+/** What `GET /submissions/duplicate-check` found (T-1646). */
+export class DuplicateCheckResponse {
+  /** The candidate already has an application for this job: a second one is refused (409). */
+  @ApiProperty()
+  alreadyOnThisJob: boolean;
+
+  /** The candidate has joined somewhere: they cannot be put forward again (409). */
+  @ApiProperty()
+  joined: boolean;
+
+  /** Their other applications that are still running, newest change first. A warning only. */
+  @ApiProperty({ type: [DuplicateOtherJob] })
+  activeElsewhere: DuplicateOtherJob[];
+}

@@ -22,6 +22,8 @@ import { Roles } from '../auth/roles.decorator.js';
 import { PaginationQuery } from '../common/pagination.query.js';
 import { SubmissionPrescreenResponse } from '../prescreening/dto/prescreen.response.js';
 import { CreateSubmissionDto } from './dto/create-submission.dto.js';
+import { DuplicateCheckQuery } from './dto/duplicate-check.query.js';
+import { DuplicateCheckResponse } from './dto/duplicate-check.response.js';
 import { ListSubmissionsQuery } from './dto/list-submissions.query.js';
 import { EditStageRemarkDto } from './dto/edit-stage-remark.dto.js';
 import { MoveSubmissionDto } from './dto/move-submission.dto.js';
@@ -55,6 +57,19 @@ export class SubmissionsController {
     @Query() query: ListSubmissionsQuery,
   ): Promise<SubmissionPage> {
     return this.submissions.list(user, query);
+  }
+
+  /** Before putting a candidate forward: standing, joined and other live applications (T-1646). */
+  @Get('duplicate-check')
+  @ApiOkResponse({ type: DuplicateCheckResponse })
+  @ApiBadRequestResponse({
+    description: 'The candidate is not one of yours.',
+  })
+  duplicateCheck(
+    @CurrentUser() user: SessionUser,
+    @Query() query: DuplicateCheckQuery,
+  ): Promise<DuplicateCheckResponse> {
+    return this.submissions.duplicateCheck(user, query);
   }
 
   @Get(':id')
@@ -126,7 +141,7 @@ export class SubmissionsController {
   })
   @ApiConflictResponse({
     description:
-      'The candidate is already in the pipeline for this requirement.',
+      'The candidate is already in the pipeline for this requirement, or has already joined.',
   })
   create(
     @CurrentUser() user: SessionUser,

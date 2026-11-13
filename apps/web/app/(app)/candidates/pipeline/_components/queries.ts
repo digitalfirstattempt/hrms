@@ -116,6 +116,16 @@ export function useCreateSubmission() {
   });
 }
 
+/** Before putting a candidate forward: a standing or joined block and other live jobs (`GET /submissions/duplicate-check`, T-1646). A hint; the create call checks again. */
+export function useDuplicateCheck(candidateId: string | null, requirementId: string | null) {
+  return useQuery({
+    queryKey: [...PIPELINE, "duplicate-check", candidateId ?? "", requirementId ?? ""],
+    queryFn: () =>
+      unwrap(api.GET("/submissions/duplicate-check", { params: { query: { candidateId: candidateId!, requirementId: requirementId ?? undefined } } })),
+    enabled: candidateId !== null,
+  });
+}
+
 /** Candidates in the caller's scope matching `q`, for the add picker (`GET /candidates`). */
 export function useCandidateOptions(q: string) {
   return useQuery({
