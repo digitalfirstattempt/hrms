@@ -105,7 +105,7 @@ describe('setPolicy', () => {
 
 describe('purge', () => {
   it('the hourly job goes through every agency and class, writes a run row only when it deleted something, and totals per class', async () => {
-    const { service, db, tx } = setup();
+    const { service, db } = setup();
     sql.purgeBatch.mockReturnValue(Prisma.sql`DELETE`);
     const out = await service.purge('AUTO');
     expect(db.agency.findMany).toHaveBeenCalled();
