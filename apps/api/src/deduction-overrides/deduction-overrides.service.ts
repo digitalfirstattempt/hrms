@@ -56,6 +56,14 @@ function fieldsOf(row: Fields): Fields {
   };
 }
 
+/**
+ * The overrides of the caller's agency (D-600): an override has no agency of its own, it reaches it through the
+ * person it is for, whom `create` checks with `inAgency`. Another agency's row is not found (404).
+ */
+function ofAgency(caller: Caller): Prisma.DeductionOverrideWhereInput {
+  return { user: inAgency(caller) };
+}
+
 function toResponse(row: Row): DeductionOverrideResponse {
   return { ...row, updatedAt: row.updatedAt.toISOString() };
 }
@@ -111,9 +119,13 @@ function checked(input: {
 export class DeductionOverridesService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** Live overrides, newest change first, optionally one person's. */
-  async list(query: DeductionOverrideQuery): Promise<DeductionOverridePage> {
+  /** Live overrides of the caller's agency, newest change first, optionally one person's. */
+  async list(
+    caller: Caller,
+    query: DeductionOverrideQuery,
+  ): Promise<DeductionOverridePage> {
     const where: Prisma.DeductionOverrideWhereInput = {
+      ...ofAgency(caller),
       archivedAt: null,
       ...(query.userId ? { userId: query.userId } : {}),
     };
@@ -134,10 +146,17 @@ export class DeductionOverridesService {
     };
   }
 
-  /** Every create, edit and archive, newest first. */
-  async changes(query: PaginationQuery): Promise<DeductionOverrideChangePage> {
+  /** Every create, edit and archive of the caller's agency's overrides, newest first. */
+  async changes(
+    caller: Caller,
+    query: PaginationQuery,
+  ): Promise<DeductionOverrideChangePage> {
+    const where: Prisma.DeductionOverrideChangeWhereInput = {
+      override: ofAgency(caller),
+    };
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.deductionOverrideChange.findMany({
+        where,
         select: {
           id: true,
           action: true,
@@ -155,7 +174,7 @@ export class DeductionOverridesService {
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         ...pageArgs(query),
       }),
-      this.prisma.deductionOverrideChange.count(),
+      this.prisma.deductionOverrideChange.count({ where }),
     ]);
     return {
       items: rows.map((row) => ({
@@ -233,7 +252,7 @@ export class DeductionOverridesService {
   ): Promise<DeductionOverrideResponse> {
     const row = await this.prisma.$transaction(async (tx) => {
       const current = await tx.deductionOverride.findFirst({
-        where: { id, archivedAt: null },
+        where: { id, ...ofAgency(caller), archivedAt: null },
         select: SELECT,
       });
       if (!current) throw new NotFoundException(NOT_FOUND);
@@ -276,7 +295,7 @@ export class DeductionOverridesService {
   ): Promise<DeductionOverrideResponse> {
     const row = await this.prisma.$transaction(async (tx) => {
       const current = await tx.deductionOverride.findFirst({
-        where: { id, archivedAt: null },
+        where: { id, ...ofAgency(caller), archivedAt: null },
         select: SELECT,
       });
       if (!current) throw new NotFoundException(NOT_FOUND);

@@ -185,6 +185,15 @@ describe('Tenant data isolation (e2e)', () => {
       },
     });
     await prisma.payslip.deleteMany({ where: { userId: { in: userIds } } });
+    await prisma.deductionOverrideChange.deleteMany({
+      where: { override: { userId: { in: userIds } } },
+    });
+    await prisma.deductionOverride.deleteMany({
+      where: { userId: { in: userIds } },
+    });
+    await prisma.deductionComponent.deleteMany({
+      where: { createdById: { in: userIds } },
+    });
     await prisma.shiftChange.deleteMany({
       where: { changedById: { in: userIds } },
     });
@@ -663,6 +672,66 @@ describe('Tenant data isolation (e2e)', () => {
         (c) => c.changedBy.id,
       ),
     ).not.toContain(b.boss.id);
+  });
+
+  it('per-person deduction exceptions and their log stay inside the agency (T-1674)', async () => {
+    // Inactive, so no payroll run in this file applies it.
+    const component = await prisma.deductionComponent.create({
+      data: {
+        agencyId: otherAgencyId,
+        name: `Beta loan ${run}`,
+        kind: 'FLAT_PAISE',
+        value: 10_000,
+        active: false,
+        createdById: b.boss.id,
+      },
+    });
+    const made = await post(b.boss, '/deduction-overrides', {
+      userId: b.recruiter.id,
+      componentId: component.id,
+      exempt: true,
+    });
+    expect(made.status, JSON.stringify(made.body)).toBe(201);
+    const overrideId = (made.body as { id: string }).id;
+    type Rows = { items: { id: string; user: { id: string } }[] };
+
+    const ownList = await get(b.boss, '/deduction-overrides?pageSize=100');
+    expect((ownList.body as Rows).items.map((x) => x.id)).toContain(
+      overrideId,
+    );
+    const ownLog = await get(b.boss, '/deduction-overrides/changes?pageSize=100');
+    expect((ownLog.body as Rows).items.map((x) => x.user.id)).toContain(
+      b.recruiter.id,
+    );
+
+    const list = await get(a.boss, '/deduction-overrides?pageSize=100');
+    expect(list.status).toBe(200);
+    expect((list.body as Rows).items.map((x) => x.id)).not.toContain(
+      overrideId,
+    );
+    const byPerson = await get(
+      a.boss,
+      `/deduction-overrides?userId=${b.recruiter.id}`,
+    ).expect(200);
+    expect((byPerson.body as { total: number }).total).toBe(0);
+    const log = await get(a.boss, '/deduction-overrides/changes?pageSize=100');
+    expect(log.status).toBe(200);
+    expect((log.body as Rows).items.map((x) => x.user.id)).not.toContain(
+      b.recruiter.id,
+    );
+
+    await patch(a.boss, `/deduction-overrides/${overrideId}`, {
+      exempt: false,
+      kind: 'FLAT_PAISE',
+      value: 1,
+    }).expect(404);
+    await post(a.boss, `/deduction-overrides/${overrideId}/archive`, {}).expect(
+      404,
+    );
+    const kept = await prisma.deductionOverride.findUniqueOrThrow({
+      where: { id: overrideId },
+    });
+    expect(kept).toMatchObject({ exempt: true, archivedAt: null });
   });
 
   it('a job can only be given to people of the caller’s own agency', async () => {
