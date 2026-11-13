@@ -30,6 +30,8 @@ export type MailAttachment = {
 
 export type MailMessage = {
   to: string;
+  /** Addresses copied on the mail (T-1639); left out of the send when empty. */
+  cc?: string[];
   subject: string;
   text: string;
   attachments?: MailAttachment[];
@@ -112,6 +114,7 @@ export class MailService {
       const sent = transport.sendMail({
         from: settings.from,
         to: message.to,
+        ...(message.cc && message.cc.length > 0 && { cc: message.cc }),
         subject: message.subject,
         text: message.text,
         ...(settings.replyTo && { replyTo: settings.replyTo }),
