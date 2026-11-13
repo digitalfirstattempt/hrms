@@ -18,6 +18,7 @@ import type { SessionUser } from '../auth/dto/session-user.response.js';
 import {
   blindIndex,
   blindIndexCandidates,
+  blindIndexKeyIdOf,
   decryptField,
   encryptField,
   IdentityDecryptError,
@@ -500,7 +501,9 @@ export class VendorIdentityService {
           const { column, kind } = BLIND[field];
           const current = row[column];
           if (stored === null) continue;
-          if (current !== null && keyIdOf(current) === writeKeyId) continue;
+          if (current !== null && blindIndexKeyIdOf(current) === writeKeyId) {
+            continue;
+          }
           try {
             blindData[column] = blindIndex(
               this.ring,

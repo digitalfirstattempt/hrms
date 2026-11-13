@@ -5,6 +5,7 @@ import {
   IdentityDecryptError,
   blindIndex,
   blindIndexCandidates,
+  blindIndexKeyIdOf,
   keyIdOf,
   parseKeyRing,
 } from './identity-crypto.js';
@@ -176,6 +177,15 @@ describe('encryptField / decryptField', () => {
 });
 
 describe('blindIndex', () => {
+  it('blindIndexKeyIdOf reads the key id of an index, which keyIdOf does not', () => {
+    const ring = parseKeyRing(`1:${key()},2:${key()}`, '2');
+    const index = blindIndex(ring, 'ABCDE1234F', 'ctx');
+    expect(blindIndexKeyIdOf(index)).toBe('2');
+    expect(keyIdOf(index)).toBeNull();
+    expect(blindIndexKeyIdOf(encryptField(ring, PLAIN, AAD))).toBeNull();
+    expect(blindIndexKeyIdOf('.abc')).toBeNull();
+  });
+
   const ring = parseKeyRing(`1:${key()},2:${key()}`, '2');
 
   it('is the same for the same value and context, and carries the key id', () => {
