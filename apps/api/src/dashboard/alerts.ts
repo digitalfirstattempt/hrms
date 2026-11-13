@@ -157,10 +157,7 @@ const COUNTS: Record<
 };
 
 /** The funding alert's count and first rows, computed once per request (the transaction client) and shared by COUNTS and ITEMS. */
-const fundingByRequest = new WeakMap<
-  Db,
-  ReturnType<typeof fundingShortages>
->();
+const fundingByRequest = new WeakMap<Db, ReturnType<typeof fundingShortages>>();
 function fundingFor(db: Db, user: Caller, ctx: AlertContext) {
   let found = fundingByRequest.get(db);
   if (!found) {

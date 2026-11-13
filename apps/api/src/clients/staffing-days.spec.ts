@@ -54,7 +54,7 @@ describe('staffing days (T-997)', () => {
     expect(personShares([d], 'A', '2026-10-01', '2026-10-31')).toEqual([]);
   });
 
-  it('never reads a past month from today\'s hold when there is no log', () => {
+  it("never reads a past month from today's hold when there is no log", () => {
     const d = dep({ status: 'ON_HOLD', updatedOn: '2026-11-05', changes: [] });
     expect(workingDays(d, '2026-10-01', '2026-10-31')).toBe(31);
     expect(workingDays(d, '2026-11-01', '2026-11-30')).toBe(4);

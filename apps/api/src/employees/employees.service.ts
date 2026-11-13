@@ -785,10 +785,10 @@ export class EmployeesService {
       // same `fromPaise` twice and the audit chain would not line up.
       const [current] = await tx.$queryRaw<
         {
-          salaryPaise: number | null
-          basicSalaryPaise: number | null
-          noticePeriodDays: number | null
-          role: Role
+          salaryPaise: number | null;
+          basicSalaryPaise: number | null;
+          noticePeriodDays: number | null;
+          role: Role;
         }[]
       >`
         SELECT "salaryPaise", "basicSalaryPaise", "noticePeriodDays", "role" FROM "users"

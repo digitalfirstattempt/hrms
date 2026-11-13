@@ -85,6 +85,15 @@ const REQUIREMENT_SELECT = {
   _count: { select: { submissions: { where: JOINED_LIVE } } },
   location: true,
   description: true,
+  experienceMinYears: true,
+  experienceMaxYears: true,
+  salaryMinPaise: true,
+  salaryMaxPaise: true,
+  qualification: true,
+  ageMin: true,
+  ageMax: true,
+  gender: true,
+  industry: true,
   createdAt: true,
   archivedAt: true,
   archivedBy: STAFF_SELECT,
@@ -105,6 +114,8 @@ export function requirementSelect(caller: Pick<Caller, 'role'>) {
   return {
     ...REQUIREMENT_SELECT,
     feePaise: canSeeRequirementFee(caller.role),
+    feePercentBp: canSeeRequirementFee(caller.role),
+    replacementDays: canSeeRequirementFee(caller.role),
   } satisfies Prisma.RequirementSelect;
 }
 
@@ -133,6 +144,46 @@ function toResponse(row: RequirementRow): RequirementResponse {
     createdAt: createdAt.toISOString(),
     archivedAt: archivedAt?.toISOString() ?? null,
   };
+}
+
+/** A range whose minimum is above its maximum (T-1643); the DB CHECK is the backstop. */
+export function assertJdRanges(v: {
+  experienceMinYears?: number | null;
+  experienceMaxYears?: number | null;
+  salaryMinPaise?: number | null;
+  salaryMaxPaise?: number | null;
+  ageMin?: number | null;
+  ageMax?: number | null;
+}): void {
+  const pairs: [
+    number | null | undefined,
+    number | null | undefined,
+    string,
+  ][] = [
+    [v.experienceMinYears, v.experienceMaxYears, 'experience'],
+    [v.salaryMinPaise, v.salaryMaxPaise, 'salary'],
+    [v.ageMin, v.ageMax, 'age'],
+  ];
+  for (const [min, max, name] of pairs) {
+    if (min != null && max != null && min > max) {
+      throw new BadRequestException(
+        `The minimum ${name} cannot be above the maximum.`,
+      );
+    }
+  }
+}
+
+/** Commercials of a JD are for the fee roles only, like the fee (T-1643, D-022). */
+function assertCommercialsAllowed(
+  caller: Pick<Caller, 'role'>,
+  dto: { feePercentBp?: number | null; replacementDays?: number | null },
+): void {
+  if (
+    !canSeeRequirementFee(caller.role) &&
+    (dto.feePercentBp !== undefined || dto.replacementDays !== undefined)
+  ) {
+    throw new ForbiddenException('You do not have permission to do this.');
+  }
 }
 
 /**
@@ -252,6 +303,8 @@ export class RequirementsService {
           : 'Choose an active client that you manage.',
       );
     }
+    assertCommercialsAllowed(caller, dto);
+    assertJdRanges(dto);
     const row = await db.requirement.create({
       data: {
         clientId: client.id,
@@ -264,6 +317,17 @@ export class RequirementsService {
         location: dto.location,
         description: dto.description,
         feePaise: dto.feePaise,
+        experienceMinYears: dto.experienceMinYears,
+        experienceMaxYears: dto.experienceMaxYears,
+        salaryMinPaise: dto.salaryMinPaise,
+        salaryMaxPaise: dto.salaryMaxPaise,
+        qualification: dto.qualification,
+        ageMin: dto.ageMin,
+        ageMax: dto.ageMax,
+        gender: dto.gender,
+        industry: dto.industry,
+        feePercentBp: dto.feePercentBp,
+        replacementDays: dto.replacementDays,
         approvalStatus: 'NOT_SUBMITTED',
         createdById: caller.id,
       },
@@ -278,6 +342,7 @@ export class RequirementsService {
     dto: UpdateRequirementDto,
   ): Promise<RequirementResponse> {
     await this.editable(caller, id);
+    assertCommercialsAllowed(caller, dto);
     await this.prisma.$transaction(async (tx) => {
       // Row lock: Prisma can't express FOR UPDATE. Two edits at once would otherwise both log
       // the same `from` (the pattern of `ClientsService.update`).
@@ -293,6 +358,18 @@ export class RequirementsService {
         WHERE "id" = ${id} AND "archivedAt" IS NULL
         FOR UPDATE`;
       if (!before) throw new NotFoundException(NOT_FOUND);
+      const stored = await tx.requirement.findUniqueOrThrow({
+        where: { id },
+        select: {
+          experienceMinYears: true,
+          experienceMaxYears: true,
+          salaryMinPaise: true,
+          salaryMaxPaise: true,
+          ageMin: true,
+          ageMax: true,
+        },
+      });
+      assertJdRanges({ ...stored, ...dto });
       const updated = await tx.requirement.update({
         where: { id },
         // A person's own status edit is theirs: the rule no longer owns it, so it never reopens it (D-162).

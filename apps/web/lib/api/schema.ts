@@ -13144,6 +13144,18 @@ export interface components {
             description: string | null;
             /** @description This opening's fee in paise; null means the client's fee applies. Only for the Owner, Managers and TLs; absent for other roles. */
             feePaise?: number | null;
+            experienceMinYears: number | null;
+            experienceMaxYears: number | null;
+            salaryMinPaise: number | null;
+            salaryMaxPaise: number | null;
+            qualification: string | null;
+            ageMin: number | null;
+            ageMax: number | null;
+            /** @enum {string} */
+            gender: "ANY" | "MALE" | "FEMALE";
+            industry: string | null;
+            feePercentBp?: number | null;
+            replacementDays?: number | null;
             client: components["schemas"]["RequirementClientSummary"];
             assignments: components["schemas"]["RequirementAssignmentResponse"][];
             /** Format: date-time */
@@ -13311,6 +13323,20 @@ export interface components {
             location?: string | null;
             description?: string | null;
             feePaise?: number | null;
+            experienceMinYears?: number | null;
+            experienceMaxYears?: number | null;
+            salaryMinPaise?: number | null;
+            salaryMaxPaise?: number | null;
+            /** @example Graduate */
+            qualification?: string | null;
+            ageMin?: number | null;
+            ageMax?: number | null;
+            /** @enum {string} */
+            gender?: "ANY" | "MALE" | "FEMALE";
+            /** @example Telecom */
+            industry?: string | null;
+            feePercentBp?: number | null;
+            replacementDays?: number | null;
         };
         UpdateRequirementDto: {
             /** @example Customer support executive */
@@ -13335,6 +13361,20 @@ export interface components {
             location?: string | null;
             description?: string | null;
             feePaise?: number | null;
+            experienceMinYears?: number | null;
+            experienceMaxYears?: number | null;
+            salaryMinPaise?: number | null;
+            salaryMaxPaise?: number | null;
+            /** @example Graduate */
+            qualification?: string | null;
+            ageMin?: number | null;
+            ageMax?: number | null;
+            /** @enum {string} */
+            gender?: "ANY" | "MALE" | "FEMALE";
+            /** @example Telecom */
+            industry?: string | null;
+            feePercentBp?: number | null;
+            replacementDays?: number | null;
         };
         RequirementVendorResponse: {
             /** Format: uuid */

@@ -27,7 +27,11 @@ import {
     }),
     PrismaModule,
   ],
-  providers: [EmployeeIdentityService, VendorIdentityService, MfaSecretRotation],
+  providers: [
+    EmployeeIdentityService,
+    VendorIdentityService,
+    MfaSecretRotation,
+  ],
 })
 class IdentityRotateModule {}
 

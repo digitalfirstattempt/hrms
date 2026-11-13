@@ -589,6 +589,13 @@ enum RequirementPriority {
   HIGH
 }
 
+/// Gender a requirement asks for (T-1643). Matches REQUIREMENT_GENDERS in @fa/shared.
+enum RequirementGender {
+  ANY
+  MALE
+  FEMALE
+}
+
 /// How a pre-screening question is answered. Matches PRESCREEN_QUESTION_TYPES in @fa/shared.
 enum PrescreenQuestionType {
   YES_NO
@@ -2031,6 +2038,20 @@ model Requirement {
   description        String?
   /// This opening's fee in paise when it differs from the client's (D-012); null = the client's fee applies. CHECK >= 0 in the migration.
   feePaise           Int?
+  /// JD fields (T-1643). Years of experience asked for; CHECK >= 0 and min <= max in the migration.
+  experienceMinYears Int?
+  experienceMaxYears Int?
+  /// Salary range offered, in paise per month; CHECK >= 0 and min <= max in the migration.
+  salaryMinPaise     Int?
+  salaryMaxPaise     Int?
+  qualification      String?
+  ageMin             Int?
+  ageMax             Int?
+  gender             RequirementGender         @default(ANY)
+  industry           String?
+  /// Per-JD commercials (T-1643), fee roles only like `feePaise`: the fee as a percent of CTC in basis points (1200 = 12%), and the days a replacement is promised for.
+  feePercentBp       Int?
+  replacementDays    Int?
   /// What to do when as many candidates have Joined as there are openings (T-887, D-162).
   filledRule         RequirementFilledRule     @default(OFF)
   /// Open it again by itself when a Joined candidate leaves or openings go up, if the rule put it on hold or closed it.

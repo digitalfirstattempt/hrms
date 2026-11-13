@@ -69,7 +69,9 @@ describe('accountingCsv', () => {
     const [, tally] = accountingCsv('SALES', 'TALLY', [mixed]).split('\r\n');
     expect(tally).toContain(',998512,8000.00,');
     expect(tally.endsWith(',2000.00')).toBe(true);
-    const [zohoHead, zoho] = accountingCsv('SALES', 'ZOHO', [mixed]).split('\r\n');
+    const [zohoHead, zoho] = accountingCsv('SALES', 'ZOHO', [mixed]).split(
+      '\r\n',
+    );
     expect(zohoHead).toContain('Non-GST Item Price');
     expect(zoho).toContain(',8000.00,');
     expect(zoho.endsWith(',2000.00')).toBe(true);
@@ -83,16 +85,28 @@ describe('accountingCsv', () => {
     const [, none] = accountingCsv('SALES', 'TALLY', [
       { ...sale, costCentre: null },
     ]).split('\r\n');
-    expect(none.endsWith(',Active,,Taxable at the standard rate,0.00')).toBe(true);
+    expect(none.endsWith(',Active,,Taxable at the standard rate,0.00')).toBe(
+      true,
+    );
     const [zohoHead, zohoRow] = accountingCsv('SALES', 'ZOHO', [sale]).split(
       '\r\n',
     );
-    expect(zohoHead.endsWith(',Invoice Status,Cost Centre,Tax Treatment,Non-GST Item Price')).toBe(true);
-    expect(zohoRow.endsWith(',Sent,"CC-Pune, Plant",Taxable at the standard rate,0.00')).toBe(true);
+    expect(
+      zohoHead.endsWith(
+        ',Invoice Status,Cost Centre,Tax Treatment,Non-GST Item Price',
+      ),
+    ).toBe(true);
+    expect(
+      zohoRow.endsWith(
+        ',Sent,"CC-Pune, Plant",Taxable at the standard rate,0.00',
+      ),
+    ).toBe(true);
     const [, zohoNone] = accountingCsv('SALES', 'ZOHO', [
       { ...sale, costCentre: null },
     ]).split('\r\n');
-    expect(zohoNone.endsWith(',Sent,,Taxable at the standard rate,0.00')).toBe(true);
+    expect(zohoNone.endsWith(',Sent,,Taxable at the standard rate,0.00')).toBe(
+      true,
+    );
   });
 
   it('writes a Zoho invoice with ISO dates and marks a void invoice', () => {
@@ -100,7 +114,11 @@ describe('accountingCsv', () => {
       { ...sale, void: true },
     ]).split('\r\n');
     expect(row).toContain('2026-04-05,FA/26-27/0007,INV-0007');
-    expect(row.endsWith(',2026-05-05,Void,"CC-Pune, Plant",Taxable at the standard rate,0.00')).toBe(true);
+    expect(
+      row.endsWith(
+        ',2026-05-05,Void,"CC-Pune, Plant",Taxable at the standard rate,0.00',
+      ),
+    ).toBe(true);
   });
 
   it('writes receipts with the payment code, an empty reference and TDS', () => {

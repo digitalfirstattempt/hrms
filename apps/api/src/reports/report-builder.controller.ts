@@ -15,10 +15,7 @@ import {
   ApiParam,
   ApiProduces,
 } from '@nestjs/swagger';
-import {
-  BUILDER_DATASETS,
-  type BuilderDataset,
-} from '@fa/shared';
+import { BUILDER_DATASETS, type BuilderDataset } from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { RequirePermission } from '../permissions/require-permission.decorator.js';
@@ -64,7 +61,10 @@ export class ReportBuilderController {
   }
 
   @Get(':dataset/export')
-  @RequirePermission('report_builder', 'export', { module: 'report_builder', action: 'view' })
+  @RequirePermission('report_builder', 'export', {
+    module: 'report_builder',
+    action: 'view',
+  })
   @ApiParam(BUILDER_DATASET_PARAM)
   @ApiProduces(XLSX_TYPE, 'application/pdf')
   @ApiOkResponse({

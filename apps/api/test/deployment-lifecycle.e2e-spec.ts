@@ -940,16 +940,16 @@ describe('Deployment lifecycle and settlement (e2e)', () => {
         s.noticeShortfallPaise,
     );
     // The incentive is still owed until the settlement is approved.
-    await post(accounts, `/deployments/${dep.id}/settlement/approve`).then((r) =>
-      r.expect(201),
+    await post(accounts, `/deployments/${dep.id}/settlement/approve`).then(
+      (r) => r.expect(201),
     );
     const paid = await prisma.incentive.findUniqueOrThrow({
       where: { id: incentive.id },
       select: { status: true, paidVia: true },
     });
     expect(paid).toEqual({ status: 'PAID', paidVia: 'DIRECT' });
-    await post(accounts, `/deployments/${dep.id}/settlement/approve`).then((r) =>
-      r.expect(409),
+    await post(accounts, `/deployments/${dep.id}/settlement/approve`).then(
+      (r) => r.expect(409),
     );
   });
 });

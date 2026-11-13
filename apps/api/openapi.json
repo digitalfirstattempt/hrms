@@ -47246,6 +47246,54 @@
             "nullable": true,
             "description": "This opening's fee in paise; null means the client's fee applies. Only for the Owner, Managers and TLs; absent for other roles."
           },
+          "experienceMinYears": {
+            "type": "integer",
+            "nullable": true
+          },
+          "experienceMaxYears": {
+            "type": "integer",
+            "nullable": true
+          },
+          "salaryMinPaise": {
+            "type": "integer",
+            "nullable": true
+          },
+          "salaryMaxPaise": {
+            "type": "integer",
+            "nullable": true
+          },
+          "qualification": {
+            "type": "string",
+            "nullable": true
+          },
+          "ageMin": {
+            "type": "integer",
+            "nullable": true
+          },
+          "ageMax": {
+            "type": "integer",
+            "nullable": true
+          },
+          "gender": {
+            "type": "string",
+            "enum": [
+              "ANY",
+              "MALE",
+              "FEMALE"
+            ]
+          },
+          "industry": {
+            "type": "string",
+            "nullable": true
+          },
+          "feePercentBp": {
+            "type": "integer",
+            "nullable": true
+          },
+          "replacementDays": {
+            "type": "integer",
+            "nullable": true
+          },
           "client": {
             "$ref": "#/components/schemas/RequirementClientSummary"
           },
@@ -47291,6 +47339,15 @@
           "joinedCount",
           "location",
           "description",
+          "experienceMinYears",
+          "experienceMaxYears",
+          "salaryMinPaise",
+          "salaryMaxPaise",
+          "qualification",
+          "ageMin",
+          "ageMax",
+          "gender",
+          "industry",
           "client",
           "assignments",
           "createdAt",
@@ -47881,6 +47938,68 @@
             "nullable": true,
             "minimum": 0,
             "maximum": 2147483647
+          },
+          "experienceMinYears": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0
+          },
+          "experienceMaxYears": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0
+          },
+          "salaryMinPaise": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "salaryMaxPaise": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "qualification": {
+            "type": "string",
+            "nullable": true,
+            "example": "Graduate"
+          },
+          "ageMin": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0
+          },
+          "ageMax": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0
+          },
+          "gender": {
+            "type": "string",
+            "enum": [
+              "ANY",
+              "MALE",
+              "FEMALE"
+            ]
+          },
+          "industry": {
+            "type": "string",
+            "nullable": true,
+            "example": "Telecom"
+          },
+          "feePercentBp": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 10000
+          },
+          "replacementDays": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 3650
           }
         },
         "required": [
@@ -47946,6 +48065,68 @@
             "nullable": true,
             "minimum": 0,
             "maximum": 2147483647
+          },
+          "experienceMinYears": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0
+          },
+          "experienceMaxYears": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0
+          },
+          "salaryMinPaise": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "salaryMaxPaise": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "qualification": {
+            "type": "string",
+            "nullable": true,
+            "example": "Graduate"
+          },
+          "ageMin": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0
+          },
+          "ageMax": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0
+          },
+          "gender": {
+            "type": "string",
+            "enum": [
+              "ANY",
+              "MALE",
+              "FEMALE"
+            ]
+          },
+          "industry": {
+            "type": "string",
+            "nullable": true,
+            "example": "Telecom"
+          },
+          "feePercentBp": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 10000
+          },
+          "replacementDays": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 3650
           }
         }
       },

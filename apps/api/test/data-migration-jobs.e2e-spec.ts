@@ -211,7 +211,8 @@ describe('Data migration: candidates linked to jobs (e2e)', () => {
     const of = (externalId: string) =>
       subs.find(
         (s) =>
-          s.candidateId === links.find((l) => l.externalId === externalId)?.recordId,
+          s.candidateId ===
+          links.find((l) => l.externalId === externalId)?.recordId,
       );
     expect(of(`K-${tag}-1`)?.stage).toBe('CV_SUBMITTED');
     expect(of(`K-${tag}-1`)?.stageChanges.map((c) => c.toStage)).toEqual([

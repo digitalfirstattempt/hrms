@@ -952,7 +952,9 @@ export class InvoicesService {
     } else if (query.kind === 'NOTES') {
       // Credit and debit notes (T-9858, D-960): dated by note date, read under the invoice scope like the notes list.
       const found = await this.prisma.invoiceNote.findMany({
-        where: { AND: [{ noteDate: range }, { invoice: invoiceScope(caller) }] },
+        where: {
+          AND: [{ noteDate: range }, { invoice: invoiceScope(caller) }],
+        },
         select: {
           number: true,
           kind: true,

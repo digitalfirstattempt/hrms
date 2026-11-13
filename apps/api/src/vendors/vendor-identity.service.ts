@@ -366,7 +366,11 @@ export class VendorIdentityService {
           if (stored === null || row[column] !== null) continue;
           try {
             await this.prisma.vendorIdentity.updateMany({
-              where: { id: row.id, [column]: null, [CIPHER_COLUMN[field]]: stored },
+              where: {
+                id: row.id,
+                [column]: null,
+                [CIPHER_COLUMN[field]]: stored,
+              },
               data: {
                 [column]: blindIndex(
                   this.ring,

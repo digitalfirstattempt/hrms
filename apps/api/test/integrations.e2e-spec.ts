@@ -451,8 +451,7 @@ describe('Integrations and webhooks (e2e)', () => {
       BOOTSTRAP_AGENCY_ID,
     );
     const queued = (await deliveriesOf(made.id)).find(
-      (d) =>
-        (d.payload as { candidateId?: string }).candidateId === 'c-rotate',
+      (d) => (d.payload as { candidateId?: string }).candidateId === 'c-rotate',
     )!;
     await deliveries.sendNow(queued.id);
     const call = sent.find((s) => s.body.includes('c-rotate'))!;

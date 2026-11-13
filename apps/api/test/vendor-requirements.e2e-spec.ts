@@ -378,7 +378,10 @@ describe('Vendor requirements (e2e)', () => {
       void unshared;
 
       const cookie = await vendorCookie(a);
-      const list = await get(cookie, `/vendor-portal/requirements?q=${run}`).expect(200);
+      const list = await get(
+        cookie,
+        `/vendor-portal/requirements?q=${run}`,
+      ).expect(200);
       expect(list.body).toEqual({
         items: [
           {
@@ -450,7 +453,10 @@ describe('Vendor requirements (e2e)', () => {
       );
       await post(c.boss, `/clients/${row.id}/archive`).expect(200);
       // The job itself is still open and not archived; only its client is.
-      const list = await get(cookie, `/vendor-portal/requirements?q=${run}`).expect(200);
+      const list = await get(
+        cookie,
+        `/vendor-portal/requirements?q=${run}`,
+      ).expect(200);
       expect(list.body.items.map((i: { id: string }) => i.id)).toEqual([keep]);
       expect(list.body.total).toBe(1);
       await get(cookie, `/vendor-portal/requirements/${gone}`).expect(404);

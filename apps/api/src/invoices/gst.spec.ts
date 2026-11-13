@@ -147,6 +147,8 @@ describe('gstSplit with a pure-agent part (D-1135)', () => {
   });
 
   it('is the plain split with no exempt part', () => {
-    expect(gstSplit(123_457, 18, false, 0)).toEqual(gstSplit(123_457, 18, false));
+    expect(gstSplit(123_457, 18, false, 0)).toEqual(
+      gstSplit(123_457, 18, false),
+    );
   });
 });

@@ -226,7 +226,11 @@ describe('Minimum billing exception requests (e2e)', () => {
     expect(
       (await post(cookies.boss, base(client.id, '/requests'), body)).status,
     ).toBe(403);
-    const asked = await post(cookies.manager, base(client.id, '/requests'), body);
+    const asked = await post(
+      cookies.manager,
+      base(client.id, '/requests'),
+      body,
+    );
     expect(asked.status).toBe(201);
     expect(
       (await get(cookies.otherManager, base(client.id, '/requests'))).status,

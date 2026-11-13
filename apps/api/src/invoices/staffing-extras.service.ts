@@ -214,7 +214,10 @@ export class StaffingExtrasService {
     if (error) throw new BadRequestException(error);
     // A pure agent passes on what it paid, so only a reimbursement at cost can be one (D-1135).
     const pureAgent = dto.pureAgent ?? false;
-    if (pureAgent && (dto.kind !== 'REIMBURSEMENT' || dto.treatment !== 'PASS_THROUGH')) {
+    if (
+      pureAgent &&
+      (dto.kind !== 'REIMBURSEMENT' || dto.treatment !== 'PASS_THROUGH')
+    ) {
       throw new BadRequestException(
         'Only a reimbursement billed at cost can be billed as a pure agent, without GST.',
       );

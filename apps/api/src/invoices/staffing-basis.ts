@@ -87,7 +87,9 @@ export function toStaffingBasis(
     extrasCostPaise: extras.cost,
     extrasMarkupPaise: extras.markup,
     quarterTrueUpPaise:
-      typeof value.quarterTrueUpPaise === 'number' ? value.quarterTrueUpPaise : 0,
+      typeof value.quarterTrueUpPaise === 'number'
+        ? value.quarterTrueUpPaise
+        : 0,
     ...(rateParts ? { rateParts } : {}),
     minimum,
   };
@@ -98,7 +100,8 @@ function toRateParts(value: Prisma.JsonValue | undefined) {
   if (!Array.isArray(value)) return undefined;
   const out: { from: string; days: number; revisionId: string | null }[] = [];
   for (const p of value) {
-    if (typeof p !== 'object' || p === null || Array.isArray(p)) return undefined;
+    if (typeof p !== 'object' || p === null || Array.isArray(p))
+      return undefined;
     const { from, days, revisionId } = p;
     if (
       typeof from !== 'string' ||

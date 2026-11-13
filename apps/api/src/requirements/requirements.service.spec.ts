@@ -107,6 +107,7 @@ describe('RequirementsService rules', () => {
     requirement: Record<
       | 'findFirst'
       | 'findFirstOrThrow'
+      | 'findUniqueOrThrow'
       | 'findMany'
       | 'count'
       | 'create'
@@ -159,6 +160,7 @@ describe('RequirementsService rules', () => {
         findFirstOrThrow: vi.fn().mockResolvedValue(row),
         findMany: vi.fn().mockResolvedValue([row]),
         count: vi.fn().mockResolvedValue(1),
+        findUniqueOrThrow: vi.fn().mockResolvedValue({}),
         create: vi.fn().mockResolvedValue(row),
         update: vi.fn().mockResolvedValue(row),
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
@@ -240,6 +242,17 @@ describe('RequirementsService rules', () => {
       location: 'Pune',
       description: 'Night shift.',
       feePaise: 1_500_000,
+      experienceMinYears: undefined,
+      experienceMaxYears: undefined,
+      salaryMinPaise: undefined,
+      salaryMaxPaise: undefined,
+      qualification: undefined,
+      ageMin: undefined,
+      ageMax: undefined,
+      gender: undefined,
+      industry: undefined,
+      feePercentBp: undefined,
+      replacementDays: undefined,
       approvalStatus: 'NOT_SUBMITTED',
       createdById: id(1),
     });

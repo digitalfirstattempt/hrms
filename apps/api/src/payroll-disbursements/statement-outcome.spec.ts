@@ -88,7 +88,16 @@ describe('parseStatement failed and returned lines (T-1220)', () => {
         'Original reference',
       ],
       [
-        ['r1', '2026-11-05', '', '10', 'PAY-0007', 'Returned', 'No account', 'u1'],
+        [
+          'r1',
+          '2026-11-05',
+          '',
+          '10',
+          'PAY-0007',
+          'Returned',
+          'No account',
+          'u1',
+        ],
         ['c1', '2026-11-05', '', '10', 'PAY-0007', '', '', ''],
       ],
     );

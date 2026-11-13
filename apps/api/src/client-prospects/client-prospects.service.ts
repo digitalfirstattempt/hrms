@@ -232,10 +232,7 @@ export class ClientProspectsService {
    * Manager), then the prospect is linked with a guarded `updateMany` (a second convert is 409).
    */
   async convert(
-    caller: Pick<
-      SessionUser,
-      'id' | 'role' | 'reportsToId' | 'agencyId'
-    >,
+    caller: Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>,
     id: string,
   ): Promise<ClientProspectResponse> {
     const prospect = await this.findActive(caller, id);
@@ -271,7 +268,9 @@ export class ClientProspectsService {
 
   private async findActive(caller: Caller, id: string) {
     const row = await this.prisma.clientProspect.findFirst({
-      where: { AND: [{ id }, clientProspectScope(caller), { archivedAt: null }] },
+      where: {
+        AND: [{ id }, clientProspectScope(caller), { archivedAt: null }],
+      },
       select: {
         id: true,
         stage: true,

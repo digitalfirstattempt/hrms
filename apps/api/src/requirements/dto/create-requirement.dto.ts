@@ -1,8 +1,10 @@
 import {
   REQUIREMENT_FILLED_RULES,
+  REQUIREMENT_GENDERS,
   REQUIREMENT_PRIORITIES,
   REQUIREMENT_STATUSES,
   type RequirementFilledRule,
+  type RequirementGender,
   type RequirementPriority,
   type RequirementStatus,
 } from '@fa/shared';
@@ -111,4 +113,104 @@ export class CreateRequirementDto {
   @Min(0, { message: 'The fee cannot be negative.' })
   @Max(INT_MAX, { message: 'The fee is too large.' })
   feePaise?: number | null;
+
+  /** JD: years of experience asked for (T-1643). */
+  @ApiPropertyOptional({ type: Number, nullable: true, minimum: 0 })
+  @IsOptional()
+  @IsInt({ message: 'Enter the minimum experience in whole years.' })
+  @Min(0, { message: 'Experience cannot be negative.' })
+  @Max(60, { message: 'Experience can be at most 60 years.' })
+  experienceMinYears?: number | null;
+
+  @ApiPropertyOptional({ type: Number, nullable: true, minimum: 0 })
+  @IsOptional()
+  @IsInt({ message: 'Enter the maximum experience in whole years.' })
+  @Min(0, { message: 'Experience cannot be negative.' })
+  @Max(60, { message: 'Experience can be at most 60 years.' })
+  experienceMaxYears?: number | null;
+
+  /** JD: salary offered per month, in paise. */
+  @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    minimum: 0,
+    maximum: INT_MAX,
+  })
+  @IsOptional()
+  @IsInt({ message: 'Enter the minimum salary in whole paise.' })
+  @Min(0, { message: 'The salary cannot be negative.' })
+  @Max(INT_MAX, { message: 'The salary is too large.' })
+  salaryMinPaise?: number | null;
+
+  @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    minimum: 0,
+    maximum: INT_MAX,
+  })
+  @IsOptional()
+  @IsInt({ message: 'Enter the maximum salary in whole paise.' })
+  @Min(0, { message: 'The salary cannot be negative.' })
+  @Max(INT_MAX, { message: 'The salary is too large.' })
+  salaryMaxPaise?: number | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true, example: 'Graduate' })
+  @Transform(trimOrNull)
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  qualification?: string | null;
+
+  @ApiPropertyOptional({ type: Number, nullable: true, minimum: 0 })
+  @IsOptional()
+  @IsInt({ message: 'Enter the minimum age in whole years.' })
+  @Min(14, { message: 'The minimum age must be 14 or more.' })
+  @Max(100, { message: 'The age can be at most 100.' })
+  ageMin?: number | null;
+
+  @ApiPropertyOptional({ type: Number, nullable: true, minimum: 0 })
+  @IsOptional()
+  @IsInt({ message: 'Enter the maximum age in whole years.' })
+  @Min(14, { message: 'The maximum age must be 14 or more.' })
+  @Max(100, { message: 'The age can be at most 100.' })
+  ageMax?: number | null;
+
+  /** Defaults to any. `null` is rejected: the column is required. */
+  @ApiPropertyOptional({ enum: REQUIREMENT_GENDERS })
+  @unlessUndefined
+  @IsIn(REQUIREMENT_GENDERS, { message: 'Choose any, male or female.' })
+  gender?: RequirementGender;
+
+  @ApiPropertyOptional({ type: String, nullable: true, example: 'Telecom' })
+  @Transform(trimOrNull)
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  industry?: string | null;
+
+  /** Commercials for this JD (T-1643): fee as a percent of CTC in basis points (1200 = 12%). Fee roles only. */
+  @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    minimum: 0,
+    maximum: 10000,
+  })
+  @IsOptional()
+  @IsInt({ message: 'Enter the fee percent in basis points.' })
+  @Min(0, { message: 'The fee percent cannot be negative.' })
+  @Max(10000, { message: 'The fee percent cannot pass 100.' })
+  feePercentBp?: number | null;
+
+  /** Days a replacement is promised for. Fee roles only. */
+  @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    minimum: 0,
+    maximum: 3650,
+  })
+  @IsOptional()
+  @IsInt({ message: 'Enter the replacement days as a whole number.' })
+  @Min(0, { message: 'Replacement days cannot be negative.' })
+  @Max(3650, { message: 'Replacement days can be at most 3650.' })
+  replacementDays?: number | null;
 }

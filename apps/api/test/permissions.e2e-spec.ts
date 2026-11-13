@@ -263,8 +263,16 @@ describe('Permission builder (e2e)', () => {
     const tl = await person('TL');
     await send('get', '/reports/workload', recruiter.cookie).expect(403);
     await send('get', '/reports/dropouts', recruiter.cookie).expect(403);
-    await send('get', '/report-builder/CANDIDATES?columns=name', tl.cookie).expect(403);
-    await send('get', '/report-builder/CANDIDATES?columns=name', manager.cookie).expect(200);
+    await send(
+      'get',
+      '/report-builder/CANDIDATES?columns=name',
+      tl.cookie,
+    ).expect(403);
+    await send(
+      'get',
+      '/report-builder/CANDIDATES?columns=name',
+      manager.cookie,
+    ).expect(200);
     await setPermission(owner.cookie, {
       userId: recruiter.user.id,
       module: 'reports',
@@ -291,8 +299,16 @@ describe('Permission builder (e2e)', () => {
       action: 'view',
       effect: 'DENY',
     }).expect(200);
-    await send('get', '/report-builder/CANDIDATES?columns=name', manager.cookie).expect(403);
-    await send('get', '/report-builder/CANDIDATES/export?columns=name&format=xlsx', manager.cookie).expect(403);
+    await send(
+      'get',
+      '/report-builder/CANDIDATES?columns=name',
+      manager.cookie,
+    ).expect(403);
+    await send(
+      'get',
+      '/report-builder/CANDIDATES/export?columns=name&format=xlsx',
+      manager.cookie,
+    ).expect(403);
   });
 
   it('a person override beats the role override; the role override applies to the whole role', async () => {

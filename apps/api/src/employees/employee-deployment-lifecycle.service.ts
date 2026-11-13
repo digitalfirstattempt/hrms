@@ -122,8 +122,14 @@ const WEEKLY_NOTE = 'Weekly-paid people have no settlement draft.';
 const NO_SALARY_NOTE = 'No salary is set, so no settlement draft was made.';
 
 function toSettlement(row: SettlementRow): SettlementResponse {
-  const { lastWorkingDay, month, computedAt, approvedAt, noticeGivenOn, ...rest } =
-    row;
+  const {
+    lastWorkingDay,
+    month,
+    computedAt,
+    approvedAt,
+    noticeGivenOn,
+    ...rest
+  } = row;
   return {
     ...rest,
     noticeGivenOn: noticeGivenOn ? fromDbDate(noticeGivenOn) : null,
@@ -293,8 +299,8 @@ export class EmployeeDeploymentLifecycleService {
     dto: ExitDeploymentDto,
   ): Promise<DeploymentExitResponse> {
     const current = await this.deployments.writable(caller, id);
-    const { deployment, settlement, note, shortBy } = await this.prisma.$transaction(
-      async (tx) => {
+    const { deployment, settlement, note, shortBy } =
+      await this.prisma.$transaction(async (tx) => {
         await lockClient(tx, current.clientId);
         const locked = await this.deployments.writable(caller, id, tx);
         const startsOn = fromDbDate(locked.startsOn);
@@ -322,7 +328,9 @@ export class EmployeeDeploymentLifecycleService {
           data: {
             status: 'ENDED',
             endsOn: toDbDate(dto.lastWorkingDay),
-            noticeGivenOn: dto.noticeGivenOn ? toDbDate(dto.noticeGivenOn) : null,
+            noticeGivenOn: dto.noticeGivenOn
+              ? toDbDate(dto.noticeGivenOn)
+              : null,
           },
           select: DEPLOYMENT_SELECT,
         });
@@ -360,8 +368,7 @@ export class EmployeeDeploymentLifecycleService {
           note: draft.note,
           shortBy,
         };
-      },
-    );
+      });
     return {
       deployment: toResponse(deployment),
       settlement:
@@ -634,7 +641,9 @@ export class EmployeeDeploymentLifecycleService {
     userId: string,
     counted: readonly string[],
   ): Promise<void> {
-    const owed = (await payableIncentives(tx, [userId], new Date())).get(userId);
+    const owed = (await payableIncentives(tx, [userId], new Date())).get(
+      userId,
+    );
     const now = [...(owed?.ids ?? [])].sort();
     const then = [...counted].sort();
     if (now.length !== then.length || now.some((x, i) => x !== then[i])) {
@@ -819,9 +828,9 @@ export class EmployeeDeploymentLifecycleService {
       orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
       take: EARNING_COMPONENTS_MAX,
     });
-    const incentives = (
-      await payableIncentives(tx, [userId], new Date())
-    ).get(userId) ?? { ids: [], totalPaise: 0 };
+    const incentives = (await payableIncentives(tx, [userId], new Date())).get(
+      userId,
+    ) ?? { ids: [], totalPaise: 0 };
     const year = financialYearOf(monthStart.slice(0, 7));
     const cappedIds = components
       .filter((c) => c.yearlyCapPaise !== null)

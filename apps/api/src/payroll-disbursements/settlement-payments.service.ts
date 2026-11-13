@@ -143,7 +143,11 @@ export class SettlementPaymentsService {
     });
     const counts = new Map<string, StatusCounts>();
     for (const g of grouped) {
-      const c = counts.get(g.settlementId) ?? { PAID: 0, FAILED: 0, REVERSED: 0 };
+      const c = counts.get(g.settlementId) ?? {
+        PAID: 0,
+        FAILED: 0,
+        REVERSED: 0,
+      };
       c[g.status] = g._count._all;
       counts.set(g.settlementId, c);
     }
@@ -181,9 +185,7 @@ export class SettlementPaymentsService {
     return this.prisma.$transaction(async (tx) => {
       const settlement = await lockSettlement(tx, dto.settlementId);
       if (settlement.status !== 'APPROVED') {
-        throw new ConflictException(
-          'Only an approved settlement can be paid.',
-        );
+        throw new ConflictException('Only an approved settlement can be paid.');
       }
       if (settlement.netPaise <= 0) {
         throw new ConflictException('This settlement has nothing to pay.');
