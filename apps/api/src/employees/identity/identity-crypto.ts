@@ -133,6 +133,12 @@ function blindIndexWith(
   return `${keyId}.${hex}`;
 }
 
+/** The key id a blind index was computed with (`keyId.hex`), or null when it is not in the format. */
+export function blindIndexKeyIdOf(index: string): string | null {
+  const parts = index.split('.');
+  return parts.length === 2 && parts[0] ? parts[0] : null;
+}
+
 /** The key id a stored value was written with, or null when it is not in the format. */
 export function keyIdOf(stored: string): string | null {
   const parts = stored.split('.');
