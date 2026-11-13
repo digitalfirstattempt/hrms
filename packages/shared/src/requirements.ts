@@ -97,6 +97,17 @@ export const REQUIREMENT_ASSIGNMENT_ACTION_LABEL: Record<RequirementAssignmentAc
   REMOVED: "Removed",
 };
 
+/** Where a temporary cover stands (T-1644). The API's Prisma enum `RequirementCoverStatus` uses this list. */
+export const REQUIREMENT_COVER_STATUSES = ["PENDING", "ACTIVE", "ENDED", "CANCELLED"] as const;
+export type RequirementCoverStatus = (typeof REQUIREMENT_COVER_STATUSES)[number];
+
+export const REQUIREMENT_COVER_STATUS_LABEL: Record<RequirementCoverStatus, string> = {
+  PENDING: "Starts later",
+  ACTIVE: "Covering now",
+  ENDED: "Ended",
+  CANCELLED: "Cancelled",
+};
+
 /**
  * Roles that see a requirement's own fee, `feePaise` (T-206, D-022). The API leaves the key out
  * of every requirement response for any other role (a Recruiter). Who may set it follows the

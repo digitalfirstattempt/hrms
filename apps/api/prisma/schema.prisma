@@ -649,6 +649,14 @@ enum RequirementAssignmentAction {
   REMOVED
 }
 
+/// Where a temporary cover on a requirement stands. Matches REQUIREMENT_COVER_STATUSES in @fa/shared.
+enum RequirementCoverStatus {
+  PENDING
+  ACTIVE
+  ENDED
+  CANCELLED
+}
+
 enum InterviewStatus {
   SCHEDULED
   COMPLETED
@@ -831,6 +839,9 @@ model User {
   clientsHandedOver               ClientChange[]                       @relation("ClientChangeFromManager")
   clientsTakenOver                ClientChange[]                       @relation("ClientChangeToManager")
   assignmentChanges               RequirementAssignmentChange[]        @relation("AssignmentChangeUser")
+  coversFrom                      RequirementCover[]                   @relation("CoverFromUser")
+  coversTo                        RequirementCover[]                   @relation("CoverToUser")
+  coversCreated                   RequirementCover[]                   @relation("CoverCreatedBy")
   assignmentChangesMade           RequirementAssignmentChange[]        @relation("AssignmentChangeBy")
   requirementChangesMade          RequirementChange[]                  @relation("RequirementChangeBy")
   vendorPublicationChangesMade    RequirementVendorPublicationChange[] @relation("VendorPublicationChangeBy")
@@ -2093,6 +2104,7 @@ model Requirement {
   vendorJobOpenNotices     VendorJobOpenNotice[]
   /// Who was put on and taken off this requirement (T-208, D-062).
   assignmentChanges        RequirementAssignmentChange[]
+  covers                   RequirementCover[]
   /// When it was published to all vendors and when that was withdrawn (T-848, D-210).
   vendorPublicationChanges RequirementVendorPublicationChange[]
   /// Staff overrides of who sees this published job now (T-883, D-361) and their log.
@@ -2159,6 +2171,33 @@ model RequirementAssignment {
   @@index([userId])
   @@index([assignedById])
   @@map("requirement_assignments")
+}
+
+/// A temporary swap on a requirement (T-1644): `toUser` covers `fromUser` from `startsOn` to `endsOn` (India days, both included); on the day after `endsOn` the original is put back. The row is its own log; each swap also writes `requirement_assignment_changes`.
+model RequirementCover {
+  id            String                 @id @default(uuid())
+  requirementId String
+  fromUserId    String
+  toUserId      String
+  startsOn      DateTime               @db.Date
+  endsOn        DateTime               @db.Date
+  status        RequirementCoverStatus @default(PENDING)
+  createdById   String
+  createdAt     DateTime               @default(now())
+  updatedAt     DateTime               @updatedAt
+
+  requirement Requirement @relation(fields: [requirementId], references: [id])
+  fromUser    User        @relation("CoverFromUser", fields: [fromUserId], references: [id])
+  toUser      User        @relation("CoverToUser", fields: [toUserId], references: [id])
+  createdBy   User        @relation("CoverCreatedBy", fields: [createdById], references: [id])
+
+  @@index([requirementId])
+  @@index([fromUserId])
+  @@index([toUserId])
+  @@index([createdById])
+  @@index([status, startsOn])
+  @@index([status, endsOn])
+  @@map("requirement_covers")
 }
 
 /// Audit log: one row per person put on or taken off a requirement, so a removal leaves a trail although the assignment row is deleted (T-208, D-062).
