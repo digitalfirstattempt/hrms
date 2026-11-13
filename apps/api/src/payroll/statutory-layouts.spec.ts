@@ -4,6 +4,8 @@ import {
   ESIC_SHEET_HEADINGS,
   type StatutoryLayoutRow,
 } from './statutory-layouts.js';
+import { BadRequestException } from '@nestjs/common';
+import { statutoryReturnCsv } from './statutory-csv.js';
 
 const row = (over: Partial<StatutoryLayoutRow> = {}): StatutoryLayoutRow => ({
   name: 'Deepa',
@@ -85,3 +87,87 @@ describe('esicContributionSheet (T-1340)', () => {
     ).toThrow(/10-digit/);
   });
 });
+
+{
+  describe('Payroll: statutory files', () => {
+    it('writes the portal files, refusing people the portals would reject, and the statutory returns with and without ids', () => {
+      const row = (
+        over: Partial<StatutoryLayoutRow> = {},
+      ): StatutoryLayoutRow => ({
+        name: 'Deepa #One\r\n',
+        wagesPaise: 3_000_050,
+        unpaidHalfDays: 3,
+        pfPaise: 180_000,
+        esicPaise: 0,
+        employeePfPaise: 180_000,
+        uan: '100200300400',
+        esicNumber: '1234567890',
+        ...over,
+      });
+      const ecr = epfoEcrFile('2026-03', [
+        row(),
+        row({ pfPaise: 0, name: 'Skipped' }),
+      ]);
+      expect(ecr.split('#~#')[0]).toBe('100200300400');
+      expect(ecr).toContain('Deepa One');
+      expect(ecr.endsWith('\r\n')).toBe(true);
+      expect(epfoEcrFile('2026-03', [])).toBe('');
+      expect(() => epfoEcrFile('2026-03', [row({ uan: null })])).toThrow(
+        BadRequestException,
+      );
+      expect(() =>
+        epfoEcrFile('2026-03', [row({ employeePfPaise: 0 })]),
+      ).toThrow(/Employee PF/);
+      const many = Array.from({ length: 7 }, (_, i) =>
+        row({ name: `Deepa ${i}`, uan: null }),
+      );
+      expect(() => epfoEcrFile('2026-03', many)).toThrow(/and 2 more/);
+
+      const sheet = esicContributionSheet('2026-03', [
+        row({ esicPaise: 5_000 }),
+        row({ esicPaise: 5_000, unpaidHalfDays: 70, name: 'Away' }),
+        row({ esicPaise: 0, name: 'Out' }),
+      ]);
+      expect(sheet).toContain('1234567890,"Deepa #One');
+      expect(sheet).toMatch(/Away,0,30001,1,/);
+      expect(() =>
+        esicContributionSheet('2026-03', [
+          row({ esicPaise: 1, esicNumber: '12' }),
+        ]),
+      ).toThrow(/10-digit/);
+      expect(() =>
+        esicContributionSheet('2026-03', [
+          row({ esicPaise: 1, esicNumber: null }),
+        ]),
+      ).toThrow(/10-digit/);
+
+      const plain = statutoryReturnCsv('2026-03', [
+        { name: 'Deepa', email: 'd@example.test', pfPaise: 100, esicPaise: 50 },
+      ]);
+      expect(plain).not.toContain('UAN');
+      expect(plain).toContain('2026-03,Total,,1.00,0.50,1.50');
+      const withIds = statutoryReturnCsv(
+        '2026-03',
+        [
+          {
+            name: 'Deepa',
+            email: 'd@example.test',
+            pfPaise: 100,
+            esicPaise: 50,
+            uan: '1',
+            esicNumber: '2',
+          },
+          {
+            name: 'Deepa Two',
+            email: 'e@example.test',
+            pfPaise: 0,
+            esicPaise: 0,
+          },
+        ],
+        true,
+      );
+      expect(withIds).toContain('UAN,ESIC number');
+      expect(withIds).toContain(',1,2,');
+    });
+  });
+}

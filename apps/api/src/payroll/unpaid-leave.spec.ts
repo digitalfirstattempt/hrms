@@ -209,3 +209,85 @@ describe('unpaidLeaveAmount', () => {
     expect(unpaidLeaveAmount(1_000, 100, 10)).toBe(1_000);
   });
 });
+
+{
+  describe('Payroll: unpaid leave', () => {
+    it('counts unpaid leave inside a period, across its edges, and takes it off pay without passing the salary', () => {
+      const rules = {
+        weeklyOffs: [0],
+        holidays: new Map([['2026-03-04', 'Holi']]),
+      };
+      expect(workingDaysIn('2026-03-01', '2026-03-31', rules)).toBe(25);
+      const leave = (
+        startDate: string,
+        endDate: string,
+        startHalf = false,
+        endHalf = false,
+        halfDays = 4,
+      ) => ({
+        startDate,
+        endDate,
+        startHalf,
+        endHalf,
+        halfDays,
+      });
+      expect(
+        unpaidHalfDaysIn(
+          [leave('2026-02-10', '2026-02-12')],
+          '2026-03-01',
+          '2026-03-31',
+          rules,
+        ),
+      ).toBe(0);
+      expect(
+        unpaidHalfDaysIn(
+          [leave('2026-04-10', '2026-04-12')],
+          '2026-03-01',
+          '2026-03-31',
+          rules,
+        ),
+      ).toBe(0);
+      expect(
+        unpaidHalfDaysIn(
+          [leave('2026-03-10', '2026-03-11')],
+          '2026-03-01',
+          '2026-03-31',
+          rules,
+        ),
+      ).toBe(4);
+      // Starts before the month: only the March part counts, with today's rules.
+      expect(
+        unpaidHalfDaysIn(
+          [leave('2026-02-27', '2026-03-02', true, false)],
+          '2026-03-01',
+          '2026-03-31',
+          rules,
+        ),
+      ).toBe(2);
+      // Runs past the month end, and the half-day end only counts when it is the request's own last day.
+      expect(
+        unpaidHalfDaysIn(
+          [leave('2026-03-30', '2026-04-02', false, true)],
+          '2026-03-01',
+          '2026-03-31',
+          rules,
+        ),
+      ).toBe(4);
+      expect(
+        unpaidHalfDaysIn(
+          [
+            leave('2026-03-30', '2026-03-31', false, false),
+            leave('2026-03-02', '2026-03-02'),
+          ],
+          '2026-03-01',
+          '2026-03-31',
+          rules,
+        ),
+      ).toBe(8);
+      expect(unpaidLeaveAmount(3_000_000, 0, 25)).toBe(0);
+      expect(unpaidLeaveAmount(3_000_000, 4, 0)).toBe(0);
+      expect(unpaidLeaveAmount(3_000_000, 4, 25)).toBe(240_000);
+      expect(unpaidLeaveAmount(3_000_000, 1000, 25)).toBe(3_000_000);
+    });
+  });
+}

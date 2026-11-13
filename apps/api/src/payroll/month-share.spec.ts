@@ -1,4 +1,9 @@
-import { shareOfMonth, weekShareOf, WHOLE_MONTH } from './month-share.js';
+import {
+  shareOfMonth,
+  weekShareOf,
+  WHOLE_MONTH,
+  mondaysOfMonth,
+} from './month-share.js';
 
 describe('weekShareOf', () => {
   it.each([
@@ -56,3 +61,19 @@ describe('shareOfMonth', () => {
     expect(weeksOf(432_000, 4)).toEqual([108_000, 108_000, 108_000, 108_000]);
   });
 });
+
+{
+  describe('Payroll: month share', () => {
+    it('shares a month across its Mondays so the weeks add up, and refuses a day that is not a Monday', () => {
+      const mondays = mondaysOfMonth('2026-03-15');
+      expect(mondays).toHaveLength(5);
+      expect(weekShareOf('2026-03-09')).toEqual({ index: 1, weeks: 5 });
+      expect(() => weekShareOf('2026-03-10')).toThrow('is not a Monday');
+      const parts = Array.from({ length: 5 }, (_, index) =>
+        shareOfMonth(1003, { index, weeks: 5 }),
+      );
+      expect(parts.reduce((a, b) => a + b, 0)).toBe(1003);
+      expect(parts[4]).toBe(203);
+    });
+  });
+}

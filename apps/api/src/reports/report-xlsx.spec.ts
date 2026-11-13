@@ -100,3 +100,38 @@ describe('reportXlsx', () => {
     expect(sheetName('')).toBe('Report');
   });
 });
+
+{
+  describe('Reports: workbook writer', () => {
+    const columns = [
+      { key: 'a', label: 'Name', format: 'TEXT' as const },
+      { key: 'b', label: 'Code', format: 'CODE' as const },
+      { key: 'c', label: 'Count', format: 'COUNT' as const },
+      { key: 'd', label: 'Days', format: 'DAYS' as const },
+      { key: 'e', label: 'Percent', format: 'PERCENT' as const },
+      { key: 'f', label: 'Margin', format: 'BASIS_POINTS' as const },
+      { key: 'g', label: 'Money', format: 'MONEY' as const },
+    ];
+    const row = (i: number) => [
+      `Deepa ${i} <&> "quoted" \u0001`,
+      `CODE-${i}`,
+      i,
+      i * 2,
+      12.345,
+      1250,
+      3_500_000,
+    ];
+
+    it('writes a workbook and keeps sheet names within what Excel accepts', () => {
+      const book = reportXlsx('Deepa report', columns, [
+        row(1),
+        [null, 'x', null, null, null, null, null],
+      ]);
+      expect(book.subarray(0, 2).toString()).toBe('PK');
+      expect(book.length).toBeGreaterThan(500);
+      expect(sheetName('a/b\\c?d*e[f]g:h')).toBe('a b c d e f g h');
+      expect(sheetName('x'.repeat(50))).toHaveLength(31);
+      expect(sheetName('')).toBe('Report');
+    });
+  });
+}

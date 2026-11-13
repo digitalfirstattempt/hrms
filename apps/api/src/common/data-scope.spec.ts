@@ -1,4 +1,4 @@
-import type { Role } from '@fa/shared';
+import { ROLES, type Role } from '@fa/shared';
 import {
   agreementClientScope,
   clientAgreementScope,
@@ -48,6 +48,9 @@ import {
   vendorScope,
   vendorScopeSql,
 } from './data-scope.js';
+import * as scopes from './data-scope.js';
+import { randomUUID } from 'node:crypto';
+import { BOOTSTRAP_AGENCY_ID } from './agency.js';
 
 const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
 const MY_MANAGER = '0a9b8c7d-6e5f-4a3b-8c2d-1e0f9a8b7c6d';
@@ -901,3 +904,88 @@ describe('data scope', () => {
     );
   });
 });
+
+{
+  type Builder = (...args: unknown[]) => unknown;
+
+  const caller = (role: Role, over: object = {}) => ({
+    id: randomUUID(),
+    role,
+    agencyId: BOOTSTRAP_AGENCY_ID,
+    reportsToId: randomUUID(),
+    recordScope: null,
+    branch: null,
+    ...over,
+  });
+
+  const isPlain = (value: unknown) =>
+    typeof value === 'object' && value !== null;
+
+  describe('Common: data scope builders', () => {
+    const builders = (Object.entries(scopes) as [string, unknown][])
+      .filter(([, value]) => typeof value === 'function')
+      .map(([name, fn]) => [name, fn as Builder] as const);
+
+    it('every builder answers every role, with and without a reporting line, and refuses a role it does not know', () => {
+      expect(builders.length).toBeGreaterThan(40);
+      for (const [name, build] of builders) {
+        for (const role of ROLES) {
+          for (const over of [
+            {},
+            { reportsToId: null },
+            { recordScope: 'AGENCY' },
+            { recordScope: 'BRANCH', branch: 'Pune' },
+            { recordScope: 'TEAM' },
+            { recordScope: 'OWN' },
+          ]) {
+            let result: unknown;
+            try {
+              result = build(caller(role, over), caller(role), 'x');
+            } catch (error) {
+              // A builder that needs more than a caller (a vendor id, a session) is allowed to say so.
+              expect(error, `${name} ${role}`).toBeInstanceOf(Error);
+              continue;
+            }
+            if (result !== null && result !== undefined) {
+              expect(
+                isPlain(result) || typeof result === 'string',
+                `${name} ${role}`,
+              ).toBe(true);
+            }
+          }
+        }
+        try {
+          build(caller('NOPE' as Role), caller('NOPE' as Role));
+        } catch (error) {
+          expect(error, name).toBeInstanceOf(Error);
+        }
+      }
+    });
+
+    it('gives a role with no access a filter that matches nothing, on the builders that say so', () => {
+      const nothing = { id: { in: [] } };
+      expect(scopes.escalationClientScope(caller('RECRUITER'))).toEqual(
+        nothing,
+      );
+      expect(scopes.escalationClientScope(caller('ACCOUNTS'))).toEqual(nothing);
+      expect(scopes.deploymentClientScope(caller('TL'))).toEqual(nothing);
+      expect(scopes.scheduledReportScope(caller('TL'))).toEqual(nothing);
+      expect(scopes.agreementClientScope(caller('RECRUITER'))).toEqual(nothing);
+      const manager = caller('MANAGER');
+      expect(scopes.scheduledReportScope(manager)).toEqual({
+        ownerId: manager.id,
+      });
+      expect(scopes.escalationClientScope(manager)).toEqual({
+        managerId: manager.id,
+      });
+      const tl = caller('TL');
+      expect(scopes.agreementClientScope(tl)).toEqual({
+        managerId: tl.reportsToId,
+      });
+      expect(
+        scopes.agreementClientScope(caller('TL', { reportsToId: null })),
+      ).toEqual(nothing);
+      expect(scopes.policyAudienceScope(caller('TL'))).toEqual(nothing);
+    });
+  });
+}

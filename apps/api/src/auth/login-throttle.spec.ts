@@ -277,3 +277,83 @@ describe('LoginThrottle', () => {
     });
   });
 });
+
+{
+  class FakeClock extends Clock {
+    at = 1_000_000;
+    override now(): number {
+      return this.at;
+    }
+  }
+
+  describe('Auth: throttle windows', () => {
+    it('locks an email after its failures, counts sign-ins in flight, and frees it when the window ends', () => {
+      const clock = new FakeClock();
+      const throttle = new LoginThrottle(clock);
+      const email = 'deepa@example.test';
+      for (let i = 0; i < MAX_FAILURES_PER_EMAIL; i += 1) {
+        throttle.reserve(email, '10.0.0.1').fail();
+      }
+      expect(() => throttle.assertAllowed(email, '10.0.0.2')).toThrow(
+        TooManyLoginAttemptsException,
+      );
+      try {
+        throttle.reserve(email, '10.0.0.2');
+      } catch (error) {
+        expect((error as TooManyLoginAttemptsException).retryAfterSeconds).toBe(
+          900,
+        );
+        expect((error as TooManyLoginAttemptsException).message).toContain(
+          '15 minutes',
+        );
+      }
+      clock.at += FAILURE_WINDOW_MS - 30_000;
+      try {
+        throttle.assertAllowed(email, '10.0.0.2');
+      } catch (error) {
+        expect((error as TooManyLoginAttemptsException).message).toContain(
+          '1 minute.',
+        );
+      }
+      clock.at += 31_000;
+      expect(() => throttle.assertAllowed(email, '10.0.0.2')).not.toThrow();
+      const attempt = throttle.reserve(email, '10.0.0.2');
+      attempt.succeed();
+      attempt.fail();
+      attempt.release();
+      // Sign-ins still being checked count as failures to come.
+      const open = Array.from({ length: MAX_FAILURES_PER_EMAIL }, (_, i) =>
+        throttle.reserve('other@example.test', `10.1.0.${i}`),
+      );
+      expect(() => throttle.reserve('other@example.test', '10.1.1.1')).toThrow(
+        TooManyLoginAttemptsException,
+      );
+      for (const a of open) a.release();
+      expect(() =>
+        throttle.reserve('other@example.test', '10.1.1.1'),
+      ).not.toThrow();
+      // Two in flight on one key: freeing one keeps the other counted.
+      const first = throttle.reserve('pair@example.test', '10.2.0.1');
+      const second = throttle.reserve('pair@example.test', '10.2.0.2');
+      first.release();
+      second.fail();
+    });
+
+    it('forgets expired windows and drops the oldest when it holds too many keys', () => {
+      const clock = new FakeClock();
+      const throttle = new LoginThrottle(clock);
+      throttle.reserve('old@example.test', '10.3.0.1').fail();
+      clock.at += FAILURE_WINDOW_MS + 1;
+      throttle.reserve('new@example.test', '10.3.0.2').fail();
+      expect(() =>
+        throttle.assertAllowed('old@example.test', '10.3.0.1'),
+      ).not.toThrow();
+      for (let i = 0; i < MAX_TRACKED_KEYS + 5; i += 1) {
+        throttle.reserve(`flood${i}@example.test`, `ip-${i}`).fail();
+      }
+      expect(() =>
+        throttle.assertAllowed('flood0@example.test', 'ip-0'),
+      ).not.toThrow();
+    });
+  });
+}

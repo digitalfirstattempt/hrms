@@ -96,3 +96,19 @@ describe('assertWithinShift', () => {
     });
   });
 });
+
+{
+  describe('Auth: shift windows', () => {
+    it('tells whether a minute is inside a day shift or an overnight one', () => {
+      expect(isWithinShift(600, 1080, 600)).toBe(true);
+      expect(isWithinShift(600, 1080, 1079)).toBe(true);
+      expect(isWithinShift(600, 1080, 1080)).toBe(false);
+      expect(isWithinShift(600, 1080, 599)).toBe(false);
+      expect(isWithinShift(1320, 360, 1380)).toBe(true);
+      expect(isWithinShift(1320, 360, 300)).toBe(true);
+      expect(isWithinShift(1320, 360, 720)).toBe(false);
+      expect(isWithinShift(600, 1080, 600 + 1440)).toBe(true);
+      expect(isWithinShift(600, 1080, -840)).toBe(true);
+    });
+  });
+}

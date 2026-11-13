@@ -6,6 +6,7 @@ import {
   tdsLineName,
   type TaxRule,
 } from './tds.js';
+import { financialYearOf } from './deductions.js';
 
 const rupees = (n: number) => n * 100;
 
@@ -217,3 +218,70 @@ describe('tdsLineName', () => {
     expect(tdsLineName('OLD')).toBe('TDS (old regime)');
   });
 });
+
+{
+  const rule: TaxRule = {
+    standardDeductionPaise: 7_500_000,
+    rebateLimitPaise: 120_000_000,
+    rebateMaxPaise: 6_000_000,
+    cessBasisPoints: 400,
+    slabs: [
+      { fromPaise: 0, rateBasisPoints: 0 },
+      { fromPaise: 30_000_000, rateBasisPoints: 500 },
+      { fromPaise: 70_000_000, rateBasisPoints: 1000 },
+    ],
+  };
+
+  describe('Payroll: tax', () => {
+    it('taxes a year slab by slab, with the rebate only within its limit and none when it is off', () => {
+      expect(annualTax(rule, 0)).toBe(0);
+      expect(annualTax(rule, 5_000_000)).toBe(0);
+      // Inside the rebate limit: the slab tax is rebated away.
+      expect(annualTax(rule, 100_000_000)).toBe(0);
+      // Above it: slab tax plus cess.
+      const high = annualTax(rule, 200_000_000);
+      expect(high).toBeGreaterThan(0);
+      const noRebate = annualTax({ ...rule, rebateLimitPaise: 0 }, 100_000_000);
+      expect(noRebate).toBeGreaterThan(0);
+      expect(
+        annualTax({ ...rule, rebateMaxPaise: 1_000 }, 100_000_000),
+      ).toBeGreaterThan(0);
+      expect(tdsLineName('NEW')).toMatch(/^TDS \(/);
+    });
+
+    it('counts the months left in the financial year from April to March', () => {
+      expect(monthsLeftInYear('2026-04')).toBe(12);
+      expect(monthsLeftInYear('2027-01')).toBe(3);
+      expect(monthsLeftInYear('2027-03')).toBe(1);
+      expect(financialYearOf('2027-03')).toEqual({
+        start: '2026-04-01',
+        end: '2027-04-01',
+      });
+      expect(financialYearOf('2026-04')).toEqual({
+        start: '2026-04-01',
+        end: '2027-04-01',
+      });
+    });
+
+    it('spreads the tax left over the months left and never goes below zero', () => {
+      const input = {
+        rule,
+        month: '2026-10',
+        paidThisYearPaise: 60_000_000,
+        tdsThisYearPaise: 0,
+        monthPayPaise: 20_000_000,
+        regularPayPaise: 20_000_000,
+      };
+      const first = monthlyTds(input);
+      expect(first.projectedIncomePaise).toBe(
+        60_000_000 + 20_000_000 + 5 * 20_000_000,
+      );
+      expect(first.tdsPaise).toBeGreaterThan(0);
+      const over = monthlyTds({
+        ...input,
+        tdsThisYearPaise: first.annualTaxPaise + 100,
+      });
+      expect(over.tdsPaise).toBe(0);
+    });
+  });
+}

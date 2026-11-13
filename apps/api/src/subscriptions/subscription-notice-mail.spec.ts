@@ -28,3 +28,51 @@ describe('subscriptionNoticeMail LAPSED grace wording (T-1591)', () => {
     expect(lapsed(14)).toContain('Everything keeps working for 14 days.');
   });
 });
+
+{
+  describe('Subscriptions: notice mail', () => {
+    it('writes each expiry mail for a trial or a plan, with the grace sentence in the right shape', () => {
+      const base = {
+        to: 'deepa@example.test',
+        ownerName: 'Deepa',
+        agencyName: 'Deepa Staffing',
+        periodEnd: new Date('2026-06-30T00:00:00.000Z'),
+        link: 'http://localhost/subscription',
+      };
+      const text = (extra: object) =>
+        subscriptionNoticeMail({
+          ...base,
+          kind: 'LAPSED',
+          trial: true,
+          graceDays: 1,
+          ...extra,
+        }).text;
+      expect(text({})).toContain('keeps working for 1 day.');
+      expect(text({ graceDays: 7 })).toContain('keeps working for 7 days.');
+      expect(text({ graceDays: 0 })).toContain(
+        'The workspace is now read only',
+      );
+      const plan = subscriptionNoticeMail({
+        ...base,
+        kind: 'LAPSED',
+        trial: false,
+        graceDays: 3,
+      });
+      expect(plan.subject).toBe('The plan of Deepa Staffing has ended');
+      const soon = subscriptionNoticeMail({
+        ...base,
+        kind: 'EXPIRING_7',
+        trial: true,
+        graceDays: 3,
+      });
+      expect(soon.subject).toContain('trial');
+      const tomorrow = subscriptionNoticeMail({
+        ...base,
+        kind: 'EXPIRING_1',
+        trial: false,
+        graceDays: 3,
+      });
+      expect(tomorrow.text).toContain('Deepa Staffing');
+    });
+  });
+}

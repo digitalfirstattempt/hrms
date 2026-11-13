@@ -1,4 +1,4 @@
-import type { Clock } from '../auth/login-throttle.js';
+import { Clock } from '../auth/login-throttle.js';
 import {
   AssistantThrottle,
   MAX_TRACKED_USERS,
@@ -140,3 +140,59 @@ describe('AssistantThrottle', () => {
       throttle.reserve('u0', QUESTIONS_PER_WINDOW)();
   });
 });
+
+{
+  class FakeClock extends Clock {
+    at = 5_000_000;
+    override now(): number {
+      return this.at;
+    }
+  }
+
+  describe('Assistant: throttle', () => {
+    it('lets one question run at a time and a number per window, and frees both', () => {
+      const clock = new FakeClock();
+      const throttle = new AssistantThrottle(clock);
+      const free = throttle.reserve('u1', 2);
+      expect(() => throttle.reserve('u1', 2)).toThrow(/still being answered/);
+      free();
+      free();
+      throttle.reserve('u1', 2)();
+      try {
+        throttle.reserve('u1', 2);
+        throw new Error('should have been refused');
+      } catch (error) {
+        expect(error).toBeInstanceOf(TooManyQuestionsException);
+        expect((error as TooManyQuestionsException).message).toContain(
+          'You have asked 2 questions in the last 10 minutes. Try again in 10 minutes.',
+        );
+        expect((error as TooManyQuestionsException).retryAfterSeconds).toBe(
+          600,
+        );
+      }
+      clock.at += QUESTION_WINDOW_MS - 30_000;
+      try {
+        throttle.reserve('u1', 2);
+      } catch (error) {
+        expect((error as TooManyQuestionsException).message).toContain(
+          '1 minute.',
+        );
+      }
+      clock.at += 31_000;
+      throttle.reserve('u1', 2)();
+      expect(throttle.trackedUsers).toBe(1);
+    });
+
+    it('keeps its memory bounded', () => {
+      const clock = new FakeClock();
+      const throttle = new AssistantThrottle(clock);
+      for (let i = 0; i < MAX_TRACKED_USERS + 10; i += 1) {
+        throttle.reserve(`u${i}`, 5)();
+      }
+      expect(throttle.trackedUsers).toBe(MAX_TRACKED_USERS);
+      clock.at += QUESTION_WINDOW_MS + 1;
+      throttle.reserve('late', 5)();
+      expect(throttle.trackedUsers).toBe(1);
+    });
+  });
+}

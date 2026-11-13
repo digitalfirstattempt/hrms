@@ -104,3 +104,50 @@ describe('totp', () => {
     expect(normalizeRecoveryCode('AAAAA-0OIL1')).toBeNull();
   });
 });
+
+{
+  describe('Auth: TOTP and recovery codes', () => {
+    it('encodes and decodes base32 and refuses text that is not base32', () => {
+      const bytes = Buffer.from('Deepa-secret!');
+      const text = base32Encode(bytes);
+      expect(base32Decode(text).equals(bytes)).toBe(true);
+      expect(base32Encode(Buffer.from([0xff]))).toHaveLength(2);
+      expect(() => base32Decode('ab1!')).toThrow('Not a base32 text.');
+      expect(generateSecret()).toMatch(/^[A-Z2-7]+$/);
+    });
+
+    it('checks a code against the step, its neighbours and the replay marker', () => {
+      const secret = generateSecret();
+      const now = new Date('2026-06-15T10:00:00Z');
+      const step = stepOf(now);
+      const code = codeForStep(secret, step);
+      expect(code).toMatch(/^\d{6}$/);
+      expect(verifyTotp(secret, code, now, null)).toBe(step);
+      expect(verifyTotp(secret, code, now, step)).toBeNull();
+      expect(verifyTotp(secret, code, now, step + 5)).toBeNull();
+      expect(verifyTotp(secret, 'abcdef', now, null)).toBeNull();
+      expect(verifyTotp(secret, '12345', now, null)).toBeNull();
+      expect(verifyTotp(secret, '1234567', now, null)).toBeNull();
+      expect(verifyTotp(secret, codeForStep(secret, step - 1), now, null)).toBe(
+        step - 1,
+      );
+      expect(
+        verifyTotp(secret, codeForStep(secret, step + 40), now, null),
+      ).toBeNull();
+      expect(
+        otpauthUrl(secret, 'deepa@example.test', 'First Attempt'),
+      ).toContain('otpauth://totp/');
+    });
+
+    it('writes recovery codes and reads them back in the forms people type', () => {
+      const code = generateRecoveryCode();
+      expect(normalizeRecoveryCode(code)).not.toBeNull();
+      expect(normalizeRecoveryCode(code.toLowerCase())).toBe(
+        normalizeRecoveryCode(code),
+      );
+      expect(normalizeRecoveryCode('')).toBeNull();
+      expect(normalizeRecoveryCode('not a code!')).toBeNull();
+      expect(normalizeRecoveryCode('12')).toBeNull();
+    });
+  });
+}
