@@ -19,8 +19,6 @@ const base = (over: object = {}) => ({
   ...over,
 });
 
-describe('Leave policy: pure rules (e2e suite)', () => {});
-
 describe('Leave policy: branches (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;

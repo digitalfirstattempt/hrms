@@ -20,8 +20,6 @@ import {
   userIds,
 } from './helpers.js';
 
-describe('Reports: file writers (e2e suite)', () => {});
-
 describe('Reports: branches (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;

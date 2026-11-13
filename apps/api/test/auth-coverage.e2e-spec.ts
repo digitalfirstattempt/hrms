@@ -14,10 +14,6 @@ import {
   userIds,
 } from './helpers.js';
 
-describe('Auth: TOTP and recovery codes (e2e suite)', () => {});
-
-describe('Auth: throttle and shift windows (e2e suite)', () => {});
-
 describe('Auth: branches (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;

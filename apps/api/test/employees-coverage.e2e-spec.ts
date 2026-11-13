@@ -12,8 +12,6 @@ import {
   userIds,
 } from './helpers.js';
 
-describe('Employees: pure rules and key ring (e2e suite)', () => {});
-
 describe('Employees: rules through the API (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;

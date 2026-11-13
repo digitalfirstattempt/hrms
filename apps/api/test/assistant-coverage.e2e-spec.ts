@@ -18,8 +18,6 @@ import {
   userIds,
 } from './helpers.js';
 
-describe('Assistant: throttle (e2e suite)', () => {});
-
 describe('Assistant: failures (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
@@ -180,5 +178,72 @@ describe('Assistant: failures (e2e)', () => {
       expect(JSON.stringify(result)).not.toContain('database exploded');
     }
     vi.restoreAllMocks();
+  });
+
+  it('writes a job description draft, and says so in one sentence when the model fails, refuses or writes nothing', async () => {
+    const post = async (user: TestUser, path: string, body: object) =>
+      request(app.getHttpServer())
+        .post(`/api/v1/assistant/${path}`)
+        .set('X-Requested-With', 'fetch')
+        .set('Cookie', await sessionFor(user))
+        .send(body);
+    const draft = (body: object = { title: 'Customer support executive' }) =>
+      post(manager, 'job-description', body);
+
+    script = () => reply('A clear job description.');
+    const ok = await draft();
+    expect(ok.status, JSON.stringify(ok.body)).toBe(201);
+    expect(JSON.stringify(ok.body)).toContain('A clear job description.');
+
+    for (const failure of [
+      new Error('provider down'),
+      new Anthropic.APIError(undefined, undefined, 'x', new Headers()),
+      'plain string',
+    ]) {
+      script = () => failure;
+      const res = await draft();
+      expect(res.status).toBe(502);
+      expect(JSON.stringify(res.body)).not.toContain('provider down');
+    }
+    script = () => ({ content: [], stop_reason: 'refusal' });
+    expect((await draft()).status).toBe(502);
+    script = () => ({
+      content: [{ type: 'text', text: '  ', citations: null }],
+      stop_reason: 'end_turn',
+    });
+    expect((await draft()).status).toBe(502);
+    expect((await draft({ title: '' })).status).toBe(400);
+    expect((await draft({})).status).toBe(400);
+    const status = await request(app.getHttpServer())
+      .get('/api/v1/assistant/job-description/status')
+      .set('Cookie', await sessionFor(manager));
+    expect(status.status).toBe(200);
+  });
+
+  it('writes the team report for a week and a month, refuses another period, and a quiet day has no suggestions to write', async () => {
+    const post = async (period: string) =>
+      request(app.getHttpServer())
+        .post('/api/v1/assistant/team-report')
+        .set('X-Requested-With', 'fetch')
+        .set('Cookie', await sessionFor(manager))
+        .send({ period });
+    script = () => reply('A quiet week.');
+    for (const period of ['WEEK', 'MONTH']) {
+      const res = await post(period);
+      expect(res.status, period).toBe(201);
+    }
+    expect((await post('YEAR')).status).toBe(400);
+    script = () => ({ content: [], stop_reason: 'refusal' });
+    const refused = await post('WEEK');
+    expect(refused.status).toBe(502);
+
+    seen.length = 0;
+    script = () => reply('1. Call them.');
+    const quiet = await request(app.getHttpServer())
+      .get('/api/v1/assistant/suggestions')
+      .set('Cookie', await sessionFor(manager));
+    expect(quiet.status).toBe(200);
+    expect(quiet.body.items).toEqual([]);
+    expect(seen).toHaveLength(0);
   });
 });

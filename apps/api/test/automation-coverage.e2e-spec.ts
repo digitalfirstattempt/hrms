@@ -13,8 +13,6 @@ import {
   userIds,
 } from './helpers.js';
 
-describe('Automation: pure rules (e2e suite)', () => {});
-
 describe('Automation: branches (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;

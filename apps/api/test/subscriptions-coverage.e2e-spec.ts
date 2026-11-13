@@ -12,8 +12,6 @@ import {
 } from './helpers.js';
 
 const DAY = 86_400_000;
-describe('Subscriptions: access rules and notice mail (e2e suite)', () => {});
-
 describe('Subscriptions: platform plans and admin (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
