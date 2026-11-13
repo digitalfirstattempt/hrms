@@ -943,6 +943,8 @@ model User {
   userChangesToLine                     UserChange[]                          @relation("UserChangeToLine")
   shiftChangesAbout                     ShiftChange[]                         @relation("ShiftChangeUser")
   shiftChangesMade                      ShiftChange[]                         @relation("ShiftChangeBy")
+  loginWindows                          LoginWindow[]                         @relation("LoginWindowUser")
+  loginWindowsGranted                   LoginWindow[]                         @relation("LoginWindowGrantedBy")
   subscriptionChangesMade               SubscriptionChange[]                  @relation("SubscriptionChangeBy")
   subscriptionPlanChangesMade           SubscriptionPlanChange[]              @relation("SubscriptionPlanChangeBy")
   employeeDocuments                     EmployeeDocument[]                    @relation("EmployeeDocumentOwner")
@@ -4042,7 +4044,7 @@ model LeaveRequest {
   code        Int         @unique @default(autoincrement())
   /// Whose leave it is: the session user who asked. Scope and approver follow their reporting line.
   userId      String
-  /// First and last day off, both included. CHECK: end on or after start, at most 31 days.
+  /// First and last day off, both included. The API checks end on or after start, at most 31 days.
   startDate   DateTime    @db.Date
   endDate     DateTime    @db.Date
   reason      String
@@ -5339,6 +5341,28 @@ model Shift {
 
   @@unique([agencyId, name], where: raw("\"archivedAt\" IS NULL"))
   @@map("shifts")
+}
+
+/// A temporary approval to sign in outside the person's shift or on their approved leave (T-1635, D-1642).
+/// A Manager or the Owner grants it for a date window (India days, both included); it ends on its end date, or when revoked.
+model LoginWindow {
+  id          String    @id @default(uuid())
+  userId      String
+  user        User      @relation("LoginWindowUser", fields: [userId], references: [id])
+  /// First and last day it covers, both included. The API checks end on or after start, at most 31 days.
+  startDate   DateTime  @db.Date
+  endDate     DateTime  @db.Date
+  reason      String
+  grantedById String
+  grantedBy   User      @relation("LoginWindowGrantedBy", fields: [grantedById], references: [id])
+  /// Set when the approver withdraws it early; the row stays as the record.
+  revokedAt   DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([userId, startDate, endDate])
+  @@index([grantedById])
+  @@map("login_windows")
 }
 
 /// What a shift audit row records. Mirrors `SHIFT_CHANGE_ACTIONS` in `@fa/shared`.
@@ -8509,7 +8533,7 @@ model PlatformTransaction {
   @@map("platform_transactions")
 }
 
-/// Log of an agency changing its billing name, GSTIN or address (T-1582, D-834): one row per save that changed something.
+/// Log of an agency changing its billing name, GSTIN or address (T-1582, D-1642): one row per save that changed something.
 /// `fields` names what changed ("name, gstin"), never the values (a GSTIN is a tax identity, the Audit Center keeps those out).
 model AgencyBillingChange {
   id          String   @id @default(uuid())

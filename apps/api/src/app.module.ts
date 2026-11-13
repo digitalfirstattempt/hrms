@@ -13,6 +13,7 @@ import { DeductionOverridesModule } from './deduction-overrides/deduction-overri
 import { EmployerCostExemptionsModule } from './employer-cost-exemptions/employer-cost-exemptions.module.js';
 import { PayrollCyclePolicyModule } from './payroll-cycle-policy/payroll-cycle-policy.module.js';
 import { ShiftsModule } from './shifts/shifts.module.js';
+import { LoginWindowsModule } from './login-windows/login-windows.module.js';
 import { PlatformBillingModule } from './platform-billing/platform-billing.module.js';
 import { SubscriptionsModule } from './subscriptions/subscriptions.module.js';
 import { LimitsModule } from './limits/limits.module.js';
@@ -145,6 +146,7 @@ import { VendorsModule } from './vendors/vendors.module.js';
     PayrollCyclePolicyModule,
     TaxModule,
     ShiftsModule,
+    LoginWindowsModule,
     EarningComponentsModule,
     EmployerContributionComponentsModule,
     InvoicesModule,

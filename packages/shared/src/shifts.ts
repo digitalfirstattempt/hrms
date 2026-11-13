@@ -34,3 +34,12 @@ export const SHIFT_ASSIGN_MAX = 200;
 /** What a named-shift change-log row records (T-422, D-082). Mirrors the Prisma enum. */
 export const SHIFT_CHANGE_ACTIONS = ["CREATED", "UPDATED", "ARCHIVED", "ASSIGNED"] as const;
 export type ShiftChangeAction = (typeof SHIFT_CHANGE_ACTIONS)[number];
+
+/** Who may approve and withdraw a temporary sign-in window outside a shift or on leave (T-1635, D-1642). Which people: `userEditScope`. */
+export const LOGIN_WINDOW_ROLES = ["BOSS", "MANAGER"] as const satisfies readonly Role[];
+
+/** The longest a sign-in window may run, in days (both ends included). */
+export const LOGIN_WINDOW_MAX_DAYS = 31;
+
+/** The longest reason a window keeps. */
+export const LOGIN_WINDOW_REASON_MAX = 200;

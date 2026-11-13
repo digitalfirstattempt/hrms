@@ -29,7 +29,8 @@ import {
   WRONG_CODE,
   WrongMfaCodeError,
 } from './mfa/mfa.service.js';
-import { OutsideShiftException, assertWithinShift } from './shift.js';
+import { OutsideShiftException } from './shift.js';
+import { assertMayUse } from './login-gate.js';
 
 /** The fields of a session user. Never add `passwordHash` here. */
 const SESSION_USER_SELECT = {
@@ -228,8 +229,9 @@ export class AuthService {
       row;
     const now = new Date();
     try {
-      assertWithinShift(
-        { role: user.role, shiftStartMinute, shiftEndMinute },
+      await assertMayUse(
+        this.prisma,
+        { id: user.id, role: user.role, shiftStartMinute, shiftEndMinute },
         now,
       );
     } catch (error) {
@@ -405,8 +407,9 @@ export class AuthService {
     const [session] = sessions;
     if (!session) return null;
     if (!allowOutsideShift) {
-      assertWithinShift(
-        { role: user.role, shiftStartMinute, shiftEndMinute },
+      await assertMayUse(
+        this.prisma,
+        { id: user.id, role: user.role, shiftStartMinute, shiftEndMinute },
         now,
       );
     }

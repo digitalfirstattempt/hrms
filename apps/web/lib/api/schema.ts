@@ -5988,6 +5988,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/login-windows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["LoginWindowsController_list"];
+        put?: never;
+        post: operations["LoginWindowsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/login-windows/{id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["LoginWindowsController_revoke"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/earning-components": {
         parameters: {
             query?: never;
@@ -16980,6 +17012,46 @@ export interface components {
         };
         AssignShiftResponse: {
             assigned: number;
+        };
+        LoginWindowPerson: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        LoginWindowResponse: {
+            /** Format: uuid */
+            id: string;
+            user: components["schemas"]["LoginWindowPerson"];
+            grantedBy: components["schemas"]["LoginWindowPerson"];
+            /** Format: date */
+            startDate: string;
+            /** Format: date */
+            endDate: string;
+            reason: string;
+            /** Format: date-time */
+            revokedAt: string | null;
+            active: boolean;
+        };
+        LoginWindowPage: {
+            items: components["schemas"]["LoginWindowResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        CreateLoginWindowDto: {
+            /** Format: uuid */
+            userId: string;
+            /**
+             * Format: date
+             * @example 2026-11-14
+             */
+            startDate: string;
+            /**
+             * Format: date
+             * @example 2026-11-15
+             */
+            endDate: string;
+            reason: string;
         };
         EarningComponentResponse: {
             /** Format: uuid */
@@ -38001,6 +38073,125 @@ export interface operations {
             };
             /** @description This shift, or one of the people, was not found. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    LoginWindowsController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                userId?: string;
+                live?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoginWindowPage"];
+                };
+            };
+            /** @description Only the Owner and Managers. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    LoginWindowsController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateLoginWindowDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoginWindowResponse"];
+                };
+            };
+            /** @description Invalid input or dates. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the Owner and Managers. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The person was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    LoginWindowsController_revoke: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoginWindowResponse"];
+                };
+            };
+            /** @description Only the Owner and Managers. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This sign-in window was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already revoked. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
