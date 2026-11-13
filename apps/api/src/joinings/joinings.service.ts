@@ -67,7 +67,28 @@ const JOINING_SELECT = {
   joiningDate: true,
   annualCtcPaise: true,
   billingDays: true,
-  submission: { select: SUBMISSION_BRIEF_SELECT },
+  submission: {
+    select: {
+      ...SUBMISSION_BRIEF_SELECT,
+      /** The recruiter on the placement and the vendor that sourced the candidate (T-1638). */
+      owner: PERSON,
+      candidate: {
+        select: {
+          id: true,
+          code: true,
+          name: true,
+          currentCompany: true,
+          vendor: { select: { id: true, code: true, name: true } },
+        },
+      },
+      /** A move to Joined in the log means any later Dropped is a drop after joining. */
+      stageChanges: {
+        where: { toStage: 'JOINED' },
+        select: { id: true },
+        take: 1,
+      },
+    },
+  },
   createdBy: PERSON,
   createdAt: true,
   /** Documents ticked off (T-768, D-121); the pending count is the list's length minus this. */
@@ -78,9 +99,19 @@ const JOINING_SELECT = {
 
 type JoiningRow = Prisma.JoiningGetPayload<{ select: typeof JOINING_SELECT }>;
 
-function toResponse({ _count, ...row }: JoiningRow): JoiningResponse {
+function toResponse({
+  _count,
+  submission,
+  ...row
+}: JoiningRow): JoiningResponse {
+  const { owner, stageChanges, candidate, ...brief } = submission;
+  const { vendor, ...candidateBrief } = candidate;
   return {
     ...row,
+    submission: { ...brief, candidate: candidateBrief },
+    recruiter: owner,
+    vendor,
+    droppedAfterJoining: brief.stage === 'DROPPED' && stageChanges.length > 0,
     pendingDocuments: JOINING_DOCUMENT_TYPES.length - _count.documents,
     joiningDate: fromDbDate(row.joiningDate) as string,
     maturesOn: maturesOn(row.joiningDate, row.billingDays),
@@ -126,6 +157,17 @@ export class JoiningsService {
     const date = dateFilter(query);
     if (date) filters.push({ joiningDate: date });
     if (query.submissionId) filters.push({ submissionId: query.submissionId });
+    if (query.candidateId) {
+      filters.push({ submission: { candidateId: query.candidateId } });
+    }
+    if (query.droppedAfterJoining) {
+      filters.push({
+        submission: {
+          stage: 'DROPPED',
+          stageChanges: { some: { toStage: 'JOINED' } },
+        },
+      });
+    }
     if (query.q) {
       filters.push({ submission: submissionSearch(query.q) });
     }

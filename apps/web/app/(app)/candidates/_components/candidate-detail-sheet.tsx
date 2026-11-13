@@ -1,6 +1,6 @@
 "use client";
 
-import { canLogCandidatePrivacy, canSeeVendorSeats, canMergeCandidates, canNoteCandidate, canReengage, canWhatsAppCandidate } from "@fa/shared";
+import { canLogCandidatePrivacy, canSeeVendorSeats, canMergeCandidates, canNoteCandidate, canReengage, canWhatsAppCandidate, JOINING_READ_ROLES } from "@fa/shared";
 import { Archive, Columns3, Download, MessageCircle, Pencil } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -26,6 +26,7 @@ import { useCurrentUser } from "@/lib/session";
 import { WHATSAPP_MESSAGE_MAX, whatsappLink } from "@/lib/whatsapp";
 import { CandidateHistory } from "./candidate-history";
 import { CandidateInterviews } from "./candidate-interviews";
+import { CandidateJoinings } from "./candidate-joinings";
 import { CandidateContacts } from "./candidate-contacts";
 import { CandidateMerge } from "./candidate-merge";
 import { customValueLabel } from "./custom-fields";
@@ -38,6 +39,7 @@ const TABS = [
   { value: "details", label: "Details" },
   { value: "history", label: "History" },
   { value: "interviews", label: "Interviews" },
+  { value: "joining", label: "Joining" },
   { value: "notes", label: "Notes" },
   { value: "contacts", label: "Contacts" },
   { value: "privacy", label: "Privacy" },
@@ -175,6 +177,7 @@ function CandidateDetail({ candidateId, onClose, onEdit }: { candidateId: string
 
   const archived = candidate.archivedAt !== null;
   const canNote = canNoteCandidate(me.role);
+  const canJoining = JOINING_READ_ROLES.some((r) => r === me.role);
   const canPrivacy = canLogCandidatePrivacy(me.role);
   const canContact = canReengage(me.role);
   const canMerge = canMergeCandidates(me.role);
@@ -290,6 +293,11 @@ function CandidateDetail({ candidateId, onClose, onEdit }: { candidateId: string
           <TabsContent value="interviews" className="pt-2">
             <CandidateInterviews candidateId={candidate.id} />
           </TabsContent>
+          {canJoining && (
+            <TabsContent value="joining" className="pt-2">
+              <CandidateJoinings candidateId={candidate.id} />
+            </TabsContent>
+          )}
           {canNote && (
             <TabsContent value="notes" className="pt-2">
               <CandidateNotes candidateId={candidate.id} canAdd={!archived} />

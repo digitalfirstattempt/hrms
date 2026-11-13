@@ -16613,6 +16613,12 @@ export interface components {
             candidate: components["schemas"]["SubmissionCandidateSummary"];
             requirement: components["schemas"]["SubmissionRequirementSummary"];
         };
+        JoiningVendorSummary: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+            name: string;
+        };
         JoiningResponse: {
             /** Format: uuid */
             id: string;
@@ -16624,6 +16630,9 @@ export interface components {
             maturesOn: string;
             pendingDocuments: number;
             submission: components["schemas"]["JoiningSubmissionSummary"];
+            recruiter: components["schemas"]["SubmissionPerson"];
+            vendor: components["schemas"]["JoiningVendorSummary"] | null;
+            droppedAfterJoining: boolean;
             createdBy: components["schemas"]["SubmissionPerson"];
             /** Format: date-time */
             createdAt: string;
@@ -36686,6 +36695,8 @@ export interface operations {
                 from?: string;
                 to?: string;
                 submissionId?: string;
+                candidateId?: string;
+                droppedAfterJoining?: boolean;
             };
             header?: never;
             path?: never;

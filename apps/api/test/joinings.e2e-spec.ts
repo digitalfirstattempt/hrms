@@ -273,6 +273,37 @@ describe('Joinings (e2e)', () => {
         joiningDate: '2026-11-04',
       }).expect(404);
     });
+
+    it('flags a placement dropped after joining, with the recruiter and no vendor (T-1638)', async () => {
+      const { tlCookie, submissionId } = await submitted();
+      const created = await post(tlCookie, '/joinings', {
+        submissionId,
+        joiningDate: '2031-03-31',
+      }).expect(201);
+      const list = (query: string) =>
+        get(tlCookie, `/joinings?submissionId=${submissionId}&${query}`).expect(
+          200,
+        );
+      expect(created.body).toMatchObject({
+        droppedAfterJoining: false,
+        vendor: null,
+        recruiter: { name: 'Deepa' },
+      });
+      expect((await list('droppedAfterJoining=true')).body.items).toEqual([]);
+      await post(tlCookie, `/submissions/${submissionId}/move`, {
+        stage: 'JOINED',
+      }).expect(200);
+      await post(tlCookie, `/submissions/${submissionId}/move`, {
+        stage: 'DROPPED',
+      }).expect(200);
+      const dropped = await list('droppedAfterJoining=true');
+      expect(dropped.body.items).toEqual([
+        expect.objectContaining({
+          id: created.body.id,
+          droppedAfterJoining: true,
+        }),
+      ]);
+    });
   });
 
   describe('GET /joinings', () => {

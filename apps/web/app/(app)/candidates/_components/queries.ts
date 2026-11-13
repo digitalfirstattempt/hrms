@@ -13,6 +13,7 @@ export type CandidateListParams = NonNullable<operations["CandidatesController_l
 export type CandidateNote = components["schemas"]["CandidateNoteResponse"];
 export type CandidateHistoryItem = components["schemas"]["CandidateHistoryResponse"];
 export type CandidateInterview = components["schemas"]["InterviewResponse"];
+export type CandidateJoining = components["schemas"]["JoiningResponse"];
 export type DuplicateCheck = components["schemas"]["CandidateDuplicatesResponse"];
 export type CandidateImportPreview = components["schemas"]["CandidateImportPreviewResponse"];
 export type CandidateImportResult = components["schemas"]["CandidateImportResponse"];
@@ -103,6 +104,15 @@ export function useCandidateInterviews(id: string, page: number) {
   return useQuery({
     queryKey: [INTERVIEWS, "candidate", id, page],
     queryFn: () => unwrap(api.GET("/interviews", { params: { query: { candidateId: id, page } } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** One page of the candidate's joinings (`GET /joinings?candidateId=`, T-1638). Under the joinings slug, so scheduling a joining refreshes it. */
+export function useCandidateJoinings(id: string, page: number) {
+  return useQuery({
+    queryKey: ["joinings", "candidate", id, page],
+    queryFn: () => unwrap(api.GET("/joinings", { params: { query: { candidateId: id, page } } })),
     placeholderData: keepPreviousData,
   });
 }
