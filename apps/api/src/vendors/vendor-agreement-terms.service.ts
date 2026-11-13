@@ -15,7 +15,7 @@ import type {
 type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId' | 'platformAdmin'>;
 
 /**
- * The versioned vendor agreement text (T-1652, D-1181). Anyone who adds vendors reads the version in force; only a
+ * The versioned vendor agreement text (T-1652, D-1701). Anyone who adds vendors reads the version in force; only a
  * platform admin publishes a new one. Rows are never edited, so every version stays readable.
  */
 @Injectable()

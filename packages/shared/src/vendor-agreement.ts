@@ -1,5 +1,5 @@
 /**
- * The agreement a vendor accepts when staff add it (T-1652, D-1181). The wording is versioned; until a platform admin
+ * The agreement a vendor accepts when staff add it (T-1652, D-1701). The wording is versioned; until a platform admin
  * publishes one, version 1 below is in force. A vendor can only be added with the version in force accepted.
  */
 

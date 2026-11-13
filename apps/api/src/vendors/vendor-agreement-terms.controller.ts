@@ -14,7 +14,7 @@ import {
 import { VendorAgreementTermsService } from './vendor-agreement-terms.service.js';
 
 /**
- * The vendor agreement wording (T-1652, D-1181). The Owner and Manager who add vendors read the version in force;
+ * The vendor agreement wording (T-1652, D-1701). The Owner and Manager who add vendors read the version in force;
  * publishing a new version is `@Roles('BOSS')` and then the service requires a platform admin (403 before any query).
  */
 @Controller('vendor-agreement-terms')

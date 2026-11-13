@@ -23,7 +23,7 @@ export class VendorAgreementTermsResponse {
   publishedAt: string | null;
 }
 
-/** The wizard's final body: the vendor plus the agreement version the person accepted (T-1652, D-1181). */
+/** The wizard's final body: the vendor plus the agreement version the person accepted (T-1652, D-1701). */
 export class SubmitVendorDraftDto extends CreateVendorDto {
   @ApiProperty({
     example: 1,

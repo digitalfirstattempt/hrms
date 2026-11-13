@@ -4747,7 +4747,7 @@ model Vendor {
   statusChanges         VendorStatusChange[]
   /// Versioned commercial agreements (T-847, D-330).
   commercialAgreements  VendorCommercialAgreement[]
-  /// Agreement accepted at onboarding (T-1652, D-1181).
+  /// Agreement accepted at onboarding (T-1652, D-1701).
   agreementAcceptances  VendorAgreementAcceptance[] @relation("VendorAcceptances")
   /// The four documents staff re-verify on a schedule (T-885, D-249).
   documents             VendorDocument[]
@@ -8822,7 +8822,7 @@ model ClientInquiryRoute {
   @@map("client_inquiry_routes")
 }
 
-/// One published wording of the vendor agreement (T-1652, D-1181). Append-only; the highest version is in force, and
+/// One published wording of the vendor agreement (T-1652, D-1701). Append-only; the highest version is in force, and
 /// version 1 (`VENDOR_AGREEMENT_DEFAULT_BODY` in @fa/shared) is in force while no row exists.
 model VendorAgreementTerm {
   id          String   @id @default(uuid())
@@ -8838,7 +8838,7 @@ model VendorAgreementTerm {
   @@map("vendor_agreement_terms")
 }
 
-/// The agreement as accepted when staff submitted the add-vendor wizard (T-1652, D-1181): the version and the full text
+/// The agreement as accepted when staff submitted the add-vendor wizard (T-1652, D-1701): the version and the full text
 /// at that moment, so a later version never changes what was accepted. Append-only; one row per vendor and version.
 model VendorAgreementAcceptance {
   id           String   @id @default(uuid())

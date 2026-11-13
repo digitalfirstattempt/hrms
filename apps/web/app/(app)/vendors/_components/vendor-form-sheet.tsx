@@ -123,7 +123,7 @@ function VendorForm({ vendor, draft, onCancel, onClose, onDirty, onSaved }: { ve
   const [saved, setSaved] = useState<VendorDraft | null>(draft);
   const save = vendor ? update : saved ? submitDraft : create;
   const managers = useManagerOptions(meIsOwner);
-  // The agreement shown on the Review step (T-1652, D-1181): accepting names the version read, and a newer version
+  // The agreement shown on the Review step (T-1652, D-1701): accepting names the version read, and a newer version
   // asks again.
   const terms = useVendorAgreementTerms(vendor === null);
   const [acceptedVersion, setAcceptedVersion] = useState<number | null>(null);

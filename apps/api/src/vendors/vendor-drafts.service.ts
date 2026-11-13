@@ -315,7 +315,7 @@ export class VendorDraftsService {
     const { acceptedAgreementVersion, ...dto } = body;
     return this.vendors.create(caller, dto, async (tx, vendorId) => {
       // The agreement in force is read in this transaction; a newer version than the one shown is a 409 and the
-      // vendor row rolls back (T-1652, D-1181). The accepted text is kept on the vendor as it was.
+      // vendor row rolls back (T-1652, D-1701). The accepted text is kept on the vendor as it was.
       const agreement = await this.terms.current(tx);
       if (agreement.version !== acceptedAgreementVersion) {
         throw new ConflictException(VENDOR_AGREEMENT_CHANGED);
