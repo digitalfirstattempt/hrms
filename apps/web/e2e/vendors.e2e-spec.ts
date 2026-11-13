@@ -25,6 +25,7 @@ test("a Manager adds a vendor through the form and finds it in the list", async 
   await expect(summary).toContainText(name);
   await expect(summary).toContainText("Pune");
   await expect(summary).toContainText("Deepa, +91 98765 43210");
+  await sheet.getByRole("checkbox", { name: "The vendor has agreed to the terms above." }).check();
   await sheet.getByRole("button", { name: "Add vendor" }).click();
 
   await expect(page.getByText(`${name} added.`)).toBeVisible();
@@ -63,6 +64,7 @@ test("an Owner picks the manager on the Review step and a stray close asks befor
   for (let i = 0; i < 3; i++) await sheet.getByRole("button", { name: "Next" }).click();
   await sheet.getByRole("combobox", { name: "Manager" }).click();
   await page.getByRole("option", { name: manager }).first().click();
+  await sheet.getByRole("checkbox", { name: "The vendor has agreed to the terms above." }).check();
   await sheet.getByRole("button", { name: "Add vendor" }).click();
   await expect(page.getByText(`${name} added.`)).toBeVisible();
   await page.getByRole("button", { name: "Close" }).click();
@@ -105,6 +107,7 @@ test("the add-vendor wizard stops on a missing field, keeps values on Back, and 
   await sheet.getByRole("button", { name: "Next" }).click();
   await sheet.getByRole("button", { name: "Next" }).click();
   await sheet.getByRole("button", { name: "Next" }).click();
+  await sheet.getByRole("checkbox", { name: "The vendor has agreed to the terms above." }).check();
   await sheet.getByRole("button", { name: "Add vendor" }).click();
   await expect(sheet.getByText("Step 1 of 4")).toBeVisible();
   await expect(sheet.getByText("Enter a 10-digit mobile number, with or without +91.")).toBeVisible();
@@ -257,6 +260,7 @@ test("a Manager sets payout terms in the vendor form, sees them in the list and 
   await sheet.getByLabel("Percentage of CTC (%)").fill("8.33");
   await sheet.getByRole("button", { name: "Next" }).click();
   await expect(sheet.getByText("8.33% of CTC, due 30 days after joining")).toBeVisible();
+  await sheet.getByRole("checkbox", { name: "The vendor has agreed to the terms above." }).check();
   await sheet.getByRole("button", { name: "Add vendor" }).click();
   await expect(page.getByText(`${name} added.`)).toBeVisible();
   await expect(sheet).toBeHidden();

@@ -11,6 +11,8 @@ export type CreateVendorLoginBody = components["schemas"]["CreateVendorLoginDto"
 export type VendorPayout = components["schemas"]["VendorPayoutResponse"];
 export type VendorDraft = components["schemas"]["VendorDraftResponse"];
 export type VendorDraftData = components["schemas"]["VendorDraftData"];
+export type SubmitVendorDraftBody = components["schemas"]["SubmitVendorDraftDto"];
+export type VendorAgreementTerms = components["schemas"]["VendorAgreementTermsResponse"];
 export type SaveVendorDraftBody = components["schemas"]["SaveVendorDraftDto"];
 export type VendorListParams = NonNullable<operations["VendorsController_list"]["parameters"]["query"]>;
 
@@ -156,11 +158,21 @@ export function useResumeVendorDraft() {
   });
 }
 
+/** The vendor agreement version in force (`GET /vendor-agreement-terms/current`, T-1652); the wizard shows it and sends the version accepted. */
+export function useVendorAgreementTerms(enabled: boolean) {
+  return useQuery({
+    queryKey: [VENDORS, "agreement-terms"],
+    queryFn: () => unwrap(api.GET("/vendor-agreement-terms/current")),
+    enabled,
+    staleTime: 0,
+  });
+}
+
 /** Adds the vendor from the wizard's last step and ends its draft in one request. */
 export function useSubmitVendorDraft() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, body }: { id: string; body: CreateVendorBody }) => unwrap(api.POST("/vendors/drafts/{id}/submit", { params: { path: { id } }, body })),
+    mutationFn: ({ id, body }: { id: string; body: SubmitVendorDraftBody }) => unwrap(api.POST("/vendors/drafts/{id}/submit", { params: { path: { id } }, body })),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: [VENDORS] }),
   });
 }

@@ -109,3 +109,4 @@ export * from "./usage-analytics.js";
 export * from "./payroll-funding.js";
 export * from "./payroll-cycle-policy.js";
 export * from "./replacement-cases.js";
+export * from "./vendor-agreement.js";

@@ -951,6 +951,8 @@ model User {
   vendorAgreementsCreated               VendorCommercialAgreement[]           @relation("VendorAgreementCreatedBy")
   vendorAgreementsVoided                VendorCommercialAgreement[]           @relation("VendorAgreementVoidedBy")
   vendorAgreementEvents                 VendorAgreementEvent[]                @relation("VendorAgreementEventBy")
+  vendorAgreementTermsPublished         VendorAgreementTerm[]                 @relation("VendorAgreementTermBy")
+  vendorAgreementAcceptances            VendorAgreementAcceptance[]           @relation("VendorAgreementAcceptanceBy")
   userChangesMade                       UserChange[]                          @relation("UserChangeBy")
   userChangesFromLine                   UserChange[]                          @relation("UserChangeFromLine")
   userChangesToLine                     UserChange[]                          @relation("UserChangeToLine")
@@ -4823,6 +4825,8 @@ model Vendor {
   statusChanges         VendorStatusChange[]
   /// Versioned commercial agreements (T-847, D-330).
   commercialAgreements  VendorCommercialAgreement[]
+  /// Agreement accepted at onboarding (T-1652, D-1701).
+  agreementAcceptances  VendorAgreementAcceptance[] @relation("VendorAcceptances")
   /// The four documents staff re-verify on a schedule (T-885, D-249).
   documents             VendorDocument[]
   /// Its answers to jobs (T-879, D-258).
@@ -8916,4 +8920,40 @@ model ClientInquiryRoute {
 
   @@unique([agencyId, source])
   @@map("client_inquiry_routes")
+}
+
+/// One published wording of the vendor agreement (T-1652, D-1701). Append-only; the highest version is in force, and
+/// version 1 (`VENDOR_AGREEMENT_DEFAULT_BODY` in @fa/shared) is in force while no row exists.
+model VendorAgreementTerm {
+  id          String   @id @default(uuid())
+  version     Int      @unique
+  body        String
+  createdById String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  createdBy User @relation("VendorAgreementTermBy", fields: [createdById], references: [id])
+
+  @@index([createdById])
+  @@map("vendor_agreement_terms")
+}
+
+/// The agreement as accepted when staff submitted the add-vendor wizard (T-1652, D-1701): the version and the full text
+/// at that moment, so a later version never changes what was accepted. Append-only; one row per vendor and version.
+model VendorAgreementAcceptance {
+  id           String   @id @default(uuid())
+  vendorId     String
+  version      Int
+  bodySnapshot String
+  acceptedById String
+  acceptedAt   DateTime @default(now())
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  vendor     Vendor @relation("VendorAcceptances", fields: [vendorId], references: [id], onDelete: Restrict)
+  acceptedBy User   @relation("VendorAgreementAcceptanceBy", fields: [acceptedById], references: [id])
+
+  @@unique([vendorId, version])
+  @@index([acceptedById])
+  @@map("vendor_agreement_acceptances")
 }

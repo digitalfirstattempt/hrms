@@ -1,0 +1,17 @@
+/**
+ * The agreement a vendor accepts when staff add it (T-1652, D-1701). The wording is versioned; until a platform admin
+ * publishes one, version 1 below is in force. A vendor can only be added with the version in force accepted.
+ */
+
+/** The version in force before any is published. */
+export const VENDOR_AGREEMENT_DEFAULT_VERSION = 1;
+
+export const VENDOR_AGREEMENT_DEFAULT_BODY =
+  "By adding this vendor you confirm that the vendor has agreed to First Attempt's vendor terms: candidates are submitted only with their consent, candidate data is used only for the roles shared with the vendor, and commission is paid under the agreed payout terms.";
+
+/** Longest agreement text a platform admin can publish. */
+export const MAX_VENDOR_AGREEMENT_BODY = 20000;
+
+/** Sentence shown when the version in force changed after the person opened the review step. */
+export const VENDOR_AGREEMENT_CHANGED =
+  "The vendor agreement changed. Read the new version and accept it again.";

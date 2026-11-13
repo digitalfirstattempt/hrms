@@ -15,6 +15,7 @@ const DATA = {
   specialties: ['IT'],
 };
 const FINAL = {
+  acceptedAgreementVersion: 1,
   name: 'Deepa Staffing Draft',
   city: 'Pune',
   contactName: 'Deepa',
@@ -29,6 +30,7 @@ describe('Vendor onboarding drafts (e2e)', () => {
   let prisma: PrismaService;
   let bossCookie: string;
   let managerCookie: string;
+  let managerId: string;
   let otherCookie: string;
   let tlCookie: string;
   let accountsCookie: string;
@@ -63,6 +65,7 @@ describe('Vendor onboarding drafts (e2e)', () => {
     const accounts = await createDeepa('ACCOUNTS', manager.id);
     bossCookie = await sessionFor(boss);
     managerCookie = await sessionFor(manager);
+    managerId = manager.id;
     otherCookie = await sessionFor(other);
     tlCookie = await sessionFor(tl);
     accountsCookie = await sessionFor(accounts);
@@ -85,6 +88,9 @@ describe('Vendor onboarding drafts (e2e)', () => {
         })
       ).map((v) => v.id),
     ].filter((id): id is string => id !== null);
+    await prisma.vendorAgreementAcceptance.deleteMany({
+      where: { vendorId: { in: vendorIds } },
+    });
     await prisma.vendor.deleteMany({ where: { id: { in: vendorIds } } });
     for (const role of [...ROLES].reverse()) {
       await prisma.user.deleteMany({
@@ -354,6 +360,69 @@ describe('Vendor onboarding drafts (e2e)', () => {
       await send('put', managerCookie, `/${id}`, { data: {}, step: 0 }).expect(
         409,
       );
+    });
+
+    it('refuses a submit without the agreement, or with a version that is not in force, and keeps the accepted text', async () => {
+      const { id } = await newDraft(managerCookie);
+      const name = `Deepa Agreement ${Date.now()}`;
+      const { acceptedAgreementVersion: _accepted, ...rest } = FINAL;
+      const noAcceptance = { ...rest, name };
+      const missing = await send(
+        'post',
+        managerCookie,
+        `/${id}/submit`,
+        noAcceptance,
+      ).expect(400);
+      expect(missing.body.fields.acceptedAgreementVersion).toBeDefined();
+      const stale = await send('post', managerCookie, `/${id}/submit`, {
+        ...FINAL,
+        name,
+        acceptedAgreementVersion: 9999,
+      }).expect(409);
+      expect(stale.body.message).toContain('agreement changed');
+      expect((await get(managerCookie, `/${id}`)).body.state).toBe('OPEN');
+      expect(
+        await prisma.vendor.count({
+          where: { createdById: managerId, name },
+        }),
+      ).toBe(0);
+
+      const current = (
+        await http()
+          .get('/api/v1/vendor-agreement-terms/current')
+          .set('Cookie', managerCookie)
+          .expect(200)
+      ).body as { version: number; body: string };
+      const made = await send('post', managerCookie, `/${id}/submit`, {
+        ...FINAL,
+        name,
+        acceptedAgreementVersion: current.version,
+      });
+      expect(made.status, JSON.stringify(made.body)).toBe(201);
+      const kept = await prisma.vendorAgreementAcceptance.findMany({
+        where: { vendorId: made.body.id as string },
+      });
+      expect(kept).toHaveLength(1);
+      expect(kept[0]).toMatchObject({
+        version: current.version,
+        bodySnapshot: current.body,
+        acceptedById: managerId,
+      });
+    });
+
+    it('lets only a platform admin publish a new agreement version', async () => {
+      for (const cookie of [managerCookie, bossCookie]) {
+        await http()
+          .post('/api/v1/vendor-agreement-terms')
+          .set('Cookie', cookie)
+          .set('X-Requested-With', 'fetch')
+          .send({ body: 'New wording' })
+          .expect(403);
+      }
+      await http()
+        .get('/api/v1/vendor-agreement-terms/current')
+        .set('Cookie', tlCookie)
+        .expect(403);
     });
 
     it('rolls the vendor back when the draft ends between the open check and the write', async () => {

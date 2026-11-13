@@ -7284,6 +7284,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/vendor-agreement-terms/current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorAgreementTermsController_current"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendor-agreement-terms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["VendorAgreementTermsController_publish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/vendors/drafts": {
         parameters: {
             query?: never;
@@ -19052,6 +19084,16 @@ export interface components {
             /** @example Entered twice. */
             reason: string;
         };
+        VendorAgreementTermsResponse: {
+            /** @example 1 */
+            version: number;
+            body: string;
+            /** Format: date-time */
+            publishedAt: string | null;
+        };
+        PublishVendorAgreementTermsDto: {
+            body: string;
+        };
         VendorDraftData: {
             /** @enum {string} */
             vendorType?: "FREELANCER" | "AGENCY";
@@ -19134,7 +19176,7 @@ export interface components {
             /** @description The random token for the link. Put it in the link and nowhere else. */
             token: string;
         };
-        CreateVendorDto: {
+        SubmitVendorDraftDto: {
             /** @example Deepa Staffing Services */
             name: string;
             /** @example Pune */
@@ -19190,6 +19232,11 @@ export interface components {
              * @enum {string}
              */
             vendorType: "FREELANCER" | "AGENCY";
+            /**
+             * @description The agreement version the person read and accepted.
+             * @example 1
+             */
+            acceptedAgreementVersion: number;
         };
         VendorAgreementResponse: {
             fileName: string;
@@ -19306,6 +19353,63 @@ export interface components {
             maxOpenPerJob: number | null;
             activeJobs: number;
             jobs: components["schemas"]["VendorUsedJobResponse"][];
+        };
+        CreateVendorDto: {
+            /** @example Deepa Staffing Services */
+            name: string;
+            /** @example Pune */
+            city: string;
+            /** @example Deepa */
+            contactName: string;
+            /** @example +91 98765 43210 */
+            contactPhone: string;
+            /** @example contact@agency.example */
+            contactEmail?: string | null;
+            /** @example 27AAPFU0939F1ZV */
+            gstin?: string | null;
+            payoutTerms?: string | null;
+            /**
+             * @example PERCENT_OF_CTC
+             * @enum {string|null}
+             */
+            payoutKind?: "PERCENT_OF_CTC" | "FLAT" | null;
+            /** @example 833 */
+            payoutBasisPoints?: number | null;
+            /** @example 500000 */
+            payoutFlatPaise?: number | null;
+            /** @example 30 */
+            payoutDays?: number | null;
+            /** @example 90 */
+            replacementDays?: number | null;
+            /**
+             * @example [
+             *       "BFSI",
+             *       "IT"
+             *     ]
+             */
+            specialties?: ("BFSI" | "BPO" | "IT" | "SALES")[];
+            /**
+             * @example [
+             *       "Pune",
+             *       "Mumbai"
+             *     ]
+             */
+            preferredCities?: string[];
+            /** @example 40 */
+            sourcingCapacity?: number | null;
+            /** @example 5 */
+            maxActiveJobs?: number | null;
+            /** @example 10 */
+            maxOpenPerJob?: number | null;
+            /** @enum {string} */
+            status?: "ACTIVE" | "ON_HOLD" | "INACTIVE";
+            /** Format: uuid */
+            ownerId?: string;
+            /**
+             * @default AGENCY
+             * @enum {string}
+             */
+            vendorType: "FREELANCER" | "AGENCY";
         };
         UpdateVendorDto: {
             /** @example Deepa Staffing Services */
@@ -41961,6 +42065,55 @@ export interface operations {
             };
         };
     };
+    VendorAgreementTermsController_current: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorAgreementTermsResponse"];
+                };
+            };
+        };
+    };
+    VendorAgreementTermsController_publish: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublishVendorAgreementTermsDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorAgreementTermsResponse"];
+                };
+            };
+            /** @description Not a platform admin. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     VendorDraftsController_list: {
         parameters: {
             query?: {
@@ -42223,7 +42376,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CreateVendorDto"];
+                "application/json": components["schemas"]["SubmitVendorDraftDto"];
             };
         };
         responses: {
