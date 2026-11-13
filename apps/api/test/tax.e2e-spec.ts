@@ -1,4 +1,3 @@
-import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
@@ -9,23 +8,21 @@ import {
   type TestUser,
   bootApp,
   createDeepa,
+  deleteAgencyPayroll,
+  deleteOwnAgency,
   sessionFor,
+  useOwnAgency,
   userIds,
 } from './helpers.js';
 
 /**
- * Months of one financial year (April 2007 to March 2008) no other spec uses. The run pays everyone in the
- * database, so the payslips it writes for other spec files' people are deleted at once. Only the old regime is
- * given rules here, and only the test people are on it: every other person is on the new regime, which has no
- * rules, so no other spec's payroll sees any TDS.
+ * Months of one financial year (April 2007 to March 2008). The file has its own agency (T-1670), so its runs pay
+ * only its people and its tax rules reach no other file. Only the old regime is given rules here.
  */
 const APRIL = '2007-04';
 const MAY = '2007-05';
 const JUNE = '2007-06';
 const JULY = '2007-07';
-const MONTH_DATES = [APRIL, MAY, JUNE, JULY].map(
-  (m) => new Date(`${m}-01T00:00:00.000Z`),
-);
 
 const rupees = (n: number) => n * 100;
 
@@ -46,29 +43,13 @@ const OLD_RULES = {
 describe('TDS on salary (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
+  let agencyId: string;
   const http = () => request(app.getHttpServer());
 
   let boss: TestUser;
   let manager: TestUser;
   let accounts: TestUser;
   let recruiter: TestUser;
-  /** What the old regime held before the spec, put back after it (the dev database is shared). */
-  let beforeOld: Awaited<ReturnType<typeof readOld>>;
-
-  const readOld = () =>
-    prisma.taxRegimeConfig.findUnique({
-      where: {
-        agencyId_regime: { agencyId: BOOTSTRAP_AGENCY_ID, regime: 'OLD' },
-      },
-      select: {
-        standardDeductionPaise: true,
-        rebateLimitPaise: true,
-        rebateMaxPaise: true,
-        cessBasisPoints: true,
-        slabs: { select: { fromPaise: true, rateBasisPoints: true } },
-      },
-    });
-
   const as = async (user: TestUser) => ({
     Cookie: await sessionFor(user),
     'X-Requested-With': 'fetch',
@@ -92,14 +73,6 @@ describe('TDS on salary (e2e)', () => {
       .post('/api/v1/payslips/run')
       .set(await as(accounts))
       .send({ month });
-    // Payslips written for other spec files' people go at once, so their cleanup isn't blocked.
-    const others = { month: { in: MONTH_DATES }, userId: { notIn: userIds } };
-    await prisma.payslipDeduction.deleteMany({ where: { payslip: others } });
-    await prisma.payslipEarning.deleteMany({ where: { payslip: others } });
-    await prisma.payslipEmployerContribution.deleteMany({
-      where: { payslip: others },
-    });
-    await prisma.payslip.deleteMany({ where: others });
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     return res;
   }
@@ -128,7 +101,7 @@ describe('TDS on salary (e2e)', () => {
       },
     });
 
-  /** A person paid monthly from the first month, so no other spec's earlier run pays them. */
+  /** A person paid monthly from the first month. */
   const person = (
     reportsTo: TestUser,
     salaryPaise: number,
@@ -142,51 +115,29 @@ describe('TDS on salary (e2e)', () => {
 
   beforeAll(async () => {
     ({ app, prisma } = await bootApp());
+    agencyId = await useOwnAgency();
     boss = await createDeepa('BOSS');
     manager = await createDeepa('MANAGER', boss.id);
     accounts = await createDeepa('ACCOUNTS', manager.id);
     recruiter = await createDeepa('RECRUITER', manager.id);
-    beforeOld = await readOld();
-    await prisma.taxSlab.deleteMany({ where: { config: { regime: 'OLD' } } });
-    await prisma.taxRegimeConfig.deleteMany({ where: { regime: 'OLD' } });
   });
 
   afterAll(async () => {
-    const mine = {
-      OR: [{ userId: { in: userIds } }, { generatedById: { in: userIds } }],
-    };
-    await prisma.payslipVoid.deleteMany({
-      where: { voidedById: { in: userIds } },
-    });
-    await prisma.payslipDeduction.deleteMany({ where: { payslip: mine } });
-    await prisma.payslipEarning.deleteMany({ where: { payslip: mine } });
-    await prisma.payslipEmployerContribution.deleteMany({
-      where: { payslip: mine },
-    });
-    await prisma.payslip.deleteMany({ where: mine });
+    await deleteAgencyPayroll(prisma, agencyId);
     await prisma.taxChange.deleteMany({
       where: {
         OR: [{ changedById: { in: userIds } }, { userId: { in: userIds } }],
       },
     });
-    await prisma.taxSlab.deleteMany({ where: { config: { regime: 'OLD' } } });
-    await prisma.taxRegimeConfig.deleteMany({ where: { regime: 'OLD' } });
-    if (beforeOld) {
-      const { slabs, ...fields } = beforeOld;
-      const config = await prisma.taxRegimeConfig.create({
-        data: { agencyId: BOOTSTRAP_AGENCY_ID, regime: 'OLD', ...fields },
-        select: { id: true },
-      });
-      await prisma.taxSlab.createMany({
-        data: slabs.map((slab) => ({ configId: config.id, ...slab })),
-      });
-    }
+    await prisma.taxSlab.deleteMany({ where: { config: { agencyId } } });
+    await prisma.taxRegimeConfig.deleteMany({ where: { agencyId } });
     for (const role of [...ROLES].reverse()) {
       await prisma.user.deleteMany({
         where: { id: { in: userIds }, role, reportsToId: { not: null } },
       });
     }
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    await deleteOwnAgency(prisma);
     await app.close();
   });
 
@@ -320,7 +271,7 @@ describe('TDS on salary (e2e)', () => {
     it('the database refuses a malformed rule written around the API', async () => {
       const config = await prisma.taxRegimeConfig.findUniqueOrThrow({
         where: {
-          agencyId_regime: { agencyId: BOOTSTRAP_AGENCY_ID, regime: 'OLD' },
+          agencyId_regime: { agencyId, regime: 'OLD' },
         },
         select: { id: true },
       });
@@ -332,7 +283,7 @@ describe('TDS on salary (e2e)', () => {
       await expect(
         prisma.taxRegimeConfig.update({
           where: {
-            agencyId_regime: { agencyId: BOOTSTRAP_AGENCY_ID, regime: 'OLD' },
+            agencyId_regime: { agencyId, regime: 'OLD' },
           },
           data: { rebateLimitPaise: 100, rebateMaxPaise: 0 },
         }),
@@ -540,11 +491,10 @@ describe('TDS on salary (e2e)', () => {
     });
 
     it('running payroll again for a month writes nothing new', async () => {
-      // The run reads every salaried user in the shared database, so `created` also counts other
-      // specs' people (T-819). Check only this spec's own people: the same payslips, none added.
+      // The same payslips, none added.
       const mine = {
         userId: { in: [oldRegime.id, newRegime.id] },
-        month: MONTH_DATES[0],
+        month: new Date(`${APRIL}-01T00:00:00.000Z`),
         archivedAt: null,
       };
       const idsOf = async () =>
