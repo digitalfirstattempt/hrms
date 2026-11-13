@@ -9,6 +9,7 @@ import { bootApp, createDeepa, sessionFor, userIds } from './helpers.js';
 type Joining = {
   id: string;
   joiningDate: string;
+  lastWorkingDay: string | null;
   submission: { id: string; stage: Stage };
   createdBy: { id: string };
 };
@@ -254,6 +255,25 @@ describe('Joinings (e2e)', () => {
         note: 'Notice period longer',
         changedBy: { id: tl.id },
       });
+    });
+
+    it('keeps the last working day, refuses one after the joining date and clears it with null (T-1649)', async () => {
+      const { tlCookie, joining } = await dated();
+      expect(joining.lastWorkingDay).toBeNull();
+      const res = await patch(tlCookie, `/joinings/${joining.id}`, {
+        joiningDate: '2026-11-03',
+        lastWorkingDay: '2026-10-31',
+      }).expect(200);
+      expect(res.body.lastWorkingDay).toBe('2026-10-31');
+      await patch(tlCookie, `/joinings/${joining.id}`, {
+        joiningDate: '2026-11-03',
+        lastWorkingDay: '2026-11-04',
+      }).expect(400);
+      const cleared = await patch(tlCookie, `/joinings/${joining.id}`, {
+        joiningDate: '2026-11-03',
+        lastWorkingDay: null,
+      }).expect(200);
+      expect(cleared.body.lastWorkingDay).toBeNull();
     });
 
     it('rejects the same date and a bad body (400), and an outsider (404)', async () => {

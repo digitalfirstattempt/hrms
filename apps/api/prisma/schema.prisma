@@ -2712,6 +2712,8 @@ model Joining {
   /// client never moves a placement already made. Maturity date = joiningDate + billingDays, derived
   /// on every read, so a moved joining date moves it. CHECK >= 0 in the migration.
   billingDays    Int      @default(0)
+  /// The person's last day at the old employer (T-1649, FLOW-038); null until known. CHECK: not after the joining date.
+  lastWorkingDay DateTime? @db.Date
   createdById    String
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
@@ -3224,6 +3226,7 @@ enum NotificationKind {
   SUPPORT_REQUEST_RAISED
   SUPPORT_REQUEST_UPDATED
   HEADCOUNT_UNDER_COMMITMENT
+  CANDIDATE_SELECTED
 }
 
 /// A to-do given to one person: a task, or a call / WhatsApp follow-up due on a date.

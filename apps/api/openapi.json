@@ -19295,7 +19295,8 @@
                 "PLATFORM_INVOICE_OVERDUE",
                 "SUPPORT_REQUEST_RAISED",
                 "SUPPORT_REQUEST_UPDATED",
-                "HEADCOUNT_UNDER_COMMITMENT"
+                "HEADCOUNT_UNDER_COMMITMENT",
+                "CANDIDATE_SELECTED"
               ]
             }
           }
@@ -39238,7 +39239,8 @@
                 "PLATFORM_INVOICE_OVERDUE",
                 "SUPPORT_REQUEST_RAISED",
                 "SUPPORT_REQUEST_UPDATED",
-                "HEADCOUNT_UNDER_COMMITMENT"
+                "HEADCOUNT_UNDER_COMMITMENT",
+                "CANDIDATE_SELECTED"
               ],
               "type": "string"
             }
@@ -60034,7 +60036,8 @@
               "PLATFORM_INVOICE_OVERDUE",
               "SUPPORT_REQUEST_RAISED",
               "SUPPORT_REQUEST_UPDATED",
-              "HEADCOUNT_UNDER_COMMITMENT"
+              "HEADCOUNT_UNDER_COMMITMENT",
+              "CANDIDATE_SELECTED"
             ]
           },
           "message": {
@@ -60192,7 +60195,8 @@
                 "PLATFORM_INVOICE_OVERDUE",
                 "SUPPORT_REQUEST_RAISED",
                 "SUPPORT_REQUEST_UPDATED",
-                "HEADCOUNT_UNDER_COMMITMENT"
+                "HEADCOUNT_UNDER_COMMITMENT",
+                "CANDIDATE_SELECTED"
               ]
             }
           }
@@ -60262,7 +60266,8 @@
                 "PLATFORM_INVOICE_OVERDUE",
                 "SUPPORT_REQUEST_RAISED",
                 "SUPPORT_REQUEST_UPDATED",
-                "HEADCOUNT_UNDER_COMMITMENT"
+                "HEADCOUNT_UNDER_COMMITMENT",
+                "CANDIDATE_SELECTED"
               ]
             }
           }
@@ -61657,6 +61662,11 @@
             "type": "integer",
             "nullable": true
           },
+          "lastWorkingDay": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-10-31"
+          },
           "billingDays": {
             "type": "integer",
             "minimum": 0
@@ -61699,6 +61709,7 @@
           "id",
           "joiningDate",
           "annualCtcPaise",
+          "lastWorkingDay",
           "billingDays",
           "maturesOn",
           "pendingDocuments",
@@ -61846,6 +61857,11 @@
             "type": "string",
             "nullable": true,
             "maxLength": 500
+          },
+          "lastWorkingDay": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-10-31"
           }
         },
         "required": [
@@ -82467,7 +82483,8 @@
               "PLATFORM_INVOICE_OVERDUE",
               "SUPPORT_REQUEST_RAISED",
               "SUPPORT_REQUEST_UPDATED",
-              "HEADCOUNT_UNDER_COMMITMENT"
+              "HEADCOUNT_UNDER_COMMITMENT",
+              "CANDIDATE_SELECTED"
             ]
           },
           "label": {

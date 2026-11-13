@@ -48,6 +48,8 @@ export const NOT_SELECTED =
   'Only a selected candidate can be given a joining date.';
 export const ALREADY_SCHEDULED =
   'This candidate already has a joining date. Change it instead.';
+export const LAST_DAY_AFTER_JOINING =
+  'The last working day cannot be after the joining date.';
 export const SAME_DATE = 'This is already the joining date.';
 export const CHANGED_MEANWHILE =
   'Someone else just changed this joining date. Refresh to see it.';
@@ -66,6 +68,7 @@ const JOINING_SELECT = {
   id: true,
   joiningDate: true,
   annualCtcPaise: true,
+  lastWorkingDay: true,
   billingDays: true,
   submission: {
     select: {
@@ -114,6 +117,7 @@ function toResponse({
     droppedAfterJoining: brief.stage === 'DROPPED' && stageChanges.length > 0,
     pendingDocuments: JOINING_DOCUMENT_TYPES.length - _count.documents,
     joiningDate: fromDbDate(row.joiningDate) as string,
+    lastWorkingDay: fromDbDate(row.lastWorkingDay),
     maturesOn: maturesOn(row.joiningDate, row.billingDays),
     createdAt: row.createdAt.toISOString(),
   };
@@ -269,13 +273,28 @@ export class JoiningsService {
     const ctcChanged =
       dto.annualCtcPaise !== undefined &&
       dto.annualCtcPaise !== current.annualCtcPaise;
-    if (!dateMoved && !ctcChanged) {
+    const lastDay =
+      dto.lastWorkingDay === undefined
+        ? current.lastWorkingDay
+        : dto.lastWorkingDay === null
+          ? null
+          : toDbDate(dto.lastWorkingDay);
+    const lastDayChanged =
+      lastDay?.getTime() !== current.lastWorkingDay?.getTime();
+    if (lastDay && lastDay.getTime() > joiningDate.getTime()) {
+      throw new BadRequestException(LAST_DAY_AFTER_JOINING);
+    }
+    if (!dateMoved && !ctcChanged && !lastDayChanged) {
       throw new BadRequestException(SAME_DATE);
     }
     await this.prisma.$transaction(async (tx) => {
       const { count } = await tx.joining.updateMany({
         where: { id, joiningDate: current.joiningDate },
-        data: { joiningDate, annualCtcPaise: dto.annualCtcPaise },
+        data: {
+          joiningDate,
+          annualCtcPaise: dto.annualCtcPaise,
+          lastWorkingDay: lastDay,
+        },
       });
       if (count === 0) throw new ConflictException(CHANGED_MEANWHILE);
       if (!dateMoved) return;

@@ -46,6 +46,10 @@ export class JoiningResponse {
   @ApiProperty({ type: 'integer', nullable: true })
   annualCtcPaise: number | null;
 
+  /** The last day at the old employer, `YYYY-MM-DD`; null until known (T-1649). */
+  @ApiProperty({ type: String, nullable: true, example: '2026-10-31' })
+  lastWorkingDay: string | null;
+
   /** The client's billing days when the joining was scheduled (T-802); kept even if the client changes later. */
   @ApiProperty({ type: 'integer', minimum: 0 })
   billingDays: number;

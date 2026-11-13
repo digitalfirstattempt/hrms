@@ -18,6 +18,14 @@ export function joinedMessage(
   return `${name} marked ${candidate} as joined at ${client}.`;
 }
 
+export function selectedMessage(
+  name: string,
+  candidate: string,
+  client: string,
+): string {
+  return `${name} selected ${candidate} at ${client}. Start the onboarding and the joining kit.`;
+}
+
 type Above = { id: string; role: string; reportsTo?: Above | null };
 
 /** The owner's reporting line, up to the three levels Recruiter, Team Lead, Manager, Owner can span. */
@@ -30,7 +38,8 @@ function chainIds(person: Above | null | undefined, role: string): string[] {
 }
 
 /**
- * The notice a move to Joined sends (T-911, F-178), in the move's own transaction. It goes only to
+ * The notice a move to Joined sends (T-911, F-178), and a move to Selected (T-1649, FLOW-036: the client's Manager is the
+ * onboarding owner and gets it with the rest of the line), in the move's own transaction. It goes only to
  * people whose data scope already reaches the submission (`submissionScope`) and who sit on its
  * reporting line: the recruiter who owns it, that recruiter's Team Lead, the client's Manager and the
  * Owner above them. Accounts have no submission scope, so they are not told here. The caller is left
@@ -40,7 +49,7 @@ export async function notifyJoined(
   tx: Prisma.TransactionClient,
   move: StageMove,
 ): Promise<void> {
-  if (move.to !== 'JOINED') return;
+  if (move.to !== 'JOINED' && move.to !== 'SELECTED') return;
   const above = { select: { id: true, role: true } };
   const submission = await tx.submission.findUniqueOrThrow({
     where: { id: move.submissionId },
@@ -100,16 +109,13 @@ export async function notifyJoined(
       select: { id: true },
     }),
   ]);
-  const message = joinedMessage(
-    mover.name,
-    submission.candidate.name,
-    client.name,
-  );
+  const toMessage = move.to === 'JOINED' ? joinedMessage : selectedMessage;
+  const message = toMessage(mover.name, submission.candidate.name, client.name);
   await createNotifications(
     tx,
     recipients.map((r) => ({
       userId: r.id,
-      kind: 'CANDIDATE_JOINED',
+      kind: move.to === 'JOINED' ? 'CANDIDATE_JOINED' : 'CANDIDATE_SELECTED',
       message,
     })),
   );

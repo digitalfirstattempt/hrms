@@ -17,6 +17,7 @@ import {
   dateFilter,
   JoiningsService,
   NOT_SELECTED,
+  LAST_DAY_AFTER_JOINING,
   SAME_DATE,
 } from './joinings.service.js';
 
@@ -92,6 +93,7 @@ const joiningRow = (
   id: JOINING,
   joiningDate,
   annualCtcPaise,
+  lastWorkingDay: null,
   billingDays: 30,
   submission: {
     id: SUBMISSION,
@@ -386,7 +388,11 @@ describe('JoiningsService.update', () => {
     );
     expect(tx.joining.updateMany).toHaveBeenCalledWith({
       where: { id: JOINING, joiningDate: D0 },
-      data: { joiningDate: D0, annualCtcPaise: 60_000_000 },
+      data: {
+        joiningDate: D0,
+        annualCtcPaise: 60_000_000,
+        lastWorkingDay: null,
+      },
     });
     expect(tx.joiningChange.create).not.toHaveBeenCalled();
   });
@@ -408,7 +414,27 @@ describe('JoiningsService.update', () => {
     expect(tx.joining.updateMany.mock.calls[0]?.[0].data).toEqual({
       joiningDate: D0,
       annualCtcPaise: null,
+      lastWorkingDay: null,
     });
+  });
+
+  it('sets the last working day on its own, and refuses one after the joining date (T-1649)', async () => {
+    const { prisma, tx } = mock();
+    await service(prisma).update(
+      caller(),
+      JOINING,
+      updateDto({ joiningDate: '2026-11-02', lastWorkingDay: '2026-10-31' }),
+    );
+    expect(
+      tx.joining.updateMany.mock.calls[0]?.[0].data.lastWorkingDay,
+    ).toEqual(new Date('2026-10-31T00:00:00.000Z'));
+    await expect(
+      service(mock().prisma).update(
+        caller(),
+        JOINING,
+        updateDto({ joiningDate: '2026-11-02', lastWorkingDay: '2026-11-03' }),
+      ),
+    ).rejects.toThrow(new BadRequestException(LAST_DAY_AFTER_JOINING));
   });
 
   it('moves the date, guarded by the date that was read, and logs who, from, to and why', async () => {
@@ -420,7 +446,10 @@ describe('JoiningsService.update', () => {
     );
     expect(tx.joining.updateMany).toHaveBeenCalledWith({
       where: { id: JOINING, joiningDate: D0 },
-      data: { joiningDate: new Date('2026-11-09T00:00:00.000Z') },
+      data: {
+        joiningDate: new Date('2026-11-09T00:00:00.000Z'),
+        lastWorkingDay: null,
+      },
     });
     expect(tx.joiningChange.create).toHaveBeenCalledWith({
       data: {
