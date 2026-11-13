@@ -20,8 +20,12 @@ export function statementCsv(
   totals: VendorStatementTotals,
   from: string | null,
 ): string {
-  const row = (cells: (string | null)[]) =>
-    cells.map((cell) => csvField(cell)).join(',');
+  // A number is money in paise and is written as plain rupees. Only text goes through `csvField`,
+  // whose formula guard would otherwise turn a negative amount into `'-540.00`.
+  const row = (cells: (string | number | null)[]) =>
+    cells
+      .map((cell) => (typeof cell === 'number' ? rupeesText(cell) : csvField(cell)))
+      .join(',');
   const reference = (line: VendorStatementLine) => {
     if (line.code === null) return null;
     return `${line.kind === 'TICKET' ? 'VTK' : 'VPY'}-${pad(line.code)}`;
@@ -43,7 +47,7 @@ export function statementCsv(
       null,
       null,
       null,
-      rupeesText(totals.openingPaise),
+      totals.openingPaise,
     ]),
     ...lines.map((line) =>
       row([
@@ -54,8 +58,8 @@ export function statementCsv(
           : null,
         reference(line),
         line.detail,
-        line.amountPaise === null ? null : rupeesText(line.amountPaise),
-        rupeesText(line.balancePaise),
+        line.amountPaise,
+        line.balancePaise,
       ]),
     ),
     row([
@@ -65,7 +69,7 @@ export function statementCsv(
       null,
       null,
       null,
-      rupeesText(totals.closingPaise),
+      totals.closingPaise,
     ]),
   ];
   return BOM + rows.join('\r\n') + '\r\n';
