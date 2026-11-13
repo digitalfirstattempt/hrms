@@ -102,6 +102,7 @@ describe('AuthService', () => {
         updateMany: userSessionUpdateMany,
       },
       loginRecord: { create: loginRecordCreate },
+      loginWindow: { findFirst: vi.fn().mockResolvedValue(null) },
       $transaction: (ops: Promise<unknown>[]) => Promise.all(ops),
     } as unknown as PrismaService;
     throttle = new LoginThrottle(new Clock());

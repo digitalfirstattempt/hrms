@@ -21763,6 +21763,156 @@
         ]
       }
     },
+    "/login-windows": {
+      "get": {
+        "operationId": "LoginWindowsController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "userId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "live",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginWindowPage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner and Managers."
+          }
+        },
+        "tags": [
+          "LoginWindows"
+        ]
+      },
+      "post": {
+        "operationId": "LoginWindowsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateLoginWindowDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginWindowResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or dates."
+          },
+          "403": {
+            "description": "Only the Owner and Managers."
+          },
+          "404": {
+            "description": "The person was not found."
+          }
+        },
+        "tags": [
+          "LoginWindows"
+        ]
+      }
+    },
+    "/login-windows/{id}/revoke": {
+      "post": {
+        "operationId": "LoginWindowsController_revoke",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginWindowResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner and Managers."
+          },
+          "404": {
+            "description": "This sign-in window was not found."
+          },
+          "409": {
+            "description": "Already revoked."
+          }
+        },
+        "tags": [
+          "LoginWindows"
+        ]
+      }
+    },
     "/earning-components": {
       "get": {
         "operationId": "EarningComponentsController_list",
@@ -61547,6 +61697,121 @@
         },
         "required": [
           "assigned"
+        ]
+      },
+      "LoginWindowPerson": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "LoginWindowResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "user": {
+            "$ref": "#/components/schemas/LoginWindowPerson"
+          },
+          "grantedBy": {
+            "$ref": "#/components/schemas/LoginWindowPerson"
+          },
+          "startDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "endDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "revokedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "user",
+          "grantedBy",
+          "startDate",
+          "endDate",
+          "reason",
+          "revokedAt",
+          "active"
+        ]
+      },
+      "LoginWindowPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LoginWindowResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "CreateLoginWindowDto": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "startDate": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-11-14"
+          },
+          "endDate": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-11-15"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "userId",
+          "startDate",
+          "endDate",
+          "reason"
         ]
       },
       "EarningComponentResponse": {
