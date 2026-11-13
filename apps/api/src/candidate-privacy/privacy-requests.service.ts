@@ -1,4 +1,5 @@
 import { inAgency } from '../common/agency.js';
+import { fromDbDate } from '../common/date-only.js';
 import {
   BadRequestException,
   ConflictException,
@@ -211,6 +212,10 @@ export class PrivacyRequestsService {
         noticePeriodDays: true,
         currentLocation: true,
         education: true,
+        dateOfBirth: true,
+        gender: true,
+        sector: true,
+        cvSharedWith: true,
         notes: true,
         customFields: true,
         agencyId: true,
@@ -249,6 +254,7 @@ export class PrivacyRequestsService {
       createdAt,
       customFields,
       agencyId,
+      dateOfBirth,
       ...rest
     } = c;
     const hidden = await hiddenFieldIds(this.prisma, agencyId, caller.role);
@@ -275,6 +281,7 @@ export class PrivacyRequestsService {
       }),
       profile: {
         ...rest,
+        dateOfBirth: fromDbDate(dateOfBirth),
         code: candidateCode(code),
         createdAt: createdAt.toISOString(),
       },

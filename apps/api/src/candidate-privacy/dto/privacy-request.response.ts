@@ -179,6 +179,18 @@ export class DataExportProfile {
   @ApiProperty({ type: String, nullable: true })
   education: string | null;
 
+  @ApiProperty({ type: String, format: 'date', nullable: true })
+  dateOfBirth: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  gender: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  sector: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  cvSharedWith: string | null;
+
   @ApiProperty({ type: String, nullable: true })
   notes: string | null;
 

@@ -8,6 +8,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
+import { fromDbDate, indiaDay, toDbDate } from '../common/date-only.js';
 import { candidateScope, candidateWriteScope } from '../common/data-scope.js';
 import { FileStorageService } from '../common/file-storage.service.js';
 import { pageArgs } from '../common/pagination.query.js';
@@ -44,6 +45,9 @@ import {
 } from './resume-file.js';
 import { normalizePhone } from '@fa/shared';
 import { RESUME_TOO_LARGE } from './resume-upload.interceptor.js';
+import { parseResumeText } from './resume-parse.js';
+import { resumeText } from './resume-text.js';
+import type { ParsedResumeResponse } from './dto/parsed-resume.response.js';
 import { LimitsService } from '../limits/limits.service.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
@@ -105,6 +109,10 @@ const CANDIDATE_SELECT = {
   education: true,
   ownsTwoWheeler: true,
   notes: true,
+  dateOfBirth: true,
+  gender: true,
+  sector: true,
+  cvSharedWith: true,
   customFields: true,
   vendor: { select: { id: true, code: true, name: true } },
   vendorRemark: true,
@@ -146,6 +154,15 @@ const MATCH_SELECT = {
   archivedAt: true,
 } satisfies Prisma.CandidateSelect;
 
+/** The `dateOfBirth` column from the request's `YYYY-MM-DD`; nothing when the body left it out. 400 for a day in the future (T-1647). */
+function birthColumn(dateOfBirth: string | null | undefined) {
+  if (dateOfBirth === undefined) return {};
+  if (dateOfBirth !== null && dateOfBirth > indiaDay(new Date())) {
+    throw new BadRequestException('The date of birth cannot be in the future.');
+  }
+  return { dateOfBirth: dateOfBirth === null ? null : toDbDate(dateOfBirth) };
+}
+
 function toResponse(row: CandidateRow): CandidateResponse {
   const {
     resumeFileName,
@@ -155,6 +172,7 @@ function toResponse(row: CandidateRow): CandidateResponse {
     createdAt,
     archivedAt,
     customFields,
+    dateOfBirth,
     submittedByVendorUser,
     ...fields
   } = row;
@@ -178,6 +196,7 @@ function toResponse(row: CandidateRow): CandidateResponse {
   }
   return {
     ...fields,
+    dateOfBirth: fromDbDate(dateOfBirth),
     // Only a recruiter seat is named (T-1140, D-432); the vendor's main login is the agency itself.
     vendorSeat:
       submittedByVendorUser &&
@@ -444,7 +463,8 @@ export class CandidatesService {
       undefined,
       db,
     );
-    const { customFields, ...columns } = dto;
+    const { customFields, dateOfBirth, ...rest } = dto;
+    const columns = { ...rest, ...birthColumn(dateOfBirth) };
     const changes = customFields
       ? await this.customChanges(db, owner.agencyId, owner.role, customFields)
       : null;
@@ -491,7 +511,8 @@ export class CandidatesService {
       }
     }
     await this.assertUnique(caller.agencyId, dto.phone, dto.email, id);
-    const { customFields, ...columns } = dto;
+    const { customFields, dateOfBirth, ...rest } = dto;
+    const columns = { ...rest, ...birthColumn(dateOfBirth) };
     const changes = customFields
       ? await this.customChanges(
           this.prisma,
@@ -596,6 +617,30 @@ export class CandidatesService {
    * written first, then the row is switched to it under a row lock, then the old file is
    * deleted. A failed switch deletes the new file, so no row points at a missing file.
    */
+  async parseResume(
+    file: UploadedResume | undefined,
+  ): Promise<ParsedResumeResponse> {
+    if (!file) throw new BadRequestException(NO_FILE);
+    if (file.size === 0) throw new BadRequestException(EMPTY_FILE);
+    const type = resumeType(file);
+    if (!type) throw new BadRequestException(WRONG_TYPE);
+    const text = await resumeText(file.buffer, type);
+    if (!text || text.trim() === '') {
+      return {
+        textFound: false,
+        name: null,
+        phone: null,
+        email: null,
+        dateOfBirth: null,
+        gender: null,
+      };
+    }
+    return {
+      textFound: true,
+      ...parseResumeText(text, indiaDay(new Date())),
+    };
+  }
+
   async uploadResume(
     caller: Caller,
     id: string,

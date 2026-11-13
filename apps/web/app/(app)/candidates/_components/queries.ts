@@ -196,6 +196,24 @@ export function useUploadResume() {
   });
 }
 
+/** Reads a resume for name, phone, email, date of birth and gender (`POST /candidates/resume-parse`, multipart); nothing is stored. */
+export function useParseResume() {
+  return useMutation({
+    mutationFn: (file: File) =>
+      unwrap(
+        api.POST("/candidates/resume-parse", {
+          // The generated type says `string` (binary); the real body is the file, sent as multipart.
+          body: { file: "" },
+          bodySerializer: () => {
+            const form = new FormData();
+            form.append("file", file);
+            return form;
+          },
+        }),
+      ),
+  });
+}
+
 /** The resume file as a blob (`GET /candidates/:id/resume`), for a download link. */
 export function useDownloadResume() {
   return useMutation({

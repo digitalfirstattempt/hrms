@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { CANDIDATE_GENDERS, CANDIDATE_GENDER_LABEL, CANDIDATE_CV_SHARED_WITH_MAX, CANDIDATE_SECTOR_MAX, type CandidateGender } from "@fa/shared";
 import { toast } from "sonner";
 import { Field, invalidProps } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
@@ -10,6 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/api/errors";
+import { todayInIndia } from "@/lib/datetime";
 import { candidateCode } from "@/lib/codes";
 import { useCandidateFields } from "@/lib/candidate-fields";
 import { paiseToRupeeInput, rupeeInputToPaise } from "@/lib/money";
@@ -17,7 +19,7 @@ import { wholeOrNull } from "@/lib/number-input";
 import { CustomFieldInputs } from "./custom-field-inputs";
 import { customFieldsBody, customTexts, type CustomTexts } from "./custom-fields";
 import { experienceToMonths, monthsToYearsAndMonths, RESUME_ACCEPT, resumeProblem } from "./format";
-import { useCheckDuplicates, useCreateCandidate, useUpdateCandidate, useUploadResume, type Candidate, type DuplicateCheck } from "./queries";
+import { useCheckDuplicates, useCreateCandidate, useParseResume, useUpdateCandidate, useUploadResume, type Candidate, type DuplicateCheck } from "./queries";
 
 type TwoWheeler = "unknown" | "yes" | "no";
 
@@ -80,6 +82,9 @@ function CandidateForm({ candidate, onCancel, onSaved }: { candidate: Candidate 
   const create = useCreateCandidate();
   const update = useUpdateCandidate();
   const upload = useUploadResume();
+  const parse = useParseResume();
+  const [gender, setGender] = useState<CandidateGender | "unknown">(candidate?.gender ?? "unknown");
+  const [parsedNote, setParsedNote] = useState<string | null>(null);
   const checkDuplicates = useCheckDuplicates();
   const save = candidate ? update : create;
   const experience = monthsToYearsAndMonths(candidate?.experienceMonths ?? null);
@@ -104,6 +109,37 @@ function CandidateForm({ candidate, onCancel, onSaved }: { candidate: Candidate 
     checkDuplicates.mutate(field === "phone" ? { phone: typed } : { email: typed }, {
       onSuccess: (check) => setWarnings((w) => ({ ...w, [field]: duplicateWarning(check, field, typed, candidate?.id) ?? undefined })),
       onError: () => setWarnings((w) => ({ ...w, [field]: undefined })),
+    });
+  };
+
+  /** Fills the empty name, phone, email, date of birth and gender fields from the resume; what is typed is never overwritten. The recruiter checks it before saving. */
+  const fillFromResume = (file: File) => {
+    setParsedNote(null);
+    parse.mutate(file, {
+      onSuccess: (parsed) => {
+        if (!parsed.textFound) {
+          setParsedNote("No text could be read from this file. Fill the form by hand.");
+          return;
+        }
+        const filled: string[] = [];
+        const fill = (id: string, value: string | null, label: string) => {
+          const input = document.getElementById(id);
+          if (value && input instanceof HTMLInputElement && input.value.trim() === "") {
+            input.value = value;
+            filled.push(label);
+          }
+        };
+        fill("name", parsed.name, "name");
+        fill("phone", parsed.phone, "mobile number");
+        fill("email", parsed.email, "email");
+        fill("dateOfBirth", parsed.dateOfBirth, "date of birth");
+        if (parsed.gender && gender === "unknown") {
+          setGender(parsed.gender);
+          filled.push("gender");
+        }
+        setParsedNote(filled.length > 0 ? `Filled from the resume: ${filled.join(", ")}. Check them before saving.` : "Nothing new to fill from this resume.");
+      },
+      onError: () => setParsedNote("The resume could not be read. Fill the form by hand."),
     });
   };
 
@@ -136,6 +172,10 @@ function CandidateForm({ candidate, onCancel, onSaved }: { candidate: Candidate 
       noticePeriodDays: wholeOrNull(text("noticePeriodDays")),
       currentLocation: text("currentLocation") || null,
       education: text("education") || null,
+      dateOfBirth: text("dateOfBirth") || null,
+      gender: gender === "unknown" ? null : gender,
+      sector: text("sector") || null,
+      cvSharedWith: text("cvSharedWith") || null,
       ownsTwoWheeler: TWO_WHEELER_VALUE[twoWheeler],
       notes: text("notes") || null,
       ...(live.length > 0 ? { customFields: custom.body } : {}),
@@ -290,6 +330,34 @@ function CandidateForm({ candidate, onCancel, onSaved }: { candidate: Candidate 
             </Select>
           </Field>
         </div>
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
+          <Field id="dateOfBirth" label="Date of birth">
+            <Input id="dateOfBirth" name="dateOfBirth" type="date" max={todayInIndia()} defaultValue={candidate?.dateOfBirth ?? ""} className="tabular" />
+          </Field>
+          <Field id="gender" label="Gender">
+            <Select value={gender} onValueChange={(v) => setGender(CANDIDATE_GENDERS.find((g) => g === v) ?? "unknown")}>
+              <SelectTrigger id="gender" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="unknown">Not known</SelectItem>
+                {CANDIDATE_GENDERS.map((g) => (
+                  <SelectItem key={g} value={g}>
+                    {CANDIDATE_GENDER_LABEL[g]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+        </div>
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
+          <Field id="sector" label="Sector">
+            <Input id="sector" name="sector" maxLength={CANDIDATE_SECTOR_MAX} defaultValue={candidate?.sector ?? ""} placeholder="Retail" autoComplete="off" />
+          </Field>
+          <Field id="cvSharedWith" label="CV shared with">
+            <Input id="cvSharedWith" name="cvSharedWith" maxLength={CANDIDATE_CV_SHARED_WITH_MAX} defaultValue={candidate?.cvSharedWith ?? ""} placeholder="Leave empty if not shared" autoComplete="off" />
+          </Field>
+        </div>
         {candidate?.vendor && (
           <Field id="vendorRemark" label={`Remark for ${candidate.vendor.name}`}>
             <Textarea
@@ -327,11 +395,19 @@ function CandidateForm({ candidate, onCancel, onSaved }: { candidate: Candidate 
             onChange={(e) => {
               const file = e.target.files?.[0] ?? null;
               setResume(file);
+              if (file && !resumeProblem(file)) fillFromResume(file);
+              else setParsedNote(null);
               setErrors((prev) => ({ ...prev, resume: file ? (resumeProblem(file) ?? undefined) : undefined }));
             }}
             {...invalidProps("resume", errors.resume ?? null)}
           />
-          <p className="text-xs text-muted-foreground">PDF, DOC or DOCX, up to 2 MB.</p>
+          <p className="text-xs text-muted-foreground">PDF, DOC or DOCX, up to 2 MB. A PDF or DOCX also fills the empty fields above.</p>
+          {parse.isPending && <p className="text-xs text-muted-foreground">Reading the resume…</p>}
+          {parsedNote && (
+            <p role="status" className="text-xs text-muted-foreground">
+              {parsedNote}
+            </p>
+          )}
         </Field>
         <FormErrorNote />
       </div>

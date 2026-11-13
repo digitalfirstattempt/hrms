@@ -5,6 +5,7 @@ import {
   IsEmail,
   IsInt,
   IsNotEmpty,
+  IsIn,
   IsObject,
   IsOptional,
   IsString,
@@ -15,7 +16,15 @@ import {
 } from 'class-validator';
 import { normalizeEmail } from '../../auth/email.js';
 import { trim, trimOrNull } from '../../common/text.js';
-import { PHONE_MESSAGE, PHONE_PATTERN } from '@fa/shared';
+import {
+  CANDIDATE_CV_SHARED_WITH_MAX,
+  CANDIDATE_GENDERS,
+  CANDIDATE_SECTOR_MAX,
+  PHONE_MESSAGE,
+  PHONE_PATTERN,
+  type CandidateGender,
+} from '@fa/shared';
+import { OptionalDay } from '../../common/optional-day.js';
 
 import { toPhone } from '../phone.js';
 
@@ -157,6 +166,35 @@ export class CreateCandidateDto {
   @IsString()
   @MaxLength(5000)
   notes?: string | null;
+
+  /** `YYYY-MM-DD`, not in the future (the service checks). Age is worked out from it (T-1647). */
+  @OptionalDay('date of birth', '1995-03-10')
+  dateOfBirth?: string | null;
+
+  @ApiPropertyOptional({
+    enum: CANDIDATE_GENDERS,
+    nullable: true,
+    example: 'FEMALE',
+  })
+  @IsOptional()
+  @IsIn(CANDIDATE_GENDERS, { message: 'Choose male, female or other.' })
+  gender?: CandidateGender | null;
+
+  /** Industry or sector, free text (T-1647). */
+  @ApiPropertyOptional({ type: String, nullable: true, example: 'Retail' })
+  @Transform(trimOrNull)
+  @IsOptional()
+  @IsString()
+  @MaxLength(CANDIDATE_SECTOR_MAX)
+  sector?: string | null;
+
+  /** Who the CV was shared with (a manager or a group); empty = not shared (T-1647). */
+  @ApiPropertyOptional({ type: String, nullable: true })
+  @Transform(trimOrNull)
+  @IsOptional()
+  @IsString()
+  @MaxLength(CANDIDATE_CV_SHARED_WITH_MAX)
+  cvSharedWith?: string | null;
 
   /**
    * Values of the agency's custom fields (T-845, F-112), field id to value: text, a number, a `YYYY-MM-DD` date, a

@@ -34,6 +34,7 @@ import {
   CandidateResponse,
 } from './dto/candidate.response.js';
 import { CandidateResumeResponse } from './dto/candidate-resume.response.js';
+import { ParsedResumeResponse } from './dto/parsed-resume.response.js';
 import { storedFileDownload } from '../common/stored-file-download.js';
 import { CheckDuplicatesQuery } from './dto/check-duplicates.query.js';
 import { CreateCandidateDto } from './dto/create-candidate.dto.js';
@@ -132,6 +133,30 @@ export class CandidatesController {
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<CandidateResponse> {
     return this.candidates.archive(user, id);
+  }
+
+  @Post('resume-parse')
+  @RequirePermission('candidates', 'create')
+  @HttpCode(200)
+  @UseInterceptors(ResumeUploadInterceptor)
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    description:
+      'PDF, DOC or DOCX, at most 2 MB. Read for name, phone, email, date of birth and gender; nothing is stored.',
+    schema: {
+      type: 'object',
+      required: ['file'],
+      properties: { file: { type: 'string', format: 'binary' } },
+    },
+  })
+  @ApiOkResponse({ type: ParsedResumeResponse })
+  @ApiBadRequestResponse({
+    description: 'No file, not a PDF/DOC/DOCX, or larger than 2 MB.',
+  })
+  parseResume(
+    @UploadedFile() file: UploadedResume | undefined,
+  ): Promise<ParsedResumeResponse> {
+    return this.candidates.parseResume(file);
   }
 
   @Put(':id/resume')

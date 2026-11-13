@@ -1,6 +1,6 @@
 "use client";
 
-import { CONTACT_CHANNELS, CONTACT_CHANNEL_LABEL, CONTACT_NOTE_MAX, CONTACT_OUTCOMES, CONTACT_OUTCOME_LABEL, type ContactChannel, type ContactOutcome } from "@fa/shared";
+import { CONTACT_CHANNELS, CONTACT_CHANNEL_LABEL, CONTACT_NOTE_MAX, CONTACT_OUTCOMES, CONTACT_OUTCOME_LABEL, contactNeedsReason, type ContactChannel, type ContactOutcome } from "@fa/shared";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ArchiveDialog } from "@/components/patterns/archive-dialog";
@@ -130,8 +130,11 @@ function LogContact({ candidateId, onLogged }: { candidateId: string; onLogged: 
   const [note, setNote] = useState("");
   const [confirming, setConfirming] = useState(false);
 
+  const needsReason = outcome !== "" && contactNeedsReason(outcome);
+
   const send = () => {
     if (!channel || !outcome) return;
+    if (contactNeedsReason(outcome) && note.trim() === "") return;
     log.mutate(
       { id: candidateId, channel, outcome, note },
       {
@@ -186,11 +189,22 @@ function LogContact({ candidateId, onLogged }: { candidateId: string; onLogged: 
           </Select>
         </Field>
       </div>
-      <Field id="contact-note" label="Note" hint={outcome === "DO_NOT_CONTACT" ? "Do not contact removes them from this list. Only the Owner can reverse it." : "Optional."}>
+      <Field
+        id="contact-note"
+        label={needsReason ? "Reason" : "Note"}
+        required={needsReason}
+        hint={
+          needsReason
+            ? "Say why it did not connect, like switched off or wrong number."
+            : outcome === "DO_NOT_CONTACT"
+              ? "Do not contact removes them from this list. Only the Owner can reverse it."
+              : "Optional."
+        }
+      >
         <Textarea id="contact-note" value={note} onChange={(event) => setNote(event.target.value)} maxLength={CONTACT_NOTE_MAX} rows={2} placeholder="What they said, what to do next" />
       </Field>
       <FormErrorNote />
-      <Button type="submit" size="sm" className="w-fit" disabled={log.isPending || !channel || !outcome}>
+      <Button type="submit" size="sm" className="w-fit" disabled={log.isPending || !channel || !outcome || (needsReason && note.trim() === "")}>
         {log.isPending ? "Logging…" : "Log contact"}
       </Button>
       <ArchiveDialog

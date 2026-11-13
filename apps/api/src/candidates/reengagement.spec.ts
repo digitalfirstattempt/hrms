@@ -31,7 +31,12 @@ describe('contactBlock', () => {
         {
           createdAt: { gte: daysAgo(NOW, REENGAGE_COOLDOWN_DAYS) },
           outcome: {
-            notIn: ['CALL_BACK_LATER', 'NO_RESPONSE', 'DO_NOT_CONTACT'],
+            notIn: [
+              'CALL_BACK_LATER',
+              'NO_RESPONSE',
+              'NOT_CONNECTED',
+              'DO_NOT_CONTACT',
+            ],
           },
         },
       ],
