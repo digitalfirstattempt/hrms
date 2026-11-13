@@ -1,4 +1,3 @@
-import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
@@ -11,7 +10,10 @@ import {
   type TestUser,
   bootApp,
   createDeepa,
+  deleteAgencyPayroll,
+  deleteOwnAgency,
   sessionFor,
+  useOwnAgency,
   userIds,
 } from './helpers.js';
 import { invoiceNumbering, noteNumbering } from './invoice-fixture.js';
@@ -23,6 +25,7 @@ const day = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
 describe('Client-wise payroll profitability (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
+  let agencyId: string;
 
   const http = () => request(app.getHttpServer());
 
@@ -47,7 +50,7 @@ describe('Client-wise payroll profitability (e2e)', () => {
   const client = (manager: TestUser) =>
     prisma.client.create({
       data: {
-        agencyId: BOOTSTRAP_AGENCY_ID,
+        agencyId,
         name: `Deepa Cost ${randomUUID().slice(0, 8)}`,
         serviceType: 'PAYROLL_STAFFING',
         managerId: manager.id,
@@ -116,7 +119,7 @@ describe('Client-wise payroll profitability (e2e)', () => {
     const gst = Math.round((total * 18) / 118);
     return prisma.invoice.create({
       data: {
-        agencyId: BOOTSTRAP_AGENCY_ID,
+        agencyId,
         ...invoiceNumbering(date),
         clientId,
         clientName: 'Deepa client',
@@ -200,7 +203,7 @@ describe('Client-wise payroll profitability (e2e)', () => {
 
     const component = await prisma.earningComponent.create({
       data: {
-        agencyId: BOOTSTRAP_AGENCY_ID,
+        agencyId,
         name: `Deepa conveyance ${randomUUID().slice(0, 8)}`,
         kind: 'FLAT_PAISE',
         value: 50_000,
@@ -278,6 +281,7 @@ describe('Client-wise payroll profitability (e2e)', () => {
 
   beforeAll(async () => {
     ({ app, prisma } = await bootApp());
+    agencyId = await useOwnAgency();
   });
 
   afterAll(async () => {
@@ -297,13 +301,7 @@ describe('Client-wise payroll profitability (e2e)', () => {
     await prisma.deploymentTimesheet.deleteMany({
       where: { deployment: { client: owned } },
     });
-    await prisma.payslipEarning.deleteMany({
-      where: { payslip: { userId: { in: userIds } } },
-    });
-    await prisma.payslip.deleteMany({ where: { userId: { in: userIds } } });
-    await prisma.earningComponent.deleteMany({
-      where: { createdById: { in: userIds } },
-    });
+    await deleteAgencyPayroll(prisma, agencyId);
     await prisma.employeeDeploymentChange.deleteMany({
       where: { deployment: { client: owned } },
     });
@@ -316,6 +314,7 @@ describe('Client-wise payroll profitability (e2e)', () => {
       });
     }
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    await deleteOwnAgency(prisma);
     await app.close();
   });
 
@@ -363,7 +362,9 @@ describe('Client-wise payroll profitability (e2e)', () => {
     });
 
     const q = `month=${MONTH}&clientId=${c.id}`;
-    const perClient = await (await get(manager, `/payroll-profitability?${q}`)).expect(200);
+    const perClient = await (
+      await get(manager, `/payroll-profitability?${q}`)
+    ).expect(200);
     const bySite = await (
       await get(manager, `/payroll-profitability?${q}&bySite=true`)
     ).expect(200);
@@ -522,7 +523,7 @@ describe('Client-wise payroll profitability (e2e)', () => {
     const note = (kind: 'CREDIT' | 'DEBIT', invoiceId: string, paise: number) =>
       prisma.invoiceNote.create({
         data: {
-          agencyId: BOOTSTRAP_AGENCY_ID,
+          agencyId,
           ...noteNumbering(kind, '2032-05-12'),
           invoiceId,
           kind,

@@ -7,7 +7,10 @@ import {
   type TestUser,
   bootApp,
   createDeepa,
+  deleteAgencyPayroll,
+  deleteOwnAgency,
   sessionFor,
+  useOwnAgency,
   userIds,
 } from './helpers.js';
 
@@ -45,6 +48,7 @@ const rupees = (paise: number) =>
 describe('Disbursement reconciliation export and alerts (T-1024, e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
+  let agencyId: string;
   let boss: TestUser;
   let accounts: TestUser;
   let otherAccounts: TestUser;
@@ -130,6 +134,7 @@ describe('Disbursement reconciliation export and alerts (T-1024, e2e)', () => {
 
   beforeAll(async () => {
     ({ app, prisma } = await bootApp());
+    agencyId = await useOwnAgency();
     boss = await createDeepa('BOSS');
     accounts = await createDeepa('ACCOUNTS');
     otherAccounts = await createDeepa('ACCOUNTS');
@@ -140,17 +145,14 @@ describe('Disbursement reconciliation export and alerts (T-1024, e2e)', () => {
     await prisma.notification.deleteMany({
       where: { disbursement: mine },
     });
-    await prisma.payslipDisbursementEvent.deleteMany({
-      where: { disbursement: mine },
-    });
-    await prisma.payslipDisbursement.deleteMany({ where: mine });
-    await prisma.payslip.deleteMany({ where: { userId: { in: userIds } } });
+    await deleteAgencyPayroll(prisma, agencyId);
     for (const role of [...ROLES].reverse()) {
       await prisma.user.deleteMany({
         where: { id: { in: userIds }, role, reportsToId: { not: null } },
       });
     }
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    await deleteOwnAgency(prisma);
     await app.close();
   });
 

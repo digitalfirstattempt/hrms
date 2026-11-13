@@ -2,7 +2,6 @@ import { randomInt, randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
 import request from 'supertest';
-import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { toDbDate } from './../src/common/date-only.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import {
@@ -24,6 +23,7 @@ import { invoiceNumbering } from './invoice-fixture.js';
 describe('Two-agency list, detail, export and write cases (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
+  let ownAgencyId: string;
   let otherAgencyId: string;
 
   const http = () => request(app.getHttpServer());
@@ -139,11 +139,17 @@ describe('Two-agency list, detail, export and write cases (e2e)', () => {
 
   beforeAll(async () => {
     ({ app, prisma } = await bootApp());
+    // Both agencies are the file's own: a payroll run pays everyone salaried in the caller's agency, so a run in
+    // the bootstrap agency would pay other files' people (T-1670).
+    const own = await prisma.agency.create({
+      data: { name: 'Two Agency Own' },
+    });
+    ownAgencyId = own.id;
     const agency = await prisma.agency.create({
       data: { name: 'Two Agency Other' },
     });
     otherAgencyId = agency.id;
-    a = await agencyWith(BOOTSTRAP_AGENCY_ID, 'Alpha');
+    a = await agencyWith(ownAgencyId, 'Alpha');
     b = await agencyWith(otherAgencyId, 'Beta');
     for (const side of [a, b]) {
       const ran = await send('post', side.accounts, '/payslips/run', {
@@ -226,12 +232,10 @@ describe('Two-agency list, detail, export and write cases (e2e)', () => {
         where: { id: { in: userIds }, role, reportsToId: { not: null } },
       });
     }
-    await deleteAgencySubscriptions(prisma, [otherAgencyId]);
-    await prisma.agencySubscription.deleteMany({
-      where: { agencyId: otherAgencyId },
-    });
+    const agencyIds = [ownAgencyId, otherAgencyId];
+    await deleteAgencySubscriptions(prisma, agencyIds);
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
-    await prisma.agency.delete({ where: { id: otherAgencyId } });
+    await prisma.agency.deleteMany({ where: { id: { in: agencyIds } } });
     await app.close();
   });
 

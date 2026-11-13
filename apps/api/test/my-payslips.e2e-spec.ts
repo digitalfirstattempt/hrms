@@ -7,7 +7,10 @@ import {
   type TestUser,
   bootApp,
   createDeepa,
+  deleteAgencyPayroll,
+  deleteOwnAgency,
   sessionFor,
+  useOwnAgency,
   userIds,
 } from './helpers.js';
 
@@ -19,6 +22,7 @@ const MONTH_DATE = new Date('2003-05-01T00:00:00.000Z');
 describe('My payslips (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
+  let agencyId: string;
 
   const http = () => request(app.getHttpServer());
   const get = async (user: TestUser, path: string) =>
@@ -32,10 +36,12 @@ describe('My payslips (e2e)', () => {
       .set('X-Requested-With', 'fetch')
       .send({ value });
   const changeRows = () =>
-    prisma.appSettingChange.count({ where: { settingKey: KEY } });
+    prisma.appSettingChange.count({ where: { agencyId, settingKey: KEY } });
   const clean = async () => {
-    await prisma.appSettingChange.deleteMany({ where: { settingKey: KEY } });
-    await prisma.appSetting.deleteMany({ where: { key: KEY } });
+    await prisma.appSettingChange.deleteMany({
+      where: { agencyId, settingKey: KEY },
+    });
+    await prisma.appSetting.deleteMany({ where: { agencyId, key: KEY } });
   };
 
   let boss: TestUser;
@@ -49,6 +55,7 @@ describe('My payslips (e2e)', () => {
 
   beforeAll(async () => {
     ({ app, prisma } = await bootApp());
+    agencyId = await useOwnAgency();
     await clean();
     boss = await createDeepa('BOSS');
     manager = await createDeepa('MANAGER', boss.id);
@@ -79,17 +86,14 @@ describe('My payslips (e2e)', () => {
 
   afterAll(async () => {
     await clean();
-    await prisma.payslip.deleteMany({
-      where: {
-        OR: [{ userId: { in: userIds } }, { generatedById: { in: userIds } }],
-      },
-    });
+    await deleteAgencyPayroll(prisma, agencyId);
     for (const role of [...ROLES].reverse()) {
       await prisma.user.deleteMany({
         where: { id: { in: userIds }, role, reportsToId: { not: null } },
       });
     }
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    await deleteOwnAgency(prisma);
     await app.close();
   });
 
