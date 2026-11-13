@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Prisma } from '../generated/prisma/client.js';
-import { joinedMessage, notifyJoined } from './joined-notice.js';
+import {
+  joinedMessage,
+  notifyJoined,
+  selectedMessage,
+} from './joined-notice.js';
 
 const move = {
   submissionId: 's1',
@@ -64,7 +68,7 @@ const line = {
 describe('notifyJoined', () => {
   it('does nothing for a move to any other stage', async () => {
     const { tx, raw } = fakeTx(line);
-    await notifyJoined(tx, { ...move, to: 'SELECTED' });
+    await notifyJoined(tx, { ...move, to: 'DROPPED' });
     expect(raw.submission.findUniqueOrThrow).not.toHaveBeenCalled();
     expect(raw.notification.createMany).not.toHaveBeenCalled();
   });
@@ -126,6 +130,23 @@ describe('notifyJoined', () => {
         { userId: 'boss', kind: 'CANDIDATE_JOINED', message },
         { userId: 'rec', kind: 'CANDIDATE_JOINED', message },
       ],
+      skipDuplicates: undefined,
+    });
+  });
+
+  it('writes CANDIDATE_SELECTED rows on a move to Selected (T-1649)', async () => {
+    const { tx, raw } = fakeTx(line);
+    raw.user.findMany
+      .mockResolvedValueOnce([{ id: 'boss' }])
+      .mockResolvedValueOnce([{ id: 'boss', mutedNotificationKinds: [] }]);
+    await notifyJoined(tx, {
+      ...move,
+      from: 'INTERVIEW_COMPLETED',
+      to: 'SELECTED',
+    });
+    const message = selectedMessage('Tina', 'Deepa', 'Acme');
+    expect(raw.notification.createMany).toHaveBeenCalledWith({
+      data: [{ userId: 'boss', kind: 'CANDIDATE_SELECTED', message }],
       skipDuplicates: undefined,
     });
   });

@@ -358,12 +358,16 @@ describe('Stage-change requests (e2e)', () => {
       });
       expect(log).toHaveLength(2);
 
-      expect(await bell(recruiter)).toEqual([
-        expect.objectContaining({
-          kind: 'STAGE_CHANGE_DECIDED',
-          message: expect.stringContaining('approved moving'),
-        }),
-      ]);
+      // The decision, and the Selected notice the move sends to the owner's line (T-1649).
+      expect(await bell(recruiter)).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            kind: 'STAGE_CHANGE_DECIDED',
+            message: expect.stringContaining('approved moving'),
+          }),
+          expect.objectContaining({ kind: 'CANDIDATE_SELECTED' }),
+        ]),
+      );
       const board = await get(
         await sessionFor(recruiter),
         `/submissions/${id}`,
