@@ -1,4 +1,3 @@
-import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
@@ -10,8 +9,11 @@ import {
   type TestUser,
   bootApp,
   createDeepa,
+  deleteAgencyPayroll,
+  deleteOwnAgency,
   createPaymentRow,
   sessionFor,
+  useOwnAgency,
   userIds,
 } from './helpers.js';
 import { invoiceNumbering } from './invoice-fixture.js';
@@ -23,6 +25,7 @@ const day = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
 describe('Payroll funding (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
+  let agencyId: string;
 
   const http = () => request(app.getHttpServer());
 
@@ -47,7 +50,7 @@ describe('Payroll funding (e2e)', () => {
   const client = (manager: TestUser) =>
     prisma.client.create({
       data: {
-        agencyId: BOOTSTRAP_AGENCY_ID,
+        agencyId,
         name: `Deepa Cost ${randomUUID().slice(0, 8)}`,
         serviceType: 'PAYROLL_STAFFING',
         managerId: manager.id,
@@ -112,7 +115,7 @@ describe('Payroll funding (e2e)', () => {
     const gst = Math.round((total * 18) / 118);
     return prisma.invoice.create({
       data: {
-        agencyId: BOOTSTRAP_AGENCY_ID,
+        agencyId,
         ...invoiceNumbering(date),
         clientId,
         clientName: 'Deepa client',
@@ -240,6 +243,7 @@ describe('Payroll funding (e2e)', () => {
 
   beforeAll(async () => {
     ({ app, prisma } = await bootApp());
+    agencyId = await useOwnAgency();
   });
 
   afterAll(async () => {
@@ -268,7 +272,7 @@ describe('Payroll funding (e2e)', () => {
     );
     await prisma.clientDeposit.deleteMany({ where: { client: owned } });
     await prisma.invoice.deleteMany({ where: { client: owned } });
-    await prisma.payslip.deleteMany({ where: { userId: { in: userIds } } });
+    await deleteAgencyPayroll(prisma, agencyId);
     await prisma.employeeDeploymentChange.deleteMany({
       where: { deployment: { client: owned } },
     });
@@ -281,6 +285,7 @@ describe('Payroll funding (e2e)', () => {
       });
     }
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    await deleteOwnAgency(prisma);
     await app.close();
   });
 
