@@ -3220,6 +3220,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/submissions/{id}/stage-changes/{changeId}/edits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SubmissionsController_stageRemarkEdits"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/submissions/{id}/stage-changes/{changeId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["SubmissionsController_editStageRemark"];
+        trace?: never;
+    };
     "/submissions/{id}/prescreen": {
         parameters: {
             query?: never;
@@ -14176,6 +14208,7 @@ export interface components {
             /** @enum {string} */
             toStage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
             note: string | null;
+            editCount: number;
             changedBy: components["schemas"]["SubmissionPerson"];
             /** Format: date-time */
             createdAt: string;
@@ -14185,6 +14218,26 @@ export interface components {
             total: number;
             page: number;
             pageSize: number;
+        };
+        StageRemarkEditResponse: {
+            /** Format: uuid */
+            id: string;
+            previousNote: string | null;
+            newNote: string | null;
+            reason: string;
+            editedBy: components["schemas"]["SubmissionPerson"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        StageRemarkEditPage: {
+            items: components["schemas"]["StageRemarkEditResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        EditStageRemarkDto: {
+            note: string | null;
+            reason: string;
         };
         PrescreenAnswerResponse: {
             /** Format: uuid */
@@ -30852,6 +30905,80 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["StageChangePage"];
                 };
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SubmissionsController_stageRemarkEdits: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+                changeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StageRemarkEditPage"];
+                };
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SubmissionsController_editStageRemark: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                changeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditStageRemarkDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StageChangeResponse"];
+                };
+            };
+            /** @description No reason given, or the remark is unchanged. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Not found or outside your scope. */
             404: {

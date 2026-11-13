@@ -5,6 +5,7 @@ import {
   HttpCode,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Query,
 } from '@nestjs/common';
@@ -22,9 +23,12 @@ import { PaginationQuery } from '../common/pagination.query.js';
 import { SubmissionPrescreenResponse } from '../prescreening/dto/prescreen.response.js';
 import { CreateSubmissionDto } from './dto/create-submission.dto.js';
 import { ListSubmissionsQuery } from './dto/list-submissions.query.js';
+import { EditStageRemarkDto } from './dto/edit-stage-remark.dto.js';
 import { MoveSubmissionDto } from './dto/move-submission.dto.js';
 import {
   StageChangePage,
+  StageChangeResponse,
+  StageRemarkEditPage,
   SubmissionPage,
   SubmissionResponse,
 } from './dto/submission.response.js';
@@ -72,6 +76,35 @@ export class SubmissionsController {
     @Query() query: PaginationQuery,
   ): Promise<StageChangePage> {
     return this.submissions.stageChanges(user, id, query);
+  }
+
+  /** The edit history of one stage-log remark (T-1640). */
+  @Get(':id/stage-changes/:changeId/edits')
+  @ApiOkResponse({ type: StageRemarkEditPage })
+  @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
+  stageRemarkEdits(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('changeId', ParseUUIDPipe) changeId: string,
+    @Query() query: PaginationQuery,
+  ): Promise<StageRemarkEditPage> {
+    return this.submissions.stageRemarkEdits(user, id, changeId, query);
+  }
+
+  /** Edits a stage-log remark; the old text, editor, time and reason are kept in its history (T-1640). */
+  @Patch(':id/stage-changes/:changeId')
+  @ApiOkResponse({ type: StageChangeResponse })
+  @ApiBadRequestResponse({
+    description: 'No reason given, or the remark is unchanged.',
+  })
+  @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
+  editStageRemark(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('changeId', ParseUUIDPipe) changeId: string,
+    @Body() body: EditStageRemarkDto,
+  ): Promise<StageChangeResponse> {
+    return this.submissions.editStageRemark(user, id, changeId, body);
   }
 
   /** The pre-screening answers and score (T-888, D-161). */

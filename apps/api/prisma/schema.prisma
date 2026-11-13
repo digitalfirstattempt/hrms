@@ -692,10 +692,10 @@ enum ExpenseCategory {
 }
 
 model User {
-  id                     String                @id @default(uuid())
+  id                     String                      @id @default(uuid())
   /// The agency (tenant) this user belongs to (T-822, D-600). Set by the API from the caller's session, never from a request.
   agencyId               String
-  agency                 Agency                @relation(fields: [agencyId], references: [id])
+  agency                 Agency                      @relation(fields: [agencyId], references: [id])
   name                   String
   /// Unique per agency, not across the platform (T-1502, D-800): `@@unique([agencyId, email])`.
   email                  String
@@ -712,15 +712,15 @@ model User {
   /// The last 30-second step a code was accepted for, so one code cannot be used twice (D-315).
   mfaLastStep            Int?
   /// Platform Super Admin (T-1510, D-770): runs the product across agencies. Only ever true for an Owner of the platform agency; set by the migration, the seed and `PUT /platform/admins/:userId`, never by an agency API. Read from the database on every request.
-  platformAdmin          Boolean               @default(false)
-  platformAdminChanges   PlatformAdminChange[] @relation("PlatformAdminTarget")
-  platformAdminActs      PlatformAdminChange[] @relation("PlatformAdminActor")
+  platformAdmin          Boolean                     @default(false)
+  platformAdminChanges   PlatformAdminChange[]       @relation("PlatformAdminTarget")
+  platformAdminActs      PlatformAdminChange[]       @relation("PlatformAdminActor")
   platformEventChanges   PlatformNotificationEvent[]
   role                   Role
   /// Reporting line. A TL's team is the users whose reportsToId is that TL.
   reportsToId            String?
   // Employee profile (T-401). Nullable or defaulted so users created before it stay valid.
-  joiningDate            DateTime?             @db.Date
+  joiningDate            DateTime?                   @db.Date
   /// Free text: the business has no fixed department list yet.
   department             String?
   /// Free text job title, e.g. "Senior recruiter". Access comes from `role`, not this.
@@ -731,10 +731,10 @@ model User {
   /// How far a TL or Recruiter sees other people's candidates and submissions (T-865, D-591). Null = the role's
   /// default (TL team, Recruiter own). Ignored for every other role. Only the Owner sets it.
   recordScope            RecordScope?
-  employeeType           EmployeeType          @default(FULL_TIME)
-  paymentFrequency       PaymentFrequency      @default(MONTHLY)
+  employeeType           EmployeeType                @default(FULL_TIME)
+  paymentFrequency       PaymentFrequency            @default(MONTHLY)
   /// How this person's salary is taxed (T-751, D-134). The Owner changes it; new is the default.
-  taxRegime              TaxRegime             @default(NEW)
+  taxRegime              TaxRegime                   @default(NEW)
   /// Gross pay per payment period (`paymentFrequency`), integer paise (T-406, D-014). Null until set.
   /// Only `SALARY_ROLES` (Owner, Accounts) read or write it; the API leaves it out for every other role.
   salaryPaise            Int?
@@ -749,10 +749,10 @@ model User {
   noticePeriodDays       Int?
   /// Bell kinds this person turned off in Settings (T-788, D-124). A muted kind writes no notification row for
   /// them. Never holds a kind `isRequiredNotificationKind` names. Own preference only, never read for anyone else.
-  mutedNotificationKinds NotificationKind[]    @default([])
+  mutedNotificationKinds NotificationKind[]          @default([])
   archivedAt             DateTime?
-  createdAt              DateTime              @default(now())
-  updatedAt              DateTime              @updatedAt
+  createdAt              DateTime                    @default(now())
+  updatedAt              DateTime                    @updatedAt
 
   reportsTo User?  @relation("UserReportsTo", fields: [reportsToId], references: [id])
   reports   User[] @relation("UserReportsTo")
@@ -930,6 +930,7 @@ model User {
   ownedCandidates                       Candidate[]                           @relation("CandidateOwner")
   ownedSubmissions                      Submission[]                          @relation("SubmissionOwner")
   stageChanges                          SubmissionStageChange[]               @relation("StageChangeBy")
+  stageChangeNoteEdits                  SubmissionStageChangeNoteEdit[]       @relation("StageChangeNoteEditBy")
   stageRequests                         StageChangeRequest[]                  @relation("StageRequester")
   stageRequestChanges                   StageRequestStatusChange[]            @relation("StageRequestChangeBy")
   createdInterviews                     Interview[]                           @relation("InterviewCreatedBy")
@@ -1338,70 +1339,70 @@ model EmployeeIdentityEvent {
 
 /// A company First Attempt hires for, under an agreement.
 model Client {
-  id                  String                @id @default(uuid())
+  id                      String                @id @default(uuid())
   /// The agency (tenant) this client belongs to (T-822, D-600). Set by the API from the caller's session, never from a request.
-  agencyId            String
-  agency              Agency                @relation(fields: [agencyId], references: [id])
+  agencyId                String
+  agency                  Agency                @relation(fields: [agencyId], references: [id])
   /// Human code, shown as CLI-0001.
-  code                Int                   @unique @default(autoincrement())
-  name                String
-  status              ClientStatus          @default(ACTIVE)
+  code                    Int                   @unique @default(autoincrement())
+  name                    String
+  status                  ClientStatus          @default(ACTIVE)
   /// Free text, e.g. BFSI, BPO.
-  industry            String?
+  industry                String?
   /// GST number as given (15 characters). The API DTO checks the format (T-202).
-  gstin               String?
+  gstin                   String?
   /// Billing address. `city` is the location shown in the client list.
-  address             String?
-  city                String?
+  address                 String?
+  city                    String?
   /// Decides intra-state (CGST + SGST) or inter-state (IGST) GST on invoices.
-  state               String?
+  state                   String?
   /// Lock-in: days after joining before a placement is billable. Maturity date = joining date + billingDays.
-  billingDays         Int?
+  billingDays             Int?
   /// Credit days (T-833, D-192): the days after the invoice date an invoice to this client falls due. Null = the Owner's `invoices.defaultDueDays`. CHECK 0 to 180 in the migration.
-  creditDays          Int?
+  creditDays              Int?
   /// Replacement deadline (T-1650, D-1181): days after a placed candidate drops within which this client expects a replacement. Null = none set. CHECK 1 to 365 in the migration.
   replacementDeadlineDays Int?
   /// When the fee is earned (D-012). The amount is feePaise.
-  feeModel            ClientFeeModel        @default(PER_JOINING)
+  feeModel                ClientFeeModel        @default(PER_JOINING)
   /// What the client buys (T-892, D-186). Existing rows are Recruitment.
-  serviceType         ClientServiceType     @default(RECRUITMENT)
+  serviceType             ClientServiceType     @default(RECRUITMENT)
   /// Agreed fee per joining or per selection, in paise. Null until agreed.
-  feePaise            Int?
+  feePaise                Int?
   /// What a CTC-based fee is taken of: monthly CTC or take-home pay (T-1642). Null = not agreed. Informational; billing reads the commercial terms.
-  feeCtcBasis         ClientFeeCtcBasis?
+  feeCtcBasis             ClientFeeCtcBasis?
   /// One-time sourcing fee in paise, kept apart from the recurring `feePaise` (T-1642). Null = none. CHECK 0 or more in the migration.
-  sourcingFeePaise    Int?
+  sourcingFeePaise        Int?
   /// How the fee is worked out (T-893, D-267). FLAT = `feePaise`; the others read the three columns below. Written only with a `client_commercial_snapshots` row.
-  commercialModel     ClientCommercialModel @default(FLAT)
+  commercialModel         ClientCommercialModel @default(FLAT)
   /// PERCENT_OF_CTC: the share of annual CTC; MARKUP and COST_PLUS: the share of `feeBase`, in basis points (1 to 10000).
-  feeBasisPoints      Int?
+  feeBasisPoints          Int?
   /// Floor in paise for a percentage fee (PERCENT_OF_CTC, SLAB). Null = none.
-  minFeePaise         Int?
+  minFeePaise             Int?
   /// MARKUP and COST_PLUS (T-894, D-306): what `feeBasisPoints` is taken of. Null for every other model. PER_HEAD and RETAINER keep their amount in `feePaise`.
-  feeBase             StaffingFeeBase?
+  feeBase                 StaffingFeeBase?
   /// SLAB: `FeeSlab[]`; MILESTONE: `FeeMilestone[]` (see @fa/shared). Null for the other models. Checked by `commercialTermsError`.
-  feeRules            Json?
+  feeRules                Json?
   /// Joinings the client expects under the agreement, shown as joined / target.
-  targetJoinings      Int?
+  targetJoinings          Int?
   /// Optional end date of the agreement.
-  closingDate         DateTime?             @db.Date
+  closingDate             DateTime?             @db.Date
   /// The agreement's dates (T-773, D-113). The end is never before the start (CHECK) and drives the "Contract ends in N days" alert.
-  contractStartsOn    DateTime?             @db.Date
-  contractEndsOn      DateTime?             @db.Date
+  contractStartsOn        DateTime?             @db.Date
+  contractEndsOn          DateTime?             @db.Date
   /// Onboarding approval (T-831, F-098, D-222). New clients start PENDING; rows that existed before T-831 are APPROVED.
-  approvalStatus      ClientApprovalStatus  @default(PENDING)
+  approvalStatus          ClientApprovalStatus  @default(PENDING)
   /// Who decided and when, and why when rejected. All null while PENDING (CHECK in the migration).
-  approvalDecidedById String?
-  approvalDecidedAt   DateTime?
-  approvalReason      String?
+  approvalDecidedById     String?
+  approvalDecidedAt       DateTime?
+  approvalReason          String?
   /// The Manager who runs this client. Manager data scope filters on it.
-  managerId           String
-  createdById         String
-  archivedAt          DateTime?
+  managerId               String
+  createdById             String
+  archivedAt              DateTime?
   /// Who archived it, set with `archivedAt` (T-461, D-068). Null while active, and on rows archived before T-461.
-  archivedById        String?
-  createdAt           DateTime              @default(now())
-  updatedAt           DateTime              @updatedAt
+  archivedById            String?
+  createdAt               DateTime              @default(now())
+  updatedAt               DateTime              @updatedAt
 
   manager                  User                            @relation("ClientManager", fields: [managerId], references: [id])
   createdBy                User                            @relation("ClientCreatedBy", fields: [createdById], references: [id])
@@ -2536,13 +2537,36 @@ model SubmissionStageChange {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  submission Submission @relation(fields: [submissionId], references: [id])
-  changedBy  User       @relation("StageChangeBy", fields: [changedById], references: [id])
+  submission Submission                      @relation(fields: [submissionId], references: [id])
+  changedBy  User                            @relation("StageChangeBy", fields: [changedById], references: [id])
+  /// Every edit of `note` after it was written, oldest first (T-1640).
+  noteEdits  SubmissionStageChangeNoteEdit[]
 
   @@index([submissionId])
   @@index([changedById])
   @@index([createdAt])
   @@map("submission_stage_changes")
+}
+
+/// One edit of a stage-log remark (T-1640): the text it had before, the text it has now, who, when and why.
+/// Append-only: the row is written in the same transaction as the `note` update and never changed.
+model SubmissionStageChangeNoteEdit {
+  id            String   @id @default(uuid())
+  stageChangeId String
+  /// Null when the remark was empty before, or is cleared by this edit.
+  previousNote  String?
+  newNote       String?
+  /// 1 to 500 characters, trimmed.
+  reason        String
+  editedById    String
+  createdAt     DateTime @default(now())
+
+  stageChange SubmissionStageChange @relation(fields: [stageChangeId], references: [id])
+  editedBy    User                  @relation("StageChangeNoteEditBy", fields: [editedById], references: [id])
+
+  @@index([stageChangeId, createdAt])
+  @@index([editedById])
+  @@map("submission_stage_change_note_edits")
 }
 
 /// Where a stage-change request is (T-800, D-133). Matches `STAGE_REQUEST_STATUSES` in @fa/shared.
@@ -2670,22 +2694,22 @@ model Joining {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
-  submission     Submission             @relation(fields: [submissionId], references: [id])
-  createdBy      User                   @relation("JoiningCreatedBy", fields: [createdById], references: [id])
-  changes        JoiningChange[]
+  submission       Submission             @relation(fields: [submissionId], references: [id])
+  createdBy        User                   @relation("JoiningCreatedBy", fields: [createdById], references: [id])
+  changes          JoiningChange[]
   /// Who set the billing days of this placement, from what to what (T-806, D-140).
-  billingChanges JoiningBillingChange[]
+  billingChanges   JoiningBillingChange[]
   /// Documents the joiner has handed in or been excused from (T-768, D-121); a type with no row is pending.
-  documents      JoiningDocument[]
+  documents        JoiningDocument[]
   /// Invoice lines that bill this joining; at most one is in force (partial unique index, T-501).
-  invoiceLines   InvoiceLine[]
+  invoiceLines     InvoiceLine[]
   /// The vendor payouts raised on this joining; at most one is live (partial unique index, T-702).
-  vendorPayouts  VendorPayout[]
+  vendorPayouts    VendorPayout[]
   /// The incentives raised on this joining by per-joining and percent rules (T-783, D-119).
-  incentives     Incentive[]
+  incentives       Incentive[]
   /// The replacement case opened when this placement dropped, and the cases this joining fulfils (T-1650, D-1181).
-  replacementCases        ReplacementCase[] @relation("ReplacementOriginal")
-  replacementFor          ReplacementCase?  @relation("ReplacementJoining")
+  replacementCases ReplacementCase[]      @relation("ReplacementOriginal")
+  replacementFor   ReplacementCase?       @relation("ReplacementJoining")
 
   @@index([joiningDate])
   @@index([createdById])
@@ -3983,8 +4007,8 @@ model AttendanceDay {
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
-  user   User              @relation("AttendanceUser", fields: [userId], references: [id], onDelete: Cascade)
-  breaks AttendanceBreak[]
+  user      User                 @relation("AttendanceUser", fields: [userId], references: [id], onDelete: Cascade)
+  breaks    AttendanceBreak[]
   shortfall AttendanceShortfall?
 
   @@unique([userId, day])
@@ -3997,16 +4021,16 @@ model AttendanceDay {
 /// index. CHECK: `endedAt` not before `startedAt`. Closed with the day at check-out. Worked minutes exclude
 /// breaks (D-156). Deleted with their day.
 model AttendanceBreak {
-  id              String    @id @default(uuid())
+  id              String        @id @default(uuid())
   attendanceDayId String
   startedAt       DateTime
   endedAt         DateTime?
   /// True when the web app started it after the person sat idle (T-818); false for the button.
-  auto            Boolean   @default(false)
+  auto            Boolean       @default(false)
   /// What the person called it: a plain break, lunch or tea (T-1634). Automatic breaks are always BREAK.
   category        BreakCategory @default(BREAK)
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
 
   attendanceDay AttendanceDay @relation(fields: [attendanceDayId], references: [id], onDelete: Cascade)
 
@@ -4865,7 +4889,7 @@ model Vendor {
   /// Versioned commercial agreements (T-847, D-330).
   commercialAgreements  VendorCommercialAgreement[]
   /// Agreement accepted at onboarding (T-1652, D-1701).
-  agreementAcceptances  VendorAgreementAcceptance[] @relation("VendorAcceptances")
+  agreementAcceptances  VendorAgreementAcceptance[]  @relation("VendorAcceptances")
   /// The four documents staff re-verify on a schedule (T-885, D-249).
   documents             VendorDocument[]
   /// Its answers to jobs (T-879, D-258).

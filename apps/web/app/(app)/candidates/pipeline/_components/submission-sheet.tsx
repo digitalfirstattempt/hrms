@@ -1,7 +1,7 @@
 "use client";
 
 import { canPrepareOfferLetter } from "@fa/shared";
-import { MoveRight } from "lucide-react";
+import { MoveRight, Pencil } from "lucide-react";
 import { useState } from "react";
 import Link from "next/link";
 import { Pager } from "@/components/patterns/pager";
@@ -14,7 +14,8 @@ import { candidateCode, requirementCode } from "@/lib/codes";
 import { ageInDays, formatAge, formatDateTime } from "@/lib/datetime";
 import { useCurrentUser } from "@/lib/session";
 import { OfferLetterSection } from "./offer-letter-section";
-import { useStageChanges, useSubmission, type Submission } from "./queries";
+import { EditRemarkDialog, type RemarkTarget } from "./edit-remark-dialog";
+import { useStageChanges, useStageRemarkEdits, useSubmission, type Submission } from "./queries";
 import { useStageName } from "@/lib/pipeline-config";
 
 /** One candidate's place in the pipeline for one requirement, with the stage history (who, when, from, to). */
@@ -135,6 +136,7 @@ function SubmissionDetail({ submissionId, onMove }: { submissionId: string; onMo
 function StageHistory({ submissionId }: { submissionId: string }) {
   const stageLabel = useStageName();
   const [page, setPage] = useState(1);
+  const [editing, setEditing] = useState<RemarkTarget | null>(null);
   const { data, error, isPending } = useStageChanges(submissionId, page);
 
   return (
@@ -167,13 +169,61 @@ function StageHistory({ submissionId }: { submissionId: string }) {
                   {change.changedBy.name} · {formatDateTime(change.createdAt)}
                 </p>
                 {change.note && <p className="text-sm break-words whitespace-pre-line text-muted-foreground">{change.note}</p>}
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setEditing({ submissionId, changeId: change.id, note: change.note })}
+                  >
+                    <Pencil aria-hidden /> {change.note ? "Edit remark" : "Add remark"}
+                  </Button>
+                  {change.editCount > 0 && <RemarkEdits submissionId={submissionId} changeId={change.id} count={change.editCount} />}
+                </div>
               </li>
             ))}
           </ol>
           {data.total > data.pageSize && <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={setPage} />}
         </>
       )}
+      <EditRemarkDialog target={editing} onOpenChange={(open) => !open && setEditing(null)} />
     </section>
+  );
+}
+
+/** The edits of one remark (who, when, why, the text before and after), opened on request. */
+function RemarkEdits({ submissionId, changeId, count }: { submissionId: string; changeId: string; count: number }) {
+  const [open, setOpen] = useState(false);
+  const [page, setPage] = useState(1);
+  const { data, error, isPending } = useStageRemarkEdits(submissionId, changeId, page, open);
+  return (
+    <div className="grid w-full gap-2">
+      <Button type="button" variant="link" size="sm" className="h-auto justify-start p-0" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {open ? "Hide" : "Show"} edit history ({count})
+      </Button>
+      {open &&
+        (error ? (
+          <LoadError error={error} compact />
+        ) : isPending ? (
+          <Skeleton className="h-12" />
+        ) : (
+          <>
+            <ul className="grid gap-2">
+              {data.items.map((edit) => (
+                <li key={edit.id} className="grid gap-0.5 rounded-md border p-2 text-xs">
+                  <p className="text-muted-foreground">
+                    {edit.editedBy.name} · {formatDateTime(edit.createdAt)}
+                  </p>
+                  <p>Reason: {edit.reason}</p>
+                  <p className="break-words whitespace-pre-line text-muted-foreground">Before: {edit.previousNote ?? "No remark"}</p>
+                  <p className="break-words whitespace-pre-line">After: {edit.newNote ?? "No remark"}</p>
+                </li>
+              ))}
+            </ul>
+            {data.total > data.pageSize && <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={setPage} />}
+          </>
+        ))}
+    </div>
   );
 }
 

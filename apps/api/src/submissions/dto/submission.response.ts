@@ -136,11 +136,50 @@ export class StageChangeResponse {
   @ApiProperty({ type: String, nullable: true })
   note: string | null;
 
+  /** How many times the remark was edited after it was written (T-1640). */
+  @ApiProperty()
+  editCount: number;
+
   @ApiProperty({ type: SubmissionPerson })
   changedBy: SubmissionPerson;
 
   @ApiProperty({ type: String, format: 'date-time' })
   createdAt: string;
+}
+
+/** One edit of a stage-log remark: the text before and after, who changed it, when and why (T-1640). */
+export class StageRemarkEditResponse {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty({ type: String, nullable: true })
+  previousNote: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  newNote: string | null;
+
+  @ApiProperty()
+  reason: string;
+
+  @ApiProperty({ type: SubmissionPerson })
+  editedBy: SubmissionPerson;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  createdAt: string;
+}
+
+export class StageRemarkEditPage implements Page<StageRemarkEditResponse> {
+  @ApiProperty({ type: [StageRemarkEditResponse] })
+  items: StageRemarkEditResponse[];
+
+  @ApiProperty()
+  total: number;
+
+  @ApiProperty()
+  page: number;
+
+  @ApiProperty()
+  pageSize: number;
 }
 
 export class StageChangePage implements Page<StageChangeResponse> {

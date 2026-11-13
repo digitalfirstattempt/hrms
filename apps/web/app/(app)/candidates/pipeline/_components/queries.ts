@@ -55,6 +55,32 @@ export function useStageChanges(id: string, page: number) {
   });
 }
 
+export type EditStageRemarkBody = components["schemas"]["EditStageRemarkDto"];
+
+/** The edit history of one stage-log remark, newest first (`GET /submissions/:id/stage-changes/:changeId/edits`). Read once opened. */
+export function useStageRemarkEdits(id: string, changeId: string, page: number, enabled: boolean) {
+  return useQuery({
+    queryKey: [...PIPELINE, "history", id, "edits", changeId, page],
+    enabled,
+    queryFn: () =>
+      unwrap(
+        api.GET("/submissions/{id}/stage-changes/{changeId}/edits", {
+          params: { path: { id, changeId }, query: { page, pageSize: DEFAULT_PAGE_SIZE } },
+        }),
+      ),
+  });
+}
+
+/** Edits a stage-log remark with a reason (`PATCH /submissions/:id/stage-changes/:changeId`); the API keeps the old text. */
+export function useEditStageRemark() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, changeId, body }: { id: string; changeId: string; body: EditStageRemarkBody }) =>
+      unwrap(api.PATCH("/submissions/{id}/stage-changes/{changeId}", { params: { path: { id, changeId } }, body })),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: [...PIPELINE, "history"] }),
+  });
+}
+
 /** Moves a submission to another stage (`POST /submissions/:id/move`); the API logs the move. */
 export function useMoveSubmission() {
   const queryClient = useQueryClient();
