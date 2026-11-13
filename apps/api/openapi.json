@@ -20656,6 +20656,134 @@
         ]
       }
     },
+    "/payroll-cycle-policies": {
+      "get": {
+        "operationId": "PayrollCyclePolicyController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayrollCyclePolicyPage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner and Accounts read."
+          }
+        },
+        "tags": [
+          "PayrollCyclePolicy"
+        ]
+      },
+      "post": {
+        "operationId": "PayrollCyclePolicyController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePayrollCyclePolicyDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayrollCyclePolicyResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or a past date."
+          },
+          "403": {
+            "description": "Only the Owner adds a version."
+          },
+          "409": {
+            "description": "A version already starts that day."
+          }
+        },
+        "tags": [
+          "PayrollCyclePolicy"
+        ]
+      }
+    },
+    "/payroll-cycle-policies/for-month": {
+      "get": {
+        "operationId": "PayrollCyclePolicyController_forMonth",
+        "parameters": [
+          {
+            "name": "month",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "example": "2026-11",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayrollCycleForMonthResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner and Accounts read."
+          }
+        },
+        "tags": [
+          "PayrollCyclePolicy"
+        ]
+      }
+    },
     "/tax/config": {
       "get": {
         "operationId": "TaxController_config",
@@ -59867,6 +59995,130 @@
         "required": [
           "userId",
           "componentName"
+        ]
+      },
+      "PayrollCyclePolicyResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "number"
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "example": "2026-12-01"
+          },
+          "cycleStartDay": {
+            "type": "number"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "createdByName": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "inForce": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "effectiveFrom",
+          "cycleStartDay",
+          "reason",
+          "createdByName",
+          "createdAt",
+          "inForce"
+        ]
+      },
+      "PayrollCyclePolicyPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PayrollCyclePolicyResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "PayrollCycleForMonthResponse": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string",
+            "example": "2026-11"
+          },
+          "cycleStartDay": {
+            "type": "number"
+          },
+          "first": {
+            "type": "string",
+            "example": "2026-10-26"
+          },
+          "last": {
+            "type": "string",
+            "example": "2026-11-25"
+          },
+          "version": {
+            "type": "number",
+            "nullable": true
+          }
+        },
+        "required": [
+          "month",
+          "cycleStartDay",
+          "first",
+          "last",
+          "version"
+        ]
+      },
+      "CreatePayrollCyclePolicyDto": {
+        "type": "object",
+        "properties": {
+          "effectiveFrom": {
+            "type": "string",
+            "example": "2026-12-01",
+            "description": "First day the rules apply (YYYY-MM-DD, today or later)."
+          },
+          "cycleStartDay": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 28,
+            "description": "The day of the month a cycle starts; 1 is the calendar month."
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "effectiveFrom",
+          "cycleStartDay",
+          "reason"
         ]
       },
       "TaxSlabResponse": {

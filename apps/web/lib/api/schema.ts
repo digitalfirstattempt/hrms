@@ -5684,6 +5684,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/payroll-cycle-policies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PayrollCyclePolicyController_list"];
+        put?: never;
+        post: operations["PayrollCyclePolicyController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/payroll-cycle-policies/for-month": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PayrollCyclePolicyController_forMonth"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/tax/config": {
         parameters: {
             query?: never;
@@ -16540,6 +16572,45 @@ export interface components {
             /** @description The name of the employer cost. */
             componentName: string;
             reason?: string | null;
+        };
+        PayrollCyclePolicyResponse: {
+            /** Format: uuid */
+            id: string;
+            version: number;
+            /** @example 2026-12-01 */
+            effectiveFrom: string;
+            cycleStartDay: number;
+            reason: string;
+            createdByName: string;
+            /** Format: date-time */
+            createdAt: string;
+            inForce: boolean;
+        };
+        PayrollCyclePolicyPage: {
+            items: components["schemas"]["PayrollCyclePolicyResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        PayrollCycleForMonthResponse: {
+            /** @example 2026-11 */
+            month: string;
+            cycleStartDay: number;
+            /** @example 2026-10-26 */
+            first: string;
+            /** @example 2026-11-25 */
+            last: string;
+            version: number | null;
+        };
+        CreatePayrollCyclePolicyDto: {
+            /**
+             * @description First day the rules apply (YYYY-MM-DD, today or later).
+             * @example 2026-12-01
+             */
+            effectiveFrom: string;
+            /** @description The day of the month a cycle starts; 1 is the calendar month. */
+            cycleStartDay: number;
+            reason: string;
         };
         TaxSlabResponse: {
             fromPaise: number;
@@ -36844,6 +36915,109 @@ export interface operations {
             };
             /** @description This exemption was not found. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PayrollCyclePolicyController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollCyclePolicyPage"];
+                };
+            };
+            /** @description Only the Owner and Accounts read. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PayrollCyclePolicyController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatePayrollCyclePolicyDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollCyclePolicyResponse"];
+                };
+            };
+            /** @description Invalid input or a past date. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the Owner adds a version. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A version already starts that day. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PayrollCyclePolicyController_forMonth: {
+        parameters: {
+            query: {
+                month: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollCycleForMonthResponse"];
+                };
+            };
+            /** @description Only the Owner and Accounts read. */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
