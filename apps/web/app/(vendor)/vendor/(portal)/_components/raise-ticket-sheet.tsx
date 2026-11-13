@@ -12,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { vendorPayoutCode } from "@/lib/codes";
-import { formatBusinessDate } from "@/lib/datetime";
+import { formatBusinessDate, kolkataDay } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
 import { usePortalPayouts, useRaiseTicket, useSubmissions, type PortalTicket } from "./queries";
 
@@ -114,7 +114,7 @@ type ReferenceProps = { selected: PickerOption | null; onSelect: (option: Picker
 function SubmissionReference(props: ReferenceProps) {
   const { typed, setTyped, q } = useSettledSearch();
   const { data, error, isPending } = useSubmissions({ q: q || undefined, page: 1, pageSize: PICKER_ROWS });
-  const options = data?.items.map((c) => ({ id: c.id, title: c.name, detail: `Submitted ${formatBusinessDate(c.submittedAt)}` }));
+  const options = data?.items.map((c) => ({ id: c.id, title: c.name, detail: `Submitted ${formatBusinessDate(kolkataDay(c.submittedAt))}` }));
   return (
     <OptionPicker
       {...props}

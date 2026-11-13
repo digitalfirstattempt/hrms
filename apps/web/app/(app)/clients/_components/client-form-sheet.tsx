@@ -93,7 +93,7 @@ function ClientForm({ client, onCancel, onSaved }: { client: Client | null; onCa
     };
     const onSuccess = (saved: Client) => {
       // A Manager's new fee is not applied: the API holds it as a revision for approval (T-1040, D-954).
-      const feeAsked = client !== undefined && !meIsOwner && saved.feePaise !== feePaise;
+      const feeAsked = client !== null && !meIsOwner && saved.feePaise !== feePaise;
       toast.success(
         feeAsked
           ? `${saved.name} updated. The new fee is waiting for approval.`

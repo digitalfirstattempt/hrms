@@ -5,7 +5,7 @@ import { Upload } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { StatusBadge, type Tone } from "@/components/patterns/status-badge";
-import { Form } from "@/components/patterns/form";
+import { Form, FormErrorNote } from "@/components/patterns/form";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -101,6 +101,7 @@ function ImportForm({ onClose }: { onClose: () => void }) {
           </div>
         </>
       )}
+      <FormErrorNote />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onClose}>
           {done ? "Close" : "Cancel"}

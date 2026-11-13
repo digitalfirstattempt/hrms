@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { AGENCY_ACCESS_STATE_LABEL, SUBSCRIPTION_STATUS_LABEL, type AgencyAccessState } from "@fa/shared";
 import { toast } from "sonner";
-import { Form } from "@/components/patterns/form";
+import { Form, FormErrorNote } from "@/components/patterns/form";
 import { Field } from "@/components/patterns/field";
 import { LoadError } from "@/components/patterns/load-error";
 import { Pager } from "@/components/patterns/pager";
@@ -154,6 +154,7 @@ function StepDialog({ step, onClose }: { step: Step | null; onClose: () => void 
             <Field id="platform-step-text" name={suspend ? "reason" : "note"} label={suspend ? "Reason" : "Note"} required={suspend}>
               <Textarea id="platform-step-text" name="text" rows={3} required={suspend} maxLength={500} />
             </Field>
+            <FormErrorNote />
             <DialogFooter>
               <Button type="button" variant="outline" onClick={close}>
                 Back
@@ -210,6 +211,7 @@ function PeriodDialog({ step, onClose }: { step: PeriodStep | null; onClose: () 
             <Field id="platform-period-text" name={trial ? "note" : "reason"} label={trial ? "Note" : "Reason"} required={!trial}>
               <Textarea id="platform-period-text" name="text" rows={3} required={!trial} maxLength={500} />
             </Field>
+            <FormErrorNote />
             <DialogFooter>
               <Button type="button" variant="outline" onClick={close}>
                 Back
