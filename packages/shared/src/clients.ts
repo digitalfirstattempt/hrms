@@ -35,6 +35,18 @@ export const CLIENT_SERVICE_TYPE_LABEL: Record<ClientServiceType, string> = {
 };
 
 /**
+ * What a client's monthly-CTC or take-home based fee is worked out on (T-1642). The API's Prisma
+ * enum `ClientFeeCtcBasis` uses this list. Null on the client = no basis agreed.
+ */
+export const CLIENT_FEE_CTC_BASES = ["MONTHLY_CTC", "TAKE_HOME"] as const;
+export type ClientFeeCtcBasis = (typeof CLIENT_FEE_CTC_BASES)[number];
+
+export const CLIENT_FEE_CTC_BASIS_LABEL: Record<ClientFeeCtcBasis, string> = {
+  MONTHLY_CTC: "Monthly CTC",
+  TAKE_HOME: "Take-home pay",
+};
+
+/**
  * Onboarding approval of a client (T-831, F-098, D-222). The API's Prisma enum
  * `ClientApprovalStatus` uses this list. New clients start `PENDING`; the Owner or the client's
  * Manager decides `APPROVED` or `REJECTED` (a rejection needs a reason).
@@ -58,10 +70,12 @@ export const CLIENT_APPROVAL_REASON_MAX = 1000;
  * What a client contact handles (T-834, D-228, F-101). The API's Prisma enum
  * `ClientContactFunction` uses this list; the order is the escalation matrix order.
  */
-export const CLIENT_CONTACT_FUNCTIONS = ["HR", "FINANCE", "OPERATIONS", "OTHER"] as const;
+export const CLIENT_CONTACT_FUNCTIONS = ["HR_HEAD", "SPOKE_HR", "HR", "FINANCE", "OPERATIONS", "OTHER"] as const;
 export type ClientContactFunction = (typeof CLIENT_CONTACT_FUNCTIONS)[number];
 
 export const CLIENT_CONTACT_FUNCTION_LABEL: Record<ClientContactFunction, string> = {
+  HR_HEAD: "HR head",
+  SPOKE_HR: "Spoke HR",
   HR: "HR",
   FINANCE: "Finance",
   OPERATIONS: "Operations",

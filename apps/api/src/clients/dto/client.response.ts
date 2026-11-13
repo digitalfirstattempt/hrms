@@ -1,9 +1,11 @@
 import {
   CLIENT_APPROVAL_STATUSES,
+  CLIENT_FEE_CTC_BASES,
   CLIENT_FEE_MODELS,
   CLIENT_SERVICE_TYPES,
   CLIENT_STATUSES,
   type ClientApprovalStatus,
+  type ClientFeeCtcBasis,
   type ClientFeeModel,
   type ClientServiceType,
   type ClientStatus,
@@ -81,6 +83,13 @@ export class ClientResponse {
   /** Integer paise. */
   @ApiProperty({ type: Number, nullable: true })
   feePaise: number | null;
+
+  @ApiProperty({ enum: CLIENT_FEE_CTC_BASES, nullable: true })
+  feeCtcBasis: ClientFeeCtcBasis | null;
+
+  /** Integer paise; one-time, apart from `feePaise` (T-1642). */
+  @ApiProperty({ type: Number, nullable: true })
+  sourcingFeePaise: number | null;
 
   @ApiProperty({ type: Number, nullable: true })
   targetJoinings: number | null;
