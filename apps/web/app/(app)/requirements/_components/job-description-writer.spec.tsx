@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api/errors";
@@ -93,5 +93,30 @@ describe("JobDescriptionWriter", () => {
     const user = setup({ pending: true });
     await user.click(screen.getByRole("button", { name: "Write with AI" }));
     expect((screen.getByRole("button", { name: "Writing…" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("hands the draft to the form and closes the panel when the API answers", async () => {
+    const user = setup();
+    await user.click(screen.getByRole("button", { name: "Write with AI" }));
+    await user.click(screen.getByRole("button", { name: "Write draft" }));
+    const options = mutate.mock.calls[0]?.[1] as { onSuccess: (r: { description: string }) => void };
+    act(() => options.onSuccess({ description: "Deepa's draft" }));
+    expect(onDraft).toHaveBeenCalledWith("Deepa's draft");
+    expect(screen.queryByRole("group", { name: "Write with AI" })).toBeNull();
+  });
+
+  it("sends the typed experience, trimmed", async () => {
+    const user = setup();
+    await user.click(screen.getByRole("button", { name: "Write with AI" }));
+    await user.type(screen.getByLabelText("Experience"), " 1 to 3 years ");
+    await user.click(screen.getByRole("button", { name: "Write draft" }));
+    expect(mutate.mock.calls[0]?.[0]).toMatchObject({ experience: "1 to 3 years" });
+  });
+
+  it("does not ask twice when Enter is pressed while a draft is on its way", async () => {
+    const user = setup({ pending: true });
+    await user.click(screen.getByRole("button", { name: "Write with AI" }));
+    await user.type(screen.getByLabelText("Skills"), "Excel{Enter}");
+    expect(mutate).not.toHaveBeenCalled();
   });
 });
