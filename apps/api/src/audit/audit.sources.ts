@@ -974,6 +974,15 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     detail: '"fields"',
   },
   {
+    key: 'client-prospect',
+    table: 'client_prospect_changes',
+    area: 'CLIENTS',
+    actor: ACTOR,
+    action: `'Prospect stage: ' || ${move('"fromStage"', '"toStage"')}`,
+    subject: lookup('client_prospects', 'prospectId', 'company'),
+    detail: null,
+  },
+  {
     // The actor is the staff user when staff did it (T-1140), else a vendor login, so the Owner sees who by in `detail`.
     key: 'vendor-seat',
     table: 'vendor_seat_events',

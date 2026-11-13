@@ -179,8 +179,11 @@ describe('Audit Center (e2e)', () => {
         table_name LIKE '%\_changes' OR table_name LIKE '%\_events'
         OR table_name LIKE '%\_voids' OR table_name LIKE '%\_reversals'
         OR table_name = 'login_records')`;
-    // Log tables that are not audit rows. Empty: add a table here only with the reason.
-    const NOT_AUDIT: string[] = [];
+    // Log tables that are not audit rows. Add a table here only with the reason.
+    const NOT_AUDIT: string[] = [
+      // One row per kind holding the current ON/OFF switch (T-1633), not a log: no id, no history.
+      'platform_notification_events',
+    ];
     const sources = new Set(AUDIT_SOURCES.map((s) => s.table));
     const missing = rows
       .map((r) => r.table_name)
