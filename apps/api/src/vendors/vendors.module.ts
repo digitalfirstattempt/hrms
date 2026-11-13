@@ -8,6 +8,8 @@ import { VendorPerformanceService } from './vendor-performance.service.js';
 import { VendorIdentityService } from './vendor-identity.service.js';
 import { VendorCommercialService } from './vendor-commercial.service.js';
 import { VendorVerificationService } from './vendor-verification.service.js';
+import { VendorAgreementTermsController } from './vendor-agreement-terms.controller.js';
+import { VendorAgreementTermsService } from './vendor-agreement-terms.service.js';
 import { VendorDraftsController } from './vendor-drafts.controller.js';
 import { VendorDraftsService } from './vendor-drafts.service.js';
 import { VendorSeatsController } from './vendor-seats.controller.js';
@@ -19,6 +21,7 @@ import { LimitsModule } from '../limits/limits.module.js';
 @Module({
   imports: [LimitsModule],
   controllers: [
+    VendorAgreementTermsController,
     VendorDraftsController,
     VendorsController,
     VendorSeatsController,
@@ -27,6 +30,7 @@ import { LimitsModule } from '../limits/limits.module.js';
     VendorsService,
     VendorSeatsService,
     VendorDraftsService,
+    VendorAgreementTermsService,
     VendorPerformanceService,
     VendorAgreementService,
     VendorAgreementFileService,

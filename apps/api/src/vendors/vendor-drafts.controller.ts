@@ -18,7 +18,7 @@ import {
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
-import { CreateVendorDto } from './dto/create-vendor.dto.js';
+import { SubmitVendorDraftDto } from './dto/vendor-agreement-terms.dto.js';
 import {
   ListVendorDraftsQuery,
   ResumeVendorDraftDto,
@@ -139,7 +139,7 @@ export class VendorDraftsController {
   submit(
     @CurrentUser() user: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
-    @Body() body: CreateVendorDto,
+    @Body() body: SubmitVendorDraftDto,
   ): Promise<VendorResponse> {
     return this.drafts.submit(user, id, body);
   }
