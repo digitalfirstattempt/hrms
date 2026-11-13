@@ -109,6 +109,7 @@ describe('ExpensesService', () => {
     expenseStatusChange: { create: ReturnType<typeof vi.fn> };
     user: Record<'findFirst' | 'findMany', ReturnType<typeof vi.fn>>;
     notification: { createMany: ReturnType<typeof vi.fn> };
+    platformNotificationEvent: { findMany: ReturnType<typeof vi.fn> };
   };
   let service: ExpensesService;
 
@@ -128,6 +129,7 @@ describe('ExpensesService', () => {
         findMany: vi.fn().mockResolvedValue([]),
       },
       notification: { createMany: vi.fn().mockResolvedValue({ count: 1 }) },
+      platformNotificationEvent: { findMany: vi.fn().mockResolvedValue([]) },
     };
     prisma = {
       expense: {

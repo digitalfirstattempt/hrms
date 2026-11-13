@@ -6,15 +6,27 @@ const B = '00000000-0000-4000-8000-000000000002';
 describe('createNotifications (T-788, D-124)', () => {
   let findMany: ReturnType<typeof vi.fn>;
   let createMany: ReturnType<typeof vi.fn>;
+  let offKinds: ReturnType<typeof vi.fn>;
   let db: Parameters<typeof createNotifications>[0];
 
   beforeEach(() => {
     findMany = vi.fn();
     createMany = vi.fn().mockResolvedValue({ count: 1 });
+    offKinds = vi.fn().mockResolvedValue([]);
     db = {
       user: { findMany },
       notification: { createMany },
+      platformNotificationEvent: { findMany: offKinds },
     } as unknown as typeof db;
+  });
+
+  it('writes nothing for a kind the platform switched off (T-1633)', async () => {
+    offKinds.mockResolvedValueOnce([{ kind: 'TASK_ASSIGNED' }]);
+    findMany.mockResolvedValueOnce([{ id: A, mutedNotificationKinds: [] }]);
+    await createNotifications(db, [
+      { userId: A, kind: 'TASK_ASSIGNED', message: 'm' },
+    ]);
+    expect(createMany).not.toHaveBeenCalled();
   });
 
   it('writes a row for a person who muted nothing', async () => {
