@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { DEFAULT_PAGE_SIZE, STAGES, type Role, type Stage } from "@fa/shared";
+import { canAccess, DEFAULT_PAGE_SIZE, NAV, STAGES, type Role, type Stage } from "@fa/shared";
 import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -102,14 +102,14 @@ describe("RequirementPipelineView header and states", () => {
     expect(screen.getByText("REQ-0007 · Deepa Textiles")).toBeTruthy();
   });
 
-  it("shows a role the module is closed to the no-access state and loads nothing", () => {
+  it("shows Accounts No access and loads nothing, because NAV closes the module to that role", () => {
+    const item = NAV.flatMap((section) => section.items).find((entry) => entry.slug === "requirements");
+    expect(item && canAccess("ACCOUNTS", item)).toBe(false);
     me.role = "ACCOUNTS";
-    const view = render(<RequirementPipelineView id="r1" />);
-    if (view.container.textContent?.includes("No access")) {
-      expect(q.useRequirement).not.toHaveBeenCalled();
-    } else {
-      expect(q.useRequirement).toHaveBeenCalled();
-    }
+    render(<RequirementPipelineView id="r1" />);
+    expect(screen.getByText("No access")).toBeTruthy();
+    expect(q.useRequirement).not.toHaveBeenCalled();
+    expect(q.useRequirementPipeline).not.toHaveBeenCalled();
   });
 });
 

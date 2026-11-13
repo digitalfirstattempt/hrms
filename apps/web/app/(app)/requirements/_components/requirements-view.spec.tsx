@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { DEFAULT_PAGE_SIZE, REQUIREMENT_APPROVAL_LABEL, REQUIREMENT_PRIORITY_LABEL, REQUIREMENT_STATUS_LABEL, type Role } from "@fa/shared";
+import { canAccess, DEFAULT_PAGE_SIZE, NAV, REQUIREMENT_APPROVAL_LABEL, REQUIREMENT_PRIORITY_LABEL, REQUIREMENT_STATUS_LABEL, type Role } from "@fa/shared";
 import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -139,12 +139,13 @@ describe("RequirementsView access", () => {
     expect(screen.queryByRole("button", { name: /Add requirement/ })).toBeNull();
   });
 
-  it("shows the Accounts role the fee column", () => {
+  it("shows Accounts No access and never loads requirements, because NAV closes the module to that role", () => {
+    const item = NAV.flatMap((section) => section.items).find((entry) => entry.slug === "requirements");
+    expect(item && canAccess("ACCOUNTS", item)).toBe(false);
     me.role = "ACCOUNTS";
-    const view = render(<RequirementsView />);
-    // Accounts either opens the module or sees "No access", whichever NAV says, and never calls the API for a refused role.
-    if (view.container.textContent?.includes("No access")) expect(q.useRequirements).not.toHaveBeenCalled();
-    else expect(screen.queryByRole("button", { name: /Add requirement/ })).toBeNull();
+    render(<RequirementsView />);
+    expect(screen.getByText("No access")).toBeTruthy();
+    expect(q.useRequirements).not.toHaveBeenCalled();
   });
 });
 
