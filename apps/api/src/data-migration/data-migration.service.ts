@@ -355,9 +355,7 @@ export class DataMigrationService {
             } else if (filled.fields.length === 0) {
               record(
                 'SKIPPED',
-                filled.gone
-                  ? MIGRATION_RECORD_GONE
-                  : MIGRATION_NOTHING_TO_FILL,
+                filled.gone ? MIGRATION_RECORD_GONE : MIGRATION_NOTHING_TO_FILL,
               );
             } else {
               record('UPDATED', `Filled: ${filled.fields.join(', ')}.`);

@@ -115,7 +115,8 @@ export class AutomationRunResponse {
   event: AutomationEvent;
 
   @ApiProperty({
-    description: 'The id the event carried (a candidate, submission, joining or invoice).',
+    description:
+      'The id the event carried (a candidate, submission, joining or invoice).',
   })
   subjectId: string;
 

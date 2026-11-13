@@ -278,10 +278,14 @@ describe('Vendor dropped-in-period liability flag (e2e)', () => {
     expect((await rowOf(payoutId)).liabilityToRecord).toBe(true);
     expect(await flaggedTotal(c.boss)).toBe(before + 1);
 
-    const made = await post(c.accounts, `/vendor-payouts/${payoutId}/liabilities`, {
-      reason: 'DROPOUT',
-      droppedOn: TODAY,
-    }).expect(201);
+    const made = await post(
+      c.accounts,
+      `/vendor-payouts/${payoutId}/liabilities`,
+      {
+        reason: 'DROPOUT',
+        droppedOn: TODAY,
+      },
+    ).expect(201);
     await post(c.boss, `/vendor-payouts/liabilities/${made.body.id}/reject`, {
       note: 'Not agreed.',
     }).expect(200);

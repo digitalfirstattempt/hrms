@@ -523,9 +523,12 @@ describe('Clients (e2e)', () => {
           where: { clientId: client.id, status: 'PENDING' },
         }),
       ).toBe(0);
-      await send(boss, 'post', `/clients/${client.id}/fee-revisions/${pending[0].id}/approve`, {}).then(
-        (r) => r.expect(409),
-      );
+      await send(
+        boss,
+        'post',
+        `/clients/${client.id}/fee-revisions/${pending[0].id}/approve`,
+        {},
+      ).then((r) => r.expect(409));
       expect(
         await prisma.clientFeeRevision.count({
           where: { clientId: client.id, status: 'APPROVED', feePaise: 200000 },

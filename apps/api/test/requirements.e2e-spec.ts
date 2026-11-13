@@ -1004,6 +1004,79 @@ describe('Requirements (e2e)', () => {
       expect(list.body.items[0]).not.toHaveProperty('feePaise');
     });
 
+    it('saves every JD field and shows the commercials to fee roles only (T-1643)', async () => {
+      const { boss, manager, tl, rec, client } = await branch();
+      const managerCookie = await sessionFor(manager);
+      const created = await post(managerCookie, {
+        clientId: client.id,
+        title: 'Sales executive',
+        openings: 2,
+        experienceMinYears: 1,
+        experienceMaxYears: 4,
+        salaryMinPaise: 2_000_000,
+        salaryMaxPaise: 3_500_000,
+        qualification: 'Graduate',
+        ageMin: 21,
+        ageMax: 35,
+        gender: 'FEMALE',
+        industry: 'Telecom',
+        feePercentBp: 833,
+        replacementDays: 90,
+      });
+      expect(created.status).toBe(201);
+      const id = (created.body as RequirementResponse).id;
+      expect(created.body).toMatchObject({
+        experienceMinYears: 1,
+        experienceMaxYears: 4,
+        salaryMinPaise: 2_000_000,
+        salaryMaxPaise: 3_500_000,
+        qualification: 'Graduate',
+        ageMin: 21,
+        ageMax: 35,
+        gender: 'FEMALE',
+        industry: 'Telecom',
+        feePercentBp: 833,
+        replacementDays: 90,
+      });
+      await assign(managerCookie, id, tl.id);
+      await assign(await sessionFor(tl), id, rec.id);
+
+      const recCookie = await sessionFor(rec);
+      const one = await http()
+        .get(`/api/v1/requirements/${id}`)
+        .set('Cookie', recCookie)
+        .expect(200);
+      expect(one.body).toMatchObject({
+        qualification: 'Graduate',
+        gender: 'FEMALE',
+      });
+      expect(one.body).not.toHaveProperty('feePercentBp');
+      expect(one.body).not.toHaveProperty('replacementDays');
+      await http()
+        .patch(`/api/v1/requirements/${id}`)
+        .set('Cookie', recCookie)
+        .set('X-Requested-With', 'fetch')
+        .send({ feePercentBp: 100 })
+        .expect((res) => expect([403]).toContain(res.status));
+
+      const bossCookie = await sessionFor(boss);
+      const range = await http()
+        .patch(`/api/v1/requirements/${id}`)
+        .set('Cookie', bossCookie)
+        .set('X-Requested-With', 'fetch')
+        .send({ ageMin: 40 })
+        .expect(400);
+      expect(JSON.stringify(range.body)).toContain('minimum age');
+      const cleared = await http()
+        .patch(`/api/v1/requirements/${id}`)
+        .set('Cookie', bossCookie)
+        .set('X-Requested-With', 'fetch')
+        .send({ industry: null, feePercentBp: null })
+        .expect(200);
+      expect(cleared.body.industry).toBeNull();
+      expect(cleared.body.feePercentBp).toBeNull();
+    });
+
     it('validates the details (400)', async () => {
       const { boss, client } = await branch();
       const cookie = await sessionFor(boss);

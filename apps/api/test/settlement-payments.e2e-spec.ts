@@ -133,10 +133,7 @@ describe('Paying an approved settlement (e2e)', () => {
     await post(accounts, `/deployments/${dep.id}/settlement/approve`).then(
       (r) => expect(r.status).toBe(201),
     );
-    const settlement = await get(
-      accounts,
-      `/deployments/${dep.id}/settlement`,
-    );
+    const settlement = await get(accounts, `/deployments/${dep.id}/settlement`);
     const net = settlement.body.netPaise as number;
     expect(net).toBeGreaterThan(0);
 
@@ -182,10 +179,17 @@ describe('Paying an approved settlement (e2e)', () => {
     expect(failed.body).toMatchObject({ status: 'FAILED', amountPaise: net });
 
     // Paid in full, the settlement's net, once; two at once give one.
-    const refs = [`UTRA${randomUUID().slice(0, 6)}`, `UTRB${randomUUID().slice(0, 6)}`];
+    const refs = [
+      `UTRA${randomUUID().slice(0, 6)}`,
+      `UTRB${randomUUID().slice(0, 6)}`,
+    ];
     const racing = await Promise.all(
       refs.map((reference) =>
-        post(accounts, '/settlement-payments', pay(settlementId, { reference })),
+        post(
+          accounts,
+          '/settlement-payments',
+          pay(settlementId, { reference }),
+        ),
       ),
     );
     expect(racing.map((r) => r.status).sort()).toEqual([201, 409]);
@@ -237,10 +241,9 @@ describe('Paying an approved settlement (e2e)', () => {
     });
 
     // The reconciliation lists it.
-    const list = await get(
-      accounts,
-      '/settlement-payments?month=2026-01',
-    ).then((r) => r.body);
+    const list = await get(accounts, '/settlement-payments?month=2026-01').then(
+      (r) => r.body,
+    );
     const row = list.items.find(
       (i: { settlementId: string }) => i.settlementId === settlementId,
     );

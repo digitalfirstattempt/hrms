@@ -80,7 +80,9 @@ describe('PermissionGuard', () => {
   });
 
   it('needs every stacked permission', async () => {
-    can.mockImplementation((_u, _m, action: string) => Promise.resolve(action === "export"));
+    can.mockImplementation((_u, _m, action: string) =>
+      Promise.resolve(action === 'export'),
+    );
     await expect(
       guard.canActivate(contextFor(probe.stacked)),
     ).rejects.toBeInstanceOf(ForbiddenException);

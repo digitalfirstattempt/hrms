@@ -400,12 +400,12 @@ export function parseStatement(file: ImportFile): StatementLine[] {
                     : kind === 'RETURNED' && original === ''
                       ? 'A returned line needs the Original reference of the payment taken back.'
                       : looksReturned
-                      ? 'The narration looks like a return or refund, not a payment.'
-                      : codes.length === 0
-                        ? 'No payslip code (PAY-0001) in the narration.'
-                        : codes.length > 1
-                          ? 'The narration names more than one payslip.'
-                          : null;
+                        ? 'The narration looks like a return or refund, not a payment.'
+                        : codes.length === 0
+                          ? 'No payslip code (PAY-0001) in the narration.'
+                          : codes.length > 1
+                            ? 'The narration names more than one payslip.'
+                            : null;
     return {
       line,
       reference,

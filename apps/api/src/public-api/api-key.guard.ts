@@ -68,7 +68,9 @@ export class ApiKeyGuard implements CanActivate {
           id: row.id,
           OR: [
             { lastUsedAt: null },
-            { lastUsedAt: { lt: new Date(now.getTime() - LAST_USED_WINDOW_MS) } },
+            {
+              lastUsedAt: { lt: new Date(now.getTime() - LAST_USED_WINDOW_MS) },
+            },
           ],
         },
         data: { lastUsedAt: now },

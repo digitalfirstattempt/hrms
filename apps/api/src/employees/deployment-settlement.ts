@@ -57,7 +57,12 @@ export function noticeShortfall(input: {
   noticePeriodDays: number | null;
   noticeGivenOn: string | null;
   lastWorkingDay: string;
-}): { servedDays: number; shortDays: number; dailySalaryPaise: number; fullPaise: number } {
+}): {
+  servedDays: number;
+  shortDays: number;
+  dailySalaryPaise: number;
+  fullPaise: number;
+} {
   const dailySalaryPaise = Math.floor(
     (input.monthlySalaryPaise * 2 + NOTICE_DAYS_IN_MONTH) /
       (2 * NOTICE_DAYS_IN_MONTH),
@@ -137,7 +142,8 @@ export function settlementAmounts(input: SettlementInput): SettlementAmounts {
           .filter((line) => line.amountPaise > 0);
   const earningsPaise = earningLines.reduce((s, l) => s + l.amountPaise, 0);
   const incentivesPaise = input.incentivesPaise;
-  const pay = salaryDuePaise - unpaidLeavePaise + earningsPaise + incentivesPaise;
+  const pay =
+    salaryDuePaise - unpaidLeavePaise + earningsPaise + incentivesPaise;
   const computed = computeDeductions(
     input.components,
     salaryDuePaise,

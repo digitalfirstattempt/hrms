@@ -84,7 +84,9 @@ export class ClientProspectsController {
   @Patch(':id')
   @ApiOkResponse({ type: ClientProspectResponse })
   @ApiBadRequestResponse({ description: 'Invalid input.' })
-  @ApiNotFoundResponse({ description: 'Not found, archived or outside your scope.' })
+  @ApiNotFoundResponse({
+    description: 'Not found, archived or outside your scope.',
+  })
   update(
     @CurrentUser() user: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
@@ -96,8 +98,12 @@ export class ClientProspectsController {
   @Post(':id/stage')
   @HttpCode(200)
   @ApiOkResponse({ type: ClientProspectResponse })
-  @ApiBadRequestResponse({ description: 'Same stage, or Lost without a reason.' })
-  @ApiNotFoundResponse({ description: 'Not found, archived or outside your scope.' })
+  @ApiBadRequestResponse({
+    description: 'Same stage, or Lost without a reason.',
+  })
+  @ApiNotFoundResponse({
+    description: 'Not found, archived or outside your scope.',
+  })
   @ApiConflictResponse({ description: 'Already a client, or moved meanwhile.' })
   move(
     @CurrentUser() user: SessionUser,
@@ -112,7 +118,9 @@ export class ClientProspectsController {
   @RequirePermission('clients', 'create')
   @ApiOkResponse({ type: ClientProspectResponse })
   @ApiBadRequestResponse({ description: 'The prospect is not Won.' })
-  @ApiNotFoundResponse({ description: 'Not found, archived or outside your scope.' })
+  @ApiNotFoundResponse({
+    description: 'Not found, archived or outside your scope.',
+  })
   @ApiConflictResponse({ description: 'Already a client.' })
   convert(
     @CurrentUser() user: SessionUser,
@@ -124,7 +132,9 @@ export class ClientProspectsController {
   @Post(':id/archive')
   @HttpCode(200)
   @ApiOkResponse({ type: ClientProspectResponse })
-  @ApiNotFoundResponse({ description: 'Not found, archived or outside your scope.' })
+  @ApiNotFoundResponse({
+    description: 'Not found, archived or outside your scope.',
+  })
   archive(
     @CurrentUser() user: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
@@ -173,7 +183,9 @@ export class ClientInquiryRoutesController {
 
   @Put(':source')
   @ApiOkResponse({ type: InquiryRoutesResponse })
-  @ApiBadRequestResponse({ description: 'The person is not an active manager or Owner.' })
+  @ApiBadRequestResponse({
+    description: 'The person is not an active manager or Owner.',
+  })
   setRoute(
     @CurrentUser() user: SessionUser,
     @Param() params: InquirySourceParam,

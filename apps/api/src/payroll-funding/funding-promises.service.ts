@@ -104,13 +104,15 @@ export class FundingPromisesService {
     now = new Date(),
   ): Promise<FundingPromiseResponse> {
     if (dto.expectedOn < indiaDay(now)) {
-      throw new BadRequestException(
-        'The promised day cannot be in the past.',
-      );
+      throw new BadRequestException('The promised day cannot be in the past.');
     }
     const client = await this.prisma.client.findFirst({
       where: {
-        AND: [{ id: dto.clientId }, invoiceClientScope(caller), { archivedAt: null }],
+        AND: [
+          { id: dto.clientId },
+          invoiceClientScope(caller),
+          { archivedAt: null },
+        ],
       },
       select: { id: true },
     });
@@ -144,7 +146,11 @@ export class FundingPromisesService {
   async cancel(caller: Caller, id: string): Promise<FundingPromiseResponse> {
     const found = await this.prisma.clientFundingPromise.findFirst({
       where: {
-        AND: [{ id }, { archivedAt: null }, { client: invoiceClientScope(caller) }],
+        AND: [
+          { id },
+          { archivedAt: null },
+          { client: invoiceClientScope(caller) },
+        ],
       },
       select: { id: true },
     });

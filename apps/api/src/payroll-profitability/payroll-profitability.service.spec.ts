@@ -108,7 +108,11 @@ describe('profitabilityFigures', () => {
   });
 
   it('counts a billed extra as revenue and only its markup as margin (T-1202)', () => {
-    const base = profitabilityFigures({ ...raw, invoicedPaise: 7_000_000n, writtenOffPaise: 0n });
+    const base = profitabilityFigures({
+      ...raw,
+      invoicedPaise: 7_000_000n,
+      writtenOffPaise: 0n,
+    });
     const withExtra = profitabilityFigures({
       ...raw,
       invoicedPaise: 7_110_000n,

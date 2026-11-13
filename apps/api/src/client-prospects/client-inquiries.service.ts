@@ -1,4 +1,8 @@
-import { INQUIRY_SOURCES, MANAGEMENT_ROLES, type InquirySource } from '@fa/shared';
+import {
+  INQUIRY_SOURCES,
+  MANAGEMENT_ROLES,
+  type InquirySource,
+} from '@fa/shared';
 import {
   BadRequestException,
   Injectable,

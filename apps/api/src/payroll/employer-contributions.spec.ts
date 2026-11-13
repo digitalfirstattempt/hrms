@@ -240,7 +240,8 @@ describe('wage base (T-1101, D-1120)', () => {
 
   it('falls back to the gross when no basic is set', () => {
     expect(
-      employerContributionBreakdown(onBasic, 5_000_000, 'FULL_TIME').amountPaise,
+      employerContributionBreakdown(onBasic, 5_000_000, 'FULL_TIME')
+        .amountPaise,
     ).toBe(600_000);
   });
 
@@ -253,7 +254,13 @@ describe('wage base (T-1101, D-1120)', () => {
   });
 
   it('computeEmployerContributions passes the basic through, with the week share', () => {
-    const result = compute([onBasic], 5_000_000, 'FULL_TIME', WHOLE_MONTH, 2_000_000);
+    const result = compute(
+      [onBasic],
+      5_000_000,
+      'FULL_TIME',
+      WHOLE_MONTH,
+      2_000_000,
+    );
     expect(result.totalPaise).toBe(240_000);
   });
 });

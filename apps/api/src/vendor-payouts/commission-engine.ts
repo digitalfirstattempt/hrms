@@ -55,7 +55,8 @@ export function eligibilityOf(
     return { eligibility: 'NOT_YET_DUE', blockedBy: none };
   }
   const blockedBy: VendorCommissionBlocker[] = [];
-  if (input.clientPaidRequired && !input.clientPaid) blockedBy.push('CLIENT_NOT_PAID');
+  if (input.clientPaidRequired && !input.clientPaid)
+    blockedBy.push('CLIENT_NOT_PAID');
   if (input.liabilityOpen) blockedBy.push('LIABILITY_OPEN');
   return {
     eligibility: blockedBy.length === 0 ? 'ELIGIBLE' : 'BLOCKED',
@@ -119,7 +120,9 @@ function timeReachedWhere(day: Date): Prisma.VendorPayoutWhereInput {
   return {
     dueOn: { lte: day },
     AND: [
-      { OR: [{ replacementEndsOn: null }, { replacementEndsOn: { lte: day } }] },
+      {
+        OR: [{ replacementEndsOn: null }, { replacementEndsOn: { lte: day } }],
+      },
       { OR: [{ seatEligibleOn: null }, { seatEligibleOn: { lte: day } }] },
     ],
   };

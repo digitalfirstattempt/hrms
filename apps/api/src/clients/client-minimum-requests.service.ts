@@ -200,7 +200,14 @@ export class ClientMinimumRequestsService {
     id: string,
     reason: string,
   ): Promise<MinimumRequestResponse> {
-    await this.close(caller, clientId, id, 'REJECTED', 'REQUEST_REJECTED', reason);
+    await this.close(
+      caller,
+      clientId,
+      id,
+      'REJECTED',
+      'REQUEST_REJECTED',
+      reason,
+    );
     return this.read(id);
   }
 
@@ -251,7 +258,11 @@ export class ClientMinimumRequestsService {
         data: {
           status,
           ...(status === 'REJECTED'
-            ? { decidedById: caller.id, decidedAt: new Date(), decisionNote: note }
+            ? {
+                decidedById: caller.id,
+                decidedAt: new Date(),
+                decisionNote: note,
+              }
             : {}),
         },
       });

@@ -363,7 +363,9 @@ describe('Client-wise payroll profitability (e2e)', () => {
     });
 
     const q = `month=${MONTH}&clientId=${c.id}`;
-    const perClient = await (await get(manager, `/payroll-profitability?${q}`)).expect(200);
+    const perClient = await (
+      await get(manager, `/payroll-profitability?${q}`)
+    ).expect(200);
     const bySite = await (
       await get(manager, `/payroll-profitability?${q}&bySite=true`)
     ).expect(200);

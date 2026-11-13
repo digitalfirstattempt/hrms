@@ -1,12 +1,14 @@
 import {
   REQUIREMENT_APPROVAL_STATUSES,
   REQUIREMENT_FILLED_RULES,
+  REQUIREMENT_GENDERS,
   REQUIREMENT_PRIORITIES,
   REQUIREMENT_STATUSES,
   ROLES,
   type Page,
   type RequirementApprovalStatus,
   type RequirementFilledRule,
+  type RequirementGender,
   type RequirementPriority,
   type RequirementStatus,
   type Role,
@@ -113,6 +115,41 @@ export class RequirementResponse {
       "This opening's fee in paise; null means the client's fee applies. Only for the Owner, Managers and TLs; absent for other roles.",
   })
   feePaise?: number | null;
+
+  @ApiProperty({ type: 'integer', nullable: true })
+  experienceMinYears: number | null;
+
+  @ApiProperty({ type: 'integer', nullable: true })
+  experienceMaxYears: number | null;
+
+  @ApiProperty({ type: 'integer', nullable: true })
+  salaryMinPaise: number | null;
+
+  @ApiProperty({ type: 'integer', nullable: true })
+  salaryMaxPaise: number | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  qualification: string | null;
+
+  @ApiProperty({ type: 'integer', nullable: true })
+  ageMin: number | null;
+
+  @ApiProperty({ type: 'integer', nullable: true })
+  ageMax: number | null;
+
+  @ApiProperty({ enum: REQUIREMENT_GENDERS })
+  gender: RequirementGender;
+
+  @ApiProperty({ type: String, nullable: true })
+  industry: string | null;
+
+  /** Fee as a percent of CTC in basis points (1200 = 12%). Fee roles only; absent for others. */
+  @ApiPropertyOptional({ type: 'integer', nullable: true })
+  feePercentBp?: number | null;
+
+  /** Days a replacement is promised for. Fee roles only; absent for others. */
+  @ApiPropertyOptional({ type: 'integer', nullable: true })
+  replacementDays?: number | null;
 
   @ApiProperty({ type: RequirementClientSummary })
   client: RequirementClientSummary;

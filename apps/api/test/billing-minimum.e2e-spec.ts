@@ -386,8 +386,11 @@ describe('Minimum billing (e2e)', () => {
   it('bills a quarterly commitment shortfall once, at the quarter end (T-1150, D-1133)', async () => {
     const client = await twoSites(); // fee 400,000 a month
     expect(
-      (await put(cookies.boss, path(client.id), { minQuarterlyPaise: 1_500_000 }))
-        .status,
+      (
+        await put(cookies.boss, path(client.id), {
+          minQuarterlyPaise: 1_500_000,
+        })
+      ).status,
     ).toBe(200);
     const saved = await get(cookies.accounts, path(client.id));
     expect(saved.body.minQuarterlyPaise).toBe(1_500_000);
@@ -435,7 +438,7 @@ describe('Minimum billing (e2e)', () => {
     expect(twice.status).toBe(409);
   });
 
-  it('refuses the quarter-end invoice until the quarter\'s earlier months are invoiced (T-1150)', async () => {
+  it("refuses the quarter-end invoice until the quarter's earlier months are invoiced (T-1150)", async () => {
     const client = await twoSites();
     await put(cookies.boss, path(client.id), { minQuarterlyPaise: 1_500_000 });
     await septemberFor(client.id);
@@ -484,9 +487,15 @@ describe('Minimum billing (e2e)', () => {
     const met = await twoSites();
     await put(cookies.boss, path(met.id), { minQuarterlyPaise: 700_000 });
     await septemberFor(met.id);
-    const aug = await raise(cookies.accounts, { clientId: met.id, month: MONTH });
+    const aug = await raise(cookies.accounts, {
+      clientId: met.id,
+      month: MONTH,
+    });
     expect(aug.status).toBe(201);
-    const sep = await preview(cookies.accounts, { clientId: met.id, month: '2026-09' });
+    const sep = await preview(cookies.accounts, {
+      clientId: met.id,
+      month: '2026-09',
+    });
     expect(sep.status, JSON.stringify(sep.body)).toBe(200);
     expect(sep.body.subtotalPaise).toBe(400_000);
     expect(sep.body.basis.quarterTrueUpPaise).toBe(0);
@@ -494,7 +503,10 @@ describe('Minimum billing (e2e)', () => {
     const waived = await twoSites();
     await put(cookies.boss, path(waived.id), { minQuarterlyPaise: 5_000_000 });
     await septemberFor(waived.id);
-    const before = await preview(cookies.accounts, { clientId: waived.id, month: '2026-09' });
+    const before = await preview(cookies.accounts, {
+      clientId: waived.id,
+      month: '2026-09',
+    });
     expect(before.body.basis.quarterTrueUpPaise).toBe(4_600_000);
     const ex = await post(cookies.boss, path(waived.id, '/exceptions'), {
       month: '2026-09',
@@ -502,7 +514,10 @@ describe('Minimum billing (e2e)', () => {
       reason: 'Deepa agreed to waive it',
     });
     expect(ex.status, JSON.stringify(ex.body)).toBe(201);
-    const after = await preview(cookies.accounts, { clientId: waived.id, month: '2026-09' });
+    const after = await preview(cookies.accounts, {
+      clientId: waived.id,
+      month: '2026-09',
+    });
     expect(after.body.basis.quarterTrueUpPaise).toBe(0);
   });
 

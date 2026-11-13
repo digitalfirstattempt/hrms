@@ -105,7 +105,9 @@ describe('Client prospects and inquiries (e2e)', () => {
       where: { assigneeId: { in: userIds } },
     });
     await prisma.clientChange.deleteMany({ where: { client: owned } });
-    await prisma.clientCommercialSnapshot.deleteMany({ where: { client: owned } });
+    await prisma.clientCommercialSnapshot.deleteMany({
+      where: { client: owned },
+    });
     await prisma.client.deleteMany({ where: owned });
     for (const role of [...ROLES].reverse()) {
       await prisma.user.deleteMany({
@@ -129,7 +131,11 @@ describe('Client prospects and inquiries (e2e)', () => {
       clientId: null,
     });
     for (const stage of ['CONTACTED', 'PROPOSAL', 'NEGOTIATION']) {
-      const res = await post(managerCookie, `/client-prospects/${created.id}/stage`, { stage });
+      const res = await post(
+        managerCookie,
+        `/client-prospects/${created.id}/stage`,
+        { stage },
+      );
       expect(res.status, JSON.stringify(res.body)).toBe(200);
       expect(res.body.stage).toBe(stage);
     }
@@ -137,87 +143,160 @@ describe('Client prospects and inquiries (e2e)', () => {
       where: { prospectId: created.id },
       orderBy: { createdAt: 'asc' },
     });
-    expect(changes.map((c) => c.toStage).sort()).toEqual(
-      ['CONTACTED', 'NEGOTIATION', 'NEW', 'PROPOSAL'],
-    );
+    expect(changes.map((c) => c.toStage).sort()).toEqual([
+      'CONTACTED',
+      'NEGOTIATION',
+      'NEW',
+      'PROPOSAL',
+    ]);
     expect(changes.every((c) => c.changedById === manager.id)).toBe(true);
   });
 
   it('Lost needs a reason, the same stage is refused', async () => {
     const { managerCookie } = await org();
     const p = await addProspect(managerCookie);
-    await post(managerCookie, `/client-prospects/${p.id}/stage`, { stage: 'LOST' }).then((r) => expect(r.status).toBe(400));
-    await post(managerCookie, `/client-prospects/${p.id}/stage`, { stage: 'NEW' }).then((r) => expect(r.status).toBe(400));
+    await post(managerCookie, `/client-prospects/${p.id}/stage`, {
+      stage: 'LOST',
+    }).then((r) => expect(r.status).toBe(400));
+    await post(managerCookie, `/client-prospects/${p.id}/stage`, {
+      stage: 'NEW',
+    }).then((r) => expect(r.status).toBe(400));
     const lost = await post(managerCookie, `/client-prospects/${p.id}/stage`, {
       stage: 'LOST',
       lostReason: 'Went with another agency',
     });
     expect(lost.status).toBe(200);
     expect(lost.body.lostReason).toBe('Went with another agency');
-    const back = await post(managerCookie, `/client-prospects/${p.id}/stage`, { stage: 'CONTACTED' });
+    const back = await post(managerCookie, `/client-prospects/${p.id}/stage`, {
+      stage: 'CONTACTED',
+    });
     expect(back.body.lostReason).toBeNull();
   });
 
   it('a Won prospect becomes a client once; before Won it is refused', async () => {
     const { manager, managerCookie } = await org();
     const p = await addProspect(managerCookie);
-    await post(managerCookie, `/client-prospects/${p.id}/convert`).then((r) => expect(r.status).toBe(400));
-    await post(managerCookie, `/client-prospects/${p.id}/stage`, { stage: 'WON' }).then((r) => expect(r.status).toBe(200));
+    await post(managerCookie, `/client-prospects/${p.id}/convert`).then((r) =>
+      expect(r.status).toBe(400),
+    );
+    await post(managerCookie, `/client-prospects/${p.id}/stage`, {
+      stage: 'WON',
+    }).then((r) => expect(r.status).toBe(200));
     const res = await post(managerCookie, `/client-prospects/${p.id}/convert`);
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     expect(res.body.clientId).toBeTruthy();
     expect(res.body.convertedAt).toBeTruthy();
-    const client = await prisma.client.findUniqueOrThrow({ where: { id: res.body.clientId } });
-    expect(client).toMatchObject({ name: p.company, managerId: manager.id, industry: 'BFSI', city: 'Pune' });
-    await post(managerCookie, `/client-prospects/${p.id}/convert`).then((r) => expect(r.status).toBe(409));
-    await post(managerCookie, `/client-prospects/${p.id}/stage`, { stage: 'LOST', lostReason: 'x' }).then((r) => expect(r.status).toBe(409));
+    const client = await prisma.client.findUniqueOrThrow({
+      where: { id: res.body.clientId },
+    });
+    expect(client).toMatchObject({
+      name: p.company,
+      managerId: manager.id,
+      industry: 'BFSI',
+      city: 'Pune',
+    });
+    await post(managerCookie, `/client-prospects/${p.id}/convert`).then((r) =>
+      expect(r.status).toBe(409),
+    );
+    await post(managerCookie, `/client-prospects/${p.id}/stage`, {
+      stage: 'LOST',
+      lostReason: 'x',
+    }).then((r) => expect(r.status).toBe(409));
   });
 
   it('the Owner converts a Manager prospect into a client that Manager runs', async () => {
     const { manager, managerCookie, bossCookie } = await org();
     const p = await addProspect(managerCookie);
-    await post(managerCookie, `/client-prospects/${p.id}/stage`, { stage: 'WON' });
+    await post(managerCookie, `/client-prospects/${p.id}/stage`, {
+      stage: 'WON',
+    });
     const res = await post(bossCookie, `/client-prospects/${p.id}/convert`);
     expect(res.status, JSON.stringify(res.body)).toBe(200);
-    const client = await prisma.client.findUniqueOrThrow({ where: { id: res.body.clientId } });
+    const client = await prisma.client.findUniqueOrThrow({
+      where: { id: res.body.clientId },
+    });
     expect(client.managerId).toBe(manager.id);
   });
 
   it('scope: the Owner sees all, a Manager only their own (404 for another), TL and Accounts are 403', async () => {
-    const { managerCookie, otherManagerCookie, bossCookie, tlCookie, accountsCookie } = await org();
+    const {
+      managerCookie,
+      otherManagerCookie,
+      bossCookie,
+      tlCookie,
+      accountsCookie,
+    } = await org();
     const p = await addProspect(managerCookie);
-    await get(otherManagerCookie, `/client-prospects/${p.id}`).then((r) => expect(r.status).toBe(404));
-    await post(otherManagerCookie, `/client-prospects/${p.id}/stage`, { stage: 'CONTACTED' }).then((r) => expect(r.status).toBe(404));
-    await get(bossCookie, `/client-prospects/${p.id}`).then((r) => expect(r.status).toBe(200));
+    await get(otherManagerCookie, `/client-prospects/${p.id}`).then((r) =>
+      expect(r.status).toBe(404),
+    );
+    await post(otherManagerCookie, `/client-prospects/${p.id}/stage`, {
+      stage: 'CONTACTED',
+    }).then((r) => expect(r.status).toBe(404));
+    await get(bossCookie, `/client-prospects/${p.id}`).then((r) =>
+      expect(r.status).toBe(200),
+    );
     const mine = await get(managerCookie, '/client-prospects?q=Deepa');
     expect(mine.body.items.map((i: Prospect) => i.id)).toContain(p.id);
-    const theirs = await get(otherManagerCookie, `/client-prospects?q=${encodeURIComponent(p.company)}`);
+    const theirs = await get(
+      otherManagerCookie,
+      `/client-prospects?q=${encodeURIComponent(p.company)}`,
+    );
     expect(theirs.body.total).toBe(0);
     for (const cookie of [tlCookie, accountsCookie]) {
-      await get(cookie, '/client-prospects').then((r) => expect(r.status).toBe(403));
-      await get(cookie, '/client-inquiries').then((r) => expect(r.status).toBe(403));
-      await get(cookie, '/client-inquiry-routes').then((r) => expect(r.status).toBe(403));
+      await get(cookie, '/client-prospects').then((r) =>
+        expect(r.status).toBe(403),
+      );
+      await get(cookie, '/client-inquiries').then((r) =>
+        expect(r.status).toBe(403),
+      );
+      await get(cookie, '/client-inquiry-routes').then((r) =>
+        expect(r.status).toBe(403),
+      );
     }
   });
 
   it('archive hides the prospect and edits are refused afterwards', async () => {
     const { managerCookie } = await org();
     const p = await addProspect(managerCookie);
-    const edited = await patch(managerCookie, `/client-prospects/${p.id}`, { location: 'Mumbai', industry: null });
+    const edited = await patch(managerCookie, `/client-prospects/${p.id}`, {
+      location: 'Mumbai',
+      industry: null,
+    });
     expect(edited.status).toBe(200);
     expect(edited.body).toMatchObject({ location: 'Mumbai', industry: null });
-    await post(managerCookie, `/client-prospects/${p.id}/archive`).then((r) => expect(r.status).toBe(200));
-    await post(managerCookie, `/client-prospects/${p.id}/archive`).then((r) => expect(r.status).toBe(404));
-    await patch(managerCookie, `/client-prospects/${p.id}`, { location: 'Delhi' }).then((r) => expect(r.status).toBe(404));
-    const list = await get(managerCookie, `/client-prospects?q=${encodeURIComponent(p.company)}`);
+    await post(managerCookie, `/client-prospects/${p.id}/archive`).then((r) =>
+      expect(r.status).toBe(200),
+    );
+    await post(managerCookie, `/client-prospects/${p.id}/archive`).then((r) =>
+      expect(r.status).toBe(404),
+    );
+    await patch(managerCookie, `/client-prospects/${p.id}`, {
+      location: 'Delhi',
+    }).then((r) => expect(r.status).toBe(404));
+    const list = await get(
+      managerCookie,
+      `/client-prospects?q=${encodeURIComponent(p.company)}`,
+    );
     expect(list.body.total).toBe(0);
   });
 
   it('an inquiry is routed by its source rule to that person and opens a prospect they own', async () => {
-    const { manager, otherManager, bossCookie, otherManagerCookie, managerCookie } = await org();
-    const rule = await put(bossCookie, '/client-inquiry-routes/REFERRAL', { assigneeId: manager.id });
+    const {
+      manager,
+      otherManager,
+      bossCookie,
+      otherManagerCookie,
+      managerCookie,
+    } = await org();
+    const rule = await put(bossCookie, '/client-inquiry-routes/REFERRAL', {
+      assigneeId: manager.id,
+    });
     expect(rule.status, JSON.stringify(rule.body)).toBe(200);
-    expect(rule.body.items.find((r: { source: string }) => r.source === 'REFERRAL').assignee.id).toBe(manager.id);
+    expect(
+      rule.body.items.find((r: { source: string }) => r.source === 'REFERRAL')
+        .assignee.id,
+    ).toBe(manager.id);
 
     const res = await post(otherManagerCookie, '/client-inquiries', {
       source: 'REFERRAL',
@@ -231,15 +310,25 @@ describe('Client prospects and inquiries (e2e)', () => {
     expect(inquiry.assignee.id).toBe(manager.id);
     expect(inquiry.prospectId).toBeTruthy();
 
-    const prospect = await get(managerCookie, `/client-prospects/${inquiry.prospectId}`);
+    const prospect = await get(
+      managerCookie,
+      `/client-prospects/${inquiry.prospectId}`,
+    );
     expect(prospect.status).toBe(200);
-    expect(prospect.body).toMatchObject({ stage: 'NEW', owner: { id: manager.id }, inquiryId: inquiry.id, company: 'Deepa Foods' });
+    expect(prospect.body).toMatchObject({
+      stage: 'NEW',
+      owner: { id: manager.id },
+      inquiryId: inquiry.id,
+      company: 'Deepa Foods',
+    });
 
     // The routed person sees it, the Manager who logged it does not (not theirs), the Owner does.
     const mine = await get(managerCookie, '/client-inquiries');
     expect(mine.body.items.map((i: Inquiry) => i.id)).toContain(inquiry.id);
     const theirs = await get(otherManagerCookie, '/client-inquiries');
-    expect(theirs.body.items.map((i: Inquiry) => i.id)).not.toContain(inquiry.id);
+    expect(theirs.body.items.map((i: Inquiry) => i.id)).not.toContain(
+      inquiry.id,
+    );
     const all = await get(bossCookie, '/client-inquiries?source=REFERRAL');
     expect(all.body.items.map((i: Inquiry) => i.id)).toContain(inquiry.id);
     expect(otherManager.id).not.toBe(manager.id);
@@ -247,8 +336,12 @@ describe('Client prospects and inquiries (e2e)', () => {
 
   it('with no rule an Owner logging an inquiry gets it; a rule needs an active manager or Owner', async () => {
     const { boss, tlCookie, bossCookie } = await org();
-    const tl = await prisma.user.findFirstOrThrow({ where: { role: 'TL', reportsTo: { reportsToId: boss.id } } });
-    const bad = await put(bossCookie, '/client-inquiry-routes/WEBSITE', { assigneeId: tl.id });
+    const tl = await prisma.user.findFirstOrThrow({
+      where: { role: 'TL', reportsTo: { reportsToId: boss.id } },
+    });
+    const bad = await put(bossCookie, '/client-inquiry-routes/WEBSITE', {
+      assigneeId: tl.id,
+    });
     expect(bad.status).toBe(400);
     const res = await post(bossCookie, '/client-inquiries', {
       source: 'OTHER',
@@ -257,7 +350,10 @@ describe('Client prospects and inquiries (e2e)', () => {
     });
     expect(res.status).toBe(201);
     expect(res.body.assignee.id).toBe(boss.id);
-    await post(bossCookie, '/client-inquiries', { source: 'OTHER', name: 'Deepa' }).then((r) => expect(r.status).toBe(400));
+    await post(bossCookie, '/client-inquiries', {
+      source: 'OTHER',
+      name: 'Deepa',
+    }).then((r) => expect(r.status).toBe(400));
     expect(tlCookie).toBeTruthy();
   });
 });

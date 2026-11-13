@@ -79,7 +79,12 @@ async function lineMoney(
   ids: string[] | null,
 ): Promise<Map<string | null, Money>> {
   const rows = await db.$queryRaw<
-    { sid: string | null; invoiced: bigint; written_off: bigint; credited: bigint }[]
+    {
+      sid: string | null;
+      invoiced: bigint;
+      written_off: bigint;
+      credited: bigint;
+    }[]
   >(Prisma.sql`
     WITH wo AS (
       SELECT w."invoiceId", SUM(w."amountPaise"::bigint * i."subtotalPaise" / NULLIF(i."totalPaise", 0)) AS paise

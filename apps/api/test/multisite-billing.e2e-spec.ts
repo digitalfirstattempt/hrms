@@ -266,7 +266,13 @@ describe('Multi-site payroll billing (e2e)', () => {
       expect(res.status, JSON.stringify(res.body)).toBe(200);
       expect(res.body.mode).toBe('PER_SITE');
       expect(res.body.sites).toEqual([
-        { site: 'Nashik', costCentre: null, gstin: null, address: null, taxTreatment: 'STANDARD' },
+        {
+          site: 'Nashik',
+          costCentre: null,
+          gstin: null,
+          address: null,
+          taxTreatment: 'STANDARD',
+        },
         {
           site: 'Pune',
           costCentre: 'CC-PUNE',
@@ -351,13 +357,24 @@ describe('Multi-site payroll billing (e2e)', () => {
         { site: 'Pune', taxTreatment: 'EXEMPT' },
         { site: 'Nashik' },
       ]);
-      const seen = await preview({ clientId: client.id, month: MONTH, site: 'Pune' });
+      const seen = await preview({
+        clientId: client.id,
+        month: MONTH,
+        site: 'Pune',
+      });
       expect(seen.status, JSON.stringify(seen.body)).toBe(200);
       expect(seen.body.siteBilling.taxTreatment).toBe('EXEMPT');
       expect(seen.body.siteBilling.taxStatement).toContain('Exempt supply');
-      expect(seen.body).toMatchObject({ gstRatePercent: 0, totalPaise: seen.body.subtotalPaise });
+      expect(seen.body).toMatchObject({
+        gstRatePercent: 0,
+        totalPaise: seen.body.subtotalPaise,
+      });
 
-      const pune = await raise({ clientId: client.id, month: MONTH, site: 'Pune' });
+      const pune = await raise({
+        clientId: client.id,
+        month: MONTH,
+        site: 'Pune',
+      });
       expect(pune.status, JSON.stringify(pune.body)).toBe(201);
       expect(pune.body).toMatchObject({
         taxTreatment: 'EXEMPT',
@@ -369,18 +386,24 @@ describe('Multi-site payroll billing (e2e)', () => {
       expect(pune.body.totalPaise).toBe(pune.body.subtotalPaise);
       expect(pune.body.taxStatement).toContain('no GST is charged');
 
-      const pdf = await get(cookies.accounts, `/invoices/${pune.body.id}/pdf`).buffer(true).parse((res, cb) => {
-        const chunks: Buffer[] = [];
-        res.on('data', (c: Buffer) => chunks.push(c));
-        res.on('end', () => cb(null, Buffer.concat(chunks)));
-      });
+      const pdf = await get(cookies.accounts, `/invoices/${pune.body.id}/pdf`)
+        .buffer(true)
+        .parse((res, cb) => {
+          const chunks: Buffer[] = [];
+          res.on('data', (c: Buffer) => chunks.push(c));
+          res.on('end', () => cb(null, Buffer.concat(chunks)));
+        });
       expect(pdf.status).toBe(200);
       const text = (pdf.body as Buffer).toString('latin1');
       expect(text).toContain('(No GST)');
       expect(text).toContain('Exempt supply: no GST is charged');
 
       // The other site stays taxed at the Owner's rate.
-      const nashik = await raise({ clientId: client.id, month: MONTH, site: 'Nashik' });
+      const nashik = await raise({
+        clientId: client.id,
+        month: MONTH,
+        site: 'Nashik',
+      });
       expect(nashik.status, JSON.stringify(nashik.body)).toBe(201);
       expect(nashik.body.taxTreatment).toBe('STANDARD');
       expect(nashik.body.gstRatePercent).toBeGreaterThan(0);
@@ -394,20 +417,47 @@ describe('Multi-site payroll billing (e2e)', () => {
         description: 'Deepa',
       });
       expect(note.status, JSON.stringify(note.body)).toBe(201);
-      expect(note.body).toMatchObject({ gstRatePercent: 0, cgstPaise: 0, sgstPaise: 0, igstPaise: 0, totalPaise: 10_000 });
+      expect(note.body).toMatchObject({
+        gstRatePercent: 0,
+        cgstPaise: 0,
+        sgstPaise: 0,
+        igstPaise: 0,
+        totalPaise: 10_000,
+      });
 
       // The accounting export names the treatment.
-      const around = (d: number) => new Date(Date.now() + d * 86_400_000).toISOString().slice(0, 10);
-      const sales = await get(cookies.accounts, `/invoices/accounting-export?kind=SALES&target=TALLY&from=${around(-3)}&to=${around(3)}`);
+      const around = (d: number) =>
+        new Date(Date.now() + d * 86_400_000).toISOString().slice(0, 10);
+      const sales = await get(
+        cookies.accounts,
+        `/invoices/accounting-export?kind=SALES&target=TALLY&from=${around(-3)}&to=${around(3)}`,
+      );
       expect(sales.status).toBe(200);
-      expect(sales.text.split('\r\n').some((r) => r.includes(pune.body.number) && r.endsWith(',Exempt supply,0.00'))).toBe(true);
+      expect(
+        sales.text
+          .split('\r\n')
+          .some(
+            (r) =>
+              r.includes(pune.body.number) && r.endsWith(',Exempt supply,0.00'),
+          ),
+      ).toBe(true);
 
       // The site-billing history records the treatment.
-      const log = await get(cookies.boss, `/clients/${client.id}/site-billing/changes`);
-      expect(log.body.items.some((c: { toTaxTreatment: string | null }) => c.toTaxTreatment === 'EXEMPT')).toBe(true);
+      const log = await get(
+        cookies.boss,
+        `/clients/${client.id}/site-billing/changes`,
+      );
+      expect(
+        log.body.items.some(
+          (c: { toTaxTreatment: string | null }) =>
+            c.toTaxTreatment === 'EXEMPT',
+        ),
+      ).toBe(true);
 
       // An unknown treatment is a 400.
-      const bad = await setSites(client.id, 'PER_SITE', [{ site: 'Pune', taxTreatment: 'FREE' }]);
+      const bad = await setSites(client.id, 'PER_SITE', [
+        { site: 'Pune', taxTreatment: 'FREE' },
+      ]);
       expect(bad.status).toBe(400);
     });
 
@@ -615,19 +665,31 @@ describe('Multi-site payroll billing (e2e)', () => {
       const tally = await exportOf('TALLY');
       expect(tally.status, JSON.stringify(tally.body)).toBe(200);
       const [head, ...rows] = tally.text.split('\r\n');
-      expect(head.endsWith(',Voucher Status,Cost Centre,Tax Treatment,Non-GST Value')).toBe(true);
+      expect(
+        head.endsWith(
+          ',Voucher Status,Cost Centre,Tax Treatment,Non-GST Value',
+        ),
+      ).toBe(true);
       expect(
         rows.filter(
-          (r) => r.includes(nashik.body.number) && r.endsWith(',Active,CC-NSK,Taxable at the standard rate,0.00'),
+          (r) =>
+            r.includes(nashik.body.number) &&
+            r.endsWith(',Active,CC-NSK,Taxable at the standard rate,0.00'),
         ),
       ).toHaveLength(1);
       expect(
         rows.filter(
-          (r) => r.includes(pune.body.number) && r.endsWith(',Active,CC-PUNE,Taxable at the standard rate,0.00'),
+          (r) =>
+            r.includes(pune.body.number) &&
+            r.endsWith(',Active,CC-PUNE,Taxable at the standard rate,0.00'),
         ),
       ).toHaveLength(1);
       const zoho = await exportOf('ZOHO');
-      expect(zoho.text.split('\r\n')[0].endsWith(',Cost Centre,Tax Treatment,Non-GST Item Price')).toBe(true);
+      expect(
+        zoho.text
+          .split('\r\n')[0]
+          .endsWith(',Cost Centre,Tax Treatment,Non-GST Item Price'),
+      ).toBe(true);
     });
 
     it('frees a site when its invoice is voided and refuses the site on a client billed as one', async () => {
@@ -901,7 +963,7 @@ describe('Multi-site payroll billing (e2e)', () => {
       expect(closed.status, JSON.stringify(closed.body)).toBe(200);
     });
 
-    it('takes a person\'s amount after their own site is invoiced, no other site picks it up, a supplementary invoice bills it', async () => {
+    it("takes a person's amount after their own site is invoiced, no other site picks it up, a supplementary invoice bills it", async () => {
       const client = await makeClient();
       const pune = await person(client.id, 'Pune');
       await person(client.id, 'Nashik');

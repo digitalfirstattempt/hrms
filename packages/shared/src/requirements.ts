@@ -75,6 +75,16 @@ export const REQUIREMENT_PRIORITY_LABEL: Record<RequirementPriority, string> = {
   HIGH: "High",
 };
 
+/** Gender a requirement asks for (T-1643). ANY = no preference. The API's Prisma enum `RequirementGender` uses this list. */
+export const REQUIREMENT_GENDERS = ["ANY", "MALE", "FEMALE"] as const;
+export type RequirementGender = (typeof REQUIREMENT_GENDERS)[number];
+
+export const REQUIREMENT_GENDER_LABEL: Record<RequirementGender, string> = {
+  ANY: "Any",
+  MALE: "Male",
+  FEMALE: "Female",
+};
+
 /**
  * What an assignment-trail row records (T-208, D-062). The API's Prisma enum
  * `RequirementAssignmentAction` uses this list.

@@ -693,9 +693,9 @@ describe('Overtime, incentive and reimbursement billing (e2e)', () => {
     expect(supp.body.number).not.toBe(first.body.number);
     expect(supp.body.supplementary).toBe(true);
     expect(supp.body.billingMonth).toBe(`${MONTH}-01`);
-    expect(supp.body.lines.map((l: { lineKind: string }) => l.lineKind)).toEqual(
-      ['STAFFING_EXTRA'],
-    );
+    expect(
+      supp.body.lines.map((l: { lineKind: string }) => l.lineKind),
+    ).toEqual(['STAFFING_EXTRA']);
     expect(supp.body.subtotalPaise).toBe(pre.body.subtotalPaise);
     // Billed once: a second supplementary invoice has nothing left.
     const again = await raise(cookies.boss, {

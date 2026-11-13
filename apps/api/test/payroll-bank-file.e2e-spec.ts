@@ -651,7 +651,8 @@ describe('Bank file and statement import (e2e)', () => {
     const slip = await payslip();
     const failRef = ref();
     const paidRef = ref();
-    const header = 'Reference,Date,Amount,Narration,Status,Reason,Original reference\n';
+    const header =
+      'Reference,Date,Amount,Narration,Status,Reason,Original reference\n';
     const narr = `Salary ${codeText(slip.code)}`;
     const tooMuch = await upload(
       accounts,

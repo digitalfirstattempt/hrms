@@ -55,7 +55,9 @@ export class CreateClientProspectDto {
     nullable: true,
     example: '+91 98765 43210',
   })
-  @Transform(({ value }: { value: unknown }) => toPhone({ value: trimOrNull({ value }) }))
+  @Transform(({ value }: { value: unknown }) =>
+    toPhone({ value: trimOrNull({ value }) }),
+  )
   @IsOptional()
   @Matches(PHONE_PATTERN, { message: PHONE_MESSAGE })
   phone?: string | null;

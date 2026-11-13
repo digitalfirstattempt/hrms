@@ -210,10 +210,7 @@ describe('Receivables aging (e2e)', () => {
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     const body = res.body as Aging;
     expect(body.buckets.map((b) => b.outstandingPaise)).toEqual([
-      1_300,
-      700,
-      0,
-      0,
+      1_300, 700, 0, 0,
     ]);
     expect(body.items[0]).toMatchObject({
       invoiceCount: 2,

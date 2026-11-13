@@ -25,12 +25,8 @@ export function invoiceNumbering(invoiceDate: string | Date) {
 }
 
 /** The same columns for a credit or debit note written straight to the database: the number carries the CN/ or DN/ prefix (D-960). */
-export function noteNumbering(
-  kind: InvoiceNoteKind,
-  noteDate: string | Date,
-) {
-  const day =
-    typeof noteDate === 'string' ? noteDate : fromDbDate(noteDate);
+export function noteNumbering(kind: InvoiceNoteKind, noteDate: string | Date) {
+  const day = typeof noteDate === 'string' ? noteDate : fromDbDate(noteDate);
   const financialYear = financialYearOf(day);
   const seq = randomInt(1_000_000, 9_999_999);
   return {

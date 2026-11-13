@@ -841,12 +841,10 @@ describe('Data migration (e2e)', () => {
 
     it('fills a job’s blank location and refuses update mode for candidates', async () => {
       const cookie = await owner();
-      await post(
-        '/import',
-        cookie,
-        `Id,Company\nUJ-${tag},Deepa Jobs ${tag}`,
-        { entity: 'CLIENT', mapping: mapping({ externalId: 'Id', name: 'Company' }) },
-      );
+      await post('/import', cookie, `Id,Company\nUJ-${tag},Deepa Jobs ${tag}`, {
+        entity: 'CLIENT',
+        mapping: mapping({ externalId: 'Id', name: 'Company' }),
+      });
       const map = mapping({
         externalId: 'Id',
         clientExternalId: 'Client',

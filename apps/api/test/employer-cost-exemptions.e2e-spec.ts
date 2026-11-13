@@ -179,9 +179,8 @@ describe('Employer cost exemptions (e2e, T-1100)', () => {
       user: { id: exempt.id },
     });
     expect(
-      (
-        await call(boss, 'post', '', { userId: exempt.id, componentName: COST })
-      ).status,
+      (await call(boss, 'post', '', { userId: exempt.id, componentName: COST }))
+        .status,
     ).toBe(409);
 
     const list = await call(accounts, 'get', '', undefined, {
@@ -217,8 +216,9 @@ describe('Employer cost exemptions (e2e, T-1100)', () => {
   });
 
   it('removing it charges the cost again and logs the removal', async () => {
-    const [row] = (await call(boss, 'get', '', undefined, { userId: exempt.id }))
-      .body.items;
+    const [row] = (
+      await call(boss, 'get', '', undefined, { userId: exempt.id })
+    ).body.items;
     expect((await call(boss, 'post', `/${row.id}/archive`)).status).toBe(200);
     expect((await call(boss, 'post', `/${row.id}/archive`)).status).toBe(404);
     await wipePayslips([exempt, charged]);
@@ -230,9 +230,8 @@ describe('Employer cost exemptions (e2e, T-1100)', () => {
     });
     expect(audit.map((a) => a.action).sort()).toEqual(['ARCHIVED', 'CREATED']);
     expect(
-      (
-        await call(boss, 'post', '', { userId: exempt.id, componentName: COST })
-      ).status,
+      (await call(boss, 'post', '', { userId: exempt.id, componentName: COST }))
+        .status,
     ).toBe(201);
   });
 });
