@@ -1,4 +1,3 @@
-import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
@@ -10,8 +9,10 @@ import {
   type TestUser,
   bootApp,
   createDeepa,
+  deleteAgencyPayroll,
   deleteAgencySubscriptions,
   sessionFor,
+  useOwnAgency,
   userIds,
 } from './helpers.js';
 
@@ -22,6 +23,7 @@ const day = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
 describe('Monthly payroll cost sheet (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
+  let agencyId: string;
   const agencyIds: string[] = [];
 
   const http = () => request(app.getHttpServer());
@@ -47,7 +49,7 @@ describe('Monthly payroll cost sheet (e2e)', () => {
   const client = (manager: TestUser) =>
     prisma.client.create({
       data: {
-        agencyId: BOOTSTRAP_AGENCY_ID,
+        agencyId,
         name: `Deepa Cost ${randomUUID().slice(0, 8)}`,
         serviceType: 'PAYROLL_STAFFING',
         managerId: manager.id,
@@ -121,7 +123,7 @@ describe('Monthly payroll cost sheet (e2e)', () => {
 
     const component = await prisma.earningComponent.create({
       data: {
-        agencyId: BOOTSTRAP_AGENCY_ID,
+        agencyId,
         name: `Deepa conveyance ${randomUUID().slice(0, 8)}`,
         kind: 'FLAT_PAISE',
         value: 50_000,
@@ -192,6 +194,8 @@ describe('Monthly payroll cost sheet (e2e)', () => {
 
   beforeAll(async () => {
     ({ app, prisma } = await bootApp());
+    agencyId = await useOwnAgency();
+    agencyIds.push(agencyId);
   });
 
   afterAll(async () => {
@@ -201,13 +205,7 @@ describe('Monthly payroll cost sheet (e2e)', () => {
     await prisma.deploymentTimesheet.deleteMany({
       where: { deployment: { client: owned } },
     });
-    await prisma.payslipEarning.deleteMany({
-      where: { payslip: { userId: { in: userIds } } },
-    });
-    await prisma.payslip.deleteMany({ where: { userId: { in: userIds } } });
-    await prisma.earningComponent.deleteMany({
-      where: { createdById: { in: userIds } },
-    });
+    for (const id of agencyIds) await deleteAgencyPayroll(prisma, id);
     await prisma.employeeDeploymentChange.deleteMany({
       where: { deployment: { client: owned } },
     });

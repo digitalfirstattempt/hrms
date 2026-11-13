@@ -1,10 +1,17 @@
-import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
 import request from 'supertest';
 import { PrismaService } from './../src/prisma/prisma.service.js';
-import { bootApp, createDeepa, sessionFor, userIds } from './helpers.js';
+import {
+  bootApp,
+  createDeepa,
+  deleteAgencyPayroll,
+  deleteOwnAgency,
+  sessionFor,
+  useOwnAgency,
+  userIds,
+} from './helpers.js';
 
 const MONTH = '2033-04';
 const MONTH_DATE = new Date('2033-04-01T00:00:00.000Z');
@@ -15,11 +22,13 @@ const ESIC_NUMBER = '1234567890';
 describe('Statutory returns export (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
+  let agencyId: string;
 
   const http = () => request(app.getHttpServer());
 
   beforeAll(async () => {
     ({ app, prisma } = await bootApp());
+    agencyId = await useOwnAgency();
   });
 
   it('exports PF and ESIC per person for Owner and Accounts, equal to the cost report', async () => {
@@ -35,7 +44,7 @@ describe('Statutory returns export (e2e)', () => {
     ) =>
       prisma.employerContributionComponent.create({
         data: {
-          agencyId: BOOTSTRAP_AGENCY_ID,
+          agencyId,
           name: `${name} ${tag}`,
           kind: 'PERCENT_OF_GROSS',
           value: 100,
@@ -176,7 +185,7 @@ describe('Statutory returns export (e2e)', () => {
     const person = await createDeepa('RECRUITER', tl.id);
     const component = await prisma.employerContributionComponent.create({
       data: {
-        agencyId: BOOTSTRAP_AGENCY_ID,
+        agencyId,
         name: `PF ${randomUUID().slice(0, 8)}`,
         kind: 'PERCENT_OF_GROSS',
         value: 100,
@@ -260,7 +269,7 @@ describe('Statutory returns export (e2e)', () => {
     const monthDate = new Date('2033-05-01T00:00:00.000Z');
     const pf = await prisma.employerContributionComponent.create({
       data: {
-        agencyId: BOOTSTRAP_AGENCY_ID,
+        agencyId,
         name: `PF ${tag}`,
         kind: 'PERCENT_OF_GROSS',
         value: 1200,
@@ -271,7 +280,7 @@ describe('Statutory returns export (e2e)', () => {
     });
     const esic = await prisma.employerContributionComponent.create({
       data: {
-        agencyId: BOOTSTRAP_AGENCY_ID,
+        agencyId,
         name: `ESIC ${tag}`,
         kind: 'PERCENT_OF_GROSS',
         value: 325,
@@ -282,7 +291,7 @@ describe('Statutory returns export (e2e)', () => {
     });
     const employeePf = await prisma.deductionComponent.create({
       data: {
-        agencyId: BOOTSTRAP_AGENCY_ID,
+        agencyId,
         name: `Employee PF ${tag}`,
         kind: 'PERCENT_OF_GROSS',
         value: 1200,
@@ -409,25 +418,14 @@ describe('Statutory returns export (e2e)', () => {
         OR: [{ userId: { in: userIds } }, { updatedById: { in: userIds } }],
       },
     });
-    await prisma.payslipDeduction.deleteMany({
-      where: { payslip: { userId: { in: userIds } } },
-    });
-    await prisma.payslipEmployerContribution.deleteMany({
-      where: { payslip: { userId: { in: userIds } } },
-    });
-    await prisma.payslip.deleteMany({ where: { userId: { in: userIds } } });
-    await prisma.employerContributionComponent.deleteMany({
-      where: { createdById: { in: userIds } },
-    });
-    await prisma.deductionComponent.deleteMany({
-      where: { createdById: { in: userIds } },
-    });
+    await deleteAgencyPayroll(prisma, agencyId);
     for (const role of [...ROLES].reverse()) {
       await prisma.user.deleteMany({
         where: { id: { in: userIds }, role, reportsToId: { not: null } },
       });
     }
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    await deleteOwnAgency(prisma);
     await app.close();
   });
 });
