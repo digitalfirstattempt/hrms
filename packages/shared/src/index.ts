@@ -43,6 +43,7 @@ export * from "./invoice-emails.js";
 export * from "./payments.js";
 export * from "./feedback.js";
 export * from "./leads.js";
+export * from "./client-prospects.js";
 export * from "./data-log.js";
 export * from "./announcements.js";
 export * from "./chat.js";

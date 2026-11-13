@@ -1020,6 +1020,10 @@ model User {
   vendorLoginsMade                      VendorUser[]                          @relation("VendorUserCreatedBy")
   convertedLeads                        Lead[]                                @relation("LeadConvertedBy")
   dataLogEntries                        DataLogEntry[]                        @relation("DataLogOwner")
+  ownedClientProspects                  ClientProspect[]                      @relation("ClientProspectOwner")
+  clientProspectChanges                 ClientProspectChange[]                @relation("ClientProspectChangeBy")
+  assignedClientInquiries               ClientInquiry[]                       @relation("ClientInquiryAssignee")
+  clientInquiryRoutes                   ClientInquiryRoute[]                  @relation("ClientInquiryRouteAssignee")
   attendanceDays                        AttendanceDay[]                       @relation("AttendanceUser")
   leaveRequests                         LeaveRequest[]                        @relation("LeaveRequester")
   leaveStatusChanges                    LeaveStatusChange[]                   @relation("LeaveStatusChangeBy")
@@ -1393,6 +1397,7 @@ model Client {
   incentiveRules           IncentiveRule[]                 @relation("IncentiveRuleClient")
   /// The onboarding submission this client was approved from, if any (T-830, D-324).
   onboardingSubmission     ClientOnboardingSubmission?
+  prospect                 ClientProspect?
 
   @@index([managerId])
   @@index([createdById])
@@ -3269,10 +3274,10 @@ enum DeductionCategory {
 }
 
 model DeductionComponent {
-  id                     String         @id @default(uuid())
+  id                     String            @id @default(uuid())
   /// The agency (tenant) whose row this is (T-1500, D-780): read and written through the caller's agency only.
   agencyId               String
-  agency                 Agency         @relation(fields: [agencyId], references: [id])
+  agency                 Agency            @relation(fields: [agencyId], references: [id])
   name                   String
   kind                   DeductionKind
   value                  Int
@@ -3282,16 +3287,16 @@ model DeductionComponent {
   /// T-1340 (D-1123): the statutory kind, a label the portal upload layouts read the employee PF and ESIC share by. Payroll never reads it.
   category               DeductionCategory @default(OTHER)
   /// Only people with one of these roles pay it; empty = every role (T-752, D-085).
-  appliesToRoles         Role[]         @default([])
+  appliesToRoles         Role[]            @default([])
   /// Only people of one of these employee types pay it; empty = every type (T-752, D-085).
-  appliesToEmployeeTypes EmployeeType[] @default([])
-  active                 Boolean        @default(true)
+  appliesToEmployeeTypes EmployeeType[]    @default([])
+  active                 Boolean           @default(true)
   /// Order on the payslip, lowest first.
-  sortOrder              Int            @default(0)
+  sortOrder              Int               @default(0)
   archivedAt             DateTime?
   createdById            String
-  createdAt              DateTime       @default(now())
-  updatedAt              DateTime       @updatedAt
+  createdAt              DateTime          @default(now())
+  updatedAt              DateTime          @updatedAt
 
   createdBy User                       @relation("DeductionComponentCreatedBy", fields: [createdById], references: [id])
   changes   DeductionComponentChange[]
@@ -6412,11 +6417,11 @@ model InvoiceNote {
   createdAt      DateTime               @default(now())
   updatedAt      DateTime               @updatedAt
 
-  invoice     Invoice                 @relation(fields: [invoiceId], references: [id])
-  dispute     BillingDispute?
-  createdBy   User                    @relation("InvoiceNoteCreatedBy", fields: [createdById], references: [id])
-  paidBy      User?                   @relation("InvoiceNotePaidBy", fields: [paidById], references: [id])
-  paidChanges InvoiceNotePaidChange[]
+  invoice      Invoice                 @relation(fields: [invoiceId], references: [id])
+  dispute      BillingDispute?
+  createdBy    User                    @relation("InvoiceNoteCreatedBy", fields: [createdById], references: [id])
+  paidBy       User?                   @relation("InvoiceNotePaidBy", fields: [paidById], references: [id])
+  paidChanges  InvoiceNotePaidChange[]
   /// The staffing invoice lines that carried this note (T-1073); at most one is live.
   carriedLines InvoiceLine[]
 
@@ -7469,14 +7474,14 @@ enum PayslipApprovalKind {
 }
 
 model PayslipApprovalEvent {
-  id        String   @id @default(uuid())
+  id        String              @id @default(uuid())
   payslipId String
   byId      String
   kind      PayslipApprovalKind @default(APPROVED)
   /// Why an approval was revoked; set exactly when `kind` is REVOKED.
   reason    String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  createdAt DateTime            @default(now())
+  updatedAt DateTime            @updatedAt
 
   payslip Payslip @relation(fields: [payslipId], references: [id])
   by      User    @relation("PayslipApprovalEventBy", fields: [byId], references: [id])
@@ -7557,17 +7562,17 @@ model VendorAgreementEvent {
 /// applied to the client as a whole. One row per client; a row with both figures null is "none". The invoice stores the
 /// figures it used, so a later change never moves a raised invoice (D-374).
 model ClientBillingMinimum {
-  id              String   @id @default(uuid())
-  clientId        String
+  id                String   @id @default(uuid())
+  clientId          String
   /// First day of the month these figures start to apply (T-1151, D-1106). 1970-01-01 = no date: applies to every month before the first dated step.
-  effectiveFrom   DateTime @default("1970-01-01T00:00:00.000Z") @db.Date
-  minMonthlyPaise Int?
-  minHeadcount    Int?
+  effectiveFrom     DateTime @default("1970-01-01T00:00:00.000Z") @db.Date
+  minMonthlyPaise   Int?
+  minHeadcount      Int?
   /// Quarterly commitment (T-1150, D-1133): the least the service fee of a calendar quarter may total; the shortfall is billed once at the quarter end.
   minQuarterlyPaise Int?
-  updatedById     String
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  updatedById       String
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
 
   client    Client @relation(fields: [clientId], references: [id])
   updatedBy User   @relation("BillingMinimumSetBy", fields: [updatedById], references: [id])
@@ -7594,9 +7599,9 @@ model ClientBillingMinimumException {
   cancelReason    String?
   createdAt       DateTime                    @default(now())
 
-  client      Client @relation(fields: [clientId], references: [id])
-  createdBy   User   @relation("BillingMinimumExceptionBy", fields: [createdById], references: [id])
-  cancelledBy User?  @relation("BillingMinimumExceptionCancelledBy", fields: [cancelledById], references: [id])
+  client      Client                       @relation(fields: [clientId], references: [id])
+  createdBy   User                         @relation("BillingMinimumExceptionBy", fields: [createdById], references: [id])
+  cancelledBy User?                        @relation("BillingMinimumExceptionCancelledBy", fields: [cancelledById], references: [id])
   request     ClientBillingMinimumRequest?
 
   @@unique([clientId, month], where: raw("\"cancelledAt\" IS NULL"))
@@ -7642,20 +7647,20 @@ model ClientBillingMinimumRequest {
 
 /// Audit log of minimum billing (T-896, D-374): one row per step, with the figures before and after.
 model ClientBillingMinimumChange {
-  id                  String               @id @default(uuid())
-  clientId            String
-  action              BillingMinimumAction
+  id                    String               @id @default(uuid())
+  clientId              String
+  action                BillingMinimumAction
   /// The month for an exception step.
-  month               DateTime?            @db.Date
-  fromMinMonthlyPaise Int?
-  toMinMonthlyPaise   Int?
-  fromMinHeadcount    Int?
-  toMinHeadcount      Int?
+  month                 DateTime?            @db.Date
+  fromMinMonthlyPaise   Int?
+  toMinMonthlyPaise     Int?
+  fromMinHeadcount      Int?
+  toMinHeadcount        Int?
   fromMinQuarterlyPaise Int?
   toMinQuarterlyPaise   Int?
-  note                String?
-  changedById         String
-  createdAt           DateTime             @default(now())
+  note                  String?
+  changedById           String
+  createdAt             DateTime             @default(now())
 
   client    Client @relation(fields: [clientId], references: [id])
   changedBy User   @relation("BillingMinimumChangeBy", fields: [changedById], references: [id])
@@ -8618,4 +8623,114 @@ model SettlementDisbursementEvent {
   @@index([byId])
   @@index([createdAt])
   @@map("settlement_disbursement_events")
+}
+
+/// Where a client prospect stands (T-1641, D-1641). Matches `CLIENT_PROSPECT_STAGES` in @fa/shared.
+enum ClientProspectStage {
+  NEW
+  CONTACTED
+  PROPOSAL
+  NEGOTIATION
+  WON
+  LOST
+}
+
+/// Where a client inquiry came from (T-1641, D-1641). Matches `INQUIRY_SOURCES` in @fa/shared.
+enum InquirySource {
+  WEBSITE
+  REFERRAL
+  MANUAL
+  OTHER
+}
+
+/// A company the agency hopes to win as a client (T-1641, D-1641, Excel FLOW-008). A won prospect is
+/// converted into a client once: `clientId` and `convertedAt` are both set or both null (CHECK
+/// client_prospects_converted_complete), `clientId` only while the stage is WON.
+model ClientProspect {
+  id          String              @id @default(uuid())
+  /// The agency that holds the prospect, stamped from the session.
+  agencyId    String
+  company     String
+  contactName String?
+  email       String?
+  /// Indian mobile number stored as its 10 digits (D-025), when given.
+  phone       String?
+  industry    String?
+  location    String?
+  source      InquirySource
+  notes       String?
+  stage       ClientProspectStage @default(NEW)
+  /// Why it was lost. Set only while the stage is LOST (CHECK client_prospects_lost_reason).
+  lostReason  String?
+  /// The Owner or Manager who works the prospect. The data scope filters on it.
+  ownerId     String
+  /// The inquiry that started it, when one did.
+  inquiryId   String?             @unique
+  clientId    String?             @unique
+  convertedAt DateTime?
+  archivedAt  DateTime?
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+
+  owner   User                   @relation("ClientProspectOwner", fields: [ownerId], references: [id])
+  inquiry ClientInquiry?         @relation(fields: [inquiryId], references: [id], onDelete: Restrict)
+  client  Client?                @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  changes ClientProspectChange[]
+
+  @@index([agencyId, stage])
+  @@index([ownerId, createdAt])
+  @@map("client_prospects")
+}
+
+/// One stage move of a prospect: who, when, from, to (T-1641, D-1641). Written with the move, never edited.
+model ClientProspectChange {
+  id          String               @id @default(uuid())
+  prospectId  String
+  fromStage   ClientProspectStage?
+  toStage     ClientProspectStage
+  changedById String
+  createdAt   DateTime             @default(now())
+
+  prospect  ClientProspect @relation(fields: [prospectId], references: [id], onDelete: Cascade)
+  changedBy User           @relation("ClientProspectChangeBy", fields: [changedById], references: [id])
+
+  @@index([prospectId, createdAt])
+  @@map("client_prospect_changes")
+}
+
+/// A raw client inquiry from a source (T-1641, D-1641, Excel FLOW-009): kept as received, apart from the
+/// client master. `assigneeId` is who the routing rule (or the fallback) chose; `prospect` is the prospect it started.
+model ClientInquiry {
+  id         String        @id @default(uuid())
+  agencyId   String
+  source     InquirySource
+  name       String
+  company    String?
+  email      String?
+  phone      String?
+  message    String
+  assigneeId String
+  createdAt  DateTime      @default(now())
+
+  assignee User            @relation("ClientInquiryAssignee", fields: [assigneeId], references: [id])
+  prospect ClientProspect?
+
+  @@index([agencyId, createdAt])
+  @@index([assigneeId, createdAt])
+  @@map("client_inquiries")
+}
+
+/// Who an inquiry from a source goes to (T-1641, D-1641, Excel FLOW-010): one rule per source and agency,
+/// set by the Owner or a Manager. No rule = the agency's Owner. No random spread, no approval step.
+model ClientInquiryRoute {
+  id         String        @id @default(uuid())
+  agencyId   String
+  source     InquirySource
+  assigneeId String
+  updatedAt  DateTime      @updatedAt
+
+  assignee User @relation("ClientInquiryRouteAssignee", fields: [assigneeId], references: [id])
+
+  @@unique([agencyId, source])
+  @@map("client_inquiry_routes")
 }

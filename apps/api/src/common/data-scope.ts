@@ -1188,3 +1188,42 @@ export function supportRequestScope(
       return unknownRole(user.role);
   }
 }
+
+/**
+ * Client prospects (T-1641, D-1641): the Owner sees every prospect of the agency; a Manager only the
+ * ones they work (`ownerId`). Everyone else none: prospect work is for those who run clients.
+ */
+export function clientProspectScope(
+  user: Caller,
+): Prisma.ClientProspectWhereInput {
+  switch (user.role) {
+    case 'BOSS':
+      return inAgency(user);
+    case 'MANAGER':
+      return { ...inAgency(user), ownerId: user.id };
+    case 'TL':
+    case 'RECRUITER':
+    case 'ACCOUNTS':
+      return NOTHING;
+    default:
+      return unknownRole(user.role);
+  }
+}
+
+/** Client inquiries (T-1641, D-1641): the Owner sees the agency's; a Manager the ones routed to them. */
+export function clientInquiryScope(
+  user: Caller,
+): Prisma.ClientInquiryWhereInput {
+  switch (user.role) {
+    case 'BOSS':
+      return inAgency(user);
+    case 'MANAGER':
+      return { ...inAgency(user), assigneeId: user.id };
+    case 'TL':
+    case 'RECRUITER':
+    case 'ACCOUNTS':
+      return NOTHING;
+    default:
+      return unknownRole(user.role);
+  }
+}
