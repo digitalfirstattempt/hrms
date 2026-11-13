@@ -557,6 +557,7 @@ describe('SubmissionsService', () => {
           note: null,
           changedBy: { id: ME, name: 'Deepa' },
           createdAt: CREATED,
+          _count: { noteEdits: 2 },
         },
       ]);
       prisma.submissionStageChange.count.mockResolvedValueOnce(1);
@@ -580,6 +581,7 @@ describe('SubmissionsService', () => {
             toStage: 'INTERESTED',
             note: null,
             changedBy: { id: ME, name: 'Deepa' },
+            editCount: 2,
             createdAt: CREATED.toISOString(),
           },
         ],

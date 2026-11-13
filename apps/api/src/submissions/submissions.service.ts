@@ -45,14 +45,18 @@ import { NO_JOINING_DATE, NO_SUBMISSION } from './submission-messages.js';
 import type { CreateSubmissionDto } from './dto/create-submission.dto.js';
 import type { ListSubmissionsQuery } from './dto/list-submissions.query.js';
 import type { MoveSubmissionDto } from './dto/move-submission.dto.js';
+import type { EditStageRemarkDto } from './dto/edit-stage-remark.dto.js';
 import type {
   StageChangePage,
+  StageChangeResponse,
+  StageRemarkEditPage,
   SubmissionPage,
   SubmissionResponse,
 } from './dto/submission.response.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
+export const NO_STAGE_CHANGE = 'That stage-log entry was not found.';
 export const NO_CANDIDATE = 'Choose one of your candidates.';
 export const NO_REQUIREMENT = 'Choose a requirement you work on.';
 export const NOT_OPEN = 'This requirement is not open.';
@@ -392,11 +396,104 @@ export class SubmissionsService {
           note: true,
           changedBy: PERSON,
           createdAt: true,
+          _count: { select: { noteEdits: true } },
         },
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         ...pageArgs(query),
       }),
       this.prisma.submissionStageChange.count({ where }),
+    ]);
+    return {
+      items: rows.map(({ _count, ...row }) => ({
+        ...row,
+        editCount: _count.noteEdits,
+        createdAt: row.createdAt.toISOString(),
+      })),
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+    };
+  }
+
+  /**
+   * Edits the remark of one stage-log row (T-1640). The old text stays: the edit row (who, when, why, before,
+   * after) is written in the same transaction as the update. Held to `submissionWriteScope`; a change that is
+   * not this submission's is 404. An edit that leaves the text as it was is 400.
+   */
+  async editStageRemark(
+    caller: Caller,
+    id: string,
+    changeId: string,
+    dto: EditStageRemarkDto,
+  ): Promise<StageChangeResponse> {
+    await this.visible(caller, id, true);
+    return this.prisma.$transaction(async (tx) => {
+      const change = await tx.submissionStageChange.findFirst({
+        where: { id: changeId, submissionId: id },
+        select: { note: true },
+      });
+      if (!change) throw new NotFoundException(NO_STAGE_CHANGE);
+      if (change.note === dto.note) {
+        throw new BadRequestException('The remark is already this text.');
+      }
+      await tx.submissionStageChangeNoteEdit.create({
+        data: {
+          stageChangeId: changeId,
+          previousNote: change.note,
+          newNote: dto.note,
+          reason: dto.reason,
+          editedById: caller.id,
+        },
+      });
+      const row = await tx.submissionStageChange.update({
+        where: { id: changeId },
+        data: { note: dto.note },
+        select: {
+          id: true,
+          fromStage: true,
+          toStage: true,
+          note: true,
+          changedBy: PERSON,
+          createdAt: true,
+          _count: { select: { noteEdits: true } },
+        },
+      });
+      const { _count, ...fields } = row;
+      return {
+        ...fields,
+        editCount: _count.noteEdits,
+        createdAt: row.createdAt.toISOString(),
+      };
+    });
+  }
+
+  /** The edit history of one stage-log remark, newest first, paginated (T-1640). */
+  async stageRemarkEdits(
+    caller: Caller,
+    id: string,
+    changeId: string,
+    query: PaginationQuery,
+  ): Promise<StageRemarkEditPage> {
+    await this.visible(caller, id);
+    const where: Prisma.SubmissionStageChangeNoteEditWhereInput = {
+      stageChangeId: changeId,
+      stageChange: { submissionId: id },
+    };
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.submissionStageChangeNoteEdit.findMany({
+        where,
+        select: {
+          id: true,
+          previousNote: true,
+          newNote: true,
+          reason: true,
+          editedBy: PERSON,
+          createdAt: true,
+        },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        ...pageArgs(query),
+      }),
+      this.prisma.submissionStageChangeNoteEdit.count({ where }),
     ]);
     return {
       items: rows.map((row) => ({

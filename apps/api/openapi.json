@@ -11075,6 +11075,132 @@
         ]
       }
     },
+    "/submissions/{id}/stage-changes/{changeId}/edits": {
+      "get": {
+        "operationId": "SubmissionsController_stageRemarkEdits",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "changeId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StageRemarkEditPage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          }
+        },
+        "tags": [
+          "Submissions"
+        ]
+      }
+    },
+    "/submissions/{id}/stage-changes/{changeId}": {
+      "patch": {
+        "operationId": "SubmissionsController_editStageRemark",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "changeId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditStageRemarkDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StageChangeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No reason given, or the remark is unchanged."
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          }
+        },
+        "tags": [
+          "Submissions"
+        ]
+      }
+    },
     "/submissions/{id}/prescreen": {
       "get": {
         "operationId": "SubmissionsController_prescreen",
@@ -50826,6 +50952,9 @@
             "type": "string",
             "nullable": true
           },
+          "editCount": {
+            "type": "number"
+          },
           "changedBy": {
             "$ref": "#/components/schemas/SubmissionPerson"
           },
@@ -50839,6 +50968,7 @@
           "fromStage",
           "toStage",
           "note",
+          "editCount",
           "changedBy",
           "createdAt"
         ]
@@ -50867,6 +50997,85 @@
           "total",
           "page",
           "pageSize"
+        ]
+      },
+      "StageRemarkEditResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "previousNote": {
+            "type": "string",
+            "nullable": true
+          },
+          "newNote": {
+            "type": "string",
+            "nullable": true
+          },
+          "reason": {
+            "type": "string"
+          },
+          "editedBy": {
+            "$ref": "#/components/schemas/SubmissionPerson"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "previousNote",
+          "newNote",
+          "reason",
+          "editedBy",
+          "createdAt"
+        ]
+      },
+      "StageRemarkEditPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StageRemarkEditResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "EditStageRemarkDto": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "note",
+          "reason"
         ]
       },
       "PrescreenAnswerResponse": {

@@ -42,6 +42,14 @@ describe('Submissions (e2e)', () => {
     return http().get(`/api/v1${path}`).set('Cookie', cookie);
   }
 
+  function patch(cookie: string, path: string, body: object = {}) {
+    return http()
+      .patch(`/api/v1${path}`)
+      .set('Cookie', cookie)
+      .set('X-Requested-With', 'fetch')
+      .send(body);
+  }
+
   function post(cookie: string, path: string, body: object = {}) {
     return http()
       .post(`/api/v1${path}`)
@@ -137,6 +145,9 @@ describe('Submissions (e2e)', () => {
       where: { joining: { submission: mine } },
     });
     await prisma.joining.deleteMany({ where: { submission: mine } });
+    await prisma.submissionStageChangeNoteEdit.deleteMany({
+      where: { stageChange: { submission: mine } },
+    });
     await prisma.submissionStageChange.deleteMany({
       where: { submission: mine },
     });
@@ -426,6 +437,73 @@ describe('Submissions (e2e)', () => {
       ).expect(404);
       await post(accountsCookie, path, { stage: 'SCREENING' }).expect(403);
       expect((await history(recCookie, submission.id)).total).toBe(1);
+    });
+  });
+
+  // T-1640: a stage-log remark can be edited; every edit keeps the old text, editor, time and reason.
+  describe('PATCH /submissions/:id/stage-changes/:changeId (remark history)', () => {
+    it('keeps every edit with who, when and why', async () => {
+      const {
+        rec,
+        manager,
+        submission,
+        recCookie,
+        managerCookie,
+        otherCookie,
+      } = await submitted();
+      await post(recCookie, `/submissions/${submission.id}/move`, {
+        stage: 'SCREENING',
+        note: 'Spoke on the phone',
+      }).expect(200);
+      const log = await history(recCookie, submission.id);
+      const row = log.items[0] as StageChange & {
+        id: string;
+        editCount: number;
+      };
+      expect(row.editCount).toBe(0);
+      const path = `/submissions/${submission.id}/stage-changes/${row.id}`;
+
+      const first = await patch(recCookie, path, {
+        note: ' Spoke twice ',
+        reason: 'Added the second call',
+      }).expect(200);
+      expect(first.body).toMatchObject({ note: 'Spoke twice', editCount: 1 });
+      await patch(managerCookie, path, {
+        note: '',
+        reason: 'Remark was wrong',
+      }).expect(200);
+
+      const edits = await get(recCookie, `${path}/edits`).expect(200);
+      expect(edits.body.total).toBe(2);
+      expect(edits.body.items[0]).toMatchObject({
+        previousNote: 'Spoke twice',
+        newNote: null,
+        reason: 'Remark was wrong',
+        editedBy: { id: manager.id },
+      });
+      expect(edits.body.items[1]).toMatchObject({
+        previousNote: 'Spoke on the phone',
+        newNote: 'Spoke twice',
+        reason: 'Added the second call',
+        editedBy: { id: rec.id },
+      });
+      const after = await history(recCookie, submission.id);
+      expect(after.items[0]).toMatchObject({ note: null, editCount: 2 });
+
+      // A reason is required, an unchanged remark is refused, outside scope is 404.
+      await patch(recCookie, path, { note: 'x' }).expect(400);
+      await patch(recCookie, path, { note: 'x', reason: '  ' }).expect(400);
+      await patch(recCookie, path, { note: null, reason: 'same' }).expect(400);
+      await patch(otherCookie, path, { note: 'y', reason: 'no' }).expect(404);
+      await get(otherCookie, `${path}/edits`).expect(404);
+      await patch(
+        recCookie,
+        `/submissions/${submission.id}/stage-changes/${randomUUID()}`,
+        {
+          note: 'y',
+          reason: 'no',
+        },
+      ).expect(404);
     });
   });
 
