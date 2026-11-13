@@ -8,16 +8,18 @@ import {
   type TestUser,
   bootApp,
   createDeepa,
+  deleteAgencyPayroll,
+  deleteOwnAgency,
   sessionFor,
+  useOwnAgency,
   userIds,
 } from './helpers.js';
 
 type Item = { id: string; kind: NotificationKind; message: string };
 
-/** Months no other spec file runs payroll for (payroll.e2e-spec uses 2001 and 2002, T-508 2003). */
+/** Months long past. The file has its own agency, so its runs pay only its people (T-1670). */
 const MONTH = '2004-03';
 const OFF_MONTH = '2004-04';
-const MONTHS = [MONTH, OFF_MONTH].map((m) => new Date(`${m}-01T00:00:00.000Z`));
 
 // T-804 (D-124): the bell kinds added for F-065: payslip ready, expense asked and decided, policy to read and
 // announcement posted. The `payslip.selfService` setting is stubbed in this app only (the real one is one row every
@@ -25,6 +27,7 @@ const MONTHS = [MONTH, OFF_MONTH].map((m) => new Date(`${m}-01T00:00:00.000Z`));
 describe('Notification kinds (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
+  let agencyId: string;
   let selfService = true;
 
   const http = () => request(app.getHttpServer());
@@ -71,6 +74,7 @@ describe('Notification kinds (e2e)', () => {
         },
       ],
     }));
+    agencyId = await useOwnAgency();
     boss = await createDeepa('BOSS');
     manager = await createDeepa('MANAGER', boss.id);
     accounts = await createDeepa('ACCOUNTS', manager.id, {
@@ -89,27 +93,7 @@ describe('Notification kinds (e2e)', () => {
 
   afterAll(async () => {
     const ids = { in: userIds };
-    await prisma.payslipDeduction.deleteMany({
-      where: { payslip: { month: { in: MONTHS } } },
-    });
-    await prisma.payslipEarning.deleteMany({
-      where: { payslip: { month: { in: MONTHS } } },
-    });
-    await prisma.payslipEmployerContribution.deleteMany({
-      where: { payslip: { month: { in: MONTHS } } },
-    });
-    await prisma.payslipVoid.deleteMany({
-      where: { payslip: { month: { in: MONTHS } } },
-    });
-    await prisma.payslip.deleteMany({
-      where: {
-        OR: [
-          { month: { in: MONTHS } },
-          { userId: ids },
-          { generatedById: ids },
-        ],
-      },
-    });
+    await deleteAgencyPayroll(prisma, agencyId);
     await prisma.expenseStatusChange.deleteMany({
       where: { expense: { submittedById: ids } },
     });
@@ -128,6 +112,7 @@ describe('Notification kinds (e2e)', () => {
       });
     }
     await prisma.user.deleteMany({ where: { id: ids } });
+    await deleteOwnAgency(prisma);
     await app.close();
   });
 
