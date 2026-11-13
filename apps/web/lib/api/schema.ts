@@ -2756,6 +2756,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/candidates/resume-parse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CandidatesController_parseResume"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/candidates/{id}/resume": {
         parameters: {
             query?: never;
@@ -13675,6 +13691,12 @@ export interface components {
             education: string | null;
             ownsTwoWheeler: boolean | null;
             notes: string | null;
+            /** Format: date */
+            dateOfBirth: string | null;
+            /** @enum {string|null} */
+            gender: "MALE" | "FEMALE" | "OTHER" | null;
+            sector: string | null;
+            cvSharedWith: string | null;
             customFields: {
                 [key: string]: string | number | boolean;
             };
@@ -13727,6 +13749,19 @@ export interface components {
             education?: string | null;
             ownsTwoWheeler?: boolean | null;
             notes?: string | null;
+            /**
+             * Format: date
+             * @example 1995-03-10
+             */
+            dateOfBirth?: string | null;
+            /**
+             * @example FEMALE
+             * @enum {string|null}
+             */
+            gender?: "MALE" | "FEMALE" | "OTHER" | null;
+            /** @example Retail */
+            sector?: string | null;
+            cvSharedWith?: string | null;
             customFields?: {
                 [key: string]: (string | number | boolean) | null;
             };
@@ -13749,10 +13784,33 @@ export interface components {
             education?: string | null;
             ownsTwoWheeler?: boolean | null;
             notes?: string | null;
+            /**
+             * Format: date
+             * @example 1995-03-10
+             */
+            dateOfBirth?: string | null;
+            /**
+             * @example FEMALE
+             * @enum {string|null}
+             */
+            gender?: "MALE" | "FEMALE" | "OTHER" | null;
+            /** @example Retail */
+            sector?: string | null;
+            cvSharedWith?: string | null;
             customFields?: {
                 [key: string]: (string | number | boolean) | null;
             };
             vendorRemark?: string | null;
+        };
+        ParsedResumeResponse: {
+            textFound: boolean;
+            name: string | null;
+            phone: string | null;
+            email: string | null;
+            /** Format: date */
+            dateOfBirth: string | null;
+            /** @enum {string|null} */
+            gender: "MALE" | "FEMALE" | "OTHER" | null;
         };
         /** @enum {string} */
         CandidateFieldType: "TEXT" | "NUMBER" | "DATE" | "BOOLEAN" | "SELECT";
@@ -13936,7 +13994,7 @@ export interface components {
             /** @enum {string} */
             channel: "CALL" | "WHATSAPP" | "EMAIL" | "SMS";
             /** @enum {string} */
-            outcome: "INTERESTED" | "CALL_BACK_LATER" | "NO_RESPONSE" | "NOT_INTERESTED" | "DO_NOT_CONTACT";
+            outcome: "INTERESTED" | "CALL_BACK_LATER" | "NO_RESPONSE" | "NOT_INTERESTED" | "DO_NOT_CONTACT" | "NOT_CONNECTED";
             contactedBy: components["schemas"]["CandidateNoteAuthor"];
             /** Format: date-time */
             createdAt: string;
@@ -13972,7 +14030,7 @@ export interface components {
             /** @enum {string} */
             channel: "CALL" | "WHATSAPP" | "EMAIL" | "SMS";
             /** @enum {string} */
-            outcome: "INTERESTED" | "CALL_BACK_LATER" | "NO_RESPONSE" | "NOT_INTERESTED" | "DO_NOT_CONTACT";
+            outcome: "INTERESTED" | "CALL_BACK_LATER" | "NO_RESPONSE" | "NOT_INTERESTED" | "DO_NOT_CONTACT" | "NOT_CONNECTED";
             note: string | null;
             contactedBy: components["schemas"]["CandidateNoteAuthor"];
             /** Format: date-time */
@@ -13992,8 +14050,8 @@ export interface components {
             /** @enum {string} */
             channel: "CALL" | "WHATSAPP" | "EMAIL" | "SMS";
             /** @enum {string} */
-            outcome: "INTERESTED" | "CALL_BACK_LATER" | "NO_RESPONSE" | "NOT_INTERESTED" | "DO_NOT_CONTACT";
-            /** @example Open to Pune roles after March. */
+            outcome: "INTERESTED" | "CALL_BACK_LATER" | "NO_RESPONSE" | "NOT_INTERESTED" | "DO_NOT_CONTACT" | "NOT_CONNECTED";
+            /** @example Phone switched off, will try again tomorrow. */
             note?: string | null;
         };
         ReverseCandidateContactDto: {
@@ -14384,6 +14442,11 @@ export interface components {
             noticePeriodDays: number | null;
             currentLocation: string | null;
             education: string | null;
+            /** Format: date */
+            dateOfBirth: string | null;
+            gender: string | null;
+            sector: string | null;
+            cvSharedWith: string | null;
             notes: string | null;
             resumeFileName: string | null;
             /** Format: date-time */
@@ -29535,6 +29598,40 @@ export interface operations {
             };
             /** @description Not found or outside your scope. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CandidatesController_parseResume: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description PDF, DOC or DOCX, at most 2 MB. Read for name, phone, email, date of birth and gender; nothing is stored. */
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParsedResumeResponse"];
+                };
+            };
+            /** @description No file, not a PDF/DOC/DOCX, or larger than 2 MB. */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };

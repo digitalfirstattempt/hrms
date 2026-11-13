@@ -1,6 +1,6 @@
 "use client";
 
-import { canLogCandidatePrivacy, canSeeVendorSeats, canMergeCandidates, canNoteCandidate, canReengage, canWhatsAppCandidate, JOINING_READ_ROLES } from "@fa/shared";
+import { ageOn, CANDIDATE_GENDER_LABEL, canLogCandidatePrivacy, canSeeVendorSeats, canMergeCandidates, canNoteCandidate, canReengage, canWhatsAppCandidate, JOINING_READ_ROLES } from "@fa/shared";
 import { Archive, Columns3, Download, MessageCircle, Pencil } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -17,7 +17,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { errorMessage } from "@/lib/api/errors";
 import { candidateCode, vendorCode } from "@/lib/codes";
 import { saveBlob } from "@/lib/save-blob";
-import { formatDateTime } from "@/lib/datetime";
+import { formatBusinessDay, formatDateTime, todayInIndia } from "@/lib/datetime";
 import { useCandidateFields } from "@/lib/candidate-fields";
 import { formatExperience } from "@/lib/experience";
 import { formatFileSize } from "@/lib/file-size";
@@ -66,6 +66,12 @@ export function CandidateDetailSheet({
 }
 
 /** Where the candidate is in the pipeline: their latest submissions and a link to the board filtered to them (T-038). */
+/** " (30 years)" for a birth date, "" when the age cannot be worked out. */
+function ageLabel(dateOfBirth: string): string {
+  const age = ageOn(dateOfBirth, todayInIndia());
+  return age === null ? "" : ` (${age} ${age === 1 ? "year" : "years"})`;
+}
+
 function PipelineSection({ candidateId }: { candidateId: string }) {
   const { data, error } = useCandidateSubmissions(candidateId);
   return (
@@ -214,6 +220,10 @@ function CandidateDetail({ candidateId, onClose, onEdit }: { candidateId: string
     ],
     ["Location", candidate.currentLocation],
     ["Education", candidate.education],
+    ["Date of birth", candidate.dateOfBirth === null ? null : <span key="dob" className="tabular">{`${formatBusinessDay(candidate.dateOfBirth)}${ageLabel(candidate.dateOfBirth)}`}</span>],
+    ["Gender", candidate.gender && CANDIDATE_GENDER_LABEL[candidate.gender]],
+    ["Sector", candidate.sector],
+    ["CV shared with", candidate.cvSharedWith ?? "Not shared"],
     ["Two-wheeler", candidate.ownsTwoWheeler === null ? null : candidate.ownsTwoWheeler ? "Yes" : "No"],
     ["Owner", candidate.owner.id === me.id ? `${candidate.owner.name} (you)` : candidate.owner.name],
     ["Vendor", candidate.vendor && `${candidate.vendor.name} (${vendorCode(candidate.vendor.code)})`],

@@ -2344,6 +2344,13 @@ model Candidate {
   education        String?
   ownsTwoWheeler   Boolean?
   notes            String?
+  /// Date of birth (T-1647, FLOW-027). Age is worked out from it, never stored.
+  dateOfBirth      DateTime? @db.Date
+  gender           CandidateGender?
+  /// Industry or sector the candidate works in, free text (T-1647).
+  sector           String?
+  /// Who the CV was shared with (a manager or a group), free text; null = not shared (T-1647).
+  cvSharedWith     String?
 
   // Current resume (T-301, D-023). One file per candidate; an upload replaces it.
   /// Server-generated storage key (uuid + extension) under UPLOAD_DIR. Never a client path.
@@ -2441,12 +2448,20 @@ enum ContactChannel {
 }
 
 /// What came of a re-engagement contact (T-843, D-183). DO_NOT_CONTACT ends rediscovery for good.
+enum CandidateGender {
+  MALE
+  FEMALE
+  OTHER
+}
+
 enum ContactOutcome {
   INTERESTED
   CALL_BACK_LATER
   NO_RESPONSE
   NOT_INTERESTED
   DO_NOT_CONTACT
+  /// The call did not connect; a reason is required (T-1647, CHECK candidate_contacts_not_connected_reason).
+  NOT_CONNECTED
 }
 
 /// One attempt to contact a candidate again (T-843, F-110, D-183): who, when, how, and the outcome. Append-only.

@@ -9352,6 +9352,50 @@
         ]
       }
     },
+    "/candidates/resume-parse": {
+      "post": {
+        "operationId": "CandidatesController_parseResume",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "description": "PDF, DOC or DOCX, at most 2 MB. Read for name, phone, email, date of birth and gender; nothing is stored.",
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ParsedResumeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No file, not a PDF/DOC/DOCX, or larger than 2 MB."
+          }
+        },
+        "tags": [
+          "Candidates"
+        ]
+      }
+    },
     "/candidates/{id}/resume": {
       "put": {
         "operationId": "CandidatesController_uploadResume",
@@ -49193,6 +49237,28 @@
             "type": "string",
             "nullable": true
           },
+          "dateOfBirth": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "gender": {
+            "type": "string",
+            "enum": [
+              "MALE",
+              "FEMALE",
+              "OTHER"
+            ],
+            "nullable": true
+          },
+          "sector": {
+            "type": "string",
+            "nullable": true
+          },
+          "cvSharedWith": {
+            "type": "string",
+            "nullable": true
+          },
           "customFields": {
             "type": "object",
             "additionalProperties": {
@@ -49268,6 +49334,10 @@
           "education",
           "ownsTwoWheeler",
           "notes",
+          "dateOfBirth",
+          "gender",
+          "sector",
+          "cvSharedWith",
           "customFields",
           "vendor",
           "vendorSeat",
@@ -49423,6 +49493,31 @@
             "type": "string",
             "nullable": true
           },
+          "dateOfBirth": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "example": "1995-03-10"
+          },
+          "gender": {
+            "type": "string",
+            "enum": [
+              "MALE",
+              "FEMALE",
+              "OTHER"
+            ],
+            "nullable": true,
+            "example": "FEMALE"
+          },
+          "sector": {
+            "type": "string",
+            "nullable": true,
+            "example": "Retail"
+          },
+          "cvSharedWith": {
+            "type": "string",
+            "nullable": true
+          },
           "customFields": {
             "type": "object",
             "additionalProperties": {
@@ -49508,6 +49603,31 @@
             "type": "string",
             "nullable": true
           },
+          "dateOfBirth": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "example": "1995-03-10"
+          },
+          "gender": {
+            "type": "string",
+            "enum": [
+              "MALE",
+              "FEMALE",
+              "OTHER"
+            ],
+            "nullable": true,
+            "example": "FEMALE"
+          },
+          "sector": {
+            "type": "string",
+            "nullable": true,
+            "example": "Retail"
+          },
+          "cvSharedWith": {
+            "type": "string",
+            "nullable": true
+          },
           "customFields": {
             "type": "object",
             "additionalProperties": {
@@ -49531,6 +49651,48 @@
             "maxLength": 500
           }
         }
+      },
+      "ParsedResumeResponse": {
+        "type": "object",
+        "properties": {
+          "textFound": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "phone": {
+            "type": "string",
+            "nullable": true
+          },
+          "email": {
+            "type": "string",
+            "nullable": true
+          },
+          "dateOfBirth": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "gender": {
+            "type": "string",
+            "enum": [
+              "MALE",
+              "FEMALE",
+              "OTHER"
+            ],
+            "nullable": true
+          }
+        },
+        "required": [
+          "textFound",
+          "name",
+          "phone",
+          "email",
+          "dateOfBirth",
+          "gender"
+        ]
       },
       "CandidateFieldType": {
         "type": "string",
@@ -50226,7 +50388,8 @@
               "CALL_BACK_LATER",
               "NO_RESPONSE",
               "NOT_INTERESTED",
-              "DO_NOT_CONTACT"
+              "DO_NOT_CONTACT",
+              "NOT_CONNECTED"
             ]
           },
           "contactedBy": {
@@ -50376,7 +50539,8 @@
               "CALL_BACK_LATER",
               "NO_RESPONSE",
               "NOT_INTERESTED",
-              "DO_NOT_CONTACT"
+              "DO_NOT_CONTACT",
+              "NOT_CONNECTED"
             ]
           },
           "note": {
@@ -50460,14 +50624,15 @@
               "CALL_BACK_LATER",
               "NO_RESPONSE",
               "NOT_INTERESTED",
-              "DO_NOT_CONTACT"
+              "DO_NOT_CONTACT",
+              "NOT_CONNECTED"
             ]
           },
           "note": {
             "type": "string",
             "nullable": true,
             "maxLength": 500,
-            "example": "Open to Pune roles after March."
+            "example": "Phone switched off, will try again tomorrow."
           }
         },
         "required": [
@@ -51885,6 +52050,23 @@
             "type": "string",
             "nullable": true
           },
+          "dateOfBirth": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "gender": {
+            "type": "string",
+            "nullable": true
+          },
+          "sector": {
+            "type": "string",
+            "nullable": true
+          },
+          "cvSharedWith": {
+            "type": "string",
+            "nullable": true
+          },
           "notes": {
             "type": "string",
             "nullable": true
@@ -51910,6 +52092,10 @@
           "noticePeriodDays",
           "currentLocation",
           "education",
+          "dateOfBirth",
+          "gender",
+          "sector",
+          "cvSharedWith",
           "notes",
           "resumeFileName",
           "createdAt"

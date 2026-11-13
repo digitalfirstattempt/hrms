@@ -1,4 +1,4 @@
-import type { Page } from '@fa/shared';
+import { CANDIDATE_GENDERS, type CandidateGender, type Page } from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
 import { CandidateResumeResponse } from './candidate-resume.response.js';
 
@@ -82,6 +82,20 @@ export class CandidateResponse {
 
   @ApiProperty({ type: String, nullable: true })
   notes: string | null;
+
+  /** `YYYY-MM-DD` (T-1647). */
+  @ApiProperty({ type: String, format: 'date', nullable: true })
+  dateOfBirth: string | null;
+
+  @ApiProperty({ enum: CANDIDATE_GENDERS, nullable: true })
+  gender: CandidateGender | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  sector: string | null;
+
+  /** Who the CV was shared with; null = not shared. */
+  @ApiProperty({ type: String, nullable: true })
+  cvSharedWith: string | null;
 
   /**
    * Values of the agency's custom fields, field id to value (T-845, F-112). Includes values of archived fields; the
