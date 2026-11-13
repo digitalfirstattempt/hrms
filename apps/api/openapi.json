@@ -18906,6 +18906,7 @@
                 "REQUIREMENT_APPROVAL_ASKED",
                 "REQUIREMENT_APPROVAL_DECIDED",
                 "VENDOR_DOCUMENT_DUE",
+                "REPLACEMENT_DEADLINE",
                 "INVOICE_APPROVAL_ASKED",
                 "INVOICE_APPROVAL_DECIDED",
                 "AUTOMATION_NOTICE",
@@ -19073,6 +19074,202 @@
         },
         "tags": [
           "Notifications"
+        ]
+      }
+    },
+    "/replacement-cases": {
+      "get": {
+        "operationId": "ReplacementCasesController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "OPEN",
+                "FULFILLED",
+                "CANCELLED"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplacementCasePage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          }
+        },
+        "tags": [
+          "ReplacementCases"
+        ]
+      },
+      "post": {
+        "operationId": "ReplacementCasesController_open",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenReplacementCaseDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplacementCaseResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          },
+          "409": {
+            "description": "A case is already open for it."
+          }
+        },
+        "tags": [
+          "ReplacementCases"
+        ]
+      }
+    },
+    "/replacement-cases/{id}/link": {
+      "post": {
+        "operationId": "ReplacementCasesController_link",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkReplacementDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplacementCaseResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          },
+          "409": {
+            "description": "The case is already closed."
+          }
+        },
+        "tags": [
+          "ReplacementCases"
+        ]
+      }
+    },
+    "/replacement-cases/{id}/cancel": {
+      "post": {
+        "operationId": "ReplacementCasesController_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelReplacementCaseDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplacementCaseResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          },
+          "409": {
+            "description": "The case is already closed."
+          }
+        },
+        "tags": [
+          "ReplacementCases"
         ]
       }
     },
@@ -38118,6 +38315,7 @@
                 "REQUIREMENT_APPROVAL_ASKED",
                 "REQUIREMENT_APPROVAL_DECIDED",
                 "VENDOR_DOCUMENT_DUE",
+                "REPLACEMENT_DEADLINE",
                 "INVOICE_APPROVAL_ASKED",
                 "INVOICE_APPROVAL_DECIDED",
                 "AUTOMATION_NOTICE",
@@ -52347,6 +52545,10 @@
             "type": "number",
             "nullable": true
           },
+          "replacementDeadlineDays": {
+            "type": "number",
+            "nullable": true
+          },
           "feeModel": {
             "type": "string",
             "enum": [
@@ -52473,6 +52675,7 @@
           "state",
           "billingDays",
           "creditDays",
+          "replacementDeadlineDays",
           "feeModel",
           "serviceType",
           "feePaise",
@@ -52779,6 +52982,12 @@
             "minimum": 0,
             "maximum": 180
           },
+          "replacementDeadlineDays": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 365
+          },
           "feeModel": {
             "type": "string",
             "enum": [
@@ -52900,6 +53109,12 @@
             "nullable": true,
             "minimum": 0,
             "maximum": 180
+          },
+          "replacementDeadlineDays": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 365
           },
           "feeModel": {
             "type": "string",
@@ -58495,6 +58710,7 @@
               "REQUIREMENT_APPROVAL_ASKED",
               "REQUIREMENT_APPROVAL_DECIDED",
               "VENDOR_DOCUMENT_DUE",
+              "REPLACEMENT_DEADLINE",
               "INVOICE_APPROVAL_ASKED",
               "INVOICE_APPROVAL_DECIDED",
               "AUTOMATION_NOTICE",
@@ -58652,6 +58868,7 @@
                 "REQUIREMENT_APPROVAL_ASKED",
                 "REQUIREMENT_APPROVAL_DECIDED",
                 "VENDOR_DOCUMENT_DUE",
+                "REPLACEMENT_DEADLINE",
                 "INVOICE_APPROVAL_ASKED",
                 "INVOICE_APPROVAL_DECIDED",
                 "AUTOMATION_NOTICE",
@@ -58721,6 +58938,7 @@
                 "REQUIREMENT_APPROVAL_ASKED",
                 "REQUIREMENT_APPROVAL_DECIDED",
                 "VENDOR_DOCUMENT_DUE",
+                "REPLACEMENT_DEADLINE",
                 "INVOICE_APPROVAL_ASKED",
                 "INVOICE_APPROVAL_DECIDED",
                 "AUTOMATION_NOTICE",
@@ -58748,6 +58966,225 @@
         },
         "required": [
           "muted"
+        ]
+      },
+      "ReplacementClient": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name"
+        ]
+      },
+      "ReplacementCandidate": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name"
+        ]
+      },
+      "ReplacementJoining": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "joiningDate": {
+            "type": "string",
+            "example": "2026-11-03"
+          },
+          "candidate": {
+            "$ref": "#/components/schemas/ReplacementCandidate"
+          }
+        },
+        "required": [
+          "id",
+          "joiningDate",
+          "candidate"
+        ]
+      },
+      "ReplacementPerson": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "ReplacementCaseResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "OPEN",
+              "FULFILLED",
+              "CANCELLED"
+            ]
+          },
+          "client": {
+            "$ref": "#/components/schemas/ReplacementClient"
+          },
+          "originalJoining": {
+            "$ref": "#/components/schemas/ReplacementJoining"
+          },
+          "replacementJoining": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReplacementJoining"
+              }
+            ]
+          },
+          "deadlineOn": {
+            "type": "string",
+            "example": "2026-11-20"
+          },
+          "daysLeft": {
+            "type": "number",
+            "nullable": true
+          },
+          "overdue": {
+            "type": "boolean"
+          },
+          "replacementEndsOn": {
+            "type": "string",
+            "nullable": true,
+            "example": "2027-02-01"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "openedBy": {
+            "$ref": "#/components/schemas/ReplacementPerson"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "closedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "client",
+          "originalJoining",
+          "replacementJoining",
+          "deadlineOn",
+          "daysLeft",
+          "overdue",
+          "replacementEndsOn",
+          "note",
+          "openedBy",
+          "createdAt",
+          "closedAt"
+        ]
+      },
+      "ReplacementCasePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReplacementCaseResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "OpenReplacementCaseDto": {
+        "type": "object",
+        "properties": {
+          "joiningId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "joiningId"
+        ]
+      },
+      "LinkReplacementDto": {
+        "type": "object",
+        "properties": {
+          "replacementJoiningId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "replacementJoiningId"
+        ]
+      },
+      "CancelReplacementCaseDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "example": "The client withdrew the opening.",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "reason"
         ]
       },
       "DashboardPeriods": {
@@ -80185,6 +80622,7 @@
               "REQUIREMENT_APPROVAL_ASKED",
               "REQUIREMENT_APPROVAL_DECIDED",
               "VENDOR_DOCUMENT_DUE",
+              "REPLACEMENT_DEADLINE",
               "INVOICE_APPROVAL_ASKED",
               "INVOICE_APPROVAL_DECIDED",
               "AUTOMATION_NOTICE",
