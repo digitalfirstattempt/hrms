@@ -68,6 +68,7 @@ model Agency {
   earningComponents              EarningComponent[]
   employerContributionComponents EmployerContributionComponent[]
   employerCostExemptions         EmployerCostExemption[]
+  payrollCyclePolicies           PayrollCyclePolicy[]
   invoiceSeries                  InvoiceSeries[]
   invoiceNoteSeries              InvoiceNoteSeries[]
   invoices                       Invoice[]
@@ -925,6 +926,7 @@ model User {
   employerCostExemptions                EmployerCostExemption[]               @relation("EmployerCostExemptionSubject")
   employerCostExemptionsCreated         EmployerCostExemption[]               @relation("EmployerCostExemptionCreatedBy")
   employerCostExemptionChanges          EmployerCostExemptionChange[]         @relation("EmployerCostExemptionChangeBy")
+  payrollCyclePoliciesCreated           PayrollCyclePolicy[]                  @relation("PayrollCyclePolicyCreatedBy")
   salaryChanges                         SalaryChange[]                        @relation("SalaryChangeUser")
   salaryChangesMade                     SalaryChange[]                        @relation("SalaryChangeBy")
   noticePeriodChanges                   NoticePeriodChange[]                  @relation("NoticePeriodChangeUser")
@@ -3611,6 +3613,33 @@ model EmployerContributionComponentChange {
   @@index([changedById])
   @@index([createdAt])
   @@map("employer_contribution_component_changes")
+}
+
+/// A dated version of the agency's payroll cycle rules (T-1636, D-1161). Versions are written once and never edited or deleted;
+/// the version in force on a day is the one with the latest `effectiveFrom` on or before it, so a past cycle keeps the rules it ran
+/// with. `version` counts up per agency and is the audit history (who, when, why). No row means the calendar month.
+/// CHECK `payroll_cycle_policies_start_day`: cycleStartDay 1 to 28.
+model PayrollCyclePolicy {
+  id            String   @id @default(uuid())
+  agencyId      String
+  agency        Agency   @relation(fields: [agencyId], references: [id])
+  version       Int
+  /// First day (India) these rules apply.
+  effectiveFrom DateTime @db.Date
+  /// The day of the month a payroll cycle starts: 1 is the calendar month, 26 means the 26th to the 25th.
+  cycleStartDay Int
+  /// Why the rules changed, as the Owner wrote it.
+  reason        String
+  createdById   String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  createdBy User @relation("PayrollCyclePolicyCreatedBy", fields: [createdById], references: [id])
+
+  @@unique([agencyId, version])
+  @@unique([agencyId, effectiveFrom])
+  @@index([createdById])
+  @@map("payroll_cycle_policies")
 }
 
 /// What an employer cost exemption audit row records (T-1100, D-1101).

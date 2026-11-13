@@ -1,0 +1,51 @@
+import type { Role } from "./roles.js";
+
+/** Who writes payroll cycle policy versions (T-1636, D-1161): the Owner only. */
+export const PAYROLL_CYCLE_POLICY_WRITE_ROLES = ["BOSS"] as const satisfies readonly Role[];
+
+/** Who reads them: the Owner, and Accounts read-only. */
+export const PAYROLL_CYCLE_POLICY_READ_ROLES = ["BOSS", "ACCOUNTS"] as const satisfies readonly Role[];
+
+/** The latest day of a month a cycle may start on, so every month has it. */
+export const PAYROLL_CYCLE_START_DAY_MAX = 28;
+
+export const PAYROLL_CYCLE_REASON_MAX = 200;
+
+/** The cycle start day when no version is in force: the calendar month. */
+export const DEFAULT_CYCLE_START_DAY = 1;
+
+/** One dated version, as far as picking the one in force needs. */
+export interface CyclePolicyVersion {
+  effectiveFrom: string;
+  cycleStartDay: number;
+}
+
+/** The version in force on `day` (`YYYY-MM-DD`): the latest `effectiveFrom` on or before it, or null. */
+export function cyclePolicyInForce<T extends CyclePolicyVersion>(versions: readonly T[], day: string): T | null {
+  let best: T | null = null;
+  for (const v of versions) {
+    if (v.effectiveFrom <= day && (best === null || v.effectiveFrom > best.effectiveFrom)) best = v;
+  }
+  return best;
+}
+
+function shiftMonth(month: string, by: number): string {
+  const [y, m] = month.split("-").map(Number) as [number, number];
+  const index = y * 12 + (m - 1) + by;
+  return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, "0")}`;
+}
+
+function lastDayOf(month: string): number {
+  const [y, m] = month.split("-").map(Number) as [number, number];
+  return new Date(Date.UTC(y, m, 0)).getUTCDate();
+}
+
+/**
+ * The days payroll cycle `month` (`YYYY-MM`) covers for a start day. Start day 1 is the calendar month; start day 26 makes
+ * cycle 2026-11 run 26 Oct to 25 Nov (a cycle is named for the month it ends in).
+ */
+export function cycleDates(month: string, startDay: number): { first: string; last: string } {
+  if (startDay <= 1) return { first: `${month}-01`, last: `${month}-${String(lastDayOf(month)).padStart(2, "0")}` };
+  const before = shiftMonth(month, -1);
+  return { first: `${before}-${String(startDay).padStart(2, "0")}`, last: `${month}-${String(startDay - 1).padStart(2, "0")}` };
+}

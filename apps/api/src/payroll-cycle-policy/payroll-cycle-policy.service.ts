@@ -1,0 +1,156 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+} from '@nestjs/common';
+import {
+  DEFAULT_CYCLE_START_DAY,
+  cycleDates,
+  cyclePolicyInForce,
+} from '@fa/shared';
+import type { SessionUser } from '../auth/dto/session-user.response.js';
+import { fromDbDate, indiaDay, toDbDate } from '../common/date-only.js';
+import { pageArgs } from '../common/pagination.query.js';
+import type { PaginationQuery } from '../common/pagination.query.js';
+import { isUniqueViolation } from '../common/prisma-errors.js';
+import type { Prisma } from '../generated/prisma/client.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import type { CreatePayrollCyclePolicyDto } from './dto/create-payroll-cycle-policy.dto.js';
+import type {
+  PayrollCycleForMonthResponse,
+  PayrollCyclePolicyPage,
+  PayrollCyclePolicyResponse,
+} from './dto/payroll-cycle-policy.response.js';
+
+type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
+
+const SELECT = {
+  id: true,
+  version: true,
+  effectiveFrom: true,
+  cycleStartDay: true,
+  reason: true,
+  createdAt: true,
+  createdBy: { select: { name: true } },
+} satisfies Prisma.PayrollCyclePolicySelect;
+
+type Row = Prisma.PayrollCyclePolicyGetPayload<{ select: typeof SELECT }>;
+
+const TAKEN = 'A version already starts on that day. Pick another date.';
+
+function toResponse(
+  row: Row,
+  inForceId: string | null,
+): PayrollCyclePolicyResponse {
+  return {
+    id: row.id,
+    version: row.version,
+    effectiveFrom: fromDbDate(row.effectiveFrom),
+    cycleStartDay: row.cycleStartDay,
+    reason: row.reason,
+    createdByName: row.createdBy.name,
+    createdAt: row.createdAt.toISOString(),
+    inForce: row.id === inForceId,
+  };
+}
+
+/**
+ * Dated, versioned payroll cycle rules (T-1636, D-1161). Versions are append-only: a change is a new version with an effective
+ * date today or later, so a past cycle keeps the version it ran with. The version in force on a day is the latest one whose
+ * date is on or before it (`cyclePolicyInForce`). No version means the calendar month.
+ */
+@Injectable()
+export class PayrollCyclePolicyService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async list(
+    caller: Caller,
+    query: PaginationQuery,
+    now = new Date(),
+  ): Promise<PayrollCyclePolicyPage> {
+    const where = { agencyId: caller.agencyId };
+    const [rows, total, all] = await this.prisma.$transaction([
+      this.prisma.payrollCyclePolicy.findMany({
+        where,
+        select: SELECT,
+        orderBy: [{ effectiveFrom: 'desc' }, { id: 'asc' }],
+        ...pageArgs(query),
+      }),
+      this.prisma.payrollCyclePolicy.count({ where }),
+      this.prisma.payrollCyclePolicy.findMany({
+        where,
+        select: { id: true, effectiveFrom: true, cycleStartDay: true },
+      }),
+    ]);
+    const current = cyclePolicyInForce(
+      all.map((r) => ({ ...r, effectiveFrom: fromDbDate(r.effectiveFrom) })),
+      indiaDay(now),
+    );
+    return {
+      items: rows.map((r) => toResponse(r, current?.id ?? null)),
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+    };
+  }
+
+  /** The cycle a month runs with, from the version in force on the month's first day (the calendar month's, not the cycle's). */
+  async forMonth(
+    caller: Caller,
+    month: string,
+  ): Promise<PayrollCycleForMonthResponse> {
+    const rows = await this.prisma.payrollCyclePolicy.findMany({
+      where: { agencyId: caller.agencyId },
+      select: { version: true, effectiveFrom: true, cycleStartDay: true },
+    });
+    const version = cyclePolicyInForce(
+      rows.map((r) => ({ ...r, effectiveFrom: fromDbDate(r.effectiveFrom) })),
+      `${month}-01`,
+    );
+    const cycleStartDay = version?.cycleStartDay ?? DEFAULT_CYCLE_START_DAY;
+    return {
+      month,
+      cycleStartDay,
+      ...cycleDates(month, cycleStartDay),
+      version: version?.version ?? null,
+    };
+  }
+
+  async create(
+    caller: Caller,
+    dto: CreatePayrollCyclePolicyDto,
+    now = new Date(),
+  ): Promise<PayrollCyclePolicyResponse> {
+    if (fromDbDate(toDbDate(dto.effectiveFrom)) !== dto.effectiveFrom) {
+      throw new BadRequestException('Enter a real effective date.');
+    }
+    if (dto.effectiveFrom < indiaDay(now)) {
+      throw new BadRequestException(
+        'The effective date cannot be in the past. Earlier cycles keep the rules they ran with.',
+      );
+    }
+    try {
+      const row = await this.prisma.$transaction(async (tx) => {
+        const latest = await tx.payrollCyclePolicy.aggregate({
+          where: { agencyId: caller.agencyId },
+          _max: { version: true },
+        });
+        return tx.payrollCyclePolicy.create({
+          data: {
+            agencyId: caller.agencyId,
+            version: (latest._max.version ?? 0) + 1,
+            effectiveFrom: toDbDate(dto.effectiveFrom),
+            cycleStartDay: dto.cycleStartDay,
+            reason: dto.reason,
+            createdById: caller.id,
+          },
+          select: SELECT,
+        });
+      });
+      return toResponse(row, null);
+    } catch (error) {
+      if (isUniqueViolation(error)) throw new ConflictException(TAKEN);
+      throw error;
+    }
+  }
+}

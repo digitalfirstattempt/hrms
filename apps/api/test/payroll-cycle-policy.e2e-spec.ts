@@ -1,0 +1,127 @@
+import { INestApplication } from '@nestjs/common';
+import request from 'supertest';
+import { PrismaService } from './../src/prisma/prisma.service.js';
+import {
+  type TestUser,
+  bootApp,
+  createDeepa,
+  sessionFor,
+  userIds,
+} from './helpers.js';
+
+const BASE = '/api/v1/payroll-cycle-policies';
+
+describe('Payroll cycle policy (e2e, T-1636)', () => {
+  let app: INestApplication;
+  let prisma: PrismaService;
+  let boss: TestUser;
+  let manager: TestUser;
+  let accounts: TestUser;
+  let recruiter: TestUser;
+
+  const call = async (
+    user: TestUser,
+    method: 'get' | 'post',
+    path = '',
+    body?: object,
+  ) => {
+    const req = request(app.getHttpServer())
+      [method](`${BASE}${path}`)
+      .set('Cookie', await sessionFor(user))
+      .set('X-Requested-With', 'fetch');
+    return body ? req.send(body) : req;
+  };
+
+  beforeAll(async () => {
+    ({ app, prisma } = await bootApp());
+    boss = await createDeepa('BOSS');
+    manager = await createDeepa('MANAGER', boss.id);
+    accounts = await createDeepa('ACCOUNTS', manager.id);
+    recruiter = await createDeepa('RECRUITER', manager.id);
+  });
+
+  afterAll(async () => {
+    await prisma.payrollCyclePolicy.deleteMany({
+      where: { createdById: { in: userIds } },
+    });
+  });
+
+  it('only the Owner adds a version; Accounts reads; others are refused', async () => {
+    const body = {
+      effectiveFrom: '2040-01-01',
+      cycleStartDay: 26,
+      reason: 'Pay on the 5th',
+    };
+    expect((await call(accounts, 'post', '', body)).status).toBe(403);
+    expect((await call(manager, 'post', '', body)).status).toBe(403);
+    expect((await call(recruiter, 'get')).status).toBe(403);
+    expect((await call(accounts, 'get')).status).toBe(200);
+    const made = await call(boss, 'post', '', body);
+    expect(made.status).toBe(201);
+    expect(made.body).toMatchObject({
+      version: 1,
+      effectiveFrom: '2040-01-01',
+      cycleStartDay: 26,
+    });
+  });
+
+  it('refuses a past date, a bad start day, a missing reason and a repeated day', async () => {
+    const ok = {
+      effectiveFrom: '2040-06-01',
+      cycleStartDay: 1,
+      reason: 'Back',
+    };
+    expect(
+      (await call(boss, 'post', '', { ...ok, effectiveFrom: '2020-01-01' }))
+        .status,
+    ).toBe(400);
+    expect(
+      (await call(boss, 'post', '', { ...ok, cycleStartDay: 29 })).status,
+    ).toBe(400);
+    expect((await call(boss, 'post', '', { ...ok, reason: ' ' })).status).toBe(
+      400,
+    );
+    expect(
+      (await call(boss, 'post', '', { ...ok, effectiveFrom: '2040-02-31' }))
+        .status,
+    ).toBe(400);
+    expect((await call(boss, 'post', '', ok)).status).toBe(201);
+    expect((await call(boss, 'post', '', ok)).status).toBe(409);
+  });
+
+  it('a cycle uses the version in force on its date; earlier cycles keep theirs', async () => {
+    const before = await call(accounts, 'get', '/for-month?month=2039-12');
+    expect(before.body).toMatchObject({
+      version: null,
+      cycleStartDay: 1,
+      first: '2039-12-01',
+      last: '2039-12-31',
+    });
+    const first = await call(accounts, 'get', '/for-month?month=2040-05');
+    expect(first.body).toMatchObject({
+      version: 1,
+      cycleStartDay: 26,
+      first: '2040-04-26',
+      last: '2040-05-25',
+    });
+    const second = await call(accounts, 'get', '/for-month?month=2040-07');
+    expect(second.body).toMatchObject({
+      version: 2,
+      cycleStartDay: 1,
+      first: '2040-07-01',
+      last: '2040-07-31',
+    });
+    expect((await call(accounts, 'get', '/for-month?month=bad')).status).toBe(
+      400,
+    );
+  });
+
+  it('lists the history newest first, paginated', async () => {
+    const res = await call(boss, 'get', '?pageSize=1');
+    expect(res.status).toBe(200);
+    expect(res.body.total).toBeGreaterThanOrEqual(2);
+    expect(res.body.items).toHaveLength(1);
+    expect(res.body.items[0].version).toBe(2);
+    expect(res.body.items[0].createdByName).toBeTruthy();
+  });
+});

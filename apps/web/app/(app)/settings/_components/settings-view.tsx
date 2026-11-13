@@ -12,6 +12,7 @@ import { DeductionOverridesSection } from "./deduction-overrides-section";
 import { DeductionsSection } from "./deductions-section";
 import { EarningsSection } from "./earnings-section";
 import { EmployerContributionsSection } from "./employer-contributions-section";
+import { PayrollCycleSection } from "./payroll-cycle-section";
 import { AutomationApprovalsSection } from "./automation-approvals-section";
 import { AutomationSection } from "./automation-section";
 import { IntegrationsSection } from "./integrations-section";
@@ -58,6 +59,7 @@ const OWNER_SECTIONS: readonly Section[] = [
   { id: "exceptions", label: "Deduction exceptions", node: <DeductionOverridesSection /> },
   { id: "tax", label: "TDS on salary", node: <TaxSection /> },
   { id: "contributions", label: "Employer contributions", node: <EmployerContributionsSection /> },
+  { id: "payroll-cycle", label: "Payroll cycle", node: <PayrollCycleSection /> },
   { id: "configuration", label: "Configuration", node: <ConfigurationSection /> },
   { id: "permissions", label: "Permissions", node: <PermissionsSection /> },
   { id: "retention", label: "Data retention", node: <RetentionSection /> },
@@ -73,6 +75,7 @@ const OWNER_SECTIONS: readonly Section[] = [
 const ACCOUNTS_SECTIONS: readonly Section[] = [
   { id: "branding", label: "Agency branding", node: <BrandingSection /> },
   { id: "contributions", label: "Employer contributions", node: <EmployerContributionsSection /> },
+  { id: "payroll-cycle", label: "Payroll cycle", node: <PayrollCycleSection /> },
 ];
 
 /** The Settings page. Everyone gets their profile and password first; the Owner's agency settings follow. The API enforces the Owner's, so this only hides them. */
