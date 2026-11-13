@@ -13562,7 +13562,8 @@ export interface components {
             startsOn: string;
             /** Format: date */
             endsOn: string;
-            status: Record<string, never>;
+            /** @enum {string} */
+            status: "PENDING" | "ACTIVE" | "ENDED" | "CANCELLED";
             createdBy: components["schemas"]["AssigneeSummary"];
             /** Format: date-time */
             createdAt: string;
