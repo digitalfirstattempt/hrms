@@ -1008,6 +1008,8 @@ model User {
   vendorLiabilitiesRecorded             VendorPayoutLiability[]               @relation("VendorLiabilityRecordedBy")
   vendorLiabilitiesDecided              VendorPayoutLiability[]               @relation("VendorLiabilityDecidedBy")
   vendorLiabilitiesRecovered            VendorPayoutLiability[]               @relation("VendorLiabilityRecoveredBy")
+  replacementCasesOpened                ReplacementCase[]                     @relation("ReplacementCaseOpenedBy")
+  replacementCasesClosed                ReplacementCase[]                     @relation("ReplacementCaseClosedBy")
   ownedLeads                            Lead[]                                @relation("LeadOwner")
   ownedVendors                          Vendor[]                              @relation("VendorOwner")
   createdVendors                        Vendor[]                              @relation("VendorCreatedBy")
@@ -1329,6 +1331,8 @@ model Client {
   billingDays         Int?
   /// Credit days (T-833, D-192): the days after the invoice date an invoice to this client falls due. Null = the Owner's `invoices.defaultDueDays`. CHECK 0 to 180 in the migration.
   creditDays          Int?
+  /// Replacement deadline (T-1650, D-1181): days after a placed candidate drops within which this client expects a replacement. Null = none set. CHECK 1 to 365 in the migration.
+  replacementDeadlineDays Int?
   /// When the fee is earned (D-012). The amount is feePaise.
   feeModel            ClientFeeModel        @default(PER_JOINING)
   /// What the client buys (T-892, D-186). Existing rows are Recruitment.
@@ -2603,10 +2607,48 @@ model Joining {
   vendorPayouts  VendorPayout[]
   /// The incentives raised on this joining by per-joining and percent rules (T-783, D-119).
   incentives     Incentive[]
+  /// The replacement case opened when this placement dropped, and the cases this joining fulfils (T-1650, D-1181).
+  replacementCases        ReplacementCase[] @relation("ReplacementOriginal")
+  replacementFor          ReplacementCase?  @relation("ReplacementJoining")
 
   @@index([joiningDate])
   @@index([createdById])
   @@map("joinings")
+}
+
+enum ReplacementCaseStatus {
+  OPEN
+  FULFILLED
+  CANCELLED
+}
+
+/// A replacement owed to a client after a placed candidate dropped (T-1650, FLOW-041 to FLOW-044, D-1181). It keeps the
+/// original joining, the deadline (open day + the client's `replacementDeadlineDays`) and, once found, the replacement
+/// joining, whose own payout starts a fresh replacement period from its joining date. At most one live case per original.
+model ReplacementCase {
+  id                   String                @id @default(uuid())
+  originalJoiningId    String
+  replacementJoiningId String?               @unique
+  deadlineOn           DateTime              @db.Date
+  status               ReplacementCaseStatus @default(OPEN)
+  openedById           String
+  closedById           String?
+  closedAt             DateTime?
+  /// Why it was cancelled; set exactly when `status` is CANCELLED (CHECK).
+  note                 String?
+  createdAt            DateTime              @default(now())
+  updatedAt            DateTime              @updatedAt
+
+  originalJoining    Joining  @relation("ReplacementOriginal", fields: [originalJoiningId], references: [id])
+  replacementJoining Joining? @relation("ReplacementJoining", fields: [replacementJoiningId], references: [id])
+  openedBy           User     @relation("ReplacementCaseOpenedBy", fields: [openedById], references: [id])
+  closedBy           User?    @relation("ReplacementCaseClosedBy", fields: [closedById], references: [id])
+
+  @@unique([originalJoiningId], where: raw("\"status\" <> 'CANCELLED'"))
+  @@index([status, deadlineOn])
+  @@index([openedById])
+  @@index([closedById])
+  @@map("replacement_cases")
 }
 
 /// One document of the joining kit that has been ticked off (T-768, D-121). A type with no row is
@@ -3038,6 +3080,7 @@ enum NotificationKind {
   REQUIREMENT_APPROVAL_ASKED
   REQUIREMENT_APPROVAL_DECIDED
   VENDOR_DOCUMENT_DUE
+  REPLACEMENT_DEADLINE
   INVOICE_APPROVAL_ASKED
   INVOICE_APPROVAL_DECIDED
   AUTOMATION_NOTICE

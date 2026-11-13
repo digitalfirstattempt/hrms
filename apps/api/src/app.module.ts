@@ -60,6 +60,7 @@ import { JoiningsModule } from './joinings/joinings.module.js';
 import { OfferLettersModule } from './offer-letters/offer-letters.module.js';
 import { LeadsModule } from './leads/leads.module.js';
 import { MeetingsModule } from './meetings/meetings.module.js';
+import { ReplacementCasesModule } from './replacement-cases/replacement-cases.module.js';
 import { NotificationsModule } from './notifications/notifications.module.js';
 import { PaymentsModule } from './payments/payments.module.js';
 import { PayrollModule } from './payroll/payroll.module.js';
@@ -128,6 +129,7 @@ import { VendorsModule } from './vendors/vendors.module.js';
     TasksModule,
     MeetingsModule,
     NotificationsModule,
+    ReplacementCasesModule,
     AttendanceModule,
     DashboardModule,
     InterviewsModule,

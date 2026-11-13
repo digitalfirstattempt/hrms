@@ -136,6 +136,19 @@ export class CreateClientDto {
   @Max(180, { message: 'Credit days can be at most 180.' })
   creditDays?: number | null;
 
+  /** Days after a placed candidate drops within which a replacement is due; null = none set (T-1650, D-1181). */
+  @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    minimum: 1,
+    maximum: 365,
+  })
+  @IsOptional()
+  @IsInt({ message: 'Replacement deadline days must be a whole number.' })
+  @Min(1, { message: 'Replacement deadline days must be at least 1.' })
+  @Max(365, { message: 'Replacement deadline days can be at most 365.' })
+  replacementDeadlineDays?: number | null;
+
   @ApiPropertyOptional({ enum: CLIENT_FEE_MODELS, default: 'PER_JOINING' })
   @unlessUndefined
   @IsIn(CLIENT_FEE_MODELS, { message: 'Choose per joining or per selection.' })

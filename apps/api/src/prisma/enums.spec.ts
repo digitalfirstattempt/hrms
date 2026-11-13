@@ -1,5 +1,6 @@
 import {
   ASSET_TYPES,
+  REPLACEMENT_CASE_STATUSES,
   PIPELINE_CHECKS,
   CANDIDATE_FIELD_TYPES,
   DATA_MIGRATION_ENTITIES,
@@ -136,6 +137,7 @@ import {
   AssetType,
   ClientAgreementKind,
   ClientAgreementStatus,
+  ReplacementCaseStatus,
   AgreementRenewalStatus,
   RateEscalationAction,
   BillingMinimumExceptionKind,
@@ -282,6 +284,7 @@ describe('Prisma enums match @fa/shared', () => {
     ['InquirySource', InquirySource, INQUIRY_SOURCES],
     ['ClientAgreementKind', ClientAgreementKind, CLIENT_AGREEMENT_KINDS],
     ['ClientAgreementStatus', ClientAgreementStatus, CLIENT_AGREEMENT_STATUSES],
+    ['ReplacementCaseStatus', ReplacementCaseStatus, REPLACEMENT_CASE_STATUSES],
     [
       'AgreementRenewalStatus',
       AgreementRenewalStatus,

@@ -72,6 +72,10 @@ export class ClientResponse {
   @ApiProperty({ type: Number, nullable: true })
   creditDays: number | null;
 
+  /** Days after a placed candidate drops within which the client expects a replacement; null = none set (T-1650). */
+  @ApiProperty({ type: Number, nullable: true })
+  replacementDeadlineDays: number | null;
+
   @ApiProperty({ enum: CLIENT_FEE_MODELS })
   feeModel: ClientFeeModel;
 
