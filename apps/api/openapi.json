@@ -11125,7 +11125,50 @@
             "description": "Invalid input, the candidate or requirement is not one of yours or not open, a required pre-screening answer is missing, or a knockout is not met."
           },
           "409": {
-            "description": "The candidate is already in the pipeline for this requirement."
+            "description": "The candidate is already in the pipeline for this requirement, or has already joined."
+          }
+        },
+        "tags": [
+          "Submissions"
+        ]
+      }
+    },
+    "/submissions/duplicate-check": {
+      "get": {
+        "operationId": "SubmissionsController_duplicateCheck",
+        "parameters": [
+          {
+            "name": "candidateId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "requirementId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DuplicateCheckResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The candidate is not one of yours."
           }
         },
         "tags": [
@@ -51496,6 +51539,78 @@
           "total",
           "page",
           "pageSize"
+        ]
+      },
+      "DuplicateOtherRequirement": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "number"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "title"
+        ]
+      },
+      "DuplicateOtherJob": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "stage": {
+            "type": "string",
+            "enum": [
+              "INTERESTED",
+              "CV_SUBMITTED",
+              "SCREENING",
+              "INTERVIEW_SCHEDULED",
+              "INTERVIEW_COMPLETED",
+              "SELECTED",
+              "JOINED",
+              "DROPPED"
+            ]
+          },
+          "requirement": {
+            "$ref": "#/components/schemas/DuplicateOtherRequirement"
+          }
+        },
+        "required": [
+          "id",
+          "stage",
+          "requirement"
+        ]
+      },
+      "DuplicateCheckResponse": {
+        "type": "object",
+        "properties": {
+          "alreadyOnThisJob": {
+            "type": "boolean"
+          },
+          "joined": {
+            "type": "boolean"
+          },
+          "activeElsewhere": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DuplicateOtherJob"
+            }
+          }
+        },
+        "required": [
+          "alreadyOnThisJob",
+          "joined",
+          "activeElsewhere"
         ]
       },
       "StageChangeResponse": {

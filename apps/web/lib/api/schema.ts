@@ -3188,6 +3188,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/submissions/duplicate-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SubmissionsController_duplicateCheck"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/submissions/{id}": {
         parameters: {
             query?: never;
@@ -14295,6 +14311,24 @@ export interface components {
             total: number;
             page: number;
             pageSize: number;
+        };
+        DuplicateOtherRequirement: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+            title: string;
+        };
+        DuplicateOtherJob: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            stage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
+            requirement: components["schemas"]["DuplicateOtherRequirement"];
+        };
+        DuplicateCheckResponse: {
+            alreadyOnThisJob: boolean;
+            joined: boolean;
+            activeElsewhere: components["schemas"]["DuplicateOtherJob"][];
         };
         StageChangeResponse: {
             /** Format: uuid */
@@ -31012,8 +31046,37 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The candidate is already in the pipeline for this requirement. */
+            /** @description The candidate is already in the pipeline for this requirement, or has already joined. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SubmissionsController_duplicateCheck: {
+        parameters: {
+            query: {
+                candidateId: string;
+                requirementId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DuplicateCheckResponse"];
+                };
+            };
+            /** @description The candidate is not one of yours. */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };

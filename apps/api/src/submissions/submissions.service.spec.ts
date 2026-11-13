@@ -12,6 +12,7 @@ import type { PrismaService } from '../prisma/prisma.service.js';
 import type { PrescreeningService } from '../prescreening/prescreening.service.js';
 import {
   ALREADY_SUBMITTED,
+  CANDIDATE_JOINED,
   CLIENT_ARCHIVED,
   MOVED_MEANWHILE,
   NO_CANDIDATE,
@@ -234,9 +235,46 @@ describe('SubmissionsService', () => {
     });
   });
 
+  describe('duplicateCheck', () => {
+    it('reports a standing application, a joined candidate and other live jobs', async () => {
+      prisma.submission.findFirst
+        .mockResolvedValueOnce({ id: SUBMISSION })
+        .mockResolvedValueOnce(null);
+      prisma.submission.findMany.mockResolvedValueOnce([
+        {
+          id: OTHER,
+          stage: 'SCREENING',
+          requirement: { id: OTHER, code: 4, title: 'Cook' },
+        },
+      ]);
+      const res = await service.duplicateCheck(as('RECRUITER'), {
+        candidateId: CANDIDATE,
+        requirementId: REQUIREMENT,
+      });
+      expect(res).toEqual({
+        alreadyOnThisJob: true,
+        joined: false,
+        activeElsewhere: [
+          {
+            id: OTHER,
+            stage: 'SCREENING',
+            requirement: { id: OTHER, code: 4, title: 'Cook' },
+          },
+        ],
+      });
+    });
+
+    it('refuses a candidate outside the caller’s scope (400)', async () => {
+      prisma.candidate.findFirst.mockResolvedValueOnce(null);
+      await expect(
+        service.duplicateCheck(as('RECRUITER'), { candidateId: CANDIDATE }),
+      ).rejects.toThrow(new BadRequestException(NO_CANDIDATE));
+    });
+  });
+
   describe('create', () => {
     it('puts the candidate forward at Interested, owned by the caller, with the first log row', async () => {
-      prisma.submission.findFirst.mockResolvedValueOnce(null);
+      prisma.submission.findFirst.mockResolvedValue(null);
       const res = await service.create(as('TL'), {
         candidateId: CANDIDATE,
         requirementId: REQUIREMENT,
@@ -295,6 +333,29 @@ describe('SubmissionsService', () => {
           }),
         }),
       );
+    });
+
+    it('refuses a second application for the same requirement (409)', async () => {
+      prisma.submission.findFirst.mockResolvedValueOnce({ id: SUBMISSION });
+      await expect(
+        service.create(as('RECRUITER'), {
+          candidateId: CANDIDATE,
+          requirementId: REQUIREMENT,
+        }),
+      ).rejects.toThrow(new ConflictException(ALREADY_SUBMITTED));
+    });
+
+    it('refuses a candidate who has already joined (409, T-1646)', async () => {
+      prisma.submission.findFirst
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce({ id: SUBMISSION });
+      await expect(
+        service.create(as('RECRUITER'), {
+          candidateId: CANDIDATE,
+          requirementId: REQUIREMENT,
+        }),
+      ).rejects.toThrow(new ConflictException(CANDIDATE_JOINED));
+      expect(prisma.submission.create).not.toHaveBeenCalled();
     });
 
     it('refuses a candidate outside the caller’s scope (400)', async () => {
@@ -369,7 +430,9 @@ describe('SubmissionsService', () => {
         new ConflictException(ALREADY_SUBMITTED),
       );
 
-      prisma.submission.findFirst.mockResolvedValueOnce(null);
+      prisma.submission.findFirst
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(null);
       prisma.submission.create.mockRejectedValueOnce(
         new Prisma.PrismaClientKnownRequestError('Unique', {
           code: 'P2002',

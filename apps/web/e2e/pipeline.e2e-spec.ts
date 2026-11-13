@@ -129,3 +129,42 @@ test("the Candidates list and the pipeline board link both ways, and a candidate
   await expect(page).toHaveURL(/\/candidates\/pipeline$/);
   await expect(page.getByText("Showing only")).toBeHidden();
 });
+
+test("Add to pipeline warns about another live job and blocks the same job again (T-1646)", async ({ page }) => {
+  const run = Date.now().toString(36);
+  const candidateName = `Deepa Candidate ${run}`;
+  const jobA = `Cook ${run}`;
+  const jobB = `Driver ${run}`;
+  await signInAs(page, "MANAGER");
+  const post = async (path: string, data: object) => {
+    const response = await page.request.post(`${API_URL}${path}`, { data, headers: WRITE_HEADERS });
+    expect(response.ok(), `${path}: ${await response.text()}`).toBe(true);
+    return (await response.json()) as { id: string };
+  };
+  const me = (await (await page.request.get(`${API_URL}/auth/me`)).json()) as { id: string };
+  const client = await post("/clients", { name: `Deepa Textiles ${run}`, managerId: me.id });
+  const a = await createApprovedRequirement(page, { clientId: client.id, title: jobA, openings: 1 });
+  await createApprovedRequirement(page, { clientId: client.id, title: jobB, openings: 1 });
+  const candidate = await post("/candidates", { name: candidateName, phone: randomPhone() });
+  await post("/submissions", { candidateId: candidate.id, requirementId: a.id });
+
+  await page.goto(`/candidates/pipeline?q=${encodeURIComponent(candidateName)}`);
+  // Waiting for the board data means the page is hydrated before the click.
+  await expect(page.getByRole("region", { name: "Interested", exact: true })).toContainText("1 candidate");
+  await page.getByRole("button", { name: "Add to pipeline" }).click();
+  const sheet = page.getByRole("dialog", { name: "Add to pipeline" });
+  await sheet.getByRole("searchbox", { name: /Candidate/ }).fill(candidateName);
+  await sheet.getByRole("button", { name: new RegExp(candidateName) }).click();
+
+  // Another job: a warning that names the first one; the button stays on.
+  await sheet.getByRole("searchbox", { name: /Requirement/ }).fill(jobB);
+  await sheet.getByRole("button", { name: new RegExp(jobB) }).click();
+  await expect(sheet.getByText(new RegExp(`Also active for .*${jobA}`))).toBeVisible();
+  await expect(sheet.getByRole("button", { name: "Add to pipeline" })).toBeEnabled();
+
+  // The same job again: a block and the button goes off.
+  await sheet.getByRole("searchbox", { name: /Requirement/ }).fill(jobA);
+  await sheet.getByRole("button", { name: new RegExp(jobA) }).click();
+  await expect(sheet.getByText("This candidate is already in the pipeline for this requirement.")).toBeVisible();
+  await expect(sheet.getByRole("button", { name: "Add to pipeline" })).toBeDisabled();
+});

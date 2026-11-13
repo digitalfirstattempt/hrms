@@ -3,13 +3,14 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { PrescreenAnswers, firstUnanswered, usePrescreenQuestions } from "@/components/patterns/prescreen-answers";
+import { ErrorNote } from "@/components/patterns/error-note";
 import { OptionPicker, useSettledSearch, type PickerOption, type PickerProps } from "@/components/patterns/option-picker";
 import { RequirementPicker } from "@/components/patterns/requirement-picker";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { errorMessage } from "@/lib/api/errors";
-import { candidateCode } from "@/lib/codes";
-import { useCandidateOptions, useCreateSubmission, type Submission } from "./queries";
+import { candidateCode, requirementCode } from "@/lib/codes";
+import { useCandidateOptions, useCreateSubmission, useDuplicateCheck, type Submission } from "./queries";
 
 /** "Add to pipeline": put one of your candidates forward for an open requirement you work on. It starts at Interested. */
 export function AddSubmissionSheet({
@@ -43,6 +44,9 @@ function AddForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: (submis
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [tried, setTried] = useState(false);
   const questions = usePrescreenQuestions(requirement?.id ?? null);
+  // T-1646: a hint only; the API refuses a repeat application and a joined candidate again on save.
+  const duplicates = useDuplicateCheck(candidate?.id ?? null, requirement?.id ?? null).data;
+  const blocked = duplicates?.joined || (requirement !== null && duplicates?.alreadyOnThisJob);
 
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -85,12 +89,19 @@ function AddForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: (submis
         }}
         error={errors.requirement}
       />
+      {duplicates?.joined && <ErrorNote>This candidate has already joined, so they cannot be put forward again.</ErrorNote>}
+      {requirement && duplicates?.alreadyOnThisJob && <ErrorNote>This candidate is already in the pipeline for this requirement.</ErrorNote>}
+      {duplicates && duplicates.activeElsewhere.length > 0 && (
+        <ErrorNote tone="warning">
+          Also active for {duplicates.activeElsewhere.map((o) => `${requirementCode(o.requirement.code)} ${o.requirement.title}`).join(", ")}.
+        </ErrorNote>
+      )}
       <PrescreenAnswers requirementId={requirement?.id ?? null} answers={answers} onChange={setAnswers} showErrors={tried} />
       <SheetFooter className="flex-row justify-end p-0">
         <Button type="button" variant="outline" onClick={onCancel}>
           Cancel
         </Button>
-        <Button type="submit" disabled={create.isPending || (requirement !== null && !questions.data)}>
+        <Button type="submit" disabled={create.isPending || Boolean(blocked) || (requirement !== null && !questions.data)}>
           {create.isPending ? "Adding…" : "Add to pipeline"}
         </Button>
       </SheetFooter>
