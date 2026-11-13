@@ -10,6 +10,7 @@ import {
   commercialTermsError,
   isOwner,
   MANAGEMENT_ROLES,
+  type ClientServiceType,
   type ClientStatus,
 } from '@fa/shared';
 import { AppSettingsService } from '../app-settings/app-settings.service.js';
@@ -51,6 +52,8 @@ const CLIENT_SELECT = {
   feeModel: true,
   serviceType: true,
   feePaise: true,
+  feeCtcBasis: true,
+  sourcingFeePaise: true,
   targetJoinings: true,
   closingDate: true,
   contractStartsOn: true,
@@ -238,6 +241,7 @@ export class ClientsService {
     await this.assertActiveManager(caller, managerId);
     const { closingDate, contractStartsOn, contractEndsOn, ...fields } = dto;
     assertContractOrder(contractStartsOn, contractEndsOn);
+    await this.assertServiceTypeAllowed(caller, dto.serviceType, null);
     // The first change row (null -> manager and status) is written with the client (D-062).
     const write = async (tx: Prisma.TransactionClient) => {
       const created = await tx.client.create({
@@ -276,6 +280,11 @@ export class ClientsService {
     dto: UpdateClientDto,
   ): Promise<ClientResponse> {
     const current = await this.editable(caller, id);
+    await this.assertServiceTypeAllowed(
+      caller,
+      dto.serviceType,
+      current.serviceType,
+    );
     const managerId = managerIdFor(caller, dto.managerId, current.managerId);
     if (managerId !== current.managerId) {
       await this.assertActiveManager(caller, managerId);
@@ -608,10 +617,27 @@ export class ClientsService {
   private async editable(caller: Caller, id: string) {
     const row = await this.prisma.client.findFirst({
       where: { AND: [{ id }, { archivedAt: null }, clientWriteScope(caller)] },
-      select: { id: true, managerId: true },
+      select: { id: true, managerId: true, serviceType: true },
     });
     if (!row) throw new NotFoundException(NOT_FOUND);
     return row;
+  }
+
+  /**
+   * `BOTH` is offered only when the Owner turned on `clients.allowBothServiceType` (T-1642). A
+   * client already on BOTH may be saved unchanged, so turning the setting off strands no one.
+   */
+  private async assertServiceTypeAllowed(
+    caller: Pick<Caller, 'agencyId'>,
+    next: ClientServiceType | undefined,
+    current: ClientServiceType | null,
+  ) {
+    if (next !== 'BOTH' || current === 'BOTH') return;
+    if (await this.settings.get('clients.allowBothServiceType', caller.agencyId))
+      return;
+    throw new BadRequestException(
+      'The Both services type is off. Ask the Owner to turn it on in Configuration.',
+    );
   }
 
   /** A client is run by an active Manager or the Owner (D-016). */

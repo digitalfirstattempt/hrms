@@ -1,6 +1,6 @@
 "use client";
 
-import { CLIENT_FEE_MODEL_LABEL, CLIENT_FEE_MODELS, CLIENT_SERVICE_TYPE_LABEL, CLIENT_SERVICE_TYPES, CLIENT_STATUS_LABEL, CLIENT_STATUSES, ROLE_LABEL, isOwner, type ClientFeeModel, type ClientServiceType, type ClientStatus } from "@fa/shared";
+import { CLIENT_FEE_CTC_BASES, CLIENT_FEE_CTC_BASIS_LABEL, CLIENT_FEE_MODEL_LABEL, CLIENT_FEE_MODELS, CLIENT_SERVICE_TYPE_LABEL, CLIENT_SERVICE_TYPES, CLIENT_STATUS_LABEL, CLIENT_STATUSES, ROLE_LABEL, isOwner, type ClientFeeCtcBasis, type ClientFeeModel, type ClientServiceType, type ClientStatus } from "@fa/shared";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -50,6 +50,8 @@ function ClientForm({ client, onCancel, onSaved }: { client: Client | null; onCa
 
   const [status, setStatus] = useState<ClientStatus>(client?.status ?? "ACTIVE");
   const [serviceType, setServiceType] = useState<ClientServiceType>(client?.serviceType ?? "RECRUITMENT");
+  const [feeCtcBasis, setFeeCtcBasis] = useState<ClientFeeCtcBasis | null>(client?.feeCtcBasis ?? null);
+  const [sourcingError, setSourcingError] = useState<string | null>(null);
   const [feeModel, setFeeModel] = useState<ClientFeeModel>(client?.feeModel ?? "PER_JOINING");
   // D-016: the Owner runs a client they leave unassigned, so "Me" is the default.
   const [managerId, setManagerId] = useState(client?.manager.id ?? me.id);
@@ -71,6 +73,12 @@ function ClientForm({ client, onCancel, onSaved }: { client: Client | null; onCa
       return;
     }
     setFeeError(null);
+    const sourcingFeePaise = rupeeInputToPaise(text("sourcingFee"));
+    if (sourcingFeePaise === undefined) {
+      setSourcingError("Enter the sourcing fee in rupees, like 10000 or 10000.50.");
+      return;
+    }
+    setSourcingError(null);
     const body = {
       name: text("name"),
       status,
@@ -84,6 +92,8 @@ function ClientForm({ client, onCancel, onSaved }: { client: Client | null; onCa
       address: text("address") || null,
       gstin: text("gstin") || null,
       feePaise,
+      feeCtcBasis,
+      sourcingFeePaise,
       billingDays: wholeOrNull(text("billingDays")),
       creditDays: wholeOrNull(text("creditDays")),
       targetJoinings: wholeOrNull(text("targetJoinings")),
@@ -204,6 +214,33 @@ function ClientForm({ client, onCancel, onSaved }: { client: Client | null; onCa
               autoComplete="off"
               className="tabular"
               {...invalidProps("fee", feeError)}
+            />
+          </Field>
+          <Field id="feeCtcBasis" label="Fee worked out on">
+            <Select value={feeCtcBasis ?? "NONE"} onValueChange={(v) => setFeeCtcBasis(CLIENT_FEE_CTC_BASES.find((b) => b === v) ?? null)}>
+              <SelectTrigger id="feeCtcBasis" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="NONE">Not set</SelectItem>
+                {CLIENT_FEE_CTC_BASES.map((b) => (
+                  <SelectItem key={b} value={b}>
+                    {CLIENT_FEE_CTC_BASIS_LABEL[b]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+          <Field id="sourcingFee" label="One-time sourcing fee (₹)" error={sourcingError} hint="Charged once, apart from the fee above.">
+            <Input
+              id="sourcingFee"
+              name="sourcingFee"
+              inputMode="decimal"
+              defaultValue={client?.sourcingFeePaise == null ? "" : paiseToRupeeInput(client.sourcingFeePaise)}
+              placeholder="10000"
+              autoComplete="off"
+              className="tabular"
+              {...invalidProps("sourcingFee", sourcingError)}
             />
           </Field>
         </div>

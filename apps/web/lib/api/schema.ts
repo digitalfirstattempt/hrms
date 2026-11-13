@@ -14464,6 +14464,9 @@ export interface components {
             /** @enum {string} */
             serviceType: "RECRUITMENT" | "PAYROLL_STAFFING" | "BOTH";
             feePaise: number | null;
+            /** @enum {string|null} */
+            feeCtcBasis: "MONTHLY_CTC" | "TAKE_HOME" | null;
+            sourcingFeePaise: number | null;
             targetJoinings: number | null;
             /** Format: date */
             closingDate: string | null;
@@ -14580,6 +14583,9 @@ export interface components {
              */
             feeModel: "PER_JOINING" | "PER_SELECTION";
             feePaise?: number | null;
+            /** @enum {string|null} */
+            feeCtcBasis?: "MONTHLY_CTC" | "TAKE_HOME" | null;
+            sourcingFeePaise?: number | null;
             targetJoinings?: number | null;
             /**
              * Format: date
@@ -14629,6 +14635,9 @@ export interface components {
              */
             feeModel: "PER_JOINING" | "PER_SELECTION";
             feePaise?: number | null;
+            /** @enum {string|null} */
+            feeCtcBasis?: "MONTHLY_CTC" | "TAKE_HOME" | null;
+            sourcingFeePaise?: number | null;
             targetJoinings?: number | null;
             /**
              * Format: date
@@ -15042,7 +15051,7 @@ export interface components {
             phone: string | null;
             isPrimary: boolean;
             /** @enum {string} */
-            function: "HR" | "FINANCE" | "OPERATIONS" | "OTHER";
+            function: "HR_HEAD" | "SPOKE_HR" | "HR" | "FINANCE" | "OPERATIONS" | "OTHER";
             /** @description 1 first call, 3 last resort (T-834). */
             escalationLevel: number;
             /** Format: date-time */
@@ -15068,7 +15077,7 @@ export interface components {
             /** @default false */
             isPrimary: boolean;
             /** @enum {string} */
-            function?: "HR" | "FINANCE" | "OPERATIONS" | "OTHER";
+            function?: "HR_HEAD" | "SPOKE_HR" | "HR" | "FINANCE" | "OPERATIONS" | "OTHER";
             escalationLevel?: number;
         };
         UpdateClientContactDto: {
@@ -15083,7 +15092,7 @@ export interface components {
             /** @default false */
             isPrimary: boolean;
             /** @enum {string} */
-            function?: "HR" | "FINANCE" | "OPERATIONS" | "OTHER";
+            function?: "HR_HEAD" | "SPOKE_HR" | "HR" | "FINANCE" | "OPERATIONS" | "OTHER";
             escalationLevel?: number;
         };
         ClientAgreementExpiry: {

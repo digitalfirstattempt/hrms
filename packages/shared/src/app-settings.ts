@@ -66,6 +66,13 @@ export const APP_SETTINGS = {
     description:
       "How many questions one person may ask the AI assistant in a 10-minute window; the next one is refused with the wait. It resets when the API restarts.",
   },
+  "clients.allowBothServiceType": {
+    type: "boolean",
+    default: false,
+    label: "Allow the Both services type on a client",
+    description:
+      "When off, a client cannot be saved with the service type Both (recruitment and payroll staffing); a client already set to Both keeps it. Turn it on to offer Both on the client form.",
+  },
   "clients.contractAlertDays": {
     type: "integer",
     default: 7,

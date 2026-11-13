@@ -334,12 +334,41 @@ describe('Clients (e2e)', () => {
 
     it('stores the service type; it defaults to Recruitment and rejects an unknown value (T-892)', async () => {
       const { boss, manager } = await org();
-      const made = await send(boss, 'post', '/clients', {
+      const KEY = 'clients.allowBothServiceType';
+      // Off by default: the Both type is refused until the Owner turns it on (T-1642).
+      await send(boss, 'post', '/clients', {
         name: uniqueName(),
         managerId: manager.id,
         serviceType: 'BOTH',
-      }).then((r) => r.expect(201));
+      }).then((r) => r.expect(400));
+      await send(boss, 'put', `/settings/app/${KEY}`, { value: true }).then(
+        (r) => r.expect(200),
+      );
+      let made;
+      try {
+        made = await send(boss, 'post', '/clients', {
+          name: uniqueName(),
+          managerId: manager.id,
+          serviceType: 'BOTH',
+        }).then((r) => r.expect(201));
+      } finally {
+        await prisma.appSetting.deleteMany({ where: { key: KEY } });
+        await prisma.appSettingChange.deleteMany({
+          where: { settingKey: KEY, changedById: boss.id },
+        });
+      }
       expect(made.body.serviceType).toBe('BOTH');
+      // A client already on Both may be saved again with Both after the setting is off.
+      await send(boss, 'patch', `/clients/${made.body.id}`, {
+        serviceType: 'BOTH',
+        city: 'Pune',
+      }).then((r) => r.expect(200));
+      await send(boss, 'patch', `/clients/${made.body.id}`, {
+        serviceType: 'RECRUITMENT',
+      }).then((r) => r.expect(200));
+      await send(boss, 'patch', `/clients/${made.body.id}`, {
+        serviceType: 'BOTH',
+      }).then((r) => r.expect(400));
       const plain = await send(manager, 'post', '/clients', {
         name: uniqueName(),
       }).then((r) => r.expect(201));
@@ -591,6 +620,39 @@ describe('Clients (e2e)', () => {
       await send(accounts, 'patch', path, { serviceType: 'BOTH' }).then((r) =>
         r.expect(403),
       );
+    });
+
+    it('stores the CTC fee basis and the one-time sourcing fee apart from the fee (T-1642)', async () => {
+      const { manager } = await org();
+      const made = await send(manager, 'post', '/clients', {
+        name: uniqueName(),
+        feePaise: 500000,
+        feeCtcBasis: 'TAKE_HOME',
+        sourcingFeePaise: 250000,
+      }).then((r) => r.expect(201));
+      expect(made.body).toMatchObject({
+        feePaise: 500000,
+        feeCtcBasis: 'TAKE_HOME',
+        sourcingFeePaise: 250000,
+      });
+      const cleared = await send(manager, 'patch', `/clients/${made.body.id}`, {
+        feeCtcBasis: 'MONTHLY_CTC',
+        sourcingFeePaise: null,
+      }).then((r) => r.expect(200));
+      expect(cleared.body).toMatchObject({
+        feePaise: 500000,
+        feeCtcBasis: 'MONTHLY_CTC',
+        sourcingFeePaise: null,
+      });
+      for (const body of [
+        { feeCtcBasis: 'WEEKLY' },
+        { sourcingFeePaise: -1 },
+        { sourcingFeePaise: 1.5 },
+      ]) {
+        await send(manager, 'patch', `/clients/${made.body.id}`, body).then(
+          (r) => r.expect(400),
+        );
+      }
     });
 
     it('null fails on a required field (400)', async () => {

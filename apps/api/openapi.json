@@ -52185,6 +52185,18 @@
             "type": "number",
             "nullable": true
           },
+          "feeCtcBasis": {
+            "type": "string",
+            "enum": [
+              "MONTHLY_CTC",
+              "TAKE_HOME"
+            ],
+            "nullable": true
+          },
+          "sourcingFeePaise": {
+            "type": "number",
+            "nullable": true
+          },
           "targetJoinings": {
             "type": "number",
             "nullable": true
@@ -52283,6 +52295,8 @@
           "feeModel",
           "serviceType",
           "feePaise",
+          "feeCtcBasis",
+          "sourcingFeePaise",
           "targetJoinings",
           "closingDate",
           "contractStartsOn",
@@ -52598,6 +52612,20 @@
             "minimum": 0,
             "maximum": 2147483647
           },
+          "feeCtcBasis": {
+            "type": "string",
+            "enum": [
+              "MONTHLY_CTC",
+              "TAKE_HOME"
+            ],
+            "nullable": true
+          },
+          "sourcingFeePaise": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 2147483647
+          },
           "targetJoinings": {
             "type": "number",
             "nullable": true,
@@ -52701,6 +52729,20 @@
             "default": "PER_JOINING"
           },
           "feePaise": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "feeCtcBasis": {
+            "type": "string",
+            "enum": [
+              "MONTHLY_CTC",
+              "TAKE_HOME"
+            ],
+            "nullable": true
+          },
+          "sourcingFeePaise": {
             "type": "number",
             "nullable": true,
             "minimum": 0,
@@ -54323,6 +54365,8 @@
           "function": {
             "type": "string",
             "enum": [
+              "HR_HEAD",
+              "SPOKE_HR",
               "HR",
               "FINANCE",
               "OPERATIONS",
@@ -54420,6 +54464,8 @@
           "function": {
             "type": "string",
             "enum": [
+              "HR_HEAD",
+              "SPOKE_HR",
               "HR",
               "FINANCE",
               "OPERATIONS",
@@ -54465,6 +54511,8 @@
           "function": {
             "type": "string",
             "enum": [
+              "HR_HEAD",
+              "SPOKE_HR",
               "HR",
               "FINANCE",
               "OPERATIONS",

@@ -1,7 +1,9 @@
 import {
+  CLIENT_FEE_CTC_BASES,
   CLIENT_FEE_MODELS,
   CLIENT_SERVICE_TYPES,
   CLIENT_STATUSES,
+  type ClientFeeCtcBasis,
   type ClientFeeModel,
   type ClientServiceType,
   type ClientStatus,
@@ -153,6 +155,30 @@ export class CreateClientDto {
   @Min(0, { message: 'The fee cannot be negative.' })
   @Max(INT_MAX, { message: 'The fee is too large.' })
   feePaise?: number | null;
+
+  /** What a CTC-based fee is taken of: monthly CTC or take-home pay (T-1642). */
+  @ApiPropertyOptional({
+    enum: CLIENT_FEE_CTC_BASES,
+    nullable: true,
+  })
+  @IsOptional()
+  @IsIn(CLIENT_FEE_CTC_BASES, {
+    message: 'Choose monthly CTC or take-home pay.',
+  })
+  feeCtcBasis?: ClientFeeCtcBasis | null;
+
+  /** One-time sourcing fee in paise, apart from the recurring fee (T-1642). */
+  @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    minimum: 0,
+    maximum: INT_MAX,
+  })
+  @IsOptional()
+  @IsInt({ message: 'Enter the sourcing fee in whole paise.' })
+  @Min(0, { message: 'The sourcing fee cannot be negative.' })
+  @Max(INT_MAX, { message: 'The sourcing fee is too large.' })
+  sourcingFeePaise?: number | null;
 
   @ApiPropertyOptional({
     type: Number,

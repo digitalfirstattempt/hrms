@@ -11,6 +11,7 @@ import {
   RATE_ESCALATION_STATUSES,
   CLIENT_CONTACT_FUNCTIONS,
   CLIENT_COMMERCIAL_MODELS,
+  CLIENT_FEE_CTC_BASES,
   CLIENT_FEE_MODELS,
   STAFFING_FEE_BASES,
   MINIMUM_EXCEPTION_KINDS,
@@ -143,6 +144,7 @@ import {
   RateEscalationKind,
   RateEscalationStatus,
   ClientContactFunction,
+  ClientFeeCtcBasis,
   ClientCommercialModel,
   ClientFeeModel,
   StaffingFeeBase,
@@ -299,6 +301,7 @@ describe('Prisma enums match @fa/shared', () => {
     ['ClientContactFunction', ClientContactFunction, CLIENT_CONTACT_FUNCTIONS],
     ['ClientCommercialModel', ClientCommercialModel, CLIENT_COMMERCIAL_MODELS],
     ['ClientFeeModel', ClientFeeModel, CLIENT_FEE_MODELS],
+    ['ClientFeeCtcBasis', ClientFeeCtcBasis, CLIENT_FEE_CTC_BASES],
     ['StaffingFeeBase', StaffingFeeBase, STAFFING_FEE_BASES],
     ['PaymentCommitmentStatus', PaymentCommitmentStatus, COMMITMENT_STATUSES],
     [
