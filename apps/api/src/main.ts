@@ -7,6 +7,7 @@ import { FeeRevisionSyncRunner } from './clients/fee-revision-sync-runner.js';
 import { RateEscalationNoticeRunner } from './clients/rate-escalation-notice-runner.js';
 import { WebhookRunner } from './integrations/webhook-runner.js';
 import { AgencyRegistrationCleanupRunner } from './agency-registrations/agency-registration-cleanup-runner.js';
+import { RequirementCoverRunner } from './requirements/requirement-cover-runner.js';
 import { RetentionRunner } from './retention/retention-runner.js';
 import { SubscriptionsRunner } from './subscriptions/subscriptions-runner.js';
 import { ScheduledReportRunner } from './scheduled-reports/scheduled-report-runner.js';
@@ -35,5 +36,7 @@ async function bootstrap() {
   // The hourly subscription tick: ends trials, renews or stops paid periods (T-823); tests never start it.
   app.get(SubscriptionsRunner).start();
   app.get(AgencyRegistrationCleanupRunner).start();
+  // Starts and ends temporary requirement covers (T-1644); tests never start it.
+  app.get(RequirementCoverRunner).start();
 }
 await bootstrap();

@@ -21,6 +21,11 @@ import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { PaginationQuery } from '../common/pagination.query.js';
 import { AssignmentChangePage } from './dto/assignment-change.response.js';
+import {
+  CreateRequirementCoverDto,
+  RequirementCoverPage,
+  RequirementCoverResponse,
+} from './dto/requirement-cover.dto.js';
 import { AssignRequirementDto } from './dto/assign-requirement.dto.js';
 import { CreateRequirementDto } from './dto/create-requirement.dto.js';
 import { ListRequirementsQuery } from './dto/list-requirements.query.js';
@@ -43,6 +48,7 @@ import { VacancyInventoryPage } from './dto/vacancy-inventory.response.js';
 import { UpdateRequirementDto } from './dto/update-requirement.dto.js';
 import { RequirementPipelineService } from './requirement-pipeline.service.js';
 import { RequirementVendorResponsesService } from './requirement-vendor-responses.service.js';
+import { RequirementCoversService } from './requirement-covers.service.js';
 import { RequirementsService } from './requirements.service.js';
 import { VacancyInventoryService } from './vacancy-inventory.service.js';
 import { RequirePermission } from '../permissions/require-permission.decorator.js';
@@ -57,6 +63,7 @@ import { RequirePermission } from '../permissions/require-permission.decorator.j
 export class RequirementsController {
   constructor(
     private readonly requirements: RequirementsService,
+    private readonly covers: RequirementCoversService,
     private readonly pipeline: RequirementPipelineService,
     private readonly inventory: VacancyInventoryService,
     private readonly vendorResponses: RequirementVendorResponsesService,
@@ -281,5 +288,45 @@ export class RequirementsController {
     @Param('userId', ParseUUIDPipe) userId: string,
   ): Promise<RequirementResponse> {
     return this.requirements.unassign(user, id, userId);
+  }
+
+  @Get(':id/covers')
+  @RequirePermission('requirements', 'assign')
+  @ApiOkResponse({ type: RequirementCoverPage })
+  @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
+  listCovers(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: PaginationQuery,
+  ): Promise<RequirementCoverPage> {
+    return this.covers.list(user, id, query);
+  }
+
+  @Post(':id/covers')
+  @RequirePermission('requirements', 'assign')
+  @ApiCreatedResponse({ type: RequirementCoverResponse })
+  @ApiBadRequestResponse({ description: 'Dates or people not allowed.' })
+  @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
+  @ApiConflictResponse({ description: 'Already assigned or already covered.' })
+  createCover(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: CreateRequirementCoverDto,
+  ): Promise<RequirementCoverResponse> {
+    return this.covers.create(user, id, body);
+  }
+
+  @Post(':id/covers/:coverId/cancel')
+  @HttpCode(200)
+  @RequirePermission('requirements', 'assign')
+  @ApiOkResponse({ type: RequirementCoverResponse })
+  @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
+  @ApiConflictResponse({ description: 'Already finished.' })
+  cancelCover(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('coverId', ParseUUIDPipe) coverId: string,
+  ): Promise<RequirementCoverResponse> {
+    return this.covers.cancel(user, id, coverId);
   }
 }
