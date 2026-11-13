@@ -634,7 +634,9 @@ export class ClientsService {
     current: ClientServiceType | null,
   ) {
     if (next !== 'BOTH' || current === 'BOTH') return;
-    if (await this.settings.get('clients.allowBothServiceType', caller.agencyId))
+    if (
+      await this.settings.get('clients.allowBothServiceType', caller.agencyId)
+    )
       return;
     throw new BadRequestException(
       'The Both services type is off. Ask the Owner to turn it on in Configuration.',

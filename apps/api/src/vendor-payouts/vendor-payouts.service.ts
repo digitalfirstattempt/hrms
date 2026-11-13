@@ -50,6 +50,7 @@ import {
   LIABILITY_TO_RECORD_WHERE,
   liabilityResponse,
 } from './payout-liability.js';
+import { receiptDueOn, releasablePaise } from './payout-release.js';
 import { LEFT_JOINED_REASON, PAYOUT_CHANGED } from './payout-sync.js';
 import {
   approvalTotals,
@@ -190,6 +191,14 @@ function invoiceLineSelect(caller: Caller) {
           dueDate: true,
           totalPaise: true,
           settledPaise: true,
+          offsetPaise: true,
+          // The latest live receipt: the payout falls due 7 days after it (T-1651).
+          payments: {
+            where: { archivedAt: null },
+            orderBy: { receivedOn: 'desc' },
+            select: { receivedOn: true },
+            take: 1,
+          },
         },
       },
     },
@@ -279,6 +288,21 @@ type PayoutRow = Prisma.VendorPayoutGetPayload<{
   select: ReturnType<typeof payoutSelect>;
 }>;
 
+/** What the client's receipts release of a live payout, never below what is already paid (T-1651). */
+function releasedOf(
+  fields: {
+    status: string;
+    amountPaise: number;
+    adjustmentPaise: number;
+    paidPaise: number;
+  },
+  invoice: { totalPaise: number; settledPaise: number; offsetPaise: number },
+): number {
+  if (fields.status === 'CANCELLED') return 0;
+  const owed = fields.amountPaise + fields.adjustmentPaise;
+  return Math.max(fields.paidPaise, releasablePaise(owed, invoice));
+}
+
 function toResponse(row: PayoutRow, today: string): VendorPayoutResponse {
   const {
     joining,
@@ -355,6 +379,10 @@ function toResponse(row: PayoutRow, today: string): VendorPayoutResponse {
     invoice,
     outstandingPaise:
       fields.status === 'CANCELLED' ? 0 : payoutOutstandingPaise(fields),
+    releasedPaise: line ? releasedOf(fields, line.invoice) : null,
+    receiptDueOn: line?.invoice.payments[0]
+      ? receiptDueOn(fromDbDate(line.invoice.payments[0].receivedOn))
+      : null,
     replacementEndsOn: replacementEnd,
     ...commission,
     approval: approvalOf(

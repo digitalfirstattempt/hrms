@@ -73203,6 +73203,15 @@
           "outstandingPaise": {
             "type": "integer"
           },
+          "releasedPaise": {
+            "type": "integer",
+            "nullable": true
+          },
+          "receiptDueOn": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-12-02"
+          },
           "dueOn": {
             "type": "string",
             "example": "2026-12-03"
@@ -73358,6 +73367,8 @@
           "adjustmentPaise",
           "paidPaise",
           "outstandingPaise",
+          "releasedPaise",
+          "receiptDueOn",
           "dueOn",
           "status",
           "paidOn",
