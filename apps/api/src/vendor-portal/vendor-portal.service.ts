@@ -12,13 +12,15 @@ import {
 import { loadPipelineRules } from '../pipeline-config/pipeline-rules.js';
 import type { PortalVerificationResponse } from '../vendors/dto/vendor-verification.response.js';
 import { vendorOnboardingState } from '../vendor-onboarding/vendor-onboarding.sql.js';
+import { vendorAgreementStatus } from '../vendors/vendor-agreement-gate.js';
+import { assertVendorAgreementCurrent } from '../vendors/vendor-agreement-gate.js';
 import { assertVendorApproved } from '../vendors/vendor-verification.service.js';
 import { MANAGEMENT_ROLES } from '@fa/shared';
 import type { VendorSession } from '../auth/vendor-session.js';
 import { CandidatesService } from '../candidates/candidates.service.js';
 import type { CandidateResumeResponse } from '../candidates/dto/candidate-resume.response.js';
 import type { CreateCandidateDto } from '../candidates/dto/create-candidate.dto.js';
-import { normalizePhone } from '@fa/shared';
+import { normalizePhone, VENDOR_AGREEMENT_DEFAULT_BODY } from '@fa/shared';
 import {
   isResumeMimeType,
   type UploadedResume,
@@ -31,7 +33,10 @@ import { pageArgs } from '../common/pagination.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { SubmissionsService } from '../submissions/submissions.service.js';
-import type { PortalProfileResponse } from './dto/portal-profile.response.js';
+import type {
+  PortalAgreementResponse,
+  PortalProfileResponse,
+} from './dto/portal-profile.response.js';
 import type { VendorCapsResponse } from '../vendors/dto/vendor-caps.response.js';
 import { vendorCaps } from '../vendors/vendor-caps.js';
 import { VendorVisibilityService } from '../vendor-visibility/vendor-visibility.service.js';
@@ -172,6 +177,23 @@ export class VendorPortalService {
     private readonly visibility: VendorVisibilityService,
   ) {}
 
+  /**
+   * Whether the vendor must accept the agreement before it can submit (T-1717, D-1707). The text is the version in
+   * force; the portal shows it and says who records the acceptance.
+   */
+  async agreement(vendor: VendorSession): Promise<PortalAgreementResponse> {
+    const status = await vendorAgreementStatus(this.prisma, vendor.id);
+    const term = await this.prisma.vendorAgreementTerm.findFirst({
+      where: { version: status.currentVersion },
+      select: { body: true },
+    });
+    return {
+      ...status,
+      required: !status.accepted,
+      body: term?.body ?? VENDOR_AGREEMENT_DEFAULT_BODY,
+    };
+  }
+
   /** The vendor's own submissions, newest first. */
   async list(
     vendor: VendorSession,
@@ -226,6 +248,7 @@ export class VendorPortalService {
     const created = await this.prisma.$transaction(async (tx) => {
       // Only an approved vendor may add candidates (T-846, D-295); before the duplicate translation below.
       await assertVendorApproved(tx, vendor.id);
+      await assertVendorAgreementCurrent(tx, vendor.id);
       try {
         return await this.candidates.create(owner, candidate, tx, {
           vendorId: vendor.id,
@@ -261,6 +284,7 @@ export class VendorPortalService {
     await this.prisma.$transaction(async (tx) => {
       // Only an approved vendor may put candidates forward (T-846, D-295).
       await assertVendorApproved(tx, vendor.id);
+      await assertVendorAgreementCurrent(tx, vendor.id);
       // Visible to this vendor (assigned or published, D-210). An assigned job must also be inside
       // its manager's scope; a published one is open to every vendor whichever Manager owns it.
       // One sentence for every other case, so an id never reveals another vendor's job or a job's

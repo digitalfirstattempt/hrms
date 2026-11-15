@@ -1,10 +1,20 @@
 import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomInt, randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
-import { ROLES } from '@fa/shared';
+import {
+  ROLES,
+  VENDOR_AGREEMENT_REQUIRED,
+  VENDOR_VERIFICATION_STEPS,
+} from '@fa/shared';
 import request from 'supertest';
 import { PrismaService } from './../src/prisma/prisma.service.js';
-import { bootApp, createDeepa, sessionFor, userIds } from './helpers.js';
+import {
+  bootApp,
+  createDeepa,
+  sessionFor,
+  userIds,
+  acceptedAgreement,
+} from './helpers.js';
 
 const AADHAAR = '234567890123';
 const PAN = 'ABCDE1234F';
@@ -70,6 +80,7 @@ describe('Vendor onboarding and verification (e2e)', () => {
   async function addVendor(
     type?: 'FREELANCER' | 'AGENCY',
     cookie = c.manager,
+    acceptAgreement = true,
   ): Promise<string> {
     const res = await write(cookie, 'post', '/vendors', {
       name: `Deepa Staffing ${run} ${vendorIds.length}`,
@@ -79,6 +90,17 @@ describe('Vendor onboarding and verification (e2e)', () => {
       ...(type ? { vendorType: type } : {}),
     }).expect(201);
     vendorIds.push(res.body.id as string);
+    // T-1717: approval needs the agreement in force accepted; one test turns this off.
+    if (acceptAgreement) {
+      await prisma.vendorAgreementAcceptance.create({
+        data: {
+          vendorId: res.body.id as string,
+          version: 1,
+          bodySnapshot: 'Deepa test agreement',
+          acceptedById: bossId,
+        },
+      });
+    }
     return res.body.id as string;
   }
 
@@ -140,6 +162,9 @@ describe('Vendor onboarding and verification (e2e)', () => {
       where: { vendorId: { in: vendorIds } },
     });
     // The review, identity and event rows go with the vendor (cascade).
+    await prisma.vendorAgreementAcceptance.deleteMany({
+      where: { vendorId: { in: vendorIds } },
+    });
     await prisma.vendor.deleteMany({ where: { id: { in: vendorIds } } });
     await prisma.requirement.deleteMany({
       where: { id: { in: requirementIds } },
@@ -525,6 +550,27 @@ describe('Vendor onboarding and verification (e2e)', () => {
         ),
       ).toEqual({ IDENTITY: 'VERIFIED', TAX: 'VERIFIED', BANK: 'PENDING' });
       expect(v.body.canApprove).toBe(false);
+    });
+
+    it('refuses to approve a vendor that has not accepted the agreement, then approves once it has (T-1717)', async () => {
+      const id = await addVendor('AGENCY', c.manager, false);
+      await fillAgency(id);
+      for (const step of VENDOR_VERIFICATION_STEPS) await decide(id, step);
+      const refused = await write(
+        c.manager,
+        'post',
+        `/vendors/${id}/verification/approve`,
+      ).expect(409);
+      expect(refused.body.message).toBe(VENDOR_AGREEMENT_REQUIRED);
+      await write(c.manager, 'post', `/vendors/${id}/agreement-acceptance`, {
+        version: 1,
+      }).expect(201);
+      const ok = await write(
+        c.manager,
+        'post',
+        `/vendors/${id}/verification/approve`,
+      ).expect(200);
+      expect(ok.body.status).toBe('APPROVED');
     });
 
     it('approve, reject and reopen are logged with who, from, to and the reason', async () => {
@@ -936,6 +982,7 @@ describe('Vendor onboarding and verification (e2e)', () => {
         contactPhone: randomPhone(),
         ownerId: managerId,
         createdById: bossId,
+        agreementAcceptances: acceptedAgreement(bossId),
       },
       select: { id: true, verificationStatus: true, vendorType: true },
     });

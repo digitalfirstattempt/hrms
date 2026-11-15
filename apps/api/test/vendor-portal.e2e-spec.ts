@@ -20,6 +20,7 @@ import {
   createDeepa,
   sessionFor,
   userIds,
+  acceptedAgreement,
 } from './helpers.js';
 
 const VENDOR_PASSWORD = 'vendor-horse-battery';
@@ -75,6 +76,7 @@ describe('Vendor portal (e2e)', () => {
         contactPhone: randomPhone(),
         ownerId: owner.id,
         createdById: owner.id,
+        agreementAcceptances: acceptedAgreement(owner.id),
         ...data,
         logins: {
           create: {
@@ -214,6 +216,9 @@ describe('Vendor portal (e2e)', () => {
     await prisma.candidate.deleteMany({ where: { id: { in: candidateIds } } });
     await prisma.client.deleteMany({ where: { id: { in: clientIds } } });
     await prisma.vendorUser.deleteMany({
+      where: { vendorId: { in: vendorIds } },
+    });
+    await prisma.vendorAgreementAcceptance.deleteMany({
       where: { vendorId: { in: vendorIds } },
     });
     await prisma.vendor.deleteMany({ where: { id: { in: vendorIds } } });

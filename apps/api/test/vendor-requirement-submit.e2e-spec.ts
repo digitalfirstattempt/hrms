@@ -15,6 +15,7 @@ import {
   createDeepa,
   sessionFor,
   userIds,
+  acceptedAgreement,
 } from './helpers.js';
 
 function randomPhone(): string {
@@ -88,6 +89,7 @@ describe('Vendor submits against a requirement, and Download all JDs (e2e)', () 
         contactPhone: randomPhone(),
         ownerId,
         createdById: boss.id,
+        agreementAcceptances: acceptedAgreement(boss.id),
       },
       select: { id: true },
     });
@@ -237,6 +239,9 @@ describe('Vendor submits against a requirement, and Download all JDs (e2e)', () 
       where: { seat: { vendorId: { in: vendorIds } } },
     });
     await prisma.vendorUser.deleteMany({
+      where: { vendorId: { in: vendorIds } },
+    });
+    await prisma.vendorAgreementAcceptance.deleteMany({
       where: { vendorId: { in: vendorIds } },
     });
     await prisma.vendor.deleteMany({ where: { id: { in: vendorIds } } });

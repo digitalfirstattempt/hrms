@@ -29771,6 +29771,85 @@
         ]
       }
     },
+    "/vendors/{id}/agreement-status": {
+      "get": {
+        "operationId": "VendorsController_agreementStatus",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorAgreementStatusResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your vendors."
+          }
+        },
+        "tags": [
+          "Vendors"
+        ]
+      }
+    },
+    "/vendors/{id}/agreement-acceptance": {
+      "post": {
+        "operationId": "VendorsController_acceptAgreement",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptVendorAgreementDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorAgreementStatusResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your vendors."
+          },
+          "409": {
+            "description": "The version in force changed."
+          }
+        },
+        "tags": [
+          "Vendors"
+        ]
+      }
+    },
     "/vendors/{id}/verification": {
       "get": {
         "operationId": "VendorsController_readVerification",
@@ -31071,6 +31150,33 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PortalProfileResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid vendor session."
+          },
+          "403": {
+            "description": "Only the main vendor login."
+          }
+        },
+        "tags": [
+          "VendorPortalProfile"
+        ]
+      }
+    },
+    "/vendor-portal/agreement": {
+      "get": {
+        "operationId": "VendorPortalProfileController_agreement",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortalAgreementResponse"
                 }
               }
             }
@@ -73155,6 +73261,39 @@
           "reason"
         ]
       },
+      "VendorAgreementStatusResponse": {
+        "type": "object",
+        "properties": {
+          "acceptedVersion": {
+            "type": "number",
+            "nullable": true
+          },
+          "currentVersion": {
+            "type": "number"
+          },
+          "accepted": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "acceptedVersion",
+          "currentVersion",
+          "accepted"
+        ]
+      },
+      "AcceptVendorAgreementDto": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "number",
+            "example": 2,
+            "description": "The version in force."
+          }
+        },
+        "required": [
+          "version"
+        ]
+      },
       "VendorVerificationStepResponse": {
         "type": "object",
         "properties": {
@@ -74065,6 +74204,36 @@
           "specialties",
           "preferredCities",
           "sourcingCapacity"
+        ]
+      },
+      "PortalAgreementResponse": {
+        "type": "object",
+        "properties": {
+          "required": {
+            "type": "boolean",
+            "description": "True until the version in force is accepted."
+          },
+          "acceptedVersion": {
+            "type": "number",
+            "nullable": true
+          },
+          "currentVersion": {
+            "type": "number"
+          },
+          "accepted": {
+            "type": "boolean"
+          },
+          "body": {
+            "type": "string",
+            "description": "The text of the version in force."
+          }
+        },
+        "required": [
+          "required",
+          "acceptedVersion",
+          "currentVersion",
+          "accepted",
+          "body"
         ]
       },
       "VendorRankingRow": {

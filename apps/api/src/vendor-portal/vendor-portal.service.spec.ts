@@ -71,7 +71,15 @@ describe('VendorPortalService', () => {
   // The list runs an array of queries, `submit` an interactive transaction over `tx`.
   // The vendor is approved unless a test says so (T-846, D-295).
   const vendorRow = { findUnique: vi.fn(), findUniqueOrThrow: vi.fn() };
-  const tx = { requirement, candidate, vendor: vendorRow };
+  const agreementTerm = { findFirst: vi.fn() };
+  const agreementAcceptance = { findFirst: vi.fn() };
+  const tx = {
+    requirement,
+    candidate,
+    vendor: vendorRow,
+    vendorAgreementTerm: agreementTerm,
+    vendorAgreementAcceptance: agreementAcceptance,
+  };
   // No agency has renamed a stage here, so every stage prints its default name (T-836a).
   const pipelineStageRule = { findMany: vi.fn().mockResolvedValue([]) };
   const prisma = {
@@ -79,6 +87,8 @@ describe('VendorPortalService', () => {
     user,
     vendor: vendorRow,
     pipelineStageRule,
+    vendorAgreementTerm: agreementTerm,
+    vendorAgreementAcceptance: agreementAcceptance,
     $transaction: vi.fn((work: unknown) =>
       typeof work === 'function'
         ? (work as (client: unknown) => Promise<unknown>)(tx)
@@ -113,6 +123,10 @@ describe('VendorPortalService', () => {
       id: vendor.ownerId,
       role: 'MANAGER',
     });
+    agreementTerm.findFirst.mockReset();
+    agreementTerm.findFirst.mockResolvedValue(null);
+    agreementAcceptance.findFirst.mockReset();
+    agreementAcceptance.findFirst.mockResolvedValue({ version: 1 });
     vendorRow.findUnique.mockReset();
     vendorRow.findUnique.mockResolvedValue({ verificationStatus: 'APPROVED' });
     service = new VendorPortalService(
@@ -392,6 +406,47 @@ describe('VendorPortalService', () => {
     await expect(service.list(vendor, query())).rejects.toThrow(
       'Candidate cand-1 has an unknown resume type.',
     );
+  });
+
+  describe('vendor agreement gate (T-1717, D-1707)', () => {
+    const ownerUser = {
+      agencyId: '00000000-0000-4000-8000-000000000001',
+      id: vendor.ownerId,
+      role: 'MANAGER',
+    };
+
+    it('refuses a candidate add for a vendor with no acceptance', async () => {
+      agreementAcceptance.findFirst.mockResolvedValue(null);
+      user.findFirst.mockResolvedValue(ownerUser);
+      await expect(
+        service.submit(vendor, { consent: true } as never),
+      ).rejects.toThrow('has not accepted the current vendor agreement');
+      expect(create).not.toHaveBeenCalled();
+    });
+
+    it('refuses a vendor on an old version once a new one is published', async () => {
+      agreementTerm.findFirst.mockResolvedValue({ version: 2 });
+      agreementAcceptance.findFirst.mockResolvedValue({ version: 1 });
+      user.findFirst.mockResolvedValue(ownerUser);
+      await expect(
+        service.submit(vendor, { consent: true } as never),
+      ).rejects.toThrow('has not accepted the current vendor agreement');
+    });
+
+    it('says what the portal shows: required while not accepted, with the text in force', async () => {
+      agreementTerm.findFirst.mockResolvedValue({
+        version: 2,
+        body: 'v2 text',
+      });
+      agreementAcceptance.findFirst.mockResolvedValue({ version: 1 });
+      await expect(service.agreement(vendor)).resolves.toEqual({
+        required: true,
+        accepted: false,
+        acceptedVersion: 1,
+        currentVersion: 2,
+        body: 'v2 text',
+      });
+    });
   });
 
   describe('profile (T-960, D-408)', () => {

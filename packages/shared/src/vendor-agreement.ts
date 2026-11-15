@@ -12,6 +12,10 @@ export const VENDOR_AGREEMENT_DEFAULT_BODY =
 /** Longest agreement text a platform admin can publish. */
 export const MAX_VENDOR_AGREEMENT_BODY = 20000;
 
+/** Sentence a vendor or reviewer reads when the vendor has not accepted the version in force (T-1717, D-1707). */
+export const VENDOR_AGREEMENT_REQUIRED =
+  'The vendor has not accepted the current vendor agreement. Ask First Attempt to record the acceptance.';
+
 /** Sentence shown when the version in force changed after the person opened the review step. */
 export const VENDOR_AGREEMENT_CHANGED =
   "The vendor agreement changed. Read the new version and accept it again.";

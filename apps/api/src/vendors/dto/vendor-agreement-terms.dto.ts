@@ -33,3 +33,17 @@ export class SubmitVendorDraftDto extends CreateVendorDto {
   @Min(1, { message: 'Accept the vendor agreement.' })
   acceptedAgreementVersion: number;
 }
+
+/** Body of the staff acceptance on a vendor's behalf (T-1717, D-1707). */
+export class AcceptVendorAgreementDto {
+  @ApiProperty({ example: 2, description: 'The version in force.' })
+  @IsInt({ message: 'Name the agreement version.' })
+  @Min(1, { message: 'Name the agreement version.' })
+  version: number;
+}
+
+export class VendorAgreementStatusResponse {
+  @ApiProperty({ type: Number, nullable: true }) acceptedVersion: number | null;
+  @ApiProperty() currentVersion: number;
+  @ApiProperty() accepted: boolean;
+}
