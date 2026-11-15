@@ -16,6 +16,7 @@ import {
   slabAmountPaise,
   slabRatePaise,
 } from './incentive-amount.js';
+import { coveredByOriginal } from './incentive-sync.js';
 
 /** Joinings one rule reads in one sweep. A sweep that reaches it carries on at the next one (oldest first). */
 const RAISE_BATCH = 2000;
@@ -176,6 +177,8 @@ export class IncentiveRaiseService {
               none: { ruleId: rule.id, status: { not: 'LAPSED' } },
             },
           },
+          // The replacement of a dropped placement whose incentive stands earns none (T-1747, FLOW-048).
+          coveredByOriginal(rule.id),
         ],
       },
       select: JOINING_SELECT,

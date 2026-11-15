@@ -23,6 +23,10 @@ export const LEFT_JOINED_REASON = 'The candidate was moved out of Joined.';
 export const DROP_HOLD_REASON =
   'The candidate was dropped. The payout is held until a replacement joins.';
 
+/** Why the own payout of a replacement is cancelled when the dropped placement's held payout is restored (T-1747, FLOW-048). */
+export const REPLACEMENT_SEAT_REASON =
+  'This joining replaces a dropped candidate whose held payout was restored, so the seat is paid once, on the original payout.';
+
 export const PAYOUT_CHANGED =
   'This vendor payout was just changed by someone else. Refresh and try again.';
 
@@ -161,6 +165,19 @@ async function raisePayout(
     select: { id: true },
   });
   if (live) return;
+  // A joining already linked as the replacement of a dropped placement whose payout stands raises none (T-1747).
+  const covered = await tx.vendorPayout.findFirst({
+    where: {
+      status: { not: 'CANCELLED' },
+      joining: {
+        replacementCases: {
+          some: { replacementJoiningId: joining.id, status: 'FULFILLED' },
+        },
+      },
+    },
+    select: { id: true },
+  });
+  if (covered) return;
   const amountPaise = payoutAmountPaise(
     { kind, basisPoints: payoutBasisPoints, flatPaise: payoutFlatPaise },
     joining.annualCtcPaise,
@@ -262,7 +279,7 @@ export async function releaseDropHold(
   tx: Prisma.TransactionClient,
   where: { joiningId: string } | { submissionId: string },
   userId: string,
-): Promise<void> {
+): Promise<number> {
   const joining =
     'joiningId' in where
       ? { id: where.joiningId }
@@ -276,12 +293,14 @@ export async function releaseDropHold(
     },
     select: { id: true },
   });
+  let lifted = 0;
   for (const { id } of held) {
     const { count } = await tx.vendorPayout.updateMany({
       where: { id, status: 'DUE', holdReason: DROP_HOLD_REASON },
       data: { heldAt: null, heldById: null, holdReason: null },
     });
     if (count === 0) continue;
+    lifted += 1;
     await tx.vendorPayoutEvent.create({
       data: {
         payoutId: id,
@@ -293,6 +312,43 @@ export async function releaseDropHold(
       },
     });
   }
+  return lifted;
+}
+
+/**
+ * Cancels the own payout of a replacement joining that takes a seat whose held payout was just restored (T-1747, Excel
+ * FLOW-048: the replacement join "restores eligibility under original terms", so the seat is paid once, on the original
+ * row). A payout with anything paid stays, like every cancel (D-100). Returns how many were cancelled.
+ */
+export async function cancelReplacementPayout(
+  tx: Prisma.TransactionClient,
+  replacementJoiningId: string,
+  userId: string,
+): Promise<number> {
+  const own = await tx.vendorPayout.findMany({
+    where: { joiningId: replacementJoiningId, status: 'DUE', paidPaise: 0 },
+    select: { id: true },
+  });
+  let cancelled = 0;
+  for (const { id } of own) {
+    const { count } = await tx.vendorPayout.updateMany({
+      where: { id, status: 'DUE', paidPaise: 0 },
+      data: { status: 'CANCELLED', cancelledReason: REPLACEMENT_SEAT_REASON },
+    });
+    if (count === 0) continue;
+    cancelled += 1;
+    await tx.vendorPayoutEvent.create({
+      data: {
+        payoutId: id,
+        kind: 'CANCELLED',
+        fromStatus: 'DUE',
+        toStatus: 'CANCELLED',
+        note: REPLACEMENT_SEAT_REASON,
+        byId: userId,
+      },
+    });
+  }
+  return cancelled;
 }
 
 /**

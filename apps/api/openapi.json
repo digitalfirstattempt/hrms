@@ -79150,6 +79150,13 @@
               "LAPSED"
             ]
           },
+          "onHold": {
+            "type": "boolean"
+          },
+          "holdReason": {
+            "type": "string",
+            "nullable": true
+          },
           "approvedBy": {
             "nullable": true,
             "type": "object",
@@ -79218,6 +79225,8 @@
           "amountPaise",
           "dueOn",
           "status",
+          "onHold",
+          "holdReason",
           "approvedBy",
           "reason",
           "paidVia",

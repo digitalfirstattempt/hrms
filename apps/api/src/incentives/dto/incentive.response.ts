@@ -91,6 +91,14 @@ export class IncentiveResponse {
   @ApiProperty({ enum: INCENTIVE_STATUSES })
   status: IncentiveStatus;
 
+  /** True while a drop holds it (T-1748): it cannot be approved or paid until a replacement joins. */
+  @ApiProperty()
+  onHold: boolean;
+
+  /** Why it is held; null when it is not. */
+  @ApiProperty({ type: String, nullable: true })
+  holdReason: string | null;
+
   @ApiProperty({ type: () => PersonSummary, nullable: true })
   approvedBy: PersonSummary | null;
 

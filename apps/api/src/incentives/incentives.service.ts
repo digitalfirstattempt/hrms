@@ -18,7 +18,7 @@ import {
   monthLabel,
   toDbDate,
 } from '../common/date-only.js';
-import { JOINED_JOINING } from '../common/joined-joining.js';
+
 import { pageArgs } from '../common/pagination.query.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
@@ -34,7 +34,7 @@ import type {
   IncentiveTotals,
 } from './dto/incentive.response.js';
 import { IncentiveRaiseService } from './incentive-raise.service.js';
-import { INCENTIVE_CHANGED } from './incentive-sync.js';
+import { COUNTED_JOINING, INCENTIVE_CHANGED } from './incentive-sync.js';
 import { createNotifications } from '../common/create-notifications.js';
 
 type Caller = Pick<SessionUser, 'id' | 'name' | 'role' | 'agencyId'>;
@@ -66,6 +66,8 @@ export function incentiveSelect(caller: Caller) {
     amountPaise: true,
     dueOn: true,
     status: true,
+    heldAt: true,
+    holdReason: true,
     approvedBy: { select: PERSON_SELECT },
     reason: true,
     paidVia: true,
@@ -82,9 +84,19 @@ type IncentiveRow = Prisma.IncentiveGetPayload<{
 }> & { feePaise?: number | null };
 
 function toResponse(row: IncentiveRow): IncentiveResponse {
-  const { joining, month, dueOn, paidOn, createdAt, feePaise, ...fields } = row;
+  const {
+    joining,
+    month,
+    dueOn,
+    paidOn,
+    createdAt,
+    feePaise,
+    heldAt,
+    ...fields
+  } = row;
   return {
     ...fields,
+    onHold: heldAt !== null,
     candidate: joining?.submission.candidate ?? null,
     month: fromDbDate(month).slice(0, 7),
     feePaise: feePaise ?? null,
@@ -178,9 +190,11 @@ export class IncentivesService {
     const found = await this.find(caller, id);
     this.assertNotOwn(caller, found.recipientId);
     this.assertStatus(found.status, ['PENDING'], 'approved');
+    this.assertNotHeld(found.heldAt);
     await this.prisma.$transaction(async (tx) => {
       await this.assertStillCounted(tx, found.joiningId);
       await this.move(tx, id, ['PENDING'], {
+        notHeld: true,
         data: {
           status: 'APPROVED',
           approvedById: caller.id,
@@ -213,7 +227,12 @@ export class IncentivesService {
     this.assertStatus(found.status, ['PENDING'], 'rejected');
     await this.prisma.$transaction((tx) =>
       this.move(tx, id, ['PENDING'], {
-        data: { status: 'REJECTED', reason },
+        data: {
+          status: 'REJECTED',
+          reason,
+          heldAt: null,
+          holdReason: null,
+        },
         event: { kind: 'REJECTED', to: 'REJECTED', note: reason },
         byId: caller.id,
       }),
@@ -232,7 +251,12 @@ export class IncentivesService {
     this.assertStatus(found.status, ['PENDING', 'APPROVED'], 'cancelled');
     await this.prisma.$transaction((tx) =>
       this.move(tx, id, ['PENDING', 'APPROVED'], {
-        data: { status: 'CANCELLED', reason },
+        data: {
+          status: 'CANCELLED',
+          reason,
+          heldAt: null,
+          holdReason: null,
+        },
         event: { kind: 'CANCELLED', to: 'CANCELLED', note: reason },
         byId: caller.id,
       }),
@@ -257,6 +281,7 @@ export class IncentivesService {
     }
     const found = await this.find(caller, id);
     this.assertStatus(found.status, ['APPROVED'], 'paid');
+    this.assertNotHeld(found.heldAt);
     const approvedDay = found.approvedAt ? indiaDay(found.approvedAt) : null;
     if (approvedDay && dto.paidOn < approvedDay) {
       throw new BadRequestException(
@@ -266,6 +291,7 @@ export class IncentivesService {
     await this.prisma.$transaction(async (tx) => {
       await this.assertStillCounted(tx, found.joiningId);
       await this.move(tx, id, ['APPROVED'], {
+        notHeld: true,
         data: {
           status: 'PAID',
           paidVia: 'DIRECT',
@@ -328,6 +354,7 @@ export class IncentivesService {
         amountPaise: true,
         approvedAt: true,
         paidVia: true,
+        heldAt: true,
       },
     });
     if (!row) throw new NotFoundException(NOT_FOUND);
@@ -347,6 +374,15 @@ export class IncentivesService {
     return toResponse(row);
   }
 
+  /** A dropped candidate's incentive waits for the replacement (T-1748, FLOW-048): it cannot be approved or paid meanwhile. */
+  private assertNotHeld(heldAt: Date | null): void {
+    if (heldAt) {
+      throw new ConflictException(
+        'This incentive is on hold because the candidate was dropped. It goes ahead when a replacement joins.',
+      );
+    }
+  }
+
   private assertNotOwn(caller: Caller, recipientId: string): void {
     if (recipientId === caller.id) {
       throw new ForbiddenException("You can't decide on your own incentive.");
@@ -364,14 +400,14 @@ export class IncentivesService {
     );
   }
 
-  /** A per-joining incentive needs its candidate still at Joined (`JOINED_JOINING`); a slab month has no joining. */
+  /** A per-joining incentive needs its candidate still at Joined, or a dropped seat a replacement filled (`COUNTED_JOINING`); a slab month has no joining. */
   private async assertStillCounted(
     tx: Prisma.TransactionClient,
     joiningId: string | null,
   ): Promise<void> {
     if (joiningId === null) return;
     const counted = await tx.joining.count({
-      where: { AND: [{ id: joiningId }, JOINED_JOINING] },
+      where: { AND: [{ id: joiningId }, COUNTED_JOINING] },
     });
     if (counted === 0) {
       throw new ConflictException(
@@ -386,6 +422,8 @@ export class IncentivesService {
     id: string,
     from: readonly IncentiveStatus[],
     change: {
+      /** Approve and pay refuse a held incentive, also when the hold lands after the read (T-1748). */
+      notHeld?: boolean;
       data: Prisma.IncentiveUncheckedUpdateManyInput;
       event: {
         kind: 'APPROVED' | 'REJECTED' | 'PAID' | 'REVERSED' | 'CANCELLED';
@@ -396,11 +434,19 @@ export class IncentivesService {
     },
   ): Promise<void> {
     const current = await tx.incentive.findFirst({
-      where: { id, status: { in: [...from] } },
+      where: {
+        id,
+        status: { in: [...from] },
+        ...(change.notHeld && { heldAt: null }),
+      },
       select: { status: true },
     });
     const { count } = await tx.incentive.updateMany({
-      where: { id, status: { in: [...from] } },
+      where: {
+        id,
+        status: { in: [...from] },
+        ...(change.notHeld && { heldAt: null }),
+      },
       data: change.data,
     });
     if (count === 0 || !current) throw new ConflictException(INCENTIVE_CHANGED);

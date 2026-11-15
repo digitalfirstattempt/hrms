@@ -53,6 +53,7 @@ describe('Replacement cases (e2e)', () => {
   let prisma: PrismaService;
   const run = randomUUID().slice(0, 8);
   const candidateIds: string[] = [];
+  const ruleIds: string[] = [];
   let vendorId: string;
   let clientId: string;
   let requirementId: string;
@@ -211,6 +212,11 @@ describe('Replacement cases (e2e)', () => {
     await prisma.replacementCase.deleteMany({
       where: { originalJoiningId: { in: joiningIds } },
     });
+    await prisma.incentiveEvent.deleteMany({
+      where: { incentive: { ruleId: { in: ruleIds } } },
+    });
+    await prisma.incentive.deleteMany({ where: { ruleId: { in: ruleIds } } });
+    await prisma.incentiveRule.deleteMany({ where: { id: { in: ruleIds } } });
     const where = { payout: { vendorId } };
     await prisma.vendorPayoutLiability.deleteMany({ where });
     await prisma.vendorPayoutPayment.deleteMany({ where });
@@ -371,6 +377,114 @@ describe('Replacement cases (e2e)', () => {
       replacementJoiningId: replacement2.joiningId,
     }).expect(200);
     expect((await held(manual.joiningId)).heldAt).not.toBeNull();
+  });
+
+  it('one seat, one payout and one incentive: a drop holds the incentive, the replacement joining restores the original and cancels its own (T-1747, T-1748)', async () => {
+    const original = await placed('2026-11-07', true);
+    const rule = await prisma.incentiveRule.create({
+      data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
+        name: `Deepa ${run} rule`,
+        roleScope: 'RECRUITER',
+        kind: 'PER_JOINING',
+        amountPaise: 100_000,
+        activeFrom: toDbDate('2026-01-01'),
+        active: false,
+        createdById: boss.id,
+      },
+      select: { id: true },
+    });
+    ruleIds.push(rule.id);
+    const incentiveOf = (joiningId: string, status: 'PENDING' | 'APPROVED') =>
+      prisma.incentive.create({
+        data: {
+          ruleId: rule.id,
+          recipientId: manager.id,
+          joiningId,
+          month: toDbDate('2026-11-01'),
+          ruleName: 'Rule',
+          kind: 'PER_JOINING',
+          ratePaise: 100_000,
+          amountPaise: 100_000,
+          dueOn: toDbDate('2026-11-10'),
+          status,
+          ...(status === 'APPROVED'
+            ? { approvedAt: new Date(), approvedById: boss.id }
+            : {}),
+        },
+        select: { id: true },
+      });
+    const originalIncentive = await incentiveOf(original.joiningId, 'APPROVED');
+
+    await drop(original.submissionId);
+    const held = await prisma.incentive.findUniqueOrThrow({
+      where: { id: originalIncentive.id },
+      select: { status: true, heldAt: true, approvedAt: true },
+    });
+    expect(held.status).toBe('PENDING');
+    expect(held.heldAt).not.toBeNull();
+    expect(held.approvedAt).toBeNull();
+    // Approving a held incentive is refused until the replacement joins.
+    const refused = await post(
+      c.boss,
+      `/incentives/${originalIncentive.id}/approve`,
+      {},
+    ).expect(409);
+    expect(JSON.stringify(refused.body)).toContain('on hold');
+    const listed = await request(app.getHttpServer())
+      .get('/api/v1/incentives?pageSize=100')
+      .set('Cookie', c.boss)
+      .expect(200);
+    expect(
+      listed.body.items.find(
+        (i: { id: string }) => i.id === originalIncentive.id,
+      ).onHold,
+    ).toBe(true);
+
+    const opened = await post(c.manager, '/replacement-cases', {
+      joiningId: original.joiningId,
+    }).expect(201);
+    // The replacement is a vendor candidate too, so it raised its own payout and has its own open incentive.
+    const replacement = await placed('2026-12-04', true);
+    const replacementIncentive = await incentiveOf(
+      replacement.joiningId,
+      'PENDING',
+    );
+    const ownPayout = await prisma.vendorPayout.findFirstOrThrow({
+      where: { joiningId: replacement.joiningId },
+      select: { status: true },
+    });
+    expect(ownPayout.status).toBe('DUE');
+
+    await post(c.manager, `/replacement-cases/${opened.body.id}/link`, {
+      replacementJoiningId: replacement.joiningId,
+    }).expect(200);
+
+    const payouts = await prisma.vendorPayout.findMany({
+      where: { joiningId: { in: [original.joiningId, replacement.joiningId] } },
+      select: { joiningId: true, status: true, heldAt: true },
+    });
+    const live = payouts.filter((p) => p.status !== 'CANCELLED');
+    expect(live).toHaveLength(1);
+    expect(live[0].joiningId).toBe(original.joiningId);
+    expect(live[0].heldAt).toBeNull();
+
+    const incentives = await prisma.incentive.findMany({
+      where: { id: { in: [originalIncentive.id, replacementIncentive.id] } },
+      select: { id: true, status: true, heldAt: true },
+    });
+    const byId = new Map(incentives.map((i) => [i.id, i]));
+    expect(byId.get(originalIncentive.id)).toMatchObject({
+      status: 'PENDING',
+      heldAt: null,
+    });
+    expect(byId.get(replacementIncentive.id)?.status).toBe('LAPSED');
+    // Restored, so it can be approved again.
+    await post(
+      c.boss,
+      `/incentives/${originalIncentive.id}/approve`,
+      {},
+    ).expect(200);
   });
 
   it('cancels with a reason, which a new case may follow', async () => {
@@ -580,8 +694,9 @@ describe('Replacement cases (e2e)', () => {
     expect(logged[0]).toMatchObject({ sentById: recruiter.id, status: 'SENT' });
     expect(logged[0]!.toEmails).toContain(recruiter.email);
     const listed = await get(c.manager, '/replacement-cases').expect(200);
-    const mine = (listed.body.items as { id: string; lastReminder: unknown }[])
-      .find((i) => i.id === id);
+    const mine = (
+      listed.body.items as { id: string; lastReminder: unknown }[]
+    ).find((i) => i.id === id);
     expect(mine?.lastReminder).toMatchObject({ by: { id: recruiter.id } });
 
     relayRefuses = true;

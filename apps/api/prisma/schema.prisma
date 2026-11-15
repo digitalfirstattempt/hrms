@@ -5953,6 +5953,8 @@ enum IncentiveEventKind {
   REVERSED
   CANCELLED
   LAPSED
+  HELD
+  RELEASED
 }
 
 /// What an incentive rule's change row records (T-783, D-119). Matches `INCENTIVE_RULE_ACTIONS` in @fa/shared.
@@ -6072,6 +6074,10 @@ model Incentive {
   approvedAt   DateTime?
   /// Why it was rejected, cancelled or lapsed; set exactly for those statuses (CHECK).
   reason       String?
+  /// The hold a drop puts on an unpaid incentive (T-1748, FLOW-048): set with `holdReason`, both or neither (CHECK).
+  /// The status stays PENDING or APPROVED; a held incentive cannot be approved, paid or put on a payslip.
+  heldAt       DateTime?
+  holdReason   String?
   // The payment. Set when `status` is PAID, null otherwise (CHECK).
   paidVia      IncentivePaidVia?
   /// DIRECT: the day it was paid.

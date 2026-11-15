@@ -3,7 +3,9 @@ import type { Prisma } from '../generated/prisma/client.js';
 import {
   DROP_HOLD_REASON,
   LEFT_JOINED_REASON,
+  cancelReplacementPayout,
   releaseDropHold,
+  REPLACEMENT_SEAT_REASON,
   moveDuePayout,
   syncVendorPayout,
 } from './payout-sync.js';
@@ -84,6 +86,18 @@ describe('syncVendorPayout', () => {
       toStatus: 'DUE',
       byId: 'u-1',
     });
+  });
+
+  it('raises no payout for a joining already linked as the replacement of a placement whose payout stands (T-1747)', async () => {
+    tx.joining.findFirst.mockResolvedValue(joining({}));
+    tx.vendorPayout.findFirst
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ id: 'p-original' });
+    await syncVendorPayout(db, move('SELECTED', 'JOINED'));
+    expect(
+      JSON.stringify(tx.vendorPayout.findFirst.mock.calls[1][0].where),
+    ).toContain('"replacementJoiningId":"j-1"');
+    expect(tx.vendorPayout.create).not.toHaveBeenCalled();
   });
 
   it('raises a flat payout with no CTC', async () => {
@@ -437,7 +451,7 @@ describe('releaseDropHold', () => {
   it('releases only a hold carrying the drop reason, on the original payout', async () => {
     tx.vendorPayout.findMany.mockResolvedValue([{ id: 'p-1' }]);
     tx.vendorPayout.updateMany.mockResolvedValue({ count: 1 });
-    await releaseDropHold(db, { joiningId: 'j-1' }, 'u-1');
+    expect(await releaseDropHold(db, { joiningId: 'j-1' }, 'u-1')).toBe(1);
     expect(tx.vendorPayout.findMany.mock.calls[0][0].where).toEqual({
       joining: { id: 'j-1' },
       status: 'DUE',
@@ -476,6 +490,51 @@ describe('releaseDropHold', () => {
     tx.vendorPayout.findMany.mockResolvedValue([{ id: 'p-1' }]);
     tx.vendorPayout.updateMany.mockResolvedValue({ count: 0 });
     await releaseDropHold(db, { joiningId: 'j-1' }, 'u-1');
+    expect(tx.vendorPayoutEvent.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('cancelReplacementPayout (T-1747, FLOW-048)', () => {
+  const tx = {
+    vendorPayout: { findMany: vi.fn(), updateMany: vi.fn() },
+    vendorPayoutEvent: { create: vi.fn() },
+  };
+  const db = tx as unknown as Prisma.TransactionClient;
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+  });
+
+  it("cancels the replacement's own unpaid payout with the seat reason and an audit row", async () => {
+    tx.vendorPayout.findMany.mockResolvedValue([{ id: 'p-2' }]);
+    tx.vendorPayout.updateMany.mockResolvedValue({ count: 1 });
+    expect(await cancelReplacementPayout(db, 'j-2', 'u-1')).toBe(1);
+    expect(tx.vendorPayout.findMany.mock.calls[0][0].where).toEqual({
+      joiningId: 'j-2',
+      status: 'DUE',
+      paidPaise: 0,
+    });
+    expect(tx.vendorPayout.updateMany.mock.calls[0][0].data).toEqual({
+      status: 'CANCELLED',
+      cancelledReason: REPLACEMENT_SEAT_REASON,
+    });
+    expect(tx.vendorPayoutEvent.create.mock.calls[0][0].data).toMatchObject({
+      payoutId: 'p-2',
+      kind: 'CANCELLED',
+      note: REPLACEMENT_SEAT_REASON,
+    });
+  });
+
+  it('leaves a paid or part-paid payout (not matched) and writes nothing', async () => {
+    tx.vendorPayout.findMany.mockResolvedValue([]);
+    expect(await cancelReplacementPayout(db, 'j-2', 'u-1')).toBe(0);
+    expect(tx.vendorPayoutEvent.create).not.toHaveBeenCalled();
+  });
+
+  it('writes no audit row when the payout was paid between the read and the cancel', async () => {
+    tx.vendorPayout.findMany.mockResolvedValue([{ id: 'p-2' }]);
+    tx.vendorPayout.updateMany.mockResolvedValue({ count: 0 });
+    expect(await cancelReplacementPayout(db, 'j-2', 'u-1')).toBe(0);
     expect(tx.vendorPayoutEvent.create).not.toHaveBeenCalled();
   });
 });

@@ -65,7 +65,7 @@ export function MyPayouts() {
   );
 }
 
-function PayoutRow({ payout }: { payout: PortalPayout }) {
+export function PayoutRow({ payout }: { payout: PortalPayout }) {
   const paid = payout.status === "PAID" && payout.paidOn !== null;
   const download = useDownloadPayoutAgreement();
   const liability = payout.liability ? portalLiabilityText(payout.liability) : null;
