@@ -43,6 +43,7 @@ describe('foldMonth', () => {
       daysOnLeave: 0,
       openDays: 0,
       workedMinutes: 0,
+      shortfallHalfDays: 0,
     });
   });
 
@@ -100,6 +101,7 @@ describe('foldMonth', () => {
       daysOnLeave: 0,
       openDays: 1,
       workedMinutes: 990,
+      shortfallHalfDays: 0,
     });
   });
 
@@ -283,5 +285,36 @@ describe('foldMonth: breaks (T-818, D-156)', () => {
     );
     expect(days[4]?.workedMinutes).toBe(8 * 60 - 45);
     expect(summary.workedMinutes).toBe(8 * 60 - 45);
+  });
+
+  it('counts a half day only for an approved shortfall (T-1726)', () => {
+    const range = monthRange('2026-10');
+    const today = '2026-10-10';
+    const rec = (
+      day: string,
+      shortfallStatus: 'PENDING' | 'APPROVED' | 'REJECTED' | null,
+    ) => ({
+      day: d(day),
+      checkInAt: t(`${day}T04:00:00Z`),
+      checkOutAt: t(`${day}T10:00:00Z`),
+      lateMinutes: 0,
+      shortfallStatus,
+    });
+    const { days, summary } = foldMonth(
+      range,
+      [
+        rec('2026-10-05', 'APPROVED'),
+        rec('2026-10-06', 'REJECTED'),
+        rec('2026-10-07', 'PENDING'),
+        rec('2026-10-08', null),
+      ],
+      [],
+      today,
+    );
+    expect(days.filter((x) => x.shortfallHalfDay).map((x) => x.day)).toEqual([
+      '2026-10-05',
+    ]);
+    expect(summary.shortfallHalfDays).toBe(1);
+    expect(summary.daysPresent).toBe(4);
   });
 });

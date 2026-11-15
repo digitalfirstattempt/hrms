@@ -85,6 +85,7 @@ describe('GET /attendance/month (e2e, T-421)', () => {
       late: true,
       lateMinutes: 30,
       workedMinutes: 480,
+      shortfallHalfDay: false,
     });
     expect(res.body.summary).toEqual({
       daysPresent: 1,
@@ -92,6 +93,7 @@ describe('GET /attendance/month (e2e, T-421)', () => {
       daysOnLeave: 0,
       openDays: 0,
       workedMinutes: 480,
+      shortfallHalfDays: 0,
     });
     expect(days.filter((d) => d.status === 'CHECKED_OUT').length).toBe(
       res.body.summary.daysPresent,

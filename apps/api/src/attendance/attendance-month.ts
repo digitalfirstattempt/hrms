@@ -31,6 +31,8 @@ export interface MonthRecord {
   checkOutAt: Date | null;
   lateMinutes: number | null;
   breaks?: DayBreak[];
+  /** The day's active-hours shortfall decision, when it has one (T-1634). */
+  shortfallStatus?: 'PENDING' | 'APPROVED' | 'REJECTED' | null;
 }
 
 export interface MonthLeave {
@@ -56,6 +58,8 @@ export interface MonthDay {
   holiday: string | null;
   /** The day of the week is a weekly off for everyone (T-419). */
   weeklyOff: boolean;
+  /** The manager approved the active-hours shortfall, so the day counts as a half day (T-1726, D-1726). */
+  shortfallHalfDay: boolean;
 }
 
 export interface MonthSummary {
@@ -65,6 +69,8 @@ export interface MonthSummary {
   daysOnLeave: number;
   openDays: number;
   workedMinutes: number;
+  /** Days whose approved shortfall makes them a half day (T-1726). Pending and rejected ones never count. */
+  shortfallHalfDays: number;
 }
 
 /**
@@ -76,6 +82,8 @@ export interface MonthSummary {
  *   `leaveHalf` and counts 0.5 in `daysOnLeave`, check-in or not;
  * - late = present with `isLate`; open = checked in, no check-out yet;
  * - hours = sum of `workedMinutes` over days with a check-out (breaks taken out, D-156).
+ * - half day from a shortfall = the manager approved the day's active-hours shortfall (T-1726); nothing
+ *   else (pending, rejected, none) ever makes a half day;
  * A day with nothing is NOT_CHECKED_IN, never counted as absent. Holidays and weekly offs (T-419,
  * D-078) only mark the day (`holiday`, `weeklyOff`); they change no status and no total.
  * `today` is the India business day: later days are `future`.
@@ -117,6 +125,7 @@ export function foldMonth(
       leaveHalf,
       holiday: rules.holidays.get(day) ?? null,
       weeklyOff: rules.weeklyOffs.includes(weekdayOf(day)),
+      shortfallHalfDay: record?.shortfallStatus === 'APPROVED',
     };
   });
   const present = days.filter((d) => d.checkInAt !== null);
@@ -131,6 +140,7 @@ export function foldMonth(
       ),
       openDays: present.filter((d) => d.checkOutAt === null).length,
       workedMinutes: days.reduce((sum, d) => sum + (d.workedMinutes ?? 0), 0),
+      shortfallHalfDays: days.filter((d) => d.shortfallHalfDay).length,
     },
   };
 }

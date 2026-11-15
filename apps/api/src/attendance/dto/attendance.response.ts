@@ -165,6 +165,10 @@ export class AttendanceMonthDay {
   /** The weekday is a weekly off for everyone. Marks the day only. */
   @ApiProperty()
   weeklyOff: boolean;
+
+  /** An approved active-hours shortfall: the day counts as a half day (T-1726). */
+  @ApiProperty()
+  shortfallHalfDay: boolean;
 }
 
 /** Totals computed from the same `days` the response carries. */
@@ -188,6 +192,10 @@ export class AttendanceMonthSummary {
   /** Sum of worked minutes over days with a check-out. */
   @ApiProperty()
   workedMinutes: number;
+
+  /** Days that count as a half day because their shortfall was approved (T-1726). */
+  @ApiProperty()
+  shortfallHalfDays: number;
 }
 
 /** One person's month (`GET /attendance/month`). */

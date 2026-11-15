@@ -43186,6 +43186,9 @@
           },
           "weeklyOff": {
             "type": "boolean"
+          },
+          "shortfallHalfDay": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -43200,7 +43203,8 @@
           "onLeave",
           "leaveHalf",
           "holiday",
-          "weeklyOff"
+          "weeklyOff",
+          "shortfallHalfDay"
         ]
       },
       "AttendanceMonthSummary": {
@@ -43221,6 +43225,9 @@
           },
           "workedMinutes": {
             "type": "number"
+          },
+          "shortfallHalfDays": {
+            "type": "number"
           }
         },
         "required": [
@@ -43228,7 +43235,8 @@
           "daysLate",
           "daysOnLeave",
           "openDays",
-          "workedMinutes"
+          "workedMinutes",
+          "shortfallHalfDays"
         ]
       },
       "AttendanceMonthResponse": {
@@ -43735,6 +43743,9 @@
           },
           "canDecide": {
             "type": "boolean"
+          },
+          "countsAsHalfDay": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -43747,7 +43758,8 @@
           "decidedBy",
           "decidedAt",
           "note",
-          "canDecide"
+          "canDecide",
+          "countsAsHalfDay"
         ]
       },
       "ShortfallPage": {

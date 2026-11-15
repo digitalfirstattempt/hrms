@@ -114,9 +114,42 @@ describe('Attendance shortfall and break category (e2e, T-1634)', () => {
     expect(done.body.status).toBe('REJECTED');
     expect(done.body.decidedBy.id).toBe(tl.id);
     expect(done.body.canDecide).toBe(false);
+    expect(done.body.countsAsHalfDay).toBe(false);
     await post(
       await sessionFor(boss),
       `/attendance/shortfalls/${row.id}/approve`,
     ).expect(409);
+  });
+
+  it('an approved shortfall counts the day as a half day in the month view; pending does not (T-1726)', async () => {
+    const { tl, manager, recruiter } = await org();
+    const rec = await sessionFor(recruiter);
+    await post(rec, '/attendance/check-out').expect(200);
+    const month = new Date().toISOString().slice(0, 7);
+    const before = await get(
+      await sessionFor(manager),
+      `/attendance/month?month=${month}&userId=${recruiter.id}`,
+    ).expect(200);
+    expect(before.body.summary.shortfallHalfDays).toBe(0);
+    const tlCookie = await sessionFor(tl);
+    const list = await get(tlCookie, '/attendance/shortfalls?status=PENDING');
+    const row = list.body.items.find(
+      (r: { person: { id: string } }) => r.person.id === recruiter.id,
+    );
+    const done = await post(
+      tlCookie,
+      `/attendance/shortfalls/${row.id}/approve`,
+    ).expect(200);
+    expect(done.body.countsAsHalfDay).toBe(true);
+    const after = await get(
+      tlCookie,
+      `/attendance/month?month=${month}&userId=${recruiter.id}`,
+    ).expect(200);
+    expect(after.body.summary.shortfallHalfDays).toBe(1);
+    expect(
+      after.body.days.filter(
+        (x: { shortfallHalfDay: boolean }) => x.shortfallHalfDay,
+      ),
+    ).toHaveLength(1);
   });
 });

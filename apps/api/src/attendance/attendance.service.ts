@@ -605,6 +605,7 @@ export class AttendanceService {
           checkOutAt: true,
           lateMinutes: true,
           breaks: { select: { startedAt: true, endedAt: true } },
+          shortfall: { select: { status: true } },
         },
         orderBy: { day: 'asc' },
       }),
@@ -631,7 +632,10 @@ export class AttendanceService {
     );
     const { days, summary } = foldMonth(
       range,
-      records,
+      records.map(({ shortfall, ...r }) => ({
+        ...r,
+        shortfallStatus: shortfall?.status ?? null,
+      })),
       leaves,
       indiaDay(now),
       rules,

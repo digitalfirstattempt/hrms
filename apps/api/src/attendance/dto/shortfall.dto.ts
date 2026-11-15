@@ -85,6 +85,10 @@ export class ShortfallResponse {
   /** The caller may approve or reject it: still pending, and they are the person's manager or the Owner. */
   @ApiProperty()
   canDecide: boolean;
+
+  /** Approved: the day counts as a half day (T-1726). Pending and rejected do not. */
+  @ApiProperty()
+  countsAsHalfDay: boolean;
 }
 
 export class ShortfallPage implements Page<ShortfallResponse> {

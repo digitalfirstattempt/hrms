@@ -64,6 +64,7 @@ function toResponse(caller: Caller, row: Row): ShortfallResponse {
     decidedBy: row.decidedBy,
     decidedAt: row.decidedAt?.toISOString() ?? null,
     note: row.note,
+    countsAsHalfDay: row.status === 'APPROVED',
     canDecide: row.status === 'PENDING' && canDecideShortfall(caller, user),
   };
 }
@@ -102,7 +103,7 @@ export class ShortfallsService {
   }
 
   /**
-   * Approves (excuses) or rejects a pending shortfall. 404 outside the caller's scope, 403 when they
+   * Approves (the day counts as a half day, D-1726) or rejects a pending shortfall. 404 outside the caller's scope, 403 when they
    * may see it but not decide it, 409 when it is no longer pending (also two deciders at once).
    */
   async decide(

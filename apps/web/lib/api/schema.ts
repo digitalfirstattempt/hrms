@@ -11940,6 +11940,7 @@ export interface components {
             leaveHalf: boolean;
             holiday: string | null;
             weeklyOff: boolean;
+            shortfallHalfDay: boolean;
         };
         AttendanceMonthSummary: {
             daysPresent: number;
@@ -11948,6 +11949,7 @@ export interface components {
             daysOnLeave: number;
             openDays: number;
             workedMinutes: number;
+            shortfallHalfDays: number;
         };
         AttendanceMonthResponse: {
             /** @example 2026-10 */
@@ -12096,6 +12098,7 @@ export interface components {
             decidedAt: string | null;
             note: string | null;
             canDecide: boolean;
+            countsAsHalfDay: boolean;
         };
         ShortfallPage: {
             items: components["schemas"]["ShortfallResponse"][];
