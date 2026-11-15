@@ -121,6 +121,15 @@ export function stageForStatus(
 }
 
 /**
+ * Cancelled and Completed interviews do not feed the line-up (T-1724, Excel FLOW-032: the
+ * line-up is fed only by chosen statuses). Scheduled and No show stay: a no-show waits for a
+ * new date. Fixed list; the Owner's configurable choice is T-1753.
+ */
+const LINEUP_STATUS: Prisma.InterviewWhereInput['status'] = {
+  notIn: ['COMPLETED', 'CANCELLED'],
+};
+
+/**
  * The line-up counts a day by what happened that day (T-1723, Excel FLOW-033). Fresh: the
  * interview was first scheduled in the range, even if it moved later, so the original day keeps
  * its count. Rescheduled: it was moved at least once and now sits in the range. A row from
@@ -133,12 +142,14 @@ export function lineupWhere(
 ): Prisma.InterviewWhereInput {
   if (kind === 'RESCHEDULED') {
     return {
+      status: LINEUP_STATUS,
       rescheduleCount: { gt: 0 },
       ...(range ? { scheduledAt: range } : {}),
     };
   }
-  if (!range) return {};
+  if (!range) return { status: LINEUP_STATUS };
   return {
+    status: LINEUP_STATUS,
     OR: [
       { originalScheduledAt: range },
       { originalScheduledAt: null, scheduledAt: range },

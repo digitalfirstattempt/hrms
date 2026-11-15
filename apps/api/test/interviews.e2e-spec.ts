@@ -335,6 +335,13 @@ describe('Interviews (e2e)', () => {
       expect(await sheet('FRESH')).toBe(1);
       expect(await sheet('RESCHEDULED')).toBe(1);
       await get(recCookie, '/interviews?lineup=OLD').expect(400);
+
+      // Completed and cancelled interviews leave the line-up (T-1724).
+      await patch(recCookie, `/interviews/${interview.id}`, {
+        status: 'CANCELLED',
+      }).expect(200);
+      expect(await counts()).toEqual({ fresh: 0, rescheduled: 0, total: 0 });
+      expect(await sheet('FRESH')).toBe(0);
     });
 
     it('the migration backfill sets the original time from the first change-log row, else the current time (T-1723)', async () => {
