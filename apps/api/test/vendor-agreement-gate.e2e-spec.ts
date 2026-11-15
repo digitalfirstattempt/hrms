@@ -263,4 +263,43 @@ describe('Vendor agreement gate (e2e)', () => {
       .set('Cookie', otherManagerCookie)
       .expect(404);
   });
+
+  it('refuses a recruiter seat (not the main login) on the accept route, and records nothing', async () => {
+    const { id, cookie } = await createVendor();
+    const current = (
+      await http().get('/api/v1/vendor-portal/agreement').set('Cookie', cookie)
+    ).body.currentVersion as number;
+    const email = `seat+${randomUUID()}@agency.test`;
+    const main = await prisma.vendorUser.findFirstOrThrow({
+      where: { vendorId: id, isMain: true },
+    });
+    await prisma.vendorUser.create({
+      data: {
+        vendorId: id,
+        email,
+        isMain: false,
+        name: 'Deepa Seat',
+        passwordHash: await hashPassword(VENDOR_PASSWORD),
+        createdByVendorUserId: main.id,
+      },
+    });
+    const res = await http()
+      .post('/api/v1/vendor-portal/auth/login')
+      .set('X-Requested-With', 'fetch')
+      .send({ email, password: VENDOR_PASSWORD })
+      .expect(200);
+    const seatCookie = (res.headers['set-cookie'] as unknown as string[])
+      .find((c) => c.startsWith('fa_vendor_session='))!
+      .split(';')[0];
+    await accept(seatCookie, current).expect(403);
+    expect(
+      await prisma.vendorAgreementAcceptance.count({ where: { vendorId: id } }),
+    ).toBe(0);
+    // The read is main-login only too; the main login can still accept.
+    await http()
+      .get('/api/v1/vendor-portal/agreement')
+      .set('Cookie', seatCookie)
+      .expect(403);
+    await accept(cookie, current).expect(201);
+  });
 });

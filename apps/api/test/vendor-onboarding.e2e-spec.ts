@@ -295,7 +295,6 @@ describe('Vendor onboarding tracker (e2e)', () => {
           city: 'Delhi',
           contactName: 'Deepa',
           contactPhone: randomPhone(),
-          acceptedAgreementVersion: 1,
         },
       );
       expect(sent.status, JSON.stringify(sent.body)).toBe(201);
@@ -405,7 +404,6 @@ describe('Vendor onboarding tracker (e2e)', () => {
           city: 'Pune',
           contactName: 'Deepa',
           contactPhone: randomPhone(),
-          acceptedAgreementVersion: 1,
         },
       ).expect(201);
       id = (sent.body.vendor?.id ?? sent.body.id) as string;
@@ -704,7 +702,6 @@ describe('Vendor onboarding tracker (e2e)', () => {
           city: 'Pune',
           contactName: 'Deepa',
           contactPhone: randomPhone(),
-          acceptedAgreementVersion: 1,
         },
       ).expect(201);
       const vendorId = (sent.body.vendor?.id ?? sent.body.id) as string;

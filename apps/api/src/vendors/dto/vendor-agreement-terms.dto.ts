@@ -23,16 +23,8 @@ export class VendorAgreementTermsResponse {
   publishedAt: string | null;
 }
 
-/** The wizard's final body: the vendor plus the agreement version the person accepted (T-1652, D-1701). */
-export class SubmitVendorDraftDto extends CreateVendorDto {
-  @ApiProperty({
-    example: 1,
-    description: 'The agreement version the person read and accepted.',
-  })
-  @IsInt({ message: 'Accept the vendor agreement.' })
-  @Min(1, { message: 'Accept the vendor agreement.' })
-  acceptedAgreementVersion: number;
-}
+/** The wizard's final body: the vendor only. The vendor accepts the agreement itself in the portal (T-1718, D-1718). */
+export class SubmitVendorDraftDto extends CreateVendorDto {}
 
 /** Body of the staff acceptance on a vendor's behalf (T-1717, D-1710). */
 export class AcceptVendorAgreementDto {

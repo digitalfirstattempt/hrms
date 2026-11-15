@@ -15,7 +15,6 @@ const DATA = {
   specialties: ['IT'],
 };
 const FINAL = {
-  acceptedAgreementVersion: 1,
   name: 'Deepa Staffing Draft',
   city: 'Pune',
   contactName: 'Deepa',
@@ -362,48 +361,26 @@ describe('Vendor onboarding drafts (e2e)', () => {
       );
     });
 
-    it('refuses a submit without the agreement, or with a version that is not in force, and records no acceptance for the vendor', async () => {
+    it('adds the vendor on final submit without writing an acceptance, and refuses an agreement field the wizard no longer sends', async () => {
       const { id } = await newDraft(managerCookie);
       const name = `Deepa Agreement ${Date.now()}`;
-      const { acceptedAgreementVersion: _accepted, ...rest } = FINAL;
-      const noAcceptance = { ...rest, name };
-      const missing = await send(
-        'post',
-        managerCookie,
-        `/${id}/submit`,
-        noAcceptance,
-      ).expect(400);
-      expect(missing.body.fields.acceptedAgreementVersion).toBeDefined();
-      const stale = await send('post', managerCookie, `/${id}/submit`, {
+      // Staff do not accept for the vendor (T-1718, D-1718): the field is gone from the body.
+      await send('post', managerCookie, `/${id}/submit`, {
         ...FINAL,
         name,
-        acceptedAgreementVersion: 9999,
-      }).expect(409);
-      expect(stale.body.message).toContain('agreement changed');
+        acceptedAgreementVersion: 1,
+      }).expect(400);
       expect((await get(managerCookie, `/${id}`)).body.state).toBe('OPEN');
-      expect(
-        await prisma.vendor.count({
-          where: { createdById: managerId, name },
-        }),
-      ).toBe(0);
-
-      const current = (
-        await http()
-          .get('/api/v1/vendor-agreement-terms/current')
-          .set('Cookie', managerCookie)
-          .expect(200)
-      ).body as { version: number; body: string };
       const made = await send('post', managerCookie, `/${id}/submit`, {
         ...FINAL,
         name,
-        acceptedAgreementVersion: current.version,
       });
       expect(made.status, JSON.stringify(made.body)).toBe(201);
-      const kept = await prisma.vendorAgreementAcceptance.findMany({
-        where: { vendorId: made.body.id as string },
-      });
-      // Staff no longer accept for the vendor (T-1718, D-1718): the vendor accepts in the portal.
-      expect(kept).toHaveLength(0);
+      expect(
+        await prisma.vendorAgreementAcceptance.count({
+          where: { vendorId: made.body.id as string },
+        }),
+      ).toBe(0);
     });
 
     it('lets only a platform admin publish a new agreement version', async () => {

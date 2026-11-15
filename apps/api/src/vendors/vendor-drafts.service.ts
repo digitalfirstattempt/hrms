@@ -9,7 +9,6 @@ import {
   VENDOR_DRAFT_IDLE_DAYS,
   VENDOR_DRAFT_LINK_DAYS,
   type VendorDraftState,
-  VENDOR_AGREEMENT_CHANGED,
 } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import {
@@ -34,7 +33,6 @@ import type {
   VendorDraftResponse,
 } from './dto/vendor-draft.response.js';
 import type { VendorResponse } from './dto/vendor.response.js';
-import { VendorAgreementTermsService } from './vendor-agreement-terms.service.js';
 import { VendorsService } from './vendors.service.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
@@ -150,7 +148,6 @@ export class VendorDraftsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly vendors: VendorsService,
-    private readonly terms: VendorAgreementTermsService,
   ) {}
 
   async create(
@@ -312,14 +309,8 @@ export class VendorDraftsService {
     now = new Date(),
   ): Promise<VendorResponse> {
     await this.assertOpen(caller, id, now);
-    const { acceptedAgreementVersion, ...dto } = body;
-    return this.vendors.create(caller, dto, async (tx, vendorId) => {
-      // The agreement in force is read in this transaction; a newer version than the one shown is a 409 and the
-      // vendor row rolls back (T-1652, D-1701). The accepted text is kept on the vendor as it was.
-      const agreement = await this.terms.current(tx);
-      if (agreement.version !== acceptedAgreementVersion) {
-        throw new ConflictException(VENDOR_AGREEMENT_CHANGED);
-      }
+    return this.vendors.create(caller, body, async (tx, vendorId) => {
+      // No acceptance is written here: the vendor accepts in the portal (T-1718, D-1718).
       const ended = await tx.vendorOnboardingDraft.updateMany({
         where: { AND: [{ id }, draftScope(caller), openWhere(now)] },
         data: {

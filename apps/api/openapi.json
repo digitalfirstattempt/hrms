@@ -71761,19 +71761,13 @@
               "AGENCY"
             ],
             "default": "AGENCY"
-          },
-          "acceptedAgreementVersion": {
-            "type": "number",
-            "example": 1,
-            "description": "The agreement version the person read and accepted."
           }
         },
         "required": [
           "name",
           "city",
           "contactName",
-          "contactPhone",
-          "acceptedAgreementVersion"
+          "contactPhone"
         ]
       },
       "VendorAgreementResponse": {

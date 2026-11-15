@@ -19710,11 +19710,6 @@ export interface components {
              * @enum {string}
              */
             vendorType: "FREELANCER" | "AGENCY";
-            /**
-             * @description The agreement version the person read and accepted.
-             * @example 1
-             */
-            acceptedAgreementVersion: number;
         };
         VendorAgreementResponse: {
             fileName: string;

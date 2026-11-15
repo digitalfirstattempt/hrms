@@ -20,7 +20,7 @@ import { describePayoutTerms } from "@/lib/vendor-payouts";
 import { wholeOrNull } from "@/lib/number-input";
 import { useCurrentUser } from "@/lib/session";
 import { parseCities } from "./format";
-import { useCreateVendor, useDiscardVendorDraft, useIssueVendorDraftLink, useManagerOptions, useRevokeVendorDraftLink, useSaveVendorDraft, useSubmitVendorDraft, useUpdateVendor, useVendorAgreementTerms, type Vendor, type VendorDraft } from "./queries";
+import { useCreateVendor, useDiscardVendorDraft, useIssueVendorDraftLink, useManagerOptions, useRevokeVendorDraftLink, useSaveVendorDraft, useSubmitVendorDraft, useUpdateVendor, type Vendor, type VendorDraft } from "./queries";
 import { draftDataFrom, firstStepWithFieldError, LAST_VENDOR_WIZARD_STEP, stepProblems, VENDOR_WIZARD_STEPS } from "./vendor-wizard";
 import { formatDateTimeWithYear } from "@/lib/datetime";
 
@@ -123,13 +123,6 @@ function VendorForm({ vendor, draft, onCancel, onClose, onDirty, onSaved }: { ve
   const [saved, setSaved] = useState<VendorDraft | null>(draft);
   const save = vendor ? update : saved ? submitDraft : create;
   const managers = useManagerOptions(meIsOwner);
-  // The agreement shown on the Review step (T-1652, D-1701): accepting names the version read, and a newer version
-  // asks again.
-  const terms = useVendorAgreementTerms(vendor === null);
-  const [acceptedVersion, setAcceptedVersion] = useState<number | null>(null);
-  const [acceptError, setAcceptError] = useState<string | null>(null);
-  const accepted = terms.data !== undefined && acceptedVersion === terms.data.version;
-
   // Adding is a wizard (T-874, D-366): every step's inputs stay mounted (`hidden` when not current), so one form and one
   // FormData hold the whole vendor. Editing shows every section at once, as before.
   const wizard = vendor === null;
@@ -215,30 +208,17 @@ function VendorForm({ vendor, draft, onCancel, onClose, onDirty, onSaved }: { ve
       update.mutate({ id: vendor.id, body }, { onSuccess });
       return;
     }
-    // Adding needs the agreement accepted (T-1652): the version read is sent with the final submit.
-    if (!terms.data || !accepted) {
-      setAcceptError("Accept the vendor agreement to add the vendor.");
-      return;
-    }
-    setAcceptError(null);
     const submitWith = (id: string) =>
       submitDraft.mutate(
-        { id, body: { ...body, vendorType, acceptedAgreementVersion: terms.data.version } },
+        { id, body: { ...body, vendorType } },
         {
           onSuccess,
-          onError: (error) => {
-            onError(error);
-            // A newer version was published since it was read: show it and ask again.
-            if (error instanceof ApiError && error.status === 409) {
-              setAcceptedVersion(null);
-              void terms.refetch();
-            }
-          },
+          onError,
         },
       );
     if (saved) submitWith(saved.id);
     else {
-      // Every add goes through a draft, so the agreement acceptance is checked in one place.
+      // Every add goes through a draft (D-1701).
       saveDraft.mutate(
         { id: null, body: { data: draftDataFrom(text, { vendorType, status, payoutKind, specialties }), step } },
         { onSuccess: (next) => { setSaved(next); submitWith(next.id); } },
@@ -490,24 +470,11 @@ function VendorForm({ vendor, draft, onCancel, onClose, onDirty, onSaved }: { ve
           </Field>
         )}
         {wizard && (
-          <div className="grid gap-2 rounded-md border p-3">
-            <p className="text-sm font-medium">Vendor agreement{terms.data ? ` (version ${terms.data.version})` : ""}</p>
-            <p className="max-h-40 overflow-y-auto text-sm whitespace-pre-wrap text-muted-foreground" tabIndex={0}>
-              {terms.data?.body ?? "Loading the agreement…"}
+          <div className="grid gap-1 rounded-md border p-3">
+            <p className="text-sm font-medium">Vendor agreement</p>
+            <p className="text-sm text-muted-foreground">
+              The vendor accepts the agreement itself when it first signs in to the vendor portal. Until then it cannot add candidates.
             </p>
-            <label className="flex items-start gap-2 text-sm">
-              <input
-                type="checkbox"
-                className="mt-0.5 size-4 accent-primary"
-                checked={accepted}
-                disabled={!terms.data}
-                aria-invalid={acceptError !== null}
-                aria-describedby={acceptError ? "agreement-error" : undefined}
-                onChange={(e) => { touch(); setAcceptError(null); setAcceptedVersion(e.target.checked && terms.data ? terms.data.version : null); }}
-              />
-              <span>The vendor has agreed to the terms above.</span>
-            </label>
-            {acceptError && <p id="agreement-error" role="alert" className="text-sm text-destructive">{acceptError}</p>}
           </div>
         )}
         <FormErrorNote />
