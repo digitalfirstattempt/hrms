@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   APP_SETTINGS,
+  LINEUP_STATUS_SETS,
   APP_SETTING_KEY_PATTERN,
   canManageAppSettings,
   isAppSettingKey,
@@ -28,6 +29,17 @@ describe("attendance.activeHoursTargetMinutes (ORG-060, D-1799)", () => {
     expect(def.default).toBe(420);
     expect(settingValueError(def, 0)).toBeNull();
     expect(settingValueError(def, 1441)).not.toBeNull();
+  });
+});
+
+describe("line-up settings (T-1764, FLOW-032)", () => {
+  it("defaults to Scheduled and No show with history kept; every option has a status set", () => {
+    const def = APP_SETTINGS["interviews.lineupStatuses"];
+    expect(def.default).toBe("open");
+    expect(LINEUP_STATUS_SETS.open).toEqual(["SCHEDULED", "NO_SHOW"]);
+    for (const o of def.options) expect(LINEUP_STATUS_SETS[o.value].length).toBeGreaterThan(0);
+    expect(settingValueError(def, "everything")).not.toBeNull();
+    expect(APP_SETTINGS["interviews.lineupKeepHistory"].default).toBe(true);
   });
 });
 

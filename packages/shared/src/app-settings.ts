@@ -7,6 +7,7 @@ import {
   unknownPlaceholders,
 } from "./offer-letters.js";
 import { INVOICE_PREFIX_PATTERN } from "./invoices.js";
+import type { InterviewStatus } from "./interviews.js";
 import type { Role } from "./roles.js";
 
 /** Who reads and changes the admin-configurable settings (T-740, D-072): the Owner only. */
@@ -90,6 +91,26 @@ export const APP_SETTINGS = {
     label: "Revenue chart months",
     description:
       "How many months, this one included, the dashboard revenue chart shows for the Owner and Managers.",
+  },
+  "interviews.lineupKeepHistory": {
+    type: "boolean",
+    default: true,
+    label: "Line-up keeps past days as they were",
+    description:
+      "When on, the line-up counts for days before today include every interview first scheduled (Fresh) or moved (Rescheduled) on that day, whatever its status is now, so completing or cancelling one later does not change a past day. When off, the line-up statuses apply to every day.",
+  },
+  "interviews.lineupStatuses": {
+    type: "choice",
+    default: "open",
+    label: "Interview statuses the line-up counts",
+    description:
+      "Which interview statuses feed the line-up sheet and its Fresh, Rescheduled and Total counts (today and later days; past days follow the setting below). Scheduled and No show is the default: a no-show waits for a new date.",
+    options: [
+      { value: "open", label: "Scheduled and No show" },
+      { value: "scheduledOnly", label: "Scheduled only" },
+      { value: "openAndCompleted", label: "Scheduled, No show and Completed" },
+      { value: "all", label: "Every status, Cancelled included" },
+    ],
   },
   "interviews.reminderLeadMinutes": {
     type: "integer",
@@ -411,3 +432,14 @@ function textError(def: Extract<SettingDefinition, { type: "text" }>, value: unk
   }
   return null;
 }
+
+/** The interview statuses each `interviews.lineupStatuses` choice counts (T-1764, Excel FLOW-032). */
+export const LINEUP_STATUS_SETS: Record<
+  Extract<AppSettingValue<"interviews.lineupStatuses">, string>,
+  readonly InterviewStatus[]
+> = {
+  open: ["SCHEDULED", "NO_SHOW"],
+  scheduledOnly: ["SCHEDULED"],
+  openAndCompleted: ["SCHEDULED", "NO_SHOW", "COMPLETED"],
+  all: ["SCHEDULED", "NO_SHOW", "COMPLETED", "CANCELLED"],
+};

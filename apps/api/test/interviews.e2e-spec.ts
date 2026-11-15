@@ -543,6 +543,41 @@ describe('Interviews (e2e)', () => {
       expect(ids).toHaveLength(2);
     });
 
+    it('a past day keeps a completed or cancelled interview, a coming day does not (T-1764, FLOW-032)', async () => {
+      const past = await scheduled();
+      const coming = await scheduled();
+      const pastAt = new Date(Date.now() - 3 * DAY_MS);
+      const comingAt = new Date(Date.now() + 3 * DAY_MS);
+      await prisma.interview.update({
+        where: { id: past.interview.id },
+        data: {
+          scheduledAt: pastAt,
+          originalScheduledAt: pastAt,
+          status: 'COMPLETED',
+        },
+      });
+      await prisma.interview.update({
+        where: { id: coming.interview.id },
+        data: {
+          scheduledAt: comingAt,
+          originalScheduledAt: comingAt,
+          status: 'CANCELLED',
+        },
+      });
+      const q = (s: { submissionId: string }, at: Date) =>
+        `/interviews/lineup?submissionId=${s.submissionId}&from=${at.toISOString().slice(0, 10)}&to=${at.toISOString().slice(0, 10)}`;
+      expect((await get(past.recCookie, q(past, pastAt))).body).toEqual({
+        fresh: 1,
+        rescheduled: 0,
+        total: 1,
+      });
+      expect((await get(coming.recCookie, q(coming, comingAt))).body).toEqual({
+        fresh: 0,
+        rescheduled: 0,
+        total: 0,
+      });
+    });
+
     it('the migration backfill sets the original time from the first change-log row, else the current time (T-1723)', async () => {
       const { recCookie, interview } = await scheduled();
       await patch(recCookie, `/interviews/${interview.id}`, {
