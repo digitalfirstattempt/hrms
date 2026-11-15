@@ -20711,6 +20711,27 @@
         ]
       }
     },
+    "/dashboard/my-vendors": {
+      "get": {
+        "operationId": "MyVendorsController_get",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyVendorsResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "MyVendors"
+        ]
+      }
+    },
     "/dashboard/trends": {
       "get": {
         "operationId": "TrendsController_get",
@@ -62509,6 +62530,56 @@
           "teamSize",
           "top",
           "lowest"
+        ]
+      },
+      "MyVendorRow": {
+        "type": "object",
+        "properties": {
+          "vendorId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "submissions": {
+            "type": "number"
+          },
+          "interviews": {
+            "type": "number"
+          },
+          "selections": {
+            "type": "number"
+          },
+          "joinings": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "vendorId",
+          "name",
+          "submissions",
+          "interviews",
+          "selections",
+          "joinings"
+        ]
+      },
+      "MyVendorsResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MyVendorRow"
+            }
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items",
+          "truncated"
         ]
       },
       "TrendMonth": {
