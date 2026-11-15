@@ -308,6 +308,8 @@ describe('Interviews (e2e)', () => {
 
       const moved = await patch(recCookie, `/interviews/${interview.id}`, {
         scheduledAt: iso(4 * DAY_MS),
+        note: 'Candidate asked',
+        rescheduleSide: 'CANDIDATE',
       }).expect(200);
       expect(moved.body.rescheduleCount).toBe(1);
       // The original day keeps its Fresh count; the moved interview is also Rescheduled (T-1723).
@@ -342,6 +344,165 @@ describe('Interviews (e2e)', () => {
       }).expect(200);
       expect(await counts()).toEqual({ fresh: 0, rescheduled: 0, total: 0 });
       expect(await sheet('FRESH')).toBe(0);
+    });
+
+    it('place, interviewer and notes are optional, can be set later and cleared with null (FLOW-031)', async () => {
+      const { recCookie, interview } = await scheduled();
+      expect(interview).toMatchObject({
+        location: null,
+        interviewerName: null,
+        notes: null,
+      });
+      const path = `/interviews/${interview.id}`;
+      const set = await patch(recCookie, path, {
+        location: 'https://meet.example/deepa',
+        interviewerName: 'Deepa',
+        notes: 'Video round',
+      }).expect(200);
+      expect(set.body).toMatchObject({
+        location: 'https://meet.example/deepa',
+        interviewerName: 'Deepa',
+        notes: 'Video round',
+        rescheduleCount: 0,
+      });
+      const cleared = await patch(recCookie, path, {
+        location: null,
+        interviewerName: null,
+        notes: null,
+      }).expect(200);
+      expect(cleared.body).toMatchObject({
+        location: null,
+        interviewerName: null,
+        notes: null,
+      });
+      // Editing details is not a move: no reason needed, nothing logged.
+      const log = await get(recCookie, `${path}/changes`).expect(200);
+      expect(log.body.total).toBe(1);
+    });
+
+    it('a move needs a reason and who asked, and both are logged and shown (T-1751, Excel FLOW-033)', async () => {
+      const { recCookie, interview } = await scheduled();
+      const path = `/interviews/${interview.id}`;
+      const to = iso(3 * DAY_MS);
+      const noReason = await patch(recCookie, path, { scheduledAt: to }).expect(
+        400,
+      );
+      expect(noReason.body.message).toBe('Give the reason for the new time.');
+      const noSide = await patch(recCookie, path, {
+        scheduledAt: to,
+        note: 'Panel busy',
+      }).expect(400);
+      expect(noSide.body.message).toBe(
+        'Say who asked for the new time: the candidate or the client.',
+      );
+      await patch(recCookie, path, {
+        location: 'Pune',
+        rescheduleSide: 'CLIENT',
+      }).expect(400);
+      await patch(recCookie, path, {
+        scheduledAt: to,
+        note: 'Panel busy',
+        rescheduleSide: 'SOMEONE',
+      }).expect(400);
+      // Nothing was written by the refusals.
+      expect((await get(recCookie, path).expect(200)).body).toMatchObject({
+        scheduledAt: interview.scheduledAt,
+        rescheduleSide: null,
+        rescheduleCount: 0,
+      });
+      const moved = await patch(recCookie, path, {
+        scheduledAt: to,
+        note: 'Panel busy',
+        rescheduleSide: 'CLIENT',
+      }).expect(200);
+      expect(moved.body).toMatchObject({
+        rescheduleSide: 'CLIENT',
+        rescheduleCount: 1,
+      });
+      const log = await get(recCookie, `${path}/changes`).expect(200);
+      expect(log.body.items[0]).toMatchObject({
+        note: 'Panel busy',
+        rescheduleSide: 'CLIENT',
+      });
+      // A status change alone needs neither and keeps who asked last.
+      await patch(recCookie, path, { status: 'NO_SHOW' }).expect(200);
+      const after = await get(recCookie, path).expect(200);
+      expect(after.body.rescheduleSide).toBe('CLIENT');
+    });
+
+    it('the line-up breakdown by recruiter, client and job adds up to the flat counts, in scope (T-1752)', async () => {
+      const b = await scheduled();
+      const second = await post(b.recCookie, '/candidates', {
+        name: uniqueName(),
+        phone: randomPhone(),
+      }).expect(201);
+      const sub2 = await post(b.recCookie, '/submissions', {
+        candidateId: second.body.id,
+        requirementId: b.requirement.id,
+      }).expect(201);
+      const i2 = await post(b.recCookie, '/interviews', {
+        submissionId: sub2.body.id,
+        scheduledAt: iso(DAY_MS),
+      }).expect(201);
+      await patch(b.recCookie, `/interviews/${i2.body.id}`, {
+        scheduledAt: iso(6 * DAY_MS),
+        note: 'Candidate asked',
+        rescheduleSide: 'CANDIDATE',
+      }).expect(200);
+
+      const flat = (
+        await get(b.managerCookie, '/interviews/lineup').expect(200)
+      ).body;
+      for (const [by, label] of [
+        ['RECRUITER', b.rec.name],
+        ['CLIENT', undefined],
+        ['JOB', undefined],
+      ] as const) {
+        const res = await get(
+          b.managerCookie,
+          `/interviews/lineup/breakdown?by=${by}`,
+        ).expect(200);
+        expect(res.body.by).toBe(by);
+        expect(res.body).toMatchObject(flat);
+        const rows = res.body.items as {
+          label: string;
+          fresh: number;
+          rescheduled: number;
+          total: number;
+        }[];
+        expect(rows.reduce((n, r) => n + r.total, 0)).toBe(flat.total);
+        expect(rows.reduce((n, r) => n + r.fresh, 0)).toBe(flat.fresh);
+        if (label) {
+          expect(rows.find((r) => r.label === label)).toMatchObject({
+            fresh: 2,
+            rescheduled: 1,
+            total: 3,
+          });
+        }
+      }
+      // The same date filters narrow it like the flat report.
+      const day = iso(DAY_MS).slice(0, 10);
+      const ranged = await get(
+        b.recCookie,
+        `/interviews/lineup/breakdown?by=CLIENT&from=${day}&to=${day}`,
+      ).expect(200);
+      const flatRanged = await get(
+        b.recCookie,
+        `/interviews/lineup?from=${day}&to=${day}`,
+      ).expect(200);
+      expect(ranged.body).toMatchObject({
+        fresh: flatRanged.body.fresh,
+        rescheduled: flatRanged.body.rescheduled,
+        total: flatRanged.body.total,
+      });
+      // Scope: a recruiter outside the branch sees none of it; the grouping is required.
+      const other = await get(
+        b.otherCookie,
+        '/interviews/lineup/breakdown?by=RECRUITER',
+      ).expect(200);
+      expect(other.body.items).toEqual([]);
+      await get(b.recCookie, '/interviews/lineup/breakdown').expect(400);
+      await get(b.recCookie, '/interviews/lineup/breakdown?by=DAY').expect(400);
     });
 
     it('a completed interview leaves the line-up and a no-show stays, at the database (T-1724)', async () => {
@@ -387,6 +548,7 @@ describe('Interviews (e2e)', () => {
       await patch(recCookie, `/interviews/${interview.id}`, {
         scheduledAt: iso(5 * DAY_MS),
         note: 'Moved',
+        rescheduleSide: 'CANDIDATE',
       }).expect(200);
       const noLog = await scheduled();
       // Simulate rows from before the column: clear it, drop the log of the second one.
@@ -434,6 +596,7 @@ describe('Interviews (e2e)', () => {
       const moved = await patch(recCookie, `/interviews/${interview.id}`, {
         scheduledAt: later,
         note: 'Candidate asked for another day',
+        rescheduleSide: 'CANDIDATE',
       }).expect(200);
       expect(moved.body).toMatchObject({ round: 1, status: 'SCHEDULED' });
       expect(moved.body.scheduledAt).toBe(later);
@@ -450,6 +613,8 @@ describe('Interviews (e2e)', () => {
 
       const reopened = await patch(recCookie, `/interviews/${interview.id}`, {
         scheduledAt: iso(5 * DAY_MS),
+        note: 'Client reopened the round',
+        rescheduleSide: 'CLIENT',
       }).expect(200);
       expect(reopened.body).toMatchObject({ round: 1, status: 'SCHEDULED' });
 
@@ -505,6 +670,8 @@ describe('Interviews (e2e)', () => {
       }).expect(200);
       const res = await patch(recCookie, `/interviews/${interview.id}`, {
         scheduledAt: iso(2 * DAY_MS),
+        note: 'Asked',
+        rescheduleSide: 'CLIENT',
       }).expect(400);
       expect(res.body.message).toBe(
         'A completed interview cannot be moved to another time. Set it back to scheduled first.',
@@ -518,6 +685,8 @@ describe('Interviews (e2e)', () => {
       const before = await get(recCookie, `${path}/changes`).expect(200);
       const res = await patch(recCookie, path, {
         scheduledAt: iso(2 * DAY_MS),
+        note: 'Asked',
+        rescheduleSide: 'CLIENT',
         status: 'COMPLETED',
       }).expect(400);
       expect(res.body.message).toBe(
@@ -538,6 +707,8 @@ describe('Interviews (e2e)', () => {
       const path = `/interviews/${interview.id}`;
       const refused = await patch(recCookie, path, {
         scheduledAt: iso(2 * DAY_MS),
+        note: 'Asked',
+        rescheduleSide: 'CLIENT',
       }).expect(400);
       expect(refused.body.message).toBe(
         'This candidate is dropped, so this interview cannot be rescheduled or set to scheduled or completed. You can still cancel it or mark a no show.',
@@ -556,9 +727,11 @@ describe('Interviews (e2e)', () => {
       }).expect(200);
       await patch(recCookie, path, { status: 'CANCELLED' }).expect(200);
       // Re-opening a cancelled round by giving it a new time is refused too.
-      await patch(recCookie, path, { scheduledAt: iso(3 * DAY_MS) }).expect(
-        400,
-      );
+      await patch(recCookie, path, {
+        scheduledAt: iso(3 * DAY_MS),
+        note: 'Asked',
+        rescheduleSide: 'CLIENT',
+      }).expect(400);
       await patch(recCookie, path, { status: 'NO_SHOW' }).expect(200);
       expect(await stageLog(recCookie, submissionId)).toEqual([
         'INTERESTED',

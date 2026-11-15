@@ -4,7 +4,7 @@ import {
   type InterviewOutcome,
   type InterviewStatus,
 } from '@fa/shared';
-import { ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsIn, IsISO8601, IsOptional, IsUUID, Matches } from 'class-validator';
 import { PaginationQuery } from '../../common/pagination.query.js';
 
@@ -69,4 +69,15 @@ export class ListInterviewsQuery extends PaginationQuery {
   @Matches(DAY, { message: 'Enter the last day as YYYY-MM-DD.' })
   @IsISO8601({ strict: true }, { message: 'Enter a real last day.' })
   to?: string;
+}
+
+/** What the line-up breakdown groups by (T-1752). */
+export const LINEUP_BREAKDOWN_BY = ['RECRUITER', 'CLIENT', 'JOB'] as const;
+export type LineupBreakdownBy = (typeof LINEUP_BREAKDOWN_BY)[number];
+
+/** `GET /interviews/lineup/breakdown`: the list filters plus the grouping. */
+export class LineupBreakdownQuery extends ListInterviewsQuery {
+  @ApiProperty({ enum: LINEUP_BREAKDOWN_BY })
+  @IsIn(LINEUP_BREAKDOWN_BY, { message: 'Choose recruiter, client or job.' })
+  by: LineupBreakdownBy;
 }

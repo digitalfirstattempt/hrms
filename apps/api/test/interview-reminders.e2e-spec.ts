@@ -244,6 +244,8 @@ describe('Interview reminders (e2e)', () => {
     );
     await send('patch', t.recCookie, `/interviews/${interviewId}`, {
       scheduledAt: iso(25),
+      note: 'Asked',
+      rescheduleSide: 'CANDIDATE',
     }).expect(200);
 
     expect(await reminders(t.recCookie)).toHaveLength(1);
@@ -367,5 +369,78 @@ describe('Interview reminders (e2e)', () => {
     } finally {
       await resetLead();
     }
+  });
+
+  // T-1751 (Excel FLOW-033): the next-day reminder for a rescheduled interview.
+  describe('next-day follow-up of a rescheduled interview', () => {
+    const followUps = async (cookie: string) => {
+      await get(cookie, '/notifications/unread-count').expect(200);
+      const res = await get(
+        cookie,
+        '/notifications?kind=INTERVIEW_RESCHEDULE_FOLLOW_UP',
+      ).expect(200);
+      return res.body.items as Item[];
+    };
+
+    async function rescheduled(t: Awaited<ReturnType<typeof team>>) {
+      const { submissionId, candidateName } = await submit(
+        t.recCookie,
+        t.requirement.id,
+      );
+      const interviewId = await schedule(
+        t.recCookie,
+        submissionId,
+        2 * 24 * 60,
+      );
+      await send('patch', t.recCookie, `/interviews/${interviewId}`, {
+        scheduledAt: iso(3 * 24 * 60),
+        note: 'Panel busy',
+        rescheduleSide: 'CLIENT',
+      }).expect(200);
+      return { interviewId, candidateName };
+    }
+
+    it('reminds the recruiter and their Team Lead the day after, once, and nobody else', async () => {
+      const t = await team();
+      const { interviewId, candidateName } = await rescheduled(t);
+      // Moved today: nothing yet.
+      expect(await followUps(t.recCookie)).toEqual([]);
+      // Make the move yesterday.
+      await prisma.interviewChange.updateMany({
+        where: { interviewId, rescheduleSide: { not: null } },
+        data: { createdAt: new Date(Date.now() - 24 * 60 * MINUTE_MS) },
+      });
+      const forRec = await followUps(t.recCookie);
+      const forTl = await followUps(t.tlCookie);
+      for (const items of [forRec, forTl]) {
+        expect(items).toHaveLength(1);
+        expect(items[0]?.message).toContain('Client rescheduled');
+        expect(items[0]?.message).toContain(candidateName);
+        expect(items[0]?.message).toContain('Reason: Panel busy');
+      }
+      expect(await followUps(t.otherCookie)).toEqual([]);
+      expect(await followUps(t.recCookie)).toHaveLength(1);
+    });
+
+    it('does not remind for an interview cancelled since, or moved more than three days ago', async () => {
+      const t = await team();
+      const cancelled = await rescheduled(t);
+      const old = await rescheduled(t);
+      await prisma.interviewChange.updateMany({
+        where: {
+          interviewId: { in: [cancelled.interviewId, old.interviewId] },
+          rescheduleSide: { not: null },
+        },
+        data: { createdAt: new Date(Date.now() - 24 * 60 * MINUTE_MS) },
+      });
+      await prisma.interviewChange.updateMany({
+        where: { interviewId: old.interviewId, rescheduleSide: { not: null } },
+        data: { createdAt: new Date(Date.now() - 5 * 24 * 60 * MINUTE_MS) },
+      });
+      await send('patch', t.recCookie, `/interviews/${cancelled.interviewId}`, {
+        status: 'CANCELLED',
+      }).expect(200);
+      expect(await followUps(t.recCookie)).toEqual([]);
+    });
   });
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { INTERVIEW_STATUSES, INTERVIEW_STATUS_LABEL, type InterviewStatus } from "@fa/shared";
+import { INTERVIEW_STATUSES, INTERVIEW_STATUS_LABEL, RESCHEDULE_SIDES, RESCHEDULE_SIDE_LABEL, type InterviewStatus, type RescheduleSide } from "@fa/shared";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Field } from "@/components/patterns/field";
@@ -40,6 +40,13 @@ function InterviewForm({ interview, onDone }: { interview?: Interview; onDone: (
   const [submissionId, setSubmissionId] = useState("");
   const [status, setStatus] = useState<InterviewStatus>(interview?.status ?? "SCHEDULED");
   const [pickError, setPickError] = useState<string | null>(null);
+  const initialWhen = interview ? isoToKolkataLocal(interview.scheduledAt) : `${todayInIndia()}T10:00`;
+  const [when, setWhen] = useState(initialWhen);
+  const [side, setSide] = useState<RescheduleSide | "">("");
+  const [sideError, setSideError] = useState<string | null>(null);
+  // A new time needs the reason and who asked (T-1751); the status or details alone need neither.
+  // The field holds whole minutes, so compare the text: an untouched field is not a move, whatever seconds the stored time has.
+  const moved = interview !== undefined && when !== "" && when !== initialWhen;
   const mutation = interview ? update : schedule;
 
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
@@ -49,8 +56,12 @@ function InterviewForm({ interview, onDone }: { interview?: Interview; onDone: (
     const scheduledAt = kolkataLocalToIso(text("scheduledAt"));
     const details = { location: text("location") || null, interviewerName: text("interviewerName") || null, notes: text("notes") || null };
     if (interview) {
+      if (moved && !side) {
+        setSideError("Choose who asked for the new time.");
+        return;
+      }
       update.mutate(
-        { id: interview.id, body: { scheduledAt, status, ...details, note: text("note") || null } },
+        { id: interview.id, body: { ...(moved ? { scheduledAt } : {}), status, ...details, note: text("note") || null, ...(moved && side ? { rescheduleSide: side } : {}) } },
         {
           onSuccess: () => {
             toast.success("Interview updated.");
@@ -98,7 +109,8 @@ function InterviewForm({ interview, onDone }: { interview?: Interview; onDone: (
             name="scheduledAt"
             type="datetime-local"
             required
-            defaultValue={interview ? isoToKolkataLocal(interview.scheduledAt) : `${todayInIndia()}T10:00`}
+            value={when}
+            onChange={(event) => setWhen(event.target.value)}
           />
         </Field>
         {interview ? (
@@ -130,9 +142,31 @@ function InterviewForm({ interview, onDone }: { interview?: Interview; onDone: (
         <Field id="notes" label="Notes">
           <Textarea id="notes" name="notes" rows={3} maxLength={2000} defaultValue={interview?.notes ?? ""} />
         </Field>
+        {interview && moved && (
+          <Field id="rescheduleSide" label="Who asked for the new time" required error={sideError}>
+            <Select
+              value={side}
+              onValueChange={(v) => {
+                setSide(RESCHEDULE_SIDES.find((s) => s === v) ?? "");
+                setSideError(null);
+              }}
+            >
+              <SelectTrigger id="rescheduleSide" className="w-full" aria-invalid={sideError ? true : undefined}>
+                <SelectValue placeholder="Candidate or client" />
+              </SelectTrigger>
+              <SelectContent>
+                {RESCHEDULE_SIDES.map((s) => (
+                  <SelectItem key={s} value={s}>
+                    {RESCHEDULE_SIDE_LABEL[s]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+        )}
         {interview && (
-          <Field id="note" label="Reason for the change">
-            <Input id="note" name="note" maxLength={500} autoComplete="off" placeholder="Candidate asked for another day" />
+          <Field id="note" label={moved ? "Reason for the new time" : "Reason for the change"} required={moved}>
+            <Input id="note" name="note" maxLength={500} autoComplete="off" required={moved} placeholder="Candidate asked for another day" />
           </Field>
         )}
         <FormErrorNote id="interview-error" />
@@ -162,6 +196,7 @@ function InterviewHistory({ id }: { id: string }) {
             <span className="tabular">{formatDateTime(change.toScheduledAt)}</span>
           </span>
           {change.fromScheduledAt && <span className="text-muted-foreground">Was {formatDateTime(change.fromScheduledAt)}</span>}
+          {change.rescheduleSide && <span className="text-muted-foreground">{RESCHEDULE_SIDE_LABEL[change.rescheduleSide]}</span>}
         </>
       )}
     </ChangeLog>

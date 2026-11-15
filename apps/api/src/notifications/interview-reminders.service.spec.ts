@@ -2,6 +2,8 @@ import type { AppSettingsService } from '../app-settings/app-settings.service.js
 import type { PrismaService } from '../prisma/prisma.service.js';
 import {
   InterviewRemindersService,
+  followUpInterviews,
+  followUpMessage,
   dueInterviews,
   reminderMessage,
 } from './interview-reminders.service.js';
@@ -125,7 +127,8 @@ describe('InterviewRemindersService.raiseFor', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(NOW);
-    findMany = vi.fn().mockResolvedValue([interview]);
+    // The first read is the due list; the follow-up read after it finds nothing unless a test says so.
+    findMany = vi.fn().mockResolvedValueOnce([interview]).mockResolvedValue([]);
     createMany = vi.fn().mockResolvedValue({ count: 1 });
     getSetting = vi.fn().mockResolvedValue(30);
     service = new InterviewRemindersService(
@@ -164,7 +167,7 @@ describe('InterviewRemindersService.raiseFor', () => {
   });
 
   it('writes nothing when no interview is due', async () => {
-    findMany.mockResolvedValueOnce([]);
+    findMany.mockReset().mockResolvedValue([]);
     await service.raiseFor({
       agencyId: '00000000-0000-4000-8000-000000000001',
       id: id(1),
@@ -205,5 +208,109 @@ describe('InterviewRemindersService.raiseFor', () => {
     expect(findMany).toHaveBeenCalledWith(
       expect.objectContaining({ take: 50 }),
     );
+  });
+});
+
+describe('followUpInterviews', () => {
+  const caller = {
+    agencyId: '00000000-0000-4000-8000-000000000001',
+    id: id(1),
+  };
+
+  it('is a still-scheduled future interview moved before today, within three days', () => {
+    const where = followUpInterviews({ ...caller, role: 'RECRUITER' }, NOW);
+    // Today (India) starts 2026-10-30T18:30:00Z.
+    const today = new Date('2026-10-30T18:30:00Z');
+    expect(where).toMatchObject({
+      status: 'SCHEDULED',
+      scheduledAt: { gt: NOW },
+      changes: {
+        some: {
+          rescheduleSide: { not: null },
+          createdAt: {
+            gte: new Date(today.getTime() - 3 * 24 * 3600 * 1000),
+            lt: today,
+          },
+        },
+      },
+    });
+    expect(JSON.stringify(where)).toContain(id(1));
+  });
+
+  it('adds the Team Lead team and leaves it out for a Recruiter', () => {
+    const lead = JSON.stringify(
+      followUpInterviews({ ...caller, role: 'TL' }, NOW),
+    );
+    const rec = JSON.stringify(
+      followUpInterviews({ ...caller, role: 'RECRUITER' }, NOW),
+    );
+    expect(lead).toContain('reportsToId');
+    expect(rec).not.toContain('reportsToId');
+  });
+});
+
+describe('followUpMessage', () => {
+  it('names who asked, the new time and the reason', () => {
+    expect(
+      followUpMessage(
+        'CLIENT',
+        new Date('2026-11-04T05:30:00Z'),
+        'Deepa',
+        'Telecaller',
+        'Deepa Textiles',
+        'Panel busy',
+      ),
+    ).toBe(
+      'Client rescheduled: Deepa for Telecaller (Deepa Textiles), now 4 Nov, 11:00 am. Reason: Panel busy',
+    );
+  });
+});
+
+describe('InterviewRemindersService follow-up', () => {
+  it('writes one follow-up per rescheduled interview', async () => {
+    const createMany = vi.fn().mockResolvedValue({ count: 1 });
+    const findMany = vi
+      .fn()
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([
+        {
+          id: id(11),
+          scheduledAt: new Date('2026-11-04T05:30:00Z'),
+          submission: {
+            candidate: { name: 'Deepa' },
+            requirement: {
+              title: 'Telecaller',
+              client: { name: 'Deepa Textiles' },
+            },
+          },
+          changes: [{ rescheduleSide: 'CANDIDATE', note: 'Travelling' }],
+        },
+      ]);
+    const service = new InterviewRemindersService(
+      {
+        interview: { findMany },
+        notification: { createMany },
+        platformNotificationEvent: { findMany: vi.fn().mockResolvedValue([]) },
+        user: { findMany: vi.fn().mockResolvedValue([]) },
+      } as unknown as PrismaService,
+      { get: vi.fn().mockResolvedValue(30) } as unknown as AppSettingsService,
+    );
+    await service.raiseFor({
+      agencyId: '00000000-0000-4000-8000-000000000001',
+      id: id(1),
+      role: 'RECRUITER',
+    });
+    expect(createMany).toHaveBeenCalledWith({
+      data: [
+        {
+          userId: id(1),
+          kind: 'INTERVIEW_RESCHEDULE_FOLLOW_UP',
+          interviewId: id(11),
+          message:
+            'Candidate rescheduled: Deepa for Telecaller (Deepa Textiles), now 4 Nov, 11:00 am. Reason: Travelling',
+        },
+      ],
+      skipDuplicates: true,
+    });
   });
 });

@@ -1,8 +1,10 @@
 import {
   INTERVIEW_STATUSES,
+  RESCHEDULE_SIDES,
   STAGES,
   type InterviewStatus,
   type Page,
+  type RescheduleSide,
   type Stage,
 } from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
@@ -57,6 +59,10 @@ export class InterviewResponse {
   /** The first time it was scheduled, never overwritten by a reschedule (T-1723). ISO 8601. */
   @ApiProperty()
   originalScheduledAt: string;
+
+  /** Who asked for the latest move (T-1751): Candidate or Client rescheduled. Null until moved. */
+  @ApiProperty({ enum: RESCHEDULE_SIDES, nullable: true })
+  rescheduleSide: RescheduleSide | null;
 
   @ApiProperty({ type: InterviewSubmissionSummary })
   submission: InterviewSubmissionSummary;
@@ -115,6 +121,10 @@ export class InterviewChangeResponse {
   @ApiProperty({ type: String, nullable: true })
   note: string | null;
 
+  /** Who asked, on a move to another time (T-1751); null on other rows. */
+  @ApiProperty({ enum: RESCHEDULE_SIDES, nullable: true })
+  rescheduleSide: RescheduleSide | null;
+
   @ApiProperty({ type: SubmissionPerson })
   changedBy: SubmissionPerson;
 
@@ -134,4 +144,40 @@ export class InterviewChangePage implements Page<InterviewChangeResponse> {
 
   @ApiProperty()
   pageSize: number;
+}
+
+/** One row of the line-up breakdown (T-1752): a recruiter, client or job and its counts. */
+export class InterviewLineupBreakdownRow {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty()
+  label: string;
+
+  @ApiProperty()
+  fresh: number;
+
+  @ApiProperty()
+  rescheduled: number;
+
+  @ApiProperty()
+  total: number;
+}
+
+/** The line-up counts grouped by recruiter, client or job; the rows add up to the flat counts. */
+export class InterviewLineupBreakdownResponse {
+  @ApiProperty({ enum: ['RECRUITER', 'CLIENT', 'JOB'] })
+  by: 'RECRUITER' | 'CLIENT' | 'JOB';
+
+  @ApiProperty({ type: [InterviewLineupBreakdownRow] })
+  items: InterviewLineupBreakdownRow[];
+
+  @ApiProperty()
+  fresh: number;
+
+  @ApiProperty()
+  rescheduled: number;
+
+  @ApiProperty()
+  total: number;
 }

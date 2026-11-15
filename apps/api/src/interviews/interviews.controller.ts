@@ -22,11 +22,15 @@ import { PaginationQuery } from '../common/pagination.query.js';
 import { CreateInterviewDto } from './dto/create-interview.dto.js';
 import {
   InterviewChangePage,
+  InterviewLineupBreakdownResponse,
   InterviewLineupResponse,
   InterviewPage,
   InterviewResponse,
 } from './dto/interview.response.js';
-import { ListInterviewsQuery } from './dto/list-interviews.query.js';
+import {
+  LineupBreakdownQuery,
+  ListInterviewsQuery,
+} from './dto/list-interviews.query.js';
 import { UpdateInterviewDto } from './dto/update-interview.dto.js';
 import { InterviewsService } from './interviews.service.js';
 
@@ -55,6 +59,15 @@ export class InterviewsController {
     @Query() query: ListInterviewsQuery,
   ): Promise<InterviewLineupResponse> {
     return this.interviews.lineup(user, query);
+  }
+
+  @Get('lineup/breakdown')
+  @ApiOkResponse({ type: InterviewLineupBreakdownResponse })
+  lineupBreakdown(
+    @CurrentUser() user: SessionUser,
+    @Query() query: LineupBreakdownQuery,
+  ): Promise<InterviewLineupBreakdownResponse> {
+    return this.interviews.lineupBreakdown(user, query);
   }
 
   @Get(':id')

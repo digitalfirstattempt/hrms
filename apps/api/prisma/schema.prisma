@@ -678,6 +678,12 @@ enum InterviewStatus {
   CANCELLED
 }
 
+/// Who asked for a new interview time (T-1751, Excel FLOW-033: Candidate Rescheduled, Client Rescheduled).
+enum RescheduleSide {
+  CANDIDATE
+  CLIENT
+}
+
 enum EmployeeType {
   FULL_TIME
   INTERN
@@ -2745,6 +2751,8 @@ model Interview {
   rescheduleCount     Int             @default(0)
   /// The first time it was scheduled, never overwritten by a reschedule (T-1723). Null on rows older than the column, read as `scheduledAt`.
   originalScheduledAt DateTime?
+  /// Who asked for the latest move (T-1751); null until the interview is moved. Shown as Candidate or Client rescheduled.
+  rescheduleSide      RescheduleSide?
   createdById         String
   createdAt           DateTime        @default(now())
   updatedAt           DateTime        @updatedAt
@@ -2772,6 +2780,8 @@ model InterviewChange {
   toStatus        InterviewStatus
   changedById     String
   note            String?
+  /// Set only on a move to another time (T-1751): who asked. The `note` is then the required reason.
+  rescheduleSide  RescheduleSide?
   createdAt       DateTime         @default(now())
   updatedAt       DateTime         @updatedAt
 
@@ -3337,6 +3347,7 @@ enum NotificationKind {
   HEADCOUNT_UNDER_COMMITMENT
   CANDIDATE_SELECTED
   INVOICE_EXPECTED_DUE
+  INTERVIEW_RESCHEDULE_FOLLOW_UP
 }
 
 /// A to-do given to one person: a task, or a call / WhatsApp follow-up due on a date.

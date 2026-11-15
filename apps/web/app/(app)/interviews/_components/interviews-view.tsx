@@ -1,6 +1,6 @@
 "use client";
 
-import { DEFAULT_PAGE_SIZE, INTERVIEW_OUTCOMES, INTERVIEW_OUTCOME_LABEL, ROLE_LABEL, canAccess, findNavItem } from "@fa/shared";
+import { DEFAULT_PAGE_SIZE, INTERVIEW_OUTCOMES, INTERVIEW_OUTCOME_LABEL, RESCHEDULE_SIDE_LABEL, ROLE_LABEL, canAccess, findNavItem } from "@fa/shared";
 import { CalendarDays, Lock, Pencil, Plus, X } from "lucide-react";
 import { useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
@@ -15,7 +15,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { candidateCode } from "@/lib/codes";
 import { formatDateTime, isDay, mondayOf, todayInIndia } from "@/lib/datetime";
-import { useInterviews, type When } from "@/lib/interviews";
+import { useInterviews, useLineupCounts, type When } from "@/lib/interviews";
 import { useListParams, type ParamChanges } from "@/lib/list-params";
 import { useOpenCreateFromUrl } from "@/lib/quick-action";
 import { useClampPage } from "@/lib/pagination";
@@ -59,6 +59,8 @@ export function InterviewsView() {
     setParams({ when: nextView === "UPCOMING" ? null : nextView, page: nextPage > 1 ? String(nextPage) : null, week: null, ...extra });
   const goWeek = (monday: string) => setParams({ week: monday === thisWeek ? null : monday });
 
+  const lineup = useLineupCounts(when, allowed && view !== "WEEK");
+
   useClampPage(view === "WEEK" ? undefined : data, (p) => go(view, p));
 
   if (!item) return null;
@@ -96,6 +98,16 @@ export function InterviewsView() {
             </Button>
           </div>
         )}
+        {view !== "WEEK" && lineup.data && (
+          <dl className="flex flex-wrap gap-x-6 gap-y-1 text-sm" aria-label="Line-up counts">
+            {([["Fresh", lineup.data.fresh], ["Rescheduled", lineup.data.rescheduled], ["Total", lineup.data.total]] as const).map(([label, count]) => (
+              <div key={label} className="flex items-baseline gap-1.5">
+                <dt className="text-muted-foreground">{label}</dt>
+                <dd className="font-medium tabular">{count}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
         {view === "WEEK" ? (
           <InterviewWeek monday={week} onWeek={goWeek} onOpen={(interview) => setSheet({ interview })} enabled={allowed} />
         ) : error ? (
@@ -130,7 +142,15 @@ export function InterviewsView() {
               <TableBody>
                 {data.items.map((interview) => (
                   <TableRow key={interview.id}>
-                    <TableCell className="whitespace-nowrap tabular">{formatDateTime(interview.scheduledAt)}</TableCell>
+                    <TableCell className="whitespace-nowrap tabular">
+                      {formatDateTime(interview.scheduledAt)}
+                      {interview.rescheduleCount > 0 && (
+                        <p className="text-xs text-muted-foreground">
+                          Was {formatDateTime(interview.originalScheduledAt)}
+                          {interview.rescheduleSide ? ` · ${RESCHEDULE_SIDE_LABEL[interview.rescheduleSide]}` : ""}
+                        </p>
+                      )}
+                    </TableCell>
                     <TableCell className="min-w-48 max-w-80">
                       <p className="font-medium whitespace-normal">{interview.submission.candidate.name}</p>
                       <p className="text-xs whitespace-normal text-muted-foreground">

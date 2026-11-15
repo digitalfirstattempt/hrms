@@ -1,4 +1,9 @@
-import { INTERVIEW_STATUSES, type InterviewStatus } from '@fa/shared';
+import {
+  INTERVIEW_STATUSES,
+  RESCHEDULE_SIDES,
+  type InterviewStatus,
+  type RescheduleSide,
+} from '@fa/shared';
 import { ApiPropertyOptional, OmitType, PartialType } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
@@ -8,7 +13,8 @@ import { CreateInterviewDto } from './create-interview.dto.js';
 /**
  * `PATCH /interviews/:id`: reschedule (`scheduledAt`), change the `status`, or edit the details.
  * The candidate and the round cannot change. A missing field is left unchanged; `null` clears
- * `location`, `interviewerName` and `notes`. `note` is the reason, kept in the change log.
+ * `location`, `interviewerName` and `notes`. `note` is the reason, kept in the change log; a move to
+ * another time needs it and `rescheduleSide` (T-1751, Excel FLOW-033), the service answers 400 without.
  */
 export class UpdateInterviewDto extends PartialType(
   OmitType(CreateInterviewDto, ['submissionId', 'round'] as const),
@@ -25,4 +31,10 @@ export class UpdateInterviewDto extends PartialType(
   @IsString()
   @MaxLength(500, { message: 'Keep the reason to 500 characters.' })
   note?: string | null;
+
+  /** Who asked for the new time. Required with a move, refused without one. */
+  @ApiPropertyOptional({ enum: RESCHEDULE_SIDES })
+  @IsOptional()
+  @IsIn(RESCHEDULE_SIDES, { message: 'Choose candidate or client.' })
+  rescheduleSide?: RescheduleSide;
 }
