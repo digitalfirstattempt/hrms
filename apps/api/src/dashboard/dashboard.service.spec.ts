@@ -187,11 +187,48 @@ describe('DashboardService', () => {
       'submissionsThisWeek',
       'interviewsToday',
       'joiningsThisMonth',
+      'submissionsThisMonth',
+      'interviewsThisMonth',
       'tasksDue',
       'followUpsDue',
       'checkedInToday',
     ]);
     expect(body.pipeline).toBeDefined();
+  });
+
+  it("counts a Recruiter's month inside their own scope, cancelled interviews left out (T-1735)", async () => {
+    const { service, db } = setup();
+    db.submission.count.mockResolvedValue(4);
+    db.interview.count.mockResolvedValue(2);
+    const body = await service.get(
+      {
+        agencyId: '00000000-0000-4000-8000-000000000001',
+        id: ME,
+        reportsToId: null,
+        role: 'RECRUITER',
+      },
+      NOW,
+    );
+    const month = (key: string) => body.tiles.find((t) => t.key === key);
+    expect(month('submissionsThisMonth')).toMatchObject({
+      value: 4,
+      href: '/candidates',
+    });
+    expect(month('interviewsThisMonth')).toMatchObject({
+      value: 2,
+      href: '/interviews',
+    });
+    const where = JSON.stringify(db.interview.count.mock.calls);
+    expect(where).toContain(ME);
+    expect(where).toContain('CANCELLED');
+  });
+
+  it('gives only recruiting roles the own-month tiles (T-1735)', async () => {
+    for (const role of ['BOSS', 'MANAGER', 'TL', 'ACCOUNTS'] as const) {
+      const { keys } = await keysFor(role);
+      expect(keys).not.toContain('submissionsThisMonth');
+      expect(keys).not.toContain('interviewsThisMonth');
+    }
   });
 
   it('gives Accounts finance tiles and no pipeline, without reading submissions', async () => {

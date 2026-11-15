@@ -51,6 +51,9 @@ describe('Dashboard (e2e, T-601)', () => {
   const periods = periodsAt(now);
   const today = toDbDate(periods.today);
   const lastWeek = new Date(now.getTime() - 10 * 86_400_000);
+  const tomorrow = new Date(now.getTime() + 86_400_000);
+  const inThisMonth = (at: Date) =>
+    indiaDay(at).slice(0, 7) === periods.monthStart.slice(0, 7);
 
   async function dashboard(user: TestUser): Promise<DashboardResponse> {
     const cookie = await sessionFor(user);
@@ -517,6 +520,8 @@ describe('Dashboard (e2e, T-601)', () => {
       ['submissionsThisWeek', 2],
       ['interviewsToday', 1],
       ['joiningsThisMonth', 1],
+      ['submissionsThisMonth', 2 + (inThisMonth(lastWeek) ? 1 : 0)],
+      ['interviewsThisMonth', 1 + (inThisMonth(tomorrow) ? 1 : 0)],
       ['tasksDue', 1],
       ['followUpsDue', 1],
       ['checkedInToday', 1],
