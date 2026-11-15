@@ -2,10 +2,16 @@ import { Injectable, Logger } from '@nestjs/common';
 import { fromDbDate } from '../common/date-only.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { joiningConfirmationMail } from './joining-confirmation-mail.js';
-import { MailSendError, MailService } from './mail.service.js';
+import {
+  MailSendError,
+  MailService,
+  type MailMessage,
+} from './mail.service.js';
+
+const ERROR_MAX = 500;
 
 /**
- * The confirmation a move to Joined emails (T-1639): recruiter and vendor, Manager in CC. Best effort and
+ * The confirmation a move to Joined emails (T-1639): recruiter and vendor, the recruiter's reporting manager in CC. Every attempt, sent or refused, is a `joining_emails` row (T-1728). Best effort and
  * after the move has committed: mail not set up or a refused send is logged and never undoes or fails the
  * move. Call it once per move to Joined, from the controllers.
  */
@@ -24,7 +30,12 @@ export class JoiningConfirmationService {
       const s = await this.prisma.submission.findUnique({
         where: { id: submissionId },
         select: {
-          owner: { select: { email: true } },
+          owner: {
+            select: {
+              email: true,
+              reportsTo: { select: { email: true, archivedAt: true } },
+            },
+          },
           joining: { select: { joiningDate: true } },
           candidate: {
             select: { name: true, vendor: { select: { contactEmail: true } } },
@@ -44,20 +55,61 @@ export class JoiningConfirmationService {
       });
       if (!s) return;
       const { client } = s.requirement;
-      await this.mail.send(
-        joiningConfirmationMail({
-          candidate: s.candidate.name,
-          client: client.name,
-          position: s.requirement.title,
-          joiningDate: s.joining ? fromDbDate(s.joining.joiningDate) : null,
-          recruiterEmail: s.owner.email,
-          vendorEmail: s.candidate.vendor?.contactEmail ?? null,
-          managerEmail: client.manager.archivedAt ? null : client.manager.email,
-        }),
-      );
+      // CC the recruiter's reporting manager (FLOW-040). Without one, or an archived one, fall back to the
+      // client's Manager so the line is never left uncopied.
+      const reporting = s.owner.reportsTo;
+      const manager =
+        reporting && !reporting.archivedAt ? reporting : client.manager;
+      const message = joiningConfirmationMail({
+        candidate: s.candidate.name,
+        client: client.name,
+        position: s.requirement.title,
+        joiningDate: s.joining ? fromDbDate(s.joining.joiningDate) : null,
+        recruiterEmail: s.owner.email,
+        vendorEmail: s.candidate.vendor?.contactEmail ?? null,
+        managerEmail: manager.archivedAt ? null : manager.email,
+      });
+      try {
+        const receipt = await this.mail.send(message);
+        await this.record(submissionId, message, 'SENT', {
+          providerMessageId: receipt.messageId,
+        });
+      } catch (err) {
+        const reason = err instanceof MailSendError ? err.message : String(err);
+        this.logger.warn(`Joining confirmation email failed: ${reason}`);
+        await this.record(submissionId, message, 'FAILED', {
+          error: reason.slice(0, ERROR_MAX),
+        });
+      }
     } catch (err) {
       this.logger.warn(
         `Joining confirmation email failed: ${err instanceof MailSendError ? err.message : String(err)}`,
+      );
+    }
+  }
+
+  /** The send history row (T-1728). Best effort too: a row that cannot be written is logged, never thrown. */
+  private async record(
+    submissionId: string,
+    message: MailMessage,
+    status: 'SENT' | 'FAILED',
+    extra: { error?: string; providerMessageId?: string | null },
+  ): Promise<void> {
+    try {
+      await this.prisma.joiningEmail.create({
+        data: {
+          submissionId,
+          toEmails: message.to,
+          ccEmails: (message.cc ?? []).join(', '),
+          subject: message.subject,
+          status,
+          error: extra.error ?? null,
+          providerMessageId: extra.providerMessageId ?? null,
+        },
+      });
+    } catch (err) {
+      this.logger.warn(
+        `Joining confirmation send history not saved: ${String(err)}`,
       );
     }
   }
