@@ -1,4 +1,12 @@
-import { canManage, canSchedule, REQUIREMENT_FILLED_RULE_LABEL, type RequirementFilledRule, type Role } from "@fa/shared";
+import {
+  canManage,
+  canSchedule,
+  needsStatusApproval,
+  REQUIREMENT_FILLED_RULE_LABEL,
+  type RequirementFilledRule,
+  type RequirementStatus,
+  type Role,
+} from "@fa/shared";
 import type { Employee } from "./queries";
 
 /**
@@ -51,4 +59,17 @@ export function filledRuleText(req: { filledRule: RequirementFilledRule; autoReo
   if (req.filledRule === "OFF") return REQUIREMENT_FILLED_RULE_LABEL.OFF;
   const text = `${REQUIREMENT_FILLED_RULE_LABEL[req.filledRule]}${req.autoReopen ? ", open it again if a joiner leaves" : ""}`;
   return req.autoStatus ? `${text} (set by this rule now)` : text;
+}
+
+/**
+ * A move to On hold or Closed is a request the Owner approves (T-1734, D-1734), so for anyone else the
+ * form sends a request with a reason and leaves the status alone. Only hides; the API refuses a direct edit.
+ */
+export function statusNeedsRequest(role: Role, current: RequirementStatus, chosen: RequirementStatus) {
+  return role !== "BOSS" && chosen !== current && needsStatusApproval(chosen);
+}
+
+/** The statuses a form offers: a new requirement cannot start On hold or Closed for a non-Owner (the API says 403). */
+export function statusChoices<T extends RequirementStatus>(role: Role, all: readonly T[], isNew: boolean): T[] {
+  return all.filter((s) => !(isNew && role !== "BOSS" && needsStatusApproval(s)));
 }

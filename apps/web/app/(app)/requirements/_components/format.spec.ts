@@ -1,6 +1,6 @@
 import type { Role } from "@fa/shared";
 import { describe, expect, it } from "vitest";
-import { assignableFor, assignableMatches, canAssignRequirements, canWriteRequirements, filledRuleText } from "./format";
+import { assignableFor, assignableMatches, canAssignRequirements, canWriteRequirements, filledRuleText, statusChoices, statusNeedsRequest } from "./format";
 import type { Employee } from "./queries";
 
 function person(id: string, role: Role, reportsTo: { id: string; role: Role } | null): Employee {
@@ -90,5 +90,26 @@ describe("filledRuleText (T-887)", () => {
     expect(filledRuleText({ filledRule: "OFF", autoReopen: true, autoStatus: false })).toBe("Leave it as it is");
     expect(filledRuleText({ filledRule: "CLOSE", autoReopen: true, autoStatus: false })).toBe("Close it, open it again if a joiner leaves");
     expect(filledRuleText({ filledRule: "HOLD", autoReopen: false, autoStatus: true })).toBe("Put it on hold (set by this rule now)");
+  });
+});
+
+describe("statusNeedsRequest", () => {
+  it("is a request when a Manager picks On hold or Closed", () => {
+    expect(statusNeedsRequest("MANAGER", "OPEN", "ON_HOLD")).toBe(true);
+    expect(statusNeedsRequest("MANAGER", "OPEN", "CLOSED")).toBe(true);
+  });
+  it("is a plain edit for the Owner, an unchanged status and other statuses", () => {
+    expect(statusNeedsRequest("BOSS", "OPEN", "ON_HOLD")).toBe(false);
+    expect(statusNeedsRequest("MANAGER", "ON_HOLD", "ON_HOLD")).toBe(false);
+    expect(statusNeedsRequest("MANAGER", "ON_HOLD", "OPEN")).toBe(false);
+  });
+});
+
+describe("statusChoices", () => {
+  const all = ["OPEN", "ON_HOLD", "CLOSED"] as const;
+  it("hides hold and close from a Manager on a new requirement only", () => {
+    expect(statusChoices("MANAGER", all, true)).toEqual(["OPEN"]);
+    expect(statusChoices("MANAGER", all, false)).toEqual(["OPEN", "ON_HOLD", "CLOSED"]);
+    expect(statusChoices("BOSS", all, true)).toEqual(["OPEN", "ON_HOLD", "CLOSED"]);
   });
 });

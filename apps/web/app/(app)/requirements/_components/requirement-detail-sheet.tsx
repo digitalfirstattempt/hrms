@@ -24,6 +24,7 @@ import { RequirementHistory } from "./requirement-history";
 import { PrescreenQuestions } from "./prescreen-questions";
 import { RequirementApplyLink } from "./requirement-apply-link";
 import { RequirementApproval } from "./requirement-approval";
+import { RequirementStatusRequests } from "./requirement-status-requests";
 import { RequirementApprovalBadge } from "./requirement-approval-badge";
 import { RequirementPayoutTerms } from "./requirement-payout-terms";
 import { RequirementPriorityBadge } from "./requirement-priority-badge";
@@ -190,6 +191,7 @@ function RequirementDetail({
         {/* The edit log carries the fee, so only the roles that see the fee get it (D-067, D-022). */}
         {canSeeRequirementHistory(me.role) && <RequirementChanges requirementId={req.id} />}
         <RequirementApproval requirement={req} canSubmit={canWrite} archived={archived} />
+        {canWrite && <RequirementStatusRequests requirement={req} archived={archived} />}
         <RequirementVendorVisibility requirement={req} canEdit={canWrite} />
         {canWrite && req.publishedToVendors && <RequirementVisibilityAccess requirementId={req.id} />}
         {canManageJobApplications(me.role) && <RequirementApplyLink requirementId={req.id} canEdit={!archived} />}
