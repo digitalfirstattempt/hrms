@@ -8,14 +8,17 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
   Query,
 } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiConflictResponse,
   ApiCreatedResponse,
+  ApiNoContentResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
+  ApiForbiddenResponse,
 } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
@@ -48,6 +51,14 @@ import { VacancyInventoryPage } from './dto/vacancy-inventory.response.js';
 import { UpdateRequirementDto } from './dto/update-requirement.dto.js';
 import { RequirementPipelineService } from './requirement-pipeline.service.js';
 import { RequirementVendorResponsesService } from './requirement-vendor-responses.service.js';
+import {
+  RequirementPayoutTermPage,
+  RequirementPayoutTermResponse,
+  SamePayoutTermResult,
+  SetPayoutTermDto,
+  SetSamePayoutTermDto,
+} from './dto/requirement-payout-term.dto.js';
+import { RequirementPayoutTermsService } from './requirement-payout-terms.service.js';
 import { RequirementCoversService } from './requirement-covers.service.js';
 import { RequirementsService } from './requirements.service.js';
 import { VacancyInventoryService } from './vacancy-inventory.service.js';
@@ -64,6 +75,7 @@ export class RequirementsController {
   constructor(
     private readonly requirements: RequirementsService,
     private readonly covers: RequirementCoversService,
+    private readonly payoutTerms: RequirementPayoutTermsService,
     private readonly pipeline: RequirementPipelineService,
     private readonly inventory: VacancyInventoryService,
     private readonly vendorResponses: RequirementVendorResponsesService,
@@ -329,5 +341,89 @@ export class RequirementsController {
     @Param('coverId', ParseUUIDPipe) coverId: string,
   ): Promise<RequirementCoverResponse> {
     return this.covers.cancel(user, id, coverId);
+  }
+
+  @Get(':id/payout-terms')
+  @RequirePermission('requirements', 'view')
+  @ApiOkResponse({ type: RequirementPayoutTermPage })
+  @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
+  listPayoutTerms(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: PaginationQuery,
+  ): Promise<RequirementPayoutTermPage> {
+    return this.payoutTerms.list(user, id, query);
+  }
+
+  @Put(':id/payout-terms/same')
+  @RequirePermission('requirements', 'assign')
+  @ApiOkResponse({ type: SamePayoutTermResult })
+  @ApiBadRequestResponse({ description: 'Not a valid term, or nobody to set.' })
+  @ApiForbiddenResponse({ description: 'Owner and Manager only.' })
+  @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
+  setSamePayoutTerm(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: SetSamePayoutTermDto,
+  ): Promise<SamePayoutTermResult> {
+    return this.payoutTerms.setForAll(user, id, body);
+  }
+
+  @Put(':id/assignments/:userId/payout-term')
+  @RequirePermission('requirements', 'assign')
+  @ApiOkResponse({ type: RequirementPayoutTermResponse })
+  @ApiBadRequestResponse({ description: 'Not a valid term, or not assigned.' })
+  @ApiForbiddenResponse({ description: 'Owner and Manager only.' })
+  @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
+  setUserPayoutTerm(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('userId', ParseUUIDPipe) userId: string,
+    @Body() body: SetPayoutTermDto,
+  ): Promise<RequirementPayoutTermResponse> {
+    return this.payoutTerms.setForUser(user, id, userId, body);
+  }
+
+  @Delete(':id/assignments/:userId/payout-term')
+  @HttpCode(204)
+  @RequirePermission('requirements', 'assign')
+  @ApiNoContentResponse()
+  @ApiForbiddenResponse({ description: 'Owner and Manager only.' })
+  @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
+  clearUserPayoutTerm(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('userId', ParseUUIDPipe) userId: string,
+  ): Promise<void> {
+    return this.payoutTerms.clearForUser(user, id, userId);
+  }
+
+  @Put(':id/vendors/:vendorId/payout-term')
+  @RequirePermission('requirements', 'assign')
+  @ApiOkResponse({ type: RequirementPayoutTermResponse })
+  @ApiBadRequestResponse({ description: 'Not a valid term, or not shared.' })
+  @ApiForbiddenResponse({ description: 'Owner and Manager only.' })
+  @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
+  setVendorPayoutTerm(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('vendorId', ParseUUIDPipe) vendorId: string,
+    @Body() body: SetPayoutTermDto,
+  ): Promise<RequirementPayoutTermResponse> {
+    return this.payoutTerms.setForVendor(user, id, vendorId, body);
+  }
+
+  @Delete(':id/vendors/:vendorId/payout-term')
+  @HttpCode(204)
+  @RequirePermission('requirements', 'assign')
+  @ApiNoContentResponse()
+  @ApiForbiddenResponse({ description: 'Owner and Manager only.' })
+  @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
+  clearVendorPayoutTerm(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('vendorId', ParseUUIDPipe) vendorId: string,
+  ): Promise<void> {
+    return this.payoutTerms.clearForVendor(user, id, vendorId);
   }
 }

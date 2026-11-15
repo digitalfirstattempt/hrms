@@ -9,6 +9,7 @@ import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { assertVendorApproved } from './vendor-verification.service.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { clearPayoutTermIn } from '../requirements/requirement-payout-terms.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type {
   VendorRequirementPage,
@@ -153,7 +154,10 @@ export class VendorRequirementsService {
     });
     if (!row) throw new NotFoundException(NOT_ASSIGNED);
     // `deleteMany` so a second click (already gone) is a 404 above, never a Prisma error here.
-    await this.prisma.vendorRequirement.deleteMany({ where: { id: row.id } });
+    await this.prisma.$transaction(async (tx) => {
+      await tx.vendorRequirement.deleteMany({ where: { id: row.id } });
+      await clearPayoutTermIn(tx, requirementId, { vendorId }, caller.id);
+    });
     return toResponse(row);
   }
 

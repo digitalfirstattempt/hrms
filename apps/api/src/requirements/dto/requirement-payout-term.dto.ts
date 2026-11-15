@@ -1,0 +1,151 @@
+import {
+  PAYOUT_TERM_KINDS,
+  type Page,
+  type PayoutTermKind,
+  type Role,
+  ROLES,
+} from '@fa/shared';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
+import {
+  ArrayMaxSize,
+  IsArray,
+  IsIn,
+  IsInt,
+  IsOptional,
+  Max,
+  Min,
+  ValidateNested,
+} from 'class-validator';
+import { MAX_PAYOUT_SLABS } from '@fa/shared';
+
+/** One tier of a closure-count slab: from `fromJoinings` joinings in a month, every joining pays `amountPaise`. */
+export class PayoutSlabTierDto {
+  @ApiProperty({ minimum: 1 })
+  @IsInt({ message: 'Enter the joining count of the tier.' })
+  @Min(1, { message: 'A tier starts at one joining or more.' })
+  @Max(10_000, { message: 'A tier cannot start above 10,000 joinings.' })
+  fromJoinings: number;
+
+  @ApiProperty({ minimum: 1, description: 'Paise per joining.' })
+  @IsInt({ message: 'Enter the amount of the tier in paise.' })
+  @Min(1, { message: 'A tier pays more than zero.' })
+  @Max(2 ** 31 - 1, { message: 'That amount is too large.' })
+  amountPaise: number;
+}
+
+/**
+ * The payout term of one recruiter or vendor on one requirement (T-1733). Only the field of `kind` is sent;
+ * `payoutTermError` (`@fa/shared`) checks the combination.
+ */
+export class SetPayoutTermDto {
+  @ApiProperty({ enum: PAYOUT_TERM_KINDS })
+  @IsIn(PAYOUT_TERM_KINDS, { message: 'Choose how this person is paid.' })
+  kind: PayoutTermKind;
+
+  @ApiPropertyOptional({ type: Number, nullable: true })
+  @IsOptional()
+  @IsInt({ message: 'Enter the amount in paise.' })
+  amountPaise?: number | null;
+
+  @ApiPropertyOptional({ type: Number, nullable: true })
+  @IsOptional()
+  @IsInt({ message: 'Enter the percent in basis points.' })
+  basisPoints?: number | null;
+
+  @ApiPropertyOptional({ type: [PayoutSlabTierDto], nullable: true })
+  @IsOptional()
+  @IsArray({ message: 'Slabs must be a list of tiers.' })
+  @ArrayMaxSize(MAX_PAYOUT_SLABS, {
+    message: `A slab can have at most ${MAX_PAYOUT_SLABS} tiers.`,
+  })
+  @ValidateNested({ each: true })
+  @Type(() => PayoutSlabTierDto)
+  slabs?: PayoutSlabTierDto[] | null;
+}
+
+export const PAYOUT_TERM_TARGETS = ['RECRUITERS', 'VENDORS', 'ALL'] as const;
+export type PayoutTermTarget = (typeof PAYOUT_TERM_TARGETS)[number];
+
+/** One term for everyone of a kind on the requirement: "same for all" (Excel FLOW-014, FLOW-015). */
+export class SetSamePayoutTermDto extends SetPayoutTermDto {
+  @ApiProperty({ enum: PAYOUT_TERM_TARGETS })
+  @IsIn(PAYOUT_TERM_TARGETS, {
+    message: 'Choose who gets this term: recruiters, vendors or all.',
+  })
+  applyTo: PayoutTermTarget;
+}
+
+export class SamePayoutTermResult {
+  @ApiProperty({
+    description: 'How many people and vendors now hold the term.',
+  })
+  updated: number;
+}
+
+class PayoutTermPartyUser {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty()
+  name: string;
+
+  @ApiProperty({ enum: ROLES })
+  role: Role;
+}
+
+class PayoutTermPartyVendor {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty()
+  name: string;
+}
+
+export class PayoutSlabTierResponse {
+  @ApiProperty()
+  fromJoinings: number;
+
+  @ApiProperty()
+  amountPaise: number;
+}
+
+export class RequirementPayoutTermResponse {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiPropertyOptional({ type: PayoutTermPartyUser, nullable: true })
+  user: PayoutTermPartyUser | null;
+
+  @ApiPropertyOptional({ type: PayoutTermPartyVendor, nullable: true })
+  vendor: PayoutTermPartyVendor | null;
+
+  @ApiProperty({ enum: PAYOUT_TERM_KINDS })
+  kind: PayoutTermKind;
+
+  @ApiProperty({ type: Number, nullable: true })
+  amountPaise: number | null;
+
+  @ApiProperty({ type: Number, nullable: true })
+  basisPoints: number | null;
+
+  @ApiProperty({ type: [PayoutSlabTierResponse], nullable: true })
+  slabs: PayoutSlabTierResponse[] | null;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  updatedAt: string;
+}
+
+export class RequirementPayoutTermPage implements Page<RequirementPayoutTermResponse> {
+  @ApiProperty({ type: [RequirementPayoutTermResponse] })
+  items: RequirementPayoutTermResponse[];
+
+  @ApiProperty()
+  total: number;
+
+  @ApiProperty()
+  page: number;
+
+  @ApiProperty()
+  pageSize: number;
+}

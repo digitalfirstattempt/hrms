@@ -835,6 +835,9 @@ model User {
   createdRequirements             Requirement[]                        @relation("RequirementCreatedBy")
   requirementAssignments          RequirementAssignment[]              @relation("AssignmentUser")
   assignmentsMade                 RequirementAssignment[]              @relation("AssignmentAssignedBy")
+  payoutTermsFor                  RequirementPayoutTerm[]              @relation("PayoutTermUser")
+  payoutTermsSet                  RequirementPayoutTerm[]              @relation("PayoutTermUpdatedBy")
+  payoutTermChanges               RequirementPayoutTermChange[]        @relation("PayoutTermChangedBy")
   clientChangesMade               ClientChange[]                       @relation("ClientChangeBy")
   clientsHandedOver               ClientChange[]                       @relation("ClientChangeFromManager")
   clientsTakenOver                ClientChange[]                       @relation("ClientChangeToManager")
@@ -2132,6 +2135,8 @@ model Requirement {
   /// Who was put on and taken off this requirement (T-208, D-062).
   assignmentChanges        RequirementAssignmentChange[]
   covers                   RequirementCover[]
+  payoutTerms              RequirementPayoutTerm[]
+  payoutTermChanges        RequirementPayoutTermChange[]
   /// When it was published to all vendors and when that was withdrawn (T-848, D-210).
   vendorPublicationChanges RequirementVendorPublicationChange[]
   /// Staff overrides of who sees this published job now (T-883, D-361) and their log.
@@ -4896,65 +4901,66 @@ model PaymentReversal {
 /// A partner agency that sends us candidates (T-307, D-040). Staff manage it; the agency itself
 /// signs in to the vendor portal through its own `VendorUser`, never as a `User` (T-701).
 model Vendor {
-  id                  String                   @id @default(uuid())
+  requirementPayoutTerms RequirementPayoutTerm[]
+  id                     String                   @id @default(uuid())
   /// The agency (tenant) this vendor belongs to (T-822, D-600). Set by the API from the caller's session, never from a request.
-  agencyId            String
-  agency              Agency                   @relation(fields: [agencyId], references: [id])
+  agencyId               String
+  agency                 Agency                   @relation(fields: [agencyId], references: [id])
   /// Human code, shown as VEN-0001.
-  code                Int                      @unique @default(autoincrement())
+  code                   Int                      @unique @default(autoincrement())
   /// Agency name.
-  name                String
-  city                String
-  contactName         String
+  name                   String
+  city                   String
+  contactName            String
   /// Indian mobile number stored as its 10 digits (normalizePhone, D-025). Not unique.
-  contactPhone        String
-  contactEmail        String?
+  contactPhone           String
+  contactEmail           String?
   /// GST number as given (15 characters); the API DTO checks the format.
-  gstin               String?
+  gstin                  String?
   /// Free text note, e.g. "paid after the client's first invoice". Since T-702 (D-100) the terms
   /// that are computed are the four `payout*` columns below; this stays a note.
-  payoutTerms         String?
+  payoutTerms            String?
   /// How the vendor is paid per placement (T-702, D-100). Null = no terms agreed: no payout is
   /// raised. PERCENT_OF_CTC sets `payoutBasisPoints` (1 to 10000), FLAT sets `payoutFlatPaise` (> 0),
   /// and either sets `payoutDays` (0 to 3650); CHECK vendors_payout_terms keeps them together.
-  payoutKind          VendorPayoutKind?
-  payoutBasisPoints   Int?
-  payoutFlatPaise     Int?
+  payoutKind             VendorPayoutKind?
+  payoutBasisPoints      Int?
+  payoutFlatPaise        Int?
   /// Days after the joining date that the payout falls due.
-  payoutDays          Int?
+  payoutDays             Int?
   /// Replacement period in days (T-704): how long after joining the vendor replaces a candidate who
   /// leaves. Null = not agreed. CHECK 0..3650 in the migration; shown, never computed.
-  replacementDays     Int?
+  replacementDays        Int?
   /// What the vendor sources best (T-876, D-213); empty = not stated.
-  specialties         VendorSpecialty[]        @default([])
+  specialties            VendorSpecialty[]        @default([])
   /// Cities the vendor hires in, cleaned like `cleanCityList` in @fa/shared; empty = not stated.
-  preferredCities     String[]                 @default([])
+  preferredCities        String[]                 @default([])
   /// Candidates a month the vendor says it can source (T-876); null = not stated. CHECK 1..10000 in the migration.
-  sourcingCapacity    Int?
+  sourcingCapacity       Int?
   /// Most jobs the vendor may have open submissions on at once (T-880, D-246); null = no limit. CHECK 1..1000 in the migration.
-  maxActiveJobs       Int?
+  maxActiveJobs          Int?
   /// Most open submissions the vendor may hold on one job (T-880, D-246); null = no limit. CHECK 1..1000 in the migration.
-  maxOpenPerJob       Int?
+  maxOpenPerJob          Int?
   // Signed agreement (T-704, D-050): one PDF, an upload replaces it. All five set together or all null
   // (CHECK vendors_agreement_complete); the key is server-made under UPLOAD_DIR (D-023).
-  agreementKey        String?
-  agreementFileName   String?
-  agreementMimeType   String?
-  agreementSizeBytes  Int?
-  agreementUploadedAt DateTime?
-  status              VendorStatus             @default(ACTIVE)
+  agreementKey           String?
+  agreementFileName      String?
+  agreementMimeType      String?
+  agreementSizeBytes     Int?
+  agreementUploadedAt    DateTime?
+  status                 VendorStatus             @default(ACTIVE)
   /// Freelancer or staffing agency (T-846, D-294): picks the identity and tax fields. Rows from before are agencies.
-  vendorType          VendorType               @default(AGENCY)
-  registrationSource  VendorRegistrationSource @default(STAFF)
+  vendorType             VendorType               @default(AGENCY)
+  registrationSource     VendorRegistrationSource @default(STAFF)
   /// Onboarding review (T-846, D-295). The column default is APPROVED (rows from before, seed, specs); only `VendorsService.create` writes PENDING_REVIEW.
-  verificationStatus  VendorVerificationStatus @default(APPROVED)
+  verificationStatus     VendorVerificationStatus @default(APPROVED)
   /// The staff member who manages this vendor: an active Manager or the Owner. Manager data scope
   /// filters on it, and the candidates this vendor submits are owned by them.
-  ownerId             String
-  createdById         String
-  archivedAt          DateTime?
-  createdAt           DateTime                 @default(now())
-  updatedAt           DateTime                 @updatedAt
+  ownerId                String
+  createdById            String
+  archivedAt             DateTime?
+  createdAt              DateTime                 @default(now())
+  updatedAt              DateTime                 @updatedAt
 
   owner                 User                         @relation("VendorOwner", fields: [ownerId], references: [id])
   createdBy             User                         @relation("VendorCreatedBy", fields: [createdById], references: [id])
@@ -9140,4 +9146,66 @@ model JobApplication {
   @@index([requirementId, createdAt])
   @@index([viewedById])
   @@map("job_applications")
+}
+
+/// How one recruiter or vendor is paid on one requirement (T-1733, Excel FLOW-014, FLOW-015). Matches PAYOUT_TERM_KINDS in @fa/shared.
+enum PayoutTermKind {
+  FLAT_PER_JOINING
+  CLOSURE_SLAB
+  PERCENT_OF_REVENUE
+}
+
+/// Per-assignment payout term (T-1733): exactly one of `userId` (a recruiter or TL on the requirement) or `vendorId` (a vendor it is shared with). Only the field of `kind` is set (CHECK). Read by the Owner and Manager, or by the person or vendor it names; the client's fee never sits here.
+model RequirementPayoutTerm {
+  id            String         @id @default(uuid())
+  requirementId String
+  userId        String?
+  vendorId      String?
+  kind          PayoutTermKind
+  /// FLAT_PER_JOINING: paise per joining.
+  amountPaise   Int?
+  /// PERCENT_OF_REVENUE: basis points of the client revenue received.
+  basisPoints   Int?
+  /// CLOSURE_SLAB: `[{ fromJoinings, amountPaise }]`.
+  slabs         Json?
+  updatedById   String
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  requirement Requirement                   @relation(fields: [requirementId], references: [id])
+  user        User?                         @relation("PayoutTermUser", fields: [userId], references: [id], onDelete: Restrict)
+  vendor      Vendor?                       @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  updatedBy   User                          @relation("PayoutTermUpdatedBy", fields: [updatedById], references: [id])
+  changes     RequirementPayoutTermChange[]
+
+  @@unique([requirementId, userId])
+  @@unique([requirementId, vendorId])
+  @@index([userId])
+  @@index([vendorId])
+  @@index([updatedById])
+  @@map("requirement_payout_terms")
+}
+
+/// Audit of payout terms (T-1733): one row per set, change or clear. Append only; survives the term row.
+model RequirementPayoutTermChange {
+  id            String   @id @default(uuid())
+  requirementId String
+  userId        String?
+  vendorId      String?
+  /// Terms before and after (`kind`, `amountPaise`, `basisPoints`, `slabs`); null before a first set and after a clear.
+  fromValue     Json?
+  toValue       Json?
+  changedById   String
+  termId        String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  requirement Requirement            @relation(fields: [requirementId], references: [id])
+  changedBy   User                   @relation("PayoutTermChangedBy", fields: [changedById], references: [id])
+  term        RequirementPayoutTerm? @relation(fields: [termId], references: [id], onDelete: SetNull)
+
+  @@index([requirementId, createdAt])
+  @@index([changedById])
+  @@index([termId])
+  @@map("requirement_payout_term_changes")
 }

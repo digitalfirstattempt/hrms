@@ -140,3 +140,93 @@ export const REQUIREMENT_BILLING_ROLES = ["BOSS", "MANAGER"] as const satisfies 
 export function canSeeRequirementBilling(role: Role): boolean {
   return REQUIREMENT_BILLING_ROLES.some((r) => r === role);
 }
+
+/**
+ * How one recruiter or vendor is paid on one requirement (T-1733, Excel FLOW-014, FLOW-015): a flat amount per joining, a
+ * closure-count slab (from N joinings in a month every joining pays that tier's amount) or a percent of the client revenue
+ * received. The API's Prisma enum `PayoutTermKind` uses this list.
+ */
+export const PAYOUT_TERM_KINDS = ["FLAT_PER_JOINING", "CLOSURE_SLAB", "PERCENT_OF_REVENUE"] as const;
+export type PayoutTermKind = (typeof PAYOUT_TERM_KINDS)[number];
+
+export const PAYOUT_TERM_KIND_LABEL: Record<PayoutTermKind, string> = {
+  FLAT_PER_JOINING: "Flat per joining",
+  CLOSURE_SLAB: "Closure-count slab",
+  PERCENT_OF_REVENUE: "Percent of revenue received",
+};
+
+export const MAX_PAYOUT_SLABS = 10;
+const MAX_PAYOUT_PAISE = 2 ** 31 - 1;
+const MAX_PAYOUT_BASIS_POINTS = 10_000;
+
+export type PayoutSlabTier = { fromJoinings: number; amountPaise: number };
+export type PayoutTermValues = {
+  kind: PayoutTermKind;
+  amountPaise: number | null;
+  basisPoints: number | null;
+  slabs: readonly PayoutSlabTier[] | null;
+};
+
+function isPositiveInt(n: unknown, max: number): n is number {
+  return typeof n === "number" && Number.isInteger(n) && n > 0 && n <= max;
+}
+
+/** The one rule for a payout term: only the field of its kind is set. `null` = fine, else a sentence. */
+export function payoutTermError(t: PayoutTermValues): string | null {
+  const slabs = t.slabs ?? [];
+  if (t.kind === "FLAT_PER_JOINING") {
+    if (!isPositiveInt(t.amountPaise, MAX_PAYOUT_PAISE)) return "Enter the amount per joining.";
+    if (t.basisPoints !== null || slabs.length > 0) return "A flat payout takes only an amount.";
+    return null;
+  }
+  if (t.kind === "PERCENT_OF_REVENUE") {
+    if (!isPositiveInt(t.basisPoints, MAX_PAYOUT_BASIS_POINTS)) return "Enter a percent between 0.01 and 100.";
+    if (t.amountPaise !== null || slabs.length > 0) return "A percent payout takes only a percent.";
+    return null;
+  }
+  if (t.amountPaise !== null || t.basisPoints !== null) return "A slab payout takes only slab tiers.";
+  if (slabs.length === 0) return "Add at least one slab tier.";
+  if (slabs.length > MAX_PAYOUT_SLABS) return `A slab can have at most ${MAX_PAYOUT_SLABS} tiers.`;
+  const seen = new Set<number>();
+  for (const s of slabs) {
+    if (!isPositiveInt(s.fromJoinings, 10_000) || !isPositiveInt(s.amountPaise, MAX_PAYOUT_PAISE)) {
+      return "Each slab tier needs a joining count and an amount above zero.";
+    }
+    if (seen.has(s.fromJoinings)) return "Two slab tiers start at the same joining count.";
+    seen.add(s.fromJoinings);
+  }
+  return null;
+}
+
+/** What a term pays for one stretch of work. */
+export type PayoutBasis = {
+  /** Joinings in the period (a month for a slab). */
+  joinings: number;
+  /** Client revenue actually received for those joinings, in paise. Only a percent term reads it. */
+  revenueReceivedPaise: number;
+};
+
+/**
+ * The amount in paise a term pays for `basis`, whole paise rounded down; 0 for an invalid term or an empty
+ * period. Flat: amount per joining. Slab: the highest tier whose `fromJoinings` is reached pays its amount for
+ * every joining (below the first tier pays 0). Percent: basis points of revenue received, never of the invoiced
+ * amount, so nothing is owed before the client pays.
+ */
+export function payoutAmountPaise(t: PayoutTermValues, basis: PayoutBasis): number {
+  if (payoutTermError(t) !== null) return 0;
+  const joinings = Math.max(0, Math.floor(basis.joinings));
+  if (t.kind === "FLAT_PER_JOINING") return (t.amountPaise ?? 0) * joinings;
+  if (t.kind === "PERCENT_OF_REVENUE") {
+    const revenue = Math.max(0, Math.floor(basis.revenueReceivedPaise));
+    return Math.floor((revenue * (t.basisPoints ?? 0)) / 10_000);
+  }
+  let rate = 0;
+  let from = 0;
+  for (const s of t.slabs ?? []) {
+    if (joinings >= s.fromJoinings && s.fromJoinings >= from) {
+      from = s.fromJoinings;
+      rate = s.amountPaise;
+    }
+  }
+  return rate * joinings;
+}

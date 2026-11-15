@@ -26,6 +26,7 @@ import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { clearOverridesOnPublication } from '../vendor-visibility/clear-overrides.js';
+import { clearPayoutTermIn } from './requirement-payout-terms.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { applyFilledRule, JOINED_LIVE } from './filled-rule.js';
 import type { AssignmentChangePage } from './dto/assignment-change.response.js';
@@ -750,6 +751,7 @@ export class RequirementsService {
           changedById: caller.id,
         },
       });
+      await clearPayoutTermIn(tx, id, { userId }, caller.id);
     });
     return this.read(caller, id);
   }
