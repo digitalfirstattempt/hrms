@@ -489,6 +489,10 @@ export class PortalPayoutResponse {
   @ApiProperty({ enum: VENDOR_PAYOUT_STATUSES })
   status: VendorPayoutStatus;
 
+  /** The payout is on hold (a drop holds it until a replacement joins), so it is not payable yet. No reason is shown. */
+  @ApiProperty()
+  onHold: boolean;
+
   @ApiProperty({ type: String, nullable: true })
   paidOn: string | null;
 

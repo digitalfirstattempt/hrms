@@ -76020,6 +76020,9 @@
               "CANCELLED"
             ]
           },
+          "onHold": {
+            "type": "boolean"
+          },
           "paidOn": {
             "type": "string",
             "nullable": true
@@ -76077,6 +76080,7 @@
           "paidPaise",
           "dueOn",
           "status",
+          "onHold",
           "paidOn",
           "method",
           "reference",

@@ -7,6 +7,7 @@ import { EmptyState } from "@/components/patterns/empty-state";
 import { LoadError } from "@/components/patterns/load-error";
 import { Pager } from "@/components/patterns/pager";
 import { PayoutTiles } from "@/components/patterns/payout-tiles";
+import { StatusBadge } from "@/components/patterns/status-badge";
 import { VendorPayoutStatusBadge } from "@/components/patterns/vendor-payout-status-badge";
 import { Button } from "@/components/ui/button";
 import { errorMessage } from "@/lib/api/errors";
@@ -72,7 +73,10 @@ function PayoutRow({ payout }: { payout: PortalPayout }) {
     <article className="grid gap-1 rounded-xl border bg-card px-4 py-3 text-sm" aria-label={`Payout for ${payout.candidateName}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="font-medium">{payout.candidateName}</span>
-        <VendorPayoutStatusBadge status={payout.status} />
+        <span className="flex items-center gap-2">
+          {payout.onHold && <StatusBadge tone="warning">On hold</StatusBadge>}
+          <VendorPayoutStatusBadge status={payout.status} />
+        </span>
       </div>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <span className="tabular text-base font-semibold">{formatPaise(payout.amountPaise + payout.adjustmentPaise)}</span>

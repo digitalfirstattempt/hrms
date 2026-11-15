@@ -19,6 +19,10 @@ import { payoutAmountPaise, payoutDueOn } from './payout-amount.js';
 /** Why a payout is cancelled when its candidate is moved out of Joined (kept on the row and in the audit log). */
 export const LEFT_JOINED_REASON = 'The candidate was moved out of Joined.';
 
+/** Why a payout is held when its candidate is dropped (T-1720, FLOW-048); the replacement joining or a return to Joined lifts it. */
+export const DROP_HOLD_REASON =
+  'The candidate was dropped. The payout is held until a replacement joins.';
+
 export const PAYOUT_CHANGED =
   'This vendor payout was just changed by someone else. Refresh and try again.';
 
@@ -43,11 +47,16 @@ export async function syncVendorPayout(
   if (move.to === 'JOINED' && move.from !== 'JOINED') {
     await raisePayout(tx, move);
   } else if (move.from === 'JOINED' && move.to !== 'JOINED') {
-    await cancelDuePayout(tx, move);
-    if (move.to === 'DROPPED') await flagDropInPeriod(tx, move);
+    if (move.to === 'DROPPED') {
+      await holdDuePayout(tx, move);
+      await flagDropInPeriod(tx, move);
+    } else {
+      await cancelDuePayout(tx, move);
+    }
   }
   if (move.to === 'JOINED' && move.from === 'DROPPED') {
-    // Back at Joined: the earlier drop no longer stands (T-1081, D-926).
+    // Back at Joined: the earlier drop no longer stands (T-1081, D-926), nor the hold it put on the payout (T-1720).
+    await releaseDropHold(tx, { submissionId: move.submissionId }, move.userId);
     await tx.vendorPayout.updateMany({
       where: {
         joining: { submissionId: move.submissionId },
@@ -60,8 +69,8 @@ export async function syncVendorPayout(
 
 /**
  * Stamps the payout of a candidate moved to Dropped inside its replacement period (T-1081, D-926): the day is today's India
- * day, which must fall before the stored period end. A payout the move cancelled, one with no period and one dropped
- * after the period are not stamped. The stamp with no liability on the payout is the "Liability to record" flag.
+ * day, which must fall before the stored period end. A payout the move cancelled, one the move held (nothing paid), one with
+ * no period and one dropped after the period are not stamped. The stamp with no liability on the payout is the "Liability to record" flag.
  */
 async function flagDropInPeriod(
   tx: Prisma.TransactionClient,
@@ -73,6 +82,8 @@ async function flagDropInPeriod(
     where: {
       joining: { submissionId: move.submissionId },
       status: { not: 'CANCELLED' },
+      // Only money already paid out can be owed back; an unpaid payout is held by the drop (T-1720), not flagged.
+      paidPaise: { gt: 0 },
       replacementEndsOn: { gt: toDbDate(today) },
     },
     data: { droppedInPeriodOn: toDbDate(today) },
@@ -198,6 +209,90 @@ async function raisePayout(
     },
     select: { id: true },
   });
+}
+
+/**
+ * Holds the payout of a dropped candidate's joining instead of cancelling it (T-1720, Excel FLOW-048): a `DUE` payout with
+ * nothing paid gets a hold (the T-850 hold, so it cannot be approved or paid) and one HELD audit row. A payout already on
+ * hold keeps its own hold and reason. A paid or part-paid payout is left as it is, like a cancel (D-100, D-255).
+ */
+async function holdDuePayout(
+  tx: Prisma.TransactionClient,
+  move: StageMove,
+): Promise<void> {
+  const payout = await tx.vendorPayout.findFirst({
+    where: {
+      joining: { submissionId: move.submissionId },
+      status: 'DUE',
+      paidPaise: 0,
+      heldAt: null,
+    },
+    select: { id: true },
+  });
+  if (!payout) return;
+  const { count } = await tx.vendorPayout.updateMany({
+    where: { id: payout.id, status: 'DUE', paidPaise: 0, heldAt: null },
+    data: {
+      approvedAt: null,
+      approvedById: null,
+      heldAt: new Date(),
+      heldById: move.userId,
+      holdReason: DROP_HOLD_REASON,
+    },
+  });
+  if (count === 0) throw new ConflictException(PAYOUT_CHANGED);
+  await tx.vendorPayoutEvent.create({
+    data: {
+      payoutId: payout.id,
+      kind: 'HELD',
+      fromStatus: 'DUE',
+      toStatus: 'DUE',
+      note: DROP_HOLD_REASON,
+      byId: move.userId,
+    },
+  });
+}
+
+/**
+ * Lifts the hold a drop put on the payout (T-1720): the replacement joining was linked, or the candidate is back at Joined.
+ * The row is the original one, so it is paid under the terms it was raised on. Only a hold with the drop's reason is lifted;
+ * a manager's own hold stays. `where` names the payout's joining by id or by submission.
+ */
+export async function releaseDropHold(
+  tx: Prisma.TransactionClient,
+  where: { joiningId: string } | { submissionId: string },
+  userId: string,
+): Promise<void> {
+  const joining =
+    'joiningId' in where
+      ? { id: where.joiningId }
+      : { submissionId: where.submissionId };
+  const held = await tx.vendorPayout.findMany({
+    where: {
+      joining,
+      status: 'DUE',
+      heldAt: { not: null },
+      holdReason: DROP_HOLD_REASON,
+    },
+    select: { id: true },
+  });
+  for (const { id } of held) {
+    const { count } = await tx.vendorPayout.updateMany({
+      where: { id, status: 'DUE', holdReason: DROP_HOLD_REASON },
+      data: { heldAt: null, heldById: null, holdReason: null },
+    });
+    if (count === 0) continue;
+    await tx.vendorPayoutEvent.create({
+      data: {
+        payoutId: id,
+        kind: 'RELEASED',
+        fromStatus: 'DUE',
+        toStatus: 'DUE',
+        note: 'A replacement joined, or the candidate is back at Joined, so the hold is lifted.',
+        byId: userId,
+      },
+    });
+  }
 }
 
 /**

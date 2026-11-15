@@ -1,7 +1,9 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import type { Prisma } from '../generated/prisma/client.js';
 import {
+  DROP_HOLD_REASON,
   LEFT_JOINED_REASON,
+  releaseDropHold,
   moveDuePayout,
   syncVendorPayout,
 } from './payout-sync.js';
@@ -37,6 +39,7 @@ describe('syncVendorPayout', () => {
     vendorCommercialAgreement: { findMany: vi.fn() },
     vendorPayout: {
       findFirst: vi.fn(),
+      findMany: vi.fn(),
       create: vi.fn(),
       updateMany: vi.fn(),
     },
@@ -51,6 +54,7 @@ describe('syncVendorPayout', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     tx.vendorPayout.findFirst.mockResolvedValue(null);
+    tx.vendorPayout.findMany.mockResolvedValue([]);
     tx.$queryRaw.mockResolvedValue([{ id: 'v-1' }]);
     tx.vendorCommercialAgreement.findMany.mockResolvedValue([]);
   });
@@ -212,10 +216,82 @@ describe('syncVendorPayout', () => {
     });
   });
 
-  it('cancels the payout still due when the candidate leaves Joined, with the reason and an audit row', async () => {
+  it('holds, not cancels, the payout still due when the candidate is dropped, with an audit row', async () => {
     tx.vendorPayout.findFirst.mockResolvedValue({ id: 'p-1' });
     tx.vendorPayout.updateMany.mockResolvedValue({ count: 1 });
     await syncVendorPayout(db, move('JOINED', 'DROPPED'));
+    expect(tx.vendorPayout.findFirst.mock.calls[0][0].where).toEqual({
+      joining: { submissionId: 's-1' },
+      status: 'DUE',
+      paidPaise: 0,
+      heldAt: null,
+    });
+    const hold = tx.vendorPayout.updateMany.mock.calls[0][0];
+    expect(hold.where).toEqual({
+      id: 'p-1',
+      status: 'DUE',
+      paidPaise: 0,
+      heldAt: null,
+    });
+    expect(hold.data).toMatchObject({
+      approvedAt: null,
+      heldById: 'u-1',
+      holdReason: DROP_HOLD_REASON,
+    });
+    expect(hold.data.status).toBeUndefined();
+    // The hold also clears any approval, so a release needs approval again (subject to client receipt).
+    expect(hold.data.approvedById).toBeNull();
+    // The in-period flag stamps only a payout with money paid (second update).
+    expect(tx.vendorPayout.updateMany.mock.calls[1][0].where).toMatchObject({
+      paidPaise: { gt: 0 },
+    });
+    expect(tx.vendorPayoutEvent.create).toHaveBeenCalledWith({
+      data: {
+        payoutId: 'p-1',
+        kind: 'HELD',
+        fromStatus: 'DUE',
+        toStatus: 'DUE',
+        note: DROP_HOLD_REASON,
+        byId: 'u-1',
+      },
+    });
+  });
+
+  it('is a 409 when the payout changed between the read and the hold', async () => {
+    tx.vendorPayout.findFirst.mockResolvedValue({ id: 'p-1' });
+    tx.vendorPayout.updateMany.mockResolvedValue({ count: 0 });
+    await expect(
+      syncVendorPayout(db, move('JOINED', 'DROPPED')),
+    ).rejects.toThrow(ConflictException);
+  });
+
+  it('lifts the drop hold when the candidate is moved back to Joined', async () => {
+    tx.joining.findFirst.mockResolvedValue(null);
+    tx.vendorPayout.findMany.mockResolvedValue([{ id: 'p-1' }]);
+    tx.vendorPayout.updateMany.mockResolvedValue({ count: 1 });
+    await syncVendorPayout(db, move('DROPPED', 'JOINED'));
+    expect(tx.vendorPayoutEvent.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ payoutId: 'p-1', kind: 'RELEASED' }),
+    });
+  });
+
+  it('leaves a paid or part-paid payout alone on a drop: no hold, no cancel, no audit row', async () => {
+    // The hold read only matches a DUE payout with nothing paid, so a paid or part-paid one is not found.
+    tx.vendorPayout.findFirst.mockResolvedValue(null);
+    await syncVendorPayout(db, move('JOINED', 'DROPPED'));
+    const where = tx.vendorPayout.findFirst.mock.calls[0][0].where;
+    expect(where).toMatchObject({ status: 'DUE', paidPaise: 0 });
+    const writes = tx.vendorPayout.updateMany.mock.calls.map((c) => c[0].data);
+    expect(
+      writes.some((d) => 'heldAt' in d || d.status === 'CANCELLED'),
+    ).toBe(false);
+    expect(tx.vendorPayoutEvent.create).not.toHaveBeenCalled();
+  });
+
+  it('cancels the payout still due when the candidate leaves Joined for another stage, with the reason and an audit row', async () => {
+    tx.vendorPayout.findFirst.mockResolvedValue({ id: 'p-1' });
+    tx.vendorPayout.updateMany.mockResolvedValue({ count: 1 });
+    await syncVendorPayout(db, move('JOINED', 'SELECTED'));
     expect(tx.vendorPayout.findFirst.mock.calls[0][0].where).toEqual({
       joining: { submissionId: 's-1' },
       status: 'DUE',
@@ -343,6 +419,63 @@ describe('moveDuePayout', () => {
     });
     tx.vendorPayout.updateMany.mockResolvedValue({ count: 0 });
     await expect(moveDuePayout(db, move)).rejects.toThrow(ConflictException);
+    expect(tx.vendorPayoutEvent.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('releaseDropHold', () => {
+  const tx = {
+    vendorPayout: { findMany: vi.fn(), updateMany: vi.fn() },
+    vendorPayoutEvent: { create: vi.fn() },
+  };
+  const db = tx as unknown as Prisma.TransactionClient;
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+  });
+
+  it('releases only a hold carrying the drop reason, on the original payout', async () => {
+    tx.vendorPayout.findMany.mockResolvedValue([{ id: 'p-1' }]);
+    tx.vendorPayout.updateMany.mockResolvedValue({ count: 1 });
+    await releaseDropHold(db, { joiningId: 'j-1' }, 'u-1');
+    expect(tx.vendorPayout.findMany.mock.calls[0][0].where).toEqual({
+      joining: { id: 'j-1' },
+      status: 'DUE',
+      heldAt: { not: null },
+      holdReason: DROP_HOLD_REASON,
+    });
+    expect(tx.vendorPayout.updateMany).toHaveBeenCalledWith({
+      where: { id: 'p-1', status: 'DUE', holdReason: DROP_HOLD_REASON },
+      data: { heldAt: null, heldById: null, holdReason: null },
+    });
+    expect(tx.vendorPayoutEvent.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('lifts only the hold: the approval stays cleared, so approval and client receipt are needed again before payment', async () => {
+    tx.vendorPayout.findMany.mockResolvedValue([{ id: 'p-1' }]);
+    tx.vendorPayout.updateMany.mockResolvedValue({ count: 1 });
+    await releaseDropHold(db, { joiningId: 'j-1' }, 'u-1');
+    const data = tx.vendorPayout.updateMany.mock.calls[0][0].data;
+    expect(Object.keys(data).sort()).toEqual([
+      'heldAt',
+      'heldById',
+      'holdReason',
+    ]);
+    expect(data).not.toHaveProperty('approvedAt');
+    expect(data).not.toHaveProperty('status');
+  });
+
+  it('does nothing when the payout has no drop hold (a manager hold stays)', async () => {
+    tx.vendorPayout.findMany.mockResolvedValue([]);
+    await releaseDropHold(db, { joiningId: 'j-1' }, 'u-1');
+    expect(tx.vendorPayout.updateMany).not.toHaveBeenCalled();
+    expect(tx.vendorPayoutEvent.create).not.toHaveBeenCalled();
+  });
+
+  it('writes no audit row when the hold was lifted in the meantime', async () => {
+    tx.vendorPayout.findMany.mockResolvedValue([{ id: 'p-1' }]);
+    tx.vendorPayout.updateMany.mockResolvedValue({ count: 0 });
+    await releaseDropHold(db, { joiningId: 'j-1' }, 'u-1');
     expect(tx.vendorPayoutEvent.create).not.toHaveBeenCalled();
   });
 });
