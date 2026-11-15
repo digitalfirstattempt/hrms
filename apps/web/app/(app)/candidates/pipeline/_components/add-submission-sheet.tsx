@@ -93,7 +93,13 @@ function AddForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: (submis
       {requirement && duplicates?.alreadyOnThisJob && <ErrorNote>This candidate is already in the pipeline for this requirement.</ErrorNote>}
       {duplicates && duplicates.activeElsewhere.length > 0 && (
         <ErrorNote tone="warning">
-          Also active for {duplicates.activeElsewhere.map((o) => `${requirementCode(o.requirement.code)} ${o.requirement.title}`).join(", ")}.
+          Also active for {duplicates.activeElsewhere.map((o) => `${requirementCode(o.requirement.code)} ${o.requirement.title}`).join(", ")}
+          {duplicates.activeElsewhereHidden > 0 && ` and ${duplicates.activeElsewhereHidden} more job${duplicates.activeElsewhereHidden === 1 ? "" : "s"} you cannot see`}.
+        </ErrorNote>
+      )}
+      {duplicates && duplicates.activeElsewhere.length === 0 && duplicates.activeElsewhereHidden > 0 && (
+        <ErrorNote tone="warning">
+          This candidate is also active on {duplicates.activeElsewhereHidden === 1 ? "another job" : `${duplicates.activeElsewhereHidden} other jobs`} handled by someone else.
         </ErrorNote>
       )}
       <PrescreenAnswers requirementId={requirement?.id ?? null} answers={answers} onChange={setAnswers} showErrors={tried} />
