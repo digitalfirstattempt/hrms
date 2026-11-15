@@ -2530,6 +2530,7 @@ model Submission {
   joining          Joining?
   /// Offer letter versions prepared for this candidate, oldest first (T-785).
   offerLetters     OfferLetter[]
+  joiningEmails    JoiningEmail[]
   /// Selection-based invoice lines for this submission; at most one is in force (partial unique index, T-513).
   invoiceLines     InvoiceLine[]
   /// The recruiter's pre-screening answers, one per question answered (T-888, D-161).
@@ -4732,6 +4733,34 @@ model InvoiceEmail {
   @@index([invoiceId, createdAt])
   @@index([sentById])
   @@map("invoice_emails")
+}
+
+/// SENT = the mail relay accepted it, not that the recipients got it.
+enum JoiningEmailStatus {
+  SENT
+  FAILED
+}
+
+/// One attempt to email the joining confirmation (T-1639, T-1728): to whom, CC whom, and whether the relay accepted
+/// it. A failed attempt is a row too. Never updated or deleted. Written with no user: the move to Joined sent it.
+model JoiningEmail {
+  id                String             @id @default(uuid())
+  submissionId      String
+  /// The addresses the mail went to and copied, comma separated, as they were then.
+  toEmails          String
+  ccEmails          String
+  subject           String
+  status            JoiningEmailStatus
+  /// Why a FAILED attempt failed, cut short; never holds a credential.
+  error             String?
+  /// The `Message-ID` the relay accepted the mail under (SENT only).
+  providerMessageId String?
+  createdAt         DateTime           @default(now())
+
+  submission Submission @relation(fields: [submissionId], references: [id])
+
+  @@index([submissionId, createdAt])
+  @@map("joining_emails")
 }
 
 /// How a client paid (T-502, D-039). Matches `PAYMENT_METHODS` in @fa/shared.
