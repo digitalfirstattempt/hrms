@@ -1015,6 +1015,15 @@ describe('Requirements (e2e)', () => {
         .expect(200);
       expect(list.body.items[0].id).toBe(id);
       expect(list.body.items[0]).not.toHaveProperty('feePaise');
+
+      // Accounts hold the fee role but no requirement permission: no requirement route answers them, so no fee leaves here.
+      const accounts = await createDeepa('ACCOUNTS', manager.id);
+      const accountsCookie = await sessionFor(accounts);
+      for (const path of [`/api/v1/requirements/${id}`, '/api/v1/requirements']) {
+        const res = await http().get(path).set('Cookie', accountsCookie);
+        expect(res.status).toBe(403);
+        expect(res.body).not.toHaveProperty('feePaise');
+      }
     });
 
     it('saves every JD field and shows the commercials to fee roles only (T-1643)', async () => {

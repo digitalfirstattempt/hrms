@@ -48508,7 +48508,7 @@
           "feePaise": {
             "type": "integer",
             "nullable": true,
-            "description": "This opening's fee in paise; null means the client's fee applies. Only for the Owner, Managers and TLs; absent for other roles."
+            "description": "This opening's fee in paise; null means the client's fee applies. Only for the Owner, Managers and Accounts; absent for other roles."
           },
           "experienceMinYears": {
             "type": "integer",
