@@ -39,4 +39,8 @@ export class DuplicateCheckResponse {
   /** Their other applications that are still running, newest change first. A warning only. */
   @ApiProperty({ type: [DuplicateOtherJob] })
   activeElsewhere: DuplicateOtherJob[];
+
+  /** Live applications on jobs the caller's scope hides: a count only, no client or job detail (T-1725). */
+  @ApiProperty()
+  activeElsewhereHidden: number;
 }

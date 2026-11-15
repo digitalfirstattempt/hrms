@@ -186,7 +186,15 @@ export class SubmissionsService {
       select: { id: true },
     });
     if (!candidate) throw new BadRequestException(NO_CANDIDATE);
-    const [sameJob, joined, others] = await Promise.all([
+    const othersWhere: Prisma.SubmissionWhereInput = {
+      candidateId: candidate.id,
+      stage: { notIn: ['DROPPED', 'JOINED'] },
+      ...LIVE_SUBMISSION,
+      ...(query.requirementId
+        ? { NOT: { requirementId: query.requirementId } }
+        : {}),
+    };
+    const [sameJob, joined, others, allCount, visibleCount] = await Promise.all([
       query.requirementId
         ? this.prisma.submission.findFirst({
             where: {
@@ -226,11 +234,17 @@ export class SubmissionsService {
         orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
         take: DUPLICATE_OTHERS_SHOWN,
       }),
+      // T-1725: live applications the caller's scope hides still count, as a number with no detail.
+      this.prisma.submission.count({ where: othersWhere }),
+      this.prisma.submission.count({
+        where: { AND: [othersWhere, submissionScope(caller)] },
+      }),
     ]);
     return {
       alreadyOnThisJob: Boolean(sameJob),
       joined: joined !== null,
       activeElsewhere: others,
+      activeElsewhereHidden: Math.max(0, allCount - visibleCount),
     };
   }
 

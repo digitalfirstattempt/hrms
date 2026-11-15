@@ -52088,12 +52088,16 @@
             "items": {
               "$ref": "#/components/schemas/DuplicateOtherJob"
             }
+          },
+          "activeElsewhereHidden": {
+            "type": "number"
           }
         },
         "required": [
           "alreadyOnThisJob",
           "joined",
-          "activeElsewhere"
+          "activeElsewhere",
+          "activeElsewhereHidden"
         ]
       },
       "StageChangeResponse": {

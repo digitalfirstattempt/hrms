@@ -92,6 +92,7 @@ describe('Submissions (e2e)', () => {
       manager,
       tl,
       rec,
+      otherRec,
       client,
       requirement,
       bossCookie: await sessionFor(boss),
@@ -185,6 +186,51 @@ describe('Submissions (e2e)', () => {
       });
     }
 
+    it('counts a live application the recruiter cannot see, with no detail (T-1725)', async () => {
+      const b = await submitted();
+      const other = await secondJob(b);
+      const hidden = await prisma.requirement.create({
+        data: {
+          clientId: b.client.id,
+          title: `Hidden ${randomUUID().slice(0, 8)}`,
+          createdById: b.manager.id,
+        },
+        select: { id: true, title: true },
+      });
+      await prisma.submission.create({
+        data: {
+          candidateId: b.candidate.id,
+          requirementId: hidden.id,
+          ownerId: b.otherRec.id,
+          stage: 'SCREENING',
+        },
+      });
+      const check = await get(
+        b.recCookie,
+        `/submissions/duplicate-check?candidateId=${b.candidate.id}&requirementId=${other.id}`,
+      ).expect(200);
+      expect(check.body.activeElsewhereHidden).toBe(1);
+      const raw = JSON.stringify(check.body);
+      expect(raw).not.toContain(hidden.title);
+      expect(raw).not.toContain(hidden.id);
+      expect(raw).not.toContain(b.client.id);
+      expect(raw).not.toContain(b.client.name);
+      expect(raw).not.toContain(b.otherRec.id);
+      expect(raw).not.toContain(b.otherRec.name);
+      expect(check.body.activeElsewhere).toHaveLength(1);
+      expect(Object.keys(check.body).sort()).toEqual([
+        'activeElsewhere',
+        'activeElsewhereHidden',
+        'alreadyOnThisJob',
+        'joined',
+      ]);
+      expect(Object.keys(check.body.activeElsewhere[0]).sort()).toEqual([
+        'id',
+        'requirement',
+        'stage',
+      ]);
+    });
+
     it('warns about another live job and refuses the same job again (409)', async () => {
       const b = await submitted();
       const other = await secondJob(b);
@@ -198,6 +244,7 @@ describe('Submissions (e2e)', () => {
         activeElsewhere: [
           { stage: 'INTERESTED', requirement: { id: b.requirement.id } },
         ],
+        activeElsewhereHidden: 0,
       });
       const same = await get(
         b.recCookie,

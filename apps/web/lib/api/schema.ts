@@ -14467,6 +14467,7 @@ export interface components {
             alreadyOnThisJob: boolean;
             joined: boolean;
             activeElsewhere: components["schemas"]["DuplicateOtherJob"][];
+            activeElsewhereHidden: number;
         };
         StageChangeResponse: {
             /** Format: uuid */

@@ -261,7 +261,48 @@ describe('SubmissionsService', () => {
             requirement: { id: OTHER, code: 4, title: 'Cook' },
           },
         ],
+        activeElsewhereHidden: 0,
       });
+    });
+
+    it('counts live applications the scope hides, with no detail (T-1725)', async () => {
+      prisma.submission.findFirst.mockResolvedValue(null);
+      prisma.submission.findMany.mockResolvedValueOnce([]);
+      prisma.submission.count.mockResolvedValueOnce(3).mockResolvedValueOnce(1);
+      const res = await service.duplicateCheck(as('RECRUITER'), {
+        candidateId: CANDIDATE,
+        requirementId: REQUIREMENT,
+      });
+      expect(res.activeElsewhere).toEqual([]);
+      expect(res.activeElsewhereHidden).toBe(2);
+    });
+
+    it('reports joined next to a hidden count: the joined lock stands whatever the scope hides (T-1646, T-1725)', async () => {
+      prisma.submission.findFirst
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce({ id: SUBMISSION });
+      prisma.submission.findMany.mockResolvedValueOnce([]);
+      prisma.submission.count.mockResolvedValueOnce(2).mockResolvedValueOnce(0);
+      const res = await service.duplicateCheck(as('RECRUITER'), {
+        candidateId: CANDIDATE,
+        requirementId: REQUIREMENT,
+      });
+      expect(res).toEqual({
+        alreadyOnThisJob: false,
+        joined: true,
+        activeElsewhere: [],
+        activeElsewhereHidden: 2,
+      });
+    });
+
+    it('reports no hidden applications when the caller sees them all', async () => {
+      prisma.submission.findFirst.mockResolvedValue(null);
+      prisma.submission.findMany.mockResolvedValueOnce([]);
+      prisma.submission.count.mockResolvedValueOnce(2).mockResolvedValueOnce(2);
+      const res = await service.duplicateCheck(as('BOSS'), {
+        candidateId: CANDIDATE,
+      });
+      expect(res.activeElsewhereHidden).toBe(0);
     });
 
     it('refuses a candidate outside the caller’s scope (400)', async () => {
