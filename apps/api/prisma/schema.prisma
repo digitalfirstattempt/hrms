@@ -1053,6 +1053,7 @@ model User {
   vendorLiabilitiesRecovered            VendorPayoutLiability[]               @relation("VendorLiabilityRecoveredBy")
   replacementCasesOpened                ReplacementCase[]                     @relation("ReplacementCaseOpenedBy")
   replacementCasesClosed                ReplacementCase[]                     @relation("ReplacementCaseClosedBy")
+  replacementReminderEmails             ReplacementReminderEmail[]
   jobApplicationsViewed                 JobApplication[]                      @relation("JobApplicationViewedBy")
   jobApplicationsRemarked               JobApplication[]                      @relation("JobApplicationRemarkedBy")
   jobApplicationRemarkChanges           JobApplicationRemarkChange[]          @relation("JobApplicationRemarkChangedBy")
@@ -2840,16 +2841,41 @@ model ReplacementCase {
   createdAt            DateTime              @default(now())
   updatedAt            DateTime              @updatedAt
 
-  originalJoining    Joining  @relation("ReplacementOriginal", fields: [originalJoiningId], references: [id])
-  replacementJoining Joining? @relation("ReplacementJoining", fields: [replacementJoiningId], references: [id])
-  openedBy           User     @relation("ReplacementCaseOpenedBy", fields: [openedById], references: [id])
-  closedBy           User?    @relation("ReplacementCaseClosedBy", fields: [closedById], references: [id])
+  originalJoining    Joining                    @relation("ReplacementOriginal", fields: [originalJoiningId], references: [id])
+  replacementJoining Joining?                   @relation("ReplacementJoining", fields: [replacementJoiningId], references: [id])
+  openedBy           User                       @relation("ReplacementCaseOpenedBy", fields: [openedById], references: [id])
+  closedBy           User?                      @relation("ReplacementCaseClosedBy", fields: [closedById], references: [id])
+  reminderEmails     ReplacementReminderEmail[]
 
   @@unique([originalJoiningId], where: raw("\"status\" <> 'CANCELLED'"))
   @@index([status, deadlineOn])
   @@index([openedById])
   @@index([closedById])
   @@map("replacement_cases")
+}
+
+/// One attempt to email the people on a replacement case by hand (T-1719 round 2, D-1743): who sent it, to whom, CC
+/// whom and whether the relay accepted it. A refused attempt is a row too. Never updated or deleted.
+model ReplacementReminderEmail {
+  id                String             @id @default(uuid())
+  replacementCaseId String
+  sentById          String
+  /// The addresses the mail went to and copied, comma separated, as they were then.
+  toEmails          String
+  ccEmails          String
+  subject           String
+  status            JoiningEmailStatus
+  /// Why a FAILED attempt failed, cut short; never holds a credential.
+  error             String?
+  providerMessageId String?
+  createdAt         DateTime           @default(now())
+
+  replacementCase ReplacementCase @relation(fields: [replacementCaseId], references: [id])
+  sentBy          User            @relation(fields: [sentById], references: [id])
+
+  @@index([replacementCaseId, createdAt])
+  @@index([sentById])
+  @@map("replacement_reminder_emails")
 }
 
 /// One document of the joining kit that has been ticked off (T-768, D-121). A type with no row is

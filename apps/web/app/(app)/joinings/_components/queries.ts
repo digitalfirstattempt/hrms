@@ -64,3 +64,24 @@ export function useSetJoiningDocument(id: string) {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: [JOININGS] }),
   });
 }
+
+export type ReplacementCase = components["schemas"]["ReplacementCaseResponse"];
+
+/** One page of replacement cases (`GET /replacement-cases`), open ones first. */
+export function useReplacementCases(page: number, pageSize: number, enabled = true) {
+  return useQuery({
+    queryKey: [JOININGS, "replacement-cases", { page, pageSize }],
+    queryFn: () => unwrap(api.GET("/replacement-cases", { params: { query: { page, pageSize } } })),
+    placeholderData: keepPreviousData,
+    enabled,
+  });
+}
+
+/** Emails the people on an open case by hand (`POST /replacement-cases/:id/email-reminder`); the list then shows who sent it last. */
+export function useEmailReplacementReminder() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => unwrap(api.POST("/replacement-cases/{id}/email-reminder", { params: { path: { id } } })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [JOININGS, "replacement-cases"] }),
+  });
+}

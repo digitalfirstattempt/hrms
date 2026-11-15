@@ -60,6 +60,16 @@ const CASE_SELECT = {
   createdAt: true,
   closedAt: true,
   openedBy: { select: { id: true, name: true } },
+  reminderEmails: {
+    where: { status: 'SENT' },
+    select: {
+      createdAt: true,
+      toEmails: true,
+      sentBy: { select: { id: true, name: true } },
+    },
+    orderBy: { createdAt: 'desc' },
+    take: 1,
+  },
   originalJoining: {
     select: {
       ...JOINING_BRIEF,
@@ -116,6 +126,13 @@ function toResponse(row: CaseRow, today: string): ReplacementCaseResponse {
         )
       : null,
     note: row.note,
+    lastReminder: row.reminderEmails[0]
+      ? {
+          at: row.reminderEmails[0].createdAt.toISOString(),
+          by: row.reminderEmails[0].sentBy,
+          to: row.reminderEmails[0].toEmails,
+        }
+      : null,
     openedBy: row.openedBy,
     createdAt: row.createdAt.toISOString(),
     closedAt: row.closedAt?.toISOString() ?? null,

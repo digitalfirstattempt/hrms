@@ -143,4 +143,23 @@ describe('ReplacementNoticesService (T-1719)', () => {
       expect(call[0].skipDuplicates).toBe(true);
     }
   });
+
+  it('tells a Team Lead through the same joining scope the list uses', async () => {
+    const { prisma, service } = make();
+    const tl = { id: 'tl', agencyId: 'a', role: 'TL' as const };
+    prisma.replacementCase.findMany.mockResolvedValue([caseRow(1)]);
+    prisma.notification.createMany.mockResolvedValue({ count: 1 });
+    await service.raiseFor(tl, NOW);
+    const where = prisma.replacementCase.findMany.mock.calls[0]![0].where;
+    expect(JSON.stringify(where.originalJoining.AND[0])).toBe(
+      JSON.stringify(joiningScope(tl)),
+    );
+    // A TL's scope is its team, never the whole agency.
+    expect(JSON.stringify(joiningScope(tl))).not.toBe(
+      JSON.stringify(joiningScope({ ...tl, role: 'BOSS' })),
+    );
+    expect(prisma.notification.createMany.mock.calls[0]![0].data[0]).toMatchObject(
+      { userId: 'tl', documentKey: 'replacement:case-1:1' },
+    );
+  });
 });

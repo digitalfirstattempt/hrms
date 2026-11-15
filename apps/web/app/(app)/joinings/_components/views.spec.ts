@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { joiningView, joiningsFilter } from "./views";
+import { joiningView, joiningsFilter, replacementDaysLabel } from "./views";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -50,5 +50,19 @@ describe("joiningsFilter", () => {
     expect(joiningsFilter("month", "2026-03")).toEqual({ month: "2026-03" });
     expect(joiningsFilter("month", "")).toEqual({ month: "2026-11" });
     expect(joiningsFilter("month", "2026-13")).toEqual({ month: "2026-11" });
+  });
+});
+
+describe("replacementDaysLabel", () => {
+  it("words days left, today and overdue", () => {
+    expect(replacementDaysLabel(3)).toBe("3 days left");
+    expect(replacementDaysLabel(1)).toBe("1 day left");
+    expect(replacementDaysLabel(0)).toBe("Due today");
+    expect(replacementDaysLabel(-1)).toBe("Overdue by 1 day");
+    expect(replacementDaysLabel(-4)).toBe("Overdue by 4 days");
+  });
+
+  it("reads the replacements view", () => {
+    expect(joiningView("replacements")).toBe("replacements");
   });
 });

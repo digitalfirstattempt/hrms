@@ -13,6 +13,7 @@ import {
   MAIL_NOT_SET_UP,
   MailSendError,
   MailService,
+  type MailMessage,
 } from '../mail/mail.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { replacementReminderMail } from './replacement-reminder-mail.js';
@@ -55,6 +56,7 @@ export class ReplacementReminderMailService {
         ],
       },
       select: {
+        id: true,
         status: true,
         deadlineOn: true,
         originalJoining: {
@@ -96,17 +98,52 @@ export class ReplacementReminderMailService {
       vendorEmail: s.candidate.vendor?.contactEmail ?? null,
       managerEmail: client.manager.archivedAt ? null : client.manager.email,
     });
+    let sent: { messageId?: string | null };
     try {
-      await this.mail.send(message);
+      sent = await this.mail.send(message);
     } catch (err) {
       if (err instanceof ConflictException) throw err;
-      this.logger.warn(
-        `Replacement reminder email failed: ${err instanceof MailSendError ? err.message : 'unknown error'}`,
-      );
+      const reason =
+        err instanceof MailSendError ? err.message : 'unknown error';
+      this.logger.warn(`Replacement reminder email failed: ${reason}`);
+      await this.record(caller.id, row.id, message, 'FAILED', {
+        error: reason.slice(0, 200),
+      });
       throw new BadGatewayException(FAILED);
     }
+    await this.record(caller.id, row.id, message, 'SENT', {
+      providerMessageId: sent?.messageId ?? null,
+    });
     return {
       recipients: message.to.split(', ').length + (message.cc?.length ?? 0),
     };
+  }
+
+  /** The send history row (T-1719 round 2, D-1743). Best effort: a row that cannot be written is logged, never thrown. */
+  private async record(
+    sentById: string,
+    replacementCaseId: string,
+    message: MailMessage,
+    status: 'SENT' | 'FAILED',
+    extra: { error?: string; providerMessageId?: string | null },
+  ): Promise<void> {
+    try {
+      await this.prisma.replacementReminderEmail.create({
+        data: {
+          replacementCaseId,
+          sentById,
+          toEmails: message.to,
+          ccEmails: (message.cc ?? []).join(', '),
+          subject: message.subject,
+          status,
+          error: extra.error ?? null,
+          providerMessageId: extra.providerMessageId ?? null,
+        },
+      });
+    } catch (err) {
+      this.logger.warn(
+        `Replacement reminder send history not saved: ${String(err)}`,
+      );
+    }
   }
 }

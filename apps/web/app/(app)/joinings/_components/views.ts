@@ -1,7 +1,7 @@
 import { isMonth } from "@fa/shared";
 import { currentMonthInIndia, shiftDay, todayInIndia } from "@/lib/datetime";
 
-export const JOINING_VIEWS = ["month", "today", "tomorrow", "dropped"] as const;
+export const JOINING_VIEWS = ["month", "today", "tomorrow", "dropped", "replacements"] as const;
 export type JoiningView = (typeof JOINING_VIEWS)[number];
 
 /** The `GET /joinings` filter: one month, one day as `from` = `to`, or every placement dropped after joining (T-1638). */
@@ -18,7 +18,15 @@ export function joiningView(value: string | null): JoiningView {
  */
 export function joiningsFilter(view: JoiningView, queryMonth: string): JoiningsFilter {
   if (view === "dropped") return { droppedAfterJoining: true };
+  // The replacements tab reads its own list; the joinings query is switched off there.
   if (view === "month") return { month: isMonth(queryMonth) ? queryMonth : currentMonthInIndia() };
   const day = shiftDay(todayInIndia(), view === "tomorrow" ? 1 : 0);
   return { from: day, to: day };
+}
+
+/** The deadline of an open replacement case in words, from the API's `daysLeft` (negative once past). */
+export function replacementDaysLabel(daysLeft: number): string {
+  if (daysLeft < 0) return `Overdue by ${-daysLeft} ${-daysLeft === 1 ? "day" : "days"}`;
+  if (daysLeft === 0) return "Due today";
+  return `${daysLeft} ${daysLeft === 1 ? "day" : "days"} left`;
 }

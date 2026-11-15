@@ -46,6 +46,19 @@ export class ReplacementPerson {
   name: string;
 }
 
+/** The last manual reminder email the relay accepted for a case (T-1719 round 2, D-1743). */
+export class ReplacementReminderSent {
+  @ApiProperty({ type: String, format: 'date-time' })
+  at: string;
+
+  @ApiProperty({ type: ReplacementPerson })
+  by: ReplacementPerson;
+
+  /** Addresses it went to, comma separated. */
+  @ApiProperty()
+  to: string;
+}
+
 /** A replacement owed to a client after a placed candidate dropped (T-1650, D-1181). */
 export class ReplacementCaseResponse {
   @ApiProperty({ format: 'uuid' })
@@ -86,6 +99,10 @@ export class ReplacementCaseResponse {
   /** Why it was cancelled; set when `status` is CANCELLED. */
   @ApiProperty({ type: String, nullable: true })
   note: string | null;
+
+  /** Null when nobody has emailed a reminder for this case yet. */
+  @ApiProperty({ type: ReplacementReminderSent, nullable: true })
+  lastReminder: ReplacementReminderSent | null;
 
   @ApiProperty({ type: ReplacementPerson })
   openedBy: ReplacementPerson;
