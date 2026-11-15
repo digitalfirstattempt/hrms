@@ -2,6 +2,15 @@
 export const INTERVIEW_STATUSES = ["SCHEDULED", "COMPLETED", "NO_SHOW", "CANCELLED"] as const;
 export type InterviewStatus = (typeof INTERVIEW_STATUSES)[number];
 
+/** Who asked for a new interview time (T-1751, Excel FLOW-033). The API's Prisma enum `RescheduleSide` uses this list. */
+export const RESCHEDULE_SIDES = ["CANDIDATE", "CLIENT"] as const;
+export type RescheduleSide = (typeof RESCHEDULE_SIDES)[number];
+
+export const RESCHEDULE_SIDE_LABEL: Record<RescheduleSide, string> = {
+  CANDIDATE: "Candidate rescheduled",
+  CLIENT: "Client rescheduled",
+};
+
 export const INTERVIEW_STATUS_LABEL: Record<InterviewStatus, string> = {
   SCHEDULED: "Scheduled",
   COMPLETED: "Completed",

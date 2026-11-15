@@ -2,7 +2,9 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import type { InterviewStatus, Stage } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
@@ -24,9 +26,15 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { advanceStage } from '../submissions/stage-move.js';
 import { NO_SUBMISSION } from '../submissions/submission-messages.js';
 import type { CreateInterviewDto } from './dto/create-interview.dto.js';
-import type { ListInterviewsQuery } from './dto/list-interviews.query.js';
+import type {
+  LineupBreakdownBy,
+  LineupBreakdownQuery,
+  ListInterviewsQuery,
+} from './dto/list-interviews.query.js';
 import type {
   InterviewChangePage,
+  InterviewLineupBreakdownResponse,
+  InterviewLineupBreakdownRow,
   InterviewLineupResponse,
   InterviewPage,
   InterviewResponse,
@@ -44,6 +52,15 @@ export const COMPLETED_FIRST =
   'A completed interview cannot be moved to another time. Set it back to scheduled first.';
 export const CHANGED_MEANWHILE =
   'Someone else just changed this interview. Refresh to see it.';
+export const REASON_REQUIRED = 'Give the reason for the new time.';
+export const SIDE_REQUIRED =
+  'Say who asked for the new time: the candidate or the client.';
+export const SIDE_WITHOUT_MOVE =
+  'Say who asked only when the interview moves to another time.';
+export const BREAKDOWN_TOO_BIG =
+  'Too many line-ups for one breakdown. Narrow the dates.';
+/** Most submissions one breakdown reads; more is a 422 (the filtered range is too wide). */
+export const BREAKDOWN_MAX_SUBMISSIONS = 5000;
 export const roundTaken = (round: number) =>
   `Round ${round} already exists for this candidate. Reschedule it instead.`;
 
@@ -59,6 +76,7 @@ const INTERVIEW_SELECT = {
   notes: true,
   rescheduleCount: true,
   originalScheduledAt: true,
+  rescheduleSide: true,
   submission: { select: SUBMISSION_BRIEF_SELECT },
   createdBy: PERSON,
   createdAt: true,
@@ -67,6 +85,18 @@ const INTERVIEW_SELECT = {
 type InterviewRow = Prisma.InterviewGetPayload<{
   select: typeof INTERVIEW_SELECT;
 }>;
+
+const BREAKDOWN_SUBMISSION = {
+  id: true,
+  owner: PERSON,
+  requirement: {
+    select: {
+      id: true,
+      title: true,
+      client: { select: { id: true, name: true } },
+    },
+  },
+} satisfies Prisma.SubmissionSelect;
 
 /** Interviews of live submissions (on the board). */
 const ACTIVE: Prisma.InterviewWhereInput = { submission: LIVE_SUBMISSION };
@@ -157,6 +187,61 @@ export function lineupWhere(
   };
 }
 
+type Dimension = { id: string; label: string };
+
+/** The recruiter, client or job a submission falls under in the breakdown. */
+export function dimensionOf(
+  by: LineupBreakdownBy,
+  submission: {
+    owner: { id: string; name: string };
+    requirement: {
+      id: string;
+      title: string;
+      client: { id: string; name: string };
+    };
+  },
+): Dimension {
+  if (by === 'RECRUITER') {
+    return { id: submission.owner.id, label: submission.owner.name };
+  }
+  if (by === 'CLIENT') {
+    const { id, name } = submission.requirement.client;
+    return { id, label: name };
+  }
+  const { id, title, client } = submission.requirement;
+  return { id, label: `${title} (${client.name})` };
+}
+
+/**
+ * Adds per-submission counts into rows by dimension, biggest total first then label. The rows
+ * add up to the counts the flat report gives for the same filters (T-1752).
+ */
+export function tallyBreakdown(
+  entries: {
+    dimension: Dimension;
+    fresh: number;
+    rescheduled: number;
+  }[],
+): InterviewLineupBreakdownRow[] {
+  const rows = new Map<string, InterviewLineupBreakdownRow>();
+  for (const entry of entries) {
+    const row = rows.get(entry.dimension.id) ?? {
+      id: entry.dimension.id,
+      label: entry.dimension.label,
+      fresh: 0,
+      rescheduled: 0,
+      total: 0,
+    };
+    row.fresh += entry.fresh;
+    row.rescheduled += entry.rescheduled;
+    row.total = row.fresh + row.rescheduled;
+    rows.set(row.id, row);
+  }
+  return [...rows.values()].sort(
+    (a, b) => b.total - a.total || a.label.localeCompare(b.label),
+  );
+}
+
 /** The `scheduledAt` filter and sort for `when`, `from` and `to`. */
 export function timeFilter(
   query: Pick<ListInterviewsQuery, 'when' | 'from' | 'to'>,
@@ -191,6 +276,8 @@ export function timeFilter(
  */
 @Injectable()
 export class InterviewsService {
+  private readonly logger = new Logger(InterviewsService.name);
+
   constructor(private readonly prisma: PrismaService) {}
 
   async list(
@@ -234,6 +321,73 @@ export class InterviewsService {
       }),
     ]);
     return { fresh, rescheduled, total: fresh + rescheduled };
+  }
+
+  /**
+   * The line-up counts grouped by recruiter, client or job (T-1752, Excel FLOW-035). The same
+   * filters, scope and `lineupWhere` as `lineup`, so the rows add up to its counts. Counts are
+   * per submission in the database, then folded by the grouping; a range with more than
+   * `BREAKDOWN_MAX_SUBMISSIONS` submissions is a 422.
+   */
+  async lineupBreakdown(
+    caller: Caller,
+    query: LineupBreakdownQuery,
+  ): Promise<InterviewLineupBreakdownResponse> {
+    const countsOf = async (kind: 'FRESH' | 'RESCHEDULED') => {
+      const groups = await this.prisma.interview.groupBy({
+        by: ['submissionId'],
+        where: { AND: this.filters(caller, query, kind).filters },
+        _count: { _all: true },
+        orderBy: { submissionId: 'asc' },
+        take: BREAKDOWN_MAX_SUBMISSIONS + 1,
+      });
+      if (groups.length > BREAKDOWN_MAX_SUBMISSIONS) {
+        this.logger.warn(
+          `Line-up breakdown refused: over ${BREAKDOWN_MAX_SUBMISSIONS} submissions.`,
+        );
+        throw new UnprocessableEntityException(BREAKDOWN_TOO_BIG);
+      }
+      return groups;
+    };
+    const fresh = await countsOf('FRESH');
+    const rescheduled = await countsOf('RESCHEDULED');
+    const ids = [
+      ...new Set([...fresh, ...rescheduled].map((g) => g.submissionId)),
+    ];
+    const submissions: Prisma.SubmissionGetPayload<{
+      select: typeof BREAKDOWN_SUBMISSION;
+    }>[] = [];
+    for (let i = 0; i < ids.length; i += 1000) {
+      submissions.push(
+        ...(await this.prisma.submission.findMany({
+          where: { id: { in: ids.slice(i, i + 1000) } },
+          select: BREAKDOWN_SUBMISSION,
+        })),
+      );
+    }
+    const byId = new Map(submissions.map((s) => [s.id, s]));
+    const entries = ids.flatMap((id) => {
+      const submission = byId.get(id);
+      if (!submission) return [];
+      return [
+        {
+          dimension: dimensionOf(query.by, submission),
+          fresh: fresh.find((g) => g.submissionId === id)?._count._all ?? 0,
+          rescheduled:
+            rescheduled.find((g) => g.submissionId === id)?._count._all ?? 0,
+        },
+      ];
+    });
+    const items = tallyBreakdown(entries);
+    const freshTotal = items.reduce((n, r) => n + r.fresh, 0);
+    const rescheduledTotal = items.reduce((n, r) => n + r.rescheduled, 0);
+    return {
+      by: query.by,
+      items,
+      fresh: freshTotal,
+      rescheduled: rescheduledTotal,
+      total: freshTotal + rescheduledTotal,
+    };
   }
 
   private filters(
@@ -359,6 +513,12 @@ export class InterviewsService {
       ? new Date(dto.scheduledAt)
       : current.scheduledAt;
     const moved = scheduledAt.getTime() !== current.scheduledAt.getTime();
+    if (moved) {
+      if (!dto.note?.trim()) throw new BadRequestException(REASON_REQUIRED);
+      if (!dto.rescheduleSide) throw new BadRequestException(SIDE_REQUIRED);
+    } else if (dto.rescheduleSide) {
+      throw new BadRequestException(SIDE_WITHOUT_MOVE);
+    }
     let status = dto.status ?? current.status;
     if (moved && current.status === 'COMPLETED' && status === 'COMPLETED') {
       throw new BadRequestException(COMPLETED_FIRST);
@@ -392,6 +552,7 @@ export class InterviewsService {
           ...(moved
             ? {
                 rescheduleCount: { increment: 1 },
+                rescheduleSide: dto.rescheduleSide,
                 originalScheduledAt:
                   current.originalScheduledAt ?? current.scheduledAt,
               }
@@ -412,6 +573,7 @@ export class InterviewsService {
           toStatus: status,
           changedById: caller.id,
           note: dto.note ?? null,
+          rescheduleSide: moved ? dto.rescheduleSide : null,
         },
       });
       const move = stageForStatus(status, current.round);
@@ -446,6 +608,7 @@ export class InterviewsService {
           fromStatus: true,
           toStatus: true,
           note: true,
+          rescheduleSide: true,
           changedBy: PERSON,
           createdAt: true,
         },

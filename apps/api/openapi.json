@@ -19981,7 +19981,8 @@
                 "SUPPORT_REQUEST_UPDATED",
                 "HEADCOUNT_UNDER_COMMITMENT",
                 "CANDIDATE_SELECTED",
-                "INVOICE_EXPECTED_DUE"
+                "INVOICE_EXPECTED_DUE",
+                "INTERVIEW_RESCHEDULE_FOLLOW_UP"
               ]
             }
           }
@@ -21247,6 +21248,161 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/InterviewLineupResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Interviews"
+        ]
+      }
+    },
+    "/interviews/lineup/breakdown": {
+      "get": {
+        "operationId": "InterviewsController_lineupBreakdown",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "when",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "TODAY",
+                "UPCOMING",
+                "PAST"
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "SCHEDULED",
+                "COMPLETED",
+                "NO_SHOW",
+                "CANCELLED"
+              ]
+            }
+          },
+          {
+            "name": "outcome",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "SCHEDULED",
+                "COMPLETED",
+                "NO_SHOW",
+                "SELECTED"
+              ]
+            }
+          },
+          {
+            "name": "lineup",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "FRESH",
+                "RESCHEDULED"
+              ]
+            }
+          },
+          {
+            "name": "submissionId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "candidateId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "2026-10-01",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "2026-10-31",
+              "type": "string"
+            }
+          },
+          {
+            "name": "by",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "RECRUITER",
+                "CLIENT",
+                "JOB"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InterviewLineupBreakdownResponse"
                 }
               }
             }
@@ -40219,7 +40375,8 @@
                 "SUPPORT_REQUEST_UPDATED",
                 "HEADCOUNT_UNDER_COMMITMENT",
                 "CANDIDATE_SELECTED",
-                "INVOICE_EXPECTED_DUE"
+                "INVOICE_EXPECTED_DUE",
+                "INTERVIEW_RESCHEDULE_FOLLOW_UP"
               ],
               "type": "string"
             }
@@ -61562,7 +61719,8 @@
               "SUPPORT_REQUEST_UPDATED",
               "HEADCOUNT_UNDER_COMMITMENT",
               "CANDIDATE_SELECTED",
-              "INVOICE_EXPECTED_DUE"
+              "INVOICE_EXPECTED_DUE",
+              "INTERVIEW_RESCHEDULE_FOLLOW_UP"
             ]
           },
           "message": {
@@ -61722,7 +61880,8 @@
                 "SUPPORT_REQUEST_UPDATED",
                 "HEADCOUNT_UNDER_COMMITMENT",
                 "CANDIDATE_SELECTED",
-                "INVOICE_EXPECTED_DUE"
+                "INVOICE_EXPECTED_DUE",
+                "INTERVIEW_RESCHEDULE_FOLLOW_UP"
               ]
             }
           }
@@ -61794,7 +61953,8 @@
                 "SUPPORT_REQUEST_UPDATED",
                 "HEADCOUNT_UNDER_COMMITMENT",
                 "CANDIDATE_SELECTED",
-                "INVOICE_EXPECTED_DUE"
+                "INVOICE_EXPECTED_DUE",
+                "INTERVIEW_RESCHEDULE_FOLLOW_UP"
               ]
             }
           }
@@ -63068,6 +63228,14 @@
           "originalScheduledAt": {
             "type": "string"
           },
+          "rescheduleSide": {
+            "type": "string",
+            "enum": [
+              "CANDIDATE",
+              "CLIENT"
+            ],
+            "nullable": true
+          },
           "submission": {
             "$ref": "#/components/schemas/InterviewSubmissionSummary"
           },
@@ -63089,6 +63257,7 @@
           "notes",
           "rescheduleCount",
           "originalScheduledAt",
+          "rescheduleSide",
           "submission",
           "createdBy",
           "createdAt"
@@ -63139,6 +63308,69 @@
           "total"
         ]
       },
+      "InterviewLineupBreakdownRow": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "label": {
+            "type": "string"
+          },
+          "fresh": {
+            "type": "number"
+          },
+          "rescheduled": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "fresh",
+          "rescheduled",
+          "total"
+        ]
+      },
+      "InterviewLineupBreakdownResponse": {
+        "type": "object",
+        "properties": {
+          "by": {
+            "type": "string",
+            "enum": [
+              "RECRUITER",
+              "CLIENT",
+              "JOB"
+            ]
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InterviewLineupBreakdownRow"
+            }
+          },
+          "fresh": {
+            "type": "number"
+          },
+          "rescheduled": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "by",
+          "items",
+          "fresh",
+          "rescheduled",
+          "total"
+        ]
+      },
       "InterviewChangeResponse": {
         "type": "object",
         "properties": {
@@ -63178,6 +63410,14 @@
             "type": "string",
             "nullable": true
           },
+          "rescheduleSide": {
+            "type": "string",
+            "enum": [
+              "CANDIDATE",
+              "CLIENT"
+            ],
+            "nullable": true
+          },
           "changedBy": {
             "$ref": "#/components/schemas/SubmissionPerson"
           },
@@ -63193,6 +63433,7 @@
           "fromStatus",
           "toStatus",
           "note",
+          "rescheduleSide",
           "changedBy",
           "createdAt"
         ]
@@ -63295,6 +63536,13 @@
             "type": "string",
             "nullable": true,
             "maxLength": 500
+          },
+          "rescheduleSide": {
+            "type": "string",
+            "enum": [
+              "CANDIDATE",
+              "CLIENT"
+            ]
           }
         }
       },
@@ -84319,7 +84567,8 @@
               "SUPPORT_REQUEST_UPDATED",
               "HEADCOUNT_UNDER_COMMITMENT",
               "CANDIDATE_SELECTED",
-              "INVOICE_EXPECTED_DUE"
+              "INVOICE_EXPECTED_DUE",
+              "INTERVIEW_RESCHEDULE_FOLLOW_UP"
             ]
           },
           "label": {

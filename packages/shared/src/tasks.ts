@@ -84,6 +84,7 @@ const NOTIFICATION_KIND_DEFS = {
   HEADCOUNT_UNDER_COMMITMENT: { label: "Headcount under commitment", href: "/clients", required: "A client contract now has fewer people deployed than the headcount it commits to." },
   CANDIDATE_SELECTED: { label: "Candidate selected", href: "/candidates" },
   INVOICE_EXPECTED_DUE: { label: "Expected invoice due", href: "/invoices/billing-due" },
+  INTERVIEW_RESCHEDULE_FOLLOW_UP: { label: "Rescheduled interview", href: "/interviews" },
 } as const satisfies Record<string, NotificationKindDef>;
 export type NotificationKind = keyof typeof NOTIFICATION_KIND_DEFS;
 

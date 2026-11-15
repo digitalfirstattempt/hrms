@@ -1,7 +1,13 @@
 import { Injectable } from '@nestjs/common';
-import { isTeamLead, type Role } from '@fa/shared';
+import {
+  isTeamLead,
+  RESCHEDULE_SIDE_LABEL,
+  type RescheduleSide,
+  type Role,
+} from '@fa/shared';
 import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
+import { indiaDay, indiaDayRange } from '../common/date-only.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -29,6 +35,62 @@ export function reminderMessage(
   round: number,
 ): string {
   return `Interview at ${KOLKATA_CLOCK.format(startsAt)}: ${candidate} for ${job} (${client}), round ${round}.`;
+}
+
+const KOLKATA_STAMP = new Intl.DateTimeFormat('en-IN', {
+  timeZone: 'Asia/Kolkata',
+  day: 'numeric',
+  month: 'short',
+  hour: 'numeric',
+  minute: '2-digit',
+});
+
+/** How many days back a missed next-day follow-up is still raised (the person was away). */
+export const FOLLOW_UP_LOOKBACK_DAYS = 3;
+
+/** The follow-up sentence for a rescheduled interview: who asked, the new time and the reason. */
+export function followUpMessage(
+  side: RescheduleSide,
+  newTime: Date,
+  candidate: string,
+  job: string,
+  client: string,
+  reason: string | null,
+): string {
+  const why = reason ? ` Reason: ${reason}` : '';
+  return `${RESCHEDULE_SIDE_LABEL[side]}: ${candidate} for ${job} (${client}), now ${KOLKATA_STAMP.format(newTime)}.${why}`;
+}
+
+/**
+ * The rescheduled interviews to follow up the next day (T-1751, Excel FLOW-033): still scheduled
+ * for a future time, moved before today (India) and no more than `FOLLOW_UP_LOOKBACK_DAYS`
+ * days ago, on a submission the caller owns or whose owner reports to the caller (Team Lead).
+ */
+export function followUpInterviews(
+  caller: Caller,
+  now: Date,
+): Prisma.InterviewWhereInput {
+  const today = indiaDayRange(indiaDay(now)).gte;
+  const since = new Date(
+    today.getTime() - FOLLOW_UP_LOOKBACK_DAYS * 24 * 3600 * 1000,
+  );
+  const owners: Prisma.SubmissionWhereInput[] = [{ ownerId: caller.id }];
+  if (isTeamLead(caller.role)) {
+    owners.push({ owner: { reportsToId: caller.id, archivedAt: null } });
+  }
+  return {
+    status: 'SCHEDULED',
+    scheduledAt: { gt: now },
+    changes: {
+      some: {
+        rescheduleSide: { not: null },
+        createdAt: { gte: since, lt: today },
+      },
+    },
+    submission: {
+      AND: [LIVE_SUBMISSION, { stage: { not: 'DROPPED' } }, { OR: owners }],
+    },
+  };
 }
 
 /**
@@ -92,7 +154,24 @@ export class InterviewRemindersService {
       orderBy: [{ scheduledAt: 'asc' }, { id: 'asc' }],
       take: MAX_PER_CHECK,
     });
-    if (interviews.length === 0) return;
+    if (interviews.length > 0) {
+      await this.raiseDue(caller, interviews);
+    }
+    await this.raiseFollowUps(caller);
+  }
+
+  private async raiseDue(
+    caller: Caller,
+    interviews: {
+      id: string;
+      round: number;
+      scheduledAt: Date;
+      submission: {
+        candidate: { name: string };
+        requirement: { title: string; client: { name: string } };
+      };
+    }[],
+  ): Promise<void> {
     await createNotifications(
       this.prisma,
       interviews.map((interview) => ({
@@ -109,5 +188,54 @@ export class InterviewRemindersService {
       })),
       { skipDuplicates: true },
     );
+  }
+
+  /** The next-day reminder for rescheduled interviews; once per interview and person (unique index). */
+  private async raiseFollowUps(caller: Caller): Promise<void> {
+    const now = new Date();
+    const interviews = await this.prisma.interview.findMany({
+      where: followUpInterviews(caller, now),
+      select: {
+        id: true,
+        scheduledAt: true,
+        submission: {
+          select: {
+            candidate: { select: { name: true } },
+            requirement: {
+              select: { title: true, client: { select: { name: true } } },
+            },
+          },
+        },
+        changes: {
+          where: { rescheduleSide: { not: null } },
+          select: { rescheduleSide: true, note: true },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          take: 1,
+        },
+      },
+      orderBy: [{ scheduledAt: 'asc' }, { id: 'asc' }],
+      take: MAX_PER_CHECK,
+    });
+    const rows = interviews.flatMap((interview) => {
+      const last = interview.changes[0];
+      if (!last?.rescheduleSide) return [];
+      return [
+        {
+          userId: caller.id,
+          kind: 'INTERVIEW_RESCHEDULE_FOLLOW_UP' as const,
+          interviewId: interview.id,
+          message: followUpMessage(
+            last.rescheduleSide,
+            interview.scheduledAt,
+            interview.submission.candidate.name,
+            interview.submission.requirement.title,
+            interview.submission.requirement.client.name,
+            last.note,
+          ),
+        },
+      ];
+    });
+    if (rows.length === 0) return;
+    await createNotifications(this.prisma, rows, { skipDuplicates: true });
   }
 }

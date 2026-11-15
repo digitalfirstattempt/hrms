@@ -9,11 +9,17 @@ import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { NO_SUBMISSION } from '../submissions/submission-messages.js';
 import {
+  BREAKDOWN_TOO_BIG,
   CHANGED_MEANWHILE,
   COMPLETED_FIRST,
   DROPPED,
   DROPPED_UPDATE,
   InterviewsService,
+  REASON_REQUIRED,
+  SIDE_REQUIRED,
+  SIDE_WITHOUT_MOVE,
+  dimensionOf,
+  tallyBreakdown,
   lineupWhere,
   nextRound,
   revivesInterview,
@@ -276,7 +282,11 @@ const createDto = (over: Partial<CreateDto> = {}) =>
     scheduledAt: T0.toISOString(),
     ...over,
   }) as CreateDto;
-const updateDto = (over: Partial<UpdateDto> = {}) => over as UpdateDto;
+// A move to another time needs a reason and who asked (T-1751), so a helper dto that moves has both.
+const updateDto = (over: Partial<UpdateDto> = {}) =>
+  (over.scheduledAt && over.scheduledAt !== T0.toISOString()
+    ? { note: 'Asked', rescheduleSide: 'CANDIDATE', ...over }
+    : over) as UpdateDto;
 
 describe('InterviewsService.create', () => {
   it('is 404 for a candidate outside the scope, looked up under the caller scope and the live rule', async () => {
@@ -485,6 +495,7 @@ describe('InterviewsService.update: a new time', () => {
         toStatus: 'SCHEDULED',
         changedById: ME,
         note: 'Candidate asked',
+        rescheduleSide: 'CANDIDATE',
       },
     });
     expect(tx.submissionStageChange.create).toHaveBeenCalledWith({
@@ -541,14 +552,61 @@ describe('InterviewsService.update: a new time', () => {
     });
   });
 
-  it('writes a null note when none is given', async () => {
-    const { prisma, tx } = mock();
-    await service(prisma).update(
+  it('refuses a move without a reason or without who asked, and writes nothing (T-1751)', async () => {
+    for (const [body, message] of [
+      [{ scheduledAt: T1.toISOString() }, REASON_REQUIRED],
+      [{ scheduledAt: T1.toISOString(), note: '   ' }, REASON_REQUIRED],
+      [{ scheduledAt: T1.toISOString(), note: 'Panel busy' }, SIDE_REQUIRED],
+    ] as const) {
+      const { prisma, tx } = mock();
+      await expect(
+        service(prisma).update(caller(), INTERVIEW, body as UpdateDto),
+      ).rejects.toThrow(message);
+      expect(tx.interview.updateMany).not.toHaveBeenCalled();
+    }
+  });
+
+  it('stores who asked on the interview and the log row, and nothing for a status change (T-1751)', async () => {
+    const moved = mock();
+    await service(moved.prisma).update(
       caller(),
       INTERVIEW,
-      updateDto({ scheduledAt: T1.toISOString() }),
+      updateDto({
+        scheduledAt: T1.toISOString(),
+        note: 'Panel busy',
+        rescheduleSide: 'CLIENT',
+      }),
     );
-    expect(tx.interviewChange.create.mock.calls[0]?.[0].data.note).toBeNull();
+    expect(moved.tx.interview.updateMany.mock.calls[0]?.[0].data).toMatchObject(
+      { rescheduleSide: 'CLIENT' },
+    );
+    expect(
+      moved.tx.interviewChange.create.mock.calls[0]?.[0].data,
+    ).toMatchObject({ rescheduleSide: 'CLIENT', note: 'Panel busy' });
+    const status = mock();
+    await service(status.prisma).update(
+      caller(),
+      INTERVIEW,
+      updateDto({ status: 'NO_SHOW' }),
+    );
+    expect(
+      status.tx.interviewChange.create.mock.calls[0]?.[0].data.rescheduleSide,
+    ).toBeNull();
+    expect(
+      status.tx.interview.updateMany.mock.calls[0]?.[0].data,
+    ).not.toHaveProperty('rescheduleSide', expect.anything());
+  });
+
+  it('refuses a side given without a move (T-1751)', async () => {
+    const { prisma, tx } = mock();
+    await expect(
+      service(prisma).update(
+        caller(),
+        INTERVIEW,
+        updateDto({ rescheduleSide: 'CLIENT', location: 'Pune' }),
+      ),
+    ).rejects.toThrow(SIDE_WITHOUT_MOVE);
+    expect(tx.interview.updateMany).not.toHaveBeenCalled();
   });
 
   it('takes the person who changed it from the session', async () => {
@@ -797,5 +855,116 @@ describe('InterviewsService.update: guards', () => {
     );
     expect(tx.interview.updateMany).toHaveBeenCalledTimes(1);
     expect(tx.interviewChange.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('lineup breakdown (T-1752)', () => {
+  const sub = (owner: string, client: string, job: string) => ({
+    owner: { id: `o-${owner}`, name: owner },
+    requirement: {
+      id: `r-${job}`,
+      title: job,
+      client: { id: `c-${client}`, name: client },
+    },
+  });
+
+  it('picks the recruiter, client or job a submission falls under', () => {
+    const s = sub('Deepa', 'Deepa Textiles', 'Telecaller');
+    expect(dimensionOf('RECRUITER', s)).toEqual({
+      id: 'o-Deepa',
+      label: 'Deepa',
+    });
+    expect(dimensionOf('CLIENT', s)).toEqual({
+      id: 'c-Deepa Textiles',
+      label: 'Deepa Textiles',
+    });
+    expect(dimensionOf('JOB', s)).toEqual({
+      id: 'r-Telecaller',
+      label: 'Telecaller (Deepa Textiles)',
+    });
+  });
+
+  it('adds the counts per group, biggest first, and the rows add up', () => {
+    const a = { id: 'a', label: 'A' };
+    const b = { id: 'b', label: 'B' };
+    const rows = tallyBreakdown([
+      { dimension: a, fresh: 1, rescheduled: 0 },
+      { dimension: b, fresh: 2, rescheduled: 1 },
+      { dimension: a, fresh: 0, rescheduled: 1 },
+    ]);
+    expect(rows).toEqual([
+      { id: 'b', label: 'B', fresh: 2, rescheduled: 1, total: 3 },
+      { id: 'a', label: 'A', fresh: 1, rescheduled: 1, total: 2 },
+    ]);
+  });
+
+  it('is empty for no line-ups', () => {
+    expect(tallyBreakdown([])).toEqual([]);
+  });
+});
+
+describe('InterviewsService.lineupBreakdown (T-1752)', () => {
+  const caller = {
+    agencyId: '00000000-0000-4000-8000-000000000001',
+    id: ME,
+    role: 'RECRUITER' as Role,
+  };
+  const submissionRow = (id: string, owner: string) => ({
+    id,
+    owner: { id: `o-${owner}`, name: owner },
+    requirement: {
+      id: 'r1',
+      title: 'Telecaller',
+      client: { id: 'c1', name: 'Deepa Textiles' },
+    },
+  });
+
+  it('groups under the same filters as the flat report and totals add up', async () => {
+    const groupBy = vi
+      .fn()
+      .mockResolvedValueOnce([
+        { submissionId: 's1', _count: { _all: 2 } },
+        { submissionId: 's2', _count: { _all: 1 } },
+      ])
+      .mockResolvedValueOnce([{ submissionId: 's1', _count: { _all: 1 } }]);
+    const findMany = vi
+      .fn()
+      .mockResolvedValue([
+        submissionRow('s1', 'Deepa'),
+        submissionRow('s2', 'Asha'),
+      ]);
+    const prisma = { interview: { groupBy }, submission: { findMany } };
+    const out = await service(prisma).lineupBreakdown(caller, {
+      by: 'RECRUITER',
+      page: 1,
+      pageSize: 20,
+    } as Parameters<InterviewsService['lineupBreakdown']>[1]);
+    expect(out).toEqual({
+      by: 'RECRUITER',
+      items: [
+        { id: 'o-Deepa', label: 'Deepa', fresh: 2, rescheduled: 1, total: 3 },
+        { id: 'o-Asha', label: 'Asha', fresh: 1, rescheduled: 0, total: 1 },
+      ],
+      fresh: 3,
+      rescheduled: 1,
+      total: 4,
+    });
+    const where = JSON.stringify(groupBy.mock.calls[0]?.[0].where);
+    expect(where).toContain('COMPLETED');
+    expect(where).toContain(ME);
+  });
+
+  it('is 422 when the range holds too many submissions', async () => {
+    const groupBy = vi.fn().mockResolvedValue(
+      Array.from({ length: 5001 }, (_, i) => ({
+        submissionId: `s${i}`,
+        _count: { _all: 1 },
+      })),
+    );
+    await expect(
+      service({ interview: { groupBy } }).lineupBreakdown(caller, {
+        by: 'CLIENT',
+      } as Parameters<InterviewsService['lineupBreakdown']>[1]),
+    ).rejects.toThrow(BREAKDOWN_TOO_BIG);
   });
 });

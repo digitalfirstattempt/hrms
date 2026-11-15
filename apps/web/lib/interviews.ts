@@ -21,3 +21,13 @@ export function useInterviews(when: When, page: number, pageSize: number, enable
     enabled,
   });
 }
+
+/** Fresh, Rescheduled and Total line-ups for the same `when` as the list (`GET /interviews/lineup`, T-1648, T-1723). */
+export function useLineupCounts(when: When, enabled = true) {
+  return useQuery({
+    queryKey: [INTERVIEWS, "lineup", { when }],
+    queryFn: () => unwrap(api.GET("/interviews/lineup", { params: { query: { when } } })),
+    placeholderData: keepPreviousData,
+    enabled,
+  });
+}
