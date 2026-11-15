@@ -1,6 +1,6 @@
 "use client";
 
-import { CLIENT_FEE_MODEL_LABEL, CLIENT_SERVICE_TYPE_LABEL, RENEWAL_READ_ROLES, canReadClientAgreements, canReadDeployments, canSeeSettlement, canWriteDeployments } from "@fa/shared";
+import { CLIENT_FEE_MODEL_LABEL, CLIENT_SERVICE_TYPE_LABEL, RENEWAL_READ_ROLES, canReadClientAgreements, canSeeClientFee, canReadDeployments, canSeeSettlement, canWriteDeployments } from "@fa/shared";
 import { Archive, Pencil } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -12,6 +12,7 @@ import { formatBusinessDay, formatDateTime } from "@/lib/datetime";
 import { clientCode } from "@/lib/codes";
 import { formatPaise } from "@/lib/money";
 import { useCurrentUser } from "@/lib/session";
+import { ClientFeeEdits } from "./client-fee-edits";
 import { ArchiveDialog } from "@/components/patterns/archive-dialog";
 import { LoadError } from "@/components/patterns/load-error";
 import { ClientApproval } from "./client-approval";
@@ -166,6 +167,7 @@ function ClientDetail({ clientId, onClose, onEdit }: { clientId: string; onClose
           ))}
         </dl>
         <ClientApproval client={client} canDecide={canApprove} />
+        {canSeeClientFee(me.role) && <ClientFeeEdits clientId={client.id} />}
         <ClientCommercialTerms clientId={client.id} canWrite={canWrite} />
         {RENEWAL_READ_ROLES.some((r) => r === me.role) && <ClientRateEscalations clientId={client.id} canWrite={canWrite} />}
         {canSeeEscalations(me.role) && <ClientEscalations clientId={client.id} canWrite={canWrite} />}

@@ -707,6 +707,36 @@ describe('Clients (e2e)', () => {
         (r) => r.expect(403),
       );
       expect(JSON.stringify(tlRes.body)).not.toMatch(/SourcingFeePaise/);
+      // The fee columns on the client record itself follow the same list (T-1762): a TL gets null for all
+      // three, in the list and on the single record; Owner, Accounts and the Manager still read them.
+      const ownTl = await createDeepa('TL', manager.id);
+      const tlOne = await get(ownTl, `/clients/${made.body.id}`).then((r) =>
+        r.expect(200),
+      );
+      expect(tlOne.body).toMatchObject({
+        feePaise: null,
+        sourcingFeePaise: null,
+        feeCtcBasis: null,
+      });
+      const tlList = await get(ownTl, '/clients?pageSize=100').then((r) =>
+        r.expect(200),
+      );
+      expect(tlList.body.items.length).toBeGreaterThan(0);
+      for (const row of tlList.body.items) {
+        expect(row.feePaise).toBeNull();
+        expect(row.sourcingFeePaise).toBeNull();
+        expect(row.feeCtcBasis).toBeNull();
+      }
+      for (const reader of [boss, accounts, manager]) {
+        const one = await get(reader, `/clients/${made.body.id}`).then((r) =>
+          r.expect(200),
+        );
+        expect(one.body).toMatchObject({
+          feePaise: 500000,
+          sourcingFeePaise: 300000,
+          feeCtcBasis: 'MONTHLY_CTC',
+        });
+      }
       // A grant of clients.view never opens it: the role decides, not the permission.
       await prisma.permissionOverride.create({
         data: {
