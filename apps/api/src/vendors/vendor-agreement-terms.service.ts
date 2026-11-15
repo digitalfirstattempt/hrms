@@ -121,6 +121,7 @@ export class VendorAgreementTermsService {
             vendorId: vendor.id,
             version,
             bodySnapshot: agreement.body,
+            acceptanceMethod: 'VENDOR_PORTAL',
             acceptedByVendorUserId: vendor.userId,
             acceptedByName: `${vendor.contactName} <${vendor.email}>`,
             acceptedAt: now,

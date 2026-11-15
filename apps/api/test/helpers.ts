@@ -405,6 +405,9 @@ export async function deleteAgencySubscriptions(
  */
 export function acceptedAgreement(acceptedById: string) {
   return {
-    create: { version: 1, bodySnapshot: 'Deepa test agreement', acceptedById },
+    create: { version: 1, bodySnapshot: 'Deepa test agreement',
+      acceptanceMethod: 'STAFF_RECORDED' as const,
+      acceptedById,
+    },
   };
 }

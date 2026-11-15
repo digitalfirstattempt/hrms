@@ -437,9 +437,11 @@ describe('VendorPortalService', () => {
       agreementTerm.findFirst.mockResolvedValue({
         version: 2,
         body: 'v2 text',
+        createdAt: new Date('2026-11-10T00:00:00Z'),
       });
       agreementAcceptance.findFirst.mockResolvedValue({ version: 1 });
       await expect(service.agreement(vendor)).resolves.toEqual({
+        effectiveFrom: '2026-11-10T00:00:00.000Z',
         required: true,
         accepted: false,
         acceptedVersion: 1,
@@ -447,6 +449,13 @@ describe('VendorPortalService', () => {
         state: 'REACCEPTANCE_PENDING',
         body: 'v2 text',
       });
+    });
+
+    it('has no effective date for the built-in first version', async () => {
+      agreementTerm.findFirst.mockResolvedValue(null);
+      agreementAcceptance.findFirst.mockResolvedValue(null);
+      const res = await service.agreement(vendor);
+      expect(res.effectiveFrom).toBeNull();
     });
   });
 
