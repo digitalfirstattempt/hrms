@@ -35,3 +35,8 @@ export function replacementAlertLevel(daysLeft: number): ReplacementAlertLevel |
   if (daysLeft <= 3) return 3;
   return null;
 }
+
+/** Whether the role reads replacement cases and may email their reminder (T-1745); the API checks again. */
+export function canReadReplacementCases(role: Role): boolean {
+  return REPLACEMENT_CASE_READ_ROLES.some((r) => r === role);
+}

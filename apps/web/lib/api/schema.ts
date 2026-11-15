@@ -17010,6 +17010,12 @@ export interface components {
             id: string;
             name: string;
         };
+        ReplacementReminderSent: {
+            /** Format: date-time */
+            at: string;
+            by: components["schemas"]["ReplacementPerson"];
+            to: string;
+        };
         ReplacementCaseResponse: {
             /** Format: uuid */
             id: string;
@@ -17025,6 +17031,7 @@ export interface components {
             /** @example 2027-02-01 */
             replacementEndsOn: string | null;
             note: string | null;
+            lastReminder: components["schemas"]["ReplacementReminderSent"] | null;
             openedBy: components["schemas"]["ReplacementPerson"];
             /** Format: date-time */
             createdAt: string;

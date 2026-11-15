@@ -53,6 +53,7 @@ describe('ReplacementReminderMailService (T-1719)', () => {
     branch: null,
   } as const;
   const row = (status = 'OPEN') => ({
+    id: 'c1',
     status,
     deadlineOn: new Date('2026-11-20T00:00:00Z'),
     originalJoining: {
@@ -73,12 +74,16 @@ describe('ReplacementReminderMailService (T-1719)', () => {
   });
   function make(found: unknown, setUp = true) {
     const findFirst = vi.fn().mockResolvedValue(found);
-    const send = vi.fn().mockResolvedValue({ messageId: null });
+    const send = vi.fn().mockResolvedValue({ messageId: 'm1' });
+    const create = vi.fn().mockResolvedValue({});
     const service = new ReplacementReminderMailService(
-      { replacementCase: { findFirst } } as unknown as PrismaService,
+      {
+        replacementCase: { findFirst },
+        replacementReminderEmail: { create },
+      } as unknown as PrismaService,
       { isSetUp: () => setUp, send } as unknown as MailService,
     );
-    return { service, findFirst, send };
+    return { service, findFirst, send, create };
   }
 
   it('sends and counts the addresses', async () => {
@@ -112,5 +117,50 @@ describe('ReplacementReminderMailService (T-1719)', () => {
     await expect(refused.service.send(caller, 'c1')).rejects.toBeInstanceOf(
       BadGatewayException,
     );
+  });
+
+  it('logs who sent it, to whom and the relay id when it is accepted', async () => {
+    const { service, create } = make(row());
+    await service.send(caller, 'c1');
+    expect(create).toHaveBeenCalledTimes(1);
+    const data = create.mock.calls[0]![0].data;
+    expect(data).toMatchObject({
+      replacementCaseId: 'c1',
+      sentById: 'u',
+      status: 'SENT',
+      providerMessageId: 'm1',
+      toEmails: 'rec@example.test, vendor@example.test',
+      ccEmails: 'mgr@example.test',
+    });
+  });
+
+  it('logs a refused attempt as FAILED with the reason, and still answers 502', async () => {
+    const refused = make(row());
+    refused.send.mockRejectedValue(new MailSendError('refused'));
+    await expect(refused.service.send(caller, 'c1')).rejects.toBeInstanceOf(
+      BadGatewayException,
+    );
+    expect(refused.create.mock.calls[0]![0].data).toMatchObject({
+      status: 'FAILED',
+      error: 'refused',
+    });
+  });
+
+  it('writes no log row for a 404, a closed case or mail not set up', async () => {
+    const a = make(null);
+    await a.service.send(caller, 'c1').catch(() => undefined);
+    const b = make(row('FULFILLED'));
+    await b.service.send(caller, 'c1').catch(() => undefined);
+    const c = make(row(), false);
+    await c.service.send(caller, 'c1').catch(() => undefined);
+    expect(a.create).not.toHaveBeenCalled();
+    expect(b.create).not.toHaveBeenCalled();
+    expect(c.create).not.toHaveBeenCalled();
+  });
+
+  it('still sends the answer when the log row cannot be written', async () => {
+    const { service, create } = make(row());
+    create.mockRejectedValue(new Error('db down'));
+    expect(await service.send(caller, 'c1')).toEqual({ recipients: 3 });
   });
 });

@@ -61606,6 +61606,26 @@
           "name"
         ]
       },
+      "ReplacementReminderSent": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "by": {
+            "$ref": "#/components/schemas/ReplacementPerson"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "by",
+          "to"
+        ]
+      },
       "ReplacementCaseResponse": {
         "type": "object",
         "properties": {
@@ -61656,6 +61676,15 @@
             "type": "string",
             "nullable": true
           },
+          "lastReminder": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReplacementReminderSent"
+              }
+            ]
+          },
           "openedBy": {
             "$ref": "#/components/schemas/ReplacementPerson"
           },
@@ -61680,6 +61709,7 @@
           "overdue",
           "replacementEndsOn",
           "note",
+          "lastReminder",
           "openedBy",
           "createdAt",
           "closedAt"

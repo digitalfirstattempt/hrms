@@ -1,6 +1,6 @@
 "use client";
 
-import { DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, canScheduleJoining, findNavItem, isMonth } from "@fa/shared";
+import { DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, canReadReplacementCases, canScheduleJoining, findNavItem, isMonth } from "@fa/shared";
 import { FileCheck, Lock, Pencil, Plus, UserCheck } from "lucide-react";
 import { useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
@@ -20,15 +20,17 @@ import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
 import { JoiningDocumentsSheet } from "./joining-documents-sheet";
 import { JoiningSheet } from "./joining-sheet";
+import { ReplacementCasesTable } from "./replacement-cases-table";
 import { useJoinings, type Joining } from "./queries";
 import { JOINING_VIEWS, joiningView, joiningsFilter, type JoiningView } from "./views";
 
-const VIEW_LABEL: Record<JoiningView, string> = { month: "Month", today: "Today", tomorrow: "Tomorrow", dropped: "Dropped after joining" };
+const VIEW_LABEL: Record<JoiningView, string> = { month: "Month", today: "Today", tomorrow: "Tomorrow", dropped: "Dropped after joining", replacements: "Replacement cases" };
 const VIEW_EMPTY: Record<JoiningView, string> = {
   month: "No joinings this month.",
   today: "No joinings today.",
   tomorrow: "No joinings tomorrow.",
   dropped: "No placements dropped after joining.",
+  replacements: "No replacement cases.",
 };
 
 /**
@@ -39,13 +41,16 @@ export function JoiningsView() {
   const me = useCurrentUser();
   const item = findNavItem("joinings", me.role);
   const { searchParams, page, setParams } = useListParams();
-  const view = joiningView(searchParams.get("view"));
+  const canSeeReplacements = canReadReplacementCases(me.role);
+  const requested = joiningView(searchParams.get("view"));
+  // Replacement cases are for the roles that read them; anyone else asking for the tab gets the month view.
+  const view = requested === "replacements" && !canSeeReplacements ? "month" : requested;
   const queryMonth = searchParams.get("month") ?? "";
   const filter = joiningsFilter(view, queryMonth);
   const [sheet, setSheet] = useState<{ joining?: Joining } | null>(null);
   const [documents, setDocuments] = useState<Joining | null>(null);
   const allowed = item !== undefined && canAccess(me.role, item);
-  const { data, isPending, error, isFetching } = useJoinings(filter, page, DEFAULT_PAGE_SIZE, allowed);
+  const { data, isPending, error, isFetching } = useJoinings(filter, page, DEFAULT_PAGE_SIZE, allowed && view !== "replacements");
   // Only the people who schedule joinings (the API's write roles) get the button.
   const canSchedule = canScheduleJoining(me.role);
 
@@ -77,22 +82,24 @@ export function JoiningsView() {
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <div className="flex flex-wrap items-center gap-3">
-          <Tabs value={view} onValueChange={(v) => goView(joiningView(v))}>
+          <Tabs value={view} onValueChange={(v) => goView(joiningView(v))} className="max-w-full overflow-x-auto">
             <TabsList>
-              {JOINING_VIEWS.map((v) => (
+              {JOINING_VIEWS.filter((v) => v !== "replacements" || canSeeReplacements).map((v) => (
                 <TabsTrigger key={v} value={v}>
                   {VIEW_LABEL[v]}
                 </TabsTrigger>
               ))}
             </TabsList>
           </Tabs>
-          {"month" in filter ? (
+          {view === "replacements" ? null : "month" in filter ? (
             <DateFilter label="Month" ariaLabel="Month" type="month" value={filter.month} onChange={goMonth} />
           ) : "from" in filter ? (
             <p className="text-sm text-muted-foreground tabular">{formatBusinessDay(filter.from)}</p>
           ) : null}
         </div>
-        {error ? (
+        {view === "replacements" ? (
+          <ReplacementCasesTable page={page} setPage={setPage} />
+        ) : error ? (
           <LoadError error={error} />
         ) : isPending ? (
           <div className="grid gap-2 rounded-xl border bg-card p-4">

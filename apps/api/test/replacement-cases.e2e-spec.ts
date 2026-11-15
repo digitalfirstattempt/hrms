@@ -205,6 +205,9 @@ describe('Replacement cases (e2e)', () => {
         userId: { in: userIds },
       },
     });
+    await prisma.replacementReminderEmail.deleteMany({
+      where: { replacementCase: { originalJoiningId: { in: joiningIds } } },
+    });
     await prisma.replacementCase.deleteMany({
       where: { originalJoiningId: { in: joiningIds } },
     });
@@ -569,9 +572,26 @@ describe('Replacement cases (e2e)', () => {
     expect(JSON.stringify(mail.cc)).toContain(manager.email);
     expect(String(mail.subject)).toContain('Replacement due');
 
+    // The log says who sent it and to whom; the list shows the last accepted one (round 2, D-1715).
+    const logged = await prisma.replacementReminderEmail.findMany({
+      where: { replacementCaseId: id },
+    });
+    expect(logged).toHaveLength(1);
+    expect(logged[0]).toMatchObject({ sentById: recruiter.id, status: 'SENT' });
+    expect(logged[0]!.toEmails).toContain(recruiter.email);
+    const listed = await get(c.manager, '/replacement-cases').expect(200);
+    const mine = (listed.body.items as { id: string; lastReminder: unknown }[])
+      .find((i) => i.id === id);
+    expect(mine?.lastReminder).toMatchObject({ by: { id: recruiter.id } });
+
     relayRefuses = true;
     await post(c.manager, url).expect(502);
     relayRefuses = false;
+    expect(
+      await prisma.replacementReminderEmail.count({
+        where: { replacementCaseId: id, status: 'FAILED' },
+      }),
+    ).toBe(1);
 
     const saved = process.env.SMTP_HOST;
     process.env.SMTP_HOST = '';
