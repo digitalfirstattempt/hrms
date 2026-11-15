@@ -16,6 +16,8 @@ export type AssignmentChange = components["schemas"]["AssignmentChangeResponse"]
 export type JobDescriptionBody = components["schemas"]["DraftJobDescriptionDto"];
 export type VendorResponsePage = components["schemas"]["RequirementVendorResponsePage"];
 export type VendorResponseFilter = NonNullable<operations["RequirementsController_vendorResponsesOf"]["parameters"]["query"]>["response"];
+export type StatusRequest = components["schemas"]["RequirementStatusRequestResponse"];
+export type StatusRequestBody = components["schemas"]["CreateRequirementStatusRequestDto"];
 export type RequirementChange = components["schemas"]["RequirementChangeResponse"];
 
 /** Every key of this module starts with the slug, so one invalidation refreshes the list and the open requirement. */
@@ -401,5 +403,40 @@ export function useCancelCover(requirementId: string) {
 export function useSendReminder(requirementId: string) {
   return useMutation({
     mutationFn: () => unwrap(api.POST("/requirements/{id}/email-reminder", { params: { path: { id: requirementId } } })),
+  });
+}
+
+/** One page of hold and close requests with their decisions, newest first (`GET /requirements/:id/status-requests`, T-1734). */
+export function useStatusRequests(id: string, page: number) {
+  return useQuery({
+    queryKey: [REQUIREMENTS, "status-requests", id, page],
+    queryFn: () => unwrap(api.GET("/requirements/{id}/status-requests", { params: { path: { id }, query: { page } } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Asks the Owner to put a requirement On hold or close it, with a reason (`POST /requirements/:id/status-requests`). */
+export function useAskStatus() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: StatusRequestBody }) =>
+      unwrap(api.POST("/requirements/{id}/status-requests", { params: { path: { id } }, body })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [REQUIREMENTS] }),
+  });
+}
+
+export type StatusRequestStep = { action: "approve" } | { action: "reject"; reason: string } | { action: "cancel" };
+
+/** The Owner approves or rejects a waiting request; the asker cancels it. */
+export function useDecideStatusRequest(requirementId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ requestId, step }: { requestId: string; step: StatusRequestStep }) => {
+      const params = { params: { path: { id: requirementId, requestId } } };
+      if (step.action === "approve") return unwrap(api.POST("/requirements/{id}/status-requests/{requestId}/approve", params));
+      if (step.action === "cancel") return unwrap(api.POST("/requirements/{id}/status-requests/{requestId}/cancel", params));
+      return unwrap(api.POST("/requirements/{id}/status-requests/{requestId}/reject", { ...params, body: { reason: step.reason } }));
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [REQUIREMENTS] }),
   });
 }

@@ -27,7 +27,8 @@ import { paiseToRupeeInput, rupeeInputToPaise } from "@/lib/money";
 import { useCurrentUser } from "@/lib/session";
 import { ClientPicker } from "./client-picker";
 import { JobDescriptionWriter } from "./job-description-writer";
-import { useCreateRequirement, useUpdateRequirement, type Requirement } from "./queries";
+import { statusChoices, statusNeedsRequest } from "./format";
+import { useAskStatus, useCreateRequirement, useUpdateRequirement, type Requirement } from "./queries";
 
 /** Largest openings the API takes (`MAX_OPENINGS` in the requirement DTO). */
 const MAX_OPENINGS = 1000;
@@ -73,9 +74,15 @@ function RequirementForm({
   const create = useCreateRequirement();
   const update = useUpdateRequirement();
   const save = requirement ? update : create;
+  const ask = useAskStatus();
+  const role = useCurrentUser().role;
+  // On hold and Closed need the Owner's approval, so for a Manager they become a request with a reason (T-1734).
+  const [reason, setReason] = useState("");
+  const [reasonError, setReasonError] = useState<string | null>(null);
   // A requirement never moves to another client, so only the add form picks one (D-015).
   const [client, setClient] = useState<PickerOption | null>(null);
   const [status, setStatus] = useState<RequirementStatus>(requirement?.status ?? "OPEN");
+  const requesting = requirement !== null && statusNeedsRequest(role, requirement.status, status);
   const [priority, setPriority] = useState<RequirementPriority>(requirement?.priority ?? "MEDIUM");
   const [filledRule, setFilledRule] = useState<RequirementFilledRule>(requirement?.filledRule ?? "OFF");
   const [autoReopen, setAutoReopen] = useState(requirement?.autoReopen ?? true);
@@ -97,12 +104,14 @@ function RequirementForm({
     setClientError(missingClient ? "Choose a client." : null);
     const feePaise = rupeeInputToPaise(text("fee"));
     setFeeError(feePaise === undefined ? "Enter the fee in rupees, like 25000 or 25000.50." : null);
-    if (missingClient || feePaise === undefined) return;
+    const missingReason = requesting && reason.trim() === "";
+    setReasonError(missingReason ? "Give a reason for the request." : null);
+    if (missingClient || feePaise === undefined || missingReason) return;
 
     const fields = {
       title: text("title"),
       openings: Number(text("openings")),
-      status,
+      status: requesting && requirement ? requirement.status : status,
       priority,
       filledRule,
       autoReopen,
@@ -115,12 +124,25 @@ function RequirementForm({
       toast.success(requirement ? `${saved.title} updated.` : `${saved.title} added.`);
       onSaved(saved);
     };
-    if (requirement) update.mutate({ id: requirement.id, body: fields }, { onSuccess });
+    const onUpdated = (saved: Requirement) => {
+      if (!requesting || (status !== "ON_HOLD" && status !== "CLOSED")) return onSuccess(saved);
+      // The edit is saved; the status waits for the Owner. A failed request keeps the form open with its message.
+      ask.mutate(
+        { id: saved.id, body: { status, reason: reason.trim() } },
+        {
+          onSuccess: () => {
+            toast.success(`${saved.title} updated. The ${REQUIREMENT_STATUS_LABEL[status].toLowerCase()} request is waiting for the Owner.`);
+            onSaved(saved);
+          },
+        },
+      );
+    };
+    if (requirement) update.mutate({ id: requirement.id, body: fields }, { onSuccess: onUpdated });
     else if (client) create.mutate({ clientId: client.id, ...fields }, { onSuccess });
   };
 
   return (
-    <Form error={save.error} className="flex flex-1 flex-col" onSubmit={onSubmit}>
+    <Form error={save.error ?? ask.error} className="flex flex-1 flex-col" onSubmit={onSubmit}>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4">
         {requirement ? (
           <Field id="client" label="Client">
@@ -164,7 +186,7 @@ function RequirementForm({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {REQUIREMENT_STATUSES.map((s) => (
+                {statusChoices(role, REQUIREMENT_STATUSES, requirement === null).map((s) => (
                   <SelectItem key={s} value={s}>
                     {REQUIREMENT_STATUS_LABEL[s]}
                   </SelectItem>
@@ -187,6 +209,11 @@ function RequirementForm({
             </Select>
           </Field>
         </div>
+        {requesting && (
+          <Field id="status-reason" label="Reason for the request" required error={reasonError ?? undefined} hint="The Owner approves it before the status changes. Until then the requirement keeps its current status.">
+            <Textarea id="status-reason" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} rows={3} />
+          </Field>
+        )}
         <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
           <Field id="filledRule" label="When all openings are filled">
             <Select value={filledRule} onValueChange={(v) => setFilledRule(REQUIREMENT_FILLED_RULES.find((r) => r === v) ?? "OFF")}>
