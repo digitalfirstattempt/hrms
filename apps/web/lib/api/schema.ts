@@ -20765,6 +20765,7 @@ export interface components {
             dueOn: string;
             /** @enum {string} */
             status: "DUE" | "PAID" | "CANCELLED";
+            onHold: boolean;
             paidOn: string | null;
             /** @enum {string|null} */
             method: "BANK_TRANSFER" | "UPI" | "CHEQUE" | "CASH" | "OTHER" | null;

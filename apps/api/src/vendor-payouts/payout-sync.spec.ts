@@ -239,6 +239,8 @@ describe('syncVendorPayout', () => {
       holdReason: DROP_HOLD_REASON,
     });
     expect(hold.data.status).toBeUndefined();
+    // The hold also clears any approval, so a release needs approval again (subject to client receipt).
+    expect(hold.data.approvedById).toBeNull();
     // The in-period flag stamps only a payout with money paid (second update).
     expect(tx.vendorPayout.updateMany.mock.calls[1][0].where).toMatchObject({
       paidPaise: { gt: 0 },
@@ -271,6 +273,19 @@ describe('syncVendorPayout', () => {
     expect(tx.vendorPayoutEvent.create).toHaveBeenCalledWith({
       data: expect.objectContaining({ payoutId: 'p-1', kind: 'RELEASED' }),
     });
+  });
+
+  it('leaves a paid or part-paid payout alone on a drop: no hold, no cancel, no audit row', async () => {
+    // The hold read only matches a DUE payout with nothing paid, so a paid or part-paid one is not found.
+    tx.vendorPayout.findFirst.mockResolvedValue(null);
+    await syncVendorPayout(db, move('JOINED', 'DROPPED'));
+    const where = tx.vendorPayout.findFirst.mock.calls[0][0].where;
+    expect(where).toMatchObject({ status: 'DUE', paidPaise: 0 });
+    const writes = tx.vendorPayout.updateMany.mock.calls.map((c) => c[0].data);
+    expect(
+      writes.some((d) => 'heldAt' in d || d.status === 'CANCELLED'),
+    ).toBe(false);
+    expect(tx.vendorPayoutEvent.create).not.toHaveBeenCalled();
   });
 
   it('cancels the payout still due when the candidate leaves Joined for another stage, with the reason and an audit row', async () => {
@@ -434,6 +449,20 @@ describe('releaseDropHold', () => {
       data: { heldAt: null, heldById: null, holdReason: null },
     });
     expect(tx.vendorPayoutEvent.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('lifts only the hold: the approval stays cleared, so approval and client receipt are needed again before payment', async () => {
+    tx.vendorPayout.findMany.mockResolvedValue([{ id: 'p-1' }]);
+    tx.vendorPayout.updateMany.mockResolvedValue({ count: 1 });
+    await releaseDropHold(db, { joiningId: 'j-1' }, 'u-1');
+    const data = tx.vendorPayout.updateMany.mock.calls[0][0].data;
+    expect(Object.keys(data).sort()).toEqual([
+      'heldAt',
+      'heldById',
+      'holdReason',
+    ]);
+    expect(data).not.toHaveProperty('approvedAt');
+    expect(data).not.toHaveProperty('status');
   });
 
   it('does nothing when the payout has no drop hold (a manager hold stays)', async () => {

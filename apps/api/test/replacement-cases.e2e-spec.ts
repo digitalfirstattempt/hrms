@@ -275,6 +275,18 @@ describe('Replacement cases (e2e)', () => {
     const released = await held(original.joiningId);
     expect(released.status).toBe('DUE');
     expect(released.heldAt).toBeNull();
+    // Released is not approved: it still needs approval (and client receipt) before it can be paid.
+    const releasedRow = await prisma.vendorPayout.findFirstOrThrow({
+      where: { joiningId: original.joiningId },
+      select: { id: true, approvedAt: true },
+    });
+    expect(releasedRow.approvedAt).toBeNull();
+    const refused = await post(
+      c.boss,
+      `/vendor-payouts/${releasedRow.id}/pay`,
+      { paidOn: TODAY, method: 'BANK_TRANSFER' },
+    ).expect(409);
+    expect(JSON.stringify(refused.body)).toContain('not approved');
     expect(released.events.map((e) => e.kind)).toEqual([
       'CREATED',
       'HELD',
