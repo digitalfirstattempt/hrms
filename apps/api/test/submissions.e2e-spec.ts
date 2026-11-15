@@ -126,6 +126,47 @@ describe('Submissions (e2e)', () => {
     return { ...b, candidate, submission: res.body as Submission };
   }
 
+  /** Drops a submission, with its DROPPED stage-log row dated `ago` ago (the 30-day window starts there). */
+  async function dropAt(submissionId: string, ago: string) {
+    const row = await prisma.submission.update({
+      where: { id: submissionId },
+      data: { stage: 'DROPPED' },
+      select: { ownerId: true, stage: true },
+    });
+    await prisma.submissionStageChange.deleteMany({
+      where: { submissionId, toStage: 'DROPPED' },
+    });
+    const log = await prisma.submissionStageChange.create({
+      data: {
+        submissionId,
+        fromStage: 'INTERESTED',
+        toStage: 'DROPPED',
+        changedById: row.ownerId,
+      },
+      select: { id: true },
+    });
+    await prisma.$executeRawUnsafe(
+      `UPDATE "submission_stage_changes" SET "createdAt" = now() - interval '${ago}' WHERE "id" = $1`,
+      log.id,
+    );
+  }
+
+  /** A second open requirement of the same client as `requirementId`. */
+  async function otherRequirement(requirementId: string) {
+    const first = await prisma.requirement.findUniqueOrThrow({
+      where: { id: requirementId },
+      select: { clientId: true, createdById: true },
+    });
+    return prisma.requirement.create({
+      data: {
+        clientId: first.clientId,
+        title: `Other ${randomUUID().slice(0, 8)}`,
+        createdById: first.createdById,
+      },
+      select: { id: true },
+    });
+  }
+
   async function history(cookie: string, id: string) {
     const res = await get(cookie, `/submissions/${id}/stage-changes`).expect(
       200,
@@ -409,6 +450,64 @@ describe('Submissions (e2e)', () => {
       }).expect(409);
       expect(res.body.message).toBe(
         'This candidate is already in the pipeline for this requirement.',
+      );
+    });
+
+    it('keeps the same job blocked for 30 days after a drop, then allows it again (T-1727)', async () => {
+      const { candidate, requirement, bossCookie, submission } =
+        await submitted();
+      await dropAt(submission.id, '0 days');
+      const body = {
+        candidateId: candidate.id,
+        requirementId: requirement.id,
+      };
+      await post(bossCookie, '/submissions', body).expect(409);
+      const check = await get(
+        bossCookie,
+        `/submissions/duplicate-check?candidateId=${candidate.id}&requirementId=${requirement.id}`,
+      ).expect(200);
+      expect(check.body.alreadyOnThisJob).toBe(true);
+
+      // 29 days after the drop is still blocked; an edit of the row does not move the date.
+      await dropAt(submission.id, '29 days');
+      await prisma.$executeRaw`UPDATE "submissions" SET "updatedAt" = now() WHERE "id" = ${submission.id}`;
+      await post(bossCookie, '/submissions', body).expect(409);
+
+      await dropAt(submission.id, '30 days 1 hour');
+      // A fresh edit of the dropped row does not extend the block.
+      await prisma.$executeRaw`UPDATE "submissions" SET "updatedAt" = now() WHERE "id" = ${submission.id}`;
+      const again = await post(bossCookie, '/submissions', body).expect(201);
+      expect(again.body.id).not.toBe(submission.id);
+      // The new standing row blocks a third, and the old dropped one stays as history.
+      await post(bossCookie, '/submissions', body).expect(409);
+      expect(
+        await prisma.submission.count({ where: { candidateId: candidate.id } }),
+      ).toBe(2);
+    });
+
+    it('refuses a retry after the window when the candidate has joined another job (T-1727)', async () => {
+      const { candidate, requirement, bossCookie, submission } =
+        await submitted();
+      await dropAt(submission.id, '31 days');
+      await prisma.submission.create({
+        data: {
+          candidateId: candidate.id,
+          requirementId: (await otherRequirement(requirement.id)).id,
+          ownerId: (
+            await prisma.submission.findUniqueOrThrow({
+              where: { id: submission.id },
+              select: { ownerId: true },
+            })
+          ).ownerId,
+          stage: 'JOINED',
+        },
+      });
+      const res = await post(bossCookie, '/submissions', {
+        candidateId: candidate.id,
+        requirementId: requirement.id,
+      }).expect(409);
+      expect(res.body.message).toBe(
+        'This candidate has already joined, so they cannot be put forward again.',
       );
     });
 

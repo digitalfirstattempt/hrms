@@ -73,6 +73,41 @@ export const ALREADY_SUBMITTED =
 /** A candidate who has joined somewhere cannot be put forward again (T-1646, FLOW-025). */
 export const CANDIDATE_JOINED =
   'This candidate has already joined, so they cannot be put forward again.';
+/** How long the same job stays blocked after a candidate is dropped from it (T-1727, FLOW-023, D-1727). */
+export const SAME_JOB_BLOCK_DAYS = 30;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Finds the submission that still blocks putting a candidate forward on a job (any owner, the same
+ * recruiter included): one that has not been dropped, or one dropped less than 30 days ago. The drop
+ * is the stage-log row that moved it to DROPPED, so a later edit of the row (a remark) never extends
+ * the block. A dropped row with no such log row (older data) falls back to its `updatedAt`.
+ */
+export function sameJobBlock(
+  candidateId: string,
+  requirementId: string,
+  now = new Date(),
+): Prisma.SubmissionWhereInput {
+  const cutoff = new Date(now.getTime() - SAME_JOB_BLOCK_DAYS * DAY_MS);
+  return {
+    candidateId,
+    requirementId,
+    OR: [
+      { stage: { not: 'DROPPED' } },
+      {
+        stage: 'DROPPED',
+        stageChanges: {
+          some: { toStage: 'DROPPED', createdAt: { gt: cutoff } },
+        },
+      },
+      {
+        stage: 'DROPPED',
+        stageChanges: { none: { toStage: 'DROPPED' } },
+        updatedAt: { gt: cutoff },
+      },
+    ],
+  };
+}
 export { MOVED_MEANWHILE, NO_JOINING_DATE };
 
 const PERSON = { select: { id: true, name: true } } as const;
@@ -198,10 +233,7 @@ export class SubmissionsService {
       [
         query.requirementId
           ? this.prisma.submission.findFirst({
-              where: {
-                candidateId: candidate.id,
-                requirementId: query.requirementId,
-              },
+              where: sameJobBlock(candidate.id, query.requirementId),
               select: { id: true },
             })
           : null,
@@ -383,7 +415,7 @@ export class SubmissionsService {
       if (missing) throw new BadRequestException(missing);
     }
     const existing = await db.submission.findFirst({
-      where: { candidateId: candidate.id, requirementId: requirement.id },
+      where: sameJobBlock(candidate.id, requirement.id),
       select: { id: true },
     });
     if (existing) throw new ConflictException(ALREADY_SUBMITTED);

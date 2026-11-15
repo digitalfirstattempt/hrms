@@ -20,7 +20,9 @@ import {
   NO_REQUIREMENT,
   NOT_APPROVED,
   NOT_OPEN,
+  SAME_JOB_BLOCK_DAYS,
   SubmissionsService,
+  sameJobBlock,
 } from './submissions.service.js';
 
 // Only the database read is stubbed; the real rules run in pipeline-config/pipeline-rules.spec.ts and the e2e specs (T-836).
@@ -704,6 +706,90 @@ describe('SubmissionsService', () => {
         }),
       ).rejects.toThrow(NotFoundException);
       expect(prisma.submissionStageChange.findMany).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('same job block (T-1727, FLOW-023)', () => {
+    const now = new Date('2026-12-01T00:00:00Z');
+
+    it('blocks a standing submission for good and a drop for 30 days, measured from the drop log', () => {
+      const where = sameJobBlock(CANDIDATE, REQUIREMENT, now);
+      const cutoff = new Date('2026-11-01T00:00:00Z');
+      expect(where.candidateId).toBe(CANDIDATE);
+      expect(where.requirementId).toBe(REQUIREMENT);
+      expect(where.OR).toEqual([
+        { stage: { not: 'DROPPED' } },
+        {
+          stage: 'DROPPED',
+          stageChanges: {
+            some: { toStage: 'DROPPED', createdAt: { gt: cutoff } },
+          },
+        },
+        {
+          stage: 'DROPPED',
+          stageChanges: { none: { toStage: 'DROPPED' } },
+          updatedAt: { gt: cutoff },
+        },
+      ]);
+      expect(SAME_JOB_BLOCK_DAYS).toBe(30);
+    });
+
+    it('moves the cutoff with the clock: exactly 30 days old is open, 29 days is blocked', () => {
+      const drop29 = new Date(now.getTime() - 29 * 86_400_000);
+      const drop30 = new Date(now.getTime() - 30 * 86_400_000);
+      const cutoff = (
+        sameJobBlock(CANDIDATE, REQUIREMENT, now).OR as {
+          stageChanges?: { some?: { createdAt: { gt: Date } } };
+        }[]
+      )[1].stageChanges!.some!.createdAt.gt;
+      expect(drop29.getTime() > cutoff.getTime()).toBe(true);
+      expect(drop30.getTime() > cutoff.getTime()).toBe(false);
+    });
+
+    it('does not read updatedAt for a dropped row that has a drop log, so a remark edit cannot extend the block', () => {
+      const or = sameJobBlock(CANDIDATE, REQUIREMENT, now).OR as Record<
+        string,
+        unknown
+      >[];
+      expect(or[1]).not.toHaveProperty('updatedAt');
+    });
+
+    it('does not filter by owner: the same recruiter is blocked like any other', () => {
+      const where = sameJobBlock(CANDIDATE, REQUIREMENT, now);
+      expect(JSON.stringify(where)).not.toContain('ownerId');
+      expect(Object.keys(where).sort()).toEqual([
+        'OR',
+        'candidateId',
+        'requirementId',
+      ]);
+    });
+
+    it('still refuses a joined candidate when the same-job block has lapsed', async () => {
+      prisma.submission.findFirst
+        .mockResolvedValueOnce(null) // no blocking row on this job
+        .mockResolvedValueOnce({ id: SUBMISSION }); // joined elsewhere
+      await expect(
+        service.create(as('RECRUITER'), {
+          candidateId: CANDIDATE,
+          requirementId: REQUIREMENT,
+        }),
+      ).rejects.toThrow(new ConflictException(CANDIDATE_JOINED));
+      expect(prisma.submission.create).not.toHaveBeenCalled();
+    });
+
+    it('asks the database for the blocking row with that rule on create', async () => {
+      prisma.submission.findFirst.mockResolvedValueOnce({ id: SUBMISSION });
+      await expect(
+        service.create(as('RECRUITER'), {
+          candidateId: CANDIDATE,
+          requirementId: REQUIREMENT,
+        }),
+      ).rejects.toThrow(new ConflictException(ALREADY_SUBMITTED));
+      const arg = prisma.submission.findFirst.mock.calls.find(
+        (c: unknown[]) =>
+          (c[0] as { where: { OR?: unknown } }).where.OR !== undefined,
+      );
+      expect(arg).toBeDefined();
     });
   });
 });
