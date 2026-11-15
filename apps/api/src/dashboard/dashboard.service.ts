@@ -249,6 +249,7 @@ export class DashboardService {
       ),
       await this.interviewsToday(db, user, periods, 'My interviews today'),
       await this.joiningsThisMonth(db, user, periods, 'My joinings this month'),
+      await this.recruiterMonth(db, user, periods),
       tile(
         'tasksDue',
         'My tasks due or overdue',
@@ -272,7 +273,47 @@ export class DashboardService {
         { href: '/attendance' },
       ),
     ];
-    return { tiles, pipeline: await this.pipeline(db, user) };
+    return { tiles: tiles.flat(), pipeline: await this.pipeline(db, user) };
+  }
+
+  /**
+   * A Recruiter's own month (T-1735, Excel ORG-009): submissions made and interviews held (not cancelled)
+   * this month, in the caller's scope, so they equal the Candidates and Interviews lists.
+   */
+  private async recruiterMonth(
+    db: Db,
+    user: Caller,
+    periods: DashboardPeriods,
+  ): Promise<DashboardTile[]> {
+    const from = indiaDayStart(periods.monthStart);
+    const to = indiaDayStart(nextMonthStartOf(periods.monthStart));
+    const submissions = await db.submission.count({
+      where: {
+        AND: [
+          submissionScope(user),
+          LIVE_SUBMISSION,
+          { createdAt: { gte: from, lt: to } },
+        ],
+      },
+    });
+    const interviews = await db.interview.count({
+      where: {
+        AND: [
+          interviewScope(user),
+          { submission: LIVE_SUBMISSION },
+          { scheduledAt: { gte: from, lt: to } },
+          { status: { not: 'CANCELLED' } },
+        ],
+      },
+    });
+    return [
+      tile('submissionsThisMonth', 'My submissions this month', submissions, {
+        href: '/candidates',
+      }),
+      tile('interviewsThisMonth', 'My interviews this month', interviews, {
+        href: '/interviews',
+      }),
+    ];
   }
 
   /** Accounts: finance only. Their submission and requirement scopes are empty, so no pipeline. */
