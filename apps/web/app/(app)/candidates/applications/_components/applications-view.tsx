@@ -1,9 +1,11 @@
 "use client";
 
-import { APPLICATION_SOURCES, DEFAULT_PAGE_SIZE, ROLE_LABEL, applicationSourceLabel, canAccess, findNavItem } from "@fa/shared";
+import { APPLICATION_SOURCES, DEFAULT_PAGE_SIZE, JOB_APPLICATION_EXPERIENCE_MAX_YEARS, JOB_APPLICATION_REMARK_MAX, ROLE_LABEL, applicationSourceLabel, canAccess, findNavItem } from "@fa/shared";
 import { Inbox, Lock } from "lucide-react";
 import { useState } from "react";
+import { toast } from "sonner";
 import { EmptyState } from "@/components/patterns/empty-state";
+import { ErrorNote } from "@/components/patterns/error-note";
 import { LoadError } from "@/components/patterns/load-error";
 import { PageHeader } from "@/components/patterns/page-header";
 import { Pager } from "@/components/patterns/pager";
@@ -12,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { requirementCode } from "@/lib/codes";
 import { formatDateTimeWithYear } from "@/lib/datetime";
@@ -19,7 +22,8 @@ import { useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
 import { ViewSwitch } from "../../_components/view-switch";
-import { useApplicationJobOptions, useJobApplications, useViewJobApplication, type JobApplication } from "../../_components/queries";
+import { errorMessage } from "@/lib/api/errors";
+import { useApplicationJobOptions, useApplicationSourceCounts, useJobApplications, useSetApplicationRemark, useViewJobApplication, type JobApplication } from "../../_components/queries";
 
 const ALL = "all";
 
@@ -46,6 +50,8 @@ function ApplicationsBody() {
   const requirementId = get("job");
   const createdFrom = get("from");
   const createdTo = get("to");
+  const expFrom = get("expFrom");
+  const expTo = get("expTo");
   const jobs = useApplicationJobOptions();
   const [openId, setOpenId] = useState<string | null>(null);
   const view = useViewJobApplication();
@@ -58,17 +64,21 @@ function ApplicationsBody() {
     requirementId: requirementId || undefined,
     createdFrom: createdFrom || undefined,
     createdTo: createdTo || undefined,
+    experienceMin: expFrom ? Number(expFrom) : undefined,
+    experienceMax: expTo ? Number(expTo) : undefined,
     page,
     pageSize: DEFAULT_PAGE_SIZE,
   });
+  // Where people came from, for the job and days on screen (FLOW-019); the chips set the Source filter.
+  const sources = useApplicationSourceCounts({ requirementId: requirementId || undefined, createdFrom: createdFrom || undefined, createdTo: createdTo || undefined });
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
 
   const onSearch = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    setParams({ q: String(form.get("q") ?? "").trim(), skill: String(form.get("skill") ?? "").trim(), source: String(form.get("source") ?? "").trim().toLowerCase(), from: String(form.get("from") ?? ""), to: String(form.get("to") ?? ""), page: null });
+    setParams({ q: String(form.get("q") ?? "").trim(), skill: String(form.get("skill") ?? "").trim(), source: String(form.get("source") ?? "").trim().toLowerCase(), from: String(form.get("from") ?? ""), to: String(form.get("to") ?? ""), expFrom: wholeYears(form.get("expFrom")), expTo: wholeYears(form.get("expTo")), page: null });
   };
-  const filtered = Boolean(q || skill || source || unviewed || requirementId || createdFrom || createdTo);
+  const filtered = Boolean(q || skill || source || unviewed || requirementId || createdFrom || createdTo || expFrom || expTo);
 
   const toggle = (row: JobApplication) => {
     if (openId === row.id) {
@@ -111,6 +121,8 @@ function ApplicationsBody() {
           </Select>
           <Input key={`from-${createdFrom}`} type="date" name="from" defaultValue={createdFrom} aria-label="Sent from date" className="sm:w-40" />
           <Input key={`to-${createdTo}`} type="date" name="to" defaultValue={createdTo} aria-label="Sent to date" className="sm:w-40" />
+          <Input key={`expFrom-${expFrom}`} type="number" name="expFrom" defaultValue={expFrom} min={0} max={JOB_APPLICATION_EXPERIENCE_MAX_YEARS} step={1} placeholder="Years from" aria-label="Experience from years" className="sm:w-28" />
+          <Input key={`expTo-${expTo}`} type="number" name="expTo" defaultValue={expTo} min={0} max={JOB_APPLICATION_EXPERIENCE_MAX_YEARS} step={1} placeholder="Years to" aria-label="Experience to years" className="sm:w-28" />
           <Select value={unviewed ? "unviewed" : ALL} onValueChange={(v) => setParams({ view: v === ALL ? null : v, page: null })}>
             <SelectTrigger className="w-full sm:w-44" aria-label="Filter by seen">
               <SelectValue />
@@ -124,6 +136,16 @@ function ApplicationsBody() {
             Search
           </button>
         </form>
+        {sources.data && sources.data.items.length > 0 && (
+          <div role="group" aria-label="Applications by source" className="flex flex-wrap items-center gap-2 text-sm">
+            <span className="text-muted-foreground">{sources.data.total} in all</span>
+            {sources.data.items.map((s) => (
+              <Button key={s.source} type="button" size="sm" variant={source === s.source ? "default" : "outline"} aria-pressed={source === s.source} onClick={() => setParams({ source: source === s.source ? null : s.source, page: null })}>
+                {applicationSourceLabel(s.source)} · <span className="tabular">{s.count}</span>
+              </Button>
+            ))}
+          </div>
+        )}
         {error ? (
           <LoadError error={error} />
         ) : isPending ? (
@@ -167,6 +189,12 @@ function ApplicationsBody() {
   );
 }
 
+/** Whole years from a form field, or null when empty (the API checks the range). */
+function wholeYears(value: FormDataEntryValue | null): string {
+  const text = String(value ?? "").trim();
+  return /^\d+$/.test(text) ? text : "";
+}
+
 function SourceText({ row }: { row: JobApplication }) {
   return (
     <span className="block">
@@ -195,6 +223,8 @@ function ApplicationRow({ row, open, onToggle }: { row: JobApplication; open: bo
             {row.email ? ` · ${row.email}` : ""}
           </span>
           <span className="block text-xs text-muted-foreground">Sent {formatDateTimeWithYear(row.createdAt)}</span>
+          {row.experienceYears !== null && <span className="block text-xs text-muted-foreground">{row.experienceYears === 0 ? "Fresher" : `${row.experienceYears} ${row.experienceYears === 1 ? "year" : "years"} experience`}</span>}
+          {row.remark && <span className="mt-1 block text-xs break-words">Remark: {row.remark}</span>}
           <div className="mt-2 space-y-1 text-xs sm:hidden">
             <span className="block">{jobText}</span>
             <SourceText row={row} />
@@ -218,12 +248,49 @@ function ApplicationRow({ row, open, onToggle }: { row: JobApplication; open: bo
               <dd className="break-words">{row.skills ?? "—"}</dd>
               <dt className="text-muted-foreground">Note</dt>
               <dd className="break-words whitespace-pre-line">{row.note ?? "—"}</dd>
+              <dt className="text-muted-foreground">Experience</dt>
+              <dd>{row.experienceYears === null ? "—" : row.experienceYears === 0 ? "Fresher" : `${row.experienceYears} years`}</dd>
               <dt className="text-muted-foreground">First opened</dt>
               <dd>{row.viewedAt ? `${formatDateTimeWithYear(row.viewedAt)}${row.viewedBy ? ` by ${row.viewedBy.name}` : ""}` : "Just now"}</dd>
             </dl>
+            <RemarkForm row={row} />
           </TableCell>
         </TableRow>
       )}
     </>
+  );
+}
+
+/** The staff remark on one application (T-1737, FLOW-021): keeps who wrote it and when; empty clears it. */
+function RemarkForm({ row }: { row: JobApplication }) {
+  const set = useSetApplicationRemark();
+  const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const remark = String(new FormData(event.currentTarget).get("remark") ?? "").trim();
+    set.mutate({ id: row.id, remark: remark === "" ? null : remark }, { onSuccess: () => toast.success(remark === "" ? "Remark cleared." : "Remark saved.") });
+  };
+  return (
+    <form onSubmit={onSubmit} className="mt-3 grid max-w-xl gap-2" aria-label={`Remark for ${row.name}`}>
+      <label htmlFor={`remark-${row.id}`} className="text-sm font-medium">
+        Remark
+      </label>
+      <Textarea id={`remark-${row.id}`} name="remark" key={row.remark ?? ""} defaultValue={row.remark ?? ""} rows={2} maxLength={JOB_APPLICATION_REMARK_MAX} placeholder="For example: call after 5pm" />
+      {row.remark && row.remarkedAt && (
+        <p className="text-xs text-muted-foreground">
+          Last saved {formatDateTimeWithYear(row.remarkedAt)}
+          {row.remarkedBy ? ` by ${row.remarkedBy.name}` : ""}.
+        </p>
+      )}
+      {set.error && (
+        <ErrorNote variant="plain" size="xs">
+          {errorMessage(set.error)}
+        </ErrorNote>
+      )}
+      <div>
+        <Button type="submit" size="sm" disabled={set.isPending}>
+          {set.isPending ? "Saving…" : "Save remark"}
+        </Button>
+      </div>
+    </form>
   );
 }

@@ -85,6 +85,14 @@ export class RequirementResponse {
   @ApiProperty()
   publishedToVendors: boolean;
 
+  /** True while the job has a public apply link (T-1739, FLOW-018). The page itself is live only while the job is open and approved. */
+  @ApiProperty()
+  publishedOnWebsite: boolean;
+
+  /** `/apply/<token>`, only for Owner and Manager; null for everyone else and when not published. */
+  @ApiProperty({ type: String, nullable: true, example: '/apply/abc' })
+  applyPath: string | null;
+
   /** Approval before release (D-234): only an approved requirement can be published to vendors or take submissions. */
   @ApiProperty({ enum: REQUIREMENT_APPROVAL_STATUSES })
   approvalStatus: RequirementApprovalStatus;

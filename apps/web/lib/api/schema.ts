@@ -5588,6 +5588,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/job-applications/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["JobApplicationsController_sources"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/job-applications/{id}/remark": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["JobApplicationsController_remark"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/job-applications/{id}/view": {
         parameters: {
             query?: never;
@@ -13620,6 +13652,9 @@ export interface components {
             autoReopen: boolean;
             autoStatus: boolean;
             publishedToVendors: boolean;
+            publishedOnWebsite: boolean;
+            /** @example /apply/abc */
+            applyPath: string | null;
             /** @enum {string} */
             approvalStatus: "NOT_SUBMITTED" | "PENDING" | "APPROVED" | "REJECTED";
             approvalNote: string | null;
@@ -13821,6 +13856,7 @@ export interface components {
             industry?: string | null;
             feePercentBp?: number | null;
             replacementDays?: number | null;
+            publishOnWebsite?: boolean;
         };
         UpdateRequirementDto: {
             /** @example Customer support executive */
@@ -13859,6 +13895,7 @@ export interface components {
             industry?: string | null;
             feePercentBp?: number | null;
             replacementDays?: number | null;
+            publishOnWebsite?: boolean;
         };
         RequirementVendorResponse: {
             /** Format: uuid */
@@ -17067,6 +17104,8 @@ export interface components {
             /** @description Skills in the applicant’s own words. */
             skills?: string | null;
             note?: string | null;
+            /** @description Whole years of experience; 0 for a fresher (T-1738). */
+            experienceYears?: number | null;
             /** @description The `source` or `utm_source` of the link. Cleaned by the API. */
             source?: string;
             /** @description The `utm_medium` of the link. */
@@ -17104,6 +17143,11 @@ export interface components {
             /** Format: date-time */
             viewedAt: string | null;
             viewedBy: components["schemas"]["JobApplicationViewer"] | null;
+            experienceYears: number | null;
+            remark: string | null;
+            /** Format: date-time */
+            remarkedAt: string | null;
+            remarkedBy: components["schemas"]["JobApplicationViewer"] | null;
             /** Format: date-time */
             createdAt: string;
             requirement: components["schemas"]["JobApplicationRequirement"];
@@ -17113,6 +17157,19 @@ export interface components {
             total: number;
             page: number;
             pageSize: number;
+        };
+        ApplicationSourceCount: {
+            /** @description The stored source tag. */
+            source: string;
+            count: number;
+        };
+        ApplicationSourceCountsResponse: {
+            items: components["schemas"]["ApplicationSourceCount"][];
+            /** @description Every application matching, in all sources. */
+            total: number;
+        };
+        SetRemarkDto: {
+            remark: string | null;
         };
         ApplyLinkResponse: {
             token: string | null;
@@ -38031,6 +38088,10 @@ export interface operations {
                 source?: string;
                 /** @description Skill search: every word must appear in the skills or note. */
                 skill?: string;
+                /** @description Only applicants with at least this many years (T-1738). */
+                experienceMin?: number;
+                /** @description Only applicants with at most this many years (T-1738). */
+                experienceMax?: number;
                 /** @description Only applications nobody has opened yet. */
                 unviewed?: boolean;
             };
@@ -38046,6 +38107,71 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["JobApplicationPage"];
+                };
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    JobApplicationsController_sources: {
+        parameters: {
+            query?: {
+                /** @description Sent on or after this India day (YYYY-MM-DD). */
+                createdFrom?: string;
+                /** @description Sent on or before this India day (YYYY-MM-DD). */
+                createdTo?: string;
+                /** @description Only this requirement. */
+                requirementId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationSourceCountsResponse"];
+                };
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    JobApplicationsController_remark: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetRemarkDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobApplicationResponse"];
                 };
             };
             /** @description Not found or outside your scope. */

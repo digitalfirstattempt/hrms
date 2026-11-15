@@ -1,4 +1,3 @@
-import { randomBytes } from 'node:crypto';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { applyLinkPath, cleanApplicationSource } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
@@ -8,11 +7,15 @@ import { pageArgs } from '../common/pagination.query.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { newApplyToken } from './apply-token.js';
 import type {
+  ApplicationSourceCountsQuery,
   ApplyDto,
   ListJobApplicationsQuery,
+  SetRemarkDto,
 } from './dto/job-applications.dto.js';
 import type {
+  ApplicationSourceCountsResponse,
   ApplyLinkResponse,
   ApplyReceiptResponse,
   JobApplicationPage,
@@ -32,6 +35,9 @@ export const JOB_NOT_OPEN = 'This job is not open for applications.';
  * nothing, so the reply never says whether a number applied.
  */
 export const MAX_APPLICATIONS_PER_PHONE = 3;
+
+/** Most sources the report lists; a source tag is free text, so the list is cut here and `total` still counts all. */
+export const SOURCE_COUNTS_MAX = 50;
 
 export function applicationReference(code: number): string {
   return `APP-${String(code).padStart(4, '0')}`;
@@ -56,8 +62,12 @@ const SELECT = {
   utmMedium: true,
   utmCampaign: true,
   viewedAt: true,
+  experienceYears: true,
+  remark: true,
+  remarkedAt: true,
   createdAt: true,
   viewedBy: { select: { id: true, name: true } },
+  remarkedBy: { select: { id: true, name: true } },
   requirement: { select: { id: true, code: true, title: true } },
 } satisfies Prisma.JobApplicationSelect;
 
@@ -67,6 +77,7 @@ function respond(row: Row): JobApplicationResponse {
   return {
     ...row,
     viewedAt: row.viewedAt?.toISOString() ?? null,
+    remarkedAt: row.remarkedAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
   };
 }
@@ -130,6 +141,7 @@ export class JobApplicationsService {
           phone: dto.phone,
           email: dto.email ?? null,
           skills: dto.skills ?? null,
+          experienceYears: dto.experienceYears ?? null,
           note: dto.note ?? null,
           source: cleanApplicationSource(dto.source),
           utmMedium: dto.utmMedium ?? null,
@@ -193,7 +205,7 @@ export class JobApplicationsService {
     if (requirement.applyToken) {
       return this.linkOf(requirement.id, requirement.applyToken);
     }
-    const token = randomBytes(32).toString('base64url');
+    const token = newApplyToken();
     // Guarded on "no token yet", so two clicks at once make one link.
     await this.prisma.requirement.updateMany({
       where: { id: requirement.id, applyToken: null },
@@ -221,17 +233,19 @@ export class JobApplicationsService {
 
   // --- staff: the Applications tab ---
 
-  async list(
+  /** Scope, job and India-day window: the filters the list and the source counts share. */
+  private baseFilters(
     caller: Caller,
-    query: ListJobApplicationsQuery,
-  ): Promise<JobApplicationPage> {
+    query: Pick<
+      ApplicationSourceCountsQuery,
+      'requirementId' | 'createdFrom' | 'createdTo'
+    >,
+  ): Prisma.JobApplicationWhereInput[] {
     const filters: Prisma.JobApplicationWhereInput[] = [
       { requirement: requirementScope(caller) },
     ];
     if (query.requirementId)
       filters.push({ requirementId: query.requirementId });
-    if (query.source)
-      filters.push({ source: cleanApplicationSource(query.source) });
     if (query.createdFrom || query.createdTo) {
       // Both days inclusive, India days.
       filters.push({
@@ -243,6 +257,91 @@ export class JobApplicationsService {
         },
       });
     }
+    return filters;
+  }
+
+  /** Applications per source (FLOW-019 reports), under the caller's scope, most first. */
+  async sourceCounts(
+    caller: Caller,
+    query: ApplicationSourceCountsQuery,
+  ): Promise<ApplicationSourceCountsResponse> {
+    const where: Prisma.JobApplicationWhereInput = {
+      AND: this.baseFilters(caller, query),
+    };
+    const [groups, total] = await this.prisma.$transaction(
+      [
+        this.prisma.jobApplication.groupBy({
+          by: ['source'],
+          where,
+          _count: { source: true },
+          orderBy: [{ _count: { source: 'desc' } }, { source: 'asc' }],
+          take: SOURCE_COUNTS_MAX,
+        }),
+        this.prisma.jobApplication.count({ where }),
+      ],
+      READ_TRANSACTION,
+    );
+    return {
+      items: groups.map((g) => ({ source: g.source, count: g._count.source })),
+      total,
+    };
+  }
+
+  /** Writes or clears the staff remark; each real change leaves a row (who, from, to). Same text is a no-op. */
+  async setRemark(
+    caller: Caller,
+    id: string,
+    dto: SetRemarkDto,
+  ): Promise<JobApplicationResponse> {
+    await this.prisma.$transaction(async (tx) => {
+      const found = await tx.jobApplication.findFirst({
+        where: { AND: [{ id }, { requirement: requirementScope(caller) }] },
+        select: { id: true },
+      });
+      if (!found) throw new NotFoundException('Application not found.');
+      // Row lock so two edits at once log the same `from` only once.
+      await tx.$executeRaw`SELECT 1 FROM "job_applications" WHERE "id" = ${id} FOR UPDATE`;
+      const before = await tx.jobApplication.findUniqueOrThrow({
+        where: { id },
+        select: { remark: true },
+      });
+      const next = dto.remark ?? null;
+      if (before.remark === next) return;
+      await tx.jobApplication.update({
+        where: { id },
+        data: {
+          remark: next,
+          remarkedAt: next === null ? null : new Date(),
+          remarkedById: next === null ? null : caller.id,
+        },
+      });
+      await tx.jobApplicationRemarkChange.create({
+        data: {
+          applicationId: id,
+          fromRemark: before.remark,
+          toRemark: next,
+          changedById: caller.id,
+        },
+      });
+    });
+    const row = await this.prisma.jobApplication.findUniqueOrThrow({
+      where: { id },
+      select: SELECT,
+    });
+    return respond(row);
+  }
+
+  async list(
+    caller: Caller,
+    query: ListJobApplicationsQuery,
+  ): Promise<JobApplicationPage> {
+    const filters = this.baseFilters(caller, query);
+    if (query.source)
+      filters.push({ source: cleanApplicationSource(query.source) });
+    if (query.experienceMin !== undefined)
+      filters.push({ experienceYears: { gte: query.experienceMin } });
+    if (query.experienceMax !== undefined)
+      filters.push({ experienceYears: { lte: query.experienceMax } });
     if (query.unviewed) filters.push({ viewedAt: null });
     for (const word of words(query.skill ?? '')) {
       filters.push({

@@ -455,6 +455,28 @@ export function useJobApplications(params: JobApplicationParams) {
   });
 }
 
+export type ApplicationSourceCounts = components["schemas"]["ApplicationSourceCountsResponse"];
+export type ApplicationSourceCountsParams = NonNullable<operations["JobApplicationsController_sources"]["parameters"]["query"]>;
+
+/** Applications per source for the day and job filters on screen (`GET /job-applications/sources`, FLOW-019). */
+export function useApplicationSourceCounts(params: ApplicationSourceCountsParams) {
+  return useQuery({
+    queryKey: ["job-applications", "sources", params],
+    queryFn: () => unwrap(api.GET("/job-applications/sources", { params: { query: params } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Saves or clears the staff remark on an application (`PUT /job-applications/:id/remark`, T-1737). */
+export function useSetApplicationRemark() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, remark }: { id: string; remark: string | null }) =>
+      unwrap(api.PUT("/job-applications/{id}/remark", { params: { path: { id } }, body: { remark } })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["job-applications"] }),
+  });
+}
+
 /** Jobs to pick from in the Applications job filter (`GET /requirements`, newest first, one page). */
 export function useApplicationJobOptions() {
   return useQuery({

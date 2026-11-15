@@ -20468,6 +20468,26 @@
             }
           },
           {
+            "name": "experienceMin",
+            "required": false,
+            "in": "query",
+            "description": "Only applicants with at least this many years (T-1738).",
+            "schema": {
+              "minimum": 0,
+              "type": "number"
+            }
+          },
+          {
+            "name": "experienceMax",
+            "required": false,
+            "in": "query",
+            "description": "Only applicants with at most this many years (T-1738).",
+            "schema": {
+              "minimum": 0,
+              "type": "number"
+            }
+          },
+          {
             "name": "unviewed",
             "required": false,
             "in": "query",
@@ -20484,6 +20504,104 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/JobApplicationPage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          }
+        },
+        "tags": [
+          "JobApplications"
+        ]
+      }
+    },
+    "/job-applications/sources": {
+      "get": {
+        "operationId": "JobApplicationsController_sources",
+        "parameters": [
+          {
+            "name": "createdFrom",
+            "required": false,
+            "in": "query",
+            "description": "Sent on or after this India day (YYYY-MM-DD).",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "createdTo",
+            "required": false,
+            "in": "query",
+            "description": "Sent on or before this India day (YYYY-MM-DD).",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "requirementId",
+            "required": false,
+            "in": "query",
+            "description": "Only this requirement.",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationSourceCountsResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          }
+        },
+        "tags": [
+          "JobApplications"
+        ]
+      }
+    },
+    "/job-applications/{id}/remark": {
+      "put": {
+        "operationId": "JobApplicationsController_remark",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetRemarkDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobApplicationResponse"
                 }
               }
             }
@@ -49110,6 +49228,14 @@
           "publishedToVendors": {
             "type": "boolean"
           },
+          "publishedOnWebsite": {
+            "type": "boolean"
+          },
+          "applyPath": {
+            "type": "string",
+            "nullable": true,
+            "example": "/apply/abc"
+          },
           "approvalStatus": {
             "type": "string",
             "enum": [
@@ -49227,6 +49353,8 @@
           "autoReopen",
           "autoStatus",
           "publishedToVendors",
+          "publishedOnWebsite",
+          "applyPath",
           "approvalStatus",
           "approvalNote",
           "joinedCount",
@@ -49893,6 +50021,9 @@
             "nullable": true,
             "minimum": 0,
             "maximum": 3650
+          },
+          "publishOnWebsite": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -50020,6 +50151,9 @@
             "nullable": true,
             "minimum": 0,
             "maximum": 3650
+          },
+          "publishOnWebsite": {
+            "type": "boolean"
           }
         }
       },
@@ -61816,6 +61950,13 @@
             "nullable": true,
             "maxLength": 1000
           },
+          "experienceYears": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 60,
+            "description": "Whole years of experience; 0 for a fresher (T-1738)."
+          },
           "source": {
             "type": "string",
             "maxLength": 40,
@@ -61938,6 +62079,28 @@
               }
             ]
           },
+          "experienceYears": {
+            "type": "number",
+            "nullable": true
+          },
+          "remark": {
+            "type": "string",
+            "nullable": true
+          },
+          "remarkedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "remarkedBy": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/JobApplicationViewer"
+              }
+            ]
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -61959,6 +62122,10 @@
           "utmCampaign",
           "viewedAt",
           "viewedBy",
+          "experienceYears",
+          "remark",
+          "remarkedAt",
+          "remarkedBy",
           "createdAt",
           "requirement"
         ]
@@ -61987,6 +62154,54 @@
           "total",
           "page",
           "pageSize"
+        ]
+      },
+      "ApplicationSourceCount": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string",
+            "description": "The stored source tag."
+          },
+          "count": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "source",
+          "count"
+        ]
+      },
+      "ApplicationSourceCountsResponse": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApplicationSourceCount"
+            }
+          },
+          "total": {
+            "type": "number",
+            "description": "Every application matching, in all sources."
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ]
+      },
+      "SetRemarkDto": {
+        "type": "object",
+        "properties": {
+          "remark": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "remark"
         ]
       },
       "ApplyLinkResponse": {
