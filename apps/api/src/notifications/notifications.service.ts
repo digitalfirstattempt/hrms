@@ -18,7 +18,6 @@ import { SlaEscalationService } from './sla-escalation.service.js';
 import { OverdueInvoiceNoticesService } from './overdue-invoice-notices.service.js';
 import { PlanLimitNoticesService } from './plan-limit-notices.service.js';
 import { VendorDocumentNoticesService } from './vendor-document-notices.service.js';
-import { ReplacementNoticesService } from './replacement-notices.service.js';
 import type { ListNotificationsQuery } from './dto/list-notifications.query.js';
 import type {
   NotificationPreferences,
@@ -75,7 +74,6 @@ export class NotificationsService {
     private readonly overdue: OverdueInvoiceNoticesService,
     private readonly vendorDocuments: VendorDocumentNoticesService,
     private readonly planLimits: PlanLimitNoticesService,
-    private readonly replacements: ReplacementNoticesService,
   ) {}
 
   async list(
@@ -87,7 +85,6 @@ export class NotificationsService {
     await this.overdue.raiseFor(caller);
     await this.vendorDocuments.raiseFor(caller);
     await this.planLimits.raiseFor(caller);
-    await this.replacements.raiseFor(caller);
     const where: Prisma.NotificationWhereInput = {
       userId: caller.id,
       ...(query.kind ? { kind: query.kind } : {}),
@@ -118,7 +115,6 @@ export class NotificationsService {
     await this.overdue.raiseFor(caller);
     await this.vendorDocuments.raiseFor(caller);
     await this.planLimits.raiseFor(caller);
-    await this.replacements.raiseFor(caller);
     const count = await this.prisma.notification.count({
       where: { userId: caller.id, readAt: null },
     });

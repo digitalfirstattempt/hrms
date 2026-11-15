@@ -7,6 +7,7 @@ import { FeeRevisionSyncRunner } from './clients/fee-revision-sync-runner.js';
 import { RateEscalationNoticeRunner } from './clients/rate-escalation-notice-runner.js';
 import { WebhookRunner } from './integrations/webhook-runner.js';
 import { AgencyRegistrationCleanupRunner } from './agency-registrations/agency-registration-cleanup-runner.js';
+import { ReplacementNoticeRunner } from './notifications/replacement-notice-runner.js';
 import { RequirementCoverRunner } from './requirements/requirement-cover-runner.js';
 import { RetentionRunner } from './retention/retention-runner.js';
 import { SubscriptionsRunner } from './subscriptions/subscriptions-runner.js';
@@ -38,5 +39,7 @@ async function bootstrap() {
   app.get(AgencyRegistrationCleanupRunner).start();
   // Starts and ends temporary requirement covers (T-1644); tests never start it.
   app.get(RequirementCoverRunner).start();
+  // The hourly replacement deadline reminders (T-1719); tests never start it.
+  app.get(ReplacementNoticeRunner).start();
 }
 await bootstrap();

@@ -1,0 +1,112 @@
+import {
+  BadGatewayException,
+  ConflictException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
+import type { SessionUser } from '../auth/dto/session-user.response.js';
+import { joiningWriteScope } from '../common/data-scope.js';
+import { fromDbDate } from '../common/date-only.js';
+import { LIVE_SUBMISSION } from '../common/live-submission.js';
+import {
+  MAIL_NOT_SET_UP,
+  MailSendError,
+  MailService,
+} from '../mail/mail.service.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import { replacementReminderMail } from './replacement-reminder-mail.js';
+
+type Caller = Pick<
+  SessionUser,
+  'id' | 'role' | 'reportsToId' | 'agencyId' | 'recordScope' | 'branch'
+>;
+
+const NOT_FOUND = 'This replacement case was not found.';
+const CLOSED = 'This replacement case is already closed.';
+const FAILED = 'The email could not be sent. Try again later.';
+
+/**
+ * Emails the people on an open replacement case when someone chooses to (T-1719, FLOW-043); never on a schedule.
+ * The case is read through the caller's joining write scope (404 outside it), so a Recruiter can mail about their own
+ * placement, a TL about their team's and a Manager about their clients'. 409 when the case is closed or mail is not
+ * set up, 502 when the relay refuses.
+ */
+@Injectable()
+export class ReplacementReminderMailService {
+  private readonly logger = new Logger(ReplacementReminderMailService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly mail: MailService,
+  ) {}
+
+  async send(caller: Caller, id: string): Promise<{ recipients: number }> {
+    if (!this.mail.isSetUp()) throw new ConflictException(MAIL_NOT_SET_UP);
+    const row = await this.prisma.replacementCase.findFirst({
+      where: {
+        AND: [
+          { id },
+          {
+            originalJoining: {
+              AND: [joiningWriteScope(caller), { submission: LIVE_SUBMISSION }],
+            },
+          },
+        ],
+      },
+      select: {
+        status: true,
+        deadlineOn: true,
+        originalJoining: {
+          select: {
+            submission: {
+              select: {
+                owner: { select: { email: true } },
+                candidate: {
+                  select: {
+                    name: true,
+                    vendor: { select: { contactEmail: true } },
+                  },
+                },
+                requirement: {
+                  select: {
+                    client: {
+                      select: {
+                        name: true,
+                        manager: { select: { email: true, archivedAt: true } },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+    if (!row) throw new NotFoundException(NOT_FOUND);
+    if (row.status !== 'OPEN') throw new ConflictException(CLOSED);
+    const s = row.originalJoining.submission;
+    const { client } = s.requirement;
+    const message = replacementReminderMail({
+      candidate: s.candidate.name,
+      client: client.name,
+      deadlineOn: fromDbDate(row.deadlineOn),
+      recruiterEmail: s.owner.email,
+      vendorEmail: s.candidate.vendor?.contactEmail ?? null,
+      managerEmail: client.manager.archivedAt ? null : client.manager.email,
+    });
+    try {
+      await this.mail.send(message);
+    } catch (err) {
+      if (err instanceof ConflictException) throw err;
+      this.logger.warn(
+        `Replacement reminder email failed: ${err instanceof MailSendError ? err.message : 'unknown error'}`,
+      );
+      throw new BadGatewayException(FAILED);
+    }
+    return {
+      recipients: message.to.split(', ').length + (message.cc?.length ?? 0),
+    };
+  }
+}

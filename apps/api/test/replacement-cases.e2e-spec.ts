@@ -2,7 +2,16 @@ import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomInt, randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
+import {
+  createTransport,
+  type SendMailOptions,
+  type Transporter,
+} from 'nodemailer';
 import request from 'supertest';
+import {
+  MAIL_TRANSPORT_FACTORY,
+  type MailTransportFactory,
+} from './../src/mail/mail.service.js';
 import { addDays, indiaDay, toDbDate } from './../src/common/date-only.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import {
@@ -13,6 +22,14 @@ import {
   userIds,
   deleteHelperInvoices,
 } from './helpers.js';
+
+const MAIL_ENV = {
+  SMTP_HOST: 'smtp.example.test',
+  SMTP_PORT: '587',
+  SMTP_USER: 'accounts@example.test',
+  SMTP_PASSWORD: 'e2e-secret-password',
+  MAIL_FROM: 'First Attempt <accounts@example.test>',
+};
 
 function randomPhone(): string {
   return `8${String(randomInt(0, 1_000_000_000)).padStart(9, '0')}`;
@@ -44,6 +61,29 @@ describe('Replacement cases (e2e)', () => {
   let recruiter: TestUser;
   let accounts: TestUser;
   const c: Record<string, string> = {};
+  let recruiter2: TestUser;
+  const savedEnv = new Map<string, string | undefined>();
+  const sentMail: Record<string, unknown>[] = [];
+  let relayRefuses = false;
+  const mailFactory: MailTransportFactory = (): Transporter => {
+    if (relayRefuses) {
+      return {
+        sendMail: () => Promise.reject(new Error('535 refused')),
+        close: () => undefined,
+      } as unknown as Transporter;
+    }
+    const json = createTransport({ jsonTransport: true });
+    return {
+      sendMail: async (message: SendMailOptions) => {
+        const info = (await json.sendMail(message)) as unknown as {
+          message: string;
+        };
+        sentMail.push(JSON.parse(info.message) as Record<string, unknown>);
+        return info;
+      },
+      close: () => undefined,
+    } as unknown as Transporter;
+  };
 
   const http = () => request(app.getHttpServer());
   const get = (cookie: string, path: string) =>
@@ -59,6 +99,7 @@ describe('Replacement cases (e2e)', () => {
   async function placed(
     joiningDate: string,
     withVendor: boolean,
+    ownerId: string = manager.id,
   ): Promise<{ submissionId: string; joiningId: string }> {
     const candidate = await prisma.candidate.create({
       data: {
@@ -75,7 +116,7 @@ describe('Replacement cases (e2e)', () => {
       data: {
         candidateId: candidate.id,
         requirementId,
-        ownerId: manager.id,
+        ownerId,
         stage: 'SELECTED',
       },
       select: { id: true },
@@ -96,11 +137,19 @@ describe('Replacement cases (e2e)', () => {
     }).expect(200);
 
   beforeAll(async () => {
-    ({ app, prisma } = await bootApp());
+    for (const key of Object.keys(MAIL_ENV)) {
+      savedEnv.set(key, process.env[key]);
+    }
+    Object.assign(process.env, MAIL_ENV);
+    ({ app, prisma } = await bootApp({
+      overrides: [{ provide: MAIL_TRANSPORT_FACTORY, useValue: mailFactory }],
+    }));
     boss = await createDeepa('BOSS');
     manager = await createDeepa('MANAGER', boss.id);
     recruiter = await createDeepa('RECRUITER', manager.id);
     accounts = await createDeepa('ACCOUNTS', manager.id);
+    recruiter2 = await createDeepa('RECRUITER', manager.id);
+    c.recruiter2 = await sessionFor(recruiter2);
     c.boss = await sessionFor(boss);
     c.manager = await sessionFor(manager);
     c.recruiter = await sessionFor(recruiter);
@@ -131,6 +180,7 @@ describe('Replacement cases (e2e)', () => {
           city: 'Pune',
           contactName: 'Deepa',
           contactPhone: randomPhone(),
+          contactEmail: `deepa.vendor.${run}@example.test`,
           ownerId: manager.id,
           createdById: boss.id,
           payoutKind: 'FLAT',
@@ -185,6 +235,10 @@ describe('Replacement cases (e2e)', () => {
       });
     }
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    for (const [key, value] of savedEnv) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
     await app.close();
   });
 
@@ -332,44 +386,38 @@ describe('Replacement cases (e2e)', () => {
       )
         .map((n) => n.documentKey)
         .sort();
-    const bell = async () => {
-      // A person's bell is checked at most once a minute, so each step uses the Owner after a fresh boot of the check.
-      await get(c.boss, '/notifications/unread-count').expect(200);
-    };
     const setDeadline = (days: number) =>
       prisma.replacementCase.update({
         where: { id },
         data: { deadlineOn: toDbDate(addDays(TODAY, days)) },
       });
 
-    await setDeadline(10);
-    await bell();
-    expect(await keys()).toEqual([]);
-
-    // The check is throttled per person for a minute, so the later levels are exercised on the service directly.
+    // The hourly job (T-1719) writes the notices with nobody signed in: no request below touches the bell.
     const { ReplacementNoticesService } =
       await import('./../src/notifications/replacement-notices.service.js');
     const service = new ReplacementNoticesService(prisma);
-    const caller = {
-      id: boss.id,
-      agencyId: BOOTSTRAP_AGENCY_ID,
-      role: 'BOSS' as const,
-    };
-    const at = (offsetMinutes: number) =>
-      new Date(Date.now() + offsetMinutes * 60_000);
+
+    await setDeadline(10);
+    await service.raiseDue();
+    expect(await keys()).toEqual([]);
 
     await setDeadline(3);
-    await service.raiseFor(caller, at(2));
+    await service.raiseDue();
     expect(await keys()).toEqual([`replacement:${id}:3`]);
-    await service.raiseFor(caller, at(4));
+    // Running the job again sends no second notice.
+    expect(await service.raiseDue()).toBe(0);
     expect(await keys()).toEqual([`replacement:${id}:3`]);
 
+    // The bell no longer writes notices: loading it adds nothing.
     await setDeadline(1);
-    await service.raiseFor(caller, at(6));
+    await get(c.boss, '/notifications/unread-count').expect(200);
+    expect(await keys()).toEqual([`replacement:${id}:3`]);
+
+    await service.raiseDue();
     await setDeadline(0);
-    await service.raiseFor(caller, at(8));
+    await service.raiseDue();
     await setDeadline(-2);
-    await service.raiseFor(caller, at(10));
+    await service.raiseDue();
     expect(await keys()).toEqual([
       `replacement:${id}:0`,
       `replacement:${id}:1`,
@@ -391,7 +439,79 @@ describe('Replacement cases (e2e)', () => {
     await prisma.notification.deleteMany({
       where: { documentKey: { startsWith: `replacement:${id}:` } },
     });
-    await service.raiseFor(caller, at(12));
+    await service.raiseDue();
     expect(await keys()).toEqual([]);
+  });
+
+  it('tells the assigned Recruiter and the Manager, never another Recruiter or Accounts (T-1719)', async () => {
+    const original = await placed('2026-11-08', false, recruiter.id);
+    await drop(original.submissionId);
+    const opened = await post(c.manager, '/replacement-cases', {
+      joiningId: original.joiningId,
+    }).expect(201);
+    const id = opened.body.id as string;
+    await prisma.replacementCase.update({
+      where: { id },
+      data: { deadlineOn: toDbDate(addDays(TODAY, 3)) },
+    });
+    const { ReplacementNoticesService } =
+      await import('./../src/notifications/replacement-notices.service.js');
+    await new ReplacementNoticesService(prisma).raiseDue();
+    const told = async (userId: string) =>
+      prisma.notification.count({
+        where: { userId, documentKey: `replacement:${id}:3` },
+      });
+    expect(await told(recruiter.id)).toBe(1);
+    expect(await told(manager.id)).toBe(1);
+    expect(await told(boss.id)).toBe(1);
+    expect(await told(recruiter2.id)).toBe(0);
+    expect(await told(accounts.id)).toBe(0);
+    // Two runs at once (several API instances) still tell each person once.
+    await Promise.all([
+      new ReplacementNoticesService(prisma).raiseDue(),
+      new ReplacementNoticesService(prisma).raiseDue(),
+    ]);
+    expect(await told(recruiter.id)).toBe(1);
+    expect(await told(manager.id)).toBe(1);
+  });
+
+  it('emails the recruiter, vendor and Manager on request, only inside scope and only while open (T-1719)', async () => {
+    const original = await placed('2026-11-09', true, recruiter.id);
+    await drop(original.submissionId);
+    const opened = await post(c.manager, '/replacement-cases', {
+      joiningId: original.joiningId,
+    }).expect(201);
+    const id = opened.body.id as string;
+    const url = `/replacement-cases/${id}/email-reminder`;
+
+    // Moves to Joined mail their own confirmation; start counting after them.
+    sentMail.length = 0;
+    await post(c.accounts, url).expect(403);
+    await post(c.recruiter2, url).expect(404);
+    expect(sentMail).toHaveLength(0);
+
+    const res = await post(c.recruiter, url).expect(200);
+    expect(res.body.recipients).toBe(3);
+    const mail = sentMail[0]!;
+    expect(JSON.stringify(mail.to)).toContain(recruiter.email);
+    expect(JSON.stringify(mail.to)).toContain(
+      `deepa.vendor.${run}@example.test`,
+    );
+    expect(JSON.stringify(mail.cc)).toContain(manager.email);
+    expect(String(mail.subject)).toContain('Replacement due');
+
+    relayRefuses = true;
+    await post(c.manager, url).expect(502);
+    relayRefuses = false;
+
+    const saved = process.env.SMTP_HOST;
+    process.env.SMTP_HOST = '';
+    await post(c.manager, url).expect(409);
+    process.env.SMTP_HOST = saved;
+
+    await post(c.manager, `/replacement-cases/${id}/cancel`, {
+      reason: 'Closed.',
+    }).expect(200);
+    await post(c.manager, url).expect(409);
   });
 });
