@@ -58,6 +58,7 @@ const INTERVIEW_SELECT = {
   interviewerName: true,
   notes: true,
   rescheduleCount: true,
+  originalScheduledAt: true,
   submission: { select: SUBMISSION_BRIEF_SELECT },
   createdBy: PERSON,
   createdAt: true,
@@ -74,6 +75,9 @@ function toResponse(row: InterviewRow): InterviewResponse {
   return {
     ...row,
     scheduledAt: row.scheduledAt.toISOString(),
+    originalScheduledAt: (
+      row.originalScheduledAt ?? row.scheduledAt
+    ).toISOString(),
     createdAt: row.createdAt.toISOString(),
   };
 }
@@ -116,12 +120,29 @@ export function stageForStatus(
   }
 }
 
-/** Fresh: never moved. Rescheduled: moved at least once (T-1648). */
+/**
+ * The line-up counts a day by what happened that day (T-1723, Excel FLOW-033). Fresh: the
+ * interview was first scheduled in the range, even if it moved later, so the original day keeps
+ * its count. Rescheduled: it was moved at least once and now sits in the range. A row from
+ * before `originalScheduledAt` existed (null) counts as scheduled where it is. With no range
+ * both are just the date-free filter.
+ */
 export function lineupWhere(
   kind: 'FRESH' | 'RESCHEDULED',
+  range?: Prisma.DateTimeFilter,
 ): Prisma.InterviewWhereInput {
+  if (kind === 'RESCHEDULED') {
+    return {
+      rescheduleCount: { gt: 0 },
+      ...(range ? { scheduledAt: range } : {}),
+    };
+  }
+  if (!range) return {};
   return {
-    rescheduleCount: kind === 'FRESH' ? 0 : { gt: 0 },
+    OR: [
+      { originalScheduledAt: range },
+      { originalScheduledAt: null, scheduledAt: range },
+    ],
   };
 }
 
@@ -165,8 +186,7 @@ export class InterviewsService {
     caller: Caller,
     query: ListInterviewsQuery,
   ): Promise<InterviewPage> {
-    const { filters, time } = this.filters(caller, query);
-    if (query.lineup) filters.push(lineupWhere(query.lineup));
+    const { filters, time } = this.filters(caller, query, query.lineup);
     const where: Prisma.InterviewWhereInput = { AND: filters };
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.interview.findMany({
@@ -194,25 +214,29 @@ export class InterviewsService {
     caller: Caller,
     query: ListInterviewsQuery,
   ): Promise<InterviewLineupResponse> {
-    const { filters } = this.filters(caller, query);
     const [fresh, rescheduled] = await this.prisma.$transaction([
       this.prisma.interview.count({
-        where: { AND: [...filters, lineupWhere('FRESH')] },
+        where: { AND: this.filters(caller, query, 'FRESH').filters },
       }),
       this.prisma.interview.count({
-        where: { AND: [...filters, lineupWhere('RESCHEDULED')] },
+        where: { AND: this.filters(caller, query, 'RESCHEDULED').filters },
       }),
     ]);
     return { fresh, rescheduled, total: fresh + rescheduled };
   }
 
-  private filters(caller: Caller, query: ListInterviewsQuery) {
+  private filters(
+    caller: Caller,
+    query: ListInterviewsQuery,
+    lineup?: 'FRESH' | 'RESCHEDULED',
+  ) {
     const filters: Prisma.InterviewWhereInput[] = [
       interviewScope(caller),
       ACTIVE,
     ];
     const time = timeFilter(query, new Date());
-    if (time.where) filters.push({ scheduledAt: time.where });
+    if (lineup) filters.push(lineupWhere(lineup, time.where));
+    else if (time.where) filters.push({ scheduledAt: time.where });
     if (query.status) filters.push({ status: query.status });
     if (query.outcome) filters.push(interviewOutcomeWhere(query.outcome));
     if (query.submissionId) filters.push({ submissionId: query.submissionId });
@@ -280,6 +304,7 @@ export class InterviewsService {
           submissionId: submission.id,
           round,
           scheduledAt,
+          originalScheduledAt: scheduledAt,
           location: dto.location,
           interviewerName: dto.interviewerName,
           notes: dto.notes,
@@ -352,7 +377,14 @@ export class InterviewsService {
         data: {
           scheduledAt,
           status,
-          ...(moved ? { rescheduleCount: { increment: 1 } } : {}),
+          // The first time is kept: a row from before the column existed gets it now.
+          ...(moved
+            ? {
+                rescheduleCount: { increment: 1 },
+                originalScheduledAt:
+                  current.originalScheduledAt ?? current.scheduledAt,
+              }
+            : {}),
           location: dto.location,
           interviewerName: dto.interviewerName,
           notes: dto.notes,

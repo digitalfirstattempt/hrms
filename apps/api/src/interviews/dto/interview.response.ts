@@ -54,6 +54,10 @@ export class InterviewResponse {
   @ApiProperty()
   rescheduleCount: number;
 
+  /** The first time it was scheduled, never overwritten by a reschedule (T-1723). ISO 8601. */
+  @ApiProperty()
+  originalScheduledAt: string;
+
   @ApiProperty({ type: InterviewSubmissionSummary })
   submission: InterviewSubmissionSummary;
 

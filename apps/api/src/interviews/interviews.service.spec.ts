@@ -14,6 +14,7 @@ import {
   DROPPED,
   DROPPED_UPDATE,
   InterviewsService,
+  lineupWhere,
   nextRound,
   revivesInterview,
   roundTaken,
@@ -59,6 +60,31 @@ describe('revivesInterview', () => {
     expect(revivesInterview(false, true, 'CANCELLED')).toBe(false);
     expect(revivesInterview(false, true, 'NO_SHOW')).toBe(false);
     expect(revivesInterview(false, false, 'SCHEDULED')).toBe(false);
+  });
+});
+
+describe('lineupWhere (T-1723)', () => {
+  const range = { gte: new Date('2026-11-10'), lt: new Date('2026-11-11') };
+
+  it('counts Fresh on the original day, even for an interview moved later', () => {
+    expect(lineupWhere('FRESH', range)).toEqual({
+      OR: [
+        { originalScheduledAt: range },
+        { originalScheduledAt: null, scheduledAt: range },
+      ],
+    });
+  });
+
+  it('counts Rescheduled on the new day, only when moved', () => {
+    expect(lineupWhere('RESCHEDULED', range)).toEqual({
+      rescheduleCount: { gt: 0 },
+      scheduledAt: range,
+    });
+  });
+
+  it('with no date range, Fresh is every interview and Rescheduled the moved ones', () => {
+    expect(lineupWhere('FRESH')).toEqual({});
+    expect(lineupWhere('RESCHEDULED')).toEqual({ rescheduleCount: { gt: 0 } });
   });
 });
 
@@ -385,6 +411,14 @@ describe('InterviewsService.create', () => {
     );
   });
 
+  it('records the first scheduled time as the original (T-1723)', async () => {
+    const { prisma, tx } = mock();
+    await service(prisma).create(caller(), createDto());
+    expect(
+      tx.interview.create.mock.calls[0]?.[0].data.originalScheduledAt,
+    ).toEqual(T0);
+  });
+
   it('returns the interview as the caller sees it', async () => {
     const { prisma } = mock();
     const result = await service(prisma).create(caller(), createDto());
@@ -454,6 +488,44 @@ describe('InterviewsService.update: a new time', () => {
     expect(order.indexOf('update interview')).toBeLessThan(
       order.indexOf('change log'),
     );
+  });
+
+  it('keeps the original time on a reschedule and never sends one when not moved (T-1723)', async () => {
+    const moved = mock();
+    await service(moved.prisma).update(
+      caller(),
+      INTERVIEW,
+      updateDto({ scheduledAt: T1.toISOString() }),
+    );
+    expect(moved.tx.interview.updateMany.mock.calls[0]?.[0].data).toMatchObject(
+      {
+        originalScheduledAt: expect.any(Date),
+        rescheduleCount: { increment: 1 },
+      },
+    );
+    const same = mock();
+    await service(same.prisma).update(
+      caller(),
+      INTERVIEW,
+      updateDto({ location: 'Pune office' }),
+    );
+    expect(
+      same.tx.interview.updateMany.mock.calls[0]?.[0].data,
+    ).not.toHaveProperty('originalScheduledAt');
+  });
+
+  it('logs the new date, the old date and the reason on a reschedule (T-1723, Excel FLOW-033)', async () => {
+    const { prisma, tx } = mock();
+    await service(prisma).update(
+      caller(),
+      INTERVIEW,
+      updateDto({ scheduledAt: T1.toISOString(), note: 'Client asked' }),
+    );
+    expect(tx.interviewChange.create.mock.calls[0]?.[0].data).toMatchObject({
+      fromScheduledAt: T0,
+      toScheduledAt: T1,
+      note: 'Client asked',
+    });
   });
 
   it('writes a null note when none is given', async () => {
