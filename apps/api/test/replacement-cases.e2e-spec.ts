@@ -247,6 +247,60 @@ describe('Replacement cases (e2e)', () => {
     }).expect(409);
   });
 
+  it('a drop holds the vendor payout, a manual hold is kept, and the replacement joining releases it (T-1720)', async () => {
+    const held = async (joiningId: string) =>
+      prisma.vendorPayout.findFirstOrThrow({
+        where: { joiningId },
+        select: {
+          status: true,
+          heldAt: true,
+          holdReason: true,
+          events: { select: { kind: true }, orderBy: { createdAt: 'asc' } },
+        },
+      });
+    const original = await placed('2026-11-05', true);
+    await drop(original.submissionId);
+    const afterDrop = await held(original.joiningId);
+    expect(afterDrop.status).toBe('DUE');
+    expect(afterDrop.heldAt).not.toBeNull();
+    expect(afterDrop.events.map((e) => e.kind)).toEqual(['CREATED', 'HELD']);
+
+    const opened = await post(c.manager, '/replacement-cases', {
+      joiningId: original.joiningId,
+    }).expect(201);
+    const replacement = await placed('2026-12-02', false);
+    await post(c.manager, `/replacement-cases/${opened.body.id}/link`, {
+      replacementJoiningId: replacement.joiningId,
+    }).expect(200);
+    const released = await held(original.joiningId);
+    expect(released.status).toBe('DUE');
+    expect(released.heldAt).toBeNull();
+    expect(released.events.map((e) => e.kind)).toEqual([
+      'CREATED',
+      'HELD',
+      'RELEASED',
+    ]);
+
+    // A manager's own hold has another reason, so a replacement does not lift it.
+    const manual = await placed('2026-11-06', true);
+    const payout = await prisma.vendorPayout.findFirstOrThrow({
+      where: { joiningId: manual.joiningId },
+      select: { id: true },
+    });
+    await post(c.manager, `/vendor-payouts/${payout.id}/hold`, {
+      reason: 'Checking documents.',
+    }).expect(200);
+    await drop(manual.submissionId);
+    const second = await post(c.manager, '/replacement-cases', {
+      joiningId: manual.joiningId,
+    }).expect(201);
+    const replacement2 = await placed('2026-12-03', false);
+    await post(c.manager, `/replacement-cases/${second.body.id}/link`, {
+      replacementJoiningId: replacement2.joiningId,
+    }).expect(200);
+    expect((await held(manual.joiningId)).heldAt).not.toBeNull();
+  });
+
   it('cancels with a reason, which a new case may follow', async () => {
     const original = await placed('2026-11-05', false);
     await drop(original.submissionId);

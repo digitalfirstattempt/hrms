@@ -17,6 +17,7 @@ import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { releaseDropHold } from '../vendor-payouts/payout-sync.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { CancelReplacementCaseDto } from './dto/cancel-replacement-case.dto.js';
 import type { ListReplacementCasesQuery } from './dto/list-replacement-cases.query.js';
@@ -266,18 +267,28 @@ export class ReplacementCasesService {
       );
     }
     try {
-      const { count } = await this.prisma.replacementCase.updateMany({
-        where: { id, status: 'OPEN' },
-        data: {
-          status: 'FULFILLED',
-          replacementJoiningId: replacement.id,
-          closedById: caller.id,
-          closedAt: now,
-        },
+      await this.prisma.$transaction(async (tx) => {
+        const { count } = await tx.replacementCase.updateMany({
+          where: { id, status: 'OPEN' },
+          data: {
+            status: 'FULFILLED',
+            replacementJoiningId: replacement.id,
+            closedById: caller.id,
+            closedAt: now,
+          },
+        });
+        if (count === 0) {
+          throw new ConflictException(
+            'This replacement case is already closed.',
+          );
+        }
+        // The replacement joined: the dropped placement's held payout goes back to due under its original terms (T-1720).
+        await releaseDropHold(
+          tx,
+          { joiningId: found.originalJoiningId },
+          caller.id,
+        );
       });
-      if (count === 0) {
-        throw new ConflictException('This replacement case is already closed.');
-      }
     } catch (error) {
       if (isUniqueViolation(error)) {
         throw new ConflictException(

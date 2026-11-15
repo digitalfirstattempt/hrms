@@ -24,6 +24,7 @@ type Row = {
   status: string;
   liabilityToRecord: boolean;
   droppedInPeriodOn: string | null;
+  heldAt: string | null;
 };
 
 // T-1081 (F-118, D-926): a drop inside the replacement period flags the payout and the dashboard.
@@ -245,13 +246,14 @@ describe('Vendor dropped-in-period liability flag (e2e)', () => {
     expect(await alertCount(c.boss)).toBe(before);
   });
 
-  it('an unpaid payout is cancelled by the drop and never flagged; moving back to Joined clears a flag', async () => {
+  it('an unpaid payout is held by the drop and never flagged; moving back to Joined clears a flag', async () => {
     const a = await placed();
     await post(c.boss, `/submissions/${a.submissionId}/move`, {
       stage: 'DROPPED',
     }).expect(200);
     const cancelled = await rowOf(a.payoutId);
-    expect(cancelled.status).toBe('CANCELLED');
+    expect(cancelled.status).toBe('DUE');
+    expect(cancelled.heldAt).not.toBeNull();
     expect(cancelled.liabilityToRecord).toBe(false);
 
     const b = await placed();
