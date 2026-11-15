@@ -1,5 +1,7 @@
 import { inAgency } from '../common/agency.js';
 import {
+  applyLinkPath,
+  canManageJobApplications,
   canSeeRequirementFee,
   canSeeRequirementHistory,
   type RequirementApprovalStatus,
@@ -29,6 +31,7 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { clearOverridesOnPublication } from '../vendor-visibility/clear-overrides.js';
 import { clearPayoutTermIn } from './requirement-payout-terms.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { newApplyToken } from '../job-applications/apply-token.js';
 import { applyFilledRule, JOINED_LIVE } from './filled-rule.js';
 import type { AssignmentChangePage } from './dto/assignment-change.response.js';
 import type { AssignRequirementDto } from './dto/assign-requirement.dto.js';
@@ -85,6 +88,7 @@ const REQUIREMENT_SELECT = {
   autoReopen: true,
   autoStatusAt: true,
   publishedToVendors: true,
+  applyToken: true,
   approvalStatus: true,
   approvalNote: true,
   _count: { select: { submissions: { where: JOINED_LIVE } } },
@@ -128,8 +132,12 @@ type RequirementRow = Prisma.RequirementGetPayload<{
   select: ReturnType<typeof requirementSelect>;
 }>;
 
-function toResponse(row: RequirementRow): RequirementResponse {
+function toResponse(
+  row: RequirementRow,
+  caller: Pick<Caller, 'role'>,
+): RequirementResponse {
   const {
+    applyToken,
     assignments,
     createdAt,
     archivedAt,
@@ -139,6 +147,11 @@ function toResponse(row: RequirementRow): RequirementResponse {
   } = row;
   return {
     ...fields,
+    publishedOnWebsite: applyToken !== null,
+    applyPath:
+      applyToken !== null && canManageJobApplications(caller.role)
+        ? applyLinkPath(applyToken)
+        : null,
     autoStatus: autoStatusAt !== null,
     joinedCount: _count.submissions,
     assignments: assignments.map((a) => ({
@@ -175,6 +188,19 @@ export function assertJdRanges(v: {
         `The minimum ${name} cannot be above the maximum.`,
       );
     }
+  }
+}
+
+/** Publishing on the website makes or ends an apply link: Owner and Manager only, like the apply-link panel (T-1739). */
+function assertMayPublish(
+  caller: Pick<Caller, 'role'>,
+  dto: { publishOnWebsite?: boolean },
+): void {
+  if (
+    dto.publishOnWebsite !== undefined &&
+    !canManageJobApplications(caller.role)
+  ) {
+    throw new ForbiddenException('You do not have permission to do this.');
   }
 }
 
@@ -273,7 +299,7 @@ export class RequirementsService {
       this.prisma.requirement.count({ where }),
     ]);
     return {
-      items: rows.map(toResponse),
+      items: rows.map((r) => toResponse(r, caller)),
       total,
       page: query.page,
       pageSize: query.pageSize,
@@ -287,7 +313,7 @@ export class RequirementsService {
       select: requirementSelect(caller),
     });
     if (!row) throw new NotFoundException(NOT_FOUND);
-    return toResponse(row);
+    return toResponse(row, caller);
   }
 
   async create(
@@ -309,6 +335,7 @@ export class RequirementsService {
       );
     }
     assertCommercialsAllowed(caller, dto);
+    assertMayPublish(caller, dto);
     assertJdRanges(dto);
     // A new requirement may not start On hold or Closed without the Owner either (T-1734, D-1734).
     if (
@@ -342,11 +369,12 @@ export class RequirementsService {
         feePercentBp: dto.feePercentBp,
         replacementDays: dto.replacementDays,
         approvalStatus: 'NOT_SUBMITTED',
+        applyToken: dto.publishOnWebsite ? newApplyToken() : undefined,
         createdById: caller.id,
       },
       select: requirementSelect(caller),
     });
-    return toResponse(row);
+    return toResponse(row, caller);
   }
 
   async update(
@@ -356,6 +384,8 @@ export class RequirementsService {
   ): Promise<RequirementResponse> {
     await this.editable(caller, id);
     assertCommercialsAllowed(caller, dto);
+    assertMayPublish(caller, dto);
+    const { publishOnWebsite, ...fields } = dto;
     await this.prisma.$transaction(async (tx) => {
       // Row lock: Prisma can't express FOR UPDATE. Two edits at once would otherwise both log
       // the same `from` (the pattern of `ClientsService.update`).
@@ -389,14 +419,23 @@ export class RequirementsService {
           salaryMaxPaise: true,
           ageMin: true,
           ageMax: true,
+          applyToken: true,
         },
       });
-      assertJdRanges({ ...stored, ...dto });
+      assertJdRanges({ ...stored, ...fields });
       const updated = await tx.requirement.update({
         where: { id },
         // A person's own status edit is theirs: the rule no longer owns it, so it never reopens it (D-162).
         data: {
-          ...dto,
+          ...fields,
+          // Yes keeps the link there is, or makes one; No takes it down (T-1739). Left out changes nothing.
+          ...(publishOnWebsite === undefined
+            ? {}
+            : {
+                applyToken: publishOnWebsite
+                  ? (stored.applyToken ?? newApplyToken())
+                  : null,
+              }),
           ...((dto.status !== undefined && dto.status !== before.status) ||
           dto.filledRule === 'OFF'
             ? { autoStatusAt: null }
@@ -890,6 +929,6 @@ export class RequirementsService {
       where: { id },
       select: requirementSelect(caller),
     });
-    return toResponse(row);
+    return toResponse(row, caller);
   }
 }

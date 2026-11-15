@@ -16,6 +16,10 @@ export const JOB_APPLICATION_NAME_MAX = 120;
 export const JOB_APPLICATION_SKILLS_MAX = 500;
 export const JOB_APPLICATION_NOTE_MAX = 1000;
 export const JOB_APPLICATION_SOURCE_MAX = 40;
+/** Longest staff remark on an application (T-1737, FLOW-021). */
+export const JOB_APPLICATION_REMARK_MAX = 500;
+/** Years of experience an applicant may state, 0 for a fresher (T-1738, FLOW-022; the form text and range await Owner sign-off, D-1741). */
+export const JOB_APPLICATION_EXPERIENCE_MAX_YEARS = 60;
 /** The source of an application that came with no `source` or `utm_source`. */
 export const JOB_APPLICATION_DIRECT_SOURCE = "direct";
 

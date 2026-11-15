@@ -6,6 +6,7 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Put,
   Query,
   UseGuards,
 } from '@nestjs/common';
@@ -26,10 +27,13 @@ import { Roles } from '../auth/roles.decorator.js';
 import { IntakeThrottleGuard } from '../client-onboarding/intake-throttle.guard.js';
 import { ParseOnboardingTokenPipe } from '../client-onboarding/onboarding-token.js';
 import {
+  ApplicationSourceCountsQuery,
   ApplyDto,
   ListJobApplicationsQuery,
+  SetRemarkDto,
 } from './dto/job-applications.dto.js';
 import {
+  ApplicationSourceCountsResponse,
   ApplyLinkResponse,
   ApplyReceiptResponse,
   JobApplicationPage,
@@ -87,6 +91,28 @@ export class JobApplicationsController {
     @Query() query: ListJobApplicationsQuery,
   ): Promise<JobApplicationPage> {
     return this.applications.list(user, query);
+  }
+
+  /** Applications per source (FLOW-019). */
+  @Get('job-applications/sources')
+  @Roles(...JOB_APPLICATION_READ_ROLES)
+  @ApiOkResponse({ type: ApplicationSourceCountsResponse })
+  sources(
+    @CurrentUser() user: SessionUser,
+    @Query() query: ApplicationSourceCountsQuery,
+  ): Promise<ApplicationSourceCountsResponse> {
+    return this.applications.sourceCounts(user, query);
+  }
+
+  @Put('job-applications/:id/remark')
+  @Roles(...JOB_APPLICATION_READ_ROLES)
+  @ApiOkResponse({ type: JobApplicationResponse })
+  remark(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: SetRemarkDto,
+  ): Promise<JobApplicationResponse> {
+    return this.applications.setRemark(user, id, body);
   }
 
   @Post('job-applications/:id/view')

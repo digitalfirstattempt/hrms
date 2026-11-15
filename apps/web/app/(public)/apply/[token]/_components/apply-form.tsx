@@ -1,6 +1,6 @@
 "use client";
 
-import { JOB_APPLICATION_NAME_MAX, JOB_APPLICATION_NOTE_MAX, JOB_APPLICATION_SKILLS_MAX } from "@fa/shared";
+import { JOB_APPLICATION_EXPERIENCE_MAX_YEARS, JOB_APPLICATION_NAME_MAX, JOB_APPLICATION_NOTE_MAX, JOB_APPLICATION_SKILLS_MAX } from "@fa/shared";
 import { CheckCircle2 } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
@@ -85,6 +85,7 @@ function Page({ token, job }: { token: string; job: PublicJob }) {
         phone: text("phone"),
         email: optional("email"),
         skills: optional("skills"),
+        experienceYears: text("experience") === "" ? null : Number(text("experience")),
         note: optional("note"),
         source: fromLink("source") ?? fromLink("utm_source"),
         utmMedium: fromLink("utm_medium") ?? null,
@@ -125,6 +126,9 @@ function Page({ token, job }: { token: string; job: PublicJob }) {
                 <Input id="email" name="email" type="email" maxLength={254} autoComplete="email" />
               </Field>
             </div>
+            <Field id="experience" label="Years of experience" hint="Whole years. Enter 0 if you are a fresher.">
+              <Input id="experience" name="experience" type="number" inputMode="numeric" min={0} max={JOB_APPLICATION_EXPERIENCE_MAX_YEARS} step={1} className="tabular" />
+            </Field>
             <Field id="skills" label="Skills" hint="For example: Excel, Tally, voice calls.">
               <Textarea id="skills" name="skills" rows={2} maxLength={JOB_APPLICATION_SKILLS_MAX} />
             </Field>

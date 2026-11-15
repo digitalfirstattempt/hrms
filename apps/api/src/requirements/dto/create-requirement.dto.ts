@@ -213,4 +213,13 @@ export class CreateRequirementDto {
   @Min(0, { message: 'Replacement days cannot be negative.' })
   @Max(3650, { message: 'Replacement days can be at most 3650.' })
   replacementDays?: number | null;
+
+  /**
+   * Publish on website (T-1739, FLOW-018): Yes makes the public apply link (kept if there is one), No takes it down.
+   * Owner and Manager only; a role that may not manage apply links gets 403 for this field.
+   */
+  @ApiPropertyOptional({ type: Boolean })
+  @unlessUndefined
+  @IsBoolean({ message: 'Choose Yes or No for publish on website.' })
+  publishOnWebsite?: boolean;
 }

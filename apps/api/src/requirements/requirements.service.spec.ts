@@ -85,6 +85,7 @@ describe('RequirementsService rules', () => {
     autoReopen: true,
     autoStatusAt: null,
     publishedToVendors: false,
+    applyToken: null as string | null,
     approvalStatus: 'APPROVED',
     approvalNote: null,
     _count: { submissions: 0 },
@@ -243,6 +244,116 @@ describe('RequirementsService rules', () => {
     });
   });
 
+  describe('Publish on website on the JD form (T-1739, FLOW-018)', () => {
+    const base = { clientId: id(30), title: 'Deepa', openings: 1 };
+
+    it('Yes on create stores a new apply token and the response carries the link for a Manager', async () => {
+      prisma.client.findFirst.mockResolvedValueOnce({ id: id(30) });
+      prisma.requirement.create.mockResolvedValueOnce({
+        ...row,
+        applyToken: 'tok',
+      });
+      const res = await service.create(caller('MANAGER'), {
+        ...base,
+        publishOnWebsite: true,
+      });
+      const data = prisma.requirement.create.mock.calls[0][0].data;
+      expect(typeof data.applyToken).toBe('string');
+      expect(String(data.applyToken)).toHaveLength(43);
+      expect(res.publishedOnWebsite).toBe(true);
+      expect(res.applyPath).toBe('/apply/tok');
+    });
+
+    it('No or left out on create stores no token', async () => {
+      prisma.client.findFirst.mockResolvedValue({ id: id(30) });
+      await service.create(caller('BOSS'), {
+        ...base,
+        publishOnWebsite: false,
+      });
+      await service.create(caller('BOSS'), base);
+      for (const call of prisma.requirement.create.mock.calls) {
+        expect(call[0].data.applyToken).toBeUndefined();
+      }
+    });
+
+    it('a role that cannot manage apply links gets 403 and nothing is written', async () => {
+      prisma.client.findFirst.mockResolvedValue({ id: id(30) });
+      await expect(
+        service.create(caller('TL'), { ...base, publishOnWebsite: true }),
+      ).rejects.toThrow(ForbiddenException);
+      expect(prisma.requirement.create).not.toHaveBeenCalled();
+      prisma.requirement.findFirst.mockResolvedValueOnce({ id: id(20) });
+      await expect(
+        service.update(caller('ACCOUNTS'), id(20), { publishOnWebsite: false }),
+      ).rejects.toThrow(ForbiddenException);
+      expect(prisma.requirement.update).not.toHaveBeenCalled();
+    });
+
+    it('the link is hidden from a role that may not manage it, but the flag is shown', async () => {
+      prisma.requirement.findFirst.mockResolvedValueOnce({
+        ...row,
+        applyToken: 'tok',
+      });
+      const seen = await service.findOne(caller('TL'), id(20));
+      expect(seen.publishedOnWebsite).toBe(true);
+      expect(seen.applyPath).toBeNull();
+      expect(JSON.stringify(seen)).not.toContain('tok');
+    });
+
+    it('Yes on edit keeps the existing token, and makes one when there is none', async () => {
+      prisma.requirement.findFirst.mockResolvedValueOnce({ id: id(20) });
+      prisma.requirement.findUniqueOrThrow.mockResolvedValueOnce({
+        applyToken: 'keep-me',
+      });
+      prisma.$queryRaw.mockResolvedValueOnce([
+        { status: 'OPEN', openings: 2, priority: 'MEDIUM', feePaise: null },
+      ]);
+      await service.update(caller('BOSS'), id(20), { publishOnWebsite: true });
+      expect(prisma.requirement.update.mock.calls[0][0].data).toMatchObject({
+        applyToken: 'keep-me',
+      });
+      expect(
+        prisma.requirement.update.mock.calls[0][0].data,
+      ).not.toHaveProperty('publishOnWebsite');
+
+      prisma.requirement.update.mockClear();
+      prisma.requirement.findFirst.mockResolvedValueOnce({ id: id(20) });
+      prisma.requirement.findUniqueOrThrow.mockResolvedValueOnce({
+        applyToken: null,
+      });
+      prisma.$queryRaw.mockResolvedValueOnce([
+        { status: 'OPEN', openings: 2, priority: 'MEDIUM', feePaise: null },
+      ]);
+      await service.update(caller('MANAGER'), id(20), {
+        publishOnWebsite: true,
+      });
+      expect(
+        String(prisma.requirement.update.mock.calls[0][0].data.applyToken),
+      ).toHaveLength(43);
+    });
+
+    it('No on edit takes the link down; an edit without the field leaves it', async () => {
+      prisma.requirement.findFirst.mockResolvedValueOnce({ id: id(20) });
+      prisma.$queryRaw.mockResolvedValueOnce([
+        { status: 'OPEN', openings: 2, priority: 'MEDIUM', feePaise: null },
+      ]);
+      await service.update(caller('BOSS'), id(20), { publishOnWebsite: false });
+      expect(
+        prisma.requirement.update.mock.calls[0][0].data.applyToken,
+      ).toBeNull();
+
+      prisma.requirement.update.mockClear();
+      prisma.requirement.findFirst.mockResolvedValueOnce({ id: id(20) });
+      prisma.$queryRaw.mockResolvedValueOnce([
+        { status: 'OPEN', openings: 2, priority: 'MEDIUM', feePaise: null },
+      ]);
+      await service.update(caller('BOSS'), id(20), { location: 'Pune' });
+      expect(
+        prisma.requirement.update.mock.calls[0][0].data,
+      ).not.toHaveProperty('applyToken');
+    });
+  });
+
   it('creates with the details, picking each field instead of spreading the body', async () => {
     prisma.client.findFirst.mockResolvedValueOnce({ id: id(30) });
     const dto = {
@@ -281,6 +392,7 @@ describe('RequirementsService rules', () => {
       feePercentBp: undefined,
       replacementDays: undefined,
       approvalStatus: 'NOT_SUBMITTED',
+      applyToken: undefined,
       createdById: id(1),
     });
   });

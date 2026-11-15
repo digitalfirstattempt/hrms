@@ -16,6 +16,10 @@ describe('Job applications (e2e)', () => {
     const r = http().post(`/api/v1${url}`).set('X-Requested-With', 'fetch');
     return (cookie ? r.set('Cookie', cookie) : r).send(body);
   };
+  const put = (url: string, body: object, cookie?: string) => {
+    const r = http().put(`/api/v1${url}`).set('X-Requested-With', 'fetch');
+    return (cookie ? r.set('Cookie', cookie) : r).send(body);
+  };
   const get = (url: string, cookie?: string) => {
     const r = http().get(`/api/v1${url}`);
     return cookie ? r.set('Cookie', cookie) : r;
@@ -64,6 +68,9 @@ describe('Job applications (e2e)', () => {
 
   afterAll(async () => {
     const where = { requirement: { clientId: { in: clientIds } } };
+    await prisma.jobApplicationRemarkChange.deleteMany({
+      where: { application: where },
+    });
     await prisma.jobApplication.deleteMany({ where });
     await prisma.requirement.deleteMany({
       where: { clientId: { in: clientIds } },
@@ -447,5 +454,260 @@ describe('Job applications (e2e)', () => {
     await get(`/public/jobs/${token}`).expect(404);
     // A malformed token is the same 404.
     await get('/public/jobs/short').expect(404);
+  });
+
+  async function applied(
+    s: Awaited<ReturnType<typeof setup>>,
+    extra: object = {},
+  ) {
+    const link = await post(
+      `/requirements/${s.requirementId}/apply-link`,
+      {},
+      s.manager,
+    ).expect(200);
+    await post(`/public/jobs/${link.body.token}/apply`, {
+      name: 'Deepa',
+      phone: phone(),
+      ...extra,
+    }).expect(201);
+    const list = await get(
+      `/job-applications?requirementId=${s.requirementId}`,
+      s.manager,
+    ).expect(200);
+    return list.body.items[0].id as string;
+  }
+
+  it('a remark is saved, shown in the list, changed and cleared, each change logged (T-1737)', async () => {
+    const s = await setup();
+    const id = await applied(s);
+    const saved = await put(
+      `/job-applications/${id}/remark`,
+      { remark: '  Call after 5pm  ' },
+      s.manager,
+    ).expect(200);
+    expect(saved.body.remark).toBe('Call after 5pm');
+    expect(saved.body.remarkedBy).toMatchObject({ name: expect.any(String) });
+    const list = await get(
+      `/job-applications?requirementId=${s.requirementId}`,
+      s.manager,
+    ).expect(200);
+    expect(list.body.items[0].remark).toBe('Call after 5pm');
+
+    // Same text writes no second row.
+    await put(
+      `/job-applications/${id}/remark`,
+      { remark: 'Call after 5pm' },
+      s.manager,
+    ).expect(200);
+    await put(
+      `/job-applications/${id}/remark`,
+      { remark: 'Not interested' },
+      s.manager,
+    ).expect(200);
+    const cleared = await put(
+      `/job-applications/${id}/remark`,
+      { remark: '' },
+      s.manager,
+    ).expect(200);
+    expect(cleared.body.remark).toBeNull();
+    expect(cleared.body.remarkedAt).toBeNull();
+    const log = await prisma.jobApplicationRemarkChange.findMany({
+      where: { applicationId: id },
+      orderBy: { createdAt: 'asc' },
+      select: { fromRemark: true, toRemark: true },
+    });
+    expect(log).toEqual([
+      { fromRemark: null, toRemark: 'Call after 5pm' },
+      { fromRemark: 'Call after 5pm', toRemark: 'Not interested' },
+      { fromRemark: 'Not interested', toRemark: null },
+    ]);
+  });
+
+  it('a remark is refused outside the job, when too long or missing, and without a session (T-1737)', async () => {
+    const s = await setup();
+    const id = await applied(s);
+    // Another manager and an unassigned recruiter cannot reach it.
+    await put(
+      `/job-applications/${id}/remark`,
+      { remark: 'hi' },
+      s.other,
+    ).expect(404);
+    await put(
+      `/job-applications/${id}/remark`,
+      { remark: 'hi' },
+      s.recruiter,
+    ).expect(404);
+    await put(
+      `/job-applications/${id}/remark`,
+      { remark: 'x'.repeat(501) },
+      s.manager,
+    ).expect(400);
+    await put(`/job-applications/${id}/remark`, {}, s.manager).expect(400);
+    await put(`/job-applications/${id}/remark`, { remark: 'hi' }).expect(401);
+    const row = await prisma.jobApplication.findUniqueOrThrow({
+      where: { id },
+      select: { remark: true },
+    });
+    expect(row.remark).toBeNull();
+  });
+
+  it('experience is stored from the form and the list filters by from and to years (T-1738)', async () => {
+    const s = await setup();
+    const link = await post(
+      `/requirements/${s.requirementId}/apply-link`,
+      {},
+      s.manager,
+    ).expect(200);
+    const token = link.body.token as string;
+    for (const years of [0, 3, 8]) {
+      await post(`/public/jobs/${token}/apply`, {
+        name: `Deepa ${years}`,
+        phone: phone(),
+        experienceYears: years,
+      }).expect(201);
+    }
+    await post(`/public/jobs/${token}/apply`, {
+      name: 'Deepa none',
+      phone: phone(),
+    }).expect(201);
+    // Out of range or not whole is a field error.
+    await post(`/public/jobs/${token}/apply`, {
+      name: 'D',
+      phone: phone(),
+      experienceYears: 61,
+    }).expect(400);
+    await post(`/public/jobs/${token}/apply`, {
+      name: 'D',
+      phone: phone(),
+      experienceYears: -1,
+    }).expect(400);
+    await post(`/public/jobs/${token}/apply`, {
+      name: 'D',
+      phone: phone(),
+      experienceYears: 2.5,
+    }).expect(400);
+
+    const names = async (qs: string) => {
+      const r = await get(
+        `/job-applications?requirementId=${s.requirementId}&${qs}`,
+        s.manager,
+      ).expect(200);
+      return (r.body.items as { name: string }[]).map((i) => i.name).sort();
+    };
+    expect(await names('experienceMin=1&experienceMax=5')).toEqual(['Deepa 3']);
+    expect(await names('experienceMin=3')).toEqual(['Deepa 3', 'Deepa 8']);
+    expect(await names('experienceMax=3')).toEqual(['Deepa 0', 'Deepa 3']);
+    expect(await names('')).toHaveLength(4);
+    await get('/job-applications?experienceMin=-1', s.manager).expect(400);
+    await get('/job-applications?experienceMax=abc', s.manager).expect(400);
+  });
+
+  it('applications per source follow the scope and the job and day filters (FLOW-019)', async () => {
+    const s = await setup();
+    const link = await post(
+      `/requirements/${s.requirementId}/apply-link`,
+      {},
+      s.manager,
+    ).expect(200);
+    const token = link.body.token as string;
+    for (const source of ['whatsapp', 'whatsapp', 'facebook', undefined]) {
+      await post(`/public/jobs/${token}/apply`, {
+        name: 'Deepa',
+        phone: phone(),
+        source,
+      }).expect(201);
+    }
+    const counts = await get(
+      `/job-applications/sources?requirementId=${s.requirementId}`,
+      s.manager,
+    ).expect(200);
+    expect(counts.body.total).toBe(4);
+    expect(counts.body.items[0]).toEqual({ source: 'whatsapp', count: 2 });
+    expect(counts.body.items).toContainEqual({ source: 'facebook', count: 1 });
+    expect(counts.body.items).toContainEqual({ source: 'direct', count: 1 });
+
+    // A day window with nothing in it, and a manager with no part in the job.
+    const none = await get(
+      `/job-applications/sources?requirementId=${s.requirementId}&createdTo=2000-01-01`,
+      s.manager,
+    ).expect(200);
+    expect(none.body).toEqual({ items: [], total: 0 });
+    const theirs = await get(
+      `/job-applications/sources?requirementId=${s.requirementId}`,
+      s.other,
+    ).expect(200);
+    expect(theirs.body).toEqual({ items: [], total: 0 });
+    await get('/job-applications/sources?createdFrom=nope', s.manager).expect(
+      400,
+    );
+    await get('/job-applications/sources').expect(401);
+  });
+
+  it('the JD form publishes on the website: Yes on create gives a live link, No takes it down, a TL is refused (T-1739)', async () => {
+    const s = await setup();
+    const req = await prisma.requirement.findUniqueOrThrow({
+      where: { id: s.requirementId },
+      select: { clientId: true },
+    });
+    const created = await post(
+      '/requirements',
+      {
+        clientId: req.clientId,
+        title: 'Publisher',
+        openings: 1,
+        publishOnWebsite: true,
+      },
+      s.manager,
+    ).expect(201);
+    expect(created.body.publishedOnWebsite).toBe(true);
+    expect(created.body.applyPath).toMatch(/^\/apply\/.{43}$/);
+    const id = created.body.id as string;
+    const token = (created.body.applyPath as string).replace('/apply/', '');
+    // It is not live until the job is open and approved.
+    await get(`/public/jobs/${token}`).expect(404);
+
+    // The apply-link panel reads the same token.
+    const panel = await get(`/requirements/${id}/apply-link`, s.manager).expect(
+      200,
+    );
+    expect(panel.body.token).toBe(token);
+
+    const patch = (body: object, cookie: string) =>
+      http()
+        .patch(`/api/v1/requirements/${id}`)
+        .set('X-Requested-With', 'fetch')
+        .set('Cookie', cookie)
+        .send(body);
+    // Yes again keeps the link; an edit without the field leaves it.
+    const kept = await patch({ publishOnWebsite: true }, s.manager).expect(200);
+    expect(kept.body.applyPath).toBe(`/apply/${token}`);
+    const untouched = await patch({ location: 'Pune' }, s.manager).expect(200);
+    expect(untouched.body.applyPath).toBe(`/apply/${token}`);
+
+    // A recruiter on the job cannot publish.
+    await patch({ publishOnWebsite: false }, s.recruiter).expect(403);
+
+    const off = await patch({ publishOnWebsite: false }, s.manager).expect(200);
+    expect(off.body.publishedOnWebsite).toBe(false);
+    expect(off.body.applyPath).toBeNull();
+    const row = await prisma.requirement.findUniqueOrThrow({
+      where: { id },
+      select: { applyToken: true },
+    });
+    expect(row.applyToken).toBeNull();
+
+    // No on create leaves no link.
+    const plain = await post(
+      '/requirements',
+      {
+        clientId: req.clientId,
+        title: 'Internal',
+        openings: 1,
+        publishOnWebsite: false,
+      },
+      s.manager,
+    ).expect(201);
+    expect(plain.body.publishedOnWebsite).toBe(false);
+    expect(plain.body.applyPath).toBeNull();
   });
 });

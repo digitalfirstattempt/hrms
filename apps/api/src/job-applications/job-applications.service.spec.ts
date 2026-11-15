@@ -4,6 +4,7 @@ import {
   applicationReference,
   JobApplicationsService,
   MAX_APPLICATIONS_PER_PHONE,
+  SOURCE_COUNTS_MAX,
 } from './job-applications.service.js';
 
 function setup(existing: number, openJob = true) {
@@ -220,6 +221,10 @@ describe('JobApplicationsService.markViewed', () => {
       utmMedium: null,
       utmCampaign: null,
       viewedAt: new Date('2026-11-15T00:00:00Z'),
+      experienceYears: null,
+      remark: null,
+      remarkedAt: null,
+      remarkedBy: null,
       createdAt: new Date('2026-11-14T00:00:00Z'),
       viewedBy: { id: 'u-1', name: 'Deepa' },
       requirement: { id: 'r', code: 1, title: 'T' },
@@ -261,6 +266,203 @@ describe('JobApplicationsService.markViewed', () => {
     await expect(service.markViewed(staff, 'x')).rejects.toBeInstanceOf(
       NotFoundException,
     );
+  });
+});
+
+describe('experience (T-1738, FLOW-022)', () => {
+  it('stores the years the applicant typed, and null when left out', async () => {
+    const { service, create } = setup(0);
+    await service.apply('t', {
+      name: 'Deepa',
+      phone: '9876543210',
+      experienceYears: 0,
+    });
+    await service.apply('t', { name: 'Deepa', phone: '9876543210' });
+    const years = create.mock.calls.map(
+      (c) =>
+        (c[0] as { data: { experienceYears: number | null } }).data
+          .experienceYears,
+    );
+    expect(years).toEqual([0, null]);
+  });
+
+  it('the list filters by from and to years, either end alone or both', async () => {
+    const { service, query, filters } = listSetup();
+    await service.list(
+      staff,
+      query({ experienceMin: 2, experienceMax: 5 }) as never,
+    );
+    expect(filters()).toContainEqual({ experienceYears: { gte: 2 } });
+    expect(filters()).toContainEqual({ experienceYears: { lte: 5 } });
+  });
+
+  it('a minimum of 0 still filters (fresher and up excludes unstated)', async () => {
+    const { service, query, filters } = listSetup();
+    await service.list(staff, query({ experienceMin: 0 }) as never);
+    expect(filters()).toContainEqual({ experienceYears: { gte: 0 } });
+  });
+
+  it('no experience filter when none is asked', async () => {
+    const { service, query, filters } = listSetup();
+    await service.list(staff, query({}) as never);
+    expect(JSON.stringify(filters())).not.toContain('experienceYears');
+  });
+});
+
+describe('JobApplicationsService.sourceCounts (FLOW-019 report)', () => {
+  function countSetup(
+    groups: { source: string; _count: { source: number } }[],
+    total: number,
+  ) {
+    const groupBy = vi.fn().mockReturnValue('g');
+    const count = vi.fn().mockReturnValue('c');
+    const prisma = {
+      jobApplication: { groupBy, count },
+      $transaction: vi.fn().mockResolvedValue([groups, total]),
+    };
+    return {
+      service: new JobApplicationsService(prisma as unknown as never),
+      groupBy,
+      count,
+    };
+  }
+
+  it('groups by source under the caller scope and the same day and job filters as the list', async () => {
+    const { service, groupBy } = countSetup([], 0);
+    await service.sourceCounts(staff, {
+      createdFrom: '2026-11-01',
+      createdTo: '2026-11-03',
+      requirementId: 'r-9',
+    });
+    const args = groupBy.mock.calls[0]?.[0] as {
+      by: string[];
+      where: { AND: object[] };
+      take: number;
+    };
+    expect(args.by).toEqual(['source']);
+    expect(args.take).toBe(SOURCE_COUNTS_MAX);
+    expect(args.where.AND).toContainEqual({ requirementId: 'r-9' });
+    expect(args.where.AND).toContainEqual({
+      createdAt: {
+        gte: new Date('2026-11-01T00:00:00+05:30'),
+        lt: new Date('2026-11-04T00:00:00+05:30'),
+      },
+    });
+    expect(JSON.stringify(args.where.AND[0])).toContain('requirement');
+  });
+
+  it('returns the counts most first with the grand total', async () => {
+    const { service } = countSetup(
+      [
+        { source: 'whatsapp', _count: { source: 5 } },
+        { source: 'direct', _count: { source: 2 } },
+      ],
+      7,
+    );
+    await expect(service.sourceCounts(staff, {})).resolves.toEqual({
+      items: [
+        { source: 'whatsapp', count: 5 },
+        { source: 'direct', count: 2 },
+      ],
+      total: 7,
+    });
+  });
+});
+
+describe('JobApplicationsService.setRemark (T-1737, FLOW-021)', () => {
+  function remarkSetup(current: string | null, inScope = true) {
+    const update = vi.fn();
+    const changeCreate = vi.fn();
+    const row = {
+      id: 'x',
+      code: 1,
+      name: 'Deepa',
+      phone: '9876543210',
+      email: null,
+      skills: null,
+      note: null,
+      source: 'direct',
+      utmMedium: null,
+      utmCampaign: null,
+      viewedAt: null,
+      viewedBy: null,
+      experienceYears: null,
+      remark: 'new text',
+      remarkedAt: new Date('2026-11-15T00:00:00Z'),
+      remarkedBy: { id: 'u-1', name: 'Deepa' },
+      createdAt: new Date('2026-11-14T00:00:00Z'),
+      requirement: { id: 'r', code: 1, title: 'T' },
+    };
+    const findFirst = vi.fn().mockResolvedValue(inScope ? { id: 'x' } : null);
+    const tx = {
+      $executeRaw: vi.fn(),
+      jobApplication: {
+        findFirst,
+        findUniqueOrThrow: vi.fn().mockResolvedValue({ remark: current }),
+        update,
+      },
+      jobApplicationRemarkChange: { create: changeCreate },
+    };
+    const prisma = {
+      jobApplication: { findUniqueOrThrow: vi.fn().mockResolvedValue(row) },
+      $transaction: vi.fn((fn: (t: typeof tx) => unknown) => fn(tx)),
+    };
+    return {
+      service: new JobApplicationsService(prisma as unknown as never),
+      update,
+      changeCreate,
+      findFirst,
+    };
+  }
+
+  it('saves a remark with who and when, and logs from and to', async () => {
+    const { service, update, changeCreate } = remarkSetup('old');
+    const res = await service.setRemark(staff, 'x', { remark: 'new text' });
+    expect(update.mock.calls[0]?.[0]).toMatchObject({
+      where: { id: 'x' },
+      data: { remark: 'new text', remarkedById: 'u-1' },
+    });
+    expect(changeCreate).toHaveBeenCalledWith({
+      data: {
+        applicationId: 'x',
+        fromRemark: 'old',
+        toRemark: 'new text',
+        changedById: 'u-1',
+      },
+    });
+    expect(res.remark).toBe('new text');
+    expect(res.remarkedBy).toEqual({ id: 'u-1', name: 'Deepa' });
+  });
+
+  it('clearing the remark clears who and when and still logs it', async () => {
+    const { service, update, changeCreate } = remarkSetup('old');
+    await service.setRemark(staff, 'x', { remark: null });
+    expect(update.mock.calls[0]?.[0]).toMatchObject({
+      data: { remark: null, remarkedAt: null, remarkedById: null },
+    });
+    expect(changeCreate).toHaveBeenCalledOnce();
+  });
+
+  it('the same text writes and logs nothing', async () => {
+    const { service, update, changeCreate } = remarkSetup('same');
+    await service.setRemark(staff, 'x', { remark: 'same' });
+    expect(update).not.toHaveBeenCalled();
+    expect(changeCreate).not.toHaveBeenCalled();
+  });
+
+  it('an application outside the scope is a 404 and nothing is written', async () => {
+    const { service, update, changeCreate, findFirst } = remarkSetup(
+      'old',
+      false,
+    );
+    await expect(
+      service.setRemark(staff, 'x', { remark: 'hi' }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(JSON.stringify(findFirst.mock.calls[0]?.[0])).toContain(
+      'requirement',
+    );
+    expect(update).not.toHaveBeenCalled();
+    expect(changeCreate).not.toHaveBeenCalled();
   });
 });
 

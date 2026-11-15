@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  canManageJobApplications,
   MAX_JOB_DESCRIPTION,
   REQUIREMENT_FILLED_RULE_LABEL,
   REQUIREMENT_FILLED_RULES,
@@ -23,6 +24,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { paiseToRupeeInput, rupeeInputToPaise } from "@/lib/money";
+import { useCurrentUser } from "@/lib/session";
 import { ClientPicker } from "./client-picker";
 import { JobDescriptionWriter } from "./job-description-writer";
 import { useCreateRequirement, useUpdateRequirement, type Requirement } from "./queries";
@@ -77,6 +79,9 @@ function RequirementForm({
   const [priority, setPriority] = useState<RequirementPriority>(requirement?.priority ?? "MEDIUM");
   const [filledRule, setFilledRule] = useState<RequirementFilledRule>(requirement?.filledRule ?? "OFF");
   const [autoReopen, setAutoReopen] = useState(requirement?.autoReopen ?? true);
+  // Publish on website (T-1739): only Owner and Manager see it; the API refuses everyone else.
+  const canPublish = canManageJobApplications(useCurrentUser().role);
+  const [publish, setPublish] = useState(requirement?.publishedOnWebsite ?? false);
   const [clientError, setClientError] = useState<string | null>(null);
   const [feeError, setFeeError] = useState<string | null>(null);
   // The description is controlled so "Write with AI" can fill it; `before` is what it held, for Undo.
@@ -104,6 +109,7 @@ function RequirementForm({
       location: text("location") || null,
       description: description.trim() || null,
       feePaise,
+      ...(canPublish && { publishOnWebsite: publish }),
     };
     const onSuccess = (saved: Requirement) => {
       toast.success(requirement ? `${saved.title} updated.` : `${saved.title} added.`);
@@ -208,6 +214,19 @@ function RequirementForm({
             </Select>
           </Field>
         </div>
+        {canPublish && (
+          <Field id="publish" label="Publish on website" hint="Yes gives the job a public apply link. It shows the title and description, never the client. The page opens only while the job is open and approved.">
+            <Select value={publish ? "yes" : "no"} onValueChange={(v) => setPublish(v === "yes")}>
+              <SelectTrigger id="publish" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="yes">Yes</SelectItem>
+                <SelectItem value="no">No</SelectItem>
+              </SelectContent>
+            </Select>
+          </Field>
+        )}
         <Field id="fee" name="feePaise" label="Fee (₹)" error={feeError}>
           <Input
             id="fee"

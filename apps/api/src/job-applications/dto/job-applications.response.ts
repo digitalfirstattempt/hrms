@@ -98,6 +98,18 @@ export class JobApplicationResponse {
   @ApiProperty({ type: JobApplicationViewer, nullable: true })
   viewedBy: JobApplicationViewer | null;
 
+  @ApiProperty({ type: Number, nullable: true })
+  experienceYears: number | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  remark: string | null;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  remarkedAt: string | null;
+
+  @ApiProperty({ type: JobApplicationViewer, nullable: true })
+  remarkedBy: JobApplicationViewer | null;
+
   @ApiProperty({ type: String, format: 'date-time' })
   createdAt: string;
 
@@ -117,4 +129,21 @@ export class JobApplicationPage implements Page<JobApplicationResponse> {
 
   @ApiProperty()
   pageSize: number;
+}
+
+export class ApplicationSourceCount {
+  @ApiProperty({ description: 'The stored source tag.' })
+  source: string;
+
+  @ApiProperty()
+  count: number;
+}
+
+/** Applications per source in the caller's scope, most first; at most `SOURCE_COUNTS_MAX` sources (T-1738b). */
+export class ApplicationSourceCountsResponse {
+  @ApiProperty({ type: [ApplicationSourceCount] })
+  items: ApplicationSourceCount[];
+
+  @ApiProperty({ description: 'Every application matching, in all sources.' })
+  total: number;
 }

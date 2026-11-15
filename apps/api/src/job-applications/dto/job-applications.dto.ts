@@ -1,23 +1,29 @@
 import {
+  JOB_APPLICATION_EXPERIENCE_MAX_YEARS,
   JOB_APPLICATION_NAME_MAX,
+  JOB_APPLICATION_REMARK_MAX,
   JOB_APPLICATION_NOTE_MAX,
   JOB_APPLICATION_SKILLS_MAX,
   JOB_APPLICATION_SOURCE_MAX,
   PHONE_MESSAGE,
   PHONE_PATTERN,
 } from '@fa/shared';
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Transform } from 'class-transformer';
+import { ApiProperty, ApiPropertyOptional, PickType } from '@nestjs/swagger';
+import { Transform, Type } from 'class-transformer';
 import {
   IsBoolean,
   IsEmail,
+  IsInt,
   IsNotEmpty,
   IsOptional,
   IsString,
   IsISO8601,
   IsUUID,
   Matches,
+  Max,
   MaxLength,
+  Min,
+  ValidateIf,
 } from 'class-validator';
 import { normalizeEmail } from '../../auth/email.js';
 import { toPhone } from '../../candidates/phone.js';
@@ -73,6 +79,21 @@ export class ApplyDto {
   @IsString()
   @MaxLength(JOB_APPLICATION_NOTE_MAX)
   note?: string | null;
+
+  @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    minimum: 0,
+    maximum: JOB_APPLICATION_EXPERIENCE_MAX_YEARS,
+    description: 'Whole years of experience; 0 for a fresher (T-1738).',
+  })
+  @IsOptional()
+  @IsInt({ message: 'Enter your experience in whole years.' })
+  @Min(0, { message: 'Experience cannot be below 0 years.' })
+  @Max(JOB_APPLICATION_EXPERIENCE_MAX_YEARS, {
+    message: `Experience can be at most ${JOB_APPLICATION_EXPERIENCE_MAX_YEARS} years.`,
+  })
+  experienceYears?: number | null;
 
   @ApiPropertyOptional({
     maxLength: JOB_APPLICATION_SOURCE_MAX,
@@ -159,6 +180,28 @@ export class ListJobApplicationsQuery extends PaginationQuery {
   skill?: string;
 
   @ApiPropertyOptional({
+    minimum: 0,
+    description: 'Only applicants with at least this many years (T-1738).',
+  })
+  @Type(() => Number)
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(JOB_APPLICATION_EXPERIENCE_MAX_YEARS)
+  experienceMin?: number;
+
+  @ApiPropertyOptional({
+    minimum: 0,
+    description: 'Only applicants with at most this many years (T-1738).',
+  })
+  @Type(() => Number)
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(JOB_APPLICATION_EXPERIENCE_MAX_YEARS)
+  experienceMax?: number;
+
+  @ApiPropertyOptional({
     description: 'Only applications nobody has opened yet.',
   })
   @Transform(({ value }: { value: unknown }) =>
@@ -168,3 +211,23 @@ export class ListJobApplicationsQuery extends PaginationQuery {
   @IsBoolean()
   unviewed?: boolean;
 }
+
+/** Staff remark on an application (T-1737, FLOW-021); `null` or empty clears it. */
+export class SetRemarkDto {
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    maxLength: JOB_APPLICATION_REMARK_MAX,
+  })
+  @Transform(trimOrNull)
+  @ValidateIf((_: object, v: unknown) => v !== null)
+  @IsString()
+  @MaxLength(JOB_APPLICATION_REMARK_MAX)
+  remark: string | null;
+}
+
+/** Applications by source (T-1738b, FLOW-019): the same day and job filters as the list. */
+export class ApplicationSourceCountsQuery extends PickType(
+  ListJobApplicationsQuery,
+  ['createdFrom', 'createdTo', 'requirementId'] as const,
+) {}
