@@ -290,6 +290,7 @@ function billableJoining(
       requirement: {
         id: id(n + 3000),
         title: 'Telecaller',
+        approvalStatus: 'APPROVED',
         feePaise: over.fee === undefined ? 1_000_000 : over.fee,
         clientId: over.clientId ?? CLIENT,
         client: {
@@ -1786,6 +1787,7 @@ describe('InvoicesService.billable', () => {
         requirement: {
           id: id(2),
           title: 'Dev',
+          approvalStatus: 'APPROVED',
           feePaise: 500_000,
           client: {
             id: CLIENT,
@@ -1868,6 +1870,7 @@ describe('InvoicesService.billable', () => {
         requirement: {
           id: id(32),
           title: 'Dev',
+          approvalStatus: 'APPROVED',
           feePaise: null,
           client: {
             id: CLIENT,
@@ -1891,6 +1894,7 @@ describe('InvoicesService.billable', () => {
         requirement: {
           id: id(42),
           title: 'Dev',
+          approvalStatus: 'APPROVED',
           feePaise: 0,
           client: {
             id: CLIENT,
@@ -1914,6 +1918,7 @@ describe('InvoicesService.billable', () => {
         requirement: {
           id: id(52),
           title: 'Dev',
+          approvalStatus: 'APPROVED',
           feePaise: 100_000,
           client: {
             id: CLIENT,

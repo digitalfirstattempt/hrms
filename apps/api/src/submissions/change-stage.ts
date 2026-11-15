@@ -3,6 +3,7 @@ import type { Stage } from '@fa/shared';
 import type { Prisma } from '../generated/prisma/client.js';
 import { lapseIncentives } from '../incentives/incentive-sync.js';
 import { syncVendorPayout } from '../vendor-payouts/payout-sync.js';
+import { snapshotRate } from '../invoices/rate-snapshot.js';
 import { applyFilledRule } from '../requirements/filled-rule.js';
 import { notifyJoined } from './joined-notice.js';
 import { moveStage } from './stage-move.js';
@@ -66,6 +67,7 @@ export async function changeStage(
     to: change.to,
     userId: change.changedById,
   });
+  await snapshotRate(tx, change);
   await notifyJoined(tx, change);
   if (change.from === 'JOINED' || change.to === 'JOINED') {
     const { requirementId } = await tx.submission.findUniqueOrThrow({
