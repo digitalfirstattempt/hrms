@@ -61364,6 +61364,9 @@
           "rescheduleCount": {
             "type": "number"
           },
+          "originalScheduledAt": {
+            "type": "string"
+          },
           "submission": {
             "$ref": "#/components/schemas/InterviewSubmissionSummary"
           },
@@ -61384,6 +61387,7 @@
           "interviewerName",
           "notes",
           "rescheduleCount",
+          "originalScheduledAt",
           "submission",
           "createdBy",
           "createdAt"

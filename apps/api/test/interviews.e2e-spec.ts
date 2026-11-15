@@ -309,12 +309,29 @@ describe('Interviews (e2e)', () => {
         scheduledAt: iso(4 * DAY_MS),
       }).expect(200);
       expect(moved.body.rescheduleCount).toBe(1);
-      expect(await counts()).toEqual({ fresh: 0, rescheduled: 1, total: 1 });
+      // The original day keeps its Fresh count; the moved interview is also Rescheduled (T-1723).
+      expect(moved.body.originalScheduledAt).toBe(interview.scheduledAt);
+      expect(await counts()).toEqual({ fresh: 1, rescheduled: 1, total: 2 });
+      const day = (iso: string) => iso.slice(0, 10);
+      const origDay = `from=${day(interview.scheduledAt)}&to=${day(interview.scheduledAt)}`;
+      const newDay = `from=${day(moved.body.scheduledAt)}&to=${day(moved.body.scheduledAt)}`;
+      const dayCounts = (q: string) =>
+        get(recCookie, `/interviews/lineup?${range}&${q}`).then((r) => r.body);
+      expect(await dayCounts(origDay)).toEqual({
+        fresh: 1,
+        rescheduled: 0,
+        total: 1,
+      });
+      expect(await dayCounts(newDay)).toEqual({
+        fresh: 0,
+        rescheduled: 1,
+        total: 1,
+      });
 
       const sheet = async (lineup: string) =>
         (await get(recCookie, `/interviews?${range}&lineup=${lineup}`)).body
           .total as number;
-      expect(await sheet('FRESH')).toBe(0);
+      expect(await sheet('FRESH')).toBe(1);
       expect(await sheet('RESCHEDULED')).toBe(1);
       await get(recCookie, '/interviews?lineup=OLD').expect(400);
     });

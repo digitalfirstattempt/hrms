@@ -2661,6 +2661,8 @@ model Interview {
   notes           String?
   /// How many times the interview was moved to another time (T-1648): 0 is a fresh line-up, above 0 a rescheduled one.
   rescheduleCount Int             @default(0)
+  /// The first time it was scheduled, never overwritten by a reschedule (T-1723). Null on rows older than the column, read as `scheduledAt`.
+  originalScheduledAt DateTime?
   createdById     String
   createdAt       DateTime        @default(now())
   updatedAt       DateTime        @updatedAt

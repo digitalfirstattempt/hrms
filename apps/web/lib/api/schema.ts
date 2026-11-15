@@ -16955,6 +16955,7 @@ export interface components {
             interviewerName: string | null;
             notes: string | null;
             rescheduleCount: number;
+            originalScheduledAt: string;
             submission: components["schemas"]["InterviewSubmissionSummary"];
             createdBy: components["schemas"]["SubmissionPerson"];
             /** Format: date-time */
