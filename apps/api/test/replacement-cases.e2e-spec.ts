@@ -332,44 +332,38 @@ describe('Replacement cases (e2e)', () => {
       )
         .map((n) => n.documentKey)
         .sort();
-    const bell = async () => {
-      // A person's bell is checked at most once a minute, so each step uses the Owner after a fresh boot of the check.
-      await get(c.boss, '/notifications/unread-count').expect(200);
-    };
     const setDeadline = (days: number) =>
       prisma.replacementCase.update({
         where: { id },
         data: { deadlineOn: toDbDate(addDays(TODAY, days)) },
       });
 
-    await setDeadline(10);
-    await bell();
-    expect(await keys()).toEqual([]);
-
-    // The check is throttled per person for a minute, so the later levels are exercised on the service directly.
+    // The hourly job (T-1719) writes the notices with nobody signed in: no request below touches the bell.
     const { ReplacementNoticesService } =
       await import('./../src/notifications/replacement-notices.service.js');
     const service = new ReplacementNoticesService(prisma);
-    const caller = {
-      id: boss.id,
-      agencyId: BOOTSTRAP_AGENCY_ID,
-      role: 'BOSS' as const,
-    };
-    const at = (offsetMinutes: number) =>
-      new Date(Date.now() + offsetMinutes * 60_000);
+
+    await setDeadline(10);
+    await service.raiseDue();
+    expect(await keys()).toEqual([]);
 
     await setDeadline(3);
-    await service.raiseFor(caller, at(2));
+    await service.raiseDue();
     expect(await keys()).toEqual([`replacement:${id}:3`]);
-    await service.raiseFor(caller, at(4));
+    // Running the job again sends no second notice.
+    expect(await service.raiseDue()).toBe(0);
     expect(await keys()).toEqual([`replacement:${id}:3`]);
 
+    // The bell no longer writes notices: loading it adds nothing.
     await setDeadline(1);
-    await service.raiseFor(caller, at(6));
+    await get(c.boss, '/notifications/unread-count').expect(200);
+    expect(await keys()).toEqual([`replacement:${id}:3`]);
+
+    await service.raiseDue();
     await setDeadline(0);
-    await service.raiseFor(caller, at(8));
+    await service.raiseDue();
     await setDeadline(-2);
-    await service.raiseFor(caller, at(10));
+    await service.raiseDue();
     expect(await keys()).toEqual([
       `replacement:${id}:0`,
       `replacement:${id}:1`,
@@ -391,7 +385,7 @@ describe('Replacement cases (e2e)', () => {
     await prisma.notification.deleteMany({
       where: { documentKey: { startsWith: `replacement:${id}:` } },
     });
-    await service.raiseFor(caller, at(12));
+    await service.raiseDue();
     expect(await keys()).toEqual([]);
   });
 });

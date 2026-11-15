@@ -20,10 +20,10 @@ import { replacementDaysLeft } from '../replacement-cases/replacement-window.js'
 
 type Caller = Pick<SessionUser, 'id' | 'agencyId'> & { role: Role };
 
-/** Most notices one check writes; the rest follow at the next check. */
-const MAX_PER_CHECK = 50;
-/** A person's bell is polled often; their cases are looked at most once in this time. */
-const CHECK_EVERY_MS = 60 * 1000;
+/** Cases one page of a person's check reads; the next page follows in the same run. */
+const PAGE = 50;
+/** People read per page when the job walks the staff. */
+const USER_PAGE = 100;
 
 /** The sentence shown for one reminder level. */
 export function replacementMessage(
@@ -39,68 +39,111 @@ export function replacementMessage(
 
 /**
  * Raises replacement deadline reminders (T-1650, FLOW-043, D-1181) at 3 days, 1 day and the due day (and after it), to
- * the people who can see the dropped placement (its joining scope). Like the vendor document notices it runs when the
- * recipient's own bell is checked. The key `replacement:<case id>:<level>` is unique per person, so each level is told
- * once. Email stays manual (not built here); vendor alerts are a follow-up.
+ * the people who can see the dropped placement (its joining scope). Since T-1719 the hourly
+ * `ReplacementNoticeRunner` calls `raiseDue()`, so a notice is written with nobody signed in; the bell no longer
+ * does it. The key `replacement:<case id>:<level>` is unique per person (`skipDuplicates`), so each level is told once,
+ * however often, or on how many API instances, the job runs. Email stays manual (not built here).
  */
 @Injectable()
 export class ReplacementNoticesService {
   constructor(private readonly prisma: PrismaService) {}
 
-  private readonly checkedAt = new Map<string, number>();
+  /**
+   * Tells everyone who may read replacement cases about the cases at a reminder level. When no case is open inside the
+   * window it reads no staff at all. Returns notices written.
+   */
+  async raiseDue(now: Date = new Date()): Promise<number> {
+    const today = indiaDay(now);
+    const reach = toDbDate(addDays(today, Math.max(...REPLACEMENT_ALERT_DAYS)));
+    const anyDue = await this.prisma.replacementCase.findFirst({
+      where: { status: 'OPEN', deadlineOn: { lte: reach } },
+      select: { id: true },
+    });
+    if (!anyDue) return 0;
+    let written = 0;
+    let after: string | undefined;
+    for (;;) {
+      const people = await this.prisma.user.findMany({
+        where: {
+          archivedAt: null,
+          role: { in: [...REPLACEMENT_CASE_READ_ROLES] },
+        },
+        select: { id: true, role: true, agencyId: true },
+        orderBy: { id: 'asc' },
+        take: USER_PAGE,
+        ...(after ? { cursor: { id: after }, skip: 1 } : {}),
+      });
+      for (const person of people) {
+        written += await this.raiseFor(person, now);
+      }
+      if (people.length < USER_PAGE) break;
+      after = people[people.length - 1]?.id;
+    }
+    return written;
+  }
 
-  async raiseFor(caller: Caller, now: Date = new Date()): Promise<void> {
+  /** One person's reminders, every page of their open cases at a level. Returns notices written. */
+  async raiseFor(caller: Caller, now: Date = new Date()): Promise<number> {
     if (!(REPLACEMENT_CASE_READ_ROLES as readonly Role[]).includes(caller.role))
-      return;
-    const last = this.checkedAt.get(caller.id);
-    if (last !== undefined && now.getTime() - last < CHECK_EVERY_MS) return;
-    this.checkedAt.set(caller.id, now.getTime());
+      return 0;
     const today = indiaDay(now);
     const lastLevel = Math.max(...REPLACEMENT_ALERT_DAYS);
-    const rows = await this.prisma.replacementCase.findMany({
-      where: {
-        status: 'OPEN',
-        deadlineOn: { lte: toDbDate(addDays(today, lastLevel)) },
-        originalJoining: {
-          AND: [joiningScope(caller), { submission: LIVE_SUBMISSION }],
+    let written = 0;
+    let after: string | undefined;
+    for (;;) {
+      const rows = await this.prisma.replacementCase.findMany({
+        where: {
+          status: 'OPEN',
+          deadlineOn: { lte: toDbDate(addDays(today, lastLevel)) },
+          originalJoining: {
+            AND: [joiningScope(caller), { submission: LIVE_SUBMISSION }],
+          },
         },
-      },
-      select: {
-        id: true,
-        deadlineOn: true,
-        originalJoining: {
-          select: {
-            submission: {
-              select: {
-                candidate: { select: { name: true } },
-                requirement: { select: { client: { select: { name: true } } } },
+        select: {
+          id: true,
+          deadlineOn: true,
+          originalJoining: {
+            select: {
+              submission: {
+                select: {
+                  candidate: { select: { name: true } },
+                  requirement: {
+                    select: { client: { select: { name: true } } },
+                  },
+                },
               },
             },
           },
         },
-      },
-      orderBy: [{ deadlineOn: 'asc' }, { id: 'asc' }],
-      take: MAX_PER_CHECK,
-    });
-    const notices = rows.flatMap((row) => {
-      const level = replacementAlertLevel(
-        replacementDaysLeft(fromDbDate(row.deadlineOn), today),
-      );
-      if (level === null) return [];
-      const { candidate, requirement } = row.originalJoining.submission;
-      return [
-        {
-          userId: caller.id,
-          kind: 'REPLACEMENT_DEADLINE' as const,
-          documentKey: `replacement:${row.id}:${level}`,
-          message: replacementMessage(
-            candidate.name,
-            requirement.client.name,
-            level,
-          ),
-        },
-      ];
-    });
-    await createNotifications(this.prisma, notices, { skipDuplicates: true });
+        orderBy: [{ deadlineOn: 'asc' }, { id: 'asc' }],
+        take: PAGE,
+        ...(after ? { cursor: { id: after }, skip: 1 } : {}),
+      });
+      const notices = rows.flatMap((row) => {
+        const level = replacementAlertLevel(
+          replacementDaysLeft(fromDbDate(row.deadlineOn), today),
+        );
+        if (level === null) return [];
+        const { candidate, requirement } = row.originalJoining.submission;
+        return [
+          {
+            userId: caller.id,
+            kind: 'REPLACEMENT_DEADLINE' as const,
+            documentKey: `replacement:${row.id}:${level}`,
+            message: replacementMessage(
+              candidate.name,
+              requirement.client.name,
+              level,
+            ),
+          },
+        ];
+      });
+      written += await createNotifications(this.prisma, notices, {
+        skipDuplicates: true,
+      });
+      if (rows.length < PAGE) break;
+      after = rows[rows.length - 1]?.id;
+    }
+    return written;
   }
 }

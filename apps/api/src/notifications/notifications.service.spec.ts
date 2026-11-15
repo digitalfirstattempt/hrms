@@ -3,7 +3,6 @@ import type { PrismaService } from '../prisma/prisma.service.js';
 import type { InterviewRemindersService } from './interview-reminders.service.js';
 import type { SlaEscalationService } from './sla-escalation.service.js';
 import type { VendorDocumentNoticesService } from './vendor-document-notices.service.js';
-import type { ReplacementNoticesService } from './replacement-notices.service.js';
 import type { OverdueInvoiceNoticesService } from './overdue-invoice-notices.service.js';
 import type { PlanLimitNoticesService } from './plan-limit-notices.service.js';
 import { NotificationsService } from './notifications.service.js';
@@ -72,7 +71,6 @@ describe('NotificationsService', () => {
       { raiseFor } as unknown as OverdueInvoiceNoticesService,
       { raiseFor } as unknown as VendorDocumentNoticesService,
       { raiseFor } as unknown as PlanLimitNoticesService,
-      { raiseFor } as unknown as ReplacementNoticesService,
     );
   });
 

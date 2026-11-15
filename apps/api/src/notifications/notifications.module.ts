@@ -8,6 +8,7 @@ import { SlaEscalationService } from './sla-escalation.service.js';
 import { OverdueInvoiceNoticesService } from './overdue-invoice-notices.service.js';
 import { VendorDocumentNoticesService } from './vendor-document-notices.service.js';
 import { ReplacementNoticesService } from './replacement-notices.service.js';
+import { ReplacementNoticeRunner } from './replacement-notice-runner.js';
 import { NotificationsService } from './notifications.service.js';
 
 @Module({
@@ -20,6 +21,7 @@ import { NotificationsService } from './notifications.service.js';
     OverdueInvoiceNoticesService,
     VendorDocumentNoticesService,
     ReplacementNoticesService,
+    ReplacementNoticeRunner,
     PlanLimitNoticesService,
   ],
 })
