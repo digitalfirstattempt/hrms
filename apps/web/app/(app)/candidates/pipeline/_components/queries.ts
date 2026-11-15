@@ -55,6 +55,17 @@ export function useStageChanges(id: string, page: number) {
   });
 }
 
+export type EarlierAttempt = components["schemas"]["EarlierAttemptResponse"];
+
+/** Earlier dropped attempts on the same job, newest first (`GET /submissions/:id/earlier-attempts`, T-1754). */
+export function useEarlierAttempts(id: string, page: number) {
+  return useQuery({
+    queryKey: [...PIPELINE, "history", id, "earlier", page],
+    queryFn: () =>
+      unwrap(api.GET("/submissions/{id}/earlier-attempts", { params: { path: { id }, query: { page, pageSize: 5 } } })),
+  });
+}
+
 export type EditStageRemarkBody = components["schemas"]["EditStageRemarkDto"];
 
 /** The edit history of one stage-log remark, newest first (`GET /submissions/:id/stage-changes/:changeId/edits`). Read once opened. */

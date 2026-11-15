@@ -54,6 +54,7 @@ import {
 import type {
   JoiningEmailPage,
   StageChangePage,
+  EarlierAttemptPage,
   StageChangeResponse,
   StageRemarkEditPage,
   SubmissionPage,
@@ -540,6 +541,79 @@ export class SubmissionsService {
         editCount: _count.noteEdits,
         createdAt: row.createdAt.toISOString(),
       })),
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+    };
+  }
+
+  /**
+   * The earlier attempts at this candidate on this job (T-1754, FLOW-023): dropped submissions created before
+   * this one, newest first, each with its rejection reason and stage log (remarks included) so a retry
+   * shows why the last one failed. Held to the caller's record scope: an attempt outside it is not listed.
+   */
+  async earlierAttempts(
+    caller: Caller,
+    id: string,
+    query: PaginationQuery,
+  ): Promise<EarlierAttemptPage> {
+    const current = await this.visible(caller, id);
+    const where: Prisma.SubmissionWhereInput = {
+      AND: [
+        {
+          candidateId: current.candidate.id,
+          requirementId: current.requirement.id,
+          id: { not: id },
+          stage: 'DROPPED',
+          createdAt: { lt: current.createdAt },
+        },
+        submissionScope(caller),
+        LIVE_SUBMISSION,
+      ],
+    };
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.submission.findMany({
+        where,
+        select: {
+          id: true,
+          owner: PERSON,
+          rejectionReason: { select: { id: true, label: true } },
+          createdAt: true,
+          stageChanges: {
+            select: {
+              id: true,
+              fromStage: true,
+              toStage: true,
+              note: true,
+              changedBy: PERSON,
+              createdAt: true,
+              _count: { select: { noteEdits: true } },
+            },
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            take: 100,
+          },
+        },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        ...pageArgs(query),
+      }),
+      this.prisma.submission.count({ where }),
+    ]);
+    return {
+      items: rows.map(({ stageChanges, createdAt, ...row }) => {
+        const drop = [...stageChanges]
+          .reverse()
+          .find((c) => c.toStage === 'DROPPED');
+        return {
+          ...row,
+          createdAt: createdAt.toISOString(),
+          droppedAt: drop ? drop.createdAt.toISOString() : null,
+          changes: stageChanges.map(({ _count, ...c }) => ({
+            ...c,
+            editCount: _count.noteEdits,
+            createdAt: c.createdAt.toISOString(),
+          })),
+        };
+      }),
       total,
       page: query.page,
       pageSize: query.pageSize,

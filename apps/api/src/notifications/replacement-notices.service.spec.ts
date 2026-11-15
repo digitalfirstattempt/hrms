@@ -158,8 +158,8 @@ describe('ReplacementNoticesService (T-1719)', () => {
     expect(JSON.stringify(joiningScope(tl))).not.toBe(
       JSON.stringify(joiningScope({ ...tl, role: 'BOSS' })),
     );
-    expect(prisma.notification.createMany.mock.calls[0]![0].data[0]).toMatchObject(
-      { userId: 'tl', documentKey: 'replacement:case-1:1' },
-    );
+    expect(
+      prisma.notification.createMany.mock.calls[0]![0].data[0],
+    ).toMatchObject({ userId: 'tl', documentKey: 'replacement:case-1:1' });
   });
 });

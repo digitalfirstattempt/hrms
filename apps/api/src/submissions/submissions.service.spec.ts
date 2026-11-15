@@ -717,6 +717,90 @@ describe('SubmissionsService', () => {
     });
   });
 
+  describe('earlierAttempts (T-1754, FLOW-023)', () => {
+    const DROPPED_AT = new Date('2026-08-01T09:00:00Z');
+    const attempt = {
+      id: OTHER,
+      owner: { id: ME, name: 'Deepa' },
+      rejectionReason: { id: OTHER, label: 'Salary mismatch' },
+      createdAt: new Date('2026-07-01T09:00:00Z'),
+      stageChanges: [
+        {
+          id: 'c1',
+          fromStage: null,
+          toStage: 'INTERESTED',
+          note: null,
+          changedBy: { id: ME, name: 'Deepa' },
+          createdAt: new Date('2026-07-01T09:00:00Z'),
+          _count: { noteEdits: 0 },
+        },
+        {
+          id: 'c2',
+          fromStage: 'INTERESTED',
+          toStage: 'DROPPED',
+          note: 'Wants more pay',
+          changedBy: { id: ME, name: 'Deepa' },
+          createdAt: DROPPED_AT,
+          _count: { noteEdits: 1 },
+        },
+      ],
+    };
+
+    it('lists earlier dropped attempts of this pair with reason, drop date and remarks', async () => {
+      prisma.submission.findMany.mockResolvedValueOnce([attempt]);
+      prisma.submission.count.mockResolvedValueOnce(1);
+      const page = await service.earlierAttempts(as('RECRUITER'), SUBMISSION, {
+        page: 1,
+        pageSize: 5,
+      });
+      const args = prisma.submission.findMany.mock.calls[0][0];
+      expect(JSON.stringify(args.where)).toContain('"stage":"DROPPED"');
+      expect(args.where.AND[0]).toMatchObject({
+        candidateId: CANDIDATE,
+        requirementId: REQUIREMENT,
+        id: { not: SUBMISSION },
+        createdAt: { lt: CREATED },
+      });
+      expect(page.total).toBe(1);
+      expect(page.items[0].droppedAt).toBe(DROPPED_AT.toISOString());
+      expect(page.items[0].rejectionReason?.label).toBe('Salary mismatch');
+      expect(page.items[0].changes[1]).toMatchObject({
+        note: 'Wants more pay',
+        editCount: 1,
+      });
+    });
+
+    it('has a null drop date when an old attempt has no drop row, and an empty page when none', async () => {
+      prisma.submission.findMany.mockResolvedValueOnce([
+        { ...attempt, stageChanges: [] },
+      ]);
+      prisma.submission.count.mockResolvedValueOnce(1);
+      const page = await service.earlierAttempts(as('TL'), SUBMISSION, {
+        page: 1,
+        pageSize: 5,
+      });
+      expect(page.items[0].droppedAt).toBeNull();
+      prisma.submission.findMany.mockResolvedValueOnce([]);
+      prisma.submission.count.mockResolvedValueOnce(0);
+      const none = await service.earlierAttempts(as('TL'), SUBMISSION, {
+        page: 1,
+        pageSize: 5,
+      });
+      expect(none.items).toEqual([]);
+    });
+
+    it('is a 404 outside the caller scope and lists nothing', async () => {
+      prisma.submission.findFirst.mockResolvedValueOnce(null);
+      await expect(
+        service.earlierAttempts(as('RECRUITER'), SUBMISSION, {
+          page: 1,
+          pageSize: 5,
+        }),
+      ).rejects.toThrow(NotFoundException);
+      expect(prisma.submission.findMany).not.toHaveBeenCalled();
+    });
+  });
+
   describe('same job block (T-1727, FLOW-023)', () => {
     const now = new Date('2026-12-01T00:00:00Z');
 

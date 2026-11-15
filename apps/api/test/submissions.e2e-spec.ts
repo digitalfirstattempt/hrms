@@ -485,6 +485,66 @@ describe('Submissions (e2e)', () => {
       ).toBe(2);
     });
 
+    it('shows the earlier rejection reason and remarks on the retry, within the caller scope (T-1754)', async () => {
+      const {
+        candidate,
+        requirement,
+        bossCookie,
+        recCookie,
+        otherCookie,
+        rec,
+        submission,
+      } = await submitted();
+      const reason = await prisma.rejectionReason.findFirstOrThrow({
+        where: { archivedAt: null },
+        select: { id: true, label: true },
+      });
+      await dropAt(submission.id, '31 days');
+      const log = await prisma.submissionStageChange.findFirstOrThrow({
+        where: { submissionId: submission.id, toStage: 'DROPPED' },
+        select: { id: true },
+      });
+      await prisma.submissionStageChange.update({
+        where: { id: log.id },
+        data: { note: 'Salary expectation too high' },
+      });
+      await prisma.submission.update({
+        where: { id: submission.id },
+        data: { rejectionReasonId: reason.id },
+      });
+      const again = await post(recCookie, '/submissions', {
+        candidateId: candidate.id,
+        requirementId: requirement.id,
+      }).expect(201);
+
+      const res = await get(
+        recCookie,
+        `/submissions/${again.body.id}/earlier-attempts`,
+      ).expect(200);
+      expect(res.body.total).toBe(1);
+      const [attempt] = res.body.items;
+      expect(attempt.id).toBe(submission.id);
+      expect(attempt.rejectionReason).toEqual(reason);
+      expect(attempt.droppedAt).not.toBeNull();
+      expect(attempt.owner.id).toBe(rec.id);
+      expect(
+        attempt.changes.map((c: { toStage: string }) => c.toStage),
+      ).toEqual(['INTERESTED', 'DROPPED']);
+      expect(attempt.changes[1].note).toBe('Salary expectation too high');
+
+      // The new row has no earlier attempt of its own below it; the old one lists none.
+      const old = await get(
+        bossCookie,
+        `/submissions/${submission.id}/earlier-attempts`,
+      ).expect(200);
+      expect(old.body.total).toBe(0);
+      // A recruiter outside the scope cannot open the new row at all (404).
+      await get(
+        otherCookie,
+        `/submissions/${again.body.id}/earlier-attempts`,
+      ).expect(404);
+    });
+
     it('refuses a retry after the window when the candidate has joined another job (T-1727)', async () => {
       const { candidate, requirement, bossCookie, submission } =
         await submitted();

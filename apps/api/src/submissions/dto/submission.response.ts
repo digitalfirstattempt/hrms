@@ -196,6 +196,43 @@ export class StageChangePage implements Page<StageChangeResponse> {
   pageSize: number;
 }
 
+/** An earlier dropped submission of the same candidate on the same job, with its reason and log (T-1754, FLOW-023). */
+export class EarlierAttemptResponse {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty({ type: SubmissionPerson })
+  owner: SubmissionPerson;
+
+  @ApiProperty({ type: SubmissionRejectionReason, nullable: true })
+  rejectionReason: SubmissionRejectionReason | null;
+
+  /** When it was dropped (the stage-log row that moved it to Dropped); null on old rows with none. */
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  droppedAt: string | null;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  createdAt: string;
+
+  /** Its stage log, oldest first, with the remarks as they stand now (at most 100 rows). */
+  @ApiProperty({ type: [StageChangeResponse] })
+  changes: StageChangeResponse[];
+}
+
+export class EarlierAttemptPage implements Page<EarlierAttemptResponse> {
+  @ApiProperty({ type: [EarlierAttemptResponse] })
+  items: EarlierAttemptResponse[];
+
+  @ApiProperty()
+  total: number;
+
+  @ApiProperty()
+  page: number;
+
+  @ApiProperty()
+  pageSize: number;
+}
+
 /** One attempt to email the joining confirmation (T-1728, Excel FLOW-040 "send history and errors logged"). */
 export class JoiningEmailResponse {
   @ApiProperty({ format: 'uuid' })

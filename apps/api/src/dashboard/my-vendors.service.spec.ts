@@ -21,7 +21,9 @@ function setup(opts: {
     vendorRequirement: {
       findMany: vi
         .fn()
-        .mockResolvedValue((opts.shared ?? []).map((vendorId) => ({ vendorId }))),
+        .mockResolvedValue(
+          (opts.shared ?? []).map((vendorId) => ({ vendorId })),
+        ),
     },
     candidate: {
       findMany: vi

@@ -3380,6 +3380,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/submissions/{id}/earlier-attempts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SubmissionsController_earlierAttempts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/submissions/{id}/joining-emails": {
         parameters: {
             query?: never;
@@ -14805,6 +14821,23 @@ export interface components {
         };
         StageChangePage: {
             items: components["schemas"]["StageChangeResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        EarlierAttemptResponse: {
+            /** Format: uuid */
+            id: string;
+            owner: components["schemas"]["SubmissionPerson"];
+            rejectionReason: components["schemas"]["SubmissionRejectionReason"] | null;
+            /** Format: date-time */
+            droppedAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            changes: components["schemas"]["StageChangeResponse"][];
+        };
+        EarlierAttemptPage: {
+            items: components["schemas"]["EarlierAttemptResponse"][];
             total: number;
             page: number;
             pageSize: number;
@@ -32243,6 +32276,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StageChangePage"];
+                };
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SubmissionsController_earlierAttempts: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EarlierAttemptPage"];
                 };
             };
             /** @description Not found or outside your scope. */

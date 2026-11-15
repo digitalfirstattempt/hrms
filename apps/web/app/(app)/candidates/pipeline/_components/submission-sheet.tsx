@@ -15,7 +15,7 @@ import { ageInDays, formatAge, formatDateTime } from "@/lib/datetime";
 import { useCurrentUser } from "@/lib/session";
 import { OfferLetterSection } from "./offer-letter-section";
 import { EditRemarkDialog, type RemarkTarget } from "./edit-remark-dialog";
-import { useStageChanges, useStageRemarkEdits, useSubmission, type Submission } from "./queries";
+import { useEarlierAttempts, useStageChanges, useStageRemarkEdits, useSubmission, type Submission } from "./queries";
 import { useStageName } from "@/lib/pipeline-config";
 
 /** One candidate's place in the pipeline for one requirement, with the stage history (who, when, from, to). */
@@ -127,6 +127,7 @@ function SubmissionDetail({ submissionId, onMove }: { submissionId: string; onMo
         </dl>
         {canPrepareOfferLetter(me.role) && <OfferLetterSection submission={sub} />}
         <StageHistory submissionId={sub.id} />
+        <EarlierAttempts submissionId={sub.id} />
       </div>
     </>
   );
@@ -187,6 +188,45 @@ function StageHistory({ submissionId }: { submissionId: string }) {
         </>
       )}
       <EditRemarkDialog target={editing} onOpenChange={(open) => !open && setEditing(null)} />
+    </section>
+  );
+}
+
+/** Earlier dropped attempts on this job: why each was rejected and what was said, read-only (T-1754, FLOW-023). Nothing shows when there is none. */
+function EarlierAttempts({ submissionId }: { submissionId: string }) {
+  const stageLabel = useStageName();
+  const [page, setPage] = useState(1);
+  const { data } = useEarlierAttempts(submissionId, page);
+  if (!data || data.total === 0) return null;
+  return (
+    <section aria-labelledby="earlier-heading" className="grid gap-3">
+      <h3 id="earlier-heading" className="text-sm font-semibold">
+        Earlier attempts on this job
+      </h3>
+      <ul className="grid gap-3">
+        {data.items.map((attempt) => (
+          <li key={attempt.id} className="grid gap-1 rounded-md border p-3 text-sm">
+            <p className="font-medium">
+              Dropped{attempt.droppedAt ? ` on ${formatDateTime(attempt.droppedAt)}` : ""}
+              {attempt.rejectionReason ? `: ${attempt.rejectionReason.label}` : ""}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              {attempt.owner.name} · put forward {formatDateTime(attempt.createdAt)}
+            </p>
+            <ol className="grid gap-1 pt-1">
+              {attempt.changes.map((change) => (
+                <li key={change.id} className="text-xs text-muted-foreground">
+                  {change.fromStage === null ? `Put forward at ${stageLabel(change.toStage)}` : `${stageLabel(change.fromStage)} → ${stageLabel(change.toStage)}`}
+                  {" · "}
+                  {change.changedBy.name} · {formatDateTime(change.createdAt)}
+                  {change.note && <span className="block break-words whitespace-pre-line text-foreground">{change.note}</span>}
+                </li>
+              ))}
+            </ol>
+          </li>
+        ))}
+      </ul>
+      {data.total > data.pageSize && <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={setPage} />}
     </section>
   );
 }
