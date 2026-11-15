@@ -51,6 +51,30 @@ describe('releasablePaise for a percent payout (T-1729)', () => {
   });
 });
 
+describe('releasablePaise rounding, cap and realistic amounts (T-1729)', () => {
+  const pct = { kind: 'PERCENT_OF_CTC' as const, basisPoints: 833 };
+  it('rounds a percent release down on a non-divisible amount', () => {
+    // 33,333 x 833 / 10,000 = 2,776.6 paise: floor, never up.
+    expect(releasablePaise(100000, inv(33333), pct)).toBe(2776);
+  });
+  it('rounds a flat release down on a non-divisible amount', () => {
+    expect(releasablePaise(10001, inv(33333))).toBe(3333);
+  });
+  it('never releases more than is owed, flat or percent', () => {
+    expect(releasablePaise(1000, inv(99999))).toBeLessThanOrEqual(1000);
+    expect(releasablePaise(1000, inv(99999), pct)).toBeLessThanOrEqual(1000);
+  });
+  it('pins the D-1729 basis on a CTC-based payout (open Owner question)', () => {
+    // CTC 6,00,000 rupees at 10 percent owes 60,000 rupees; the client invoice is 50,000 rupees, half received.
+    const invoice = inv(2_500_000, 0, 5_000_000);
+    const rate = { kind: 'PERCENT_OF_CTC' as const, basisPoints: 1000 };
+    // D-1729 applies the percent to the money received (25,000 rupees): 2,500 rupees.
+    expect(releasablePaise(6_000_000, invoice, rate)).toBe(250_000);
+    // A flat payout of the same owed amount releases half.
+    expect(releasablePaise(6_000_000, invoice)).toBe(3_000_000);
+  });
+});
+
 describe('receiptDueOn', () => {
   it('is the receipt date plus 7 days', () => {
     expect(receiptDueOn('2026-11-25')).toBe('2026-12-02');
