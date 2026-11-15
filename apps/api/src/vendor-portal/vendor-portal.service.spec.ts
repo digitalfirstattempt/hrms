@@ -609,6 +609,25 @@ describe('VendorPortalService', () => {
       );
     });
 
+    it('refuses to put a candidate forward for a vendor with no acceptance, leaving nothing behind (T-1717)', async () => {
+      ready();
+      agreementAcceptance.findFirst.mockResolvedValue(null);
+      await expect(
+        service.submitToRequirement(vendor, 'cand-1', body),
+      ).rejects.toThrow('has not accepted the current vendor agreement');
+      expect(createScreened).not.toHaveBeenCalled();
+    });
+
+    it('refuses to put a candidate forward once a newer agreement version is published (T-1717)', async () => {
+      ready();
+      agreementTerm.findFirst.mockResolvedValue({ version: 2 });
+      agreementAcceptance.findFirst.mockResolvedValue({ version: 1 });
+      await expect(
+        service.submitToRequirement(vendor, 'cand-1', body),
+      ).rejects.toThrow('has not accepted the current vendor agreement');
+      expect(createScreened).not.toHaveBeenCalled();
+    });
+
     it('refuses an assigned job outside the manager’s scope with the same sentence', async () => {
       ready();
       requirement.findFirst
