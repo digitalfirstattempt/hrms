@@ -68,6 +68,7 @@ describe('lineupWhere (T-1723)', () => {
 
   it('counts Fresh on the original day, even for an interview moved later', () => {
     expect(lineupWhere('FRESH', range)).toEqual({
+      status: { notIn: ['COMPLETED', 'CANCELLED'] },
       OR: [
         { originalScheduledAt: range },
         { originalScheduledAt: null, scheduledAt: range },
@@ -77,14 +78,26 @@ describe('lineupWhere (T-1723)', () => {
 
   it('counts Rescheduled on the new day, only when moved', () => {
     expect(lineupWhere('RESCHEDULED', range)).toEqual({
+      status: { notIn: ['COMPLETED', 'CANCELLED'] },
       rescheduleCount: { gt: 0 },
       scheduledAt: range,
     });
   });
 
   it('with no date range, Fresh is every interview and Rescheduled the moved ones', () => {
-    expect(lineupWhere('FRESH')).toEqual({});
-    expect(lineupWhere('RESCHEDULED')).toEqual({ rescheduleCount: { gt: 0 } });
+    const status = { notIn: ['COMPLETED', 'CANCELLED'] };
+    expect(lineupWhere('FRESH')).toEqual({ status });
+    expect(lineupWhere('RESCHEDULED')).toEqual({
+      status,
+      rescheduleCount: { gt: 0 },
+    });
+  });
+
+  it('leaves out completed and cancelled interviews, keeps no-show (T-1724)', () => {
+    for (const kind of ['FRESH', 'RESCHEDULED'] as const) {
+      const w = lineupWhere(kind, range);
+      expect(w.status).toEqual({ notIn: ['COMPLETED', 'CANCELLED'] });
+    }
   });
 });
 

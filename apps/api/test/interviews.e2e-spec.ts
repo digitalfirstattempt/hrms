@@ -335,6 +335,51 @@ describe('Interviews (e2e)', () => {
       expect(await sheet('FRESH')).toBe(1);
       expect(await sheet('RESCHEDULED')).toBe(1);
       await get(recCookie, '/interviews?lineup=OLD').expect(400);
+
+      // Completed and cancelled interviews leave the line-up (T-1724).
+      await patch(recCookie, `/interviews/${interview.id}`, {
+        status: 'CANCELLED',
+      }).expect(200);
+      expect(await counts()).toEqual({ fresh: 0, rescheduled: 0, total: 0 });
+      expect(await sheet('FRESH')).toBe(0);
+    });
+
+    it('a completed interview leaves the line-up and a no-show stays, at the database (T-1724)', async () => {
+      const done = await scheduled();
+      const missed = await scheduled();
+      const ids = [done.interview.id, missed.interview.id];
+      await patch(done.recCookie, `/interviews/${done.interview.id}`, {
+        status: 'COMPLETED',
+      }).expect(200);
+      await patch(missed.recCookie, `/interviews/${missed.interview.id}`, {
+        status: 'NO_SHOW',
+      }).expect(200);
+      const lineup = (cookie: string, submissionId: string) =>
+        get(cookie, `/interviews/lineup?submissionId=${submissionId}`).then(
+          (r) => r.body,
+        );
+      expect(await lineup(done.recCookie, done.submissionId)).toEqual({
+        fresh: 0,
+        rescheduled: 0,
+        total: 0,
+      });
+      expect(await lineup(missed.recCookie, missed.submissionId)).toEqual({
+        fresh: 1,
+        rescheduled: 0,
+        total: 1,
+      });
+      // The sheet follows the same rule; the closed rows stay in the plain list (history).
+      const sheet = await get(
+        missed.recCookie,
+        `/interviews?submissionId=${missed.submissionId}&lineup=FRESH`,
+      );
+      expect(sheet.body.total).toBe(1);
+      const all = await get(
+        done.recCookie,
+        `/interviews?submissionId=${done.submissionId}`,
+      );
+      expect(all.body.total).toBe(1);
+      expect(ids).toHaveLength(2);
     });
 
     it('the migration backfill sets the original time from the first change-log row, else the current time (T-1723)', async () => {
