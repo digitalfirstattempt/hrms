@@ -1,6 +1,7 @@
 import { inAgency } from '../common/agency.js';
 import {
   canSeeRequirementFee,
+  canSeeRequirementHistory,
   type RequirementApprovalStatus,
   isOwner,
   MANAGER_ASSIGNABLE_ROLES,
@@ -798,13 +799,16 @@ export class RequirementsService {
 
   /**
    * The status, openings, priority and fee edits of one requirement in scope, newest first,
-   * paginated (D-067). Only fee roles call it (`@Roles`), so the fee is always in the rows.
+   * paginated (D-067). The rows carry the fee, so a role that does not see it (Team Lead) is refused, T-1730.
    */
   async changes(
     caller: Caller,
     id: string,
     query: PaginationQuery,
   ): Promise<RequirementChangePage> {
+    if (!canSeeRequirementHistory(caller.role)) {
+      throw new ForbiddenException('You do not have permission to do this.');
+    }
     const requirement = await this.prisma.requirement.findFirst({
       where: { AND: [{ id }, requirementScope(caller)] },
       select: { id: true },

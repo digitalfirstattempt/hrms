@@ -4,7 +4,7 @@ import { SALARY_ROLES } from "./employees.js";
 import { INVOICE_WRITE_ROLES } from "./invoices.js";
 import { DISBURSEMENT_ROLES } from "./payroll-disbursement.js";
 import { BUILDER_ROLES } from "./report-builder.js";
-import { REQUIREMENT_APPROVE_ROLES, REQUIREMENT_FEE_ROLES } from "./requirements.js";
+import { REQUIREMENT_APPROVE_ROLES, REQUIREMENT_ASSIGN_ROLES } from "./requirements.js";
 import { VENDOR_PAYOUT_READ_ROLES, VENDOR_WRITE_ROLES } from "./vendors.js";
 
 /**
@@ -90,7 +90,7 @@ export const PERMISSION_MODULES = {
       edit: VENDOR_WRITE_ROLES,
       delete: VENDOR_WRITE_ROLES,
       approve: REQUIREMENT_APPROVE_ROLES,
-      assign: REQUIREMENT_FEE_ROLES,
+      assign: REQUIREMENT_ASSIGN_ROLES,
     },
     // Writes follow the requirement's own manager scope in the service, so a grant to another role could never succeed.
     grantable: {
@@ -98,7 +98,7 @@ export const PERMISSION_MODULES = {
       edit: VENDOR_WRITE_ROLES,
       delete: VENDOR_WRITE_ROLES,
       approve: REQUIREMENT_APPROVE_ROLES,
-      assign: REQUIREMENT_FEE_ROLES,
+      assign: REQUIREMENT_ASSIGN_ROLES,
     },
   },
   candidates: {
@@ -119,8 +119,8 @@ export const PERMISSION_MODULES = {
   },
   requirement_history: {
     label: "Requirement change history",
-    defaults: { view: REQUIREMENT_FEE_ROLES },
-    grantable: { view: REQUIREMENT_FEE_ROLES },
+    defaults: { view: REQUIREMENT_ASSIGN_ROLES },
+    grantable: { view: REQUIREMENT_ASSIGN_ROLES },
   },
   vendors: {
     label: "Vendors",

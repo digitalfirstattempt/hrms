@@ -109,14 +109,25 @@ export const REQUIREMENT_COVER_STATUS_LABEL: Record<RequirementCoverStatus, stri
 };
 
 /**
- * Roles that see a requirement's own fee, `feePaise` (T-206, D-022). The API leaves the key out
- * of every requirement response for any other role (a Recruiter). Who may set it follows the
- * requirement write routes (Owner, Manager).
+ * Roles that see a requirement's own fee, `feePaise`, and its JD commercials (T-206, D-022; T-1730,
+ * Excel FLOW-016: client revenue is for Manager and finance only). The API leaves the keys out of
+ * every requirement response for any other role (Team Lead, Recruiter). Who may set it follows the
+ * requirement write routes (Owner, Manager). Accounts read it only on a route their permission opens.
  */
-export const REQUIREMENT_FEE_ROLES = ["BOSS", "MANAGER", "TL"] as const satisfies readonly Role[];
+export const REQUIREMENT_FEE_ROLES = ["BOSS", "MANAGER", "ACCOUNTS"] as const satisfies readonly Role[];
 
 export function canSeeRequirementFee(role: Role): boolean {
   return REQUIREMENT_FEE_ROLES.some((r) => r === role);
+}
+
+/** Roles that assign a requirement and read who was put on it (T-1730: was tied to the fee roles). */
+export const REQUIREMENT_ASSIGN_ROLES = ["BOSS", "MANAGER", "TL"] as const satisfies readonly Role[];
+
+/** Roles that read a requirement's field change history (`GET :id/changes`); it carries fee values, so a Team Lead does not (T-1730). */
+export const REQUIREMENT_HISTORY_ROLES = ["BOSS", "MANAGER"] as const satisfies readonly Role[];
+
+export function canSeeRequirementHistory(role: Role): boolean {
+  return REQUIREMENT_HISTORY_ROLES.some((r) => r === role);
 }
 
 /**

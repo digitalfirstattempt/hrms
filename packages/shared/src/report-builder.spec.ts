@@ -53,7 +53,9 @@ describe("report builder roles", () => {
     expect(has("BOSS")).toBe(true);
     expect(has("MANAGER")).toBe(true);
     expect(has("RECRUITER")).toBe(false);
-    expect(has("ACCOUNTS")).toBe(false);
+    expect(has("TL")).toBe(false);
+    // Accounts follow the fee rule (T-1730); the builder itself is closed to them (BUILDER_ROLES).
+    expect(has("ACCOUNTS")).toBe(true);
     expect(builderColumnsFor("RECRUITER", "JOININGS").some((c) => c.key === "jobFee")).toBe(false);
   });
 });

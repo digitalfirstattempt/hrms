@@ -1,6 +1,6 @@
 "use client";
 
-import { canBroadcastToVendors, canManageJobApplications, canSeeRequirementFee } from "@fa/shared";
+import { canBroadcastToVendors, canManageJobApplications, canSeeRequirementFee, canSeeRequirementHistory } from "@fa/shared";
 import { Archive, GitBranch, Megaphone, Pencil } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -187,7 +187,7 @@ function RequirementDetail({
           )}
         </section>
         {/* The edit log carries the fee, so only the roles that see the fee get it (D-067, D-022). */}
-        {canSeeRequirementFee(me.role) && <RequirementChanges requirementId={req.id} />}
+        {canSeeRequirementHistory(me.role) && <RequirementChanges requirementId={req.id} />}
         <RequirementApproval requirement={req} canSubmit={canWrite} archived={archived} />
         <RequirementVendorVisibility requirement={req} canEdit={canWrite} />
         {canWrite && req.publishedToVendors && <RequirementVisibilityAccess requirementId={req.id} />}
