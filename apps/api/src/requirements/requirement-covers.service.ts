@@ -9,7 +9,6 @@ import {
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { requirementScope } from '../common/data-scope.js';
 import {
-  daysBetween,
   fromDbDate,
   indiaDay,
   toDbDate,
@@ -35,8 +34,6 @@ export function assertCanCover(caller: Pick<SessionUser, 'role'>): void {
   if (!canManage(caller.role)) throw new ForbiddenException(MANAGER_ONLY);
 }
 const COVER_NOT_FOUND = 'This cover was not found.';
-/** Longest cover, in days, so a cover is a loan and not a hand-over. */
-export const MAX_COVER_DAYS = 90;
 
 const STAFF = { select: { id: true, name: true, role: true } } as const;
 const COVER_SELECT = {
@@ -124,11 +121,6 @@ export class RequirementCoversService {
     if (dto.endsOn < dto.startsOn) {
       throw new BadRequestException(
         'The end date cannot be before the start date.',
-      );
-    }
-    if (daysBetween(dto.startsOn, dto.endsOn) + 1 > MAX_COVER_DAYS) {
-      throw new BadRequestException(
-        `A cover can last at most ${MAX_COVER_DAYS} days.`,
       );
     }
     const people = await this.prisma.user.findMany({

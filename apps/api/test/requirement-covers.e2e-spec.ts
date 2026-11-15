@@ -1,13 +1,45 @@
 import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
+import {
+  createTransport,
+  type SendMailOptions,
+  type Transporter,
+} from 'nodemailer';
 import request from 'supertest';
+import {
+  MAIL_TRANSPORT_FACTORY,
+  type MailTransportFactory,
+} from './../src/mail/mail.service.js';
 import { addDays, indiaDay } from './../src/common/date-only.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import { RequirementCoversService } from './../src/requirements/requirement-covers.service.js';
 import { bootApp, createDeepa, sessionFor, userIds } from './helpers.js';
 
+const MAIL_ENV = {
+  SMTP_HOST: 'smtp.example.test',
+  SMTP_PORT: '587',
+  SMTP_USER: 'accounts@example.test',
+  SMTP_PASSWORD: 'e2e-secret-password',
+  MAIL_FROM: 'First Attempt <accounts@example.test>',
+};
+
 describe('Requirement covers (e2e)', () => {
+  const savedEnv = new Map<string, string | undefined>();
+  const sentMail: Record<string, unknown>[] = [];
+  const mailFactory: MailTransportFactory = (): Transporter => {
+    const json = createTransport({ jsonTransport: true });
+    return {
+      sendMail: async (message: SendMailOptions) => {
+        const info = (await json.sendMail(message)) as unknown as {
+          message: string;
+        };
+        sentMail.push(JSON.parse(info.message) as Record<string, unknown>);
+        return info;
+      },
+      close: () => undefined,
+    } as unknown as Transporter;
+  };
   let app: INestApplication;
   let prisma: PrismaService;
   let covers: RequirementCoversService;
@@ -75,12 +107,19 @@ describe('Requirement covers (e2e)', () => {
     ).map((a) => a.userId);
 
   beforeAll(async () => {
-    ({ app, prisma } = await bootApp());
+    for (const key of Object.keys(MAIL_ENV)) {
+      savedEnv.set(key, process.env[key]);
+    }
+    Object.assign(process.env, MAIL_ENV);
+    ({ app, prisma } = await bootApp({
+      overrides: [{ provide: MAIL_TRANSPORT_FACTORY, useValue: mailFactory }],
+    }));
     covers = app.get(RequirementCoversService);
   });
 
   afterAll(async () => {
     const where = { requirement: { clientId: { in: clientIds } } };
+    await prisma.requirementReminderEmail.deleteMany({ where });
     await prisma.requirementCover.deleteMany({ where });
     await prisma.requirementAssignmentChange.deleteMany({ where });
     await prisma.requirementAssignment.deleteMany({ where });
@@ -95,6 +134,10 @@ describe('Requirement covers (e2e)', () => {
     }
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
     await app.close();
+    for (const [key, value] of savedEnv) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
   });
 
   it('a cover starting today swaps at once, and the original comes back the day after the end date, both audited', async () => {
@@ -200,11 +243,6 @@ describe('Requirement covers (e2e)', () => {
       ...ok,
       startsOn: addDays(today(), 3),
       endsOn: addDays(today(), 1),
-    }).expect(400);
-    await post(s.cookie, url, {
-      ...ok,
-      startsOn: today(),
-      endsOn: addDays(today(), 200),
     }).expect(400);
     await post(s.cookie, url, {
       fromUserId: s.rec2.id,
@@ -315,5 +353,61 @@ describe('Requirement covers (e2e)', () => {
       `${url}/${(made.body as { id: string }).id}/cancel`,
       {},
     ).expect(403);
+  });
+
+  it('a cover has no length cap: a 200-day cover is accepted (D-1768, Excel FLOW-052)', async () => {
+    const s = await setup();
+    const res = await post(
+      s.cookie,
+      `/requirements/${s.requirementId}/covers`,
+      {
+        fromUserId: s.rec1.id,
+        toUserId: s.rec2.id,
+        startsOn: today(),
+        endsOn: addDays(today(), 200),
+      },
+    ).expect(201);
+    expect(res.body.status).toBe('ACTIVE');
+  });
+
+  it('only the person assigned now sends the reminder: the covered-in person can, the original and an unassigned Owner cannot (T-1768)', async () => {
+    const s = await setup();
+    await prisma.requirementAssignment.create({
+      data: {
+        requirementId: s.requirementId,
+        userId: s.tl.id,
+        assignedById: s.manager.id,
+      },
+    });
+    const url = `/requirements/${s.requirementId}/email-reminder`;
+    const rec1 = await sessionFor(s.rec1);
+    const rec2 = await sessionFor(s.rec2);
+    await post(rec2, url).expect(404);
+    await post(s.cookie, url).expect(403);
+    await post(await sessionFor(s.boss), url).expect(403);
+
+    await post(s.cookie, `/requirements/${s.requirementId}/covers`, {
+      fromUserId: s.rec1.id,
+      toUserId: s.rec2.id,
+      startsOn: today(),
+      endsOn: addDays(today(), 1),
+    }).expect(201);
+    await post(rec1, url).expect(404);
+    sentMail.length = 0;
+    const sent = await post(rec2, url).expect(200);
+    expect(sent.body).toEqual({ recipients: 2 });
+    expect(sentMail).toHaveLength(1);
+    expect(String(sentMail[0]!.subject)).toContain('Telecaller');
+    const rows = await prisma.requirementReminderEmail.findMany({
+      where: { requirementId: s.requirementId },
+    });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ sentById: s.rec2.id, status: 'SENT' });
+    expect(rows[0]!.toEmails).toContain(s.tl.email);
+    expect(rows[0]!.toEmails).not.toContain(s.rec1.email);
+
+    await covers.processDue(new Date(Date.now() + 2 * 86_400_000));
+    await post(rec2, url).expect(404);
+    await post(rec1, url).expect(200);
   });
 });

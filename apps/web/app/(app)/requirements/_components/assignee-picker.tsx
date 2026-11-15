@@ -10,7 +10,7 @@ import { PICKER_SIZE, useAssignablePeople } from "./queries";
  * (T-719). Offers only the people the caller may assign (D-015) who aren't on it yet, `PICKER_SIZE` at
  * a time; the chosen person stays shown when a later search hides them.
  */
-export function AssigneePicker({ assignedIds, ...props }: PickerProps & { assignedIds: Set<string> }) {
+export function AssigneePicker({ assignedIds, label = "Assign a team lead or recruiter", ...props }: PickerProps & { assignedIds: Set<string>; label?: string }) {
   const me = useCurrentUser();
   const search = useSettledSearch();
   const { people, truncated, error } = useAssignablePeople(me, true, search.q);
@@ -19,7 +19,7 @@ export function AssigneePicker({ assignedIds, ...props }: PickerProps & { assign
     <OptionPicker
       {...props}
       id="assignee"
-      label="Assign a team lead or recruiter"
+      label={label}
       placeholder="Search by name or email"
       typed={search.typed}
       onType={search.setTyped}

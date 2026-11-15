@@ -366,3 +366,40 @@ export function useSetApplyLink(requirementId: string) {
     onSuccess: (link) => queryClient.setQueryData([REQUIREMENTS, "apply-link", requirementId], link),
   });
 }
+
+export type RequirementCover = components["schemas"]["RequirementCoverResponse"];
+export type CreateCoverBody = components["schemas"]["CreateRequirementCoverDto"];
+
+/** One page of the requirement's covers, newest first (`GET /requirements/:id/covers`, T-1644). */
+export function useCovers(requirementId: string) {
+  return useQuery({
+    queryKey: [REQUIREMENTS, "covers", requirementId],
+    queryFn: () => unwrap(api.GET("/requirements/{id}/covers", { params: { path: { id: requirementId } } })),
+  });
+}
+
+/** Sets up a cover (`POST /requirements/:id/covers`, Owner and Manager). The swap changes the assignees, so the whole module refreshes. */
+export function useCreateCover(requirementId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CreateCoverBody) => unwrap(api.POST("/requirements/{id}/covers", { params: { path: { id: requirementId } }, body })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [REQUIREMENTS] }),
+  });
+}
+
+/** Ends a cover now (`POST /requirements/:id/covers/:coverId/cancel`). */
+export function useCancelCover(requirementId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (coverId: string) =>
+      unwrap(api.POST("/requirements/{id}/covers/{coverId}/cancel", { params: { path: { id: requirementId, coverId } } })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [REQUIREMENTS] }),
+  });
+}
+
+/** The optional reminder email of an assigned person (`POST /requirements/:id/email-reminder`, T-1768). */
+export function useSendReminder(requirementId: string) {
+  return useMutation({
+    mutationFn: () => unwrap(api.POST("/requirements/{id}/email-reminder", { params: { path: { id: requirementId } } })),
+  });
+}
