@@ -13498,7 +13498,7 @@ export interface components {
             joinedCount: number;
             location: string | null;
             description: string | null;
-            /** @description This opening's fee in paise; null means the client's fee applies. Only for the Owner, Managers and TLs; absent for other roles. */
+            /** @description This opening's fee in paise; null means the client's fee applies. Only for the Owner, Managers and Accounts; absent for other roles. */
             feePaise?: number | null;
             experienceMinYears: number | null;
             experienceMaxYears: number | null;

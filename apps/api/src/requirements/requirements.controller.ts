@@ -139,7 +139,8 @@ export class RequirementsController {
 
   /**
    * Edits that changed the status, openings, priority or fee, and by whom (T-460, D-067). The
-   * roles are the ones that see the fee (`REQUIREMENT_FEE_ROLES`, D-022).
+   * roles are the ones that see the fee and can open the requirement (`canSeeRequirementHistory`, checked in
+   * the service: `@Roles` is ignored under `@RequirePermission`; T-1730).
    */
   @Get(':id/changes')
   @RequirePermission('requirement_history', 'view', {

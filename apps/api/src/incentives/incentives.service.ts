@@ -42,7 +42,7 @@ type Caller = Pick<SessionUser, 'id' | 'name' | 'role' | 'agencyId'>;
 const NOT_FOUND = 'This incentive was not found.';
 
 /** The fields of `IncentiveResponse`; the fee a percent incentive was worked out from only for the roles that read fees. */
-function incentiveSelect(caller: Caller) {
+export function incentiveSelect(caller: Caller) {
   return {
     id: true,
     code: true,

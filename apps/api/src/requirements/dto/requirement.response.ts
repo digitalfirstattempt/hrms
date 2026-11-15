@@ -105,14 +105,14 @@ export class RequirementResponse {
 
   /**
    * This opening's fee in paise; `null` means the client's fee applies (D-012). Present only for
-   * `REQUIREMENT_FEE_ROLES` (Owner, Manager, TL, D-022): for a Recruiter the key is absent, not
+   * `REQUIREMENT_FEE_ROLES` (Owner, Manager, Accounts, D-022, T-1730): for a Recruiter the key is absent, not
    * `null`.
    */
   @ApiPropertyOptional({
     type: 'integer',
     nullable: true,
     description:
-      "This opening's fee in paise; null means the client's fee applies. Only for the Owner, Managers and TLs; absent for other roles.",
+      "This opening's fee in paise; null means the client's fee applies. Only for the Owner, Managers and Accounts; absent for other roles.",
   })
   feePaise?: number | null;
 

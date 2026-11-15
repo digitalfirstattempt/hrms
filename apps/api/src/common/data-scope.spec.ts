@@ -42,6 +42,7 @@ import {
   userEditScope,
   vendorBroadcastScope,
   vendorCandidateScope,
+  incentiveScope,
   vendorPayoutPortalScope,
   vendorPayoutScope,
   vendorRequirementScope,
@@ -696,6 +697,28 @@ describe('data scope', () => {
       ['RECRUITER', NOTHING],
     ])('%s', (role, where) => {
       expect(vendorScope(as(role))).toEqual(where);
+    });
+  });
+
+  describe('incentiveScope (T-783, T-1730: own-only for a Recruiter, all three payout scopes)', () => {
+    it('a Recruiter reads only their own incentives', () => {
+      expect(incentiveScope(as('RECRUITER'))).toEqual({ recipientId: ME });
+    });
+
+    it('the Owner reads the whole agency and Accounts only approved or paid ones', () => {
+      expect(incentiveScope(as('BOSS'))).toEqual({ recipient: IN_AGENCY });
+      expect(incentiveScope(as('ACCOUNTS'))).toEqual({
+        recipient: IN_AGENCY,
+        status: { in: ['APPROVED', 'PAID'] },
+      });
+    });
+
+    it('a Manager and a TL read through peopleScope, never the whole agency', () => {
+      for (const role of ['MANAGER', 'TL'] as const) {
+        const where = incentiveScope(as(role));
+        expect(where).toHaveProperty('recipient');
+        expect(where).not.toEqual({ recipient: IN_AGENCY });
+      }
     });
   });
 

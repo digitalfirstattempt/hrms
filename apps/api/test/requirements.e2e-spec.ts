@@ -491,7 +491,7 @@ describe('Requirements (e2e)', () => {
       expect(second?.fromOpenings).toBe(first?.toOpenings);
     });
 
-    it('follows the requirement scope; Owner, Manager and TL read, Recruiter and Accounts 403', async () => {
+    it('follows the requirement scope; Owner and Manager read, TL, Recruiter and Accounts 403', async () => {
       const mine = await branch();
       const other = await branch();
       const accounts = await createDeepa('ACCOUNTS', mine.manager.id);
@@ -499,14 +499,13 @@ describe('Requirements (e2e)', () => {
       const managerCookie = await sessionFor(mine.manager);
       await edit(managerCookie, requirement.id, { status: 'ON_HOLD' });
       await assign(managerCookie, requirement.id, mine.tl.id);
-      for (const reader of [mine.boss, mine.manager, mine.tl]) {
+      await log(await sessionFor(mine.tl), requirement.id).expect(403);
+      for (const reader of [mine.boss, mine.manager]) {
         const res = await log(await sessionFor(reader), requirement.id).expect(
           200,
         );
         expect(res.body.total).toBe(1);
       }
-      const otherTl = await createDeepa('TL', mine.manager.id);
-      await log(await sessionFor(otherTl), requirement.id).expect(404);
       await log(await sessionFor(other.manager), requirement.id).expect(404);
       await log(await sessionFor(mine.rec), requirement.id).expect(403);
       await log(await sessionFor(accounts), requirement.id).expect(403);
@@ -958,7 +957,7 @@ describe('Requirements (e2e)', () => {
       expect(cleared.body.feePaise).toBeNull();
     });
 
-    it('shows feePaise to the Owner, Manager and TL; a Recruiter response has no feePaise key', async () => {
+    it('shows feePaise to the Owner and Manager; a TL and a Recruiter response has no feePaise or commercials key (T-1730)', async () => {
       const { boss, manager, tl, rec, client } = await branch();
       const managerCookie = await sessionFor(manager);
       const created = await post(managerCookie, {
@@ -972,9 +971,9 @@ describe('Requirements (e2e)', () => {
       await assign(managerCookie, id, tl.id);
       const tlCookie = await sessionFor(tl);
       const byTl = await assign(tlCookie, id, rec.id);
-      expect(byTl.body.feePaise).toBe(2_000_000);
+      expect(byTl.body).not.toHaveProperty('feePaise');
 
-      for (const user of [boss, manager, tl]) {
+      for (const user of [boss, manager]) {
         const cookie = await sessionFor(user);
         const one = await http()
           .get(`/api/v1/requirements/${id}`)
@@ -989,6 +988,20 @@ describe('Requirements (e2e)', () => {
         expect(list.body.items[0].feePaise).toBe(2_000_000);
       }
 
+      // A Team Lead reads the requirement but no fee field (Excel FLOW-016).
+      const tlOne = await http()
+        .get(`/api/v1/requirements/${id}`)
+        .set('Cookie', tlCookie)
+        .expect(200);
+      for (const key of ['feePaise', 'feePercentBp', 'replacementDays']) {
+        expect(tlOne.body).not.toHaveProperty(key);
+      }
+      const tlList = await http()
+        .get('/api/v1/requirements')
+        .set('Cookie', tlCookie)
+        .expect(200);
+      expect(tlList.body.items[0]).not.toHaveProperty('feePaise');
+
       const recCookie = await sessionFor(rec);
       const one = await http()
         .get(`/api/v1/requirements/${id}`)
@@ -1002,6 +1015,15 @@ describe('Requirements (e2e)', () => {
         .expect(200);
       expect(list.body.items[0].id).toBe(id);
       expect(list.body.items[0]).not.toHaveProperty('feePaise');
+
+      // Accounts hold the fee role but no requirement permission: no requirement route answers them, so no fee leaves here.
+      const accounts = await createDeepa('ACCOUNTS', manager.id);
+      const accountsCookie = await sessionFor(accounts);
+      for (const path of [`/api/v1/requirements/${id}`, '/api/v1/requirements']) {
+        const res = await http().get(path).set('Cookie', accountsCookie);
+        expect(res.status).toBe(403);
+        expect(res.body).not.toHaveProperty('feePaise');
+      }
     });
 
     it('saves every JD field and shows the commercials to fee roles only (T-1643)', async () => {

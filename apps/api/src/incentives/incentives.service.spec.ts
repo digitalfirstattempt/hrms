@@ -1,5 +1,6 @@
 import { ForbiddenException } from '@nestjs/common';
-import { IncentivesService } from './incentives.service.js';
+import { ROLES } from '@fa/shared';
+import { IncentivesService, incentiveSelect } from './incentives.service.js';
 
 const found = {
   status: 'PENDING',
@@ -33,6 +34,23 @@ describe('IncentivesService', () => {
           ? service.approve(caller, 'id')
           : service[action](caller, 'id', 'No.');
       await expect(call).rejects.toThrow(ForbiddenException);
+    },
+  );
+});
+
+describe('incentiveSelect (T-1730)', () => {
+  it.each([...ROLES])(
+    'selects the fee a percent incentive was worked out from only for Owner, Manager and Accounts: %s',
+    (role) => {
+      const select = incentiveSelect({
+        agencyId: '00000000-0000-4000-8000-000000000001',
+        id: 'x',
+        name: 'Deepa',
+        role,
+      });
+      expect('feePaise' in select).toBe(
+        ['BOSS', 'MANAGER', 'ACCOUNTS'].includes(role),
+      );
     },
   );
 });

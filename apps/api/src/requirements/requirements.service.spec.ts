@@ -56,10 +56,10 @@ describe('assignableScope', () => {
 
 describe('requirementSelect (T-206)', () => {
   it.each<Role>([...ROLES])(
-    'selects feePaise only for the Owner, Managers and TLs: %s',
+    'selects feePaise only for the Owner, Managers and Accounts, never a TL or Recruiter: %s',
     (role) => {
       expect(requirementSelect({ role }).feePaise).toBe(
-        ['BOSS', 'MANAGER', 'TL'].includes(role),
+        ['BOSS', 'MANAGER', 'ACCOUNTS'].includes(role),
       );
     },
   );
@@ -875,6 +875,16 @@ describe('RequirementsService rules', () => {
         service.changes(caller('MANAGER'), id(20), { page: 1, pageSize: 20 }),
       ).rejects.toThrow(NotFoundException);
     });
+
+    it.each<Role>(['TL', 'RECRUITER', 'ACCOUNTS'])(
+      'changes refuses a %s before reading anything (fee values, T-1730)',
+      async (role) => {
+        await expect(
+          service.changes(caller(role), id(20), { page: 1, pageSize: 20 }),
+        ).rejects.toThrow(ForbiddenException);
+        expect(prisma.requirement.findFirst).not.toHaveBeenCalled();
+      },
+    );
 
     it('changes returns paginated requirement field changes with ISO dates', async () => {
       prisma.requirement.findFirst.mockResolvedValueOnce({ id: id(20) });

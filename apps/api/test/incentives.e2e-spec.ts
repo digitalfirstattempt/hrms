@@ -579,6 +579,10 @@ describe('Incentives (e2e)', () => {
       );
       const asAnn = await incentives(ann);
       expect(asAnn.items.every((i) => i.feePaise === null)).toBe(true);
+      // T-1730: a Team Lead reads their own percent incentives but never the fee (client revenue).
+      const asTl = await incentives(tl);
+      expect(forPerson(asTl, tl, OWNER_PERCENT).length).toBeGreaterThan(0);
+      expect(asTl.items.every((i) => i.feePaise === null)).toBe(true);
     });
 
     it("limits a Manager's rule to their own chain", async () => {
