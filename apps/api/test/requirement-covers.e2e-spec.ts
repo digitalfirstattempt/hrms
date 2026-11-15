@@ -244,4 +244,23 @@ describe('Requirement covers (e2e)', () => {
     await post(await sessionFor(s.rec1), url, body).expect(403);
     await post(other.cookie, url, body).expect(404);
   });
+
+  it('a Team Lead cannot create or cancel a cover (403), a Manager can (T-1731)', async () => {
+    const s = await setup();
+    const url = `/requirements/${s.requirementId}/covers`;
+    const body = {
+      fromUserId: s.rec1.id,
+      toUserId: s.rec2.id,
+      startsOn: today(),
+      endsOn: addDays(today(), 1),
+    };
+    const tlCookie = await sessionFor(s.tl);
+    await post(tlCookie, url, body).expect(403);
+    const made = await post(s.cookie, url, body).expect(201);
+    await post(
+      tlCookie,
+      `${url}/${(made.body as { id: string }).id}/cancel`,
+      {},
+    ).expect(403);
+  });
 });
