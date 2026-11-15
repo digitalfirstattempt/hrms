@@ -19363,7 +19363,8 @@
                 "SUPPORT_REQUEST_RAISED",
                 "SUPPORT_REQUEST_UPDATED",
                 "HEADCOUNT_UNDER_COMMITMENT",
-                "CANDIDATE_SELECTED"
+                "CANDIDATE_SELECTED",
+                "INVOICE_EXPECTED_DUE"
               ]
             }
           }
@@ -39461,7 +39462,8 @@
                 "SUPPORT_REQUEST_RAISED",
                 "SUPPORT_REQUEST_UPDATED",
                 "HEADCOUNT_UNDER_COMMITMENT",
-                "CANDIDATE_SELECTED"
+                "CANDIDATE_SELECTED",
+                "INVOICE_EXPECTED_DUE"
               ],
               "type": "string"
             }
@@ -60362,7 +60364,8 @@
               "SUPPORT_REQUEST_RAISED",
               "SUPPORT_REQUEST_UPDATED",
               "HEADCOUNT_UNDER_COMMITMENT",
-              "CANDIDATE_SELECTED"
+              "CANDIDATE_SELECTED",
+              "INVOICE_EXPECTED_DUE"
             ]
           },
           "message": {
@@ -60521,7 +60524,8 @@
                 "SUPPORT_REQUEST_RAISED",
                 "SUPPORT_REQUEST_UPDATED",
                 "HEADCOUNT_UNDER_COMMITMENT",
-                "CANDIDATE_SELECTED"
+                "CANDIDATE_SELECTED",
+                "INVOICE_EXPECTED_DUE"
               ]
             }
           }
@@ -60592,7 +60596,8 @@
                 "SUPPORT_REQUEST_RAISED",
                 "SUPPORT_REQUEST_UPDATED",
                 "HEADCOUNT_UNDER_COMMITMENT",
-                "CANDIDATE_SELECTED"
+                "CANDIDATE_SELECTED",
+                "INVOICE_EXPECTED_DUE"
               ]
             }
           }
@@ -65841,6 +65846,52 @@
           "gstRatePercent"
         ]
       },
+      "ExpectedInvoiceResponse": {
+        "type": "object",
+        "properties": {
+          "amountPaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "basis": {
+            "type": "string",
+            "enum": [
+              "JD_PERCENT",
+              "JD_FLAT",
+              "CLIENT"
+            ],
+            "nullable": true
+          },
+          "invoiceOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "dueOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "daysToDue": {
+            "type": "integer"
+          },
+          "replacementEndsOn": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "replacementOpen": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "amountPaise",
+          "basis",
+          "invoiceOn",
+          "dueOn",
+          "daysToDue",
+          "replacementEndsOn",
+          "replacementOpen"
+        ]
+      },
       "BillingDueResponse": {
         "type": "object",
         "properties": {
@@ -65887,6 +65938,9 @@
             "type": "number",
             "nullable": true
           },
+          "expected": {
+            "$ref": "#/components/schemas/ExpectedInvoiceResponse"
+          },
           "blockedReason": {
             "type": "string",
             "nullable": true
@@ -65904,6 +65958,7 @@
           "requirement",
           "client",
           "feePaise",
+          "expected",
           "blockedReason"
         ]
       },
@@ -82887,7 +82942,8 @@
               "SUPPORT_REQUEST_RAISED",
               "SUPPORT_REQUEST_UPDATED",
               "HEADCOUNT_UNDER_COMMITMENT",
-              "CANDIDATE_SELECTED"
+              "CANDIDATE_SELECTED",
+              "INVOICE_EXPECTED_DUE"
             ]
           },
           "label": {

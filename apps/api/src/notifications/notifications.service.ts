@@ -15,6 +15,7 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { InterviewRemindersService } from './interview-reminders.service.js';
 import { SlaEscalationService } from './sla-escalation.service.js';
+import { ExpectedInvoiceNoticesService } from './expected-invoice-notices.service.js';
 import { OverdueInvoiceNoticesService } from './overdue-invoice-notices.service.js';
 import { PlanLimitNoticesService } from './plan-limit-notices.service.js';
 import { VendorDocumentNoticesService } from './vendor-document-notices.service.js';
@@ -72,6 +73,7 @@ export class NotificationsService {
     private readonly reminders: InterviewRemindersService,
     private readonly slaEscalation: SlaEscalationService,
     private readonly overdue: OverdueInvoiceNoticesService,
+    private readonly expectedInvoices: ExpectedInvoiceNoticesService,
     private readonly vendorDocuments: VendorDocumentNoticesService,
     private readonly planLimits: PlanLimitNoticesService,
   ) {}
@@ -83,6 +85,7 @@ export class NotificationsService {
     await this.reminders.raiseFor(caller);
     await this.slaEscalation.raiseFor(caller);
     await this.overdue.raiseFor(caller);
+    await this.expectedInvoices.raiseFor(caller);
     await this.vendorDocuments.raiseFor(caller);
     await this.planLimits.raiseFor(caller);
     const where: Prisma.NotificationWhereInput = {
@@ -113,6 +116,7 @@ export class NotificationsService {
     await this.reminders.raiseFor(caller);
     await this.slaEscalation.raiseFor(caller);
     await this.overdue.raiseFor(caller);
+    await this.expectedInvoices.raiseFor(caller);
     await this.vendorDocuments.raiseFor(caller);
     await this.planLimits.raiseFor(caller);
     const count = await this.prisma.notification.count({

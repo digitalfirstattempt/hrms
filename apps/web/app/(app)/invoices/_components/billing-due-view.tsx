@@ -1,8 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { DEFAULT_PAGE_SIZE, MATURITY_STATUSES, MATURITY_STATUS_LABEL, ROLE_LABEL, canAccess, canWriteInvoices, findNavItem, type MaturityStatus } from "@fa/shared";
-import { CalendarClock, Lock, Pencil } from "lucide-react";
+import { CalendarClock, FilePlus, Lock, Pencil } from "lucide-react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { LoadError } from "@/components/patterns/load-error";
 import { PageHeader } from "@/components/patterns/page-header";
@@ -25,6 +26,8 @@ import { useBillingDue, type BillingDue } from "./queries";
 import { InvoicesViewSwitch } from "./view-switch";
 
 const ALL = "all";
+
+const BASIS_LABEL = { JD_PERCENT: "JD percent of CTC", JD_FLAT: "JD fee", CLIENT: "Client fee" } as const;
 
 /** "in 20 days", "today", "15 days ago": how far the maturity day is from today. */
 function maturityNote(days: number): string {
@@ -115,9 +118,11 @@ function BillingDueList() {
                   <TableHead className="hidden text-overline uppercase sm:table-cell">Joined</TableHead>
                   <TableHead className="hidden text-overline uppercase sm:table-cell">Billing days</TableHead>
                   <TableHead className="text-overline uppercase">Matures</TableHead>
-                  <TableHead className="hidden text-overline text-right uppercase sm:table-cell">Fee</TableHead>
+                  <TableHead className="hidden text-overline text-right uppercase sm:table-cell">Expected invoice</TableHead>
+                  <TableHead className="hidden text-overline uppercase md:table-cell">Payment due</TableHead>
+                  <TableHead className="hidden text-overline uppercase lg:table-cell">Replacement until</TableHead>
                   <TableHead className="hidden text-overline uppercase sm:table-cell">Status</TableHead>
-                  {canEdit && <TableHead className="w-12 text-overline uppercase"><span className="sr-only">Edit billing days</span></TableHead>}
+                  {canEdit && <TableHead className="w-28 text-overline uppercase"><span className="sr-only">Actions</span></TableHead>}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -162,12 +167,30 @@ function DueRow({ row, onEdit }: { row: BillingDue; onEdit?: (row: BillingDue) =
           <StatusBadge tone={TONE[row.status]}>{MATURITY_STATUS_LABEL[row.status]}</StatusBadge>
         </div>
       </TableCell>
-      <TableCell className="hidden text-right whitespace-nowrap tabular sm:table-cell">{row.feePaise === null ? "—" : formatPaise(row.feePaise)}</TableCell>
+      <TableCell className="hidden text-right whitespace-nowrap tabular sm:table-cell">
+        {row.expected.amountPaise === null ? "—" : formatPaise(row.expected.amountPaise)}
+        {row.expected.basis && <span className="block text-xs text-muted-foreground">{BASIS_LABEL[row.expected.basis]}</span>}
+      </TableCell>
+      <TableCell className="hidden whitespace-nowrap md:table-cell">
+        <span className={cn("block tabular", row.expected.daysToDue < 0 && "text-danger")}>{formatBusinessDate(row.expected.dueOn)}</span>
+        <span className="block text-xs text-muted-foreground">{maturityNote(row.expected.daysToDue)}</span>
+      </TableCell>
+      <TableCell className="hidden whitespace-nowrap tabular lg:table-cell">
+        {row.expected.replacementEndsOn ? formatBusinessDate(row.expected.replacementEndsOn) : "—"}
+        {row.expected.replacementEndsOn && <span className="block text-xs text-muted-foreground">{row.expected.replacementOpen ? "Open" : "Over"}</span>}
+      </TableCell>
       <TableCell className="hidden sm:table-cell">
         <StatusBadge tone={TONE[row.status]}>{MATURITY_STATUS_LABEL[row.status]}</StatusBadge>
       </TableCell>
       {onEdit && (
-        <TableCell>
+        <TableCell className="whitespace-nowrap">
+          {row.status === "DUE" && !row.blockedReason && (
+            <Button asChild variant="ghost" size="icon">
+              <Link href="/invoices?new=1" aria-label={`Create invoice for ${row.candidate.name}`}>
+                <FilePlus />
+              </Link>
+            </Button>
+          )}
           <Button variant="ghost" size="icon" aria-label={`Edit billing days for ${row.candidate.name}`} onClick={() => onEdit(row)}>
             <Pencil />
           </Button>

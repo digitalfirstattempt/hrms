@@ -5,6 +5,7 @@ import { PlanLimitNoticesService } from './plan-limit-notices.service.js';
 import { NotificationsController } from './notifications.controller.js';
 import { InterviewRemindersService } from './interview-reminders.service.js';
 import { SlaEscalationService } from './sla-escalation.service.js';
+import { ExpectedInvoiceNoticesService } from './expected-invoice-notices.service.js';
 import { OverdueInvoiceNoticesService } from './overdue-invoice-notices.service.js';
 import { VendorDocumentNoticesService } from './vendor-document-notices.service.js';
 import { ReplacementNoticesService } from './replacement-notices.service.js';
@@ -19,6 +20,7 @@ import { NotificationsService } from './notifications.service.js';
     InterviewRemindersService,
     SlaEscalationService,
     OverdueInvoiceNoticesService,
+    ExpectedInvoiceNoticesService,
     VendorDocumentNoticesService,
     ReplacementNoticesService,
     ReplacementNoticeRunner,

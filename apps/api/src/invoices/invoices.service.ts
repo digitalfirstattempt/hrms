@@ -74,6 +74,7 @@ import {
 } from './invoice-eligibility.js';
 import { type BillableRef, billablePage } from './billable-page.js';
 import { billingDuePage } from './billing-due-page.js';
+import { expectedInvoice } from './expected-invoice.js';
 import { receivablesAgingPage } from './receivables-aging.js';
 import type { AccountingExportQuery } from './dto/accounting-export.query.js';
 import { accountingCsv } from './accounting-export.js';
@@ -305,6 +306,8 @@ const BILLING_REQUIREMENT_SELECT = {
   id: true,
   title: true,
   feePaise: true,
+  feePercentBp: true,
+  replacementDays: true,
   clientId: true,
   client: {
     select: {
@@ -332,6 +335,7 @@ const JOINING_SELECT = {
   submissionId: true,
   joiningDate: true,
   billingDays: true,
+  annualCtcPaise: true,
   submission: {
     select: {
       stage: true,
@@ -447,10 +451,25 @@ function toBillable(row: JoiningRow): BillableJoiningResponse {
   };
 }
 
-function toBillingDue(row: JoiningRow, today: string): BillingDueResponse {
+function toBillingDue(
+  row: JoiningRow,
+  today: string,
+  defaultDueDays: number,
+): BillingDueResponse {
   const { candidate, requirement } = row.submission;
   const matures = maturesOn(row.joiningDate, row.billingDays);
   return {
+    expected: expectedInvoice({
+      flatFeePaise: requirementFee(requirement),
+      jdFeeIsOwn: requirement.feePaise !== null,
+      feePercentBp: requirement.feePercentBp,
+      annualCtcPaise: row.annualCtcPaise,
+      joiningDate: fromDbDate(row.joiningDate) as string,
+      maturesOn: matures,
+      creditDays: requirement.client.creditDays ?? defaultDueDays,
+      replacementDays: requirement.replacementDays,
+      today,
+    }),
     joiningId: row.id,
     submissionId: row.submissionId,
     joiningDate: fromDbDate(row.joiningDate) as string,
@@ -754,11 +773,15 @@ export class InvoicesService {
       found.rows.map((r) => r.submission.requirement),
       today,
     );
+    const defaultDueDays = await this.settings.get(
+      'invoices.defaultDueDays',
+      caller.agencyId,
+    );
     const byId = new Map(found.rows.map((row) => [row.id, row]));
     return {
       items: found.ids.flatMap((id) => {
         const row = byId.get(id);
-        return row ? [toBillingDue(row, today)] : [];
+        return row ? [toBillingDue(row, today, defaultDueDays)] : [];
       }),
       total: found.total,
       page: query.page,

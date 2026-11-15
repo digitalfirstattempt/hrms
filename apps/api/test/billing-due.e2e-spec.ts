@@ -269,6 +269,29 @@ describe('Billing due (e2e)', () => {
   });
 
   describe('GET /invoices/billing-due', () => {
+    it('carries the expected invoice: fee, due day from credit days and the JD replacement end (T-1736)', async () => {
+      const client = await makeClient({ billingDays: 10 });
+      await prisma.client.update({
+        where: { id: client.id },
+        data: { creditDays: 15 },
+      });
+      const p = await joined(client, addDays(TODAY, -12));
+      const res = await dueOf(client.id);
+      expect(res.items).toHaveLength(1);
+      expect(
+        (res.items[0] as unknown as { expected: unknown }).expected,
+      ).toMatchObject({
+        amountPaise: 3_600_000,
+        basis: 'CLIENT',
+        invoiceOn: addDays(TODAY, -2),
+        dueOn: addDays(TODAY, 13),
+        daysToDue: 13,
+        replacementEndsOn: null,
+        replacementOpen: false,
+      });
+      expect(p.name).toBeTruthy();
+    });
+
     it('lists upcoming and due placements soonest first, with days left and the fee', async () => {
       const client = await makeClient({ billingDays: 30 });
       const upcoming = await joined(client, addDays(TODAY, -10));

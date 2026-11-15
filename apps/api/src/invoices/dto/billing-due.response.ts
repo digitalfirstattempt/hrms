@@ -6,6 +6,37 @@ import {
   BillableRequirement,
 } from './billable-joining.response.js';
 
+/** What a Joined placement is expected to bill (T-1736, FLOW-039, D-1737): amount before GST, the day to invoice, the payment due day and the replacement period. */
+export class ExpectedInvoiceResponse {
+  /** The fee the invoice is expected to carry, before GST. Null when no fee is agreed. */
+  @ApiProperty({ type: Number, nullable: true })
+  amountPaise: number | null;
+
+  /** Where the amount comes from: the JD's percent of the offered CTC, the JD's own flat fee, or the client's fee. */
+  @ApiProperty({ enum: ['JD_PERCENT', 'JD_FLAT', 'CLIENT'], nullable: true })
+  basis: 'JD_PERCENT' | 'JD_FLAT' | 'CLIENT' | null;
+
+  /** The day the invoice can be raised (the maturity day), `YYYY-MM-DD`. */
+  @ApiProperty({ type: String, format: 'date' })
+  invoiceOn: string;
+
+  /** The day payment is expected: the invoice day plus the client's credit days (else the default due days). */
+  @ApiProperty({ type: String, format: 'date' })
+  dueOn: string;
+
+  /** Days from today (India) to `dueOn`: negative = overdue. */
+  @ApiProperty({ type: 'integer' })
+  daysToDue: number;
+
+  /** Last day of the replacement period (joining date plus the JD's replacement days); null when the JD has none. */
+  @ApiProperty({ type: String, format: 'date', nullable: true })
+  replacementEndsOn: string | null;
+
+  /** True while today is on or before `replacementEndsOn`. */
+  @ApiProperty()
+  replacementOpen: boolean;
+}
+
 /**
  * A joined candidate still to be billed (T-802, D-137): when the placement matures (joining date +
  * the billing days it was scheduled under) and whether that day has come. Per-joining clients only;
@@ -49,6 +80,9 @@ export class BillingDueResponse {
   /** The fee an invoice would bill: the requirement's own, else the client's. Null when none is agreed. */
   @ApiProperty({ type: Number, nullable: true })
   feePaise: number | null;
+
+  @ApiProperty({ type: ExpectedInvoiceResponse })
+  expected: ExpectedInvoiceResponse;
 
   /** Why it cannot be invoiced once due (no fee agreed, client has no GSTIN), or null. */
   @ApiProperty({ type: String, nullable: true })

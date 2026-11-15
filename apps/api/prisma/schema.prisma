@@ -3256,6 +3256,7 @@ enum NotificationKind {
   SUPPORT_REQUEST_UPDATED
   HEADCOUNT_UNDER_COMMITMENT
   CANDIDATE_SELECTED
+  INVOICE_EXPECTED_DUE
 }
 
 /// A to-do given to one person: a task, or a call / WhatsApp follow-up due on a date.
