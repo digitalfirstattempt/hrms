@@ -86,10 +86,7 @@ import {
   DecideVendorStepDto,
   VendorVerificationReasonDto,
 } from './dto/vendor-verification.dto.js';
-import {
-  AcceptVendorAgreementDto,
-  VendorAgreementStatusResponse,
-} from './dto/vendor-agreement-terms.dto.js';
+import { VendorAgreementStatusResponse } from './dto/vendor-agreement-terms.dto.js';
 import {
   RevealedVendorIdentityResponse,
   VendorIdentityResponse,
@@ -633,20 +630,6 @@ export class VendorsController {
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<VendorAgreementStatusResponse> {
     return this.agreementTerms.status(user, id);
-  }
-
-  /** Records that the vendor accepted the version in force (T-1717, D-1710). */
-  @Post(':id/agreement-acceptance')
-  @RequirePermission('vendors', 'edit')
-  @ApiCreatedResponse({ type: VendorAgreementStatusResponse })
-  @ApiConflictResponse({ description: 'The version in force changed.' })
-  @ApiNotFoundResponse({ description: 'Not found or outside your vendors.' })
-  acceptAgreement(
-    @CurrentUser() user: SessionUser,
-    @Param('id', ParseUUIDPipe) id: string,
-    @Body() dto: AcceptVendorAgreementDto,
-  ): Promise<VendorAgreementStatusResponse> {
-    return this.agreementTerms.acceptForVendor(user, id, dto.version);
   }
 
   @Get(':id/verification')

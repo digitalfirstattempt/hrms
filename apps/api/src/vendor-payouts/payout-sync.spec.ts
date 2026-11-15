@@ -282,9 +282,9 @@ describe('syncVendorPayout', () => {
     const where = tx.vendorPayout.findFirst.mock.calls[0][0].where;
     expect(where).toMatchObject({ status: 'DUE', paidPaise: 0 });
     const writes = tx.vendorPayout.updateMany.mock.calls.map((c) => c[0].data);
-    expect(
-      writes.some((d) => 'heldAt' in d || d.status === 'CANCELLED'),
-    ).toBe(false);
+    expect(writes.some((d) => 'heldAt' in d || d.status === 'CANCELLED')).toBe(
+      false,
+    );
     expect(tx.vendorPayoutEvent.create).not.toHaveBeenCalled();
   });
 

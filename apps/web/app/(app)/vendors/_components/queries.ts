@@ -158,16 +158,6 @@ export function useResumeVendorDraft() {
   });
 }
 
-/** The vendor agreement version in force (`GET /vendor-agreement-terms/current`, T-1652); the wizard shows it and sends the version accepted. */
-export function useVendorAgreementTerms(enabled: boolean) {
-  return useQuery({
-    queryKey: [VENDORS, "agreement-terms"],
-    queryFn: () => unwrap(api.GET("/vendor-agreement-terms/current")),
-    enabled,
-    staleTime: 0,
-  });
-}
-
 /** Adds the vendor from the wizard's last step and ends its draft in one request. */
 export function useSubmitVendorDraft() {
   const queryClient = useQueryClient();

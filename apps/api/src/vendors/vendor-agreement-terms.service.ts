@@ -9,6 +9,7 @@ import {
   VENDOR_AGREEMENT_DEFAULT_VERSION,
 } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
+import type { VendorSession } from '../auth/vendor-session.js';
 import { isPlatformOperator } from '../common/agency.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -87,38 +88,46 @@ export class VendorAgreementTermsService {
   }
 
   /**
-   * Staff record that a vendor accepted the version in force (T-1717, D-1710). Until the vendor accepts in the portal
-   * (T-1718) this is how an old vendor, or one added through `POST /vendors`, gets unblocked. The version must be the
-   * one in force when the row is written (409 otherwise); a vendor that already accepted it is a no-op.
+   * The vendor accepts the version in force itself (T-1718, D-1718). `vendor` is the signed-in portal login; only a
+   * main login may accept, and the row keeps who (the login's id, name and email) and when. The version must be the
+   * one in force when the row is written (409 otherwise); a vendor that already accepted it is a no-op. No staff
+   * route writes this row.
    */
-  async acceptForVendor(
-    caller: Pick<SessionUser, 'id' | 'role' | 'agencyId'>,
-    vendorId: string,
+  async acceptAsVendor(
+    vendor: Pick<
+      VendorSession,
+      'id' | 'userId' | 'isMain' | 'contactName' | 'email'
+    >,
     version: number,
     now = new Date(),
   ): Promise<VendorAgreementStatus> {
-    await findVendorInScope(this.prisma, caller, vendorId, { id: true }, true);
+    if (!vendor.isMain) {
+      throw new ForbiddenException(
+        'Only the main vendor login can accept the agreement.',
+      );
+    }
     return this.prisma.$transaction(async (tx) => {
       const agreement = await this.current(tx);
       if (agreement.version !== version) {
         throw new ConflictException(VENDOR_AGREEMENT_CHANGED);
       }
       const existing = await tx.vendorAgreementAcceptance.findUnique({
-        where: { vendorId_version: { vendorId, version } },
+        where: { vendorId_version: { vendorId: vendor.id, version } },
         select: { id: true },
       });
       if (!existing) {
         await tx.vendorAgreementAcceptance.create({
           data: {
-            vendorId,
+            vendorId: vendor.id,
             version,
             bodySnapshot: agreement.body,
-            acceptedById: caller.id,
+            acceptedByVendorUserId: vendor.userId,
+            acceptedByName: `${vendor.contactName} <${vendor.email}>`,
             acceptedAt: now,
           },
         });
       }
-      return vendorAgreementStatus(tx, vendorId);
+      return vendorAgreementStatus(tx, vendor.id);
     });
   }
 }

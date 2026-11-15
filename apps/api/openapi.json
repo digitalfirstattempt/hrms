@@ -29860,52 +29860,6 @@
         ]
       }
     },
-    "/vendors/{id}/agreement-acceptance": {
-      "post": {
-        "operationId": "VendorsController_acceptAgreement",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AcceptVendorAgreementDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/VendorAgreementStatusResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found or outside your vendors."
-          },
-          "409": {
-            "description": "The version in force changed."
-          }
-        },
-        "tags": [
-          "Vendors"
-        ]
-      }
-    },
     "/vendors/{id}/verification": {
       "get": {
         "operationId": "VendorsController_readVerification",
@@ -31242,6 +31196,44 @@
           },
           "403": {
             "description": "Only the main vendor login."
+          }
+        },
+        "tags": [
+          "VendorPortalProfile"
+        ]
+      },
+      "post": {
+        "operationId": "VendorPortalProfileController_accept",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptVendorAgreementDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortalAgreementResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid vendor session."
+          },
+          "403": {
+            "description": "Only the main vendor login."
+          },
+          "409": {
+            "description": "The version in force changed."
           }
         },
         "tags": [
@@ -71769,19 +71761,13 @@
               "AGENCY"
             ],
             "default": "AGENCY"
-          },
-          "acceptedAgreementVersion": {
-            "type": "number",
-            "example": 1,
-            "description": "The agreement version the person read and accepted."
           }
         },
         "required": [
           "name",
           "city",
           "contactName",
-          "contactPhone",
-          "acceptedAgreementVersion"
+          "contactPhone"
         ]
       },
       "VendorAgreementResponse": {
@@ -73358,19 +73344,6 @@
           "accepted"
         ]
       },
-      "AcceptVendorAgreementDto": {
-        "type": "object",
-        "properties": {
-          "version": {
-            "type": "number",
-            "example": 2,
-            "description": "The version in force."
-          }
-        },
-        "required": [
-          "version"
-        ]
-      },
       "VendorVerificationStepResponse": {
         "type": "object",
         "properties": {
@@ -74311,6 +74284,19 @@
           "currentVersion",
           "accepted",
           "body"
+        ]
+      },
+      "AcceptVendorAgreementDto": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "number",
+            "example": 2,
+            "description": "The version in force."
+          }
+        },
+        "required": [
+          "version"
         ]
       },
       "VendorRankingRow": {

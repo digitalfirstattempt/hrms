@@ -8036,22 +8036,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/vendors/{id}/agreement-acceptance": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["VendorsController_acceptAgreement"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/vendors/{id}/verification": {
         parameters: {
             query?: never;
@@ -8493,7 +8477,7 @@ export interface paths {
         };
         get: operations["VendorPortalProfileController_agreement"];
         put?: never;
-        post?: never;
+        post: operations["VendorPortalProfileController_accept"];
         delete?: never;
         options?: never;
         head?: never;
@@ -19726,11 +19710,6 @@ export interface components {
              * @enum {string}
              */
             vendorType: "FREELANCER" | "AGENCY";
-            /**
-             * @description The agreement version the person read and accepted.
-             * @example 1
-             */
-            acceptedAgreementVersion: number;
         };
         VendorAgreementResponse: {
             fileName: string;
@@ -20167,13 +20146,6 @@ export interface components {
             currentVersion: number;
             accepted: boolean;
         };
-        AcceptVendorAgreementDto: {
-            /**
-             * @description The version in force.
-             * @example 2
-             */
-            version: number;
-        };
         VendorVerificationStepResponse: {
             /** @enum {string} */
             step: "IDENTITY" | "TAX" | "BANK";
@@ -20401,6 +20373,13 @@ export interface components {
             accepted: boolean;
             /** @description The text of the version in force. */
             body: string;
+        };
+        AcceptVendorAgreementDto: {
+            /**
+             * @description The version in force.
+             * @example 2
+             */
+            version: number;
         };
         VendorRankingRow: {
             /** @description Position by success rate over the whole list. */
@@ -44600,45 +44579,6 @@ export interface operations {
             };
         };
     };
-    VendorsController_acceptAgreement: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AcceptVendorAgreementDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["VendorAgreementStatusResponse"];
-                };
-            };
-            /** @description Not found or outside your vendors. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description The version in force changed. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
     VendorsController_readVerification: {
         parameters: {
             query?: never;
@@ -45776,6 +45716,50 @@ export interface operations {
             };
             /** @description Only the main vendor login. */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorPortalProfileController_accept: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptVendorAgreementDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalAgreementResponse"];
+                };
+            };
+            /** @description No valid vendor session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the main vendor login. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The version in force changed. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
