@@ -47,6 +47,12 @@ export const CLIENT_FEE_CTC_BASIS_LABEL: Record<ClientFeeCtcBasis, string> = {
 };
 
 /**
+ * Who may read a client's fee edit history (T-1721 fix, Excel FLOW-016: client revenue is for management and finance
+ * only). The service checks the role itself, so a `clients.view` grant to a Recruiter or a default for a TL never opens it.
+ */
+export const CLIENT_FEE_HISTORY_ROLES = ["BOSS", "MANAGER", "ACCOUNTS"] as const;
+
+/**
  * Onboarding approval of a client (T-831, F-098, D-222). The API's Prisma enum
  * `ClientApprovalStatus` uses this list. New clients start `PENDING`; the Owner or the client's
  * Manager decides `APPROVED` or `REJECTED` (a rejection needs a reason).

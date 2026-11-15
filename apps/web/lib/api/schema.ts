@@ -3732,6 +3732,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/clients/{id}/fee-edits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientsController_feeEdits"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/clients/{id}/approval-changes": {
         parameters: {
             query?: never;
@@ -15028,6 +15044,26 @@ export interface components {
             page: number;
             pageSize: number;
         };
+        ClientFeeEditResponse: {
+            /** Format: uuid */
+            id: string;
+            fromSourcingFeePaise: number | null;
+            toSourcingFeePaise: number | null;
+            /** @enum {string|null} */
+            fromFeeCtcBasis: "MONTHLY_CTC" | "TAKE_HOME" | null;
+            /** @enum {string|null} */
+            toFeeCtcBasis: "MONTHLY_CTC" | "TAKE_HOME" | null;
+            reason: string | null;
+            changedBy: components["schemas"]["ClientManager"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        ClientFeeEditPage: {
+            items: components["schemas"]["ClientFeeEditResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
         ClientApprovalChangeResponse: {
             /** Format: uuid */
             id: string;
@@ -15157,6 +15193,7 @@ export interface components {
              * @example 2027-03-31
              */
             contractEndsOn?: string | null;
+            feeChangeReason?: string | null;
         };
         FeeSlabBody: {
             upToCtcPaise: number | null;
@@ -32701,6 +32738,46 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ClientChangePage"];
                 };
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientsController_feeEdits: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientFeeEditPage"];
+                };
+            };
+            /** @description Not the Owner, a Manager or Accounts. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Not found or outside your clients. */
             404: {

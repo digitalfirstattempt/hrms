@@ -851,6 +851,7 @@ model User {
   clientsArchived                 Client[]                             @relation("ClientArchivedBy")
   clientsApprovalDecided          Client[]                             @relation("ClientApprovalDecidedBy")
   clientApprovalChangesMade       ClientApprovalChange[]               @relation("ClientApprovalChangeBy")
+  clientFeeEditsMade              ClientFeeEdit[]                      @relation("ClientFeeEditBy")
   clientEscalationsRaised         ClientEscalation[]                   @relation("ClientEscalationRaisedBy")
   clientEscalationsResolved       ClientEscalation[]                   @relation("ClientEscalationResolvedBy")
   clientEscalationChangesMade     ClientEscalationChange[]             @relation("ClientEscalationChangeBy")
@@ -1410,6 +1411,7 @@ model Client {
   archivedBy               User?                           @relation("ClientArchivedBy", fields: [archivedById], references: [id])
   approvalDecidedBy        User?                           @relation("ClientApprovalDecidedBy", fields: [approvalDecidedById], references: [id])
   approvalChanges          ClientApprovalChange[]
+  feeEdits                 ClientFeeEdit[]
   requirements             Requirement[]
   contacts                 ClientContact[]
   agreements               ClientAgreement[]
@@ -1653,6 +1655,27 @@ model ClientChange {
 }
 
 /// Audit log of a client's approval decisions (T-831, D-224): one row per decision, never edited.
+/// One edit of a client's one-time sourcing fee or fee basis, with before and after (T-1721, D-1721). Written in the edit's transaction.
+model ClientFeeEdit {
+  id                   String             @id @default(uuid())
+  clientId             String
+  fromSourcingFeePaise Int?
+  toSourcingFeePaise   Int?
+  fromFeeCtcBasis      ClientFeeCtcBasis?
+  toFeeCtcBasis        ClientFeeCtcBasis?
+  reason               String?
+  changedById          String
+  createdAt            DateTime           @default(now())
+
+  client    Client @relation(fields: [clientId], references: [id])
+  changedBy User   @relation("ClientFeeEditBy", fields: [changedById], references: [id])
+
+  @@index([clientId])
+  @@index([changedById])
+  @@index([createdAt])
+  @@map("client_fee_edits")
+}
+
 model ClientApprovalChange {
   id          String               @id @default(uuid())
   clientId    String
