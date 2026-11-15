@@ -23,6 +23,7 @@ import {
   MAX_PAYOUT_PAISE,
   payoutOutstandingPaise,
   VENDOR_COMMISSION_BLOCKER_LABEL,
+  type VendorPayoutKind,
 } from '@fa/shared';
 import { standingOf } from '../invoices/gst.js';
 import { formatRupees } from '../payments/rupees.js';
@@ -292,6 +293,8 @@ type PayoutRow = Prisma.VendorPayoutGetPayload<{
 function releasedOf(
   fields: {
     status: string;
+    kind: VendorPayoutKind;
+    basisPoints: number | null;
     amountPaise: number;
     adjustmentPaise: number;
     paidPaise: number;
@@ -300,7 +303,7 @@ function releasedOf(
 ): number {
   if (fields.status === 'CANCELLED') return 0;
   const owed = fields.amountPaise + fields.adjustmentPaise;
-  return Math.max(fields.paidPaise, releasablePaise(owed, invoice));
+  return Math.max(fields.paidPaise, releasablePaise(owed, invoice, fields));
 }
 
 function toResponse(row: PayoutRow, today: string): VendorPayoutResponse {

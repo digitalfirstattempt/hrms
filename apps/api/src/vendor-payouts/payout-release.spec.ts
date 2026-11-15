@@ -28,6 +28,29 @@ describe('releasablePaise', () => {
   });
 });
 
+describe('releasablePaise for a percent payout (T-1729)', () => {
+  const pct = { kind: 'PERCENT_OF_CTC' as const, basisPoints: 1000 };
+  it('pays the percent of the amount received, not a scaled share of it', () => {
+    // 50,000 of 100,000 received; 10 percent of the receipt is 5,000 (owed 8,000), not 8,000 x 50% = 4,000.
+    expect(releasablePaise(8000, inv(50000), pct)).toBe(5000);
+  });
+  it('never exceeds what is owed', () => {
+    expect(releasablePaise(3000, inv(50000), pct)).toBe(3000);
+  });
+  it('releases all once collected in full, and nothing before a receipt', () => {
+    expect(releasablePaise(8000, inv(100000), pct)).toBe(8000);
+    expect(releasablePaise(8000, inv(0), pct)).toBe(0);
+  });
+  it('takes credit notes out of the money collected', () => {
+    expect(releasablePaise(8000, inv(60000, 20000), pct)).toBe(4000);
+  });
+  it('still scales a flat payout by the collected share', () => {
+    expect(
+      releasablePaise(8000, inv(50000), { kind: 'FLAT', basisPoints: null }),
+    ).toBe(4000);
+  });
+});
+
 describe('receiptDueOn', () => {
   it('is the receipt date plus 7 days', () => {
     expect(receiptDueOn('2026-11-25')).toBe('2026-12-02');
