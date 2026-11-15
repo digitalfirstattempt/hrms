@@ -1,4 +1,9 @@
-import { VENDOR_SPECIALTIES, type VendorSpecialty } from '@fa/shared';
+import {
+  VENDOR_AGREEMENT_STATES,
+  VENDOR_SPECIALTIES,
+  type VendorAgreementState,
+  type VendorSpecialty,
+} from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
 
 /**
@@ -30,6 +35,9 @@ export class PortalAgreementResponse {
   @ApiProperty() currentVersion: number;
 
   @ApiProperty() accepted: boolean;
+
+  @ApiProperty({ enum: VENDOR_AGREEMENT_STATES })
+  state: VendorAgreementState;
 
   @ApiProperty({ description: 'The text of the version in force.' })
   body: string;

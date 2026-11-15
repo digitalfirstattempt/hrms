@@ -320,6 +320,28 @@ export function usePortalVerification() {
   });
 }
 
+export type PortalAgreement = components["schemas"]["PortalAgreementResponse"];
+
+/** The agreement in force and whether this vendor accepted it (`GET /vendor-portal/agreement`, T-1717, T-1740); main login only. */
+export function usePortalAgreement(enabled: boolean) {
+  return useQuery({
+    queryKey: [VENDOR_PORTAL, "agreement"],
+    queryFn: () => unwrap(api.GET("/vendor-portal/agreement")),
+    enabled,
+  });
+}
+
+/** The vendor accepts the version in force itself (`POST /vendor-portal/agreement`, T-1718); the answer opens the portal. */
+export function useAcceptAgreement() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (version: number) => unwrap(api.POST("/vendor-portal/agreement", { body: { version } })),
+    onSuccess: (agreement) => queryClient.setQueryData([VENDOR_PORTAL, "agreement"], agreement),
+    // A 409 means the version changed under the vendor: read the new text.
+    onError: () => queryClient.invalidateQueries({ queryKey: [VENDOR_PORTAL, "agreement"] }),
+  });
+}
+
 /** The signed-in vendor's own specialties, preferred cities and sourcing capacity (`GET /vendor-portal/profile`, T-960, D-408); main login only. */
 export function usePortalProfile() {
   return useQuery({

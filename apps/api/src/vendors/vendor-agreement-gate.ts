@@ -2,6 +2,7 @@ import { ConflictException } from '@nestjs/common';
 import {
   VENDOR_AGREEMENT_DEFAULT_VERSION,
   VENDOR_AGREEMENT_REQUIRED,
+  type VendorAgreementState,
 } from '@fa/shared';
 import type { Prisma } from '../generated/prisma/client.js';
 
@@ -17,7 +18,47 @@ export type VendorAgreementStatus = {
   currentVersion: number;
   /** True when the vendor accepted the version in force. */
   accepted: boolean;
+  /** Active, Acceptance pending (never accepted) or Re-acceptance pending (accepted an older version). */
+  state: VendorAgreementState;
 };
+
+/** The one place the state is derived from the two versions (T-1742). */
+export function agreementState(
+  acceptedVersion: number | null,
+  currentVersion: number,
+): VendorAgreementState {
+  if (acceptedVersion === null) return 'ACCEPTANCE_PENDING';
+  return acceptedVersion >= currentVersion ? 'ACTIVE' : 'REACCEPTANCE_PENDING';
+}
+
+/** The state of each vendor on a page in two queries, so a list never asks once per row (T-1742). */
+export async function vendorAgreementStates(
+  db: Pick<
+    Prisma.TransactionClient,
+    'vendorAgreementTerm' | 'vendorAgreementAcceptance'
+  >,
+  vendorIds: string[],
+): Promise<Map<string, VendorAgreementState>> {
+  const [term, rows] = await Promise.all([
+    db.vendorAgreementTerm.findFirst({
+      orderBy: { version: 'desc' },
+      select: { version: true },
+    }),
+    db.vendorAgreementAcceptance.groupBy({
+      by: ['vendorId'],
+      where: { vendorId: { in: vendorIds } },
+      _max: { version: true },
+    }),
+  ]);
+  const currentVersion = term?.version ?? VENDOR_AGREEMENT_DEFAULT_VERSION;
+  const latest = new Map(rows.map((r) => [r.vendorId, r._max.version]));
+  return new Map(
+    vendorIds.map((id) => [
+      id,
+      agreementState(latest.get(id) ?? null, currentVersion),
+    ]),
+  );
+}
 
 /**
  * Where a vendor stands on the agreement in force (T-1717, D-1710). A vendor with no acceptance (approved before
@@ -44,6 +85,7 @@ export async function vendorAgreementStatus(
     acceptedVersion,
     currentVersion,
     accepted: acceptedVersion !== null && acceptedVersion >= currentVersion,
+    state: agreementState(acceptedVersion, currentVersion),
   };
 }
 

@@ -73336,6 +73336,14 @@
               "REJECTED"
             ]
           },
+          "agreementState": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "ACCEPTANCE_PENDING",
+              "REACCEPTANCE_PENDING"
+            ]
+          },
           "suspension": {
             "nullable": true,
             "type": "object",
@@ -73400,6 +73408,7 @@
           "vendorType",
           "registrationSource",
           "verificationStatus",
+          "agreementState",
           "suspension",
           "owner",
           "candidatesCount",
@@ -75620,6 +75629,14 @@
           "accepted": {
             "type": "boolean"
           },
+          "state": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "ACCEPTANCE_PENDING",
+              "REACCEPTANCE_PENDING"
+            ]
+          },
           "body": {
             "type": "string",
             "description": "The text of the version in force."
@@ -75630,6 +75647,7 @@
           "acceptedVersion",
           "currentVersion",
           "accepted",
+          "state",
           "body"
         ]
       },

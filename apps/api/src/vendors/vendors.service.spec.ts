@@ -154,6 +154,9 @@ describe('VendorsService', () => {
   const vendorDocument = { groupBy: vi.fn() };
   // How many requests wait on staff per vendor (T-1011): none unless a test says so.
   const vendorDocumentRequest = { groupBy: vi.fn() };
+  // The agreement in force and each vendor's latest acceptance (T-1742): version 1, nobody accepted, unless a test says so.
+  const vendorAgreementTerm = { findFirst: vi.fn() };
+  const vendorAgreementAcceptance = { groupBy: vi.fn() };
   const documents = {
     ensure: vi.fn().mockResolvedValue(undefined),
     flagChanged: vi.fn().mockResolvedValue(undefined),
@@ -172,6 +175,8 @@ describe('VendorsService', () => {
     vendorPayout,
     vendorDocument,
     vendorDocumentRequest,
+    vendorAgreementTerm,
+    vendorAgreementAcceptance,
     user,
     vendorUser,
     vendorStatusChange,
@@ -187,6 +192,8 @@ describe('VendorsService', () => {
     vendorPayout.groupBy.mockResolvedValue([]);
     vendorDocument.groupBy.mockResolvedValue([]);
     vendorDocumentRequest.groupBy.mockResolvedValue([]);
+    vendorAgreementTerm.findFirst.mockResolvedValue(null);
+    vendorAgreementAcceptance.groupBy.mockResolvedValue([]);
     service = new VendorsService(
       prisma,
       documents as unknown as VendorDocumentsService,
@@ -234,6 +241,27 @@ describe('VendorsService', () => {
     expect(where.AND[1]).toEqual({
       documents: { some: { dueOn: { lte: expect.any(Date) } } },
     });
+  });
+
+  it('shows the agreement state of each vendor from one grouped query (T-1742)', async () => {
+    vendor.findMany.mockResolvedValue([
+      row,
+      { ...row, id: 'v-2' },
+      { ...row, id: 'v-3' },
+    ]);
+    vendor.count.mockResolvedValue(3);
+    vendorAgreementTerm.findFirst.mockResolvedValue({ version: 2 });
+    vendorAgreementAcceptance.groupBy.mockResolvedValue([
+      { vendorId: row.id, _max: { version: 2 } },
+      { vendorId: 'v-2', _max: { version: 1 } },
+    ]);
+    const page = await service.list(boss, query());
+    expect(page.items.map((i) => i.agreementState)).toEqual([
+      'ACTIVE',
+      'REACCEPTANCE_PENDING',
+      'ACCEPTANCE_PENDING',
+    ]);
+    expect(vendorAgreementAcceptance.groupBy).toHaveBeenCalledTimes(1);
   });
 
   it('filesWaiting keeps vendors with a Submitted request and counts them in one grouped query (D-571)', async () => {

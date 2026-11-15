@@ -302,4 +302,60 @@ describe('Vendor agreement gate (e2e)', () => {
       .expect(403);
     await accept(cookie, current).expect(201);
   });
+
+  it('blocks put-forward over HTTP on a new version, and the staff vendor view moves Re-acceptance pending to Active (T-1717, T-1742)', async () => {
+    const { id, cookie } = await createVendor();
+    const staffState = async () =>
+      (
+        await http()
+          .get(`/api/v1/vendors/${id}`)
+          .set('Cookie', managerCookie)
+          .expect(200)
+      ).body.agreementState as string;
+    const v = (
+      await http().get('/api/v1/vendor-portal/agreement').set('Cookie', cookie)
+    ).body.currentVersion as number;
+    expect(await staffState()).toBe('ACCEPTANCE_PENDING');
+    await accept(cookie, v).expect(201);
+    expect(await staffState()).toBe('ACTIVE');
+    const added = await addCandidate(cookie);
+    expect(added.status, JSON.stringify(added.body)).toBe(201);
+    const candidateId = added.body.id as string;
+
+    const published = await prisma.vendorAgreementTerm.create({
+      data: { version: v + 1, body: 'Deepa newer terms', createdById: boss.id },
+      select: { id: true },
+    });
+    publishedVersions.push(published.id);
+    expect(await staffState()).toBe('REACCEPTANCE_PENDING');
+    const list = await http()
+      .get('/api/v1/vendors')
+      .query({ pageSize: 100 })
+      .set('Cookie', bossCookie)
+      .expect(200);
+    expect(
+      list.body.items.find((x: { id: string }) => x.id === id)?.agreementState,
+    ).toBe('REACCEPTANCE_PENDING');
+    const portal = await http()
+      .get('/api/v1/vendor-portal/agreement')
+      .set('Cookie', cookie)
+      .expect(200);
+    expect(portal.body.state).toBe('REACCEPTANCE_PENDING');
+
+    const put = (requirementId: string) =>
+      http()
+        .post(`/api/v1/vendor-portal/submissions/${candidateId}/submit`)
+        .set('Cookie', cookie)
+        .set('X-Requested-With', 'fetch')
+        .send({ requirementId });
+    const blocked = await put(randomUUID());
+    expect(blocked.status).toBe(409);
+    expect(blocked.body.message).toBe(VENDOR_AGREEMENT_REQUIRED);
+
+    await accept(cookie, v + 1).expect(201);
+    expect(await staffState()).toBe('ACTIVE');
+    // Past the agreement gate: the unknown job is now the refusal, not the agreement.
+    const past = await put(randomUUID());
+    expect(past.status).toBe(400);
+  });
 });

@@ -25,6 +25,7 @@ import { VendorCommercial } from "./vendor-commercial";
 import { VendorDocuments } from "./vendor-documents";
 import { VendorIdentity } from "./vendor-identity";
 import { VendorVerification } from "./vendor-verification";
+import { VendorAgreementBadge } from "./vendor-agreement-badge";
 import { VendorVerificationBadge } from "./vendor-verification-badge";
 import { VendorLogin } from "./vendor-login";
 import { VendorPayouts } from "./vendor-payouts";
@@ -131,6 +132,7 @@ function VendorDetail({ vendorId, onClose, onEdit }: { vendorId: string; onClose
           <SheetTitle>{vendor.name}</SheetTitle>
           <VendorStatusBadge status={vendor.status} />
           <VendorVerificationBadge status={vendor.verificationStatus} />
+          <VendorAgreementBadge state={vendor.agreementState} />
         </div>
         <SheetDescription>{vendor.city}</SheetDescription>
         <div className="mt-2 flex gap-2">

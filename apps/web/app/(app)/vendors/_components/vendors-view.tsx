@@ -25,6 +25,7 @@ import { VendorDraftsSheet } from "./vendor-drafts-sheet";
 import { VendorFormSheet } from "./vendor-form-sheet";
 import { StatusBadge } from "@/components/patterns/status-badge";
 import { VendorStatusBadge } from "./vendor-status-badge";
+import { VendorAgreementBadge } from "./vendor-agreement-badge";
 import { VendorVerificationBadge } from "./vendor-verification-badge";
 import { VendorsViewSwitch } from "./view-switch";
 import { useManagerOptions, useResumeVendorDraft, useVendors, type Vendor, type VendorDraft } from "./queries";
@@ -276,6 +277,11 @@ function VendorList({ title, purpose }: { title: string; purpose: string }) {
                       {vendor.verificationStatus !== "APPROVED" && (
                         <span className="mt-1 block">
                           <VendorVerificationBadge status={vendor.verificationStatus} />
+                        </span>
+                      )}
+                      {vendor.agreementState !== "ACTIVE" && (
+                        <span className="mt-1 block">
+                          <VendorAgreementBadge state={vendor.agreementState} />
                         </span>
                       )}
                       {vendor.filesWaitingCount > 0 && (
