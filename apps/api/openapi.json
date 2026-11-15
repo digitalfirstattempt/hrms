@@ -19446,6 +19446,45 @@
         ]
       }
     },
+    "/replacement-cases/{id}/email-reminder": {
+      "post": {
+        "operationId": "ReplacementCasesController_emailReminder",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplacementReminderEmailResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          },
+          "409": {
+            "description": "The case is closed, or email is not set up."
+          },
+          "502": {
+            "description": "The mail server refused the email."
+          }
+        },
+        "tags": [
+          "ReplacementCases"
+        ]
+      }
+    },
     "/replacement-cases": {
       "get": {
         "operationId": "ReplacementCasesController_list",
@@ -60274,6 +60313,19 @@
         },
         "required": [
           "muted"
+        ]
+      },
+      "ReplacementReminderEmailResponse": {
+        "type": "object",
+        "properties": {
+          "recipients": {
+            "type": "number",
+            "description": "Addresses the email went to, CC included.",
+            "example": 3
+          }
+        },
+        "required": [
+          "recipients"
         ]
       },
       "ReplacementClient": {

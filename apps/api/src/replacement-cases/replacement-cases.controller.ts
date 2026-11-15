@@ -9,6 +9,7 @@ import {
   Query,
 } from '@nestjs/common';
 import {
+  ApiBadGatewayResponse,
   ApiConflictResponse,
   ApiCreatedResponse,
   ApiNotFoundResponse,
@@ -31,7 +32,9 @@ import {
   ReplacementCasePage,
   ReplacementCaseResponse,
 } from './dto/replacement-case.response.js';
+import { ReplacementReminderEmailResponse } from './dto/replacement-reminder-email.response.js';
 import { ReplacementCasesService } from './replacement-cases.service.js';
+import { ReplacementReminderMailService } from './replacement-reminder-mail.service.js';
 
 /**
  * Replacement cases (T-1650, D-1181). Reads: Owner, Manager, TL and the Recruiter (own placements); writes: Owner,
@@ -40,7 +43,25 @@ import { ReplacementCasesService } from './replacement-cases.service.js';
 @Controller('replacement-cases')
 @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
 export class ReplacementCasesController {
-  constructor(private readonly cases: ReplacementCasesService) {}
+  constructor(
+    private readonly cases: ReplacementCasesService,
+    private readonly reminderMail: ReplacementReminderMailService,
+  ) {}
+
+  @Post(':id/email-reminder')
+  @HttpCode(200)
+  @Roles(...REPLACEMENT_CASE_READ_ROLES)
+  @ApiOkResponse({ type: ReplacementReminderEmailResponse })
+  @ApiConflictResponse({
+    description: 'The case is closed, or email is not set up.',
+  })
+  @ApiBadGatewayResponse({ description: 'The mail server refused the email.' })
+  emailReminder(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<ReplacementReminderEmailResponse> {
+    return this.reminderMail.send(user, id);
+  }
 
   @Get()
   @Roles(...REPLACEMENT_CASE_READ_ROLES)
