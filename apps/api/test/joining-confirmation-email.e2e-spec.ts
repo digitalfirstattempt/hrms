@@ -116,7 +116,7 @@ describe('Joining confirmation email (e2e)', () => {
         createdById: manager.id,
       },
     });
-    return { manager, recruiter, submissionId: submission.id, vendorEmail };
+    return { manager, tl, recruiter, submissionId: submission.id, vendorEmail };
   }
 
   const move = async (
@@ -174,8 +174,9 @@ describe('Joining confirmation email (e2e)', () => {
     }
   });
 
-  it('sends one mail to the recruiter and vendor with the Manager in CC', async () => {
-    const { manager, recruiter, submissionId, vendorEmail } = await setup(true);
+  it('sends one mail to the recruiter and vendor with the reporting manager, not the client Manager, in CC', async () => {
+    const { manager, tl, recruiter, submissionId, vendorEmail } =
+      await setup(true);
     sent.length = 0;
     const res = await move(manager, submissionId, 'JOINED');
     expect(res.status, JSON.stringify(res.body)).toBe(200);
@@ -188,7 +189,7 @@ describe('Joining confirmation email (e2e)', () => {
     expect(mail.to.map((a) => a.address).sort()).toEqual(
       [recruiter.email, vendorEmail].sort(),
     );
-    expect(mail.cc.map((a) => a.address)).toEqual([manager.email]);
+    expect(mail.cc.map((a) => a.address)).toEqual([tl.email]);
     expect(mail.subject).toMatch(/^Joining confirmed: Deepa /);
   });
 

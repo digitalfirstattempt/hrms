@@ -5,7 +5,7 @@ import { joiningConfirmationMail } from './joining-confirmation-mail.js';
 import { MailSendError, MailService } from './mail.service.js';
 
 /**
- * The confirmation a move to Joined emails (T-1639): recruiter and vendor, Manager in CC. Best effort and
+ * The confirmation a move to Joined emails (T-1639): recruiter and vendor, the recruiter's reporting manager in CC. Best effort and
  * after the move has committed: mail not set up or a refused send is logged and never undoes or fails the
  * move. Call it once per move to Joined, from the controllers.
  */
@@ -24,7 +24,12 @@ export class JoiningConfirmationService {
       const s = await this.prisma.submission.findUnique({
         where: { id: submissionId },
         select: {
-          owner: { select: { email: true } },
+          owner: {
+            select: {
+              email: true,
+              reportsTo: { select: { email: true, archivedAt: true } },
+            },
+          },
           joining: { select: { joiningDate: true } },
           candidate: {
             select: { name: true, vendor: { select: { contactEmail: true } } },
@@ -44,6 +49,11 @@ export class JoiningConfirmationService {
       });
       if (!s) return;
       const { client } = s.requirement;
+      // CC the recruiter's reporting manager (FLOW-040). Without one, or an archived one, fall back to the
+      // client's Manager so the line is never left uncopied.
+      const reporting = s.owner.reportsTo;
+      const manager =
+        reporting && !reporting.archivedAt ? reporting : client.manager;
       await this.mail.send(
         joiningConfirmationMail({
           candidate: s.candidate.name,
@@ -52,7 +62,7 @@ export class JoiningConfirmationService {
           joiningDate: s.joining ? fromDbDate(s.joining.joiningDate) : null,
           recruiterEmail: s.owner.email,
           vendorEmail: s.candidate.vendor?.contactEmail ?? null,
-          managerEmail: client.manager.archivedAt ? null : client.manager.email,
+          managerEmail: manager.archivedAt ? null : manager.email,
         }),
       );
     } catch (err) {
