@@ -455,6 +455,60 @@ describe('AttendanceService.checkOut', () => {
   });
 });
 
+describe('AttendanceService.checkOut: active-hours shortfall (T-1634, T-1726)', () => {
+  const OUT_AFTER_4H = new Date('2026-10-13T08:15:00Z'); // 4 hours after NOW
+  function withTarget(target: number) {
+    const prisma = mock({
+      existing: { id: 'a1', checkOutAt: null },
+      todayRecord: row({ checkOutAt: OUT_AFTER_4H }),
+    });
+    const create = vi.fn().mockResolvedValue({ id: 's1' });
+    Object.assign(prisma, { attendanceShortfall: { create } });
+    const svc = new AttendanceService(
+      prisma as unknown as PrismaService,
+      {
+        rules: vi
+          .fn()
+          .mockResolvedValue({ weeklyOffs: [], holidays: new Map() }),
+      } as unknown as LeavePolicyService,
+      {
+        get: vi.fn().mockResolvedValue(target),
+      } as unknown as AppSettingsService,
+    );
+    return { prisma, create, svc };
+  }
+
+  it('raises a pending shortfall for the minutes missing under the target', async () => {
+    const { create, svc } = withTarget(7 * 60);
+    await svc.checkOut(caller(), OUT_AFTER_4H);
+    expect(create).toHaveBeenCalledTimes(1);
+    // Only the facts: no status and no decision, so the row starts PENDING by default.
+    expect(create.mock.calls[0]?.[0].data).toEqual({
+      attendanceDayId: 'a1',
+      targetMinutes: 420,
+      shortMinutes: 180,
+    });
+  });
+
+  it('never makes a half day on its own: check-out writes only the check-out time', async () => {
+    const { prisma, svc } = withTarget(7 * 60);
+    await svc.checkOut(caller(), OUT_AFTER_4H);
+    expect(prisma.attendanceDay.updateMany).toHaveBeenCalledWith({
+      where: { id: 'a1', checkOutAt: null },
+      data: { checkOutAt: OUT_AFTER_4H },
+    });
+  });
+
+  it('raises nothing when the target is met or switched off (0)', async () => {
+    const met = withTarget(4 * 60);
+    await met.svc.checkOut(caller(), OUT_AFTER_4H);
+    expect(met.create).not.toHaveBeenCalled();
+    const off = withTarget(0);
+    await off.svc.checkOut(caller(), OUT_AFTER_4H);
+    expect(off.create).not.toHaveBeenCalled();
+  });
+});
+
 describe('AttendanceService.today', () => {
   it('is ON_LEAVE with no record when approved leave covers the day', async () => {
     const prisma = mock({ onLeave: true });

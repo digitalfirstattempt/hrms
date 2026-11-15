@@ -11940,6 +11940,7 @@ export interface components {
             leaveHalf: boolean;
             holiday: string | null;
             weeklyOff: boolean;
+            shortfallHalfDay: boolean;
         };
         AttendanceMonthSummary: {
             daysPresent: number;
@@ -11948,6 +11949,7 @@ export interface components {
             daysOnLeave: number;
             openDays: number;
             workedMinutes: number;
+            shortfallHalfDays: number;
         };
         AttendanceMonthResponse: {
             /** @example 2026-10 */
@@ -12096,6 +12098,7 @@ export interface components {
             decidedAt: string | null;
             note: string | null;
             canDecide: boolean;
+            countsAsHalfDay: boolean;
         };
         ShortfallPage: {
             items: components["schemas"]["ShortfallResponse"][];
@@ -12103,8 +12106,9 @@ export interface components {
             page: number;
             pageSize: number;
         };
-        ShortfallNoteDto: {
-            note?: string | null;
+        ApproveShortfallDto: {
+            /** @example Client call ran over; counts as a half day. */
+            note: string;
         };
         RejectShortfallDto: {
             /** @example No approved reason for the missing hours. */
@@ -25860,7 +25864,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ShortfallNoteDto"];
+                "application/json": components["schemas"]["ApproveShortfallDto"];
             };
         };
         responses: {

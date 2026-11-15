@@ -250,7 +250,7 @@ export const APP_SETTINGS = {
     max: 1440,
     label: "Daily active-hours target (minutes)",
     description:
-      "Minutes a person should work in a day, breaks taken out (D-156). A checked-out day under it raises a shortfall their manager approves (excused) or rejects. 0 turns the target off.",
+      "Minutes a person should work in a day, breaks taken out (D-156). A checked-out day under it raises a shortfall their manager approves (the day counts as a half day) or rejects. 0 turns the target off.",
   },
   "presence.idleMinutes": {
     type: "integer",
