@@ -194,6 +194,9 @@ describe('Submissions (e2e)', () => {
       where: { submission: mine },
     });
     await prisma.submission.deleteMany({ where: mine });
+    await prisma.rejectionReason.deleteMany({
+      where: { label: { startsWith: 'Salary ' }, submissions: { none: {} } },
+    });
     await prisma.candidate.deleteMany({ where: { ownerId: { in: userIds } } });
     await prisma.requirementAssignment.deleteMany({
       where: { userId: { in: userIds } },
@@ -518,6 +521,61 @@ describe('Submissions (e2e)', () => {
         requirementId: randomUUID(),
       }).expect(403);
       await get(accountsCookie, '/submissions').expect(403);
+    });
+  });
+
+  describe('GET /submissions/:id/earlier-attempts (T-1754, FLOW-023)', () => {
+    it('a retry after 30 days shows the earlier rejection reason and remarks; before that the API answers 409', async () => {
+      const { candidate, requirement, bossCookie, otherCookie, submission } =
+        await submitted();
+      const reason = await prisma.rejectionReason.create({
+        data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
+          label: `Salary ${randomUUID().slice(0, 6)}`,
+          vendorFeedback: 'Not a fit',
+        },
+        select: { id: true, label: true },
+      });
+      await dropAt(submission.id, '5 days');
+      await prisma.submissionStageChange.updateMany({
+        where: { submissionId: submission.id, toStage: 'DROPPED' },
+        data: { note: 'Wanted more pay' },
+      });
+      await prisma.submission.update({
+        where: { id: submission.id },
+        data: { rejectionReasonId: reason.id },
+      });
+      const body = { candidateId: candidate.id, requirementId: requirement.id };
+      await post(bossCookie, '/submissions', body).expect(409);
+
+      await dropAt(submission.id, '31 days');
+      const again = await post(bossCookie, '/submissions', body).expect(201);
+      const path = `/submissions/${again.body.id}/earlier-attempts`;
+
+      const res = await get(bossCookie, path).expect(200);
+      const dropped = res.body.items.find(
+        (i: { toStage: string }) => i.toStage === 'DROPPED',
+      );
+      expect(dropped).toMatchObject({
+        submissionId: submission.id,
+        attemptRejectionReason: reason.label,
+      });
+      expect(
+        res.body.items.every(
+          (i: { submissionId: string }) => i.submissionId === submission.id,
+        ),
+      ).toBe(true);
+      // The new submission's own log is not part of it.
+      expect(res.body.total).toBe(res.body.items.length);
+
+      // A Recruiter outside the earlier attempt's scope sees none of it (and a stranger 404s).
+      await get(otherCookie, path).expect(404);
+      // The first submission has no earlier attempt.
+      const first = await get(
+        bossCookie,
+        `/submissions/${submission.id}/earlier-attempts`,
+      ).expect(200);
+      expect(first.body.total).toBe(0);
     });
   });
 

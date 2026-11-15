@@ -30,6 +30,7 @@ import { MoveSubmissionDto } from './dto/move-submission.dto.js';
 import {
   JoiningEmailPage,
   StageChangePage,
+  EarlierAttemptPage,
   StageChangeResponse,
   StageRemarkEditPage,
   SubmissionPage,
@@ -94,6 +95,18 @@ export class SubmissionsController {
     @Query() query: PaginationQuery,
   ): Promise<StageChangePage> {
     return this.submissions.stageChanges(user, id, query);
+  }
+
+  /** Stage log and remarks of earlier dropped attempts on the same job, newest first (T-1754, FLOW-023). */
+  @Get(':id/earlier-attempts')
+  @ApiOkResponse({ type: EarlierAttemptPage })
+  @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
+  earlierAttempts(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: PaginationQuery,
+  ): Promise<EarlierAttemptPage> {
+    return this.submissions.earlierAttempts(user, id, query);
   }
 
   /** The joining confirmation send history, newest first (T-1728). Same scope as the submission. */

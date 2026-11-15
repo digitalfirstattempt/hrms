@@ -54,6 +54,7 @@ import {
 import type {
   JoiningEmailPage,
   StageChangePage,
+  EarlierAttemptPage,
   StageChangeResponse,
   StageRemarkEditPage,
   SubmissionPage,
@@ -538,6 +539,69 @@ export class SubmissionsService {
       items: rows.map(({ _count, ...row }) => ({
         ...row,
         editCount: _count.noteEdits,
+        createdAt: row.createdAt.toISOString(),
+      })),
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+    };
+  }
+
+  /**
+   * The stage log and remarks of earlier attempts on the same candidate and job (T-1754, FLOW-023): a
+   * retry after the 30 days is a new submission, so the old one's rejection and remarks are read from it.
+   * Only earlier submissions in the caller's scope count, so a Recruiter sees their own attempts.
+   */
+  async earlierAttempts(
+    caller: Caller,
+    id: string,
+    query: PaginationQuery,
+  ): Promise<EarlierAttemptPage> {
+    const current = await this.visible(caller, id);
+    const where: Prisma.SubmissionStageChangeWhereInput = {
+      submission: {
+        AND: [
+          {
+            candidateId: current.candidate.id,
+            requirementId: current.requirement.id,
+            id: { not: id },
+            createdAt: { lt: current.createdAt },
+          },
+          submissionScope(caller),
+          LIVE_SUBMISSION,
+        ],
+      },
+    };
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.submissionStageChange.findMany({
+        where,
+        select: {
+          id: true,
+          submissionId: true,
+          fromStage: true,
+          toStage: true,
+          note: true,
+          changedBy: PERSON,
+          createdAt: true,
+          _count: { select: { noteEdits: true } },
+          submission: {
+            select: {
+              owner: PERSON,
+              rejectionReason: { select: { label: true } },
+            },
+          },
+        },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        ...pageArgs(query),
+      }),
+      this.prisma.submissionStageChange.count({ where }),
+    ]);
+    return {
+      items: rows.map(({ _count, submission, ...row }) => ({
+        ...row,
+        editCount: _count.noteEdits,
+        attemptOwner: submission.owner,
+        attemptRejectionReason: submission.rejectionReason?.label ?? null,
         createdAt: row.createdAt.toISOString(),
       })),
       total,

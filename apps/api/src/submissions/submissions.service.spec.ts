@@ -717,6 +717,62 @@ describe('SubmissionsService', () => {
     });
   });
 
+  describe('earlierAttempts (T-1754, FLOW-023)', () => {
+    const page = { page: 1, pageSize: 20 };
+    const row = (reason: { label: string } | null, note: string | null) => ({
+      id: OTHER,
+      submissionId: '5f5f5f5f-1111-4111-8111-000000000001',
+      fromStage: 'SHORTLISTED',
+      toStage: 'DROPPED',
+      note,
+      changedBy: { id: ME, name: 'Deepa' },
+      createdAt: CREATED,
+      _count: { noteEdits: 1 },
+      submission: { owner: { id: ME, name: 'Deepa' }, rejectionReason: reason },
+    });
+
+    it('pages the log of other submissions of the same candidate and job, in scope', async () => {
+      prisma.submissionStageChange.findMany.mockResolvedValueOnce([
+        row({ label: 'Salary expectation' }, 'Salary too high'),
+      ]);
+      prisma.submissionStageChange.count.mockResolvedValueOnce(1);
+      const res = await service.earlierAttempts(as('TL'), SUBMISSION, page);
+      const args = prisma.submissionStageChange.findMany.mock.calls[0][0] as {
+        where: { submission: { AND: unknown[] } };
+      };
+      expect(args.where.submission.AND[0]).toEqual({
+        candidateId: CANDIDATE,
+        requirementId: REQUIREMENT,
+        id: { not: SUBMISSION },
+        createdAt: { lt: CREATED },
+      });
+      expect(args.where.submission.AND).toHaveLength(3);
+      expect(res.items[0]).toMatchObject({
+        note: 'Salary too high',
+        editCount: 1,
+        attemptRejectionReason: 'Salary expectation',
+        attemptOwner: { id: ME, name: 'Deepa' },
+      });
+    });
+
+    it('has no reason when none was chosen', async () => {
+      prisma.submissionStageChange.findMany.mockResolvedValueOnce([
+        row(null, null),
+      ]);
+      prisma.submissionStageChange.count.mockResolvedValueOnce(1);
+      const res = await service.earlierAttempts(as('TL'), SUBMISSION, page);
+      expect(res.items[0].attemptRejectionReason).toBeNull();
+    });
+
+    it('is a 404 outside the caller’s scope and reads nothing', async () => {
+      prisma.submission.findFirst.mockResolvedValueOnce(null);
+      await expect(
+        service.earlierAttempts(as('RECRUITER'), SUBMISSION, page),
+      ).rejects.toThrow(NotFoundException);
+      expect(prisma.submissionStageChange.findMany).not.toHaveBeenCalled();
+    });
+  });
+
   describe('same job block (T-1727, FLOW-023)', () => {
     const now = new Date('2026-12-01T00:00:00Z');
 
