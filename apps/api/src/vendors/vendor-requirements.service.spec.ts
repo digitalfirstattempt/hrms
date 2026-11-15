@@ -55,8 +55,15 @@ function setup() {
       create: vi.fn().mockResolvedValue(assignment),
       deleteMany: vi.fn().mockResolvedValue({ count: 1 }),
     },
-    $transaction: vi.fn().mockResolvedValue([[assignment], 21]),
+    requirementPayoutTerm: { findFirst: vi.fn().mockResolvedValue(null) },
+    requirementPayoutTermChange: { create: vi.fn() },
+    $transaction: vi.fn(),
   };
+  prisma.$transaction.mockImplementation(async (arg: unknown) =>
+    typeof arg === 'function'
+      ? (arg as (t: typeof prisma) => unknown)(prisma)
+      : [[assignment], 21],
+  );
   return {
     prisma,
     service: new VendorRequirementsService(prisma as unknown as PrismaService),

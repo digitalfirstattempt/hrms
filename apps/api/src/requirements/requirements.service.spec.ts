@@ -127,6 +127,8 @@ describe('RequirementsService rules', () => {
       'create' | 'findMany' | 'count',
       ReturnType<typeof vi.fn>
     >;
+    requirementPayoutTerm: Record<'findFirst', ReturnType<typeof vi.fn>>;
+    requirementPayoutTermChange: Record<'create', ReturnType<typeof vi.fn>>;
     requirementVendorPublicationChange: Record<
       'create',
       ReturnType<typeof vi.fn>
@@ -177,6 +179,9 @@ describe('RequirementsService rules', () => {
         count: vi.fn(),
       },
       requirementChange: { create: vi.fn(), findMany: vi.fn(), count: vi.fn() },
+      // Taking someone off clears their payout term (T-1733); none here.
+      requirementPayoutTerm: { findFirst: vi.fn().mockResolvedValue(null) },
+      requirementPayoutTermChange: { create: vi.fn() },
       requirementVendorPublicationChange: { create: vi.fn() },
       // Publishing or withdrawing ends the job's overrides (T-883, D-361); none here.
       vendorVisibilityOverride: {

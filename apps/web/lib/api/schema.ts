@@ -2644,6 +2644,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/requirements/{id}/payout-terms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["RequirementsController_listPayoutTerms"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/requirements/{id}/assignments/{userId}/payout-term": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["RequirementsController_setUserPayoutTerm"];
+        post?: never;
+        delete: operations["RequirementsController_clearUserPayoutTerm"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/requirements/{id}/vendors/{vendorId}/payout-term": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["RequirementsController_setVendorPayoutTerm"];
+        post?: never;
+        delete: operations["RequirementsController_clearVendorPayoutTerm"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/requirements/{requirementId}/prescreen-questions": {
         parameters: {
             query?: never;
@@ -13801,6 +13849,53 @@ export interface components {
              * @example 2026-11-27
              */
             endsOn: string;
+        };
+        PayoutTermPartyUser: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @enum {string} */
+            role: "BOSS" | "MANAGER" | "TL" | "RECRUITER" | "ACCOUNTS";
+        };
+        PayoutTermPartyVendor: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        PayoutSlabTierResponse: {
+            fromJoinings: number;
+            amountPaise: number;
+        };
+        RequirementPayoutTermResponse: {
+            /** Format: uuid */
+            id: string;
+            user?: components["schemas"]["PayoutTermPartyUser"] | null;
+            vendor?: components["schemas"]["PayoutTermPartyVendor"] | null;
+            /** @enum {string} */
+            kind: "FLAT_PER_JOINING" | "CLOSURE_SLAB" | "PERCENT_OF_REVENUE";
+            amountPaise: number | null;
+            basisPoints: number | null;
+            slabs: components["schemas"]["PayoutSlabTierResponse"][] | null;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        RequirementPayoutTermPage: {
+            items: components["schemas"]["RequirementPayoutTermResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        PayoutSlabTierDto: {
+            fromJoinings: number;
+            /** @description Paise per joining. */
+            amountPaise: number;
+        };
+        SetPayoutTermDto: {
+            /** @enum {string} */
+            kind: "FLAT_PER_JOINING" | "CLOSURE_SLAB" | "PERCENT_OF_REVENUE";
+            amountPaise?: number | null;
+            basisPoints?: number | null;
+            slabs?: components["schemas"]["PayoutSlabTierDto"][] | null;
         };
         PrescreenQuestionResponse: {
             /** Format: uuid */
@@ -29600,6 +29695,201 @@ export interface operations {
             };
             /** @description Already finished. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RequirementsController_listPayoutTerms: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequirementPayoutTermPage"];
+                };
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RequirementsController_setUserPayoutTerm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetPayoutTermDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequirementPayoutTermResponse"];
+                };
+            };
+            /** @description Not a valid term, or not assigned. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Owner and Manager only. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RequirementsController_clearUserPayoutTerm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Owner and Manager only. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RequirementsController_setVendorPayoutTerm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                vendorId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetPayoutTermDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequirementPayoutTermResponse"];
+                };
+            };
+            /** @description Not a valid term, or not shared. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Owner and Manager only. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RequirementsController_clearVendorPayoutTerm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                vendorId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Owner and Manager only. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your scope. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

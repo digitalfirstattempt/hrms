@@ -8837,6 +8837,254 @@
         ]
       }
     },
+    "/requirements/{id}/payout-terms": {
+      "get": {
+        "operationId": "RequirementsController_listPayoutTerms",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequirementPayoutTermPage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          }
+        },
+        "tags": [
+          "Requirements"
+        ]
+      }
+    },
+    "/requirements/{id}/assignments/{userId}/payout-term": {
+      "put": {
+        "operationId": "RequirementsController_setUserPayoutTerm",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "userId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetPayoutTermDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequirementPayoutTermResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a valid term, or not assigned."
+          },
+          "403": {
+            "description": "Owner and Manager only."
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          }
+        },
+        "tags": [
+          "Requirements"
+        ]
+      },
+      "delete": {
+        "operationId": "RequirementsController_clearUserPayoutTerm",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "userId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": "Owner and Manager only."
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          }
+        },
+        "tags": [
+          "Requirements"
+        ]
+      }
+    },
+    "/requirements/{id}/vendors/{vendorId}/payout-term": {
+      "put": {
+        "operationId": "RequirementsController_setVendorPayoutTerm",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vendorId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetPayoutTermDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequirementPayoutTermResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a valid term, or not shared."
+          },
+          "403": {
+            "description": "Owner and Manager only."
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          }
+        },
+        "tags": [
+          "Requirements"
+        ]
+      },
+      "delete": {
+        "operationId": "RequirementsController_clearVendorPayoutTerm",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vendorId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": "Owner and Manager only."
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          }
+        },
+        "tags": [
+          "Requirements"
+        ]
+      }
+    },
     "/requirements/{requirementId}/prescreen-questions": {
       "get": {
         "operationId": "PrescreeningController_list",
@@ -49693,6 +49941,201 @@
           "toUserId",
           "startsOn",
           "endsOn"
+        ]
+      },
+      "PayoutTermPartyUser": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "BOSS",
+              "MANAGER",
+              "TL",
+              "RECRUITER",
+              "ACCOUNTS"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "role"
+        ]
+      },
+      "PayoutTermPartyVendor": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "PayoutSlabTierResponse": {
+        "type": "object",
+        "properties": {
+          "fromJoinings": {
+            "type": "number"
+          },
+          "amountPaise": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "fromJoinings",
+          "amountPaise"
+        ]
+      },
+      "RequirementPayoutTermResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "user": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PayoutTermPartyUser"
+              }
+            ]
+          },
+          "vendor": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PayoutTermPartyVendor"
+              }
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "FLAT_PER_JOINING",
+              "CLOSURE_SLAB",
+              "PERCENT_OF_REVENUE"
+            ]
+          },
+          "amountPaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "basisPoints": {
+            "type": "number",
+            "nullable": true
+          },
+          "slabs": {
+            "nullable": true,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PayoutSlabTierResponse"
+            }
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "amountPaise",
+          "basisPoints",
+          "slabs",
+          "updatedAt"
+        ]
+      },
+      "RequirementPayoutTermPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RequirementPayoutTermResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "PayoutSlabTierDto": {
+        "type": "object",
+        "properties": {
+          "fromJoinings": {
+            "type": "number",
+            "minimum": 1
+          },
+          "amountPaise": {
+            "type": "number",
+            "minimum": 1,
+            "description": "Paise per joining."
+          }
+        },
+        "required": [
+          "fromJoinings",
+          "amountPaise"
+        ]
+      },
+      "SetPayoutTermDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "FLAT_PER_JOINING",
+              "CLOSURE_SLAB",
+              "PERCENT_OF_REVENUE"
+            ]
+          },
+          "amountPaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "basisPoints": {
+            "type": "number",
+            "nullable": true
+          },
+          "slabs": {
+            "nullable": true,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PayoutSlabTierDto"
+            }
+          }
+        },
+        "required": [
+          "kind"
         ]
       },
       "PrescreenQuestionResponse": {

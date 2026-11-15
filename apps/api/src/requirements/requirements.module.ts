@@ -5,6 +5,7 @@ import { RequirementsController } from './requirements.controller.js';
 import { VacancyInventoryService } from './vacancy-inventory.service.js';
 import { RequirementCoverRunner } from './requirement-cover-runner.js';
 import { RequirementCoversService } from './requirement-covers.service.js';
+import { RequirementPayoutTermsService } from './requirement-payout-terms.service.js';
 import { RequirementsService } from './requirements.service.js';
 
 @Module({
@@ -15,6 +16,7 @@ import { RequirementsService } from './requirements.service.js';
     VacancyInventoryService,
     RequirementVendorResponsesService,
     RequirementCoversService,
+    RequirementPayoutTermsService,
     RequirementCoverRunner,
   ],
   exports: [RequirementsService, RequirementCoverRunner],

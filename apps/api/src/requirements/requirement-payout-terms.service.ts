@@ -1,0 +1,338 @@
+import {
+  canManage,
+  payoutTermError,
+  type PayoutSlabTier,
+  type PayoutTermValues,
+} from '@fa/shared';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import type { SessionUser } from '../auth/dto/session-user.response.js';
+import { requirementScope } from '../common/data-scope.js';
+import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
+import { Prisma } from '../generated/prisma/client.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import type {
+  RequirementPayoutTermPage,
+  RequirementPayoutTermResponse,
+  SetPayoutTermDto,
+} from './dto/requirement-payout-term.dto.js';
+
+type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
+type Tx = Prisma.TransactionClient;
+type Party = { userId: string } | { vendorId: string };
+
+const NOT_FOUND = 'This requirement was not found.';
+const MANAGER_ONLY =
+  'Only the Owner or a Manager can set what a recruiter or vendor earns.';
+const NOT_ASSIGNED_USER =
+  'Assign this person to the requirement before setting their incentive.';
+const NOT_ASSIGNED_VENDOR =
+  'Share the requirement with this vendor before setting their payout.';
+
+const TERM_SELECT = {
+  id: true,
+  kind: true,
+  amountPaise: true,
+  basisPoints: true,
+  slabs: true,
+  updatedAt: true,
+  user: { select: { id: true, name: true, role: true } },
+  vendor: { select: { id: true, name: true } },
+} as const;
+
+type TermRow = Prisma.RequirementPayoutTermGetPayload<{
+  select: typeof TERM_SELECT;
+}>;
+
+/** Slabs are stored as JSON; read them back as sorted tiers. */
+export function slabsOf(
+  value: Prisma.JsonValue | null,
+): PayoutSlabTier[] | null {
+  if (!Array.isArray(value)) return null;
+  const tiers: PayoutSlabTier[] = [];
+  for (const raw of value) {
+    if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+      const { fromJoinings, amountPaise } = raw;
+      if (typeof fromJoinings === 'number' && typeof amountPaise === 'number') {
+        tiers.push({ fromJoinings, amountPaise });
+      }
+    }
+  }
+  return tiers.sort((a, b) => a.fromJoinings - b.fromJoinings);
+}
+
+export function toResponse(row: TermRow): RequirementPayoutTermResponse {
+  return {
+    id: row.id,
+    user: row.user,
+    vendor: row.vendor,
+    kind: row.kind,
+    amountPaise: row.amountPaise,
+    basisPoints: row.basisPoints,
+    slabs: slabsOf(row.slabs),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+/** The values a term is saved with: the field of its kind only, tiers sorted. */
+export function termValues(dto: SetPayoutTermDto): PayoutTermValues {
+  return {
+    kind: dto.kind,
+    amountPaise: dto.amountPaise ?? null,
+    basisPoints: dto.basisPoints ?? null,
+    slabs: dto.slabs?.length
+      ? [...dto.slabs]
+          .map((s) => ({
+            fromJoinings: s.fromJoinings,
+            amountPaise: s.amountPaise,
+          }))
+          .sort((a, b) => a.fromJoinings - b.fromJoinings)
+      : null,
+  };
+}
+
+/**
+ * Whose terms a caller reads (Excel FLOW-016): the Owner and a Manager read every term of a requirement
+ * in their scope, anyone else only the rows naming them. A vendor term is never part of a non-manager read.
+ */
+export function readableTermsWhere(
+  caller: Pick<Caller, 'id' | 'role'>,
+  requirementId: string,
+): Prisma.RequirementPayoutTermWhereInput {
+  return canManage(caller.role)
+    ? { requirementId }
+    : { requirementId, userId: caller.id };
+}
+
+function snapshot(row: {
+  kind: string;
+  amountPaise: number | null;
+  basisPoints: number | null;
+  slabs: Prisma.JsonValue | null;
+}): Prisma.InputJsonValue {
+  return {
+    kind: row.kind,
+    amountPaise: row.amountPaise,
+    basisPoints: row.basisPoints,
+    slabs: row.slabs as Prisma.InputJsonValue | null,
+  };
+}
+
+/**
+ * Removes the term of a person or vendor who is taken off a requirement, and logs it. Called by the two
+ * unassign paths inside their own transaction, so a stale term can never come back with a later assignment.
+ */
+export async function clearPayoutTermIn(
+  tx: Tx,
+  requirementId: string,
+  party: Party,
+  changedById: string,
+): Promise<void> {
+  const term = await tx.requirementPayoutTerm.findFirst({
+    where: { requirementId, ...party },
+  });
+  if (!term) return;
+  await tx.requirementPayoutTerm.deleteMany({ where: { id: term.id } });
+  await tx.requirementPayoutTermChange.create({
+    data: {
+      requirementId,
+      ...party,
+      fromValue: snapshot(term),
+      toValue: Prisma.DbNull,
+      changedById,
+      termId: null,
+    },
+  });
+}
+
+/**
+ * Per-assignment recruiter incentive and vendor payout (T-1733, Excel FLOW-014, FLOW-015, FLOW-016).
+ * The Owner and a Manager set and read them; a recruiter reads only their own, so the client's revenue
+ * and other people's rates stay private. Nothing here is the client's fee. Setting what is actually
+ * earned from a joining stays with the incentive and vendor payout engines.
+ */
+@Injectable()
+export class RequirementPayoutTermsService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async list(
+    caller: Caller,
+    requirementId: string,
+    query: PaginationQuery,
+  ): Promise<RequirementPayoutTermPage> {
+    await this.visible(caller, requirementId, false);
+    const where = readableTermsWhere(caller, requirementId);
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.requirementPayoutTerm.findMany({
+        where,
+        select: TERM_SELECT,
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        ...pageArgs(query),
+      }),
+      this.prisma.requirementPayoutTerm.count({ where }),
+    ]);
+    return {
+      items: rows.map(toResponse),
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+    };
+  }
+
+  setForUser(
+    caller: Caller,
+    requirementId: string,
+    userId: string,
+    dto: SetPayoutTermDto,
+  ): Promise<RequirementPayoutTermResponse> {
+    return this.set(caller, requirementId, { userId }, dto);
+  }
+
+  setForVendor(
+    caller: Caller,
+    requirementId: string,
+    vendorId: string,
+    dto: SetPayoutTermDto,
+  ): Promise<RequirementPayoutTermResponse> {
+    return this.set(caller, requirementId, { vendorId }, dto);
+  }
+
+  clearForUser(
+    caller: Caller,
+    requirementId: string,
+    userId: string,
+  ): Promise<void> {
+    return this.clear(caller, requirementId, { userId });
+  }
+
+  clearForVendor(
+    caller: Caller,
+    requirementId: string,
+    vendorId: string,
+  ): Promise<void> {
+    return this.clear(caller, requirementId, { vendorId });
+  }
+
+  private async set(
+    caller: Caller,
+    requirementId: string,
+    party: Party,
+    dto: SetPayoutTermDto,
+  ): Promise<RequirementPayoutTermResponse> {
+    this.assertManager(caller);
+    const values = termValues(dto);
+    const problem = payoutTermError(values);
+    if (problem) throw new BadRequestException(problem);
+    await this.visible(caller, requirementId, true);
+    await this.assertOnRequirement(requirementId, party);
+    const data = {
+      kind: values.kind,
+      amountPaise: values.amountPaise,
+      basisPoints: values.basisPoints,
+      slabs: values.slabs ?? Prisma.DbNull,
+    };
+    return this.prisma.$transaction(async (tx) => {
+      await this.lock(tx, requirementId);
+      const before = await tx.requirementPayoutTerm.findFirst({
+        where: { requirementId, ...party },
+      });
+      const row = before
+        ? await tx.requirementPayoutTerm.update({
+            where: { id: before.id },
+            data: { ...data, updatedById: caller.id },
+            select: TERM_SELECT,
+          })
+        : await tx.requirementPayoutTerm.create({
+            data: {
+              requirementId,
+              ...party,
+              ...data,
+              updatedById: caller.id,
+            },
+            select: TERM_SELECT,
+          });
+      await tx.requirementPayoutTermChange.create({
+        data: {
+          requirementId,
+          ...party,
+          fromValue: before ? snapshot(before) : Prisma.DbNull,
+          toValue: snapshot(row),
+          changedById: caller.id,
+          termId: row.id,
+        },
+      });
+      return toResponse(row);
+    });
+  }
+
+  private async clear(
+    caller: Caller,
+    requirementId: string,
+    party: Party,
+  ): Promise<void> {
+    this.assertManager(caller);
+    await this.visible(caller, requirementId, true);
+    await this.prisma.$transaction(async (tx) => {
+      await this.lock(tx, requirementId);
+      const term = await tx.requirementPayoutTerm.findFirst({
+        where: { requirementId, ...party },
+        select: { id: true },
+      });
+      if (!term) throw new NotFoundException('This payout term was not found.');
+      await clearPayoutTermIn(tx, requirementId, party, caller.id);
+    });
+  }
+
+  private assertManager(caller: Pick<Caller, 'role'>): void {
+    if (!canManage(caller.role)) throw new ForbiddenException(MANAGER_ONLY);
+  }
+
+  /** The person or vendor must be on the requirement now. */
+  private async assertOnRequirement(
+    requirementId: string,
+    party: Party,
+  ): Promise<void> {
+    if ('userId' in party) {
+      const row = await this.prisma.requirementAssignment.findFirst({
+        where: { requirementId, userId: party.userId },
+        select: { id: true },
+      });
+      if (!row) throw new BadRequestException(NOT_ASSIGNED_USER);
+      return;
+    }
+    const row = await this.prisma.vendorRequirement.findFirst({
+      where: { requirementId, vendorId: party.vendorId },
+      select: { id: true },
+    });
+    if (!row) throw new BadRequestException(NOT_ASSIGNED_VENDOR);
+  }
+
+  /** The requirement in the caller's scope (404 outside it); a write also needs it unarchived. */
+  private async visible(
+    caller: Caller,
+    id: string,
+    forWrite: boolean,
+  ): Promise<void> {
+    const found = await this.prisma.requirement.findFirst({
+      where: {
+        AND: [
+          { id },
+          requirementScope(caller),
+          ...(forWrite ? [{ archivedAt: null }] : []),
+        ],
+      },
+      select: { id: true },
+    });
+    if (!found) throw new NotFoundException(NOT_FOUND);
+  }
+
+  private async lock(tx: Tx, id: string): Promise<void> {
+    const [locked] = await tx.$queryRaw<{ id: string }[]>`
+      SELECT "id" FROM "requirements" WHERE "id" = ${id} AND "archivedAt" IS NULL FOR UPDATE`;
+    if (!locked) throw new NotFoundException(NOT_FOUND);
+  }
+}
