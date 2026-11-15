@@ -1,4 +1,4 @@
-import { isOwner, type RequirementStatus } from '@fa/shared';
+import { isManager, isOwner, type RequirementStatus } from '@fa/shared';
 import {
   BadRequestException,
   ConflictException,
@@ -29,6 +29,7 @@ type Caller = Pick<
 const NOT_FOUND = 'This requirement was not found.';
 const REQUEST_NOT_FOUND = 'This request was not found.';
 const OWNER_DECIDES = 'Only the Owner decides a hold or close request.';
+const MANAGER_ASKS = 'Only a Manager asks for a hold or close.';
 const OWNER_DIRECT =
   'The Owner changes the status directly; there is nothing to ask.';
 const ALREADY_THERE = 'This requirement already has that status.';
@@ -118,6 +119,8 @@ export class RequirementStatusRequestsService {
     dto: CreateRequirementStatusRequestDto,
   ): Promise<RequirementStatusRequestResponse> {
     if (isOwner(caller.role)) throw new BadRequestException(OWNER_DIRECT);
+    // Excel FLOW-017: the Manager requests. No other role asks, whatever it is granted on the module.
+    if (!isManager(caller.role)) throw new ForbiddenException(MANAGER_ASKS);
     const id = await this.prisma.$transaction(async (tx) => {
       const requirement = await this.lock(tx, caller, requirementId);
       if (requirement.status === dto.status) {

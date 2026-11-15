@@ -309,6 +309,14 @@ export class RequirementsService {
     }
     assertCommercialsAllowed(caller, dto);
     assertJdRanges(dto);
+    // A new requirement may not start On hold or Closed without the Owner either (T-1734, D-1734).
+    if (
+      dto.status !== undefined &&
+      needsStatusApproval(dto.status) &&
+      !isOwner(caller.role)
+    ) {
+      throw new ForbiddenException(NEEDS_OWNER_APPROVAL);
+    }
     const row = await db.requirement.create({
       data: {
         clientId: client.id,

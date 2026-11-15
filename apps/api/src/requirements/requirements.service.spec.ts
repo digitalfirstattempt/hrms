@@ -216,6 +216,28 @@ describe('RequirementsService rules', () => {
     );
   });
 
+  describe('a new requirement cannot start On hold or Closed without the Owner (T-1734)', () => {
+    const base = { clientId: id(30), title: 'Deepa', openings: 1 };
+
+    it.each(['ON_HOLD', 'CLOSED'] as const)(
+      'a Manager creating it %s is 403 and nothing is written',
+      async (status) => {
+        prisma.client.findFirst.mockResolvedValueOnce({ id: id(30) });
+        await expect(
+          service.create(caller('MANAGER'), { ...base, status }),
+        ).rejects.toThrow(ForbiddenException);
+        expect(prisma.requirement.create).not.toHaveBeenCalled();
+      },
+    );
+
+    it('a Manager may create it Open, and the Owner may create it On hold', async () => {
+      prisma.client.findFirst.mockResolvedValue({ id: id(30) });
+      await service.create(caller('MANAGER'), { ...base, status: 'OPEN' });
+      await service.create(caller('BOSS'), { ...base, status: 'ON_HOLD' });
+      expect(prisma.requirement.create).toHaveBeenCalledTimes(2);
+    });
+  });
+
   it('creates with the details, picking each field instead of spreading the body', async () => {
     prisma.client.findFirst.mockResolvedValueOnce({ id: id(30) });
     const dto = {

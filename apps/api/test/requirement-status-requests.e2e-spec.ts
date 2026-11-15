@@ -123,6 +123,129 @@ describe('Requirement hold and close approval (e2e)', () => {
     expect(await statusOf(id)).toBe('OPEN');
   });
 
+  it('a Manager cannot create a requirement already On hold or Closed; the Owner can, and Open is fine', async () => {
+    const body = (status: string) => ({
+      clientId,
+      title: `Created ${status} ${run}`,
+      openings: 1,
+      status,
+    });
+    await post(c.manager, '/requirements', body('ON_HOLD')).expect(403);
+    await post(c.manager, '/requirements', body('CLOSED')).expect(403);
+    expect(
+      await prisma.requirement.count({
+        where: { title: { startsWith: 'Created ', endsWith: run } },
+      }),
+    ).toBe(0);
+    for (const [who, status] of [
+      ['manager', 'OPEN'],
+      ['boss', 'ON_HOLD'],
+    ] as const) {
+      const made = await post(c[who], '/requirements', body(status)).expect(
+        201,
+      );
+      requirementIds.push(made.body.id);
+      expect(made.body.status).toBe(status);
+    }
+  });
+
+  it('only a Manager asks: a Recruiter, a Manager of another client and the Owner are refused', async () => {
+    const id = await make('WhoAsks');
+    const path = `/requirements/${id}/status-requests`;
+    await post(c.recruiter, path, { status: 'CLOSED', reason: 'x' }).expect(
+      403,
+    );
+    await post(c.other, path, { status: 'CLOSED', reason: 'x' }).expect(404);
+    await post(c.boss, path, { status: 'CLOSED', reason: 'x' }).expect(400);
+    expect(
+      await prisma.requirementStatusRequest.count({
+        where: { requirementId: id },
+      }),
+    ).toBe(0);
+    await post(c.manager, path, { status: 'CLOSED', reason: 'x' }).expect(201);
+  });
+
+  it('an approved hold moves the openings into the on-hold count of the vacancy inventory', async () => {
+    const other2 = await createDeepa('MANAGER', boss.id);
+    const cookie = await sessionFor(other2);
+    const own = await prisma.client.create({
+      data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
+        name: `Deepa ${run} Inventory`,
+        managerId: other2.id,
+        createdById: boss.id,
+      },
+      select: { id: true },
+    });
+    clientIds.push(own.id);
+    const job = await prisma.requirement.create({
+      data: {
+        clientId: own.id,
+        title: `Inventory ${run}`,
+        openings: 3,
+        createdById: other2.id,
+      },
+      select: { id: true },
+    });
+    requirementIds.push(job.id);
+    const totals = async () =>
+      (
+        await get(cookie, `/requirements/inventory?clientId=${own.id}`).expect(
+          200,
+        )
+      ).body.totals;
+    expect(await totals()).toMatchObject({ open: 3, onHold: 0, cancelled: 0 });
+
+    const path = `/requirements/${job.id}/status-requests`;
+    const asked = await post(cookie, path, {
+      status: 'ON_HOLD',
+      reason: 'Client paused hiring',
+    }).expect(201);
+    // Waiting does not move the inventory.
+    expect(await totals()).toMatchObject({ open: 3, onHold: 0 });
+    await post(c.boss, `${path}/${asked.body.id}/approve`).expect(200);
+    expect(await totals()).toMatchObject({ open: 0, onHold: 3, openings: 3 });
+
+    const closed = await post(cookie, path, {
+      status: 'CLOSED',
+      reason: 'Hiring done',
+    }).expect(201);
+    await post(c.boss, `${path}/${closed.body.id}/approve`).expect(200);
+    expect(await totals()).toMatchObject({ onHold: 0, cancelled: 3 });
+  });
+
+  it('an approval hands the status to a person: autoStatusAt is cleared and the filled rule never reopens it', async () => {
+    const row = await prisma.requirement.create({
+      data: {
+        clientId,
+        title: `AutoHeld ${run}`,
+        openings: 1,
+        status: 'ON_HOLD',
+        filledRule: 'HOLD',
+        autoReopen: true,
+        autoStatusAt: new Date(),
+        createdById: manager.id,
+      },
+      select: { id: true },
+    });
+    requirementIds.push(row.id);
+    const path = `/requirements/${row.id}/status-requests`;
+    const asked = await post(c.manager, path, {
+      status: 'CLOSED',
+      reason: 'Position cancelled',
+    }).expect(201);
+    await post(c.boss, `${path}/${asked.body.id}/approve`).expect(200);
+    const after = await prisma.requirement.findUniqueOrThrow({
+      where: { id: row.id },
+    });
+    expect(after).toMatchObject({ status: 'CLOSED', autoStatusAt: null });
+    // Nobody is Joined, so the rule would reopen a job it closed itself; an edit of openings runs it.
+    await patch(c.manager, `/requirements/${row.id}`, { openings: 2 }).expect(
+      200,
+    );
+    expect(await statusOf(row.id)).toBe('CLOSED');
+  });
+
   it('a request needs a reason and a valid status; the Owner and other roles cannot ask', async () => {
     const id = await make('Validate');
     const path = `/requirements/${id}/status-requests`;

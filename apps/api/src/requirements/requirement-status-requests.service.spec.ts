@@ -106,6 +106,17 @@ describe('RequirementStatusRequestsService (T-1734, Excel FLOW-017)', () => {
       expect(prisma.requirementStatusRequest.create).not.toHaveBeenCalled();
     });
 
+    it.each<Role>(['TL', 'RECRUITER', 'ACCOUNTS'])(
+      '%s may not ask: 403 before any query',
+      async (role) => {
+        await expect(service.create(caller(role), id(20), dto)).rejects.toThrow(
+          ForbiddenException,
+        );
+        expect(prisma.requirement.findFirst).not.toHaveBeenCalled();
+        expect(prisma.requirementStatusRequest.create).not.toHaveBeenCalled();
+      },
+    );
+
     it('asking for the status it already has is a 409', async () => {
       prisma.$queryRaw.mockResolvedValueOnce([{ status: 'ON_HOLD' }]);
       await expect(
@@ -157,6 +168,7 @@ describe('RequirementStatusRequestsService (T-1734, Excel FLOW-017)', () => {
           decisionNote: null,
         }),
       });
+      // `autoStatusAt: null` hands the status to the person, so the filled rule never reopens it (D-162).
       expect(prisma.requirement.update).toHaveBeenCalledWith({
         where: { id: id(20) },
         data: { status: 'CLOSED', autoStatusAt: null },

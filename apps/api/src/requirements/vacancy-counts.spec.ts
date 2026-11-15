@@ -23,4 +23,20 @@ describe('addRequirement', () => {
     addRequirement(c, { status: 'OPEN', openings: 2, joined: 5 });
     expect(c).toMatchObject({ openings: 2, filled: 2, open: 0 });
   });
+
+  it('an approved hold (T-1734) moves the unfilled openings from open to on hold, then to cancelled on close', () => {
+    const job = { openings: 5, joined: 2 };
+    const count = (status: 'OPEN' | 'ON_HOLD' | 'CLOSED') => {
+      const c = emptyCounts();
+      addRequirement(c, { ...job, status });
+      return c;
+    };
+    expect(count('OPEN')).toMatchObject({ open: 3, onHold: 0, filled: 2 });
+    expect(count('ON_HOLD')).toMatchObject({ open: 0, onHold: 3, filled: 2 });
+    expect(count('CLOSED')).toMatchObject({
+      onHold: 0,
+      cancelled: 3,
+      filled: 2,
+    });
+  });
 });
