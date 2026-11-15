@@ -253,10 +253,11 @@ describe('Job auto-close and reopen (e2e)', () => {
     const created = await job(o, { filledRule: 'CLOSE', openings: 1 });
     const s = await selected(o, created.id);
     expect(await move(o.manager, s, 'JOINED')).toBe(200);
-    // A person closes it by hand after the rule did: the status is theirs now.
+    // A person (the Owner, since hold and close need their approval, T-1734) holds it by hand after the rule did:
+    // the status is theirs now.
     const closedBy = await send(
       'patch',
-      o.manager,
+      o.boss,
       `/requirements/${created.id}`,
       {
         status: 'ON_HOLD',

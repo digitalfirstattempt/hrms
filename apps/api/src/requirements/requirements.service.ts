@@ -5,6 +5,7 @@ import {
   type RequirementApprovalStatus,
   isOwner,
   MANAGER_ASSIGNABLE_ROLES,
+  needsStatusApproval,
   type RequirementPriority,
   type RequirementStatus,
 } from '@fa/shared';
@@ -62,6 +63,8 @@ const NOT_SUBMITTABLE =
 const NOT_PENDING = 'This requirement is not waiting for approval.';
 const OWN_REQUEST = 'Someone else must decide a requirement you submitted.';
 const NOT_PUBLISHED = 'This requirement is not published to all vendors.';
+const NEEDS_OWNER_APPROVAL =
+  'Putting a requirement on hold or closing it needs the Owner to approve. Send a request with a reason.';
 
 const STAFF_SELECT = {
   select: { id: true, name: true, role: true },
@@ -307,6 +310,14 @@ export class RequirementsService {
     }
     assertCommercialsAllowed(caller, dto);
     assertJdRanges(dto);
+    // A new requirement may not start On hold or Closed without the Owner either (T-1734, D-1734).
+    if (
+      dto.status !== undefined &&
+      needsStatusApproval(dto.status) &&
+      !isOwner(caller.role)
+    ) {
+      throw new ForbiddenException(NEEDS_OWNER_APPROVAL);
+    }
     const row = await db.requirement.create({
       data: {
         clientId: client.id,
@@ -360,6 +371,15 @@ export class RequirementsService {
         WHERE "id" = ${id} AND "archivedAt" IS NULL
         FOR UPDATE`;
       if (!before) throw new NotFoundException(NOT_FOUND);
+      // Hold and close wait for the Owner's approval (T-1734, D-1734): anyone else asks instead.
+      if (
+        dto.status !== undefined &&
+        dto.status !== before.status &&
+        needsStatusApproval(dto.status) &&
+        !isOwner(caller.role)
+      ) {
+        throw new ForbiddenException(NEEDS_OWNER_APPROVAL);
+      }
       const stored = await tx.requirement.findUniqueOrThrow({
         where: { id },
         select: {

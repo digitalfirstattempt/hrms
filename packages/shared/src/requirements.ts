@@ -65,6 +65,28 @@ export function canApproveRequirement(role: Role): boolean {
   return REQUIREMENT_APPROVE_ROLES.some((r) => r === role);
 }
 
+/**
+ * A Manager asks to put a requirement On hold or Close it; the Owner decides before the status moves (T-1734, D-1734,
+ * Excel FLOW-017). The API's Prisma enum `RequirementStatusRequestStatus` uses this list.
+ */
+export const REQUIREMENT_STATUS_REQUEST_STATUSES = ["PENDING", "APPROVED", "REJECTED", "CANCELLED"] as const;
+export type RequirementStatusRequestStatus = (typeof REQUIREMENT_STATUS_REQUEST_STATUSES)[number];
+
+export const REQUIREMENT_STATUS_REQUEST_LABEL: Record<RequirementStatusRequestStatus, string> = {
+  PENDING: "Waiting for the Owner",
+  APPROVED: "Approved",
+  REJECTED: "Rejected",
+  CANCELLED: "Cancelled",
+};
+
+/** The statuses that need the Owner's approval when anyone else asks for them. Reopening needs none. */
+export const REQUIREMENT_STATUSES_NEEDING_APPROVAL = ["ON_HOLD", "CLOSED"] as const satisfies readonly RequirementStatus[];
+export type RequirementStatusNeedingApproval = (typeof REQUIREMENT_STATUSES_NEEDING_APPROVAL)[number];
+
+export function needsStatusApproval(status: RequirementStatus): status is RequirementStatusNeedingApproval {
+  return REQUIREMENT_STATUSES_NEEDING_APPROVAL.some((s) => s === status);
+}
+
 /** How urgent a requirement is (T-206). The API's Prisma enum `RequirementPriority` uses this list. */
 export const REQUIREMENT_PRIORITIES = ["LOW", "MEDIUM", "HIGH"] as const;
 export type RequirementPriority = (typeof REQUIREMENT_PRIORITIES)[number];

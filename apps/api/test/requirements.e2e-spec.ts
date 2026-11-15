@@ -380,7 +380,10 @@ describe('Requirements (e2e)', () => {
       const { boss, manager, client } = await branch();
       const requirement = await createRequirement(manager, client.id);
       const cookie = await sessionFor(manager);
-      await edit(cookie, requirement.id, { status: 'ON_HOLD' });
+      // Hold and close are the Owner's to approve (T-1734): a Manager asks, so the Owner edits the status here.
+      await edit(await sessionFor(boss), requirement.id, {
+        status: 'ON_HOLD',
+      });
       await edit(cookie, requirement.id, { openings: 5 });
       await edit(cookie, requirement.id, { priority: 'HIGH' });
       await edit(cookie, requirement.id, { feePaise: 1_500_000 });
@@ -402,7 +405,7 @@ describe('Requirements (e2e)', () => {
           r.changedById,
         ]),
       ).toEqual([
-        ['OPEN', 'ON_HOLD', 3, 3, 'MEDIUM', 'MEDIUM', null, null, manager.id],
+        ['OPEN', 'ON_HOLD', 3, 3, 'MEDIUM', 'MEDIUM', null, null, boss.id],
         [
           'ON_HOLD',
           'ON_HOLD',
@@ -497,7 +500,10 @@ describe('Requirements (e2e)', () => {
       const accounts = await createDeepa('ACCOUNTS', mine.manager.id);
       const requirement = await createRequirement(mine.manager, mine.client.id);
       const managerCookie = await sessionFor(mine.manager);
-      await edit(managerCookie, requirement.id, { status: 'ON_HOLD' });
+      // Hold is the Owner's to approve (T-1734).
+      await edit(await sessionFor(mine.boss), requirement.id, {
+        status: 'ON_HOLD',
+      });
       await assign(managerCookie, requirement.id, mine.tl.id);
       await log(await sessionFor(mine.tl), requirement.id).expect(403);
       for (const reader of [mine.boss, mine.manager]) {
@@ -676,7 +682,7 @@ describe('Requirements (e2e)', () => {
 
   describe('GET /requirements', () => {
     it('filters by client, status, assignee and search, within the scope', async () => {
-      const { manager, tl, client } = await branch();
+      const { boss, manager, tl, client } = await branch();
       const second = await createClient(manager.id, 'Deepa Foods');
       const a = await createRequirement(manager, client.id, 'Telecaller');
       const b = await createRequirement(manager, second.id, 'Field sales');
@@ -686,7 +692,7 @@ describe('Requirements (e2e)', () => {
       const cookie = await sessionFor(manager);
       await http()
         .patch(`/api/v1/requirements/${b.id}`)
-        .set('Cookie', cookie)
+        .set('Cookie', await sessionFor(boss))
         .set('X-Requested-With', 'fetch')
         .send({ status: 'ON_HOLD' })
         .expect(200);
@@ -736,7 +742,7 @@ describe('Requirements (e2e)', () => {
       const cookie = await sessionFor(manager);
       const res = await http()
         .patch(`/api/v1/requirements/${requirement.id}`)
-        .set('Cookie', cookie)
+        .set('Cookie', await sessionFor(boss))
         .set('X-Requested-With', 'fetch')
         .send({ openings: 5, status: 'CLOSED' })
         .expect(200);
@@ -1019,7 +1025,10 @@ describe('Requirements (e2e)', () => {
       // Accounts hold the fee role but no requirement permission: no requirement route answers them, so no fee leaves here.
       const accounts = await createDeepa('ACCOUNTS', manager.id);
       const accountsCookie = await sessionFor(accounts);
-      for (const path of [`/api/v1/requirements/${id}`, '/api/v1/requirements']) {
+      for (const path of [
+        `/api/v1/requirements/${id}`,
+        '/api/v1/requirements',
+      ]) {
         const res = await http().get(path).set('Cookie', accountsCookie);
         expect(res.status).toBe(403);
         expect(res.body).not.toHaveProperty('feePaise');

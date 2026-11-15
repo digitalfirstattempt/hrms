@@ -72,12 +72,18 @@ describe('Vacancy inventory (e2e)', () => {
     o: Awaited<ReturnType<typeof org>>,
     body: object,
   ): Promise<Job> {
-    const res = await send('post', o.manager, '/requirements', {
-      clientId: o.clientId,
-      title: `Telecaller ${randomUUID().slice(0, 8)}`,
-      openings: 2,
-      ...body,
-    });
+    // Starting On hold or Closed is the Owner's call (T-1734), so the Owner creates those.
+    const res = await send(
+      'post',
+      'status' in body ? o.boss : o.manager,
+      '/requirements',
+      {
+        clientId: o.clientId,
+        title: `Telecaller ${randomUUID().slice(0, 8)}`,
+        openings: 2,
+        ...body,
+      },
+    );
     expect(res.status, JSON.stringify(res.body)).toBe(201);
     await prisma.requirementAssignment.create({
       data: {
