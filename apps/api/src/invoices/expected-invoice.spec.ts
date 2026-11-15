@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { expectedInvoice } from './expected-invoice.js';
+import { expectedAmount, expectedInvoice } from './expected-invoice.js';
 
 const base = {
   jdFeePaise: null as number | null,
@@ -104,5 +104,54 @@ describe('expectedInvoice', () => {
     const r = expectedInvoice({ ...base, jdFeePaise: 9_000_000 });
     expect(r.amountPaise).toBe(9_000_000);
     expect(r.basis).toBe('JD_FLAT');
+  });
+});
+
+describe('expectedAmount (the amount the raise bills, T-1796)', () => {
+  const fee = {
+    jdFeePaise: 4_200_000 as number | null,
+    clientFeePaise: 3_600_000 as number | null,
+    jdApproved: true,
+    feePercentBp: 1000 as number | null,
+    annualCtcPaise: 50_000_000 as number | null,
+  };
+
+  it('is the JD percent of CTC when both are known', () => {
+    expect(expectedAmount(fee)).toEqual({
+      amountPaise: 5_000_000,
+      basis: 'JD_PERCENT',
+    });
+  });
+
+  it('rounds the percent to a whole paisa', () => {
+    expect(
+      expectedAmount({ ...fee, feePercentBp: 833, annualCtcPaise: 1_000_001 }),
+    ).toEqual({ amountPaise: 83_300, basis: 'JD_PERCENT' });
+  });
+
+  it('falls back to the JD flat fee when the CTC is not known or the percent is zero', () => {
+    expect(expectedAmount({ ...fee, annualCtcPaise: null })).toEqual({
+      amountPaise: 4_200_000,
+      basis: 'JD_FLAT',
+    });
+    expect(expectedAmount({ ...fee, feePercentBp: 0 }).basis).toBe('JD_FLAT');
+  });
+
+  it('ignores an unapproved JD and uses the client fee', () => {
+    expect(expectedAmount({ ...fee, jdApproved: false })).toEqual({
+      amountPaise: 3_600_000,
+      basis: 'CLIENT',
+    });
+  });
+
+  it('has no amount when nothing is agreed', () => {
+    expect(
+      expectedAmount({
+        ...fee,
+        jdFeePaise: null,
+        clientFeePaise: null,
+        feePercentBp: null,
+      }),
+    ).toEqual({ amountPaise: null, basis: null });
   });
 });

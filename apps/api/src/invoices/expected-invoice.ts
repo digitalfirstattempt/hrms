@@ -10,6 +10,46 @@ export type ExpectedInvoice = {
   replacementOpen: boolean;
 };
 
+/** The fee inputs of an expected invoice (the date inputs are not needed to price it). */
+export type ExpectedFeeInput = {
+  jdFeePaise: number | null;
+  clientFeePaise: number | null;
+  jdApproved: boolean;
+  feePercentBp: number | null;
+  annualCtcPaise: number | null;
+};
+
+/**
+ * The amount before GST and where it came from: the approved JD's percent of the offered CTC, else the JD's own flat
+ * fee, else the client's. One rule for the billing-due list and the raise (T-1796). An unapproved JD has no commercial
+ * yet, so its fee and percent are ignored (NEW-081).
+ */
+export function expectedAmount(input: ExpectedFeeInput): {
+  amountPaise: number | null;
+  basis: ExpectedInvoice['basis'];
+} {
+  const { annualCtcPaise } = input;
+  const feePercentBp = input.jdApproved ? input.feePercentBp : null;
+  const jdFeePaise = input.jdApproved ? input.jdFeePaise : null;
+  const flatFeePaise = jdFeePaise ?? input.clientFeePaise;
+  if (
+    feePercentBp !== null &&
+    feePercentBp > 0 &&
+    annualCtcPaise !== null &&
+    annualCtcPaise > 0
+  ) {
+    return {
+      amountPaise: Math.round((annualCtcPaise * feePercentBp) / 10000),
+      basis: 'JD_PERCENT',
+    };
+  }
+  return {
+    amountPaise: flatFeePaise,
+    basis:
+      flatFeePaise === null ? null : jdFeePaise !== null ? 'JD_FLAT' : 'CLIENT',
+  };
+}
+
 /**
  * The invoice a Joined placement is expected to produce (T-1736, FLOW-039, D-1737). The JD's percent of the offered
  * annual CTC wins when both are known; else the JD's own flat fee; else the client's fee. A percent with no CTC yet falls
@@ -29,27 +69,8 @@ export function expectedInvoice(input: {
   replacementDays: number | null;
   today: string;
 }): ExpectedInvoice {
-  const { annualCtcPaise } = input;
-  // An unapproved JD has no commercial yet: its fee, percent and replacement days are ignored (NEW-081).
-  const feePercentBp = input.jdApproved ? input.feePercentBp : null;
-  const jdFeePaise = input.jdApproved ? input.jdFeePaise : null;
-  const flatFeePaise = jdFeePaise ?? input.clientFeePaise;
+  const { amountPaise, basis } = expectedAmount(input);
   const replacementDays = input.jdApproved ? input.replacementDays : null;
-  const percent =
-    feePercentBp !== null &&
-    feePercentBp > 0 &&
-    annualCtcPaise !== null &&
-    annualCtcPaise > 0;
-  const amountPaise = percent
-    ? Math.round((annualCtcPaise * feePercentBp) / 10000)
-    : flatFeePaise;
-  const basis = percent
-    ? 'JD_PERCENT'
-    : flatFeePaise === null
-      ? null
-      : jdFeePaise !== null
-        ? 'JD_FLAT'
-        : 'CLIENT';
   const dueOn = addDays(input.maturesOn, input.creditDays);
   const replacementEndsOn =
     replacementDays === null

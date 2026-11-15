@@ -377,6 +377,89 @@ describe('Billing due (e2e)', () => {
       });
     });
 
+    it('the raise bills the expected amount: a JD percent of CTC, not the flat fee (T-1796)', async () => {
+      const client = await makeClient({ billingDays: 10 });
+      const p = await joined(client, addDays(TODAY, -12));
+      await commercial(p, { feePercentBp: 1000 }, 50_000_000);
+      const due = await dueOf(client.id);
+      expect(due.items[0].feePaise).toBe(5_000_000);
+      const raised = await send('post', cookies.accounts, '/invoices', {
+        clientId: client.id,
+        joiningIds: [p.joining.id],
+      });
+      expect(raised.status, JSON.stringify(raised.body)).toBe(201);
+      expect(raised.body.lines[0].feePaise).toBe(5_000_000);
+      expect(raised.body.subtotalPaise).toBe(5_000_000);
+    });
+
+    it('a move to Joined copies the JD commercial, so a later JD edit moves nothing (T-1798)', async () => {
+      const client = await makeClient({ billingDays: 10 });
+      const s = await selected(client);
+      const made = await send('post', cookies.manager, '/joinings', {
+        submissionId: s.submissionId,
+        joiningDate: addDays(TODAY, -12),
+      });
+      expect(made.status, JSON.stringify(made.body)).toBe(201);
+      const p = { ...s, joining: made.body as { id: string } };
+      await commercial(
+        p,
+        { feePercentBp: 1000, feePaise: 4_200_000, replacementDays: 90 },
+        50_000_000,
+      );
+      const moved = await send(
+        'post',
+        cookies.manager,
+        `/submissions/${s.submissionId}/move`,
+        { stage: 'JOINED' },
+      );
+      expect(moved.status, JSON.stringify(moved.body)).toBe(200);
+      // The JD is edited after Joined: a higher percent, no replacement days.
+      await commercial(
+        p,
+        { feePercentBp: 2000, feePaise: 9_000_000, replacementDays: 10 },
+        undefined,
+      );
+      expect(await expectedOf(client.id)).toMatchObject({
+        amountPaise: 5_000_000,
+        basis: 'JD_PERCENT',
+        replacementEndsOn: addDays(TODAY, 78),
+      });
+      const raised = await send('post', cookies.accounts, '/invoices', {
+        clientId: client.id,
+        joiningIds: [p.joining.id],
+      });
+      expect(raised.status, JSON.stringify(raised.body)).toBe(201);
+      expect(raised.body.lines[0].feePaise).toBe(5_000_000);
+    });
+
+    it('a JD that was not approved at Joined snapshots no commercial: the client fee holds (T-1798)', async () => {
+      const client = await makeClient({ billingDays: 10 });
+      const s = await selected(client);
+      const made = await send('post', cookies.manager, '/joinings', {
+        submissionId: s.submissionId,
+        joiningDate: addDays(TODAY, -12),
+      });
+      const p = { ...s, joining: made.body as { id: string } };
+      await commercial(
+        p,
+        { feePaise: 4_200_000, approvalStatus: 'PENDING' },
+        undefined,
+      );
+      const moved = await send(
+        'post',
+        cookies.manager,
+        `/submissions/${s.submissionId}/move`,
+        { stage: 'JOINED' },
+      );
+      expect(moved.status, JSON.stringify(moved.body)).toBe(200);
+      // Approving later does not change a placement already made.
+      await commercial(p, { approvalStatus: 'APPROVED' }, undefined);
+      expect(await expectedOf(client.id)).toMatchObject({
+        amountPaise: 3_600_000,
+        basis: 'CLIENT',
+      });
+    });
+
     it('lists upcoming and due placements soonest first, with days left and the fee', async () => {
       const client = await makeClient({ billingDays: 30 });
       const upcoming = await joined(client, addDays(TODAY, -10));

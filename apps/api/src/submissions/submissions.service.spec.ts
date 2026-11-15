@@ -102,7 +102,11 @@ describe('SubmissionsService', () => {
     };
     submissionStageChange: { create: ReturnType<typeof vi.fn> };
     stageChangeRequest: { findFirst: ReturnType<typeof vi.fn> };
-    joining: { findFirst: ReturnType<typeof vi.fn> };
+    joining: {
+      findFirst: ReturnType<typeof vi.fn>;
+      findUnique: ReturnType<typeof vi.fn>;
+      update: ReturnType<typeof vi.fn>;
+    };
   };
   let service: SubmissionsService;
 
@@ -138,7 +142,11 @@ describe('SubmissionsService', () => {
       // A move closes a pending stage-change request asked from the old stage (T-816).
       stageChangeRequest: { findFirst: vi.fn().mockResolvedValue(null) },
       // The vendor payout sync (T-702) looks for the joining of a candidate moved to Joined.
-      joining: { findFirst: vi.fn().mockResolvedValue(null) },
+      joining: {
+        findFirst: vi.fn().mockResolvedValue(null),
+        findUnique: vi.fn().mockResolvedValue(null),
+        update: vi.fn(),
+      },
     };
     prisma = {
       submission: {
