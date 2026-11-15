@@ -14,9 +14,11 @@ import {
 import {
   addDays,
   fromDbDate,
+  sentenceDay,
   indiaDay,
   toDbDate,
 } from '../common/date-only.js';
+import { createNotifications } from '../common/create-notifications.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
@@ -51,6 +53,18 @@ import type {
 } from './dto/list-attendance.query.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
+
+/** The sentence for the manager when a day ends under the active-hours target (ORG-060, D-1799). */
+export function shortfallRaisedMessage(
+  person: string,
+  day: string,
+  shortMinutes: number,
+): string {
+  const h = Math.floor(shortMinutes / 60);
+  const m = shortMinutes % 60;
+  const short = h > 0 ? (m > 0 ? `${h}h ${m}m` : `${h}h`) : `${m}m`;
+  return `${person} finished ${sentenceDay(day)} ${short} under the hours target. Approve it as a half day or reject it.`;
+}
 
 const ALREADY_IN = 'You have already checked in today.';
 const ALREADY_ON_BREAK = 'You are already on a break.';
@@ -363,7 +377,14 @@ export class AttendanceService {
         select: {
           checkInAt: true,
           checkOutAt: true,
+          day: true,
           breaks: { select: { startedAt: true, endedAt: true } },
+          user: {
+            select: {
+              name: true,
+              reportsTo: { select: { id: true, archivedAt: true } },
+            },
+          },
         },
       });
       const worked = day
@@ -378,9 +399,43 @@ export class AttendanceService {
         },
         select: { id: true },
       });
+      await this.tellManager(day, target - worked);
     } catch (error) {
       if (isUniqueViolation(error)) return;
       this.logger.error(`Could not raise a shortfall for ${dayId}`, error);
+    }
+  }
+
+  /**
+   * Tells the person's assigned manager (`reportsToId`) that a shortfall waits for their decision (ORG-060, D-1799).
+   * None for the Owner (no manager) or an archived manager. A failure is logged and never undoes the shortfall.
+   */
+  private async tellManager(
+    day: {
+      day: Date;
+      user: {
+        name: string;
+        reportsTo: { id: string; archivedAt: Date | null } | null;
+      };
+    } | null,
+    shortMinutes: number,
+  ): Promise<void> {
+    const manager = day?.user.reportsTo;
+    if (!day || !manager || manager.archivedAt) return;
+    try {
+      await createNotifications(this.prisma, [
+        {
+          userId: manager.id,
+          kind: 'SHORTFALL_RAISED',
+          message: shortfallRaisedMessage(
+            day.user.name,
+            fromDbDate(day.day),
+            shortMinutes,
+          ),
+        },
+      ]);
+    } catch (error) {
+      this.logger.error('Could not tell the manager of a shortfall', error);
     }
   }
 

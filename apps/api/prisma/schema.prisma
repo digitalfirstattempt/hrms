@@ -3348,6 +3348,7 @@ enum NotificationKind {
   CANDIDATE_SELECTED
   INVOICE_EXPECTED_DUE
   INTERVIEW_RESCHEDULE_FOLLOW_UP
+  SHORTFALL_RAISED
 }
 
 /// A to-do given to one person: a task, or a call / WhatsApp follow-up due on a date.

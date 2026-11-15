@@ -57,6 +57,29 @@ describe('Attendance shortfall and break category (e2e, T-1634)', () => {
     return { boss, manager, tl, recruiter };
   }
 
+  it('tells the assigned manager at check-out, and nobody else (ORG-060)', async () => {
+    const { boss, manager, tl, recruiter } = await org();
+    await post(await sessionFor(recruiter), '/attendance/check-out').expect(
+      200,
+    );
+    const notices = await prisma.notification.findMany({
+      where: {
+        kind: 'SHORTFALL_RAISED',
+        userId: { in: [boss.id, manager.id, tl.id, recruiter.id] },
+      },
+      select: { userId: true, message: true },
+    });
+    expect(notices).toHaveLength(1);
+    expect(notices[0]?.userId).toBe(tl.id);
+    expect(notices[0]?.message).toContain('under the hours target');
+    // The Owner has no manager: a shortfall of theirs notifies no one.
+    await post(await sessionFor(boss), '/attendance/check-out').expect(200);
+    const bossNotices = await prisma.notification.count({
+      where: { kind: 'SHORTFALL_RAISED', userId: boss.id },
+    });
+    expect(bossNotices).toBe(0);
+  });
+
   it('starts a lunch break, and a plain break when no category is sent', async () => {
     const { recruiter } = await org();
     const cookie = await sessionFor(recruiter);

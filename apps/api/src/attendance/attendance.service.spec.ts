@@ -8,7 +8,10 @@ import { Prisma } from '../generated/prisma/client.js';
 import type { AppSettingsService } from '../app-settings/app-settings.service.js';
 import type { LeavePolicyService } from '../leave-policy/leave-policy.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
-import { AttendanceService } from './attendance.service.js';
+import {
+  AttendanceService,
+  shortfallRaisedMessage,
+} from './attendance.service.js';
 import type {
   ListAttendanceQuery,
   TeamAttendanceQuery,
@@ -457,13 +460,31 @@ describe('AttendanceService.checkOut', () => {
 
 describe('AttendanceService.checkOut: active-hours shortfall (T-1634, T-1726)', () => {
   const OUT_AFTER_4H = new Date('2026-10-13T08:15:00Z'); // 4 hours after NOW
-  function withTarget(target: number) {
+  const MANAGER = '3b2a1c0d-9e8f-4a7b-8c6d-5e4f3a2b1c0d';
+  function withTarget(
+    target: number,
+    reportsTo: { id: string; archivedAt: Date | null } | null = {
+      id: MANAGER,
+      archivedAt: null,
+    },
+  ) {
     const prisma = mock({
       existing: { id: 'a1', checkOutAt: null },
-      todayRecord: row({ checkOutAt: OUT_AFTER_4H }),
+      todayRecord: {
+        ...row({ checkOutAt: OUT_AFTER_4H }),
+        user: { name: 'Deepa', reportsTo },
+      } as ReturnType<typeof row>,
     });
     const create = vi.fn().mockResolvedValue({ id: 's1' });
-    Object.assign(prisma, { attendanceShortfall: { create } });
+    const createMany = vi.fn().mockResolvedValue({ count: 1 });
+    Object.assign(prisma, {
+      attendanceShortfall: { create },
+      notification: { createMany },
+      platformNotificationEvent: { findMany: vi.fn().mockResolvedValue([]) },
+    });
+    prisma.user.findMany.mockResolvedValue([
+      { id: MANAGER, mutedNotificationKinds: [] },
+    ]);
     const svc = new AttendanceService(
       prisma as unknown as PrismaService,
       {
@@ -475,7 +496,7 @@ describe('AttendanceService.checkOut: active-hours shortfall (T-1634, T-1726)', 
         get: vi.fn().mockResolvedValue(target),
       } as unknown as AppSettingsService,
     );
-    return { prisma, create, svc };
+    return { prisma, create, createMany, svc };
   }
 
   it('raises a pending shortfall for the minutes missing under the target', async () => {
@@ -497,6 +518,50 @@ describe('AttendanceService.checkOut: active-hours shortfall (T-1634, T-1726)', 
       where: { id: 'a1', checkOutAt: null },
       data: { checkOutAt: OUT_AFTER_4H },
     });
+  });
+
+  it('tells the assigned manager, and only the manager, when the shortfall is raised (ORG-060)', async () => {
+    const { createMany, svc } = withTarget(7 * 60);
+    await svc.checkOut(caller(), OUT_AFTER_4H);
+    expect(createMany).toHaveBeenCalledTimes(1);
+    const data = createMany.mock.calls[0]?.[0].data;
+    expect(data).toHaveLength(1);
+    expect(data[0]).toMatchObject({
+      userId: MANAGER,
+      kind: 'SHORTFALL_RAISED',
+    });
+    expect(data[0].message).toContain('Deepa');
+    expect(data[0].message).toContain('3h under');
+  });
+
+  it('tells nobody when the person has no manager or the manager is archived', async () => {
+    const none = withTarget(7 * 60, null);
+    await none.svc.checkOut(caller(), OUT_AFTER_4H);
+    expect(none.create).toHaveBeenCalledTimes(1);
+    expect(none.createMany).not.toHaveBeenCalled();
+    const archived = withTarget(7 * 60, {
+      id: MANAGER,
+      archivedAt: new Date('2026-09-01T00:00:00Z'),
+    });
+    await archived.svc.checkOut(caller(), OUT_AFTER_4H);
+    expect(archived.createMany).not.toHaveBeenCalled();
+  });
+
+  it('keeps the shortfall and does not fail check-out when the notice cannot be written', async () => {
+    const { createMany, create, svc } = withTarget(7 * 60);
+    createMany.mockRejectedValueOnce(new Error('db down'));
+    await expect(svc.checkOut(caller(), OUT_AFTER_4H)).resolves.toBeDefined();
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends no notice when the target is met, off (0) or the day is already raised', async () => {
+    const met = withTarget(4 * 60);
+    await met.svc.checkOut(caller(), OUT_AFTER_4H);
+    expect(met.createMany).not.toHaveBeenCalled();
+    const dup = withTarget(7 * 60);
+    dup.create.mockRejectedValueOnce(prismaError('P2002'));
+    await dup.svc.checkOut(caller(), OUT_AFTER_4H);
+    expect(dup.createMany).not.toHaveBeenCalled();
   });
 
   it('raises nothing when the target is met or switched off (0)', async () => {
@@ -983,5 +1048,22 @@ describe('AttendanceService.today: breaks in the hours (T-818, D-156)', () => {
     expect(result.record?.breakMinutes).toBe(45);
     expect(result.idleMinutes).toBe(10);
     expect(result.breakAuto).toBe(false);
+  });
+});
+
+describe('shortfallRaisedMessage (ORG-060)', () => {
+  it('names the person, the day and the minutes missing', () => {
+    expect(shortfallRaisedMessage('Deepa', '2026-10-13', 90)).toContain(
+      'Deepa finished',
+    );
+    expect(shortfallRaisedMessage('Deepa', '2026-10-13', 90)).toContain(
+      '1h 30m under',
+    );
+    expect(shortfallRaisedMessage('Deepa', '2026-10-13', 45)).toContain(
+      '45m under',
+    );
+    expect(shortfallRaisedMessage('Deepa', '2026-10-13', 120)).toContain(
+      '2h under',
+    );
   });
 });

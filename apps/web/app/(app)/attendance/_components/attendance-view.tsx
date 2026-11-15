@@ -13,9 +13,10 @@ import { LeaveFormSheet } from "./leave-form-sheet";
 import { LeaveList } from "./leave-list";
 import { MyAttendance } from "./my-attendance";
 import { PresenceBoard } from "./presence-board";
+import { ShortfallBoard } from "./shortfall-board";
 import { TeamBoard } from "./team-board";
 
-const TABS = ["mine", "team", "live", "leave"] as const;
+const TABS = ["mine", "team", "live", "shortfalls", "leave"] as const;
 type Tab = (typeof TABS)[number];
 
 /**
@@ -35,7 +36,7 @@ export function AttendanceView() {
 
   const lead = isAttendanceLead(me.role);
   const requested = TABS.find((t) => t === get("tab")) ?? "mine";
-  const tab: Tab = (requested === "team" || requested === "live") && !lead ? "mine" : requested;
+  const tab: Tab = (requested === "team" || requested === "live" || requested === "shortfalls") && !lead ? "mine" : requested;
 
   return (
     <>
@@ -53,12 +54,14 @@ export function AttendanceView() {
           <TabsTrigger value="mine">My attendance</TabsTrigger>
           {lead && <TabsTrigger value="team">Team</TabsTrigger>}
           {lead && <TabsTrigger value="live">Live</TabsTrigger>}
+          {lead && <TabsTrigger value="shortfalls">Shortfalls</TabsTrigger>}
           <TabsTrigger value="leave">Leave</TabsTrigger>
         </TabsList>
       </Tabs>
       {tab === "mine" && <MyAttendance />}
       {tab === "team" && <TeamBoard />}
       {tab === "live" && <PresenceBoard />}
+      {tab === "shortfalls" && <ShortfallBoard />}
       {tab === "leave" && <LeaveList lead={lead} />}
       <LeaveFormSheet
         open={asking}

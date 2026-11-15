@@ -22,6 +22,15 @@ const CHOICE: SettingDefinition = {
   description: "A choice.",
 };
 
+describe("attendance.activeHoursTargetMinutes (ORG-060, D-1799)", () => {
+  const def = APP_SETTINGS["attendance.activeHoursTargetMinutes"];
+  it("defaults to a 7 hour target, and 0 still turns it off", () => {
+    expect(def.default).toBe(420);
+    expect(settingValueError(def, 0)).toBeNull();
+    expect(settingValueError(def, 1441)).not.toBeNull();
+  });
+});
+
 describe("settingValueError", () => {
   it("accepts only a real boolean", () => {
     expect(settingValueError(BOOL, true)).toBeNull();
