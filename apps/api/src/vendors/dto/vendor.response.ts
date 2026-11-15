@@ -14,6 +14,7 @@ import {
   type VendorStatus,
 } from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
+import { VENDOR_AGREEMENT_STATES, type VendorAgreementState } from '@fa/shared';
 import { PersonSummary } from '../../common/person-summary.response.js';
 import {
   AGREEMENT_MIME_TYPES,
@@ -170,6 +171,10 @@ export class VendorResponse {
   /** Onboarding review stage (T-846, D-295); only `APPROVED` vendors may be given jobs. */
   @ApiProperty({ enum: VENDOR_VERIFICATION_STATUSES })
   verificationStatus: VendorVerificationStatus;
+
+  /** Where the vendor stands on the agreement in force (T-1742): Active, Acceptance pending or Re-acceptance pending. */
+  @ApiProperty({ enum: VENDOR_AGREEMENT_STATES })
+  agreementState: VendorAgreementState;
 
   /** The current suspension, or null unless `status` is `SUSPENDED` (T-854, D-168). */
   @ApiProperty({ type: VendorSuspensionSummary, nullable: true })

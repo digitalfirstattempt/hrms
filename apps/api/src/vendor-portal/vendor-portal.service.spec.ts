@@ -444,6 +444,7 @@ describe('VendorPortalService', () => {
         accepted: false,
         acceptedVersion: 1,
         currentVersion: 2,
+        state: 'REACCEPTANCE_PENDING',
         body: 'v2 text',
       });
     });

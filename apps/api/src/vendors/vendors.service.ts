@@ -18,7 +18,8 @@ import { vendorScope, vendorScopeSql } from '../common/data-scope.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
-import { normalizePhone } from '@fa/shared';
+import { normalizePhone, type VendorAgreementState } from '@fa/shared';
+import { vendorAgreementStates } from './vendor-agreement-gate.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { VendorDocumentsService } from './vendor-documents.service.js';
@@ -286,6 +287,7 @@ function toResponse(
   payouts: PayoutTotals,
   due: Map<string, number>,
   waiting: Map<string, number>,
+  agreementStates: Map<string, VendorAgreementState>,
 ): VendorResponse {
   const {
     _count,
@@ -329,6 +331,7 @@ function toResponse(
       at: suspended.createdAt.toISOString(),
     },
     agreement,
+    agreementState: agreementStates.get(row.id) ?? 'ACCEPTANCE_PENDING',
     documentsDueCount: due.get(row.id) ?? 0,
     filesWaitingCount: waiting.get(row.id) ?? 0,
     payoutDuePaise: totals?.duePaise ?? 0,
@@ -389,8 +392,9 @@ export class VendorsService {
     const payouts = await payoutTotalsByVendor(this.prisma, ids);
     const due = await dueCountsByVendor(this.prisma, ids, today);
     const waiting = await filesWaitingByVendor(this.prisma, ids);
+    const states = await vendorAgreementStates(this.prisma, ids);
     return {
-      items: rows.map((row) => toResponse(row, payouts, due, waiting)),
+      items: rows.map((row) => toResponse(row, payouts, due, waiting, states)),
       total,
       page: query.page,
       pageSize: query.pageSize,
@@ -747,6 +751,7 @@ export class VendorsService {
       await payoutTotalsByVendor(this.prisma, [row.id]),
       await dueCountsByVendor(this.prisma, [row.id], today),
       await filesWaitingByVendor(this.prisma, [row.id]),
+      await vendorAgreementStates(this.prisma, [row.id]),
     );
   }
 

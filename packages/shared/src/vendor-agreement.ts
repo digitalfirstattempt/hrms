@@ -19,3 +19,20 @@ export const VENDOR_AGREEMENT_REQUIRED =
 /** Sentence shown when the version in force changed after the person opened the review step. */
 export const VENDOR_AGREEMENT_CHANGED =
   "The vendor agreement changed. Read the new version and accept it again.";
+
+/**
+ * Where a vendor stands on the agreement in force (T-1742, Vendor Agreement step 9). Worked out on read from the
+ * accepted and current versions; there is no stored column to drift.
+ */
+export const VENDOR_AGREEMENT_STATES = [
+  "ACTIVE",
+  "ACCEPTANCE_PENDING",
+  "REACCEPTANCE_PENDING",
+] as const;
+export type VendorAgreementState = (typeof VENDOR_AGREEMENT_STATES)[number];
+
+export const VENDOR_AGREEMENT_STATE_LABEL: Record<VendorAgreementState, string> = {
+  ACTIVE: "Active",
+  ACCEPTANCE_PENDING: "Acceptance pending",
+  REACCEPTANCE_PENDING: "Re-acceptance pending",
+};

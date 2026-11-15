@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { PageHeader } from "@/components/patterns/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCurrentVendor } from "@/lib/vendor-session";
+import { AgreementGate } from "./agreement-gate";
 import { AssignedRequirements } from "./assigned-requirements";
 import { MyBroadcasts } from "./my-broadcasts";
 import { MyJobOpenNotices } from "./my-job-open-notices";
@@ -20,6 +21,7 @@ import { SubmitCandidateForm } from "./submit-candidate-form";
 export function VendorHome() {
   const vendor = useCurrentVendor();
   return (
+    <AgreementGate>
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
       <PageHeader title={`Welcome, ${vendor.name}`} description="See the jobs First Attempt shared with you, submit candidates and follow where they are. You only see your own jobs and the candidates you submitted." />
       {/* A recruiter seat (T-886, D-369) sees only jobs and its own submissions; the rest is the main login's and the API answers 403 to a seat. */}
@@ -53,5 +55,6 @@ export function VendorHome() {
         <MySubmissions />
       </Suspense>
     </div>
+    </AgreementGate>
   );
 }
