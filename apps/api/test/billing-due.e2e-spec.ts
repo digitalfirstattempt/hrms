@@ -292,6 +292,91 @@ describe('Billing due (e2e)', () => {
       expect(p.name).toBeTruthy();
     });
 
+    /** Sets the JD commercial on the placement's requirement, and the CTC on the joining. */
+    async function commercial(
+      p: { submissionId: string; joining: { id: string } },
+      jd: {
+        feePaise?: number | null;
+        feePercentBp?: number | null;
+        replacementDays?: number | null;
+        approvalStatus?: 'APPROVED' | 'PENDING';
+      },
+      annualCtcPaise?: number,
+    ) {
+      const sub = await prisma.submission.findUniqueOrThrow({
+        where: { id: p.submissionId },
+        select: { requirementId: true },
+      });
+      await prisma.requirement.update({
+        where: { id: sub.requirementId },
+        data: jd,
+      });
+      if (annualCtcPaise !== undefined) {
+        await prisma.joining.update({
+          where: { id: p.joining.id },
+          data: { annualCtcPaise },
+        });
+      }
+    }
+
+    async function expectedOf(clientId: string) {
+      const res = await dueOf(clientId);
+      expect(res.items).toHaveLength(1);
+      return (
+        res.items[0] as unknown as {
+          expected: {
+            amountPaise: number | null;
+            basis: string | null;
+            replacementEndsOn: string | null;
+            replacementOpen: boolean;
+          };
+        }
+      ).expected;
+    }
+
+    it('an approved JD flat fee beats the client fee and its replacement period is dated (T-1736)', async () => {
+      const client = await makeClient({ billingDays: 10 });
+      const p = await joined(client, addDays(TODAY, -12));
+      await commercial(p, { feePaise: 4_200_000, replacementDays: 90 });
+      expect(await expectedOf(client.id)).toMatchObject({
+        amountPaise: 4_200_000,
+        basis: 'JD_FLAT',
+        replacementEndsOn: addDays(TODAY, 78),
+        replacementOpen: true,
+      });
+    });
+
+    it('an approved JD percent works off the offered CTC (T-1736)', async () => {
+      const client = await makeClient({ billingDays: 10 });
+      const p = await joined(client, addDays(TODAY, -12));
+      await commercial(p, { feePercentBp: 1000 }, 50_000_000);
+      expect(await expectedOf(client.id)).toMatchObject({
+        amountPaise: 5_000_000,
+        basis: 'JD_PERCENT',
+      });
+    });
+
+    it('a JD that is not approved yet adds nothing: the client fee, no replacement end (T-1736)', async () => {
+      const client = await makeClient({ billingDays: 10 });
+      const p = await joined(client, addDays(TODAY, -12));
+      await commercial(
+        p,
+        {
+          feePaise: 4_200_000,
+          feePercentBp: 1000,
+          replacementDays: 90,
+          approvalStatus: 'PENDING',
+        },
+        50_000_000,
+      );
+      expect(await expectedOf(client.id)).toMatchObject({
+        amountPaise: 3_600_000,
+        basis: 'CLIENT',
+        replacementEndsOn: null,
+        replacementOpen: false,
+      });
+    });
+
     it('lists upcoming and due placements soonest first, with days left and the fee', async () => {
       const client = await makeClient({ billingDays: 30 });
       const upcoming = await joined(client, addDays(TODAY, -10));

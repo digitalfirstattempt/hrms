@@ -22,6 +22,9 @@ import { useBillableJoinings, useCreateInvoiceDraft, useInvoiceEligibility, useR
 
 const PAGE_SIZE = 8;
 
+/** The placement the sheet opens with ticked: its joining id, and the candidate's name to narrow the list to it. */
+export type RaisePrefill = { joiningId: string; candidate: string };
+
 /**
  * "Raise invoice" (T-501, D-038, T-513, D-052): tick the joined candidates (client billed per joining) or
  * selected candidates (client billed per selection) to bill; they all belong to one client, so the first
@@ -33,12 +36,15 @@ export function RaiseInvoiceSheet({
   onOpenChange,
   settingsMissing,
   onRaised,
+  prefill = null,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** True when First Attempt's GSTIN is not set yet: the API would refuse, so say so first. */
   settingsMissing: boolean;
   onRaised: (invoice: Invoice) => void;
+  /** A placement to tick when the sheet opens (the billing-due "Create invoice" action, T-1736). */
+  prefill?: RaisePrefill | null;
 }) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -49,16 +55,16 @@ export function RaiseInvoiceSheet({
             Choose the candidates to bill: joined ones, or selected ones for a client billed per selection. One invoice bills one client; the fee comes from the requirement, else the client.
           </SheetDescription>
         </SheetHeader>
-        {open && <RaiseForm settingsMissing={settingsMissing} onDone={() => onOpenChange(false)} onRaised={onRaised} />}
+        {open && <RaiseForm settingsMissing={settingsMissing} prefill={prefill} onDone={() => onOpenChange(false)} onRaised={onRaised} />}
       </SheetContent>
     </Sheet>
   );
 }
 
-function RaiseForm({ settingsMissing, onDone, onRaised }: { settingsMissing: boolean; onDone: () => void; onRaised: (invoice: Invoice) => void }) {
+function RaiseForm({ settingsMissing, prefill, onDone, onRaised }: { settingsMissing: boolean; prefill: RaisePrefill | null; onDone: () => void; onRaised: (invoice: Invoice) => void }) {
   const raise = useRaiseInvoice();
   const saveDraft = useCreateInvoiceDraft();
-  const [text, setText] = useState("");
+  const [text, setText] = useState(prefill?.candidate ?? "");
   const q = useDeferredValue(text.trim());
   const [page, setPage] = useState(1);
   /** The ticked joinings, kept across pages and searches. */
@@ -68,6 +74,14 @@ function RaiseForm({ settingsMissing, onDone, onRaised }: { settingsMissing: boo
   const client = first ? { ...first.client, feeModel: first.feeModel } : undefined;
   const { data, isPending, error } = useBillableJoinings({ q: q || undefined, clientId: client?.id, page, pageSize: PAGE_SIZE }, true);
   useClampPage(data, setPage);
+
+  // Tick the prefilled placement once, as soon as the list shows it (state adjusted during render, no effect).
+  const [prefilled, setPrefilled] = useState(false);
+  const prefillMatch = !prefilled && prefill && data ? data.items.find((item) => item.joiningId === prefill.joiningId) : undefined;
+  if (prefillMatch) {
+    setPrefilled(true);
+    if (prefillMatch.blockedReason === null) setPicked((current) => ({ ...current, [prefillMatch.submissionId]: prefillMatch }));
+  }
 
   /** The Owner's reason to bill past soft eligibility failures (T-855, D-241). */
   const [overrideReason, setOverrideReason] = useState("");

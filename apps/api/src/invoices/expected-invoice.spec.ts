@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { expectedInvoice } from './expected-invoice.js';
 
 const base = {
-  flatFeePaise: 5_000_000,
-  jdFeeIsOwn: false,
+  jdFeePaise: null as number | null,
+  clientFeePaise: 5_000_000 as number | null,
+  jdApproved: true,
   feePercentBp: null,
   annualCtcPaise: null,
   joiningDate: '2026-11-01',
@@ -38,13 +39,17 @@ describe('expectedInvoice', () => {
     const r = expectedInvoice({
       ...base,
       feePercentBp: 1200,
-      jdFeeIsOwn: true,
+      jdFeePaise: 5_000_000,
     });
     expect(r.amountPaise).toBe(5_000_000);
     expect(r.basis).toBe('JD_FLAT');
   });
   it('has no amount and no basis when no fee is agreed', () => {
-    const r = expectedInvoice({ ...base, flatFeePaise: null });
+    const r = expectedInvoice({
+      ...base,
+      jdFeePaise: null,
+      clientFeePaise: null,
+    });
     expect(r.amountPaise).toBeNull();
     expect(r.basis).toBeNull();
   });
@@ -61,5 +66,43 @@ describe('expectedInvoice', () => {
       expectedInvoice({ ...base, replacementDays: 30, today: '2026-12-02' })
         .replacementOpen,
     ).toBe(false);
+  });
+
+  it('ignores the JD commercial until the JD is approved', () => {
+    const r = expectedInvoice({
+      ...base,
+      jdApproved: false,
+      jdFeePaise: 9_000_000,
+      feePercentBp: 1000,
+      annualCtcPaise: 60_000_000,
+      replacementDays: 60,
+    });
+    expect(r.amountPaise).toBe(5_000_000);
+    expect(r.basis).toBe('CLIENT');
+    expect(r.replacementEndsOn).toBeNull();
+  });
+  it('uses the approved JD flat fee over the client fee', () => {
+    const r = expectedInvoice({ ...base, jdFeePaise: 9_000_000 });
+    expect(r.amountPaise).toBe(9_000_000);
+    expect(r.basis).toBe('JD_FLAT');
+  });
+
+  it('ignores the JD commercial until the JD is approved', () => {
+    const r = expectedInvoice({
+      ...base,
+      jdApproved: false,
+      jdFeePaise: 9_000_000,
+      feePercentBp: 1000,
+      annualCtcPaise: 60_000_000,
+      replacementDays: 60,
+    });
+    expect(r.amountPaise).toBe(5_000_000);
+    expect(r.basis).toBe('CLIENT');
+    expect(r.replacementEndsOn).toBeNull();
+  });
+  it('uses the approved JD flat fee over the client fee', () => {
+    const r = expectedInvoice({ ...base, jdFeePaise: 9_000_000 });
+    expect(r.amountPaise).toBe(9_000_000);
+    expect(r.basis).toBe('JD_FLAT');
   });
 });

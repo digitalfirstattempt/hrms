@@ -83,6 +83,7 @@ export class ExpectedInvoiceNoticesService {
                   feePaise: true,
                   feePercentBp: true,
                   replacementDays: true,
+                  approvalStatus: true,
                   client: {
                     select: { name: true, feePaise: true, creditDays: true },
                   },
@@ -98,8 +99,9 @@ export class ExpectedInvoiceNoticesService {
       const notices = rows.flatMap((row) => {
         const { candidate, requirement } = row.submission;
         const expected = expectedInvoice({
-          flatFeePaise: requirement.feePaise ?? requirement.client.feePaise,
-          jdFeeIsOwn: requirement.feePaise !== null,
+          jdFeePaise: requirement.feePaise,
+          clientFeePaise: requirement.client.feePaise,
+          jdApproved: requirement.approvalStatus === 'APPROVED',
           feePercentBp: requirement.feePercentBp,
           annualCtcPaise: row.annualCtcPaise,
           joiningDate: fromDbDate(row.joiningDate) as string,

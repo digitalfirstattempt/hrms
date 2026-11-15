@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { DEFAULT_PAGE_SIZE, MATURITY_STATUSES, MATURITY_STATUS_LABEL, ROLE_LABEL, canAccess, canWriteInvoices, findNavItem, type MaturityStatus } from "@fa/shared";
+import { createInvoiceHref } from "./create-invoice-href";
 import { CalendarClock, FilePlus, Lock, Pencil } from "lucide-react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { LoadError } from "@/components/patterns/load-error";
@@ -186,7 +187,7 @@ function DueRow({ row, onEdit }: { row: BillingDue; onEdit?: (row: BillingDue) =
         <TableCell className="whitespace-nowrap">
           {row.status === "DUE" && !row.blockedReason && (
             <Button asChild variant="ghost" size="icon">
-              <Link href="/invoices?new=1" aria-label={`Create invoice for ${row.candidate.name}`}>
+              <Link href={createInvoiceHref(row)} aria-label={`Create invoice for ${row.candidate.name}`}>
                 <FilePlus />
               </Link>
             </Button>

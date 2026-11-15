@@ -17,8 +17,10 @@ export type ExpectedInvoice = {
  * replacement period runs from the joining date for the JD's replacement days.
  */
 export function expectedInvoice(input: {
-  flatFeePaise: number | null;
-  jdFeeIsOwn: boolean;
+  /** The JD's own flat fee, and the client's; the JD's commercial counts only once the JD is approved. */
+  jdFeePaise: number | null;
+  clientFeePaise: number | null;
+  jdApproved: boolean;
   feePercentBp: number | null;
   annualCtcPaise: number | null;
   joiningDate: string;
@@ -27,7 +29,12 @@ export function expectedInvoice(input: {
   replacementDays: number | null;
   today: string;
 }): ExpectedInvoice {
-  const { feePercentBp, annualCtcPaise } = input;
+  const { annualCtcPaise } = input;
+  // An unapproved JD has no commercial yet: its fee, percent and replacement days are ignored (NEW-081).
+  const feePercentBp = input.jdApproved ? input.feePercentBp : null;
+  const jdFeePaise = input.jdApproved ? input.jdFeePaise : null;
+  const flatFeePaise = jdFeePaise ?? input.clientFeePaise;
+  const replacementDays = input.jdApproved ? input.replacementDays : null;
   const percent =
     feePercentBp !== null &&
     feePercentBp > 0 &&
@@ -35,19 +42,19 @@ export function expectedInvoice(input: {
     annualCtcPaise > 0;
   const amountPaise = percent
     ? Math.round((annualCtcPaise * feePercentBp) / 10000)
-    : input.flatFeePaise;
+    : flatFeePaise;
   const basis = percent
     ? 'JD_PERCENT'
-    : input.flatFeePaise === null
+    : flatFeePaise === null
       ? null
-      : input.jdFeeIsOwn
+      : jdFeePaise !== null
         ? 'JD_FLAT'
         : 'CLIENT';
   const dueOn = addDays(input.maturesOn, input.creditDays);
   const replacementEndsOn =
-    input.replacementDays === null
+    replacementDays === null
       ? null
-      : addDays(input.joiningDate, input.replacementDays);
+      : addDays(input.joiningDate, replacementDays);
   return {
     amountPaise,
     basis,

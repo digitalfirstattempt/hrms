@@ -36,7 +36,7 @@ import { LoadError } from "@/components/patterns/load-error";
 import { SearchBox } from "@/components/patterns/search-box";
 import { DateFilter } from "@/components/patterns/date-filter";
 import { useCompanySettings, useInvoices, type Invoice } from "./queries";
-import { RaiseInvoiceSheet } from "./raise-invoice-sheet";
+import { RaiseInvoiceSheet, type RaisePrefill } from "./raise-invoice-sheet";
 import { VoidInvoiceDialog } from "./void-invoice-dialog";
 
 const ALL = "all";
@@ -70,7 +70,12 @@ function InvoiceList({ title, purpose }: { title: string; purpose: string }) {
   const canSeeSettings = canReadCompanySettings(me.role);
   const [raising, setRaising] = useState(false);
 
-  useOpenCreateFromUrl(canWrite, () => setRaising(true));
+  const [prefill, setPrefill] = useState<RaisePrefill | null>(null);
+  useOpenCreateFromUrl(canWrite, () => {
+    const joiningId = searchParams.get("billJoining");
+    setPrefill(joiningId ? { joiningId, candidate: searchParams.get("billCandidate") ?? "" } : null);
+    setRaising(true);
+  });
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [voiding, setVoiding] = useState<Invoice | null>(null);
@@ -233,7 +238,7 @@ function InvoiceList({ title, purpose }: { title: string; purpose: string }) {
           </div>
         )}
       </div>
-      <RaiseInvoiceSheet open={raising} onOpenChange={setRaising} settingsMissing={settingsMissing} onRaised={(invoice) => setOpenId(invoice.id)} />
+      <RaiseInvoiceSheet open={raising} onOpenChange={setRaising} prefill={prefill} settingsMissing={settingsMissing} onRaised={(invoice) => setOpenId(invoice.id)} />
       <CompanySettingsSheet open={settingsOpen} onOpenChange={setSettingsOpen} role={me.role} />
       <InvoiceDetailSheet id={openId} canWrite={canWrite} onOpenChange={(isOpen) => !isOpen && setOpenId(null)} onVoid={setVoiding} />
       <VoidInvoiceDialog invoice={voiding} onOpenChange={(isOpen) => !isOpen && setVoiding(null)} />

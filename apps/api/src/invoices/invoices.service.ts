@@ -308,6 +308,7 @@ const BILLING_REQUIREMENT_SELECT = {
   feePaise: true,
   feePercentBp: true,
   replacementDays: true,
+  approvalStatus: true,
   clientId: true,
   client: {
     select: {
@@ -460,8 +461,9 @@ function toBillingDue(
   const matures = maturesOn(row.joiningDate, row.billingDays);
   return {
     expected: expectedInvoice({
-      flatFeePaise: requirementFee(requirement),
-      jdFeeIsOwn: requirement.feePaise !== null,
+      jdFeePaise: requirement.feePaise,
+      clientFeePaise: requirement.client.feePaise,
+      jdApproved: requirement.approvalStatus === 'APPROVED',
       feePercentBp: requirement.feePercentBp,
       annualCtcPaise: row.annualCtcPaise,
       joiningDate: fromDbDate(row.joiningDate) as string,

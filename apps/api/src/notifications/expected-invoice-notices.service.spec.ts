@@ -8,9 +8,14 @@ import {
 
 const NOW = new Date('2026-12-20T06:00:00Z');
 
-function row(joiningDate: string, creditDays: number | null) {
+function row(
+  joiningDate: string,
+  creditDays: number | null,
+  approvalStatus = 'APPROVED',
+  id = 'j1',
+) {
   return {
-    id: 'j1',
+    id,
     joiningDate: new Date(`${joiningDate}T00:00:00Z`),
     billingDays: 10,
     annualCtcPaise: null,
@@ -20,6 +25,7 @@ function row(joiningDate: string, creditDays: number | null) {
         feePaise: null,
         feePercentBp: null,
         replacementDays: null,
+        approvalStatus,
         client: { name: 'Acme', feePaise: 5_000_000, creditDays },
       },
     },
@@ -69,5 +75,73 @@ describe('ExpectedInvoiceNoticesService', () => {
     expect(
       expectedInvoiceMessage('Deepa', 'Acme', '2026-12-11', null),
     ).not.toContain('expected ₹');
+  });
+
+  const BOSS = { id: 'u', agencyId: 'a', role: 'BOSS' as const };
+  const written = (prisma: PrismaService) =>
+    vi
+      .mocked(prisma.notification.createMany)
+      .mock.calls.flatMap(
+        (c) =>
+          c[0]?.data as {
+            documentKey: string;
+            kind: string;
+            message: string;
+          }[],
+      );
+
+  // NOW 2026-12-20: joining 2026-11-01 + 10 billing days = 11-11, + 30 credit = 12-11 (due).
+  it('writes a notice once the due day has come', async () => {
+    const { service, prisma } = build([row('2026-11-01', 30)]);
+    expect(await service.raiseFor(BOSS, NOW)).toBe(1);
+    const [notice] = written(prisma);
+    expect(notice?.kind).toBe('INVOICE_EXPECTED_DUE');
+    expect(notice?.documentKey).toBe('expected-invoice:j1');
+    expect(notice?.message).toContain('2026-12-11');
+  });
+
+  it('writes a notice on the due day itself', async () => {
+    // 2026-11-10 + 10 + 30 = 2026-12-20 = NOW's India day.
+    const { service, prisma } = build([row('2026-11-10', 30)]);
+    await service.raiseFor(BOSS, NOW);
+    expect(written(prisma)).toHaveLength(1);
+  });
+
+  it('writes nothing while the due day is still ahead', async () => {
+    const { service, prisma } = build([row('2026-11-11', 30)]);
+    expect(await service.raiseFor(BOSS, NOW)).toBe(0);
+    expect(prisma.notification.createMany).not.toHaveBeenCalled();
+  });
+
+  it('uses the default credit days when the client has none', async () => {
+    const { service, prisma } = build([row('2026-11-01', null)]);
+    await service.raiseFor(BOSS, NOW);
+    expect(written(prisma)).toHaveLength(1);
+  });
+
+  it('keys each placement separately and dedupes through skipDuplicates', async () => {
+    const { service, prisma } = build([
+      row('2026-11-01', 30, 'APPROVED', 'j1'),
+      row('2026-11-01', 30, 'APPROVED', 'j2'),
+    ]);
+    await service.raiseFor(BOSS, NOW);
+    expect(written(prisma).map((n) => n.documentKey)).toEqual([
+      'expected-invoice:j1',
+      'expected-invoice:j2',
+    ]);
+    expect(
+      vi.mocked(prisma.notification.createMany).mock.calls[0]?.[0],
+    ).toMatchObject({ skipDuplicates: true });
+  });
+
+  it('leaves an unapproved JD commercial out of the stated amount', async () => {
+    const r = row('2026-11-01', 30, 'PENDING');
+    (r.submission.requirement as { feePaise: number | null }).feePaise =
+      9_000_000;
+    const { service, prisma } = build([r]);
+    await service.raiseFor(BOSS, NOW);
+    const [notice] = written(prisma);
+    expect(notice?.message).toContain('₹50,000');
+    expect(notice?.message).not.toContain('₹90,000');
   });
 });
