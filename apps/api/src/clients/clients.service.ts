@@ -7,6 +7,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  CLIENT_FEE_HISTORY_ROLES,
   commercialTermsError,
   isOwner,
   MANAGEMENT_ROLES,
@@ -563,6 +564,13 @@ export class ClientsService {
     id: string,
     query: PaginationQuery,
   ): Promise<ClientFeeEditPage> {
+    // Sourcing fee before and after values are client revenue: management and finance only (Excel FLOW-016).
+    // Checked on the role, not the permission, so a grant of `clients.view` to another role cannot open it.
+    if (!(CLIENT_FEE_HISTORY_ROLES as readonly string[]).includes(caller.role)) {
+      throw new ForbiddenException(
+        'The fee history is for the Owner, Managers and Accounts.',
+      );
+    }
     const client = await this.prisma.client.findFirst({
       where: { AND: [{ id }, clientScope(caller)] },
       select: { id: true },

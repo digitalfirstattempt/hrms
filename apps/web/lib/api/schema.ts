@@ -32793,6 +32793,13 @@ export interface operations {
                     "application/json": components["schemas"]["ClientFeeEditPage"];
                 };
             };
+            /** @description Not the Owner, a Manager or Accounts. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Not found or outside your clients. */
             404: {
                 headers: {

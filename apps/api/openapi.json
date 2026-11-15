@@ -13315,6 +13315,9 @@
               }
             }
           },
+          "403": {
+            "description": "Not the Owner, a Manager or Accounts."
+          },
           "404": {
             "description": "Not found or outside your clients."
           }

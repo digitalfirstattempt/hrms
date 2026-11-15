@@ -74,10 +74,11 @@ export class ClientsController {
     return this.clients.changes(user, id, query);
   }
 
-  /** Who changed the sourcing fee or fee basis, from what to what, and why (T-1721). Same roles as the client. */
+  /** Who changed the sourcing fee or fee basis, from what to what, and why (T-1721). Owner, Manager and Accounts only: the service checks the role (Excel FLOW-016). */
   @Get(':id/fee-edits')
   @RequirePermission('clients', 'view')
   @ApiOkResponse({ type: ClientFeeEditPage })
+  @ApiForbiddenResponse({ description: 'Not the Owner, a Manager or Accounts.' })
   @ApiNotFoundResponse({ description: 'Not found or outside your clients.' })
   feeEdits(
     @CurrentUser() user: SessionUser,

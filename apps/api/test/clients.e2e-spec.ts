@@ -94,6 +94,9 @@ describe('Clients (e2e)', () => {
     const owned = {
       OR: [{ managerId: { in: userIds } }, { createdById: { in: userIds } }],
     };
+    await prisma.permissionOverride.deleteMany({
+      where: { userId: { in: userIds } },
+    });
     await prisma.clientChange.deleteMany({ where: { client: owned } });
     await prisma.clientApprovalChange.deleteMany({ where: { client: owned } });
     await prisma.clientFeeEdit.deleteMany({ where: { client: owned } });
@@ -690,6 +693,48 @@ describe('Clients (e2e)', () => {
       await get(recruiter, `/clients/${made.body.id}/fee-edits`).then((r) =>
         r.expect(403),
       );
+      // Client revenue is for management and finance (Excel FLOW-016): Owner, Manager, Accounts read the history
+      // with before and after values, a TL does not even though they may view the client.
+      const { boss, accounts } = await org();
+      for (const reader of [boss, accounts]) {
+        const res = await get(reader, `/clients/${made.body.id}/fee-edits`).then(
+          (r) => r.expect(200),
+        );
+        expect(res.body.total).toBe(2);
+      }
+      const tlRes = await get(tl, `/clients/${made.body.id}/fee-edits`).then(
+        (r) => r.expect(403),
+      );
+      expect(JSON.stringify(tlRes.body)).not.toMatch(/SourcingFeePaise/);
+      // A grant of clients.view never opens it: the role decides, not the permission.
+      await prisma.permissionOverride.create({
+        data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
+          userId: recruiter.id,
+          module: 'clients',
+          action: 'view',
+          effect: 'GRANT',
+          updatedById: boss.id,
+        },
+      });
+      const grantedEdits = await get(
+        recruiter,
+        `/clients/${made.body.id}/fee-edits`,
+      ).then((r) => r.expect(403));
+      expect(JSON.stringify(grantedEdits.body)).not.toMatch(/SourcingFeePaise/);
+      // The reason is optional for now (Owner decision pending, T-1760): none, or blank, is stored as null.
+      await send(manager, 'patch', `/clients/${made.body.id}`, {
+        sourcingFeePaise: 310000,
+        feeChangeReason: '   ',
+      }).then((r) => r.expect(200));
+      const latest = await get(
+        manager,
+        `/clients/${made.body.id}/fee-edits`,
+      ).then((r) => r.expect(200));
+      expect(latest.body.items[0]).toMatchObject({
+        toSourcingFeePaise: 310000,
+        reason: null,
+      });
       for (const body of [
         { feeCtcBasis: 'WEEKLY' },
         { sourcingFeePaise: -1 },
