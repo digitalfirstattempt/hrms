@@ -6,14 +6,19 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import type { InterviewStatus, Stage } from '@fa/shared';
+import {
+  LINEUP_STATUS_SETS,
+  type InterviewStatus,
+  type Stage,
+} from '@fa/shared';
+import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import {
   interviewScope,
   interviewWriteScope,
   submissionWriteScope,
 } from '../common/data-scope.js';
-import { indiaDay, indiaDayRange } from '../common/date-only.js';
+import { indiaDay, indiaDayRange, indiaDayStart } from '../common/date-only.js';
 import { interviewOutcomeWhere } from '../common/interview-outcome.js';
 import {
   LIVE_SUBMISSION,
@@ -151,40 +156,69 @@ export function stageForStatus(
 }
 
 /**
- * Cancelled and Completed interviews do not feed the line-up (T-1724, Excel FLOW-032: the
- * line-up is fed only by chosen statuses). Scheduled and No show stay: a no-show waits for a
- * new date. Fixed list; the Owner's configurable choice is T-1753.
+ * What the line-up counts (T-1764, Excel FLOW-032): the agency's chosen statuses
+ * (`interviews.lineupStatuses`, default Scheduled and No show, D-1764) and whether days before
+ * today keep every status (`interviews.lineupKeepHistory`, default on). `todayStart` is the start
+ * of today in India.
  */
-const LINEUP_STATUS: Prisma.InterviewWhereInput['status'] = {
-  notIn: ['COMPLETED', 'CANCELLED'],
+export type LineupRule = {
+  statuses: readonly InterviewStatus[];
+  keepHistory: boolean;
+  todayStart: Date;
 };
+
+/** The built-in rule, used by specs: Scheduled and No show, history kept. */
+export const DEFAULT_LINEUP_RULE: LineupRule = {
+  statuses: LINEUP_STATUS_SETS.open,
+  keepHistory: true,
+  todayStart: new Date(0),
+};
+
+/** `range` cut off at the start of today: the days that are already past. */
+function pastPart(
+  range: Prisma.DateTimeFilter,
+  todayStart: Date,
+): Prisma.DateTimeFilter | null {
+  const end = range.lt === undefined ? todayStart : new Date(range.lt as Date);
+  const lt = end < todayStart ? end : todayStart;
+  if (range.gte !== undefined && new Date(range.gte as Date) >= lt) return null;
+  return { ...range, lt };
+}
 
 /**
  * The line-up counts a day by what happened that day (T-1723, Excel FLOW-033). Fresh: the
  * interview was first scheduled in the range, even if it moved later, so the original day keeps
  * its count. Rescheduled: it was moved at least once and now sits in the range. A row from
- * before `originalScheduledAt` existed (null) counts as scheduled where it is. With no range
- * both are just the date-free filter.
+ * before `originalScheduledAt` existed (null) counts as scheduled where it is. Only the chosen
+ * statuses count; days already past also count every status when history is kept (FLOW-032:
+ * fresh/rescheduled flags and dated history are retained). With no range both are just the
+ * status filter.
  */
 export function lineupWhere(
   kind: 'FRESH' | 'RESCHEDULED',
   range?: Prisma.DateTimeFilter,
+  rule: LineupRule = DEFAULT_LINEUP_RULE,
 ): Prisma.InterviewWhereInput {
-  if (kind === 'RESCHEDULED') {
-    return {
-      status: LINEUP_STATUS,
-      rescheduleCount: { gt: 0 },
-      ...(range ? { scheduledAt: range } : {}),
-    };
-  }
-  if (!range) return { status: LINEUP_STATUS };
-  return {
-    status: LINEUP_STATUS,
-    OR: [
-      { originalScheduledAt: range },
-      { originalScheduledAt: null, scheduledAt: range },
-    ],
+  const status: Prisma.InterviewWhereInput['status'] = {
+    in: [...rule.statuses],
   };
+  const counted = (r: Prisma.DateTimeFilter): Prisma.InterviewWhereInput =>
+    kind === 'RESCHEDULED'
+      ? { rescheduleCount: { gt: 0 }, scheduledAt: r }
+      : {
+          OR: [
+            { originalScheduledAt: r },
+            { originalScheduledAt: null, scheduledAt: r },
+          ],
+        };
+  if (!range) {
+    return kind === 'RESCHEDULED'
+      ? { status, rescheduleCount: { gt: 0 } }
+      : { status };
+  }
+  const past = rule.keepHistory ? pastPart(range, rule.todayStart) : null;
+  if (!past) return { status, ...counted(range) };
+  return { OR: [{ status, ...counted(range) }, counted(past)] };
 }
 
 type Dimension = { id: string; label: string };
@@ -278,13 +312,33 @@ export function timeFilter(
 export class InterviewsService {
   private readonly logger = new Logger(InterviewsService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly settings: AppSettingsService,
+  ) {}
+
+  /** The agency's line-up rule, read fresh so a change applies at once (T-1764). */
+  private async lineupRule(caller: Caller): Promise<LineupRule> {
+    const [choice, keepHistory] = await Promise.all([
+      this.settings.get('interviews.lineupStatuses', caller.agencyId),
+      this.settings.get('interviews.lineupKeepHistory', caller.agencyId),
+    ]);
+    return {
+      statuses: LINEUP_STATUS_SETS[choice],
+      keepHistory,
+      todayStart: indiaDayStart(indiaDay(new Date())),
+    };
+  }
 
   async list(
     caller: Caller,
     query: ListInterviewsQuery,
   ): Promise<InterviewPage> {
-    const { filters, time } = this.filters(caller, query, query.lineup);
+    const { filters, time } = await this.filters(
+      caller,
+      query,
+      query.lineup,
+    );
     const where: Prisma.InterviewWhereInput = { AND: filters };
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.interview.findMany({
@@ -312,13 +366,11 @@ export class InterviewsService {
     caller: Caller,
     query: ListInterviewsQuery,
   ): Promise<InterviewLineupResponse> {
+    const freshFilters = await this.filters(caller, query, 'FRESH');
+    const movedFilters = await this.filters(caller, query, 'RESCHEDULED');
     const [fresh, rescheduled] = await this.prisma.$transaction([
-      this.prisma.interview.count({
-        where: { AND: this.filters(caller, query, 'FRESH').filters },
-      }),
-      this.prisma.interview.count({
-        where: { AND: this.filters(caller, query, 'RESCHEDULED').filters },
-      }),
+      this.prisma.interview.count({ where: { AND: freshFilters.filters } }),
+      this.prisma.interview.count({ where: { AND: movedFilters.filters } }),
     ]);
     return { fresh, rescheduled, total: fresh + rescheduled };
   }
@@ -334,9 +386,10 @@ export class InterviewsService {
     query: LineupBreakdownQuery,
   ): Promise<InterviewLineupBreakdownResponse> {
     const countsOf = async (kind: 'FRESH' | 'RESCHEDULED') => {
+      const { filters } = await this.filters(caller, query, kind);
       const groups = await this.prisma.interview.groupBy({
         by: ['submissionId'],
-        where: { AND: this.filters(caller, query, kind).filters },
+        where: { AND: filters },
         _count: { _all: true },
         orderBy: { submissionId: 'asc' },
         take: BREAKDOWN_MAX_SUBMISSIONS + 1,
@@ -390,7 +443,7 @@ export class InterviewsService {
     };
   }
 
-  private filters(
+  private async filters(
     caller: Caller,
     query: ListInterviewsQuery,
     lineup?: 'FRESH' | 'RESCHEDULED',
@@ -400,8 +453,11 @@ export class InterviewsService {
       ACTIVE,
     ];
     const time = timeFilter(query, new Date());
-    if (lineup) filters.push(lineupWhere(lineup, time.where));
-    else if (time.where) filters.push({ scheduledAt: time.where });
+    if (lineup) {
+      filters.push(
+        lineupWhere(lineup, time.where, await this.lineupRule(caller)),
+      );
+    } else if (time.where) filters.push({ scheduledAt: time.where });
     if (query.status) filters.push({ status: query.status });
     if (query.outcome) filters.push(interviewOutcomeWhere(query.outcome));
     if (query.submissionId) filters.push({ submissionId: query.submissionId });

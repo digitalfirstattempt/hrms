@@ -6,6 +6,7 @@ import {
 import type { Role } from '@fa/shared';
 import { interviewScope, submissionScope } from '../common/data-scope.js';
 import { LIVE_SUBMISSION } from '../common/live-submission.js';
+import type { AppSettingsService } from '../app-settings/app-settings.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { NO_SUBMISSION } from '../submissions/submission-messages.js';
 import {
@@ -20,6 +21,7 @@ import {
   SIDE_WITHOUT_MOVE,
   dimensionOf,
   tallyBreakdown,
+  DEFAULT_LINEUP_RULE,
   lineupWhere,
   nextRound,
   revivesInterview,
@@ -69,29 +71,34 @@ describe('revivesInterview', () => {
   });
 });
 
-describe('lineupWhere (T-1723)', () => {
+describe('lineupWhere (T-1723, T-1764)', () => {
   const range = { gte: new Date('2026-11-10'), lt: new Date('2026-11-11') };
+  const status = { in: ['SCHEDULED', 'NO_SHOW'] };
+  const today = new Date('2026-11-12');
+  // today is after the range: every day in it is past
+  const past = { ...DEFAULT_LINEUP_RULE, todayStart: today };
+  const noHistory = { ...past, keepHistory: false };
+  const futureRule = { ...DEFAULT_LINEUP_RULE, todayStart: new Date('2026-11-01') };
+  const fresh = (r: object) => ({
+    OR: [{ originalScheduledAt: r }, { originalScheduledAt: null, scheduledAt: r }],
+  });
 
   it('counts Fresh on the original day, even for an interview moved later', () => {
-    expect(lineupWhere('FRESH', range)).toEqual({
-      status: { notIn: ['COMPLETED', 'CANCELLED'] },
-      OR: [
-        { originalScheduledAt: range },
-        { originalScheduledAt: null, scheduledAt: range },
-      ],
+    expect(lineupWhere('FRESH', range, noHistory)).toEqual({
+      status,
+      ...fresh(range),
     });
   });
 
   it('counts Rescheduled on the new day, only when moved', () => {
-    expect(lineupWhere('RESCHEDULED', range)).toEqual({
-      status: { notIn: ['COMPLETED', 'CANCELLED'] },
+    expect(lineupWhere('RESCHEDULED', range, noHistory)).toEqual({
+      status,
       rescheduleCount: { gt: 0 },
       scheduledAt: range,
     });
   });
 
   it('with no date range, Fresh is every interview and Rescheduled the moved ones', () => {
-    const status = { notIn: ['COMPLETED', 'CANCELLED'] };
     expect(lineupWhere('FRESH')).toEqual({ status });
     expect(lineupWhere('RESCHEDULED')).toEqual({
       status,
@@ -99,11 +106,48 @@ describe('lineupWhere (T-1723)', () => {
     });
   });
 
-  it('leaves out completed and cancelled interviews, keeps no-show (T-1724)', () => {
-    for (const kind of ['FRESH', 'RESCHEDULED'] as const) {
-      const w = lineupWhere(kind, range);
-      expect(w.status).toEqual({ notIn: ['COMPLETED', 'CANCELLED'] });
-    }
+  it('counts only the chosen statuses (Excel FLOW-032)', () => {
+    const rule = { ...noHistory, statuses: ['SCHEDULED'] as const };
+    expect(lineupWhere('FRESH', range, rule).status).toEqual({
+      in: ['SCHEDULED'],
+    });
+    const all = { ...noHistory, statuses: ['SCHEDULED', 'NO_SHOW', 'COMPLETED', 'CANCELLED'] as const };
+    expect(lineupWhere('RESCHEDULED', range, all).status).toEqual({
+      in: ['SCHEDULED', 'NO_SHOW', 'COMPLETED', 'CANCELLED'],
+    });
+  });
+
+  it('keeps every status on past days when history is kept', () => {
+    expect(lineupWhere('FRESH', range, past)).toEqual({
+      OR: [{ status, ...fresh(range) }, fresh(range)],
+    });
+    expect(lineupWhere('RESCHEDULED', range, past)).toEqual({
+      OR: [
+        { status, rescheduleCount: { gt: 0 }, scheduledAt: range },
+        { rescheduleCount: { gt: 0 }, scheduledAt: range },
+      ],
+    });
+  });
+
+  it('cuts the kept history off at the start of today', () => {
+    const mixed = { gte: new Date('2026-11-10'), lt: new Date('2026-11-20') };
+    const w = lineupWhere('RESCHEDULED', mixed, past);
+    expect(w).toEqual({
+      OR: [
+        { status, rescheduleCount: { gt: 0 }, scheduledAt: mixed },
+        {
+          rescheduleCount: { gt: 0 },
+          scheduledAt: { gte: mixed.gte, lt: today },
+        },
+      ],
+    });
+  });
+
+  it('has no kept history for a range that starts today or later', () => {
+    const w = lineupWhere('FRESH', range, futureRule);
+    expect(w).toEqual({ status, ...fresh(range) });
+    const later = { gte: new Date('2026-11-12'), lt: new Date('2026-11-13') };
+    expect(lineupWhere('FRESH', later, past)).toEqual({ status, ...fresh(later) });
   });
 });
 
@@ -272,7 +316,11 @@ function mock(
 }
 
 const service = (prisma: object) =>
-  new InterviewsService(prisma as unknown as PrismaService);
+  new InterviewsService(prisma as unknown as PrismaService, {
+    get: vi.fn().mockImplementation(async (key: string) =>
+      key === 'interviews.lineupStatuses' ? 'open' : true,
+    ),
+  } as unknown as AppSettingsService);
 
 type CreateDto = Parameters<InterviewsService['create']>[1];
 type UpdateDto = Parameters<InterviewsService['update']>[2];
@@ -950,7 +998,8 @@ describe('InterviewsService.lineupBreakdown (T-1752)', () => {
       total: 4,
     });
     const where = JSON.stringify(groupBy.mock.calls[0]?.[0].where);
-    expect(where).toContain('COMPLETED');
+    expect(where).toContain('NO_SHOW');
+    expect(where).not.toContain('COMPLETED');
     expect(where).toContain(ME);
   });
 
