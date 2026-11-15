@@ -15,7 +15,7 @@ import { ageInDays, formatAge, formatDateTime } from "@/lib/datetime";
 import { useCurrentUser } from "@/lib/session";
 import { OfferLetterSection } from "./offer-letter-section";
 import { EditRemarkDialog, type RemarkTarget } from "./edit-remark-dialog";
-import { useStageChanges, useStageRemarkEdits, useSubmission, type Submission } from "./queries";
+import { useEarlierAttempts, useStageChanges, useStageRemarkEdits, useSubmission, type Submission } from "./queries";
 import { useStageName } from "@/lib/pipeline-config";
 
 /** One candidate's place in the pipeline for one requirement, with the stage history (who, when, from, to). */
@@ -127,6 +127,7 @@ function SubmissionDetail({ submissionId, onMove }: { submissionId: string; onMo
         </dl>
         {canPrepareOfferLetter(me.role) && <OfferLetterSection submission={sub} />}
         <StageHistory submissionId={sub.id} />
+        <EarlierAttempts submissionId={sub.id} />
       </div>
     </>
   );
@@ -187,6 +188,44 @@ function StageHistory({ submissionId }: { submissionId: string }) {
         </>
       )}
       <EditRemarkDialog target={editing} onOpenChange={(open) => !open && setEditing(null)} />
+    </section>
+  );
+}
+
+/** The stage log and remarks of earlier dropped attempts on the same job, shown only when there are any (T-1754). */
+function EarlierAttempts({ submissionId }: { submissionId: string }) {
+  const stageLabel = useStageName();
+  const [page, setPage] = useState(1);
+  const { data, error } = useEarlierAttempts(submissionId, page);
+  if (error || !data || data.total === 0) return null;
+  return (
+    <section aria-labelledby="earlier-heading" className="grid gap-3">
+      <h3 id="earlier-heading" className="text-sm font-semibold">
+        Earlier attempts on this job
+      </h3>
+      <ol className="grid gap-3">
+        {data.items.map((change) => (
+          <li key={change.id} className="grid gap-1 border-l-2 pl-3 text-sm">
+            <p>
+              {change.fromStage === null ? (
+                <>Put forward at {stageLabel(change.toStage)}</>
+              ) : (
+                <>
+                  {stageLabel(change.fromStage)} → {stageLabel(change.toStage)}
+                </>
+              )}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              {change.changedBy.name} · {formatDateTime(change.createdAt)}
+            </p>
+            {change.toStage === "DROPPED" && change.attemptRejectionReason && (
+              <p className="text-xs text-muted-foreground">Reason: {change.attemptRejectionReason}</p>
+            )}
+            {change.note && <p className="text-sm break-words whitespace-pre-line text-muted-foreground">{change.note}</p>}
+          </li>
+        ))}
+      </ol>
+      {data.total > data.pageSize && <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={setPage} />}
     </section>
   );
 }

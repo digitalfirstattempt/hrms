@@ -147,6 +147,35 @@ export class StageChangeResponse {
   createdAt: string;
 }
 
+/** One stage-log row of an earlier, dropped attempt on the same job (T-1754, FLOW-023). */
+export class EarlierAttemptChangeResponse extends StageChangeResponse {
+  /** The earlier submission this row belongs to. */
+  @ApiProperty({ format: 'uuid' })
+  submissionId: string;
+
+  /** Recruiter who owned that earlier submission. */
+  @ApiProperty({ type: SubmissionPerson })
+  attemptOwner: SubmissionPerson;
+
+  /** The reason that earlier submission was dropped for, when one was chosen. */
+  @ApiProperty({ type: String, nullable: true })
+  attemptRejectionReason: string | null;
+}
+
+export class EarlierAttemptPage implements Page<EarlierAttemptChangeResponse> {
+  @ApiProperty({ type: [EarlierAttemptChangeResponse] })
+  items: EarlierAttemptChangeResponse[];
+
+  @ApiProperty()
+  total: number;
+
+  @ApiProperty()
+  page: number;
+
+  @ApiProperty()
+  pageSize: number;
+}
+
 /** One edit of a stage-log remark: the text before and after, who changed it, when and why (T-1640). */
 export class StageRemarkEditResponse {
   @ApiProperty({ format: 'uuid' })
