@@ -14,6 +14,7 @@ import {
   createDeepa,
   sessionFor,
   userIds,
+  acceptedAgreement,
 } from './helpers.js';
 
 const TODAY = indiaDay(new Date());
@@ -253,6 +254,7 @@ describe('Webhook events (e2e)', () => {
             contactPhone: randomPhone(),
             ownerId: manager.id,
             createdById: manager.id,
+            agreementAcceptances: acceptedAgreement(manager.id),
             logins: {
               create: {
                 email,
@@ -352,6 +354,9 @@ describe('Webhook events (e2e)', () => {
     await prisma.clientChange.deleteMany({ where: mine });
     await prisma.client.deleteMany({ where: { id: { in: clientIds } } });
     await prisma.vendorUser.deleteMany({
+      where: { vendorId: { in: vendorIds } },
+    });
+    await prisma.vendorAgreementAcceptance.deleteMany({
       where: { vendorId: { in: vendorIds } },
     });
     await prisma.vendor.deleteMany({ where: { id: { in: vendorIds } } });

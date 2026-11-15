@@ -18,3 +18,19 @@ export class PortalProfileResponse {
   @ApiProperty({ type: 'integer', nullable: true })
   sourcingCapacity: number | null;
 }
+
+/** The vendor agreement as the vendor sees it (T-1717, D-1710): the text in force and whether it is accepted. */
+export class PortalAgreementResponse {
+  @ApiProperty({ description: 'True until the version in force is accepted.' })
+  required: boolean;
+
+  @ApiProperty({ type: Number, nullable: true })
+  acceptedVersion: number | null;
+
+  @ApiProperty() currentVersion: number;
+
+  @ApiProperty() accepted: boolean;
+
+  @ApiProperty({ description: 'The text of the version in force.' })
+  body: string;
+}

@@ -11,6 +11,7 @@ import {
   createDeepa,
   sessionFor,
   userIds,
+  acceptedAgreement,
 } from './helpers.js';
 
 function randomPhone(): string {
@@ -62,6 +63,7 @@ describe('Vendor submission caps (e2e)', () => {
         contactPhone: randomPhone(),
         ownerId: manager.id,
         createdById: boss.id,
+        agreementAcceptances: acceptedAgreement(boss.id),
         ...caps,
       },
       select: { id: true },
@@ -139,6 +141,9 @@ describe('Vendor submission caps (e2e)', () => {
     await prisma.submission.deleteMany({ where: { id: { in: ids } } });
     await prisma.candidate.deleteMany({ where: { id: { in: candidateIds } } });
     await prisma.vendorUser.deleteMany({
+      where: { vendorId: { in: vendorIds } },
+    });
+    await prisma.vendorAgreementAcceptance.deleteMany({
       where: { vendorId: { in: vendorIds } },
     });
     await prisma.vendor.deleteMany({ where: { id: { in: vendorIds } } });

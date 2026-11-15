@@ -87,6 +87,10 @@ import {
   VendorVerificationReasonDto,
 } from './dto/vendor-verification.dto.js';
 import {
+  AcceptVendorAgreementDto,
+  VendorAgreementStatusResponse,
+} from './dto/vendor-agreement-terms.dto.js';
+import {
   RevealedVendorIdentityResponse,
   VendorIdentityResponse,
   VendorVerificationEventPage,
@@ -103,6 +107,7 @@ import {
   VendorAgreementVersionPage,
   VendorAgreementVersionResponse,
 } from './dto/vendor-agreement-version.response.js';
+import { VendorAgreementTermsService } from './vendor-agreement-terms.service.js';
 import { VendorVerificationService } from './vendor-verification.service.js';
 
 /**
@@ -123,6 +128,7 @@ export class VendorsController {
     private readonly identity: VendorIdentityService,
     private readonly verification: VendorVerificationService,
     private readonly commercial: VendorCommercialService,
+    private readonly agreementTerms: VendorAgreementTermsService,
   ) {}
 
   @Get()
@@ -617,6 +623,32 @@ export class VendorsController {
   }
 
   /** The onboarding review (T-846, D-295): stage and the three steps. */
+  /** Where the vendor stands on the agreement version in force (T-1717, D-1710). */
+  @Get(':id/agreement-status')
+  @RequirePermission('vendors', 'view')
+  @ApiOkResponse({ type: VendorAgreementStatusResponse })
+  @ApiNotFoundResponse({ description: 'Not found or outside your vendors.' })
+  agreementStatus(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<VendorAgreementStatusResponse> {
+    return this.agreementTerms.status(user, id);
+  }
+
+  /** Records that the vendor accepted the version in force (T-1717, D-1710). */
+  @Post(':id/agreement-acceptance')
+  @RequirePermission('vendors', 'edit')
+  @ApiCreatedResponse({ type: VendorAgreementStatusResponse })
+  @ApiConflictResponse({ description: 'The version in force changed.' })
+  @ApiNotFoundResponse({ description: 'Not found or outside your vendors.' })
+  acceptAgreement(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: AcceptVendorAgreementDto,
+  ): Promise<VendorAgreementStatusResponse> {
+    return this.agreementTerms.acceptForVendor(user, id, dto.version);
+  }
+
   @Get(':id/verification')
   @RequirePermission('vendors', 'view')
   @ApiOkResponse({ type: VendorVerificationResponse })

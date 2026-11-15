@@ -14,6 +14,7 @@ import {
   createDeepa,
   sessionFor,
   userIds,
+  acceptedAgreement,
 } from './helpers.js';
 
 type PortalJob = { id: string; title: string };
@@ -63,6 +64,7 @@ describe('Vendor job visibility (e2e)', () => {
         contactPhone: randomPhone(),
         ownerId,
         createdById: boss.id,
+        agreementAcceptances: acceptedAgreement(boss.id),
       },
       select: { id: true },
     });
@@ -176,6 +178,9 @@ describe('Vendor job visibility (e2e)', () => {
       where: { vendorId: { in: vendorIds } },
     });
     await prisma.vendorUser.deleteMany({
+      where: { vendorId: { in: vendorIds } },
+    });
+    await prisma.vendorAgreementAcceptance.deleteMany({
       where: { vendorId: { in: vendorIds } },
     });
     await prisma.vendor.deleteMany({ where: { id: { in: vendorIds } } });

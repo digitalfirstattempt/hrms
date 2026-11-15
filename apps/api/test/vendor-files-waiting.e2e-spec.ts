@@ -14,6 +14,7 @@ import {
   createDeepa,
   sessionFor,
   userIds,
+  acceptedAgreement,
 } from './helpers.js';
 
 function randomPhone(): string {
@@ -66,6 +67,7 @@ describe('Vendor files waiting (e2e)', () => {
         contactPhone: randomPhone(),
         ownerId,
         createdById: boss.id,
+        agreementAcceptances: acceptedAgreement(boss.id),
       },
       select: { id: true },
     });
@@ -149,6 +151,7 @@ describe('Vendor files waiting (e2e)', () => {
         contactPhone: randomPhone(),
         ownerId: manager.id,
         createdById: boss.id,
+        agreementAcceptances: acceptedAgreement(boss.id),
       },
       select: { id: true },
     });
@@ -159,6 +162,9 @@ describe('Vendor files waiting (e2e)', () => {
   afterAll(async () => {
     // Requests, files and events go with the vendor (cascade); notices go with the people (cascade).
     await prisma.vendorUser.deleteMany({
+      where: { vendorId: { in: vendorIds } },
+    });
+    await prisma.vendorAgreementAcceptance.deleteMany({
       where: { vendorId: { in: vendorIds } },
     });
     await prisma.vendor.deleteMany({ where: { id: { in: vendorIds } } });

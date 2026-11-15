@@ -397,3 +397,14 @@ export async function deleteAgencySubscriptions(
   });
   await prisma.agencySubscription.deleteMany({ where });
 }
+
+/**
+ * A vendor made straight through Prisma has no agreement acceptance, so the portal refuses its candidates (T-1717,
+ * D-1710). Pass this as `agreementAcceptances` of `prisma.vendor.create` for a vendor that adds candidates; delete the
+ * `vendorAgreementAcceptance` rows before the vendors.
+ */
+export function acceptedAgreement(acceptedById: string) {
+  return {
+    create: { version: 1, bodySnapshot: 'Deepa test agreement', acceptedById },
+  };
+}

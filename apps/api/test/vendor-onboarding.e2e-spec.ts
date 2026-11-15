@@ -10,6 +10,7 @@ import {
   createDeepa,
   sessionFor,
   userIds,
+  acceptedAgreement,
 } from './helpers.js';
 
 function randomPhone(): string {
@@ -70,6 +71,7 @@ describe('Vendor onboarding tracker (e2e)', () => {
         contactPhone: randomPhone(),
         ownerId: owner.id,
         createdById: boss.id,
+        agreementAcceptances: acceptedAgreement(boss.id),
         verificationStatus,
       },
       select: { id: true },
@@ -110,6 +112,9 @@ describe('Vendor onboarding tracker (e2e)', () => {
     ];
     await prisma.vendorUser.deleteMany({ where: { vendorId: { in: doomed } } });
     await prisma.vendorStatusChange.deleteMany({
+      where: { vendorId: { in: doomed } },
+    });
+    await prisma.vendorAgreementAcceptance.deleteMany({
       where: { vendorId: { in: doomed } },
     });
     await prisma.vendorAgreementAcceptance.deleteMany({

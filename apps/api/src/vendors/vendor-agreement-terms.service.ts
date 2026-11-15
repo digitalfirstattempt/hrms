@@ -1,5 +1,10 @@
-import { ForbiddenException, Injectable } from '@nestjs/common';
 import {
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+} from '@nestjs/common';
+import {
+  VENDOR_AGREEMENT_CHANGED,
   VENDOR_AGREEMENT_DEFAULT_BODY,
   VENDOR_AGREEMENT_DEFAULT_VERSION,
 } from '@fa/shared';
@@ -7,6 +12,11 @@ import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { isPlatformOperator } from '../common/agency.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { findVendorInScope } from './vendor-access.js';
+import {
+  vendorAgreementStatus,
+  type VendorAgreementStatus,
+} from './vendor-agreement-gate.js';
 import type {
   PublishVendorAgreementTermsDto,
   VendorAgreementTermsResponse,
@@ -65,5 +75,50 @@ export class VendorAgreementTermsService {
       body: created.body,
       publishedAt: created.createdAt.toISOString(),
     };
+  }
+
+  /** Where one vendor stands on the version in force (T-1717, D-1710). */
+  async status(
+    caller: Pick<SessionUser, 'id' | 'role' | 'agencyId'>,
+    vendorId: string,
+  ): Promise<VendorAgreementStatus> {
+    await findVendorInScope(this.prisma, caller, vendorId, { id: true }, false);
+    return vendorAgreementStatus(this.prisma, vendorId);
+  }
+
+  /**
+   * Staff record that a vendor accepted the version in force (T-1717, D-1710). Until the vendor accepts in the portal
+   * (T-1718) this is how an old vendor, or one added through `POST /vendors`, gets unblocked. The version must be the
+   * one in force when the row is written (409 otherwise); a vendor that already accepted it is a no-op.
+   */
+  async acceptForVendor(
+    caller: Pick<SessionUser, 'id' | 'role' | 'agencyId'>,
+    vendorId: string,
+    version: number,
+    now = new Date(),
+  ): Promise<VendorAgreementStatus> {
+    await findVendorInScope(this.prisma, caller, vendorId, { id: true }, true);
+    return this.prisma.$transaction(async (tx) => {
+      const agreement = await this.current(tx);
+      if (agreement.version !== version) {
+        throw new ConflictException(VENDOR_AGREEMENT_CHANGED);
+      }
+      const existing = await tx.vendorAgreementAcceptance.findUnique({
+        where: { vendorId_version: { vendorId, version } },
+        select: { id: true },
+      });
+      if (!existing) {
+        await tx.vendorAgreementAcceptance.create({
+          data: {
+            vendorId,
+            version,
+            bodySnapshot: agreement.body,
+            acceptedById: caller.id,
+            acceptedAt: now,
+          },
+        });
+      }
+      return vendorAgreementStatus(tx, vendorId);
+    });
   }
 }

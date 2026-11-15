@@ -29,6 +29,7 @@ import type {
   VendorVerificationResponse,
 } from './dto/vendor-verification.response.js';
 import { findVendorInScope, VENDOR_NOT_FOUND } from './vendor-access.js';
+import { assertVendorAgreementCurrent } from './vendor-agreement-gate.js';
 import { VendorIdentityService } from './vendor-identity.service.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
@@ -221,6 +222,8 @@ export class VendorVerificationService {
         },
       });
       if (open > 0) throw new ConflictException(OPEN_REQUESTS);
+      // T-1717, D-1710: no approval without the agreement in force accepted.
+      await assertVendorAgreementCurrent(tx, vendorId);
     });
   }
 

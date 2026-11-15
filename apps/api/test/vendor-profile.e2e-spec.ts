@@ -5,7 +5,13 @@ import { ROLES } from '@fa/shared';
 import request from 'supertest';
 import { hashPassword } from './../src/auth/password.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
-import { bootApp, createDeepa, sessionFor, userIds } from './helpers.js';
+import {
+  bootApp,
+  createDeepa,
+  sessionFor,
+  userIds,
+  acceptedAgreement,
+} from './helpers.js';
 
 const PASSWORD = 'vendor-horse-battery';
 
@@ -39,6 +45,7 @@ describe('Vendor portal profile (e2e)', () => {
         contactPhone: randomPhone(),
         ownerId: boss.id,
         createdById: boss.id,
+        agreementAcceptances: acceptedAgreement(boss.id),
         payoutTerms: 'Secret payout terms 11%',
         ...sourcing,
         logins: {
@@ -80,6 +87,9 @@ describe('Vendor portal profile (e2e)', () => {
       where: { seat: { vendorId: { in: vendorIds } } },
     });
     await prisma.vendorUser.deleteMany({
+      where: { vendorId: { in: vendorIds } },
+    });
+    await prisma.vendorAgreementAcceptance.deleteMany({
       where: { vendorId: { in: vendorIds } },
     });
     await prisma.vendor.deleteMany({ where: { id: { in: vendorIds } } });
