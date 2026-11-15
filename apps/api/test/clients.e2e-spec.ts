@@ -96,6 +96,7 @@ describe('Clients (e2e)', () => {
     };
     await prisma.clientChange.deleteMany({ where: { client: owned } });
     await prisma.clientApprovalChange.deleteMany({ where: { client: owned } });
+    await prisma.clientFeeEdit.deleteMany({ where: { client: owned } });
     await prisma.clientContact.deleteMany({ where: { client: owned } });
     await prisma.client.deleteMany({ where: owned });
     // Lowest rung first: reportsToId restricts deletes.
@@ -647,6 +648,48 @@ describe('Clients (e2e)', () => {
         feeCtcBasis: 'MONTHLY_CTC',
         sourcingFeePaise: null,
       });
+      // The edit above left one history row with before, after and who (T-1721).
+      const edits = await get(
+        manager,
+        `/clients/${made.body.id}/fee-edits`,
+      ).then((r) => r.expect(200));
+      expect(edits.body.total).toBe(1);
+      expect(edits.body.items[0]).toMatchObject({
+        fromSourcingFeePaise: 250000,
+        toSourcingFeePaise: null,
+        fromFeeCtcBasis: 'TAKE_HOME',
+        toFeeCtcBasis: 'MONTHLY_CTC',
+        reason: null,
+        changedBy: { id: manager.id },
+      });
+      // A reason travels with the edit; an edit that changes neither column writes no row.
+      await send(manager, 'patch', `/clients/${made.body.id}`, {
+        sourcingFeePaise: 300000,
+        feeChangeReason: '  Renegotiated at renewal  ',
+      }).then((r) => r.expect(200));
+      await send(manager, 'patch', `/clients/${made.body.id}`, {
+        sourcingFeePaise: 300000,
+        city: 'Pune',
+      }).then((r) => r.expect(200));
+      const after = await get(
+        manager,
+        `/clients/${made.body.id}/fee-edits`,
+      ).then((r) => r.expect(200));
+      expect(after.body.total).toBe(2);
+      expect(after.body.items[0]).toMatchObject({
+        fromSourcingFeePaise: null,
+        toSourcingFeePaise: 300000,
+        reason: 'Renegotiated at renewal',
+      });
+      // Read scope: another Manager 404, a Recruiter 403.
+      const { otherManager, tl } = await org();
+      await get(otherManager, `/clients/${made.body.id}/fee-edits`).then((r) =>
+        r.expect(404),
+      );
+      const recruiter = await createDeepa('RECRUITER', tl.id);
+      await get(recruiter, `/clients/${made.body.id}/fee-edits`).then((r) =>
+        r.expect(403),
+      );
       for (const body of [
         { feeCtcBasis: 'WEEKLY' },
         { sourcingFeePaise: -1 },

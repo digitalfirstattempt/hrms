@@ -10,6 +10,7 @@ import {
   commercialTermsError,
   isOwner,
   MANAGEMENT_ROLES,
+  type ClientFeeCtcBasis,
   type ClientServiceType,
   type ClientStatus,
 } from '@fa/shared';
@@ -21,10 +22,12 @@ import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { recordSnapshot, termsOf } from './client-commercial.js';
+import { feeEditOf } from './client-fee-edits.js';
 import { decidablePendingRevision } from './fee-revisions.js';
 import { FeeRevisionsService } from './fee-revisions.service.js';
 import { assertContractOrder, contractEndsInDays } from './contract-expiry.js';
 import type { ClientApprovalChangePage } from './dto/client-approval-change.response.js';
+import type { ClientFeeEditPage } from './dto/client-fee-edit.response.js';
 import type { ClientChangePage } from './dto/client-change.response.js';
 import type { ClientPage, ClientResponse } from './dto/client.response.js';
 import type { CreateClientDto } from './dto/create-client.dto.js';
@@ -295,6 +298,7 @@ export class ClientsService {
       contractStartsOn,
       contractEndsOn,
       feePaise: newFee,
+      feeChangeReason,
       ...fields
     } = dto;
     const row = await this.prisma.$transaction(async (tx) => {
@@ -305,11 +309,13 @@ export class ClientsService {
           managerId: string;
           status: ClientStatus;
           feePaise: number | null;
+          sourcingFeePaise: number | null;
+          feeCtcBasis: ClientFeeCtcBasis | null;
           contractStartsOn: string | null;
           contractEndsOn: string | null;
         }[]
       >`
-        SELECT "managerId", "status", "feePaise", "contractStartsOn"::text AS "contractStartsOn",
+        SELECT "managerId", "status", "feePaise", "sourcingFeePaise", "feeCtcBasis"::text AS "feeCtcBasis", "contractStartsOn"::text AS "contractStartsOn",
           "contractEndsOn"::text AS "contractEndsOn"
         FROM "clients"
         WHERE "id" = ${id} AND "archivedAt" IS NULL
@@ -384,6 +390,19 @@ export class ClientsService {
           indiaDay(new Date()),
           'Asked on the client record.',
         );
+      }
+      // A changed sourcing fee or fee basis leaves who, when, before, after and why (T-1721, D-1721).
+      // No approval step: the Excel asks for a record only; pending Owner sign-off.
+      const feeEdit = feeEditOf(before, updated);
+      if (feeEdit) {
+        await tx.clientFeeEdit.create({
+          data: {
+            clientId: id,
+            ...feeEdit,
+            reason: feeChangeReason || null,
+            changedById: caller.id,
+          },
+        });
       }
       // The flat amount is part of the commercial terms: a new one is a snapshot too (D-268).
       if (updated.feePaise !== before.feePaise) {
@@ -526,6 +545,47 @@ export class ClientsService {
         ...pageArgs(query),
       }),
       this.prisma.clientApprovalChange.count({ where }),
+    ]);
+    return {
+      items: rows.map(({ createdAt, ...row }) => ({
+        ...row,
+        createdAt: createdAt.toISOString(),
+      })),
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+    };
+  }
+
+  /** The sourcing fee and fee basis edits of one client in scope, newest first, paginated (T-1721). */
+  async feeEdits(
+    caller: Caller,
+    id: string,
+    query: PaginationQuery,
+  ): Promise<ClientFeeEditPage> {
+    const client = await this.prisma.client.findFirst({
+      where: { AND: [{ id }, clientScope(caller)] },
+      select: { id: true },
+    });
+    if (!client) throw new NotFoundException(NOT_FOUND);
+    const where: Prisma.ClientFeeEditWhereInput = { clientId: id };
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.clientFeeEdit.findMany({
+        where,
+        select: {
+          id: true,
+          fromSourcingFeePaise: true,
+          toSourcingFeePaise: true,
+          fromFeeCtcBasis: true,
+          toFeeCtcBasis: true,
+          reason: true,
+          changedBy: PERSON,
+          createdAt: true,
+        },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        ...pageArgs(query),
+      }),
+      this.prisma.clientFeeEdit.count({ where }),
     ]);
     return {
       items: rows.map(({ createdAt, ...row }) => ({
