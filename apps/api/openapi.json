@@ -19760,6 +19760,26 @@
             }
           },
           {
+            "name": "createdFrom",
+            "required": false,
+            "in": "query",
+            "description": "Sent on or after this India day (YYYY-MM-DD).",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "createdTo",
+            "required": false,
+            "in": "query",
+            "description": "Sent on or before this India day (YYYY-MM-DD).",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
             "name": "requirementId",
             "required": false,
             "in": "query",
@@ -19773,7 +19793,7 @@
             "name": "source",
             "required": false,
             "in": "query",
-            "description": "Only this source (exact, lower-case).",
+            "description": "Only this source (website, whatsapp, facebook, instagram, shared-link, or another tag).",
             "schema": {
               "type": "string"
             }

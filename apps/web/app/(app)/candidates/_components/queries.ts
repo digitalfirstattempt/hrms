@@ -455,6 +455,14 @@ export function useJobApplications(params: JobApplicationParams) {
   });
 }
 
+/** Jobs to pick from in the Applications job filter (`GET /requirements`, newest first, one page). */
+export function useApplicationJobOptions() {
+  return useQuery({
+    queryKey: ["job-applications", "job-options"],
+    queryFn: () => unwrap(api.GET("/requirements", { params: { query: { page: 1, pageSize: MAX_PAGE_SIZE } } })),
+  });
+}
+
 /** Records that staff opened an application (`POST /job-applications/:id/view`); the first open stamps the view time. */
 export function useViewJobApplication() {
   const queryClient = useQueryClient();

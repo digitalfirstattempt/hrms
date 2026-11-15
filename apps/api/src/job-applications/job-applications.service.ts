@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { applyLinkPath, cleanApplicationSource } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
+import { addDays, indiaDayStart } from '../common/date-only.js';
 import { requirementScope } from '../common/data-scope.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
@@ -109,31 +110,35 @@ export class JobApplicationsService {
     });
     if (!job) throw new NotFoundException(JOB_NOT_OPEN);
     const where = { requirementId: job.id, phone: dto.phone };
-    const sent = await this.prisma.jobApplication.count({ where });
-    if (sent >= MAX_APPLICATIONS_PER_PHONE) {
-      // Same answer as a first application; the newest form's code stands in for a new one.
-      const latest = await this.prisma.jobApplication.findFirstOrThrow({
-        where,
-        orderBy: { createdAt: 'desc' },
+    // One lock per job and phone, so two forms sent at once cannot both pass the count (T-1716).
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`job_application:${job.id}:${dto.phone}`}))`;
+      const sent = await tx.jobApplication.count({ where });
+      if (sent >= MAX_APPLICATIONS_PER_PHONE) {
+        // Same answer as a first application; the newest form's code stands in for a new one.
+        const latest = await tx.jobApplication.findFirstOrThrow({
+          where,
+          orderBy: { createdAt: 'desc' },
+          select: { code: true },
+        });
+        return { reference: applicationReference(latest.code) };
+      }
+      const row = await tx.jobApplication.create({
+        data: {
+          requirementId: job.id,
+          name: dto.name,
+          phone: dto.phone,
+          email: dto.email ?? null,
+          skills: dto.skills ?? null,
+          note: dto.note ?? null,
+          source: cleanApplicationSource(dto.source),
+          utmMedium: dto.utmMedium ?? null,
+          utmCampaign: dto.utmCampaign ?? null,
+        },
         select: { code: true },
       });
-      return { reference: applicationReference(latest.code) };
-    }
-    const row = await this.prisma.jobApplication.create({
-      data: {
-        requirementId: job.id,
-        name: dto.name,
-        phone: dto.phone,
-        email: dto.email ?? null,
-        skills: dto.skills ?? null,
-        note: dto.note ?? null,
-        source: cleanApplicationSource(dto.source),
-        utmMedium: dto.utmMedium ?? null,
-        utmCampaign: dto.utmCampaign ?? null,
-      },
-      select: { code: true },
+      return { reference: applicationReference(row.code) };
     });
-    return { reference: applicationReference(row.code) };
   }
 
   // --- staff: the link ---
@@ -225,7 +230,19 @@ export class JobApplicationsService {
     ];
     if (query.requirementId)
       filters.push({ requirementId: query.requirementId });
-    if (query.source) filters.push({ source: query.source.toLowerCase() });
+    if (query.source)
+      filters.push({ source: cleanApplicationSource(query.source) });
+    if (query.createdFrom || query.createdTo) {
+      // Both days inclusive, India days.
+      filters.push({
+        createdAt: {
+          ...(query.createdFrom && { gte: indiaDayStart(query.createdFrom) }),
+          ...(query.createdTo && {
+            lt: indiaDayStart(addDays(query.createdTo, 1)),
+          }),
+        },
+      });
+    }
     if (query.unviewed) filters.push({ viewedAt: null });
     for (const word of words(query.skill ?? '')) {
       filters.push({

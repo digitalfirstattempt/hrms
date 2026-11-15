@@ -14,6 +14,7 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
+  IsISO8601,
   IsUUID,
   Matches,
   MaxLength,
@@ -107,7 +108,29 @@ export class ApplyDto {
   utmCampaign?: string | null;
 }
 
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
 export class ListJobApplicationsQuery extends PaginationQuery {
+  @ApiPropertyOptional({
+    type: String,
+    format: 'date',
+    description: 'Sent on or after this India day (YYYY-MM-DD).',
+  })
+  @IsOptional()
+  @Matches(DATE, { message: 'Enter the from date as YYYY-MM-DD.' })
+  @IsISO8601({ strict: true }, { message: 'Enter a real from date.' })
+  createdFrom?: string;
+
+  @ApiPropertyOptional({
+    type: String,
+    format: 'date',
+    description: 'Sent on or before this India day (YYYY-MM-DD).',
+  })
+  @IsOptional()
+  @Matches(DATE, { message: 'Enter the to date as YYYY-MM-DD.' })
+  @IsISO8601({ strict: true }, { message: 'Enter a real to date.' })
+  createdTo?: string;
+
   @ApiPropertyOptional({
     format: 'uuid',
     description: 'Only this requirement.',
@@ -116,7 +139,10 @@ export class ListJobApplicationsQuery extends PaginationQuery {
   @IsUUID()
   requirementId?: string;
 
-  @ApiPropertyOptional({ description: 'Only this source (exact, lower-case).' })
+  @ApiPropertyOptional({
+    description:
+      'Only this source (website, whatsapp, facebook, instagram, shared-link, or another tag).',
+  })
   @Transform(trim)
   @IsOptional()
   @IsString()
