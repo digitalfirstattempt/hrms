@@ -91,17 +91,7 @@ function AddForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: (submis
       />
       {duplicates?.joined && <ErrorNote>This candidate has already joined, so they cannot be put forward again.</ErrorNote>}
       {requirement && duplicates?.alreadyOnThisJob && <ErrorNote>This candidate is already in the pipeline for this requirement.</ErrorNote>}
-      {duplicates && duplicates.activeElsewhere.length > 0 && (
-        <ErrorNote tone="warning">
-          Also active for {duplicates.activeElsewhere.map((o) => `${requirementCode(o.requirement.code)} ${o.requirement.title}`).join(", ")}
-          {duplicates.activeElsewhereHidden > 0 && ` and ${duplicates.activeElsewhereHidden} more job${duplicates.activeElsewhereHidden === 1 ? "" : "s"} you cannot see`}.
-        </ErrorNote>
-      )}
-      {duplicates && duplicates.activeElsewhere.length === 0 && duplicates.activeElsewhereHidden > 0 && (
-        <ErrorNote tone="warning">
-          This candidate is also active on {duplicates.activeElsewhereHidden === 1 ? "another job" : `${duplicates.activeElsewhereHidden} other jobs`} handled by someone else.
-        </ErrorNote>
-      )}
+      {duplicates && <ActiveElsewhereNote others={duplicates.activeElsewhere} hidden={duplicates.activeElsewhereHidden} />}
       <PrescreenAnswers requirementId={requirement?.id ?? null} answers={answers} onChange={setAnswers} showErrors={tried} />
       <SheetFooter className="flex-row justify-end p-0">
         <Button type="button" variant="outline" onClick={onCancel}>
@@ -113,6 +103,28 @@ function AddForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: (submis
       </SheetFooter>
     </form>
   );
+}
+
+type Others = { requirement: { code: number; title: string } }[];
+
+/** T-1725: other live jobs the caller sees by name; jobs the scope hides only as a count, never a code, title or client. */
+export function ActiveElsewhereNote({ others, hidden }: { others: Others; hidden: number }) {
+  if (others.length > 0) {
+    return (
+      <ErrorNote tone="warning">
+        Also active for {others.map((o) => `${requirementCode(o.requirement.code)} ${o.requirement.title}`).join(", ")}
+        {hidden > 0 && ` and ${hidden} more job${hidden === 1 ? "" : "s"} you cannot see`}.
+      </ErrorNote>
+    );
+  }
+  if (hidden > 0) {
+    return (
+      <ErrorNote tone="warning">
+        This candidate is also active on {hidden === 1 ? "another job" : `${hidden} other jobs`} handled by someone else.
+      </ErrorNote>
+    );
+  }
+  return null;
 }
 
 /** Your candidates (`GET /candidates`, one small page). */

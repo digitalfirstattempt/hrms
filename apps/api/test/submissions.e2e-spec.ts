@@ -210,8 +210,25 @@ describe('Submissions (e2e)', () => {
         `/submissions/duplicate-check?candidateId=${b.candidate.id}&requirementId=${other.id}`,
       ).expect(200);
       expect(check.body.activeElsewhereHidden).toBe(1);
-      expect(JSON.stringify(check.body)).not.toContain(hidden.title);
+      const raw = JSON.stringify(check.body);
+      expect(raw).not.toContain(hidden.title);
+      expect(raw).not.toContain(hidden.id);
+      expect(raw).not.toContain(b.client.id);
+      expect(raw).not.toContain(b.client.name);
+      expect(raw).not.toContain(b.otherRec.id);
+      expect(raw).not.toContain(b.otherRec.name);
       expect(check.body.activeElsewhere).toHaveLength(1);
+      expect(Object.keys(check.body).sort()).toEqual([
+        'activeElsewhere',
+        'activeElsewhereHidden',
+        'alreadyOnThisJob',
+        'joined',
+      ]);
+      expect(Object.keys(check.body.activeElsewhere[0]).sort()).toEqual([
+        'id',
+        'requirement',
+        'stage',
+      ]);
     });
 
     it('warns about another live job and refuses the same job again (409)', async () => {

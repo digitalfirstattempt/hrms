@@ -277,6 +277,24 @@ describe('SubmissionsService', () => {
       expect(res.activeElsewhereHidden).toBe(2);
     });
 
+    it('reports joined next to a hidden count: the joined lock stands whatever the scope hides (T-1646, T-1725)', async () => {
+      prisma.submission.findFirst
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce({ id: SUBMISSION });
+      prisma.submission.findMany.mockResolvedValueOnce([]);
+      prisma.submission.count.mockResolvedValueOnce(2).mockResolvedValueOnce(0);
+      const res = await service.duplicateCheck(as('RECRUITER'), {
+        candidateId: CANDIDATE,
+        requirementId: REQUIREMENT,
+      });
+      expect(res).toEqual({
+        alreadyOnThisJob: false,
+        joined: true,
+        activeElsewhere: [],
+        activeElsewhereHidden: 2,
+      });
+    });
+
     it('reports no hidden applications when the caller sees them all', async () => {
       prisma.submission.findFirst.mockResolvedValue(null);
       prisma.submission.findMany.mockResolvedValueOnce([]);
