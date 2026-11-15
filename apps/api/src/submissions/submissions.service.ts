@@ -78,23 +78,32 @@ export const SAME_JOB_BLOCK_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
- * Finds the submission that still blocks putting a candidate forward on a job: one that has not
- * been dropped, or one dropped less than 30 days ago (a dropped row's `updatedAt` is the drop).
+ * Finds the submission that still blocks putting a candidate forward on a job (any owner, the same
+ * recruiter included): one that has not been dropped, or one dropped less than 30 days ago. The drop
+ * is the stage-log row that moved it to DROPPED, so a later edit of the row (a remark) never extends
+ * the block. A dropped row with no such log row (older data) falls back to its `updatedAt`.
  */
 export function sameJobBlock(
   candidateId: string,
   requirementId: string,
   now = new Date(),
 ): Prisma.SubmissionWhereInput {
+  const cutoff = new Date(now.getTime() - SAME_JOB_BLOCK_DAYS * DAY_MS);
   return {
     candidateId,
     requirementId,
     OR: [
       { stage: { not: 'DROPPED' } },
       {
-        updatedAt: {
-          gt: new Date(now.getTime() - SAME_JOB_BLOCK_DAYS * DAY_MS),
+        stage: 'DROPPED',
+        stageChanges: {
+          some: { toStage: 'DROPPED', createdAt: { gt: cutoff } },
         },
+      },
+      {
+        stage: 'DROPPED',
+        stageChanges: { none: { toStage: 'DROPPED' } },
+        updatedAt: { gt: cutoff },
       },
     ],
   };
