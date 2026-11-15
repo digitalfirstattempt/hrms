@@ -11,7 +11,7 @@ import { AssigneeSummary } from './requirement.response.js';
 /**
  * One row of a requirement's change log (T-460, D-067): an edit that changed its status,
  * openings, priority or fee. Every pair is filled; a field that did not change is the same on
- * both sides. Only the Owner, Managers and TLs read it, the roles that see the fee (D-022).
+ * both sides. Only the Owner and Managers read it (REQUIREMENT_HISTORY_ROLES, D-1730): it carries fee values, so a Team Lead does not.
  */
 export class RequirementChangeResponse {
   @ApiProperty({ format: 'uuid' })
