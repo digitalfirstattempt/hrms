@@ -17,7 +17,14 @@ import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
-import { releaseDropHold } from '../vendor-payouts/payout-sync.js';
+import {
+  cancelReplacementPayout,
+  releaseDropHold,
+} from '../vendor-payouts/payout-sync.js';
+import {
+  lapseReplacementIncentives,
+  releaseIncentiveHold,
+} from '../incentives/incentive-sync.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { CancelReplacementCaseDto } from './dto/cancel-replacement-case.dto.js';
 import type { ListReplacementCasesQuery } from './dto/list-replacement-cases.query.js';
@@ -300,11 +307,24 @@ export class ReplacementCasesService {
           );
         }
         // The replacement joined: the dropped placement's held payout goes back to due under its original terms (T-1720).
-        await releaseDropHold(
+        const payoutsRestored = await releaseDropHold(
           tx,
           { joiningId: found.originalJoiningId },
           caller.id,
         );
+        // One seat, one payout (T-1747, Excel FLOW-048): when the original payout is restored the replacement's own is cancelled.
+        if (payoutsRestored > 0) {
+          await cancelReplacementPayout(tx, replacement.id, caller.id);
+        }
+        // The same for the recruiter incentive, held by the drop (T-1748).
+        const incentivesRestored = await releaseIncentiveHold(
+          tx,
+          { joiningId: found.originalJoiningId },
+          caller.id,
+        );
+        if (incentivesRestored > 0) {
+          await lapseReplacementIncentives(tx, replacement.id, caller.id);
+        }
       });
     } catch (error) {
       if (isUniqueViolation(error)) {

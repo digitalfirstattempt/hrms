@@ -135,7 +135,7 @@ export function IncentivesTab({ role, setParams }: { role: Role; setParams: SetP
                       <span className="block font-medium tabular">{formatPaise(incentive.amountPaise)}</span>
                     </TableCell>
                     <TableCell className="min-w-36">
-                      <IncentiveStatusBadge status={incentive.status} />
+                      <IncentiveStatusBadge status={incentive.status} onHold={incentive.onHold} />
                       {incentive.status === "APPROVED" && incentive.approvedBy && <span className="mt-1 block text-xs text-muted-foreground">by {incentive.approvedBy.name}</span>}
                       {incentive.status === "PAID" && (
                         <span className="mt-1 block text-xs text-muted-foreground">
@@ -144,6 +144,7 @@ export function IncentivesTab({ role, setParams }: { role: Role; setParams: SetP
                             : `${incentive.paidOn ? formatBusinessDate(incentive.paidOn) : ""}${incentive.method ? ` · ${PAYMENT_METHOD_LABEL[incentive.method]}` : ""}${incentive.reference ? ` · ${incentive.reference}` : ""}`}
                         </span>
                       )}
+                      {incentive.onHold && incentive.holdReason && <span className="mt-1 block max-w-56 text-xs whitespace-normal text-muted-foreground">{incentive.holdReason}</span>}
                       {incentive.reason && <span className="mt-1 block max-w-56 text-xs whitespace-normal text-muted-foreground">{incentive.reason}</span>}
                     </TableCell>
                     {showActions && (
@@ -151,15 +152,17 @@ export function IncentivesTab({ role, setParams }: { role: Role; setParams: SetP
                         <div className="flex justify-end gap-1">
                           {mayDecide && incentive.status === "PENDING" && (
                             <>
+                              {!incentive.onHold && (
                               <Button variant="outline" size="sm" disabled={approve.isPending} onClick={() => onApprove(incentive)} aria-label={`Approve ${code} for ${incentive.recipient.name}`}>
                                 <Check /> Approve
                               </Button>
+                              )}
                               <Button variant="ghost" size="sm" onClick={() => setReasoning({ action: "reject", incentive })} aria-label={`Reject ${code} for ${incentive.recipient.name}`}>
                                 <X /> Reject
                               </Button>
                             </>
                           )}
-                          {mayPay && incentive.status === "APPROVED" && (
+                          {mayPay && incentive.status === "APPROVED" && !incentive.onHold && (
                             <Button variant="outline" size="sm" onClick={() => setPaying(incentive)} aria-label={`Pay ${code} to ${incentive.recipient.name} now`}>
                               <HandCoins /> Pay now
                             </Button>

@@ -1,4 +1,4 @@
-import { ForbiddenException } from '@nestjs/common';
+import { ConflictException, ForbiddenException } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
 import { IncentivesService, incentiveSelect } from './incentives.service.js';
 
@@ -11,6 +11,7 @@ const found = {
   amountPaise: 100_000,
   approvedAt: null,
   paidVia: null,
+  heldAt: null,
 };
 
 /** No approver ever earns an incentive today (rules are for Recruiters and Team Leads), but the check stays: nobody decides on their own. */
@@ -53,4 +54,44 @@ describe('incentiveSelect (T-1730)', () => {
       );
     },
   );
+});
+
+describe('IncentivesService, held by a drop (T-1748)', () => {
+  const held = {
+    ...found,
+    status: 'APPROVED',
+    approvedAt: new Date('2026-11-05T00:00:00.000Z'),
+    heldAt: new Date('2026-11-10T00:00:00.000Z'),
+  };
+  const service = new IncentivesService(
+    { incentive: { findFirst: () => Promise.resolve(held) } } as never,
+    {} as never,
+  );
+  const caller = {
+    agencyId: '00000000-0000-4000-8000-000000000001',
+    id: 'boss',
+    name: 'Deepa',
+    role: 'BOSS',
+  } as const;
+
+  it('refuses to pay a held incentive with a 409 naming the hold', async () => {
+    await expect(
+      service.pay(caller, 'id', {
+        paidOn: '2026-11-01',
+        method: 'UPI',
+      } as never),
+    ).rejects.toThrow(ConflictException);
+  });
+
+  it('refuses to approve a held incentive with a 409', async () => {
+    const pending = new IncentivesService(
+      {
+        incentive: {
+          findFirst: () => Promise.resolve({ ...found, heldAt: held.heldAt }),
+        },
+      } as never,
+      {} as never,
+    );
+    await expect(pending.approve(caller, 'id')).rejects.toThrow(/on hold/);
+  });
 });

@@ -21626,6 +21626,8 @@ export interface components {
             dueOn: string;
             /** @enum {string} */
             status: "PENDING" | "APPROVED" | "PAID" | "REJECTED" | "CANCELLED" | "LAPSED";
+            onHold: boolean;
+            holdReason: string | null;
             approvedBy: components["schemas"]["PersonSummary"] | null;
             reason: string | null;
             /** @enum {string|null} */

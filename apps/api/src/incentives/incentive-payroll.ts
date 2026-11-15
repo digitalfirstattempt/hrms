@@ -2,9 +2,8 @@ import {
   ConflictException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { JOINED_JOINING } from '../common/joined-joining.js';
+import { COUNTED_JOINING, INCENTIVE_CHANGED } from './incentive-sync.js';
 import type { Prisma } from '../generated/prisma/client.js';
-import { INCENTIVE_CHANGED } from './incentive-sync.js';
 
 /** The name of the one payslip earning line that carries a person's incentives. */
 export const INCENTIVE_LINE_NAME = 'Incentives';
@@ -32,9 +31,11 @@ export async function payableIncentives(
   const rows = await db.incentive.findMany({
     where: {
       status: 'APPROVED',
+      // A held incentive (a drop, T-1748) is not owed yet.
+      heldAt: null,
       recipientId: { in: [...userIds] },
       approvedAt: { lt: approvedBefore },
-      OR: [{ joiningId: null }, { joining: JOINED_JOINING }],
+      OR: [{ joiningId: null }, { joining: COUNTED_JOINING }],
     },
     select: { id: true, recipientId: true, amountPaise: true },
     orderBy: { id: 'asc' },
