@@ -150,6 +150,7 @@ describe('PayrollService', () => {
     employerCostExemption: { findMany: ReturnType<typeof vi.fn> };
     deploymentSettlement: { findMany: ReturnType<typeof vi.fn> };
     earningComponent: { findMany: ReturnType<typeof vi.fn> };
+    payrollCyclePolicy: { findMany: ReturnType<typeof vi.fn> };
     leaveRequest: { findMany: ReturnType<typeof vi.fn> };
     payslipEarning: { createMany: ReturnType<typeof vi.fn> };
     employerContributionComponent: { findMany: ReturnType<typeof vi.fn> };
@@ -202,6 +203,7 @@ describe('PayrollService', () => {
       },
       incentiveEvent: { createMany: vi.fn() },
       earningComponent: { findMany: vi.fn().mockResolvedValue([]) },
+      payrollCyclePolicy: { findMany: vi.fn().mockResolvedValue([]) },
       payslipEarning: { createMany: vi.fn() },
       leaveRequest: { findMany: vi.fn().mockResolvedValue([]) },
       employerContributionComponent: {
@@ -553,6 +555,76 @@ describe('PayrollService', () => {
       });
       // No components, so no lines: today's payslips are unchanged.
       expect(prisma.payslipDeduction.createMany).not.toHaveBeenCalled();
+    });
+
+    describe('cycle policy (T-1691)', () => {
+      const version = (effectiveFrom: string, cycleStartDay: number) => ({
+        effectiveFrom: new Date(`${effectiveFrom}T00:00:00.000Z`),
+        cycleStartDay,
+      });
+      const joinedBy = () =>
+        (
+          prisma.user.findMany.mock.calls[0][0] as {
+            where: { OR: { joiningDate?: { lte: Date } }[] };
+          }
+        ).where.OR[1].joiningDate?.lte;
+
+      it('runs a start day 26 version from the 26th to the 25th and reads leave and working days for that range', async () => {
+        prisma.payrollCyclePolicy.findMany.mockResolvedValue([
+          version('2026-01-01', 26),
+        ]);
+        await service.run(as('ACCOUNTS'), '2026-10', NOW);
+        expect(joinedBy()).toEqual(new Date('2026-10-25T00:00:00.000Z'));
+        expect(rules).toHaveBeenCalledWith(
+          as('ACCOUNTS').agencyId,
+          '2026-09-26',
+          '2026-10-25',
+        );
+        expect(prisma.payrollCyclePolicy.findMany).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: { agencyId: as('ACCOUNTS').agencyId },
+          }),
+        );
+      });
+
+      it('uses the version in force on the cycle start, not the 1st of the month', async () => {
+        // A version of start day 26 effective 10 Oct: the cycle that would start 26 Sep is before it, so it stays the calendar month.
+        prisma.payrollCyclePolicy.findMany.mockResolvedValue([
+          version('2026-10-10', 26),
+        ]);
+        await service.run(as('ACCOUNTS'), '2026-10', NOW);
+        expect(rules).toHaveBeenLastCalledWith(
+          as('ACCOUNTS').agencyId,
+          '2026-10-01',
+          '2026-10-31',
+        );
+      });
+
+      it('runs the calendar month when no version exists', async () => {
+        await service.run(as('ACCOUNTS'), '2026-10', NOW);
+        expect(rules).toHaveBeenLastCalledWith(
+          as('ACCOUNTS').agencyId,
+          '2026-10-01',
+          '2026-10-31',
+        );
+      });
+
+      it('files the payslip under the cycle month', async () => {
+        prisma.payrollCyclePolicy.findMany.mockResolvedValue([
+          version('2026-01-01', 26),
+        ]);
+        prisma.user.findMany.mockResolvedValue([person('a', 3_500_000)]);
+        prisma.payslip.createManyAndReturn.mockResolvedValue(created('a'));
+        const result = await service.run(as('BOSS'), '2026-10', NOW);
+        expect(result.month).toBe('2026-10');
+        expect(
+          (
+            prisma.payslip.createManyAndReturn.mock.calls[0][0] as {
+              data: { month: Date }[];
+            }
+          ).data[0].month,
+        ).toEqual(new Date('2026-10-01T00:00:00.000Z'));
+      });
     });
 
     describe('payslip ready notices (T-804)', () => {
