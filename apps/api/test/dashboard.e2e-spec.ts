@@ -217,7 +217,7 @@ describe('Dashboard (e2e, T-601)', () => {
     const selected = await submit(recruiter, mine, 'SELECTED');
     const old = await submit(recruiter, closed, 'JOINED', lastWeek);
     // Another team's recruiter: one this week.
-    await submit(otherRecruiter, theirs, 'SCREENING');
+    const theirSub = await submit(otherRecruiter, theirs, 'SCREENING');
 
     // Interviews: today, tomorrow and a cancelled one today (only the first counts).
     const interview = (
@@ -231,6 +231,8 @@ describe('Dashboard (e2e, T-601)', () => {
     await interview(interested.id, now);
     await interview(interested.id, new Date(now.getTime() + 86_400_000));
     await interview(selected.id, now, 'CANCELLED');
+    // Another recruiter's round tomorrow: it must stay out of the first recruiter's month tile.
+    await interview(theirSub.id, new Date(now.getTime() + 86_400_000));
 
     // Joinings: one at Joined dated today (counts), one still at Selected dated next month (a
     // scheduled joining counts for nothing, T-432, D-095).
@@ -533,6 +535,45 @@ describe('Dashboard (e2e, T-601)', () => {
       SCREENING: 0,
     });
     expect(body.pipeline!.map((p) => p.stage)).toEqual([...STAGES]);
+  });
+
+  it('Recruiter: the month tiles hold own figures only, equal to the lists (T-1735)', async () => {
+    const body = await dashboard(fx.recruiter);
+    const other = await dashboard(fx.otherRecruiter);
+    // Own rounds and submissions only: the other recruiter's submissions and interview never add in.
+    expect(value(body, 'submissionsThisMonth')).toBe(
+      await prisma.submission.count({
+        where: {
+          ownerId: fx.recruiter.id,
+          archivedAt: null,
+          createdAt: {
+            gte: new Date(`${periods.monthStart}T00:00:00+05:30`),
+            lt: new Date(
+              `${nextMonthStartOf(periods.monthStart)}T00:00:00+05:30`,
+            ),
+          },
+        },
+      }),
+    );
+    expect(value(other, 'submissionsThisMonth')).toBe(1);
+    expect(value(other, 'interviewsThisMonth')).toBe(
+      inThisMonth(tomorrow) ? 1 : 0,
+    );
+    // The Interviews list for the month, less its cancelled rounds, is the tile.
+    const cookie = await sessionFor(fx.recruiter);
+    const month = `from=${periods.monthStart}&to=${addDays(nextMonthStartOf(periods.monthStart), -1)}`;
+    const total = async (extra: string) =>
+      (
+        (
+          await request(app.getHttpServer())
+            .get(`/api/v1/interviews?${month}&pageSize=1${extra}`)
+            .set('Cookie', cookie)
+            .expect(200)
+        ).body as { total: number }
+      ).total;
+    expect((await total('')) - (await total('&status=CANCELLED'))).toBe(
+      value(body, 'interviewsThisMonth'),
+    );
   });
 
   it('TL: the team only, no payroll or expenses', async () => {

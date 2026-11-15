@@ -223,6 +223,41 @@ describe('DashboardService', () => {
     expect(where).toContain('CANCELLED');
   });
 
+  it("bounds a Recruiter's month tiles to the India month and the live submissions the lists show (T-1735)", async () => {
+    const { service, db } = setup();
+    await service.get(
+      {
+        agencyId: '00000000-0000-4000-8000-000000000001',
+        id: ME,
+        reportsToId: null,
+        role: 'RECRUITER',
+      },
+      NOW,
+    );
+    const from = new Date('2026-10-01T00:00:00+05:30');
+    const to = new Date('2026-11-01T00:00:00+05:30');
+    // One count has both month bounds, the caller's scope and the live-submission terms.
+    const all = (c: unknown[], ...terms: string[]) =>
+      terms.every((t) => JSON.stringify(c).includes(t));
+    expect(
+      db.submission.count.mock.calls.some((c) =>
+        all(c, from.toISOString(), to.toISOString(), ME, 'archivedAt'),
+      ),
+    ).toBe(true);
+    expect(
+      db.interview.count.mock.calls.some((c) =>
+        all(
+          c,
+          from.toISOString(),
+          to.toISOString(),
+          ME,
+          'CANCELLED',
+          'archivedAt',
+        ),
+      ),
+    ).toBe(true);
+  });
+
   it('gives only recruiting roles the own-month tiles (T-1735)', async () => {
     for (const role of ['BOSS', 'MANAGER', 'TL', 'ACCOUNTS'] as const) {
       const { keys } = await keysFor(role);
