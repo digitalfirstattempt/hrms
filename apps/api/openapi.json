@@ -31743,6 +31743,42 @@
         ]
       }
     },
+    "/vendor-portal/requirements/{id}/payout-term": {
+      "get": {
+        "operationId": "VendorPortalRequirementsController_payoutTerm",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortalPayoutTermResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid vendor session."
+          },
+          "404": {
+            "description": "Not shared with you, or no term set for you."
+          }
+        },
+        "tags": [
+          "VendorPortalRequirements"
+        ]
+      }
+    },
     "/vendor-portal/requirements/{id}/response": {
       "put": {
         "operationId": "VendorPortalRequirementsController_respond",
@@ -75928,6 +75964,60 @@
           "total",
           "page",
           "pageSize"
+        ]
+      },
+      "PortalPayoutSlabTier": {
+        "type": "object",
+        "properties": {
+          "fromJoinings": {
+            "type": "number"
+          },
+          "amountPaise": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "fromJoinings",
+          "amountPaise"
+        ]
+      },
+      "PortalPayoutTermResponse": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "FLAT_PER_JOINING",
+              "CLOSURE_SLAB",
+              "PERCENT_OF_REVENUE"
+            ]
+          },
+          "amountPaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "basisPoints": {
+            "type": "number",
+            "nullable": true
+          },
+          "slabs": {
+            "nullable": true,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PortalPayoutSlabTier"
+            }
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "kind",
+          "amountPaise",
+          "basisPoints",
+          "slabs",
+          "updatedAt"
         ]
       },
       "RespondToRequirementDto": {

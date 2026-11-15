@@ -7,12 +7,14 @@ import { MAX_PRESCREEN_QUESTIONS } from '@fa/shared';
 import type { VendorSession } from '../auth/vendor-session.js';
 import { pageArgs } from '../common/pagination.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { slabsOf } from '../requirements/requirement-payout-terms.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { VendorVisibilityService } from '../vendor-visibility/vendor-visibility.service.js';
 import type { RespondToRequirementDto } from './dto/respond-to-requirement.dto.js';
 import type {
   ListPortalRequirementsQuery,
   PortalJobResponse,
+  PortalPayoutTermResponse,
   PortalRequirementPage,
   PortalRequirementResponse,
 } from './dto/portal-requirement.response.js';
@@ -25,6 +27,7 @@ import {
 } from './jd-file.js';
 
 const NOT_FOUND = 'This requirement was not found.';
+const NO_TERM = 'No payout term has been set for you on this job yet.';
 const NONE_SHARED = 'No requirements have been shared with you yet.';
 export const TOO_MANY_FOR_ZIP = `You have more than ${JD_ZIP_MAX} available requirements. Download them one at a time.`;
 
@@ -119,6 +122,40 @@ export class VendorPortalRequirementsService {
     });
     if (!row) throw new NotFoundException(NOT_FOUND);
     return toResponse(row);
+  }
+
+  /**
+   * The payout term the Manager set for this vendor on a job shared with it (T-1791, Excel FLOW-015). Only
+   * this vendor's own row, through the same visibility rule as the job; no staff, client or other vendor
+   * field is read. 404 when the job is not visible or no term is set.
+   */
+  async payoutTerm(
+    vendor: VendorSession,
+    id: string,
+  ): Promise<PortalPayoutTermResponse> {
+    const job = await this.prisma.requirement.findFirst({
+      where: { AND: [{ id }, await this.visibility.visibleWhere(vendor)] },
+      select: { id: true },
+    });
+    if (!job) throw new NotFoundException(NOT_FOUND);
+    const term = await this.prisma.requirementPayoutTerm.findFirst({
+      where: { requirementId: id, vendorId: vendor.id },
+      select: {
+        kind: true,
+        amountPaise: true,
+        basisPoints: true,
+        slabs: true,
+        updatedAt: true,
+      },
+    });
+    if (!term) throw new NotFoundException(NO_TERM);
+    return {
+      kind: term.kind,
+      amountPaise: term.amountPaise,
+      basisPoints: term.basisPoints,
+      slabs: slabsOf(term.slabs),
+      updatedAt: term.updatedAt.toISOString(),
+    };
   }
 
   /**

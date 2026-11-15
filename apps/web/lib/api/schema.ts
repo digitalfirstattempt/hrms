@@ -8548,6 +8548,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/vendor-portal/requirements/{id}/payout-term": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorPortalRequirementsController_payoutTerm"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/vendor-portal/requirements/{id}/response": {
         parameters: {
             query?: never;
@@ -20762,6 +20778,19 @@ export interface components {
             total: number;
             page: number;
             pageSize: number;
+        };
+        PortalPayoutSlabTier: {
+            fromJoinings: number;
+            amountPaise: number;
+        };
+        PortalPayoutTermResponse: {
+            /** @enum {string} */
+            kind: "FLAT_PER_JOINING" | "CLOSURE_SLAB" | "PERCENT_OF_REVENUE";
+            amountPaise: number | null;
+            basisPoints: number | null;
+            slabs: components["schemas"]["PortalPayoutSlabTier"][] | null;
+            /** Format: date-time */
+            updatedAt: string;
         };
         RespondToRequirementDto: {
             /** @enum {string} */
@@ -46353,6 +46382,41 @@ export interface operations {
                 content?: never;
             };
             /** @description Not found or not shared with you. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorPortalRequirementsController_payoutTerm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalPayoutTermResponse"];
+                };
+            };
+            /** @description No valid vendor session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not shared with you, or no term set for you. */
             404: {
                 headers: {
                     [name: string]: unknown;

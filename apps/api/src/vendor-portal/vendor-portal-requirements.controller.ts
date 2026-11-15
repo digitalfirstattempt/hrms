@@ -23,6 +23,7 @@ import { RespondToRequirementDto } from './dto/respond-to-requirement.dto.js';
 import {
   ListPortalRequirementsQuery,
   PortalJobResponse,
+  PortalPayoutTermResponse,
   PortalRequirementPage,
   PortalRequirementResponse,
 } from './dto/portal-requirement.response.js';
@@ -83,6 +84,20 @@ export class VendorPortalRequirementsController {
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<PortalRequirementResponse> {
     return this.requirements.findOne(vendor, id);
+  }
+
+  /** What this vendor is paid per joining on this job (T-1791). Main login only: a seat is 403. */
+  @Get(':id/payout-term')
+  @ApiOkResponse({ type: PortalPayoutTermResponse })
+  @ApiUnauthorizedResponse({ description: 'No valid vendor session.' })
+  @ApiNotFoundResponse({
+    description: 'Not shared with you, or no term set for you.',
+  })
+  payoutTerm(
+    @CurrentVendor() vendor: VendorSession,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<PortalPayoutTermResponse> {
+    return this.requirements.payoutTerm(vendor, id);
   }
 
   /** Accept, show interest in or decline a job, or change that answer (T-879, D-258). */
