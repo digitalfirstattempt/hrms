@@ -19982,7 +19982,8 @@
                 "HEADCOUNT_UNDER_COMMITMENT",
                 "CANDIDATE_SELECTED",
                 "INVOICE_EXPECTED_DUE",
-                "INTERVIEW_RESCHEDULE_FOLLOW_UP"
+                "INTERVIEW_RESCHEDULE_FOLLOW_UP",
+                "SHORTFALL_RAISED"
               ]
             }
           }
@@ -40412,7 +40413,8 @@
                 "HEADCOUNT_UNDER_COMMITMENT",
                 "CANDIDATE_SELECTED",
                 "INVOICE_EXPECTED_DUE",
-                "INTERVIEW_RESCHEDULE_FOLLOW_UP"
+                "INTERVIEW_RESCHEDULE_FOLLOW_UP",
+                "SHORTFALL_RAISED"
               ],
               "type": "string"
             }
@@ -61756,7 +61758,8 @@
               "HEADCOUNT_UNDER_COMMITMENT",
               "CANDIDATE_SELECTED",
               "INVOICE_EXPECTED_DUE",
-              "INTERVIEW_RESCHEDULE_FOLLOW_UP"
+              "INTERVIEW_RESCHEDULE_FOLLOW_UP",
+              "SHORTFALL_RAISED"
             ]
           },
           "message": {
@@ -61917,7 +61920,8 @@
                 "HEADCOUNT_UNDER_COMMITMENT",
                 "CANDIDATE_SELECTED",
                 "INVOICE_EXPECTED_DUE",
-                "INTERVIEW_RESCHEDULE_FOLLOW_UP"
+                "INTERVIEW_RESCHEDULE_FOLLOW_UP",
+                "SHORTFALL_RAISED"
               ]
             }
           }
@@ -61990,7 +61994,8 @@
                 "HEADCOUNT_UNDER_COMMITMENT",
                 "CANDIDATE_SELECTED",
                 "INVOICE_EXPECTED_DUE",
-                "INTERVIEW_RESCHEDULE_FOLLOW_UP"
+                "INTERVIEW_RESCHEDULE_FOLLOW_UP",
+                "SHORTFALL_RAISED"
               ]
             }
           }
@@ -84673,7 +84678,8 @@
               "HEADCOUNT_UNDER_COMMITMENT",
               "CANDIDATE_SELECTED",
               "INVOICE_EXPECTED_DUE",
-              "INTERVIEW_RESCHEDULE_FOLLOW_UP"
+              "INTERVIEW_RESCHEDULE_FOLLOW_UP",
+              "SHORTFALL_RAISED"
             ]
           },
           "label": {
