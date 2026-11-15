@@ -6,6 +6,7 @@ import {
 import {
   DEFAULT_CYCLE_START_DAY,
   cycleDates,
+  cyclePolicyForCycle,
   cyclePolicyInForce,
 } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
@@ -94,7 +95,7 @@ export class PayrollCyclePolicyService {
     };
   }
 
-  /** The cycle a month runs with, from the version in force on the month's first day (the calendar month's, not the cycle's). */
+  /** The cycle a month runs with, from the version in force on the cycle's own first day (T-1722). */
   async forMonth(
     caller: Caller,
     month: string,
@@ -103,9 +104,9 @@ export class PayrollCyclePolicyService {
       where: { agencyId: caller.agencyId },
       select: { version: true, effectiveFrom: true, cycleStartDay: true },
     });
-    const version = cyclePolicyInForce(
+    const version = cyclePolicyForCycle(
       rows.map((r) => ({ ...r, effectiveFrom: fromDbDate(r.effectiveFrom) })),
-      `${month}-01`,
+      month,
     );
     const cycleStartDay = version?.cycleStartDay ?? DEFAULT_CYCLE_START_DAY;
     return {
