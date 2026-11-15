@@ -2660,6 +2660,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/requirements/{id}/payout-terms/same": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["RequirementsController_setSamePayoutTerm"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/requirements/{id}/assignments/{userId}/payout-term": {
         parameters: {
             query?: never;
@@ -13889,6 +13905,19 @@ export interface components {
             fromJoinings: number;
             /** @description Paise per joining. */
             amountPaise: number;
+        };
+        SetSamePayoutTermDto: {
+            /** @enum {string} */
+            kind: "FLAT_PER_JOINING" | "CLOSURE_SLAB" | "PERCENT_OF_REVENUE";
+            amountPaise?: number | null;
+            basisPoints?: number | null;
+            slabs?: components["schemas"]["PayoutSlabTierDto"][] | null;
+            /** @enum {string} */
+            applyTo: "RECRUITERS" | "VENDORS" | "ALL";
+        };
+        SamePayoutTermResult: {
+            /** @description How many people and vendors now hold the term. */
+            updated: number;
         };
         SetPayoutTermDto: {
             /** @enum {string} */
@@ -29725,6 +29754,52 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["RequirementPayoutTermPage"];
                 };
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RequirementsController_setSamePayoutTerm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetSamePayoutTermDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SamePayoutTermResult"];
+                };
+            };
+            /** @description Not a valid term, or nobody to set. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Owner and Manager only. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Not found or outside your scope. */
             404: {

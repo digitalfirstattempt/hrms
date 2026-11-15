@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { payoutTermError, MAX_PAYOUT_SLABS, type PayoutTermValues } from "./requirements.js";
+import { payoutAmountPaise, payoutTermError, MAX_PAYOUT_SLABS, type PayoutTermValues } from "./requirements.js";
 
 const base: PayoutTermValues = { kind: "FLAT_PER_JOINING", amountPaise: null, basisPoints: null, slabs: null };
 
@@ -38,5 +38,45 @@ describe("payoutTermError (T-1733)", () => {
     expect(payoutTermError({ ...base, kind: "CLOSURE_SLAB", slabs: [{ fromJoinings: 0, amountPaise: 1 }] })).toMatch(/above zero/);
     const many = Array.from({ length: MAX_PAYOUT_SLABS + 1 }, (_, i) => ({ fromJoinings: i + 1, amountPaise: 1 }));
     expect(payoutTermError({ ...base, kind: "CLOSURE_SLAB", slabs: many })).toMatch(/at most/);
+  });
+});
+
+describe("payoutAmountPaise (T-1733)", () => {
+  const none = { joinings: 0, revenueReceivedPaise: 0 };
+  const slab: PayoutTermValues = {
+    ...base,
+    kind: "CLOSURE_SLAB",
+    slabs: [
+      { fromJoinings: 5, amountPaise: 200 },
+      { fromJoinings: 1, amountPaise: 100 },
+    ],
+  };
+
+  it("flat pays the amount for each joining", () => {
+    const t = { ...base, amountPaise: 500000 };
+    expect(payoutAmountPaise(t, { ...none, joinings: 3 })).toBe(1_500_000);
+    expect(payoutAmountPaise(t, none)).toBe(0);
+  });
+
+  it("slab pays the reached tier for every joining, nothing below the first tier", () => {
+    expect(payoutAmountPaise(slab, none)).toBe(0);
+    expect(payoutAmountPaise(slab, { ...none, joinings: 1 })).toBe(100);
+    expect(payoutAmountPaise(slab, { ...none, joinings: 4 })).toBe(400);
+    expect(payoutAmountPaise(slab, { ...none, joinings: 5 })).toBe(1000);
+    expect(payoutAmountPaise(slab, { ...none, joinings: 9 })).toBe(1800);
+    const late = { ...slab, slabs: [{ fromJoinings: 3, amountPaise: 50 }] };
+    expect(payoutAmountPaise(late, { ...none, joinings: 2 })).toBe(0);
+  });
+
+  it("percent reads revenue received, rounds down, ignores joinings", () => {
+    const t: PayoutTermValues = { ...base, kind: "PERCENT_OF_REVENUE", basisPoints: 250 };
+    expect(payoutAmountPaise(t, { joinings: 9, revenueReceivedPaise: 1_000_000 })).toBe(25_000);
+    expect(payoutAmountPaise(t, { joinings: 1, revenueReceivedPaise: 99 })).toBe(2);
+    expect(payoutAmountPaise(t, { joinings: 1, revenueReceivedPaise: 0 })).toBe(0);
+  });
+
+  it("an invalid term or a negative basis pays 0", () => {
+    expect(payoutAmountPaise(base, { ...none, joinings: 2 })).toBe(0);
+    expect(payoutAmountPaise({ ...base, amountPaise: 100 }, { joinings: -3, revenueReceivedPaise: -1 })).toBe(0);
   });
 });

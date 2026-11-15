@@ -18,7 +18,9 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import type {
   RequirementPayoutTermPage,
   RequirementPayoutTermResponse,
+  SamePayoutTermResult,
   SetPayoutTermDto,
+  SetSamePayoutTermDto,
 } from './dto/requirement-payout-term.dto.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
@@ -32,6 +34,11 @@ const NOT_ASSIGNED_USER =
   'Assign this person to the requirement before setting their incentive.';
 const NOT_ASSIGNED_VENDOR =
   'Share the requirement with this vendor before setting their payout.';
+
+const NOBODY_TO_SET =
+  'Assign a recruiter or share the requirement with a vendor first.';
+/** Far above any real assignment list; keeps the bulk read bounded. */
+const MAX_BULK_PARTIES = 500;
 
 const TERM_SELECT = {
   id: true,
@@ -215,6 +222,42 @@ export class RequirementPayoutTermsService {
     vendorId: string,
   ): Promise<void> {
     return this.clear(caller, requirementId, { vendorId });
+  }
+
+  /**
+   * "Same for all": one term for every recruiter and/or vendor on the requirement now. The term is checked
+   * before anything is written; each party then goes through the normal set, so every change is audited.
+   */
+  async setForAll(
+    caller: Caller,
+    requirementId: string,
+    dto: SetSamePayoutTermDto,
+  ): Promise<SamePayoutTermResult> {
+    this.assertManager(caller);
+    const problem = payoutTermError(termValues(dto));
+    if (problem) throw new BadRequestException(problem);
+    await this.visible(caller, requirementId, true);
+    const parties: Party[] = [];
+    if (dto.applyTo !== 'VENDORS') {
+      const users = await this.prisma.requirementAssignment.findMany({
+        where: { requirementId },
+        select: { userId: true },
+        take: MAX_BULK_PARTIES,
+      });
+      parties.push(...users.map((u) => ({ userId: u.userId })));
+    }
+    if (dto.applyTo !== 'RECRUITERS') {
+      const vendors = await this.prisma.vendorRequirement.findMany({
+        where: { requirementId },
+        select: { vendorId: true },
+        take: MAX_BULK_PARTIES,
+      });
+      parties.push(...vendors.map((v) => ({ vendorId: v.vendorId })));
+    }
+    if (parties.length === 0) throw new BadRequestException(NOBODY_TO_SET);
+    for (const party of parties)
+      await this.set(caller, requirementId, party, dto);
+    return { updated: parties.length };
   }
 
   private async set(

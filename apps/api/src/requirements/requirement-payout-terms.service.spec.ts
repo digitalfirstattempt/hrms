@@ -245,6 +245,95 @@ describe('RequirementPayoutTermsService', () => {
       svc.clearForUser(caller('MANAGER'), 'r1', 'rec'),
     ).rejects.toThrow(NotFoundException);
   });
+
+  describe('setForAll (same for all)', () => {
+    const withParties = () =>
+      setup({
+        requirementAssignment: {
+          findFirst: vi.fn().mockResolvedValue({ id: 'a1' }),
+          findMany: vi
+            .fn()
+            .mockResolvedValue([{ userId: 'rec1' }, { userId: 'rec2' }]),
+        },
+        vendorRequirement: {
+          findFirst: vi.fn().mockResolvedValue({ id: 'v1' }),
+          findMany: vi.fn().mockResolvedValue([{ vendorId: 'ven1' }]),
+        },
+      });
+
+    it.each(ROLES.filter((r) => r !== 'BOSS' && r !== 'MANAGER'))(
+      '%s is refused before anything is read',
+      async (role) => {
+        const { prisma, svc } = withParties();
+        await expect(
+          svc.setForAll(caller(role), 'r1', { ...flat, applyTo: 'ALL' }),
+        ).rejects.toThrow(ForbiddenException);
+        expect(prisma.requirement.findFirst).not.toHaveBeenCalled();
+      },
+    );
+
+    it('ALL sets every recruiter and vendor and audits each', async () => {
+      const { tx, svc } = withParties();
+      const out = await svc.setForAll(caller('MANAGER'), 'r1', {
+        ...flat,
+        applyTo: 'ALL',
+      });
+      expect(out).toEqual({ updated: 3 });
+      expect(tx.requirementPayoutTerm.create).toHaveBeenCalledTimes(3);
+      expect(tx.requirementPayoutTermChange.create).toHaveBeenCalledTimes(3);
+    });
+
+    it('RECRUITERS leaves vendors alone and VENDORS leaves recruiters alone', async () => {
+      const a = withParties();
+      expect(
+        await a.svc.setForAll(caller('BOSS'), 'r1', {
+          ...flat,
+          applyTo: 'RECRUITERS',
+        }),
+      ).toEqual({ updated: 2 });
+      expect(
+        (a.prisma.vendorRequirement as unknown as { findMany: unknown })
+          .findMany,
+      ).not.toHaveBeenCalled();
+      const b = withParties();
+      expect(
+        await b.svc.setForAll(caller('BOSS'), 'r1', {
+          ...flat,
+          applyTo: 'VENDORS',
+        }),
+      ).toEqual({ updated: 1 });
+      expect(
+        (b.prisma.requirementAssignment as unknown as { findMany: unknown })
+          .findMany,
+      ).not.toHaveBeenCalled();
+    });
+
+    it('a bad term writes nothing', async () => {
+      const { tx, svc } = withParties();
+      await expect(
+        svc.setForAll(caller('MANAGER'), 'r1', {
+          kind: 'FLAT_PER_JOINING',
+          applyTo: 'ALL',
+        }),
+      ).rejects.toThrow(BadRequestException);
+      expect(tx.requirementPayoutTerm.create).not.toHaveBeenCalled();
+    });
+
+    it('nobody on the requirement is a 400', async () => {
+      const { svc } = setup({
+        requirementAssignment: {
+          findFirst: vi.fn(),
+          findMany: vi.fn().mockResolvedValue([]),
+        },
+      });
+      await expect(
+        svc.setForAll(caller('MANAGER'), 'r1', {
+          ...flat,
+          applyTo: 'RECRUITERS',
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
+  });
 });
 
 describe('clearPayoutTermIn', () => {

@@ -216,6 +216,31 @@ describe('Requirement payout terms (e2e, T-1733)', () => {
     expect(after).toBe(3);
   });
 
+  it('same for all sets every assigned recruiter, refuses a TL, and a recruiter sees no fee', async () => {
+    const s = await setup();
+    const path = url(s.requirementId, '/payout-terms/same');
+    const term = { kind: 'FLAT_PER_JOINING', amountPaise: 700000 };
+    await send('put', s.tlCookie, path, { ...term, applyTo: 'ALL' }).expect(
+      403,
+    );
+    await send('put', s.managerCookie, path, { ...term, applyTo: 'x' }).expect(
+      400,
+    );
+    const ok = await send('put', s.managerCookie, path, {
+      ...term,
+      applyTo: 'ALL',
+    }).expect(200);
+    expect(ok.body.updated).toBe(2);
+    for (const c of [s.rec1Cookie, s.rec2Cookie]) {
+      const r = await get(c, url(s.requirementId, '/payout-terms')).expect(200);
+      expect(r.body.total).toBe(1);
+      expect(r.body.items[0].amountPaise).toBe(700000);
+    }
+    const req = await get(s.rec1Cookie, url(s.requirementId)).expect(200);
+    expect(req.body).not.toHaveProperty('feePaise');
+    expect(req.body).not.toHaveProperty('feePercentBp');
+  });
+
   it('a requirement outside the Manager scope is 404', async () => {
     const s = await setup();
     const other = await createDeepa('MANAGER', s.boss.id);

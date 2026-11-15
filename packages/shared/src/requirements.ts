@@ -197,3 +197,36 @@ export function payoutTermError(t: PayoutTermValues): string | null {
   }
   return null;
 }
+
+/** What a term pays for one stretch of work. */
+export type PayoutBasis = {
+  /** Joinings in the period (a month for a slab). */
+  joinings: number;
+  /** Client revenue actually received for those joinings, in paise. Only a percent term reads it. */
+  revenueReceivedPaise: number;
+};
+
+/**
+ * The amount in paise a term pays for `basis`, whole paise rounded down; 0 for an invalid term or an empty
+ * period. Flat: amount per joining. Slab: the highest tier whose `fromJoinings` is reached pays its amount for
+ * every joining (below the first tier pays 0). Percent: basis points of revenue received, never of the invoiced
+ * amount, so nothing is owed before the client pays.
+ */
+export function payoutAmountPaise(t: PayoutTermValues, basis: PayoutBasis): number {
+  if (payoutTermError(t) !== null) return 0;
+  const joinings = Math.max(0, Math.floor(basis.joinings));
+  if (t.kind === "FLAT_PER_JOINING") return (t.amountPaise ?? 0) * joinings;
+  if (t.kind === "PERCENT_OF_REVENUE") {
+    const revenue = Math.max(0, Math.floor(basis.revenueReceivedPaise));
+    return Math.floor((revenue * (t.basisPoints ?? 0)) / 10_000);
+  }
+  let rate = 0;
+  let from = 0;
+  for (const s of t.slabs ?? []) {
+    if (joinings >= s.fromJoinings && s.fromJoinings >= from) {
+      from = s.fromJoinings;
+      rate = s.amountPaise;
+    }
+  }
+  return rate * joinings;
+}

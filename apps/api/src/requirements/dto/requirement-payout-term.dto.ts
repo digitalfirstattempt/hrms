@@ -64,6 +64,25 @@ export class SetPayoutTermDto {
   slabs?: PayoutSlabTierDto[] | null;
 }
 
+export const PAYOUT_TERM_TARGETS = ['RECRUITERS', 'VENDORS', 'ALL'] as const;
+export type PayoutTermTarget = (typeof PAYOUT_TERM_TARGETS)[number];
+
+/** One term for everyone of a kind on the requirement: "same for all" (Excel FLOW-014, FLOW-015). */
+export class SetSamePayoutTermDto extends SetPayoutTermDto {
+  @ApiProperty({ enum: PAYOUT_TERM_TARGETS })
+  @IsIn(PAYOUT_TERM_TARGETS, {
+    message: 'Choose who gets this term: recruiters, vendors or all.',
+  })
+  applyTo: PayoutTermTarget;
+}
+
+export class SamePayoutTermResult {
+  @ApiProperty({
+    description: 'How many people and vendors now hold the term.',
+  })
+  updated: number;
+}
+
 class PayoutTermPartyUser {
   @ApiProperty({ format: 'uuid' })
   id: string;

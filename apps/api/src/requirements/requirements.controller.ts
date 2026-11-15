@@ -54,7 +54,9 @@ import { RequirementVendorResponsesService } from './requirement-vendor-response
 import {
   RequirementPayoutTermPage,
   RequirementPayoutTermResponse,
+  SamePayoutTermResult,
   SetPayoutTermDto,
+  SetSamePayoutTermDto,
 } from './dto/requirement-payout-term.dto.js';
 import { RequirementPayoutTermsService } from './requirement-payout-terms.service.js';
 import { RequirementCoversService } from './requirement-covers.service.js';
@@ -351,6 +353,20 @@ export class RequirementsController {
     @Query() query: PaginationQuery,
   ): Promise<RequirementPayoutTermPage> {
     return this.payoutTerms.list(user, id, query);
+  }
+
+  @Put(':id/payout-terms/same')
+  @RequirePermission('requirements', 'assign')
+  @ApiOkResponse({ type: SamePayoutTermResult })
+  @ApiBadRequestResponse({ description: 'Not a valid term, or nobody to set.' })
+  @ApiForbiddenResponse({ description: 'Owner and Manager only.' })
+  @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
+  setSamePayoutTerm(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: SetSamePayoutTermDto,
+  ): Promise<SamePayoutTermResult> {
+    return this.payoutTerms.setForAll(user, id, body);
   }
 
   @Put(':id/assignments/:userId/payout-term')

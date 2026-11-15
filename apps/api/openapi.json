@@ -8901,6 +8901,55 @@
         ]
       }
     },
+    "/requirements/{id}/payout-terms/same": {
+      "put": {
+        "operationId": "RequirementsController_setSamePayoutTerm",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetSamePayoutTermDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SamePayoutTermResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a valid term, or nobody to set."
+          },
+          "403": {
+            "description": "Owner and Manager only."
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          }
+        },
+        "tags": [
+          "Requirements"
+        ]
+      }
+    },
     "/requirements/{id}/assignments/{userId}/payout-term": {
       "put": {
         "operationId": "RequirementsController_setUserPayoutTerm",
@@ -50105,6 +50154,58 @@
         "required": [
           "fromJoinings",
           "amountPaise"
+        ]
+      },
+      "SetSamePayoutTermDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "FLAT_PER_JOINING",
+              "CLOSURE_SLAB",
+              "PERCENT_OF_REVENUE"
+            ]
+          },
+          "amountPaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "basisPoints": {
+            "type": "number",
+            "nullable": true
+          },
+          "slabs": {
+            "nullable": true,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PayoutSlabTierDto"
+            }
+          },
+          "applyTo": {
+            "type": "string",
+            "enum": [
+              "RECRUITERS",
+              "VENDORS",
+              "ALL"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "applyTo"
+        ]
+      },
+      "SamePayoutTermResult": {
+        "type": "object",
+        "properties": {
+          "updated": {
+            "type": "number",
+            "description": "How many people and vendors now hold the term."
+          }
+        },
+        "required": [
+          "updated"
         ]
       },
       "SetPayoutTermDto": {
