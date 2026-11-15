@@ -1188,6 +1188,48 @@ describe('Vendor payouts (e2e)', () => {
       expect((await invoiceOf(c.boss, unbilled.vendorId)).invoice).toBeNull();
     });
 
+    it('reports a percent payout released from the amount received, not the owed share of it (T-1729, D-1729)', async () => {
+      const p = await joinedPayout('percent release');
+      const invoiceDate = addDays(today, -5);
+      const invoice = await prisma.invoice.create({
+        data: {
+          agencyId: BOOTSTRAP_AGENCY_ID,
+          ...invoiceNumbering(invoiceDate),
+          clientId,
+          clientName: `Deepa ${run} Textiles`,
+          clientGstin: '27BBBBB1111B1Z5',
+          companyGstin: '27AAPFU0939F1ZV',
+          interState: false,
+          invoiceDate: toDbDate(invoiceDate),
+          dueDate: toDbDate(addDays(today, 25)),
+          subtotalPaise: 1_000_000,
+          gstRatePercent: 18,
+          cgstPaise: 90_000,
+          sgstPaise: 90_000,
+          igstPaise: 0,
+          totalPaise: 1_180_000,
+          // Half of the invoice is collected.
+          settledPaise: 590_000,
+          createdById: boss.id,
+          lines: {
+            create: {
+              joiningId: p.joiningId,
+              joiningDate: toDbDate(addDays(today, -40)),
+              candidateName: 'Deepa',
+              requirementTitle: `Telecaller ${run}`,
+              feePaise: 1_000_000,
+            },
+          },
+        },
+        select: { id: true },
+      });
+      invoiceIds.push(invoice.id);
+      const row = (await list(c.boss, `&vendorId=${p.vendorId}`))
+        .items[0] as Payout & { releasedPaise: number };
+      // 8.33% of the Rs 5,900 received = Rs 491.47; a half share of the Rs 49,980 owed would be Rs 24,990.
+      expect(row.releasedPaise).toBe(49_147);
+    });
+
     describe('cancelling a due payout by hand (T-765)', () => {
       const cancel = (cookie: string, id: string, body: object) =>
         post(cookie, `/vendor-payouts/${id}/cancel`, body);
