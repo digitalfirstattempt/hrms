@@ -78,7 +78,9 @@ export class ClientsController {
   @Get(':id/fee-edits')
   @RequirePermission('clients', 'view')
   @ApiOkResponse({ type: ClientFeeEditPage })
-  @ApiForbiddenResponse({ description: 'Not the Owner, a Manager or Accounts.' })
+  @ApiForbiddenResponse({
+    description: 'Not the Owner, a Manager or Accounts.',
+  })
   @ApiNotFoundResponse({ description: 'Not found or outside your clients.' })
   feeEdits(
     @CurrentUser() user: SessionUser,

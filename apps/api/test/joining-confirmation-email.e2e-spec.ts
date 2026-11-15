@@ -214,4 +214,27 @@ describe('Joining confirmation email (e2e)', () => {
     expect(mail.to.map((a) => a.address)).toEqual([recruiter.email]);
     expect((mail as unknown as { cc: unknown[] }).cc.length).toBeGreaterThan(0);
   });
+
+  it('lists the send history under the submission scope (T-1728)', async () => {
+    const { manager, recruiter, submissionId } = await setup(false);
+    expect((await move(manager, submissionId, 'JOINED')).status).toBe(200);
+    const get = async (user: { id: string; email: string }) =>
+      request(app.getHttpServer())
+        .get(`/api/v1/submissions/${submissionId}/joining-emails`)
+        .set('Cookie', await sessionFor(user));
+    const res = await get(manager);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body.total).toBe(1);
+    expect(res.body.items[0]).toMatchObject({
+      status: 'SENT',
+      toEmails: recruiter.email,
+      error: null,
+    });
+    // A Recruiter of another team cannot read it: outside the scope is 404.
+    const other = await createDeepa('RECRUITER');
+    expect((await get(other)).status).toBe(404);
+    // Accounts is not a pipeline role: 403.
+    const accounts = await createDeepa('ACCOUNTS');
+    expect((await get(accounts)).status).toBe(403);
+  });
 });

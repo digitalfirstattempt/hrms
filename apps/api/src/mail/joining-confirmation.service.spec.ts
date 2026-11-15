@@ -19,6 +19,9 @@ type Row = {
   providerMessageId: string | null;
 };
 type Opts = {
+  notFound?: boolean;
+  lookupError?: Error;
+  candidateVendor?: { contactEmail: string | null } | null;
   vendorEmail?: string;
   sendError?: Error;
   recordError?: Error;
@@ -33,17 +36,26 @@ function setup(
   const sent: MailMessage[] = [];
   const prisma = {
     submission: {
-      findUnique: vi.fn().mockResolvedValue({
-        owner: { email: 'rec@x.test', ...owner },
-        joining: null,
-        candidate: {
-          name: 'Deepa',
-          vendor: opts.vendorEmail ? { contactEmail: opts.vendorEmail } : null,
-        },
-        requirement: {
-          title: 'Dev',
-          client: { name: 'Acme', manager: clientManager },
-        },
+      findUnique: vi.fn().mockImplementation(() => {
+        if (opts.lookupError) return Promise.reject(opts.lookupError);
+        if (opts.notFound) return Promise.resolve(null);
+        return Promise.resolve({
+          owner: { email: 'rec@x.test', ...owner },
+          joining: null,
+          candidate: {
+            name: 'Deepa',
+            vendor:
+              opts.candidateVendor !== undefined
+                ? opts.candidateVendor
+                : opts.vendorEmail
+                  ? { contactEmail: opts.vendorEmail }
+                  : null,
+          },
+          requirement: {
+            title: 'Dev',
+            client: { name: 'Acme', manager: clientManager },
+          },
+        });
       }),
     },
     joiningEmail: {
@@ -111,6 +123,74 @@ describe('JoiningConfirmationService CC', () => {
     await svc.send('s1');
     expect(sent[0]?.to).toBe('rec@x.test, vendor@x.test');
     expect(sent[0]?.cc).toEqual(['boss@x.test']);
+  });
+});
+
+describe('JoiningConfirmationService To list', () => {
+  const boss: Person = { email: 'boss@x.test', archivedAt: null };
+
+  it('mails only the recruiter when the vendor has no contact email', async () => {
+    const { svc, sent } = setup({ reportsTo: boss }, clientManager, {
+      candidateVendor: { contactEmail: null },
+    });
+    await svc.send('s1');
+    expect(sent[0]?.to).toBe('rec@x.test');
+  });
+
+  it('mails only the recruiter for a candidate with no vendor (not vendor-sourced)', async () => {
+    const { svc, sent } = setup({ reportsTo: boss }, clientManager, {
+      candidateVendor: null,
+    });
+    await svc.send('s1');
+    expect(sent[0]?.to).toBe('rec@x.test');
+  });
+});
+
+describe('JoiningConfirmationService early exits', () => {
+  const boss: Person = { email: 'boss@x.test', archivedAt: null };
+
+  it('logs and writes no row or mail when the submission is not found', async () => {
+    const warn = vi
+      .spyOn(Logger.prototype, 'warn')
+      .mockImplementation(() => undefined);
+    const { svc, sent, rows } = setup({ reportsTo: boss }, clientManager, {
+      notFound: true,
+    });
+    await svc.send('gone');
+    expect(sent).toHaveLength(0);
+    expect(rows).toHaveLength(0);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('not found'));
+    warn.mockRestore();
+  });
+
+  it('records a FAILED row when the lookup throws before the send', async () => {
+    const warn = vi
+      .spyOn(Logger.prototype, 'warn')
+      .mockImplementation(() => undefined);
+    const { svc, sent, rows } = setup({ reportsTo: boss }, clientManager, {
+      lookupError: new Error('db blip'),
+    });
+    await expect(svc.send('s1')).resolves.toBeUndefined();
+    expect(sent).toHaveLength(0);
+    expect(rows).toEqual([
+      expect.objectContaining({
+        submissionId: 's1',
+        status: 'FAILED',
+        toEmails: '',
+        error: 'Error: db blip',
+      }),
+    ]);
+    warn.mockRestore();
+  });
+
+  it('does nothing, and queries nothing, when mail is not set up', async () => {
+    const findUnique = vi.fn();
+    const svc = new JoiningConfirmationService(
+      { submission: { findUnique } } as unknown as PrismaService,
+      { isSetUp: () => false } as unknown as MailService,
+    );
+    await svc.send('s1');
+    expect(findUnique).not.toHaveBeenCalled();
   });
 });
 

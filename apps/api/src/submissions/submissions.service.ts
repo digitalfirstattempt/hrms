@@ -52,6 +52,7 @@ import {
   type DuplicateCheckResponse,
 } from './dto/duplicate-check.response.js';
 import type {
+  JoiningEmailPage,
   StageChangePage,
   StageChangeResponse,
   StageRemarkEditPage,
@@ -539,6 +540,39 @@ export class SubmissionsService {
         editCount: _count.noteEdits,
         createdAt: row.createdAt.toISOString(),
       })),
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+    };
+  }
+
+  /** The joining confirmation send history of one submission, newest first, paginated (T-1728). */
+  async joiningEmails(
+    caller: Caller,
+    id: string,
+    query: PaginationQuery,
+  ): Promise<JoiningEmailPage> {
+    await this.visible(caller, id);
+    const where: Prisma.JoiningEmailWhereInput = { submissionId: id };
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.joiningEmail.findMany({
+        where,
+        select: {
+          id: true,
+          toEmails: true,
+          ccEmails: true,
+          subject: true,
+          status: true,
+          error: true,
+          createdAt: true,
+        },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        ...pageArgs(query),
+      }),
+      this.prisma.joiningEmail.count({ where }),
+    ]);
+    return {
+      items: rows.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() })),
       total,
       page: query.page,
       pageSize: query.pageSize,

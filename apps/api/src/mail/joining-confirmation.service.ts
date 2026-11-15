@@ -25,6 +25,7 @@ export class JoiningConfirmationService {
   ) {}
 
   async send(submissionId: string): Promise<void> {
+    // Mail not set up is a choice, not an attempt: nothing is sent, so no history row (D-1728b).
     if (!this.mail.isSetUp()) return;
     try {
       const s = await this.prisma.submission.findUnique({
@@ -53,7 +54,13 @@ export class JoiningConfirmationService {
           },
         },
       });
-      if (!s) return;
+      if (!s) {
+        // No submission, so no row can point at it (the history has a foreign key): the log is all there is.
+        this.logger.warn(
+          `Joining confirmation email skipped: submission ${submissionId} not found`,
+        );
+        return;
+      }
       const { client } = s.requirement;
       // CC the recruiter's reporting manager (FLOW-040). Without one, or an archived one, fall back to the
       // client's Manager so the line is never left uncopied.
@@ -82,8 +89,14 @@ export class JoiningConfirmationService {
         });
       }
     } catch (err) {
-      this.logger.warn(
-        `Joining confirmation email failed: ${err instanceof MailSendError ? err.message : String(err)}`,
+      // Failed before there was a message (lookup or building it): a FAILED row with no addresses.
+      const reason = err instanceof MailSendError ? err.message : String(err);
+      this.logger.warn(`Joining confirmation email failed: ${reason}`);
+      await this.record(
+        submissionId,
+        { to: '', subject: 'Joining confirmation (not built)', text: '' },
+        'FAILED',
+        { error: reason.slice(0, ERROR_MAX) },
       );
     }
   }

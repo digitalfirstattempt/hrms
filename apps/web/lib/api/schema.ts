@@ -3380,6 +3380,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/submissions/{id}/joining-emails": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SubmissionsController_joiningEmails"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/submissions/{id}/stage-changes/{changeId}/edits": {
         parameters: {
             query?: never;
@@ -14704,6 +14720,24 @@ export interface components {
         };
         StageChangePage: {
             items: components["schemas"]["StageChangeResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        JoiningEmailResponse: {
+            /** Format: uuid */
+            id: string;
+            toEmails: string;
+            ccEmails: string;
+            subject: string;
+            /** @enum {string} */
+            status: "SENT" | "FAILED";
+            error: string | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        JoiningEmailPage: {
+            items: components["schemas"]["JoiningEmailResponse"][];
             total: number;
             page: number;
             pageSize: number;
@@ -32041,6 +32075,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StageChangePage"];
+                };
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SubmissionsController_joiningEmails: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JoiningEmailPage"];
                 };
             };
             /** @description Not found or outside your scope. */
