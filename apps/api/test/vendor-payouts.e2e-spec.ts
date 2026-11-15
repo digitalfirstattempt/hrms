@@ -782,6 +782,7 @@ describe('Vendor payouts (e2e)', () => {
         tdsPaise: null,
         vendorInvoiceNo: null,
         liability: null,
+        onHold: false,
         agreementVersion: null,
         hasAgreementPdf: false,
       });
