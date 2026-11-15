@@ -1,6 +1,6 @@
 "use client";
 
-import { canBroadcastToVendors, canManageJobApplications, canSeeRequirementFee, canSeeRequirementHistory } from "@fa/shared";
+import { canBroadcastToVendors, canManage, canManageJobApplications, canSeeRequirementFee, canSeeRequirementHistory } from "@fa/shared";
 import { Archive, GitBranch, Megaphone, Pencil } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -25,6 +25,7 @@ import { PrescreenQuestions } from "./prescreen-questions";
 import { RequirementApplyLink } from "./requirement-apply-link";
 import { RequirementApproval } from "./requirement-approval";
 import { RequirementApprovalBadge } from "./requirement-approval-badge";
+import { RequirementPayoutTerms } from "./requirement-payout-terms";
 import { RequirementPriorityBadge } from "./requirement-priority-badge";
 import { RequirementStatusBadge } from "./requirement-status-badge";
 import { RequirementVendorResponses } from "./requirement-vendor-responses";
@@ -195,6 +196,7 @@ function RequirementDetail({
         <RequirementVendorResponses requirementId={req.id} />
         <PrescreenQuestions requirementId={req.id} canEdit={canWrite} />
         <RequirementAssignments requirement={req} canAssign={canAssign} />
+        <RequirementPayoutTerms requirement={req} canEdit={canManage(me.role) && !archived} />
         {/* The trail is for the roles that manage assignments; the API refuses it to anyone else. */}
         {canAssignRequirements(me.role) && <RequirementHistory requirementId={req.id} />}
       </div>

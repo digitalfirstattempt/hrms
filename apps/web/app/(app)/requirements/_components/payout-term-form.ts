@@ -1,0 +1,53 @@
+import { payoutTermError, type PayoutSlabTier, type PayoutTermKind } from "@fa/shared";
+import { basisPointsToPercentInput, formatPaise, paiseToRupeeInput, percentInputToBasisPoints, rupeeInputToPaise } from "@/lib/money";
+
+export type PayoutTermFields = { kind: PayoutTermKind; amount: string; percent: string; slabs: string };
+type TermValues = { kind: PayoutTermKind; amountPaise: number | null; basisPoints: number | null; slabs: readonly PayoutSlabTier[] | null };
+
+/** The one-line wording of a saved term, for the list. */
+export function payoutTermSummary(t: TermValues): string {
+  if (t.kind === "FLAT_PER_JOINING") return `${formatPaise(t.amountPaise ?? 0)} per joining`;
+  if (t.kind === "PERCENT_OF_REVENUE") return `${basisPointsToPercentInput(t.basisPoints ?? 0)}% of revenue received`;
+  return (t.slabs ?? []).map((s) => `${s.fromJoinings}+ joinings: ${formatPaise(s.amountPaise)} each`).join(", ");
+}
+
+/** A saved term as the form's text fields; slabs are one "joinings amount" pair per line. */
+export function fieldsOfTerm(t: TermValues | null): PayoutTermFields {
+  return {
+    kind: t?.kind ?? "FLAT_PER_JOINING",
+    amount: t?.amountPaise != null ? paiseToRupeeInput(t.amountPaise) : "",
+    percent: t?.basisPoints != null ? basisPointsToPercentInput(t.basisPoints) : "",
+    slabs: (t?.slabs ?? []).map((s) => `${s.fromJoinings} ${paiseToRupeeInput(s.amountPaise)}`).join("\n"),
+  };
+}
+
+type Body = { kind: PayoutTermKind; amountPaise: number | null; basisPoints: number | null; slabs: PayoutSlabTier[] | null };
+
+/** The request body for the form's text, or a sentence saying what is wrong. Only the field of the kind is sent. */
+export function termBodyOfFields(f: PayoutTermFields): { body: Body } | { error: string } {
+  let amountPaise: number | null = null;
+  let basisPoints: number | null = null;
+  let slabs: PayoutSlabTier[] | null = null;
+  if (f.kind === "FLAT_PER_JOINING") {
+    const paise = rupeeInputToPaise(f.amount);
+    if (paise === undefined) return { error: "Enter the amount in rupees, for example 5000." };
+    amountPaise = paise;
+  } else if (f.kind === "PERCENT_OF_REVENUE") {
+    basisPoints = f.percent.trim() === "" ? null : percentInputToBasisPoints(f.percent);
+    if (basisPoints === null && f.percent.trim() !== "") return { error: "Enter a percent such as 8.33." };
+  } else {
+    slabs = [];
+    for (const line of f.slabs.split("\n").map((l) => l.trim()).filter(Boolean)) {
+      const [count, amount, ...rest] = line.split(/\s+/);
+      const joinings = Number(count);
+      const paise = rupeeInputToPaise(amount ?? "");
+      if (rest.length > 0 || !Number.isInteger(joinings) || paise == null) {
+        return { error: `Write each tier as joinings then rupees, for example "3 8000". Check: ${line}` };
+      }
+      slabs.push({ fromJoinings: joinings, amountPaise: paise });
+    }
+  }
+  const body: Body = { kind: f.kind, amountPaise, basisPoints, slabs };
+  const problem = payoutTermError(body);
+  return problem ? { error: problem } : { body };
+}

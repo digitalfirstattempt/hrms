@@ -1,5 +1,7 @@
 import {
+  PAYOUT_TERM_KINDS,
   PRESCREEN_QUESTION_TYPES,
+  type PayoutTermKind,
   VENDOR_JOB_RESPONSES,
   type Page,
   type PrescreenQuestionType,
@@ -84,3 +86,29 @@ export class PortalRequirementPage implements Page<PortalRequirementResponse> {
  * signed-in vendor are listed, newest first.
  */
 export class ListPortalRequirementsQuery extends PaginationQuery {}
+
+export class PortalPayoutSlabTier {
+  @ApiProperty()
+  fromJoinings: number;
+
+  @ApiProperty()
+  amountPaise: number;
+}
+
+/** The vendor's own payout term on one shared job (T-1791, Excel FLOW-015): the rate fields only, no staff, client or other vendor. */
+export class PortalPayoutTermResponse {
+  @ApiProperty({ enum: PAYOUT_TERM_KINDS })
+  kind: PayoutTermKind;
+
+  @ApiProperty({ type: Number, nullable: true })
+  amountPaise: number | null;
+
+  @ApiProperty({ type: Number, nullable: true })
+  basisPoints: number | null;
+
+  @ApiProperty({ type: [PortalPayoutSlabTier], nullable: true })
+  slabs: PortalPayoutSlabTier[] | null;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  updatedAt: string;
+}

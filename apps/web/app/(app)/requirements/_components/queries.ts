@@ -321,6 +321,30 @@ export function useVendorOptions(enabled: boolean, q: string) {
   });
 }
 
+export type PayoutTerm = components["schemas"]["RequirementPayoutTermResponse"];
+
+/** The terms the caller may read on a requirement (`GET /requirements/:id/payout-terms`, T-1733): everyone's for Owner and Manager, own for the rest. */
+export function usePayoutTerms(requirementId: string) {
+  return useQuery({
+    queryKey: [REQUIREMENTS, "payout-terms", requirementId],
+    queryFn: () => unwrap(api.GET("/requirements/{id}/payout-terms", { params: { path: { id: requirementId }, query: { pageSize: MAX_PAGE_SIZE } } })),
+  });
+}
+
+type PayoutTermBody = components["schemas"]["SetPayoutTermDto"];
+
+/** Sets one recruiter's or vendor's term (`PUT .../assignments/:userId/payout-term` or `.../vendors/:vendorId/payout-term`). */
+export function useSetPayoutTerm(requirementId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ party, body }: { party: { userId: string } | { vendorId: string }; body: PayoutTermBody }) =>
+      "userId" in party
+        ? unwrap(api.PUT("/requirements/{id}/assignments/{userId}/payout-term", { params: { path: { id: requirementId, userId: party.userId } }, body }))
+        : unwrap(api.PUT("/requirements/{id}/vendors/{vendorId}/payout-term", { params: { path: { id: requirementId, vendorId: party.vendorId } }, body })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [REQUIREMENTS, "payout-terms", requirementId] }),
+  });
+}
+
 export type ApplyLink = components["schemas"]["ApplyLinkResponse"];
 
 /** The requirement's public apply link and how many applications came through it (`GET /requirements/:id/apply-link`, T-1645). */
