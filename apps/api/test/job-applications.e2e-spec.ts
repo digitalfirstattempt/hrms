@@ -109,11 +109,12 @@ describe('Job applications (e2e)', () => {
     }).expect(201);
     expect(sent.body.reference).toMatch(/^APP-\d{4,}$/);
 
-    // The same phone cannot apply twice.
-    await post(`/public/jobs/${token}/apply`, {
-      name: 'Deepa',
+    // A repeat answers like a first one (T-1716): it never says the phone applied.
+    const repeat = await post(`/public/jobs/${token}/apply`, {
+      name: 'Deepa Repeat',
       phone: mobile,
-    }).expect(409);
+    }).expect(201);
+    expect(repeat.body.reference).toMatch(/^APP-\d{4,}$/);
     // A bad phone is a field error.
     await post(`/public/jobs/${token}/apply`, {
       name: 'Deepa',
@@ -130,7 +131,7 @@ describe('Job applications (e2e)', () => {
       `/job-applications?requirementId=${s.requirementId}`,
       s.manager,
     ).expect(200);
-    expect(list.body.total).toBe(2);
+    expect(list.body.total).toBe(3);
     const first = list.body.items.find(
       (i: { name: string }) => i.name === 'Deepa',
     );
@@ -154,7 +155,7 @@ describe('Job applications (e2e)', () => {
       `/job-applications?requirementId=${s.requirementId}&source=direct`,
       s.manager,
     ).expect(200);
-    expect(src.body.total).toBe(1);
+    expect(src.body.total).toBe(2);
 
     // View time is stamped once, by the first opener.
     const viewed = await post(
@@ -174,7 +175,27 @@ describe('Job applications (e2e)', () => {
       `/job-applications?requirementId=${s.requirementId}&unviewed=true`,
       s.manager,
     ).expect(200);
-    expect(unviewed.body.total).toBe(1);
+    expect(unviewed.body.total).toBe(2);
+  });
+
+  it('an unverified phone keeps up to 3 forms and past that answers the same without storing (T-1716)', async () => {
+    const s = await setup();
+    const link = await post(
+      `/requirements/${s.requirementId}/apply-link`,
+      {},
+      s.manager,
+    ).expect(200);
+    const mobile = phone();
+    for (let i = 0; i < 5; i++) {
+      const res = await post(`/public/jobs/${link.body.token}/apply`, {
+        name: 'Deepa',
+        phone: mobile,
+      }).expect(201);
+      expect(res.body.reference).toMatch(/^APP-\d{4,}$/);
+    }
+    expect(
+      await prisma.jobApplication.count({ where: { phone: mobile } }),
+    ).toBe(3);
   });
 
   it('scope and roles: another manager sees nothing, a recruiter cannot manage the link', async () => {

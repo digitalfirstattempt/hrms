@@ -37139,13 +37139,6 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description This phone number already applied. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
             /** @description Too many requests from this address. `Retry-After` gives the wait in seconds. */
             429: {
                 headers: {

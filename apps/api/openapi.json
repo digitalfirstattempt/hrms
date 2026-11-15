@@ -19715,9 +19715,6 @@
           "404": {
             "description": "The job is not open for applications."
           },
-          "409": {
-            "description": "This phone number already applied."
-          },
           "429": {
             "description": "Too many requests from this address. `Retry-After` gives the wait in seconds."
           }

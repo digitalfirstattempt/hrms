@@ -1,14 +1,9 @@
 import { randomBytes } from 'node:crypto';
-import {
-  ConflictException,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { applyLinkPath, cleanApplicationSource } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { requirementScope } from '../common/data-scope.js';
 import { pageArgs } from '../common/pagination.query.js';
-import { isUniqueViolation } from '../common/prisma-errors.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -30,7 +25,16 @@ type Caller = Pick<
 >;
 
 export const JOB_NOT_OPEN = 'This job is not open for applications.';
-const ALREADY_APPLIED = 'You have already applied for this job.';
+
+/**
+ * Forms kept per phone per job (T-1716, D-1707). Past it the form still answers like a first one but stores
+ * nothing, so the reply never says whether a number applied.
+ */
+export const MAX_APPLICATIONS_PER_PHONE = 3;
+
+export function applicationReference(code: number): string {
+  return `APP-${String(code).padStart(4, '0')}`;
+}
 
 /** A public job is open while its requirement is open, approved and not archived. */
 const OPEN_JOB = {
@@ -104,27 +108,32 @@ export class JobApplicationsService {
       select: { id: true },
     });
     if (!job) throw new NotFoundException(JOB_NOT_OPEN);
-    try {
-      const row = await this.prisma.jobApplication.create({
-        data: {
-          requirementId: job.id,
-          name: dto.name,
-          phone: dto.phone,
-          email: dto.email ?? null,
-          skills: dto.skills ?? null,
-          note: dto.note ?? null,
-          source: cleanApplicationSource(dto.source),
-          utmMedium: dto.utmMedium ?? null,
-          utmCampaign: dto.utmCampaign ?? null,
-        },
+    const where = { requirementId: job.id, phone: dto.phone };
+    const sent = await this.prisma.jobApplication.count({ where });
+    if (sent >= MAX_APPLICATIONS_PER_PHONE) {
+      // Same answer as a first application; the newest form's code stands in for a new one.
+      const latest = await this.prisma.jobApplication.findFirstOrThrow({
+        where,
+        orderBy: { createdAt: 'desc' },
         select: { code: true },
       });
-      return { reference: `APP-${String(row.code).padStart(4, '0')}` };
-    } catch (error) {
-      if (isUniqueViolation(error))
-        throw new ConflictException(ALREADY_APPLIED);
-      throw error;
+      return { reference: applicationReference(latest.code) };
     }
+    const row = await this.prisma.jobApplication.create({
+      data: {
+        requirementId: job.id,
+        name: dto.name,
+        phone: dto.phone,
+        email: dto.email ?? null,
+        skills: dto.skills ?? null,
+        note: dto.note ?? null,
+        source: cleanApplicationSource(dto.source),
+        utmMedium: dto.utmMedium ?? null,
+        utmCampaign: dto.utmCampaign ?? null,
+      },
+      select: { code: true },
+    });
+    return { reference: applicationReference(row.code) };
   }
 
   // --- staff: the link ---

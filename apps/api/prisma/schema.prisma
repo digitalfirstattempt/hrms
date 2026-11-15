@@ -9053,7 +9053,7 @@ model JobApplication {
   code          Int       @unique @default(autoincrement())
   requirementId String
   name          String
-  /// 10 digits (normalizePhone). One application per phone per requirement.
+  /// 10 digits (normalizePhone). Not verified, so up to 3 forms per phone per requirement (T-1716, D-1707).
   phone         String
   email         String?
   /// Free text the applicant typed; searched with contains.
@@ -9071,7 +9071,7 @@ model JobApplication {
   requirement Requirement @relation(fields: [requirementId], references: [id])
   viewedBy    User?       @relation("JobApplicationViewedBy", fields: [viewedById], references: [id])
 
-  @@unique([requirementId, phone])
+  @@index([requirementId, phone])
   @@index([requirementId, createdAt])
   @@index([viewedById])
   @@map("job_applications")

@@ -13,7 +13,6 @@ import {
   ApiCreatedResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
-  ApiConflictResponse,
   ApiTooManyRequestsResponse,
 } from '@nestjs/swagger';
 import {
@@ -64,7 +63,6 @@ export class PublicJobsController {
 
   @Post('apply')
   @ApiCreatedResponse({ type: ApplyReceiptResponse })
-  @ApiConflictResponse({ description: 'This phone number already applied.' })
   @ApiNotFoundResponse({ description: 'The job is not open for applications.' })
   @ApiTooManyRequestsResponse({ description: TOO_MANY })
   apply(
