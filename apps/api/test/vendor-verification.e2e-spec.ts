@@ -562,9 +562,15 @@ describe('Vendor onboarding and verification (e2e)', () => {
         `/vendors/${id}/verification/approve`,
       ).expect(409);
       expect(refused.body.message).toBe(VENDOR_AGREEMENT_REQUIRED);
-      await write(c.manager, 'post', `/vendors/${id}/agreement-acceptance`, {
-        version: 1,
-      }).expect(201);
+      // The vendor accepts in the portal (T-1718); the spec writes the row the portal would.
+      await prisma.vendorAgreementAcceptance.create({
+        data: {
+          vendorId: id,
+          version: 1,
+          bodySnapshot: 'Deepa test agreement',
+          acceptedById: bossId,
+        },
+      });
       const ok = await write(
         c.manager,
         'post',

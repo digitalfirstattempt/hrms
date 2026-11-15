@@ -362,7 +362,7 @@ describe('Vendor onboarding drafts (e2e)', () => {
       );
     });
 
-    it('refuses a submit without the agreement, or with a version that is not in force, and keeps the accepted text', async () => {
+    it('refuses a submit without the agreement, or with a version that is not in force, and records no acceptance for the vendor', async () => {
       const { id } = await newDraft(managerCookie);
       const name = `Deepa Agreement ${Date.now()}`;
       const { acceptedAgreementVersion: _accepted, ...rest } = FINAL;
@@ -402,12 +402,8 @@ describe('Vendor onboarding drafts (e2e)', () => {
       const kept = await prisma.vendorAgreementAcceptance.findMany({
         where: { vendorId: made.body.id as string },
       });
-      expect(kept).toHaveLength(1);
-      expect(kept[0]).toMatchObject({
-        version: current.version,
-        bodySnapshot: current.body,
-        acceptedById: managerId,
-      });
+      // Staff no longer accept for the vendor (T-1718, D-1718): the vendor accepts in the portal.
+      expect(kept).toHaveLength(0);
     });
 
     it('lets only a platform admin publish a new agreement version', async () => {

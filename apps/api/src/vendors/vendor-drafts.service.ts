@@ -320,15 +320,6 @@ export class VendorDraftsService {
       if (agreement.version !== acceptedAgreementVersion) {
         throw new ConflictException(VENDOR_AGREEMENT_CHANGED);
       }
-      await tx.vendorAgreementAcceptance.create({
-        data: {
-          vendorId,
-          version: agreement.version,
-          bodySnapshot: agreement.body,
-          acceptedById: caller.id,
-          acceptedAt: now,
-        },
-      });
       const ended = await tx.vendorOnboardingDraft.updateMany({
         where: { AND: [{ id }, draftScope(caller), openWhere(now)] },
         data: {

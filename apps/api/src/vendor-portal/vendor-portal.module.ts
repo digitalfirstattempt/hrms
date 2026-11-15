@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { CandidatesModule } from '../candidates/candidates.module.js';
 import { IntegrationsModule } from '../integrations/integrations.module.js';
 import { SubmissionsModule } from '../submissions/submissions.module.js';
+import { VendorsModule } from '../vendors/vendors.module.js';
 import { VendorVisibilityModule } from '../vendor-visibility/vendor-visibility.module.js';
 import { VendorPortalProfileController } from './vendor-portal-profile.controller.js';
 import { VendorPortalSeatsController } from './vendor-portal-seats.controller.js';
@@ -18,6 +19,7 @@ import { VendorPortalService } from './vendor-portal.service.js';
     SubmissionsModule,
     VendorVisibilityModule,
     IntegrationsModule,
+    VendorsModule,
   ],
   controllers: [
     VendorPortalController,

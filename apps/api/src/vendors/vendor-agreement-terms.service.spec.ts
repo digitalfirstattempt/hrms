@@ -1,4 +1,4 @@
-import { ForbiddenException } from '@nestjs/common';
+import { ConflictException, ForbiddenException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import { VENDOR_AGREEMENT_DEFAULT_VERSION } from '@fa/shared';
 import type { PrismaService } from '../prisma/prisma.service.js';
@@ -32,43 +32,89 @@ const operator = {
   platformAdmin: false,
 } as const;
 
-describe('acceptForVendor keeps the audit trail (T-1717, D-1710)', () => {
-  it('adds a row for the new version and never touches the earlier acceptance', async () => {
-    const create = vi.fn(() => Promise.resolve({}));
-    const tx = {
-      $executeRaw: vi.fn(() => Promise.resolve(1)),
-      vendorAgreementTerm: {
-        findFirst: vi.fn(() =>
-          Promise.resolve({ version: 2, body: 'Two', createdAt: new Date() }),
-        ),
-      },
-      vendorAgreementAcceptance: {
-        findUnique: vi.fn(() => Promise.resolve(null)),
-        // Newest first, as the gate asks: version 2 now sits above the retained version 1.
-        findFirst: vi.fn(() => Promise.resolve({ version: 2 })),
-        create,
-        update: vi.fn(),
-        updateMany: vi.fn(),
-        delete: vi.fn(),
-        deleteMany: vi.fn(),
-      },
-    };
-    const prisma = {
-      vendor: { findFirst: vi.fn(() => Promise.resolve({ id: 'v' })) },
-      $transaction: (fn: (t: typeof tx) => unknown) => fn(tx),
-    } as unknown as PrismaService;
-    const service = new VendorAgreementTermsService(prisma);
-    const status = await service.acceptForVendor(operator, 'v', 2);
+const portalMain = {
+  id: 'v',
+  userId: 'vu',
+  isMain: true,
+  contactName: 'Deepa',
+  email: 'deepa@vendor.test',
+} as const;
+
+function buildAcceptance(opts: { version: number; existing?: boolean }) {
+  const create = vi.fn(() => Promise.resolve({}));
+  const tx = {
+    $executeRaw: vi.fn(() => Promise.resolve(1)),
+    vendorAgreementTerm: {
+      findFirst: vi.fn(() =>
+        Promise.resolve({
+          version: opts.version,
+          body: 'Two',
+          createdAt: new Date(),
+        }),
+      ),
+    },
+    vendorAgreementAcceptance: {
+      findUnique: vi.fn(() =>
+        Promise.resolve(opts.existing ? { id: 'a' } : null),
+      ),
+      findFirst: vi.fn(() => Promise.resolve({ version: opts.version })),
+      create,
+      update: vi.fn(),
+      updateMany: vi.fn(),
+      delete: vi.fn(),
+      deleteMany: vi.fn(),
+    },
+  };
+  const prisma = {
+    $transaction: (fn: (t: typeof tx) => unknown) => fn(tx),
+  } as unknown as PrismaService;
+  return { service: new VendorAgreementTermsService(prisma), tx, create };
+}
+
+describe('acceptAsVendor (T-1718, D-1718)', () => {
+  it('records the vendor login, its name and the time, and never touches an earlier acceptance', async () => {
+    const { service, tx, create } = buildAcceptance({ version: 2 });
+    const now = new Date('2026-11-15T10:00:00Z');
+    const status = await service.acceptAsVendor(portalMain, 2, now);
     expect(status.accepted).toBe(true);
     expect(create).toHaveBeenCalledTimes(1);
     expect(create).toHaveBeenCalledWith({
-      data: expect.objectContaining({ vendorId: 'v', version: 2 }),
+      data: {
+        vendorId: 'v',
+        version: 2,
+        bodySnapshot: 'Two',
+        acceptedByVendorUserId: 'vu',
+        acceptedByName: 'Deepa <deepa@vendor.test>',
+        acceptedAt: now,
+      },
     });
     const acceptance = tx.vendorAgreementAcceptance;
     expect(acceptance.update).not.toHaveBeenCalled();
     expect(acceptance.updateMany).not.toHaveBeenCalled();
     expect(acceptance.delete).not.toHaveBeenCalled();
     expect(acceptance.deleteMany).not.toHaveBeenCalled();
+  });
+
+  it('is a no-op when the vendor already accepted that version', async () => {
+    const { service, create } = buildAcceptance({ version: 2, existing: true });
+    await service.acceptAsVendor(portalMain, 2);
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it('refuses a version that is no longer in force', async () => {
+    const { service, create } = buildAcceptance({ version: 3 });
+    await expect(service.acceptAsVendor(portalMain, 2)).rejects.toThrow(
+      ConflictException,
+    );
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it('refuses a recruiter seat', async () => {
+    const { service, create } = buildAcceptance({ version: 2 });
+    await expect(
+      service.acceptAsVendor({ ...portalMain, isMain: false }, 2),
+    ).rejects.toThrow(ForbiddenException);
+    expect(create).not.toHaveBeenCalled();
   });
 });
 

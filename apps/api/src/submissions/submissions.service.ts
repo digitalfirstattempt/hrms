@@ -194,52 +194,54 @@ export class SubmissionsService {
         ? { NOT: { requirementId: query.requirementId } }
         : {}),
     };
-    const [sameJob, joined, others, allCount, visibleCount] = await Promise.all([
-      query.requirementId
-        ? this.prisma.submission.findFirst({
-            where: {
-              candidateId: candidate.id,
-              requirementId: query.requirementId,
-            },
-            select: { id: true },
-          })
-        : null,
-      this.prisma.submission.findFirst({
-        where: {
-          candidateId: candidate.id,
-          stage: 'JOINED',
-          ...LIVE_SUBMISSION,
-        },
-        select: { id: true },
-      }),
-      this.prisma.submission.findMany({
-        where: {
-          AND: [
-            {
-              candidateId: candidate.id,
-              stage: { notIn: ['DROPPED', 'JOINED'] },
-              ...LIVE_SUBMISSION,
-            },
-            submissionScope(caller),
-            query.requirementId
-              ? { NOT: { requirementId: query.requirementId } }
-              : {},
-          ],
-        },
-        select: {
-          id: true,
-          stage: true,
-          requirement: { select: { id: true, code: true, title: true } },
-        },
-        orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
-        take: DUPLICATE_OTHERS_SHOWN,
-      }),
-      // T-1725: live applications the caller's scope hides still count, as a number with no detail.
-      this.prisma.submission.count({ where: othersWhere }),
-      this.prisma.submission.count({
-        where: { AND: [othersWhere, submissionScope(caller)] },
-      }),
-    ]);
+    const [sameJob, joined, others, allCount, visibleCount] = await Promise.all(
+      [
+        query.requirementId
+          ? this.prisma.submission.findFirst({
+              where: {
+                candidateId: candidate.id,
+                requirementId: query.requirementId,
+              },
+              select: { id: true },
+            })
+          : null,
+        this.prisma.submission.findFirst({
+          where: {
+            candidateId: candidate.id,
+            stage: 'JOINED',
+            ...LIVE_SUBMISSION,
+          },
+          select: { id: true },
+        }),
+        this.prisma.submission.findMany({
+          where: {
+            AND: [
+              {
+                candidateId: candidate.id,
+                stage: { notIn: ['DROPPED', 'JOINED'] },
+                ...LIVE_SUBMISSION,
+              },
+              submissionScope(caller),
+              query.requirementId
+                ? { NOT: { requirementId: query.requirementId } }
+                : {},
+            ],
+          },
+          select: {
+            id: true,
+            stage: true,
+            requirement: { select: { id: true, code: true, title: true } },
+          },
+          orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
+          take: DUPLICATE_OTHERS_SHOWN,
+        }),
+        // T-1725: live applications the caller's scope hides still count, as a number with no detail.
+        this.prisma.submission.count({ where: othersWhere }),
+        this.prisma.submission.count({
+          where: { AND: [othersWhere, submissionScope(caller)] },
+        }),
+      ],
+    );
     return {
       alreadyOnThisJob: Boolean(sameJob),
       joined: joined !== null,

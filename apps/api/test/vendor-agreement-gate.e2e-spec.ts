@@ -88,9 +88,10 @@ describe('Vendor agreement gate (e2e)', () => {
       .set('X-Requested-With', 'fetch')
       .send(candidateBody());
 
-  const accept = (cookie: string, vendorId: string, version: number) =>
+  // The vendor accepts in the portal itself (T-1718, D-1718); `cookie` is a vendor session.
+  const accept = (cookie: string, version: number) =>
     http()
-      .post(`/api/v1/vendors/${vendorId}/agreement-acceptance`)
+      .post('/api/v1/vendor-portal/agreement')
       .set('Cookie', cookie)
       .set('X-Requested-With', 'fetch')
       .send({ version });
@@ -148,12 +149,12 @@ describe('Vendor agreement gate (e2e)', () => {
     expect(typeof portal.body.body).toBe('string');
 
     const current = portal.body.currentVersion as number;
-    const ok = await accept(managerCookie, id, current).expect(201);
+    const ok = await accept(cookie, current).expect(201);
     expect(ok.body).toMatchObject({ accepted: true, acceptedVersion: current });
 
     const after = await addCandidate(cookie);
     expect(after.status, JSON.stringify(after.body)).toBe(201);
-    const again = await accept(managerCookie, id, current).expect(201);
+    const again = await accept(cookie, current).expect(201);
     expect(again.body.accepted).toBe(true);
     expect(
       await prisma.vendorAgreementAcceptance.count({
@@ -169,7 +170,7 @@ describe('Vendor agreement gate (e2e)', () => {
       .set('Cookie', cookie)
       .expect(200);
     const v = first.body.currentVersion as number;
-    await accept(managerCookie, id, v).expect(201);
+    await accept(cookie, v).expect(201);
     expect((await addCandidate(cookie)).status).toBe(201);
 
     const published = await prisma.vendorAgreementTerm.create({
@@ -193,8 +194,8 @@ describe('Vendor agreement gate (e2e)', () => {
     });
 
     // The old version is no longer acceptable.
-    await accept(managerCookie, id, v).expect(409);
-    await accept(managerCookie, id, v + 1).expect(201);
+    await accept(cookie, v).expect(409);
+    await accept(cookie, v + 1).expect(201);
     expect((await addCandidate(cookie)).status).toBe(201);
     // The earlier acceptance stays in the record.
     expect(
@@ -202,10 +203,48 @@ describe('Vendor agreement gate (e2e)', () => {
     ).toBe(2);
   });
 
-  it('refuses the acceptance route to a role without edit, a manager outside the vendor, and a staff session on the portal route', async () => {
+  it('records which vendor login accepted and when, and no staff route can accept for a vendor', async () => {
     const { id, cookie } = await createVendor();
-    await accept(tlCookie, id, 1).expect(403);
-    await accept(otherManagerCookie, id, 1).expect(404);
+    const current = (
+      await http().get('/api/v1/vendor-portal/agreement').set('Cookie', cookie)
+    ).body.currentVersion as number;
+    await accept(cookie, current).expect(201);
+    const row = await prisma.vendorAgreementAcceptance.findFirstOrThrow({
+      where: { vendorId: id },
+    });
+    const login = await prisma.vendorUser.findFirstOrThrow({
+      where: { vendorId: id },
+    });
+    expect(row.acceptedByVendorUserId).toBe(login.id);
+    expect(row.acceptedById).toBeNull();
+    expect(row.acceptedByName).toContain(login.email);
+    expect(row.acceptedAt.getTime()).toBeGreaterThan(Date.now() - 60_000);
+    for (const staff of [bossCookie, managerCookie]) {
+      await http()
+        .post(`/api/v1/vendors/${id}/agreement-acceptance`)
+        .set('Cookie', staff)
+        .set('X-Requested-With', 'fetch')
+        .send({ version: current })
+        .expect(404);
+    }
+    // A staff session cannot use the portal route either.
+    await http()
+      .post('/api/v1/vendor-portal/agreement')
+      .set('Cookie', bossCookie)
+      .set('X-Requested-With', 'fetch')
+      .send({ version: current })
+      .expect(401);
+  });
+
+  it('refuses a version that is not in force and a body without one; a staff session on the portal read is 401', async () => {
+    const { id, cookie } = await createVendor();
+    await accept(cookie, 9999).expect(409);
+    await http()
+      .post('/api/v1/vendor-portal/agreement')
+      .set('Cookie', cookie)
+      .set('X-Requested-With', 'fetch')
+      .send({})
+      .expect(400);
     await http()
       .get('/api/v1/vendor-portal/agreement')
       .set('Cookie', bossCookie)
@@ -219,5 +258,9 @@ describe('Vendor agreement gate (e2e)', () => {
       .set('Cookie', managerCookie)
       .expect(200);
     expect(status.body).toMatchObject({ accepted: false });
+    await http()
+      .get(`/api/v1/vendors/${id}/agreement-status`)
+      .set('Cookie', otherManagerCookie)
+      .expect(404);
   });
 });
