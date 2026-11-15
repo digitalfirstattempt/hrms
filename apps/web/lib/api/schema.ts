@@ -20167,7 +20167,8 @@ export interface components {
             registrationSource: "STAFF" | "PUBLIC_LINK" | "SHARED_LINK";
             /** @enum {string} */
             verificationStatus: "PENDING_REVIEW" | "IN_VERIFICATION" | "APPROVED" | "REJECTED";
-            agreementState: Record<string, never>;
+            /** @enum {string} */
+            agreementState: "ACTIVE" | "ACCEPTANCE_PENDING" | "REACCEPTANCE_PENDING";
             suspension: components["schemas"]["VendorSuspensionSummary"] | null;
             owner: components["schemas"]["PersonSummary"];
             candidatesCount: number;
@@ -20770,7 +20771,8 @@ export interface components {
             acceptedVersion: number | null;
             currentVersion: number;
             accepted: boolean;
-            state: Record<string, never>;
+            /** @enum {string} */
+            state: "ACTIVE" | "ACCEPTANCE_PENDING" | "REACCEPTANCE_PENDING";
             /** @description The text of the version in force. */
             body: string;
         };

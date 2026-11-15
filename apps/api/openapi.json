@@ -62137,6 +62137,7 @@
             "type": "number",
             "nullable": true,
             "minimum": 0,
+            "maximum": 60,
             "description": "Whole years of experience; 0 for a fresher (T-1738)."
           },
           "source": {
@@ -62378,7 +62379,8 @@
         "properties": {
           "remark": {
             "type": "string",
-            "nullable": true
+            "nullable": true,
+            "maxLength": 500
           }
         },
         "required": [
@@ -73568,7 +73570,12 @@
             ]
           },
           "agreementState": {
-            "type": "object"
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "ACCEPTANCE_PENDING",
+              "REACCEPTANCE_PENDING"
+            ]
           },
           "suspension": {
             "nullable": true,
@@ -75856,7 +75863,12 @@
             "type": "boolean"
           },
           "state": {
-            "type": "object"
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "ACCEPTANCE_PENDING",
+              "REACCEPTANCE_PENDING"
+            ]
           },
           "body": {
             "type": "string",
