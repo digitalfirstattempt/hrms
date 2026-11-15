@@ -354,7 +354,7 @@ describe('Interviews (e2e)', () => {
       });
       const sql = readFileSync(
         new URL(
-          './../prisma/migrations/20261206000100_interview_original_scheduled_at/migration.sql',
+          './../prisma/migrations/20261206000200_interview_original_scheduled_at/migration.sql',
           import.meta.url,
         ),
         'utf8',
