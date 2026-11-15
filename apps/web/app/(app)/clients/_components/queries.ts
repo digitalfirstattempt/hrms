@@ -14,6 +14,7 @@ export type UpdateContactBody = components["schemas"]["UpdateClientContactDto"];
 export type ClientChange = components["schemas"]["ClientChangeResponse"];
 export type ClientApprovalChange = components["schemas"]["ClientApprovalChangeResponse"];
 export type DecideApprovalBody = components["schemas"]["DecideClientApprovalDto"];
+export type ClientFeeEdit = components["schemas"]["ClientFeeEditResponse"];
 export type ClientEscalation = components["schemas"]["ClientEscalationResponse"];
 
 /**
@@ -132,6 +133,15 @@ export function useClientEscalations(clientId: string, page: number) {
   return useQuery({
     queryKey: [CLIENTS, "escalations", clientId, page],
     queryFn: () => unwrap(api.GET("/clients/{clientId}/escalations", { params: { path: { clientId }, query: { page } } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** One page of a client's sourcing fee and fee basis edits, newest first (`GET /clients/:id/fee-edits`, T-1721). */
+export function useClientFeeEdits(id: string, page: number) {
+  return useQuery({
+    queryKey: [CLIENTS, "fee-edits", id, page],
+    queryFn: () => unwrap(api.GET("/clients/{id}/fee-edits", { params: { path: { id }, query: { page } } })),
     placeholderData: keepPreviousData,
   });
 }

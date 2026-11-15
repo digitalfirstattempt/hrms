@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import {
   CLIENT_FEE_HISTORY_ROLES,
+  canSeeClientFee,
   commercialTermsError,
   isOwner,
   MANAGEMENT_ROLES,
@@ -127,6 +128,7 @@ function toResponse(
   row: ClientRow,
   today: string,
   alertDays: number,
+  showFee = true,
 ): ClientResponse {
   const {
     contacts,
@@ -140,6 +142,10 @@ function toResponse(
   } = row;
   return {
     ...fields,
+    // Client revenue is for management and finance only (T-1762, Excel FLOW-016).
+    ...(showFee
+      ? {}
+      : { feePaise: null, sourcingFeePaise: null, feeCtcBasis: null }),
     closingDate: fromDbDate(closingDate),
     contractStartsOn: fromDbDate(contractStartsOn),
     contractEndsOn: fromDbDate(contractEndsOn),
@@ -161,14 +167,19 @@ export class ClientsService {
 
   /** One client as the API sends it: the contract alert follows the Owner's setting. */
   private async respond(
-    caller: Pick<Caller, 'agencyId'>,
+    caller: Pick<Caller, 'agencyId' | 'role'>,
     row: ClientRow,
   ): Promise<ClientResponse> {
     const alertDays = await this.settings.get(
       'clients.contractAlertDays',
       caller.agencyId,
     );
-    return toResponse(row, indiaDay(new Date()), alertDays);
+    return toResponse(
+      row,
+      indiaDay(new Date()),
+      alertDays,
+      canSeeClientFee(caller.role),
+    );
   }
 
   /** Active clients in the caller's scope. */
@@ -216,7 +227,9 @@ export class ClientsService {
       this.prisma.client.count({ where }),
     ]);
     return {
-      items: rows.map((row) => toResponse(row, today, alertDays)),
+      items: rows.map((row) =>
+        toResponse(row, today, alertDays, canSeeClientFee(caller.role)),
+      ),
       total,
       page: query.page,
       pageSize: query.pageSize,

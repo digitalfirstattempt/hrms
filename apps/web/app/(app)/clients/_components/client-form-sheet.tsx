@@ -100,6 +100,7 @@ function ClientForm({ client, onCancel, onSaved }: { client: Client | null; onCa
       closingDate: text("closingDate") || null,
       contractStartsOn: text("contractStartsOn") || null,
       contractEndsOn: text("contractEndsOn") || null,
+      ...(client ? { feeChangeReason: text("feeChangeReason") || null } : {}),
     };
     const onSuccess = (saved: Client) => {
       // A Manager's new fee is not applied: the API holds it as a revision for approval (T-1040, D-954).
@@ -244,6 +245,11 @@ function ClientForm({ client, onCancel, onSaved }: { client: Client | null; onCa
             />
           </Field>
         </div>
+        {client && (
+          <Field id="feeChangeReason" label="Reason for a fee change" hint="Kept in the fee edit history when the sourcing fee or fee basis changes.">
+            <Input id="feeChangeReason" name="feeChangeReason" maxLength={500} autoComplete="off" />
+          </Field>
+        )}
         <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
           <Field id="billingDays" label="Billing days">
             <Input
