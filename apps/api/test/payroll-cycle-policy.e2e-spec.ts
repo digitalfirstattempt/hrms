@@ -135,4 +135,30 @@ describe('Payroll cycle policy (e2e, T-1636)', () => {
     expect(res.body.items[0].version).toBe(2);
     expect(res.body.items[0].createdByName).toBeTruthy();
   });
+
+  it('a change on 28 Oct is not used by the cycle that starts on 26 Oct (T-1722)', async () => {
+    // Version 3 starts 2040-09-28 with start day 26. Cycle 2040-10 would start 26 Sep, before it, so version 2 (calendar month) applies.
+    // The old 1st-of-month lookup (2040-10-01 is after 2040-09-28) would have picked version 3 and run 26 Sep to 25 Oct.
+    const made = await call(boss, 'post', '', {
+      effectiveFrom: '2040-09-28',
+      cycleStartDay: 26,
+      reason: 'Late change',
+    });
+    expect(made.status).toBe(201);
+    const october = await call(accounts, 'get', '/for-month?month=2040-10');
+    expect(october.body).toMatchObject({
+      version: 2,
+      cycleStartDay: 1,
+      first: '2040-10-01',
+      last: '2040-10-31',
+    });
+    // The next cycle starts 26 Oct, after the change: version 3.
+    const november = await call(accounts, 'get', '/for-month?month=2040-11');
+    expect(november.body).toMatchObject({
+      version: 3,
+      cycleStartDay: 26,
+      first: '2040-10-26',
+      last: '2040-11-25',
+    });
+  });
 });

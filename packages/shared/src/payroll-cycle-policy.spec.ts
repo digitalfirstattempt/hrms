@@ -32,4 +32,26 @@ describe("payroll cycle policy", () => {
     expect(cyclePolicyForCycle([{ effectiveFrom: "2026-10-28", cycleStartDay: 26 }], "2026-11")).toBeNull();
     expect(cyclePolicyForCycle([], "2026-11")).toBeNull();
   });
+  it("treats the boundary on the cycle's own start day as in force (T-1722)", () => {
+    // 2026-11 with start day 26 starts 2026-10-26: a version from exactly that day applies, one day later does not.
+    expect(cyclePolicyForCycle([{ effectiveFrom: "2026-10-26", cycleStartDay: 26 }], "2026-11")?.effectiveFrom).toBe("2026-10-26");
+    expect(cyclePolicyForCycle([{ effectiveFrom: "2026-10-27", cycleStartDay: 26 }], "2026-11")).toBeNull();
+    expect(cyclePolicyForCycle([{ effectiveFrom: "2026-10-25", cycleStartDay: 26 }], "2026-11")?.cycleStartDay).toBe(26);
+    // Start day 1: a version from the 1st applies to that calendar month, from the 2nd it does not.
+    expect(cyclePolicyForCycle([{ effectiveFrom: "2026-11-01", cycleStartDay: 1 }], "2026-11")?.cycleStartDay).toBe(1);
+    expect(cyclePolicyForCycle([{ effectiveFrom: "2026-11-02", cycleStartDay: 1 }], "2026-11")).toBeNull();
+  });
+  it("picks the later version when a change lands on the cycle start (T-1722)", () => {
+    const w = [
+      { effectiveFrom: "2026-01-01", cycleStartDay: 1 },
+      { effectiveFrom: "2026-10-26", cycleStartDay: 26 },
+    ];
+    // Cycle 2026-11 starts on the change day: the new version. The cycle before it keeps the old one.
+    expect(cyclePolicyForCycle(w, "2026-11")?.cycleStartDay).toBe(26);
+    expect(cyclePolicyForCycle(w, "2026-10")?.cycleStartDay).toBe(1);
+    // A change on 28 Oct: the 1st-of-month lookup would pick it for 2026-11 and 2026-10 alike, the cycle lookup does neither.
+    const late = [...w.slice(0, 1), { effectiveFrom: "2026-10-28", cycleStartDay: 26 }];
+    expect(cyclePolicyForCycle(late, "2026-11")?.cycleStartDay).toBe(1);
+    expect(cyclePolicyInForce(late, "2026-11-01")?.cycleStartDay).toBe(26);
+  });
 });
