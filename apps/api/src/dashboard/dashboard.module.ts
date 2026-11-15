@@ -4,6 +4,8 @@ import { ActivityController } from './activity.controller.js';
 import { ActivityService } from './activity.service.js';
 import { DashboardController } from './dashboard.controller.js';
 import { DashboardService } from './dashboard.service.js';
+import { MyVendorsController } from './my-vendors.controller.js';
+import { MyVendorsService } from './my-vendors.service.js';
 import { RevenueController } from './revenue.controller.js';
 import { RevenueService } from './revenue.service.js';
 import { TeamPerformersController } from './team-performers.controller.js';
@@ -19,6 +21,7 @@ import { TrendsService } from './trends.service.js';
     ActivityController,
     RevenueController,
     TeamPerformersController,
+    MyVendorsController,
     TrendsController,
   ],
   providers: [
@@ -26,6 +29,7 @@ import { TrendsService } from './trends.service.js';
     ActivityService,
     RevenueService,
     TeamPerformersService,
+    MyVendorsService,
     TrendsService,
   ],
 })

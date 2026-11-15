@@ -5732,6 +5732,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/dashboard/my-vendors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["MyVendorsController_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/dashboard/trends": {
         parameters: {
             query?: never;
@@ -17302,6 +17318,19 @@ export interface components {
             teamSize: number;
             top: components["schemas"]["TeamPerformer"] | null;
             lowest: components["schemas"]["TeamPerformer"] | null;
+        };
+        MyVendorRow: {
+            /** Format: uuid */
+            vendorId: string;
+            name: string;
+            submissions: number;
+            interviews: number;
+            selections: number;
+            joinings: number;
+        };
+        MyVendorsResponse: {
+            items: components["schemas"]["MyVendorRow"][];
+            truncated: boolean;
         };
         TrendMonth: {
             month: string;
@@ -38378,6 +38407,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TeamPerformersResponse"];
+                };
+            };
+        };
+    };
+    MyVendorsController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyVendorsResponse"];
                 };
             };
         };
