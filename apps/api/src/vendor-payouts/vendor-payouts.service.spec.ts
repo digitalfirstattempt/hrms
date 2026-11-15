@@ -3,9 +3,10 @@ import {
   ConflictException,
   NotFoundException,
 } from '@nestjs/common';
+import type { VendorPayoutKind } from '@fa/shared';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { LEFT_JOINED_REASON, PAYOUT_CHANGED } from './payout-sync.js';
-import { VendorPayoutsService } from './vendor-payouts.service.js';
+import { releasedOf, VendorPayoutsService } from './vendor-payouts.service.js';
 
 const ME = '6f1c2a4e-0b7d-4c1e-9a55-2d3f4b5c6d7e';
 const PAYOUT = '0b2e7d1a-3c4f-4a5b-8c6d-7e8f9a0b1c2d';
@@ -149,6 +150,17 @@ describe('VendorPayoutsService.markPaid', () => {
     await expect(
       service(prismaWith(DUE, tx)).markPaid(ACCOUNTS, PAYOUT, dto, NOW),
     ).rejects.toThrow('This vendor has not been approved yet.');
+    expect(tx.vendorPayoutPayment.create).not.toHaveBeenCalled();
+    expect(tx.vendorPayout.update).not.toHaveBeenCalled();
+  });
+
+  it('refuses to pay a payout on hold, before anything is written (T-1729)', async () => {
+    const tx = lockedTx({ ...LOCKED, heldAt: NOW });
+    await expect(
+      service(prismaWith(DUE, tx)).markPaid(ACCOUNTS, PAYOUT, dto, NOW),
+    ).rejects.toThrow(
+      'This payout is on hold. Release the hold before paying it.',
+    );
     expect(tx.vendorPayoutPayment.create).not.toHaveBeenCalled();
     expect(tx.vendorPayout.update).not.toHaveBeenCalled();
   });
@@ -574,5 +586,43 @@ describe('VendorPayoutsService.cancel', () => {
       ),
     ).rejects.toThrow(new ConflictException(PAYOUT_CHANGED));
     expect(tx.vendorPayoutEvent.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('releasedOf (T-1729 wiring)', () => {
+  const invoice = { totalPaise: 100000, settledPaise: 50000, offsetPaise: 0 };
+  const base = {
+    status: 'DUE',
+    heldAt: null as Date | null,
+    kind: 'FLAT' as VendorPayoutKind,
+    basisPoints: null as number | null,
+    amountPaise: 8000,
+    adjustmentPaise: 0,
+    paidPaise: 0,
+  };
+  it('scales a flat payout by the collected share', () => {
+    expect(releasedOf(base, invoice)).toBe(4000);
+  });
+  it('releases a percent payout from the amount received', () => {
+    expect(
+      releasedOf(
+        { ...base, kind: 'PERCENT_OF_CTC', basisPoints: 1000 },
+        invoice,
+      ),
+    ).toBe(5000);
+  });
+  it('counts the adjustment in what is owed', () => {
+    expect(releasedOf({ ...base, adjustmentPaise: 2000 }, invoice)).toBe(5000);
+  });
+  it('releases nothing for a cancelled payout', () => {
+    expect(releasedOf({ ...base, status: 'CANCELLED' }, invoice)).toBe(0);
+  });
+  it('releases nothing new while on hold, keeping what is paid', () => {
+    const held = { ...base, heldAt: NOW };
+    expect(releasedOf(held, invoice)).toBe(0);
+    expect(releasedOf({ ...held, paidPaise: 1500 }, invoice)).toBe(1500);
+  });
+  it('never drops below what is already paid', () => {
+    expect(releasedOf({ ...base, paidPaise: 6000 }, invoice)).toBe(6000);
   });
 });

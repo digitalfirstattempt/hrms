@@ -23,6 +23,7 @@ import {
   MAX_PAYOUT_PAISE,
   payoutOutstandingPaise,
   VENDOR_COMMISSION_BLOCKER_LABEL,
+  type VendorPayoutKind,
 } from '@fa/shared';
 import { standingOf } from '../invoices/gst.js';
 import { formatRupees } from '../payments/rupees.js';
@@ -288,10 +289,16 @@ type PayoutRow = Prisma.VendorPayoutGetPayload<{
   select: ReturnType<typeof payoutSelect>;
 }>;
 
-/** What the client's receipts release of a live payout, never below what is already paid (T-1651). */
-function releasedOf(
+/**
+ * What the client's receipts release of a live payout, never below what is already paid (T-1651). A cancelled payout
+ * releases nothing and a payout on hold releases nothing new (T-1729): only what is already paid stays counted.
+ */
+export function releasedOf(
   fields: {
     status: string;
+    heldAt: Date | null;
+    kind: VendorPayoutKind;
+    basisPoints: number | null;
     amountPaise: number;
     adjustmentPaise: number;
     paidPaise: number;
@@ -299,8 +306,9 @@ function releasedOf(
   invoice: { totalPaise: number; settledPaise: number; offsetPaise: number },
 ): number {
   if (fields.status === 'CANCELLED') return 0;
+  if (fields.heldAt) return fields.paidPaise;
   const owed = fields.amountPaise + fields.adjustmentPaise;
-  return Math.max(fields.paidPaise, releasablePaise(owed, invoice));
+  return Math.max(fields.paidPaise, releasablePaise(owed, invoice, fields));
 }
 
 function toResponse(row: PayoutRow, today: string): VendorPayoutResponse {
@@ -379,7 +387,7 @@ function toResponse(row: PayoutRow, today: string): VendorPayoutResponse {
     invoice,
     outstandingPaise:
       fields.status === 'CANCELLED' ? 0 : payoutOutstandingPaise(fields),
-    releasedPaise: line ? releasedOf(fields, line.invoice) : null,
+    releasedPaise: line ? releasedOf({ ...fields, heldAt }, line.invoice) : null,
     receiptDueOn: line?.invoice.payments[0]
       ? receiptDueOn(fromDbDate(line.invoice.payments[0].receivedOn))
       : null,
