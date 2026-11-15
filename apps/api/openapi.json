@@ -3658,7 +3658,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ShortfallNoteDto"
+                "$ref": "#/components/schemas/ApproveShortfallDto"
               }
             }
           }
@@ -43788,14 +43788,17 @@
           "pageSize"
         ]
       },
-      "ShortfallNoteDto": {
+      "ApproveShortfallDto": {
         "type": "object",
         "properties": {
           "note": {
             "type": "string",
-            "nullable": true
+            "example": "Client call ran over; counts as a half day."
           }
-        }
+        },
+        "required": [
+          "note"
+        ]
       },
       "RejectShortfallDto": {
         "type": "object",

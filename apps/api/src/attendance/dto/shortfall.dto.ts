@@ -34,14 +34,14 @@ export class ListShortfallsQuery extends PaginationQuery {
   status?: ShortfallStatus;
 }
 
-/** `POST /attendance/shortfalls/:id/approve`. The note is optional. */
-export class ShortfallNoteDto {
-  @ApiPropertyOptional({ type: String, nullable: true })
+/** `POST /attendance/shortfalls/:id/approve`. The remark is required: approving makes the day a half day (D-1726). */
+export class ApproveShortfallDto {
+  @ApiProperty({ example: 'Client call ran over; counts as a half day.' })
   @Transform(trimOrNull)
-  @IsOptional()
-  @IsString()
+  @IsString({ message: 'Add a remark for approving.' })
+  @IsNotEmpty({ message: 'Add a remark for approving.' })
   @MaxLength(500)
-  note?: string | null;
+  note: string;
 }
 
 /** `POST /attendance/shortfalls/:id/reject`. The reason is required. */

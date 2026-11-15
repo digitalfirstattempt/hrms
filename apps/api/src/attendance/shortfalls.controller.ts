@@ -19,9 +19,9 @@ import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
 import {
+  ApproveShortfallDto,
   ListShortfallsQuery,
   RejectShortfallDto,
-  ShortfallNoteDto,
   ShortfallPage,
   ShortfallResponse,
 } from './dto/shortfall.dto.js';
@@ -29,7 +29,7 @@ import { ShortfallsService } from './shortfalls.service.js';
 
 /**
  * Active-hours shortfalls (T-1634): leads see the days under target in their attendance scope; the
- * person's manager or the Owner approves (excuses) or rejects them.
+ * person's manager or the Owner approves (the day counts as a half day, with a remark, D-1726) or rejects them.
  */
 @Controller('attendance/shortfalls')
 @Roles(...ATTENDANCE_LEAD_ROLES)
@@ -54,9 +54,9 @@ export class ShortfallsController {
   approve(
     @CurrentUser() user: SessionUser,
     @Param('id', ParseUUIDPipe) id: string,
-    @Body() body: ShortfallNoteDto,
+    @Body() body: ApproveShortfallDto,
   ): Promise<ShortfallResponse> {
-    return this.shortfalls.decide(user, id, 'APPROVED', body.note ?? null);
+    return this.shortfalls.decide(user, id, 'APPROVED', body.note);
   }
 
   @Post(':id/reject')

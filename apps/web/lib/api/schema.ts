@@ -12106,8 +12106,9 @@ export interface components {
             page: number;
             pageSize: number;
         };
-        ShortfallNoteDto: {
-            note?: string | null;
+        ApproveShortfallDto: {
+            /** @example Client call ran over; counts as a half day. */
+            note: string;
         };
         RejectShortfallDto: {
             /** @example No approved reason for the missing hours. */
@@ -25847,7 +25848,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ShortfallNoteDto"];
+                "application/json": components["schemas"]["ApproveShortfallDto"];
             };
         };
         responses: {

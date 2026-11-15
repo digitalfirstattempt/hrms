@@ -48,6 +48,11 @@ export function dayStatusLabel(day: { status: AttendanceStatus; future: boolean;
   return day.leaveHalf ? "Half-day leave" : "On leave";
 }
 
+/** The note on a day whose manager-approved short hours make it a half day (T-1726, D-1726); null for every other day. */
+export function shortfallHalfDayLabel(day: { shortfallHalfDay: boolean }) {
+  return day.shortfallHalfDay ? "Half day: short hours approved" : null;
+}
+
 /** Leave days with their unit: "1 day", "0.5 day", "2.5 days" (half days are exact, T-760, D-078). */
 export function formatLeaveDays(days: number) {
   return `${days} ${days > 1 ? "days" : "day"}`;

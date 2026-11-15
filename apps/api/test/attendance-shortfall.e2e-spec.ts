@@ -104,7 +104,9 @@ describe('Attendance shortfall and break category (e2e, T-1634)', () => {
       400,
     );
     // The Manager (two levels up) is not the person's manager: seen, not decided.
-    await post(mgr, `/attendance/shortfalls/${row.id}/approve`).expect(403);
+    await post(mgr, `/attendance/shortfalls/${row.id}/approve`, {
+      note: 'ok',
+    }).expect(403);
 
     const done = await post(
       tlCookie,
@@ -118,6 +120,7 @@ describe('Attendance shortfall and break category (e2e, T-1634)', () => {
     await post(
       await sessionFor(boss),
       `/attendance/shortfalls/${row.id}/approve`,
+      { note: 'late approve' },
     ).expect(409);
   });
 
@@ -136,11 +139,29 @@ describe('Attendance shortfall and break category (e2e, T-1634)', () => {
     const row = list.body.items.find(
       (r: { person: { id: string } }) => r.person.id === recruiter.id,
     );
+    // A half day needs a remark: none, or a blank one, is refused and the shortfall stays pending.
+    await post(tlCookie, `/attendance/shortfalls/${row.id}/approve`).expect(
+      400,
+    );
+    await post(tlCookie, `/attendance/shortfalls/${row.id}/approve`, {
+      note: '   ',
+    }).expect(400);
     const done = await post(
       tlCookie,
       `/attendance/shortfalls/${row.id}/approve`,
+      { note: '  Client call ran over.  ' },
     ).expect(200);
     expect(done.body.countsAsHalfDay).toBe(true);
+    expect(done.body.note).toBe('Client call ran over.');
+    const stored = await prisma.attendanceShortfall.findFirstOrThrow({
+      where: { id: row.id },
+      select: { status: true, note: true, decidedById: true },
+    });
+    expect(stored).toEqual({
+      status: 'APPROVED',
+      note: 'Client call ran over.',
+      decidedById: tl.id,
+    });
     const after = await get(
       tlCookie,
       `/attendance/month?month=${month}&userId=${recruiter.id}`,
