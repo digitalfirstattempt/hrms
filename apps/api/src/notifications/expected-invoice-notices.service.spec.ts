@@ -79,16 +79,14 @@ describe('ExpectedInvoiceNoticesService', () => {
 
   const BOSS = { id: 'u', agencyId: 'a', role: 'BOSS' as const };
   const written = (prisma: PrismaService) =>
-    vi
-      .mocked(prisma.notification.createMany)
-      .mock.calls.flatMap(
-        (c) =>
-          c[0]?.data as {
-            documentKey: string;
-            kind: string;
-            message: string;
-          }[],
-      );
+    vi.mocked(prisma.notification.createMany).mock.calls.flatMap(
+      (c) =>
+        c[0]?.data as {
+          documentKey: string;
+          kind: string;
+          message: string;
+        }[],
+    );
 
   // NOW 2026-12-20: joining 2026-11-01 + 10 billing days = 11-11, + 30 credit = 12-11 (due).
   it('writes a notice once the due day has come', async () => {

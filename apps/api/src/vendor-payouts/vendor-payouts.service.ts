@@ -387,7 +387,9 @@ function toResponse(row: PayoutRow, today: string): VendorPayoutResponse {
     invoice,
     outstandingPaise:
       fields.status === 'CANCELLED' ? 0 : payoutOutstandingPaise(fields),
-    releasedPaise: line ? releasedOf({ ...fields, heldAt }, line.invoice) : null,
+    releasedPaise: line
+      ? releasedOf({ ...fields, heldAt }, line.invoice)
+      : null,
     receiptDueOn: line?.invoice.payments[0]
       ? receiptDueOn(fromDbDate(line.invoice.payments[0].receivedOn))
       : null,

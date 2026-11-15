@@ -28,6 +28,7 @@ import { ListSubmissionsQuery } from './dto/list-submissions.query.js';
 import { EditStageRemarkDto } from './dto/edit-stage-remark.dto.js';
 import { MoveSubmissionDto } from './dto/move-submission.dto.js';
 import {
+  JoiningEmailPage,
   StageChangePage,
   StageChangeResponse,
   StageRemarkEditPage,
@@ -93,6 +94,18 @@ export class SubmissionsController {
     @Query() query: PaginationQuery,
   ): Promise<StageChangePage> {
     return this.submissions.stageChanges(user, id, query);
+  }
+
+  /** The joining confirmation send history, newest first (T-1728). Same scope as the submission. */
+  @Get(':id/joining-emails')
+  @ApiOkResponse({ type: JoiningEmailPage })
+  @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
+  joiningEmails(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: PaginationQuery,
+  ): Promise<JoiningEmailPage> {
+    return this.submissions.joiningEmails(user, id, query);
   }
 
   /** The edit history of one stage-log remark (T-1640). */

@@ -566,7 +566,9 @@ export class ClientsService {
   ): Promise<ClientFeeEditPage> {
     // Sourcing fee before and after values are client revenue: management and finance only (Excel FLOW-016).
     // Checked on the role, not the permission, so a grant of `clients.view` to another role cannot open it.
-    if (!(CLIENT_FEE_HISTORY_ROLES as readonly string[]).includes(caller.role)) {
+    if (
+      !(CLIENT_FEE_HISTORY_ROLES as readonly string[]).includes(caller.role)
+    ) {
       throw new ForbiddenException(
         'The fee history is for the Owner, Managers and Accounts.',
       );

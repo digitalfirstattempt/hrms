@@ -697,9 +697,10 @@ describe('Clients (e2e)', () => {
       // with before and after values, a TL does not even though they may view the client.
       const { boss, accounts } = await org();
       for (const reader of [boss, accounts]) {
-        const res = await get(reader, `/clients/${made.body.id}/fee-edits`).then(
-          (r) => r.expect(200),
-        );
+        const res = await get(
+          reader,
+          `/clients/${made.body.id}/fee-edits`,
+        ).then((r) => r.expect(200));
         expect(res.body.total).toBe(2);
       }
       const tlRes = await get(tl, `/clients/${made.body.id}/fee-edits`).then(

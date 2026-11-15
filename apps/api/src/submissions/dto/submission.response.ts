@@ -195,3 +195,43 @@ export class StageChangePage implements Page<StageChangeResponse> {
   @ApiProperty()
   pageSize: number;
 }
+
+/** One attempt to email the joining confirmation (T-1728, Excel FLOW-040 "send history and errors logged"). */
+export class JoiningEmailResponse {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  /** Addresses mailed, comma separated, as they were then. Empty when the attempt failed before they were known. */
+  @ApiProperty()
+  toEmails: string;
+
+  @ApiProperty()
+  ccEmails: string;
+
+  @ApiProperty()
+  subject: string;
+
+  /** SENT = the relay accepted it, not that the recipients got it. */
+  @ApiProperty({ enum: ['SENT', 'FAILED'] })
+  status: 'SENT' | 'FAILED';
+
+  @ApiProperty({ type: String, nullable: true })
+  error: string | null;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  createdAt: string;
+}
+
+export class JoiningEmailPage implements Page<JoiningEmailResponse> {
+  @ApiProperty({ type: [JoiningEmailResponse] })
+  items: JoiningEmailResponse[];
+
+  @ApiProperty()
+  total: number;
+
+  @ApiProperty()
+  page: number;
+
+  @ApiProperty()
+  pageSize: number;
+}
