@@ -1,6 +1,8 @@
+import { canManage } from '@fa/shared';
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -26,6 +28,12 @@ type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
 type Tx = Prisma.TransactionClient;
 
 const NOT_FOUND = 'This requirement was not found.';
+/** A cover is a Manager's call (Excel FLOW-052, T-1731): Owner and Manager only. */
+const MANAGER_ONLY = 'Only a Manager can set up or end a cover.';
+
+export function assertCanCover(caller: Pick<SessionUser, 'role'>): void {
+  if (!canManage(caller.role)) throw new ForbiddenException(MANAGER_ONLY);
+}
 const COVER_NOT_FOUND = 'This cover was not found.';
 /** Longest cover, in days, so a cover is a loan and not a hand-over. */
 export const MAX_COVER_DAYS = 90;
@@ -104,6 +112,7 @@ export class RequirementCoversService {
     dto: CreateRequirementCoverDto,
     now: Date = new Date(),
   ): Promise<RequirementCoverResponse> {
+    assertCanCover(caller);
     await this.visible(caller, requirementId, true);
     const today = indiaDay(now);
     if (dto.fromUserId === dto.toUserId) {
@@ -195,6 +204,7 @@ export class RequirementCoversService {
     requirementId: string,
     coverId: string,
   ): Promise<RequirementCoverResponse> {
+    assertCanCover(caller);
     await this.visible(caller, requirementId, true);
     await this.prisma.$transaction(async (tx) => {
       await lockRequirement(tx, requirementId);

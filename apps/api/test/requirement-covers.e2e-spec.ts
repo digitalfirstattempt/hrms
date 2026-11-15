@@ -49,6 +49,7 @@ describe('Requirement covers (e2e)', () => {
       },
     });
     return {
+      boss,
       manager,
       rec1,
       rec2,
@@ -243,5 +244,76 @@ describe('Requirement covers (e2e)', () => {
     };
     await post(await sessionFor(s.rec1), url, body).expect(403);
     await post(other.cookie, url, body).expect(404);
+  });
+
+  it('during a cover only the covered-in person reaches the requirement and its pipeline, and the original gets access back at the end (T-1731)', async () => {
+    const s = await setup();
+    const rec1Cookie = await sessionFor(s.rec1);
+    const rec2Cookie = await sessionFor(s.rec2);
+    const get = (cookie: string, path: string) =>
+      http()
+        .get(`/api/v1/requirements/${s.requirementId}${path}`)
+        .set('Cookie', cookie);
+    await get(rec1Cookie, '').expect(200);
+    await get(rec2Cookie, '').expect(404);
+
+    await post(s.cookie, `/requirements/${s.requirementId}/covers`, {
+      fromUserId: s.rec1.id,
+      toUserId: s.rec2.id,
+      startsOn: today(),
+      endsOn: addDays(today(), 1),
+    }).expect(201);
+    await get(rec2Cookie, '').expect(200);
+    await get(rec2Cookie, '/pipeline').expect(200);
+    await get(rec1Cookie, '').expect(404);
+    await get(rec1Cookie, '/pipeline').expect(404);
+
+    await covers.processDue(new Date(Date.now() + 2 * 86_400_000));
+    await get(rec1Cookie, '').expect(200);
+    await get(rec1Cookie, '/pipeline').expect(200);
+    await get(rec2Cookie, '').expect(404);
+    await get(rec2Cookie, '/pipeline').expect(404);
+  });
+
+  it('a Manager and the Owner can cancel a cover, a Team Lead cannot (T-1731)', async () => {
+    const s = await setup();
+    const url = `/requirements/${s.requirementId}/covers`;
+    const body = {
+      fromUserId: s.rec1.id,
+      toUserId: s.rec2.id,
+      startsOn: addDays(today(), 3),
+      endsOn: addDays(today(), 4),
+    };
+    const made = await post(s.cookie, url, body).expect(201);
+    const id = (made.body as { id: string }).id;
+    await post(await sessionFor(s.tl), `${url}/${id}/cancel`).expect(403);
+    const done = await post(s.cookie, `${url}/${id}/cancel`).expect(200);
+    expect((done.body as { status: string }).status).toBe('CANCELLED');
+    const again = await post(s.cookie, url, body).expect(201);
+    const ownerCookie = await sessionFor(s.boss);
+    const byOwner = await post(
+      ownerCookie,
+      `${url}/${(again.body as { id: string }).id}/cancel`,
+    ).expect(200);
+    expect((byOwner.body as { status: string }).status).toBe('CANCELLED');
+  });
+
+  it('a Team Lead cannot create or cancel a cover (403), a Manager can (T-1731)', async () => {
+    const s = await setup();
+    const url = `/requirements/${s.requirementId}/covers`;
+    const body = {
+      fromUserId: s.rec1.id,
+      toUserId: s.rec2.id,
+      startsOn: today(),
+      endsOn: addDays(today(), 1),
+    };
+    const tlCookie = await sessionFor(s.tl);
+    await post(tlCookie, url, body).expect(403);
+    const made = await post(s.cookie, url, body).expect(201);
+    await post(
+      tlCookie,
+      `${url}/${(made.body as { id: string }).id}/cancel`,
+      {},
+    ).expect(403);
   });
 });
