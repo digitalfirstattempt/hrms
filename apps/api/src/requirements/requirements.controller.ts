@@ -49,6 +49,12 @@ import { UpdateRequirementDto } from './dto/update-requirement.dto.js';
 import { RequirementPipelineService } from './requirement-pipeline.service.js';
 import { RequirementVendorResponsesService } from './requirement-vendor-responses.service.js';
 import { RequirementCoversService } from './requirement-covers.service.js';
+import {
+  CreateRequirementStatusRequestDto,
+  RequirementStatusRequestPage,
+  RequirementStatusRequestResponse,
+} from './dto/requirement-status-request.dto.js';
+import { RequirementStatusRequestsService } from './requirement-status-requests.service.js';
 import { RequirementsService } from './requirements.service.js';
 import { VacancyInventoryService } from './vacancy-inventory.service.js';
 import { RequirePermission } from '../permissions/require-permission.decorator.js';
@@ -67,6 +73,7 @@ export class RequirementsController {
     private readonly pipeline: RequirementPipelineService,
     private readonly inventory: VacancyInventoryService,
     private readonly vendorResponses: RequirementVendorResponsesService,
+    private readonly statusRequestsService: RequirementStatusRequestsService,
   ) {}
 
   @Get()
@@ -263,6 +270,85 @@ export class RequirementsController {
     @Body() body: RejectRequirementDto,
   ): Promise<RequirementResponse> {
     return this.requirements.reject(user, id, body);
+  }
+
+  /** Hold and close requests of one requirement with their decisions (T-1734, D-1734). */
+  @Get(':id/status-requests')
+  @RequirePermission('requirements', 'view')
+  @ApiOkResponse({ type: RequirementStatusRequestPage })
+  @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
+  statusRequests(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: PaginationQuery,
+  ): Promise<RequirementStatusRequestPage> {
+    return this.statusRequestsService.list(user, id, query);
+  }
+
+  /** Ask the Owner to put the requirement On hold or Close it, with a reason (T-1734). Not for the Owner. */
+  @Post(':id/status-requests')
+  @RequirePermission('requirements', 'edit')
+  @ApiCreatedResponse({ type: RequirementStatusRequestResponse })
+  @ApiBadRequestResponse({
+    description: 'Invalid input or the caller is the Owner.',
+  })
+  @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
+  @ApiConflictResponse({
+    description: 'Already that status, or a request is already waiting.',
+  })
+  askStatus(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: CreateRequirementStatusRequestDto,
+  ): Promise<RequirementStatusRequestResponse> {
+    return this.statusRequestsService.create(user, id, body);
+  }
+
+  /** The Owner approves: the status moves now (T-1734). */
+  @Post(':id/status-requests/:requestId/approve')
+  @RequirePermission('requirements', 'approve')
+  @HttpCode(200)
+  @ApiOkResponse({ type: RequirementStatusRequestResponse })
+  @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
+  @ApiConflictResponse({ description: 'Not waiting for the Owner.' })
+  approveStatus(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('requestId', ParseUUIDPipe) requestId: string,
+  ): Promise<RequirementStatusRequestResponse> {
+    return this.statusRequestsService.approve(user, id, requestId);
+  }
+
+  /** The Owner rejects with a reason; the status stays (T-1734). */
+  @Post(':id/status-requests/:requestId/reject')
+  @RequirePermission('requirements', 'approve')
+  @HttpCode(200)
+  @ApiOkResponse({ type: RequirementStatusRequestResponse })
+  @ApiBadRequestResponse({ description: 'A reason is required.' })
+  @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
+  @ApiConflictResponse({ description: 'Not waiting for the Owner.' })
+  rejectStatus(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('requestId', ParseUUIDPipe) requestId: string,
+    @Body() body: RejectRequirementDto,
+  ): Promise<RequirementStatusRequestResponse> {
+    return this.statusRequestsService.reject(user, id, requestId, body);
+  }
+
+  /** The person who asked withdraws a waiting request (T-1734). */
+  @Post(':id/status-requests/:requestId/cancel')
+  @RequirePermission('requirements', 'edit')
+  @HttpCode(200)
+  @ApiOkResponse({ type: RequirementStatusRequestResponse })
+  @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
+  @ApiConflictResponse({ description: 'Not waiting for the Owner.' })
+  cancelStatus(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('requestId', ParseUUIDPipe) requestId: string,
+  ): Promise<RequirementStatusRequestResponse> {
+    return this.statusRequestsService.cancel(user, id, requestId);
   }
 
   @Post(':id/assignments')

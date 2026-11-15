@@ -8592,6 +8592,262 @@
         ]
       }
     },
+    "/requirements/{id}/status-requests": {
+      "get": {
+        "operationId": "RequirementsController_statusRequests",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequirementStatusRequestPage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          }
+        },
+        "tags": [
+          "Requirements"
+        ]
+      },
+      "post": {
+        "operationId": "RequirementsController_askStatus",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRequirementStatusRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequirementStatusRequestResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or the caller is the Owner."
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          },
+          "409": {
+            "description": "Already that status, or a request is already waiting."
+          }
+        },
+        "tags": [
+          "Requirements"
+        ]
+      }
+    },
+    "/requirements/{id}/status-requests/{requestId}/approve": {
+      "post": {
+        "operationId": "RequirementsController_approveStatus",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "requestId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequirementStatusRequestResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          },
+          "409": {
+            "description": "Not waiting for the Owner."
+          }
+        },
+        "tags": [
+          "Requirements"
+        ]
+      }
+    },
+    "/requirements/{id}/status-requests/{requestId}/reject": {
+      "post": {
+        "operationId": "RequirementsController_rejectStatus",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "requestId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RejectRequirementDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequirementStatusRequestResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A reason is required."
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          },
+          "409": {
+            "description": "Not waiting for the Owner."
+          }
+        },
+        "tags": [
+          "Requirements"
+        ]
+      }
+    },
+    "/requirements/{id}/status-requests/{requestId}/cancel": {
+      "post": {
+        "operationId": "RequirementsController_cancelStatus",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "requestId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequirementStatusRequestResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          },
+          "409": {
+            "description": "Not waiting for the Owner."
+          }
+        },
+        "tags": [
+          "Requirements"
+        ]
+      }
+    },
     "/requirements/{id}/assignments": {
       "post": {
         "operationId": "RequirementsController_assign",
@@ -49576,6 +49832,116 @@
           }
         },
         "required": [
+          "reason"
+        ]
+      },
+      "RequirementStatusRequestResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "requestedStatus": {
+            "type": "string",
+            "enum": [
+              "ON_HOLD",
+              "CLOSED"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "APPROVED",
+              "REJECTED",
+              "CANCELLED"
+            ]
+          },
+          "requestedBy": {
+            "$ref": "#/components/schemas/AssigneeSummary"
+          },
+          "decidedBy": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AssigneeSummary"
+              }
+            ]
+          },
+          "decidedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "decisionNote": {
+            "type": "string",
+            "nullable": true,
+            "description": "The reason given when the Owner rejected it."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "requestedStatus",
+          "reason",
+          "status",
+          "requestedBy",
+          "decidedAt",
+          "decisionNote",
+          "createdAt"
+        ]
+      },
+      "RequirementStatusRequestPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RequirementStatusRequestResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "CreateRequirementStatusRequestDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ON_HOLD",
+              "CLOSED"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "status",
           "reason"
         ]
       },

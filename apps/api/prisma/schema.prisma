@@ -561,6 +561,14 @@ enum RequirementStatus {
   CLOSED
 }
 
+/// Where a Manager's ask to hold or close a requirement stands (T-1734, D-1734). Matches REQUIREMENT_STATUS_REQUEST_STATUSES in @fa/shared.
+enum RequirementStatusRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
 /// What a requirement does when its openings are filled (T-887, D-162). Matches REQUIREMENT_FILLED_RULES in @fa/shared.
 enum RequirementFilledRule {
   OFF
@@ -848,6 +856,8 @@ model User {
   vendorVisibilityOverridesMade   VendorVisibilityOverride[]           @relation("VendorVisibilityOverrideBy")
   vendorVisibilityChangesMade     VendorVisibilityChange[]             @relation("VendorVisibilityChangeBy")
   requirementApprovalChangesMade  RequirementApprovalChange[]          @relation("RequirementApprovalChangeBy")
+  requirementStatusAsked          RequirementStatusRequest[]           @relation("RequirementStatusRequestedBy")
+  requirementStatusDecided        RequirementStatusRequest[]           @relation("RequirementStatusDecidedBy")
   clientsArchived                 Client[]                             @relation("ClientArchivedBy")
   clientsApprovalDecided          Client[]                             @relation("ClientApprovalDecidedBy")
   clientApprovalChangesMade       ClientApprovalChange[]               @relation("ClientApprovalChangeBy")
@@ -2141,6 +2151,8 @@ model Requirement {
   approvalChanges          RequirementApprovalChange[]
   /// Status, openings, priority and fee edits (T-460, D-067).
   changes                  RequirementChange[]
+  /// Hold and close requests with the Owner's decision (T-1734, D-1734).
+  statusRequests           RequirementStatusRequest[]
   /// Pre-screening questions a recruiter answers before putting a candidate forward (T-888, D-161).
   prescreenQuestions       PrescreenQuestion[]
   /// Forms sent through the public apply link (T-1645, D-1190).
@@ -2337,6 +2349,35 @@ model RequirementApprovalChange {
   @@index([changedById])
   @@index([createdAt])
   @@map("requirement_approval_changes")
+}
+
+/// A Manager's ask to put a requirement On hold or Close it, with a mandatory reason; the Owner decides before the status
+/// moves (T-1734, D-1734, Excel FLOW-017). One PENDING per requirement (partial unique); rows are the history.
+model RequirementStatusRequest {
+  id              String                         @id @default(uuid())
+  requirementId   String
+  /// ON_HOLD or CLOSED (CHECK in the migration).
+  requestedStatus RequirementStatus
+  reason          String
+  status          RequirementStatusRequestStatus @default(PENDING)
+  requestedById   String
+  decidedById     String?
+  decidedAt       DateTime?
+  /// The reason given when rejecting; null otherwise.
+  decisionNote    String?
+  createdAt       DateTime                       @default(now())
+  updatedAt       DateTime                       @updatedAt
+
+  requirement Requirement @relation(fields: [requirementId], references: [id])
+  requestedBy User        @relation("RequirementStatusRequestedBy", fields: [requestedById], references: [id])
+  decidedBy   User?       @relation("RequirementStatusDecidedBy", fields: [decidedById], references: [id])
+
+  @@unique([requirementId], where: raw("\"status\" = 'PENDING'"))
+  @@index([requirementId])
+  @@index([requestedById])
+  @@index([decidedById])
+  @@index([createdAt])
+  @@map("requirement_status_requests")
 }
 
 /// One record per person. Phone and email are unique so duplicates are rejected.

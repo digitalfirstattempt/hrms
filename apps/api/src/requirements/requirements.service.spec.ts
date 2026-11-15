@@ -347,7 +347,7 @@ describe('RequirementsService rules', () => {
         status: 'CLOSED',
         feePaise: 1_500_000,
       });
-      await service.update(caller('MANAGER'), id(20), {
+      await service.update(caller('BOSS'), id(20), {
         status: 'CLOSED',
         feePaise: 1_500_000,
       });
@@ -368,8 +368,25 @@ describe('RequirementsService rules', () => {
       // The response is read again with the caller's columns.
       expect(prisma.requirement.findFirstOrThrow).toHaveBeenCalledWith({
         where: { id: id(20) },
-        select: requirementSelect(caller('MANAGER')),
+        select: requirementSelect(caller('BOSS')),
       });
+    });
+
+    it('a Manager cannot put it on hold or close it directly, the Owner can (T-1734)', async () => {
+      await expect(
+        service.update(caller('MANAGER'), id(20), { status: 'ON_HOLD' }),
+      ).rejects.toThrow(ForbiddenException);
+      expect(prisma.requirement.update).not.toHaveBeenCalled();
+      expect(prisma.requirementChange.create).not.toHaveBeenCalled();
+    });
+
+    it('a Manager may reopen, and may resend the status it already has (T-1734)', async () => {
+      prisma.$queryRaw
+        .mockReset()
+        .mockResolvedValueOnce([{ ...before, status: 'ON_HOLD' }]);
+      prisma.requirement.update.mockResolvedValueOnce(before);
+      await service.update(caller('MANAGER'), id(20), { status: 'OPEN' });
+      expect(prisma.requirement.update).toHaveBeenCalledTimes(1);
     });
 
     it('an edit that leaves all four as they were writes no row', async () => {
@@ -778,7 +795,7 @@ describe('RequirementsService rules', () => {
         feePaise: 10000,
       });
 
-      await service.update(caller('MANAGER'), id(20), { status: 'CLOSED' });
+      await service.update(caller('BOSS'), id(20), { status: 'CLOSED' });
 
       expect(prisma.requirementChange.create).toHaveBeenCalledWith({
         data: {
