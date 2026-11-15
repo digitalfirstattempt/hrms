@@ -9093,6 +9093,45 @@
         ]
       }
     },
+    "/requirements/{id}/email-reminder": {
+      "post": {
+        "operationId": "RequirementsController_emailReminder",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequirementReminderEmailResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "You are not assigned to this requirement now."
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          },
+          "409": {
+            "description": "Email is not set up, or nobody else is assigned."
+          }
+        },
+        "tags": [
+          "Requirements"
+        ]
+      }
+    },
     "/requirements/{id}/payout-terms": {
       "get": {
         "operationId": "RequirementsController_listPayoutTerms",
@@ -50772,6 +50811,19 @@
           "toUserId",
           "startsOn",
           "endsOn"
+        ]
+      },
+      "RequirementReminderEmailResponse": {
+        "type": "object",
+        "properties": {
+          "recipients": {
+            "type": "number",
+            "description": "Addresses the email went to, CC included.",
+            "example": 3
+          }
+        },
+        "required": [
+          "recipients"
         ]
       },
       "PayoutTermPartyUser": {

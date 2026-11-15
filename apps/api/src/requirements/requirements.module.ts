@@ -1,4 +1,6 @@
 import { Module } from '@nestjs/common';
+import { MailModule } from '../mail/mail.module.js';
+import { RequirementReminderMailService } from './requirement-reminder-mail.service.js';
 import { RequirementPipelineService } from './requirement-pipeline.service.js';
 import { RequirementVendorResponsesService } from './requirement-vendor-responses.service.js';
 import { RequirementsController } from './requirements.controller.js';
@@ -10,6 +12,7 @@ import { RequirementStatusRequestsService } from './requirement-status-requests.
 import { RequirementsService } from './requirements.service.js';
 
 @Module({
+  imports: [MailModule],
   controllers: [RequirementsController],
   providers: [
     RequirementsService,
@@ -18,6 +21,7 @@ import { RequirementsService } from './requirements.service.js';
     VacancyInventoryService,
     RequirementVendorResponsesService,
     RequirementCoversService,
+    RequirementReminderMailService,
     RequirementPayoutTermsService,
     RequirementCoverRunner,
   ],

@@ -19,6 +19,7 @@ import { BroadcastFormSheet } from "../../vendors/_components/broadcast-form-she
 import { canAssignRequirements, canWriteRequirements, filledRuleText } from "./format";
 import { useArchiveRequirement, useRequirement, type Requirement } from "./queries";
 import { RequirementAssignments } from "./requirement-assignments";
+import { RequirementCovers, RequirementReminderButton } from "./requirement-covers";
 import { RequirementChanges } from "./requirement-changes";
 import { RequirementHistory } from "./requirement-history";
 import { PrescreenQuestions } from "./prescreen-questions";
@@ -196,6 +197,8 @@ function RequirementDetail({
         <RequirementVendorResponses requirementId={req.id} />
         <PrescreenQuestions requirementId={req.id} canEdit={canWrite} />
         <RequirementAssignments requirement={req} canAssign={canAssign} />
+        {req.assignments.some((a) => a.user.id === me.id) && !archived && <RequirementReminderButton requirementId={req.id} />}
+        {canAssignRequirements(me.role) && <RequirementCovers requirement={req} canSet={canManage(me.role) && !archived} />}
         <RequirementPayoutTerms requirement={req} canEdit={canManage(me.role) && !archived} />
         {/* The trail is for the roles that manage assignments; the API refuses it to anyone else. */}
         {canAssignRequirements(me.role) && <RequirementHistory requirementId={req.id} />}

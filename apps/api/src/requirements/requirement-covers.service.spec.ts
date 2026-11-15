@@ -3,7 +3,6 @@ import { ROLES, type Role } from '@fa/shared';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import {
   assertCanCover,
-  MAX_COVER_DAYS,
   RequirementCoversService,
 } from './requirement-covers.service.js';
 
@@ -65,7 +64,27 @@ describe('RequirementCoversService create and cancel (T-1731 fix)', () => {
     },
   );
 
-  it('a Manager create past the cap is refused with the cap in the message (D-1731)', async () => {
+  it('a one-day, a year-long and a two-year cover all pass the date checks: no length cap (D-1768, Excel FLOW-052)', async () => {
+    for (const endsOn of ['2030-01-01', '2030-12-31', '2032-01-01']) {
+      const findMany = vi.fn().mockResolvedValue([]);
+      const svc = new RequirementCoversService({
+        requirement: { findFirst: vi.fn().mockResolvedValue({ id: 'r1' }) },
+        user: { findMany },
+      } as unknown as PrismaService);
+      // Passes the date checks and stops at the people check (no people found).
+      await expect(
+        svc.create(
+          caller('MANAGER'),
+          'r1',
+          { ...dto, startsOn: '2030-01-01', endsOn },
+          new Date('2029-12-01T00:00:00Z'),
+        ),
+      ).rejects.toThrow('Choose active team leads or recruiters');
+      expect(findMany).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it('an end date before the start date is still refused', async () => {
     const svc = new RequirementCoversService({
       requirement: { findFirst: vi.fn().mockResolvedValue({ id: 'r1' }) },
     } as unknown as PrismaService);
@@ -73,9 +92,9 @@ describe('RequirementCoversService create and cancel (T-1731 fix)', () => {
       svc.create(
         caller('MANAGER'),
         'r1',
-        { ...dto, startsOn: '2030-01-01', endsOn: '2030-12-31' },
+        { ...dto, startsOn: '2030-01-05', endsOn: '2030-01-02' },
         new Date('2029-12-01T00:00:00Z'),
       ),
-    ).rejects.toThrow(`at most ${MAX_COVER_DAYS} days`);
+    ).rejects.toThrow('end date cannot be before');
   });
 });

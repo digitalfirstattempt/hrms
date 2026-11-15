@@ -60,6 +60,8 @@ import {
 } from './dto/requirement-payout-term.dto.js';
 import { RequirementPayoutTermsService } from './requirement-payout-terms.service.js';
 import { RequirementCoversService } from './requirement-covers.service.js';
+import { RequirementReminderEmailResponse } from './dto/requirement-reminder-email.response.js';
+import { RequirementReminderMailService } from './requirement-reminder-mail.service.js';
 import {
   CreateRequirementStatusRequestDto,
   RequirementStatusRequestPage,
@@ -81,6 +83,7 @@ export class RequirementsController {
   constructor(
     private readonly requirements: RequirementsService,
     private readonly covers: RequirementCoversService,
+    private readonly reminderMail: RequirementReminderMailService,
     private readonly payoutTerms: RequirementPayoutTermsService,
     private readonly pipeline: RequirementPipelineService,
     private readonly inventory: VacancyInventoryService,
@@ -427,6 +430,24 @@ export class RequirementsController {
     @Param('coverId', ParseUUIDPipe) coverId: string,
   ): Promise<RequirementCoverResponse> {
     return this.covers.cancel(user, id, coverId);
+  }
+
+  @Post(':id/email-reminder')
+  @HttpCode(200)
+  @RequirePermission('requirements', 'view')
+  @ApiOkResponse({ type: RequirementReminderEmailResponse })
+  @ApiForbiddenResponse({
+    description: 'You are not assigned to this requirement now.',
+  })
+  @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
+  @ApiConflictResponse({
+    description: 'Email is not set up, or nobody else is assigned.',
+  })
+  emailReminder(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<RequirementReminderEmailResponse> {
+    return this.reminderMail.send(user, id);
   }
 
   @Get(':id/payout-terms')

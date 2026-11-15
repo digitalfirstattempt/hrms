@@ -2708,6 +2708,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/requirements/{id}/email-reminder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["RequirementsController_emailReminder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/requirements/{id}/payout-terms": {
         parameters: {
             query?: never;
@@ -14058,6 +14074,13 @@ export interface components {
              * @example 2026-11-27
              */
             endsOn: string;
+        };
+        RequirementReminderEmailResponse: {
+            /**
+             * @description Addresses the email went to, CC included.
+             * @example 3
+             */
+            recipients: number;
         };
         PayoutTermPartyUser: {
             /** Format: uuid */
@@ -30229,6 +30252,48 @@ export interface operations {
                 content?: never;
             };
             /** @description Already finished. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RequirementsController_emailReminder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequirementReminderEmailResponse"];
+                };
+            };
+            /** @description You are not assigned to this requirement now. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your scope. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Email is not set up, or nobody else is assigned. */
             409: {
                 headers: {
                     [name: string]: unknown;
