@@ -147,6 +147,7 @@ describe('Vendor agreement gate (e2e)', () => {
       acceptedVersion: null,
     });
     expect(typeof portal.body.body).toBe('string');
+    expect('effectiveFrom' in portal.body).toBe(true);
 
     const current = portal.body.currentVersion as number;
     const ok = await accept(cookie, current).expect(201);
@@ -217,6 +218,8 @@ describe('Vendor agreement gate (e2e)', () => {
     });
     expect(row.acceptedByVendorUserId).toBe(login.id);
     expect(row.acceptedById).toBeNull();
+    expect(row.acceptanceMethod).toBe('VENDOR_PORTAL');
+    expect(row.bodySnapshot.length).toBeGreaterThan(0);
     expect(row.acceptedByName).toContain(login.email);
     expect(row.acceptedAt.getTime()).toBeGreaterThan(Date.now() - 60_000);
     for (const staff of [bossCookie, managerCookie]) {

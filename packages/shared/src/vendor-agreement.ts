@@ -36,3 +36,7 @@ export const VENDOR_AGREEMENT_STATE_LABEL: Record<VendorAgreementState, string> 
   ACCEPTANCE_PENDING: "Acceptance pending",
   REACCEPTANCE_PENDING: "Re-acceptance pending",
 };
+
+/** How an acceptance was recorded (T-1718 round 2, D-1744): the vendor's own portal checkbox, or staff (old rows). */
+export const VENDOR_AGREEMENT_ACCEPTANCE_METHODS = ["VENDOR_PORTAL", "STAFF_RECORDED"] as const;
+export type VendorAgreementAcceptanceMethod = (typeof VENDOR_AGREEMENT_ACCEPTANCE_METHODS)[number];

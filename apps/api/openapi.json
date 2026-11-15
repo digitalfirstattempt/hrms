@@ -75873,6 +75873,11 @@
           "body": {
             "type": "string",
             "description": "The text of the version in force."
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "nullable": true,
+            "description": "When the version in force was published; null for the built-in first version."
           }
         },
         "required": [
@@ -75881,7 +75886,8 @@
           "currentVersion",
           "accepted",
           "state",
-          "body"
+          "body",
+          "effectiveFrom"
         ]
       },
       "AcceptVendorAgreementDto": {

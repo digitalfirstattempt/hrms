@@ -517,6 +517,12 @@ enum VendorAgreementEventKind {
   VOIDED
 }
 
+/// How a vendor agreement acceptance was recorded (T-1718 round 2, D-1744). Matches `VENDOR_AGREEMENT_ACCEPTANCE_METHODS` in @fa/shared.
+enum VendorAgreementAcceptanceMethod {
+  VENDOR_PORTAL
+  STAFF_RECORDED
+}
+
 enum VendorPayoutEventKind {
   CREATED
   PAID
@@ -9167,6 +9173,8 @@ model VendorAgreementAcceptance {
   vendorId               String
   version                Int
   bodySnapshot           String
+  /// Where the acceptance happened: the vendor's own portal checkbox, or a staff member recording it (rows from before T-1718).
+  acceptanceMethod       VendorAgreementAcceptanceMethod
   /// Staff who recorded it (rows from before T-1718); null when the vendor accepted it themselves.
   acceptedById           String?
   /// The vendor login that accepted it (T-1718, D-1718); exactly one of the two accepters is set.

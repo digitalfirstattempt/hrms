@@ -20775,6 +20775,8 @@ export interface components {
             state: "ACTIVE" | "ACCEPTANCE_PENDING" | "REACCEPTANCE_PENDING";
             /** @description The text of the version in force. */
             body: string;
+            /** @description When the version in force was published; null for the built-in first version. */
+            effectiveFrom: string | null;
         };
         AcceptVendorAgreementDto: {
             /**

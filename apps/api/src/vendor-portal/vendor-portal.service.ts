@@ -185,10 +185,11 @@ export class VendorPortalService {
     const status = await vendorAgreementStatus(this.prisma, vendor.id);
     const term = await this.prisma.vendorAgreementTerm.findFirst({
       where: { version: status.currentVersion },
-      select: { body: true },
+      select: { body: true, createdAt: true },
     });
     return {
       ...status,
+      effectiveFrom: term?.createdAt.toISOString() ?? null,
       required: !status.accepted,
       body: term?.body ?? VENDOR_AGREEMENT_DEFAULT_BODY,
     };

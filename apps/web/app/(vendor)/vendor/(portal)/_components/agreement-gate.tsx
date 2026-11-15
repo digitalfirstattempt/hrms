@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ScrollText } from "lucide-react";
+import { Download, ScrollText } from "lucide-react";
 import { toast } from "sonner";
 import { LoadError } from "@/components/patterns/load-error";
 import { PageHeader } from "@/components/patterns/page-header";
@@ -48,11 +48,19 @@ function AcceptAgreement({ agreement }: { agreement: PortalAgreement }) {
           <CardTitle className="flex items-center gap-2 text-base">
             <ScrollText className="size-4" aria-hidden /> Vendor agreement, version {agreement.currentVersion}
           </CardTitle>
-          <CardDescription>Your acceptance is recorded with your name, email and the time.</CardDescription>
+          <CardDescription>
+            {agreement.effectiveFrom ? `In force since ${effectiveDay(agreement.effectiveFrom)}. ` : "The first version, in force from the start. "}
+            Your acceptance is recorded with your name, email and the time, together with this exact text.
+          </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4">
           <div tabIndex={0} role="region" aria-label="Vendor agreement text" className="max-h-96 overflow-y-auto rounded-md border bg-muted/30 p-4 text-sm whitespace-pre-wrap">
             {agreement.body}
+          </div>
+          <div>
+            <Button type="button" variant="outline" size="sm" onClick={() => downloadAgreement(agreement)}>
+              <Download className="size-4" aria-hidden /> Download this agreement
+            </Button>
           </div>
           <label className="flex items-start gap-2 text-sm">
             <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} className="mt-0.5 size-4 accent-primary" />
@@ -72,4 +80,19 @@ function AcceptAgreement({ agreement }: { agreement: PortalAgreement }) {
       </Card>
     </div>
   );
+}
+
+/** The day the version was published, as India reads it. */
+function effectiveDay(iso: string): string {
+  return new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
+}
+
+/** Saves the exact text on screen as a file, so the vendor keeps what they read. */
+function downloadAgreement(agreement: PortalAgreement) {
+  const url = URL.createObjectURL(new Blob([agreement.body], { type: "text/plain;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `vendor-agreement-v${agreement.currentVersion}.txt`;
+  link.click();
+  URL.revokeObjectURL(url);
 }

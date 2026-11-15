@@ -97,6 +97,7 @@ describe('Vendor onboarding and verification (e2e)', () => {
           vendorId: res.body.id as string,
           version: 1,
           bodySnapshot: 'Deepa test agreement',
+          acceptanceMethod: 'STAFF_RECORDED',
           acceptedById: bossId,
         },
       });
@@ -568,6 +569,7 @@ describe('Vendor onboarding and verification (e2e)', () => {
           vendorId: id,
           version: 1,
           bodySnapshot: 'Deepa test agreement',
+          acceptanceMethod: 'STAFF_RECORDED',
           acceptedById: bossId,
         },
       });

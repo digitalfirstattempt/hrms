@@ -83,6 +83,7 @@ describe('acceptAsVendor (T-1718, D-1718)', () => {
         vendorId: 'v',
         version: 2,
         bodySnapshot: 'Two',
+        acceptanceMethod: 'VENDOR_PORTAL',
         acceptedByVendorUserId: 'vu',
         acceptedByName: 'Deepa <deepa@vendor.test>',
         acceptedAt: now,
