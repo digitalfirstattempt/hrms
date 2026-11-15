@@ -412,6 +412,34 @@ describe('Submissions (e2e)', () => {
       );
     });
 
+    it('keeps the same job blocked for 30 days after a drop, then allows it again (T-1727)', async () => {
+      const { candidate, requirement, bossCookie, submission } =
+        await submitted();
+      await prisma.submission.update({
+        where: { id: submission.id },
+        data: { stage: 'DROPPED' },
+      });
+      const body = {
+        candidateId: candidate.id,
+        requirementId: requirement.id,
+      };
+      await post(bossCookie, '/submissions', body).expect(409);
+      const check = await get(
+        bossCookie,
+        `/submissions/duplicate-check?candidateId=${candidate.id}&requirementId=${requirement.id}`,
+      ).expect(200);
+      expect(check.body.alreadyOnThisJob).toBe(true);
+
+      await prisma.$executeRaw`UPDATE "submissions" SET "updatedAt" = now() - interval '31 days' WHERE "id" = ${submission.id}`;
+      const again = await post(bossCookie, '/submissions', body).expect(201);
+      expect(again.body.id).not.toBe(submission.id);
+      // The new standing row blocks a third, and the old dropped one stays as history.
+      await post(bossCookie, '/submissions', body).expect(409);
+      expect(
+        await prisma.submission.count({ where: { candidateId: candidate.id } }),
+      ).toBe(2);
+    });
+
     it('is closed to Accounts (403)', async () => {
       const { accountsCookie } = await branch();
       await post(accountsCookie, '/submissions', {

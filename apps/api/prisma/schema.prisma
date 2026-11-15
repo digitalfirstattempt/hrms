@@ -2536,7 +2536,10 @@ model Submission {
   /// The recruiter's pre-screening answers, one per question answered (T-888, D-161).
   prescreenAnswers PrescreenAnswer[]
 
-  @@unique([candidateId, requirementId])
+  /// One standing submission per candidate and job (T-1727): a dropped one stops counting, and the API
+  /// keeps the same job blocked for 30 days after the drop (FLOW-023, D-1727).
+  @@unique([candidateId, requirementId], where: raw("\"stage\" <> 'DROPPED'"))
+  @@index([candidateId, requirementId])
   @@index([requirementId])
   @@index([ownerId])
   @@index([stage])

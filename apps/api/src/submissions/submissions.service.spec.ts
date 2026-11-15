@@ -20,7 +20,9 @@ import {
   NO_REQUIREMENT,
   NOT_APPROVED,
   NOT_OPEN,
+  SAME_JOB_BLOCK_DAYS,
   SubmissionsService,
+  sameJobBlock,
 } from './submissions.service.js';
 
 // Only the database read is stubbed; the real rules run in pipeline-config/pipeline-rules.spec.ts and the e2e specs (T-836).
@@ -704,6 +706,36 @@ describe('SubmissionsService', () => {
         }),
       ).rejects.toThrow(NotFoundException);
       expect(prisma.submissionStageChange.findMany).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('same job block (T-1727, FLOW-023)', () => {
+    const now = new Date('2026-12-01T00:00:00Z');
+
+    it('blocks a standing submission for good and a drop for 30 days', () => {
+      const where = sameJobBlock(CANDIDATE, REQUIREMENT, now);
+      expect(where.candidateId).toBe(CANDIDATE);
+      expect(where.requirementId).toBe(REQUIREMENT);
+      expect(where.OR).toEqual([
+        { stage: { not: 'DROPPED' } },
+        { updatedAt: { gt: new Date('2026-11-01T00:00:00Z') } },
+      ]);
+      expect(SAME_JOB_BLOCK_DAYS).toBe(30);
+    });
+
+    it('asks the database for the blocking row with that rule on create', async () => {
+      prisma.submission.findFirst.mockResolvedValueOnce({ id: SUBMISSION });
+      await expect(
+        service.create(as('RECRUITER'), {
+          candidateId: CANDIDATE,
+          requirementId: REQUIREMENT,
+        }),
+      ).rejects.toThrow(new ConflictException(ALREADY_SUBMITTED));
+      const arg = prisma.submission.findFirst.mock.calls.find(
+        (c: unknown[]) =>
+          (c[0] as { where: { OR?: unknown } }).where.OR !== undefined,
+      );
+      expect(arg).toBeDefined();
     });
   });
 });
