@@ -1,5 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
+import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
+import { toDbDate } from './../src/common/date-only.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import {
   type TestUser,
@@ -160,5 +162,66 @@ describe('Payroll cycle policy (e2e, T-1636)', () => {
       first: '2040-10-26',
       last: '2040-11-25',
     });
+  });
+
+  it('a payroll run covers the cycle of the version in force and files payslips under the cycle month (T-1691)', async () => {
+    // A version of start day 26 from 1 Jun 2005 makes cycle 2005-08 run 26 Jul to 25 Aug. Months before it are untouched.
+    // Last test of the file: the 2040 versions above are all later than the cycle, so only this row applies to it.
+    const inside = await createDeepa('RECRUITER', manager.id, {
+      salaryPaise: 3_000_000,
+      joiningDate: toDbDate('2005-08-20'),
+    });
+    const after = await createDeepa('RECRUITER', manager.id, {
+      salaryPaise: 3_000_000,
+      joiningDate: toDbDate('2005-08-28'),
+    });
+    const month = new Date('2005-08-01T00:00:00.000Z');
+    await prisma.payrollCyclePolicy.create({
+      data: {
+        agencyId: BOOTSTRAP_AGENCY_ID,
+        version: 9000,
+        effectiveFrom: toDbDate('2005-06-01'),
+        cycleStartDay: 26,
+        reason: 'e2e cycle run',
+        createdById: boss.id,
+      },
+    });
+    const clean = async () => {
+      const others = { month, userId: { notIn: userIds } };
+      await prisma.payslipDeduction.deleteMany({ where: { payslip: others } });
+      await prisma.payslipEarning.deleteMany({ where: { payslip: others } });
+      await prisma.payslipEmployerContribution.deleteMany({
+        where: { payslip: others },
+      });
+      await prisma.payslip.deleteMany({ where: others });
+    };
+    try {
+      const view = await call(accounts, 'get', '/for-month?month=2005-08');
+      expect(view.body).toMatchObject({
+        version: 9000,
+        first: '2005-07-26',
+        last: '2005-08-25',
+      });
+      const res = await request(app.getHttpServer())
+        .post('/api/v1/payslips/run')
+        .set('Cookie', await sessionFor(accounts))
+        .set('X-Requested-With', 'fetch')
+        .send({ month: '2005-08' });
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      await clean();
+      expect(res.body.month).toBe('2005-08');
+      // Joined 20 Aug: inside the cycle. Joined 28 Aug: after it ends on 25 Aug, so no payslip (the calendar month would pay them).
+      const slips = await prisma.payslip.findMany({
+        where: { userId: { in: [inside.id, after.id] }, month },
+        select: { userId: true },
+      });
+      expect(slips.map((x) => x.userId)).toEqual([inside.id]);
+    } finally {
+      await clean();
+      await prisma.payslip.deleteMany({
+        where: { userId: { in: [inside.id, after.id] } },
+      });
+      await prisma.payrollCyclePolicy.deleteMany({ where: { version: 9000 } });
+    }
   });
 });

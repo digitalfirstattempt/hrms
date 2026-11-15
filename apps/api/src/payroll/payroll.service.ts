@@ -21,6 +21,9 @@ import {
   findNavItem,
   netPayPaise,
   type StatutoryLayout,
+  DEFAULT_CYCLE_START_DAY,
+  cycleDates,
+  cyclePolicyForCycle,
 } from '@fa/shared';
 import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
@@ -31,7 +34,6 @@ import {
   indiaDayStart,
   monthEndOf,
   monthLabel,
-  nextMonthStartOf,
   sentenceDay,
   toDbDate,
 } from '../common/date-only.js';
@@ -649,12 +651,27 @@ export class PayrollService {
         "You can't run payroll for a month that hasn't started.",
       );
     }
-    const first = `${month}-01`;
+    // The cycle's own dates from the version in force on its first day (T-1691, T-1722); no version is the calendar month.
+    const versions = await this.prisma.payrollCyclePolicy.findMany({
+      where: { agencyId: caller.agencyId },
+      select: { effectiveFrom: true, cycleStartDay: true },
+    });
+    const version = cyclePolicyForCycle(
+      versions.map((v) => ({
+        effectiveFrom: fromDbDate(v.effectiveFrom),
+        cycleStartDay: v.cycleStartDay,
+      })),
+      month,
+    );
+    const { first, last } = cycleDates(
+      month,
+      version?.cycleStartDay ?? DEFAULT_CYCLE_START_DAY,
+    );
     return this.generate(caller, {
       month,
       weekStart: null,
       first,
-      last: monthEndOf(first),
+      last,
       share: WHOLE_MONTH,
     });
   }
@@ -809,7 +826,7 @@ export class PayrollService {
       : await payableIncentives(
           this.prisma,
           people.map((p) => p.id),
-          indiaDayStart(nextMonthStartOf(period.first)),
+          indiaDayStart(addDays(period.last, 1)),
         );
 
     const paidThisYear = await this.paidThisYear(
