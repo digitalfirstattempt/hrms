@@ -49,3 +49,16 @@ export function cycleDates(month: string, startDay: number): { first: string; la
   const before = shiftMonth(month, -1);
   return { first: `${before}-${String(startDay).padStart(2, "0")}`, last: `${month}-${String(startDay - 1).padStart(2, "0")}` };
 }
+
+/**
+ * The version a cycle `month` runs with (T-1722): the latest version whose `effectiveFrom` is on or before the start of the
+ * cycle it would produce (the cycle's own first day, not the 1st of the month). Null means no version applies: the calendar month.
+ */
+export function cyclePolicyForCycle<T extends CyclePolicyVersion>(versions: readonly T[], month: string): T | null {
+  let best: T | null = null;
+  for (const v of versions) {
+    if (v.effectiveFrom > cycleDates(month, v.cycleStartDay).first) continue;
+    if (best === null || v.effectiveFrom > best.effectiveFrom) best = v;
+  }
+  return best;
+}

@@ -116,6 +116,17 @@ describe('Payroll cycle policy (e2e, T-1636)', () => {
     );
   });
 
+  it('looks a cycle up by its own start day, not the 1st of the month (T-1722)', async () => {
+    // Version 1 starts 2040-01-01 with start day 26; version 2 starts 2040-06-01 with start day 1.
+    // Cycle 2040-06 under version 1's day would start 26 May (before 2040-06-01) so version 2 (day 1, 1 Jun) applies.
+    const june = await call(accounts, 'get', '/for-month?month=2040-06');
+    expect(june.body).toMatchObject({
+      version: 2,
+      first: '2040-06-01',
+      last: '2040-06-30',
+    });
+  });
+
   it('lists the history newest first, paginated', async () => {
     const res = await call(boss, 'get', '?pageSize=1');
     expect(res.status).toBe(200);
