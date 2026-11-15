@@ -1,14 +1,10 @@
 import { randomBytes } from 'node:crypto';
-import {
-  ConflictException,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { applyLinkPath, cleanApplicationSource } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
+import { addDays, indiaDayStart } from '../common/date-only.js';
 import { requirementScope } from '../common/data-scope.js';
 import { pageArgs } from '../common/pagination.query.js';
-import { isUniqueViolation } from '../common/prisma-errors.js';
 import { READ_TRANSACTION } from '../common/transaction-options.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -30,7 +26,16 @@ type Caller = Pick<
 >;
 
 export const JOB_NOT_OPEN = 'This job is not open for applications.';
-const ALREADY_APPLIED = 'You have already applied for this job.';
+
+/**
+ * Forms kept per phone per job (T-1716, D-1707). Past it the form still answers like a first one but stores
+ * nothing, so the reply never says whether a number applied.
+ */
+export const MAX_APPLICATIONS_PER_PHONE = 3;
+
+export function applicationReference(code: number): string {
+  return `APP-${String(code).padStart(4, '0')}`;
+}
 
 /** A public job is open while its requirement is open, approved and not archived. */
 const OPEN_JOB = {
@@ -104,8 +109,21 @@ export class JobApplicationsService {
       select: { id: true },
     });
     if (!job) throw new NotFoundException(JOB_NOT_OPEN);
-    try {
-      const row = await this.prisma.jobApplication.create({
+    const where = { requirementId: job.id, phone: dto.phone };
+    // One lock per job and phone, so two forms sent at once cannot both pass the count (T-1716).
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`job_application:${job.id}:${dto.phone}`}))`;
+      const sent = await tx.jobApplication.count({ where });
+      if (sent >= MAX_APPLICATIONS_PER_PHONE) {
+        // Same answer as a first application; the newest form's code stands in for a new one.
+        const latest = await tx.jobApplication.findFirstOrThrow({
+          where,
+          orderBy: { createdAt: 'desc' },
+          select: { code: true },
+        });
+        return { reference: applicationReference(latest.code) };
+      }
+      const row = await tx.jobApplication.create({
         data: {
           requirementId: job.id,
           name: dto.name,
@@ -119,12 +137,8 @@ export class JobApplicationsService {
         },
         select: { code: true },
       });
-      return { reference: `APP-${String(row.code).padStart(4, '0')}` };
-    } catch (error) {
-      if (isUniqueViolation(error))
-        throw new ConflictException(ALREADY_APPLIED);
-      throw error;
-    }
+      return { reference: applicationReference(row.code) };
+    });
   }
 
   // --- staff: the link ---
@@ -216,7 +230,19 @@ export class JobApplicationsService {
     ];
     if (query.requirementId)
       filters.push({ requirementId: query.requirementId });
-    if (query.source) filters.push({ source: query.source.toLowerCase() });
+    if (query.source)
+      filters.push({ source: cleanApplicationSource(query.source) });
+    if (query.createdFrom || query.createdTo) {
+      // Both days inclusive, India days.
+      filters.push({
+        createdAt: {
+          ...(query.createdFrom && { gte: indiaDayStart(query.createdFrom) }),
+          ...(query.createdTo && {
+            lt: indiaDayStart(addDays(query.createdTo, 1)),
+          }),
+        },
+      });
+    }
     if (query.unviewed) filters.push({ viewedAt: null });
     for (const word of words(query.skill ?? '')) {
       filters.push({

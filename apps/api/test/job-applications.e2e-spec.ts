@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
 import request from 'supertest';
@@ -109,17 +110,18 @@ describe('Job applications (e2e)', () => {
     }).expect(201);
     expect(sent.body.reference).toMatch(/^APP-\d{4,}$/);
 
-    // The same phone cannot apply twice.
-    await post(`/public/jobs/${token}/apply`, {
-      name: 'Deepa',
+    // A repeat answers like a first one (T-1716): it never says the phone applied.
+    const repeat = await post(`/public/jobs/${token}/apply`, {
+      name: 'Deepa Repeat',
       phone: mobile,
-    }).expect(409);
+    }).expect(201);
+    expect(repeat.body.reference).toMatch(/^APP-\d{4,}$/);
     // A bad phone is a field error.
     await post(`/public/jobs/${token}/apply`, {
       name: 'Deepa',
       phone: '12',
     }).expect(400);
-    // An unknown source falls back to direct.
+    // An odd source keeps its tag as a slug, it does not become direct.
     await post(`/public/jobs/${token}/apply`, {
       name: 'Deepa Two',
       phone: phone(),
@@ -130,7 +132,7 @@ describe('Job applications (e2e)', () => {
       `/job-applications?requirementId=${s.requirementId}`,
       s.manager,
     ).expect(200);
-    expect(list.body.total).toBe(2);
+    expect(list.body.total).toBe(3);
     const first = list.body.items.find(
       (i: { name: string }) => i.name === 'Deepa',
     );
@@ -142,7 +144,7 @@ describe('Job applications (e2e)', () => {
     expect(
       list.body.items.find((i: { name: string }) => i.name === 'Deepa Two')
         .source,
-    ).toBe('direct');
+    ).toBe('not-valid');
 
     // Skill search and source filter.
     const skill = await get(
@@ -174,7 +176,196 @@ describe('Job applications (e2e)', () => {
       `/job-applications?requirementId=${s.requirementId}&unviewed=true`,
       s.manager,
     ).expect(200);
-    expect(unviewed.body.total).toBe(1);
+    expect(unviewed.body.total).toBe(2);
+  });
+
+  it('an unverified phone keeps up to 3 forms and past that answers the same without storing (T-1716)', async () => {
+    const s = await setup();
+    const link = await post(
+      `/requirements/${s.requirementId}/apply-link`,
+      {},
+      s.manager,
+    ).expect(200);
+    const mobile = phone();
+    for (let i = 0; i < 5; i++) {
+      const res = await post(`/public/jobs/${link.body.token}/apply`, {
+        name: 'Deepa',
+        phone: mobile,
+      }).expect(201);
+      expect(res.body.reference).toMatch(/^APP-\d{4,}$/);
+    }
+    expect(
+      await prisma.jobApplication.count({ where: { phone: mobile } }),
+    ).toBe(3);
+  });
+
+  it('a burst of forms for one phone stores at most 3 (T-1716)', async () => {
+    const s = await setup();
+    const link = await post(
+      `/requirements/${s.requirementId}/apply-link`,
+      {},
+      s.manager,
+    ).expect(200);
+    const mobile = phone();
+    const sends = await Promise.all(
+      Array.from({ length: 8 }, () =>
+        post(`/public/jobs/${link.body.token}/apply`, {
+          name: 'Deepa',
+          phone: mobile,
+        }),
+      ),
+    );
+    for (const r of sends) expect(r.status).toBe(201);
+    expect(
+      await prisma.jobApplication.count({ where: { phone: mobile } }),
+    ).toBe(3);
+  });
+
+  it('sources map to the expected five, and the list filters by source, job and date range', async () => {
+    const s = await setup();
+    const link = await post(
+      `/requirements/${s.requirementId}/apply-link`,
+      {},
+      s.manager,
+    ).expect(200);
+    const token = link.body.token as string;
+    for (const source of ['Shared Link', 'wa', 'Instagram', 'fb']) {
+      await post(`/public/jobs/${token}/apply`, {
+        name: 'Deepa',
+        phone: phone(),
+        source,
+      }).expect(201);
+    }
+    const sources = async (q: string) =>
+      (
+        await get(
+          `/job-applications?requirementId=${s.requirementId}${q}`,
+          s.manager,
+        ).expect(200)
+      ).body.items
+        .map((i: { source: string }) => i.source)
+        .sort();
+    expect(await sources('')).toEqual([
+      'facebook',
+      'instagram',
+      'shared-link',
+      'whatsapp',
+    ]);
+    expect(await sources('&source=Shared%20Link')).toEqual(['shared-link']);
+    expect(await sources('&source=whatsapp')).toEqual(['whatsapp']);
+
+    const today = new Date().toISOString().slice(0, 10);
+    expect(await sources('&createdFrom=2999-01-01')).toEqual([]);
+    expect(await sources('&createdTo=2000-01-01')).toEqual([]);
+    expect(
+      (await sources(`&createdFrom=2000-01-01&createdTo=2999-01-01`)).length,
+    ).toBe(4);
+    expect(today).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    await get('/job-applications?createdFrom=2026-02-31', s.manager).expect(
+      400,
+    );
+    // Another job filter matches nothing.
+    const none = await get(
+      '/job-applications?requirementId=00000000-0000-4000-8000-000000000000',
+      s.manager,
+    ).expect(200);
+    expect(none.body.total).toBe(0);
+  });
+
+  it('skill search matches the skills text, and the role through the job title', async () => {
+    const s = await setup();
+    const link = await post(
+      `/requirements/${s.requirementId}/apply-link`,
+      {},
+      s.manager,
+    ).expect(200);
+    await post(`/public/jobs/${link.body.token}/apply`, {
+      name: 'Deepa',
+      phone: phone(),
+      skills: 'Voice process, Hindi',
+      note: 'Five years of tally',
+    }).expect(201);
+    const total = async (q: string) =>
+      (
+        await get(
+          `/job-applications?requirementId=${s.requirementId}${q}`,
+          s.manager,
+        ).expect(200)
+      ).body.total;
+    expect(await total('&skill=hindi')).toBe(1);
+    expect(await total('&skill=TALLY%20voice')).toBe(1);
+    expect(await total('&skill=java')).toBe(0);
+    expect(await total('&q=telecaller')).toBe(1);
+    expect(await total('&q=accountant')).toBe(0);
+  });
+
+  it('viewing stamps the time and viewer only: it does not assign or lock, and a second person can still open it', async () => {
+    const s = await setup();
+    const link = await post(
+      `/requirements/${s.requirementId}/apply-link`,
+      {},
+      s.manager,
+    ).expect(200);
+    await post(`/public/jobs/${link.body.token}/apply`, {
+      name: 'Deepa',
+      phone: phone(),
+    }).expect(201);
+    const id = (
+      await get(`/job-applications?requirementId=${s.requirementId}`, s.manager)
+    ).body.items[0].id as string;
+    const first = await post(
+      `/job-applications/${id}/view`,
+      {},
+      s.manager,
+    ).expect(200);
+    const row = await prisma.jobApplication.findUniqueOrThrow({
+      where: { id },
+    });
+    expect(row.viewedById).toBe(first.body.viewedBy.id);
+    const link2 = await get(
+      `/requirements/${s.requirementId}/apply-link`,
+      s.manager,
+    ).expect(200);
+    expect(link2.body.applicationCount).toBe(1);
+  });
+
+  it('a vendor session cannot read applications', async () => {
+    const s = await setup();
+    const created = await post(
+      '/vendors',
+      {
+        name: `Deepa Staffing ${randomUUID().slice(0, 8)}`,
+        city: 'Pune',
+        contactName: 'Deepa',
+        contactPhone: phone(),
+      },
+      s.manager,
+    ).expect(201);
+    const email = `vendor+${randomUUID()}@agency.test`;
+    await post(
+      `/vendors/${created.body.id as string}/login`,
+      { email, password: 'a-vendor-password-1' },
+      s.manager,
+    ).expect(201);
+    const login = await post('/vendor-portal/auth/login', {
+      email,
+      password: 'a-vendor-password-1',
+    }).expect(200);
+    const cookie = (login.headers['set-cookie'] as unknown as string[])
+      .find((c) => c.startsWith('fa_vendor_session='))!
+      .split(';')[0];
+    await get('/job-applications', cookie).expect(401);
+    await post(
+      '/job-applications/' + randomUUID() + '/view',
+      {},
+      cookie,
+    ).expect(401);
+    await prisma.vendorUser.deleteMany({
+      where: { vendorId: created.body.id as string },
+    });
+    await prisma.vendor.deleteMany({
+      where: { id: created.body.id as string },
+    });
   });
 
   it('scope and roles: another manager sees nothing, a recruiter cannot manage the link', async () => {

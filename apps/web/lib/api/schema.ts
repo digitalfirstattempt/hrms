@@ -37139,13 +37139,6 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description This phone number already applied. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
             /** @description Too many requests from this address. `Retry-After` gives the wait in seconds. */
             429: {
                 headers: {
@@ -37162,9 +37155,13 @@ export interface operations {
                 pageSize?: number;
                 /** @description Search text. */
                 q?: string;
+                /** @description Sent on or after this India day (YYYY-MM-DD). */
+                createdFrom?: string;
+                /** @description Sent on or before this India day (YYYY-MM-DD). */
+                createdTo?: string;
                 /** @description Only this requirement. */
                 requirementId?: string;
-                /** @description Only this source (exact, lower-case). */
+                /** @description Only this source (website, whatsapp, facebook, instagram, shared-link, or another tag). */
                 source?: string;
                 /** @description Skill search: every word must appear in the skills or note. */
                 skill?: string;

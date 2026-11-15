@@ -1,6 +1,6 @@
 "use client";
 
-import { DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, findNavItem } from "@fa/shared";
+import { APPLICATION_SOURCES, DEFAULT_PAGE_SIZE, ROLE_LABEL, applicationSourceLabel, canAccess, findNavItem } from "@fa/shared";
 import { Inbox, Lock } from "lucide-react";
 import { useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
@@ -19,7 +19,7 @@ import { useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
 import { ViewSwitch } from "../../_components/view-switch";
-import { useJobApplications, useViewJobApplication, type JobApplication } from "../../_components/queries";
+import { useApplicationJobOptions, useJobApplications, useViewJobApplication, type JobApplication } from "../../_components/queries";
 
 const ALL = "all";
 
@@ -43,6 +43,10 @@ function ApplicationsBody() {
   const skill = get("skill");
   const source = get("source");
   const unviewed = get("view") === "unviewed";
+  const requirementId = get("job");
+  const createdFrom = get("from");
+  const createdTo = get("to");
+  const jobs = useApplicationJobOptions();
   const [openId, setOpenId] = useState<string | null>(null);
   const view = useViewJobApplication();
 
@@ -51,6 +55,9 @@ function ApplicationsBody() {
     skill: skill || undefined,
     source: source || undefined,
     unviewed: unviewed || undefined,
+    requirementId: requirementId || undefined,
+    createdFrom: createdFrom || undefined,
+    createdTo: createdTo || undefined,
     page,
     pageSize: DEFAULT_PAGE_SIZE,
   });
@@ -59,9 +66,9 @@ function ApplicationsBody() {
   const onSearch = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    setParams({ q: String(form.get("q") ?? "").trim(), skill: String(form.get("skill") ?? "").trim(), source: String(form.get("source") ?? "").trim().toLowerCase(), page: null });
+    setParams({ q: String(form.get("q") ?? "").trim(), skill: String(form.get("skill") ?? "").trim(), source: String(form.get("source") ?? "").trim().toLowerCase(), from: String(form.get("from") ?? ""), to: String(form.get("to") ?? ""), page: null });
   };
-  const filtered = Boolean(q || skill || source || unviewed);
+  const filtered = Boolean(q || skill || source || unviewed || requirementId || createdFrom || createdTo);
 
   const toggle = (row: JobApplication) => {
     if (openId === row.id) {
@@ -83,7 +90,27 @@ function ApplicationsBody() {
         <form role="search" onSubmit={onSearch} className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-end">
           <SearchInput value={q} placeholder="Search name, phone or job" label="Search applications" />
           <Input key={`skill-${skill}`} name="skill" defaultValue={skill} placeholder="Skills, e.g. excel tally" aria-label="Search by skill" className="sm:w-52" maxLength={100} />
-          <Input key={`source-${source}`} name="source" defaultValue={source} placeholder="Source, e.g. linkedin" aria-label="Filter by source" className="sm:w-44" maxLength={40} />
+          <Input key={`source-${source}`} name="source" defaultValue={source} placeholder="Source, e.g. whatsapp" aria-label="Filter by source" list="application-sources" className="sm:w-44" maxLength={40} />
+          <datalist id="application-sources">
+            {APPLICATION_SOURCES.map((tag) => (
+              <option key={tag} value={tag} label={applicationSourceLabel(tag)} />
+            ))}
+          </datalist>
+          <Select value={requirementId || ALL} onValueChange={(v) => setParams({ job: v === ALL ? null : v, page: null })}>
+            <SelectTrigger className="w-full sm:w-52" aria-label="Filter by job">
+              <SelectValue placeholder="All jobs" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>All jobs</SelectItem>
+              {jobs.data?.items.map((job) => (
+                <SelectItem key={job.id} value={job.id}>
+                  {requirementCode(job.code)} · {job.title}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Input key={`from-${createdFrom}`} type="date" name="from" defaultValue={createdFrom} aria-label="Sent from date" className="sm:w-40" />
+          <Input key={`to-${createdTo}`} type="date" name="to" defaultValue={createdTo} aria-label="Sent to date" className="sm:w-40" />
           <Select value={unviewed ? "unviewed" : ALL} onValueChange={(v) => setParams({ view: v === ALL ? null : v, page: null })}>
             <SelectTrigger className="w-full sm:w-44" aria-label="Filter by seen">
               <SelectValue />
@@ -143,7 +170,7 @@ function ApplicationsBody() {
 function SourceText({ row }: { row: JobApplication }) {
   return (
     <span className="block">
-      <span className="block">{row.source}</span>
+      <span className="block">{applicationSourceLabel(row.source)}</span>
       {(row.utmMedium || row.utmCampaign) && <span className="block text-xs text-muted-foreground">{[row.utmMedium, row.utmCampaign].filter(Boolean).join(" · ")}</span>}
     </span>
   );
@@ -157,7 +184,11 @@ function ApplicationRow({ row, open, onToggle }: { row: JobApplication; open: bo
         <TableCell className="whitespace-normal sm:whitespace-nowrap">
           <span className="block font-medium">
             {row.name}
-            {!row.viewedAt && <span className="ml-2 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-normal text-primary">New</span>}
+            {row.viewedAt ? (
+              <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-xs font-normal text-muted-foreground">Viewed</span>
+            ) : (
+              <span className="ml-2 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-normal text-primary">New</span>
+            )}
           </span>
           <span className="block text-xs text-muted-foreground">
             {row.phone}

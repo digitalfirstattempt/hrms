@@ -40,8 +40,23 @@ export function RequirementApplyLink({ requirementId, canEdit }: { requirementId
   return (
     <section aria-labelledby="apply-link-heading" className="grid grid-cols-[minmax(0,1fr)] gap-3">
       <h3 id="apply-link-heading" className="text-sm font-semibold">
-        Public apply link
+        Publish on website
       </h3>
+      <div role="group" aria-label="Publish on website" className="flex gap-2">
+        {[true, false].map((on) => (
+          <Button
+            key={String(on)}
+            type="button"
+            size="sm"
+            variant={Boolean(url) === on ? "default" : "outline"}
+            aria-pressed={Boolean(url) === on}
+            disabled={!canEdit || set.isPending}
+            onClick={() => Boolean(url) !== on && set.mutate(on)}
+          >
+            {on ? "Yes" : "No"}
+          </Button>
+        ))}
+      </div>
       {url ? (
         <>
           <p className="rounded-md border bg-muted px-3 py-2 font-mono text-xs break-all" data-testid="apply-link-url">
@@ -55,7 +70,7 @@ export function RequirementApplyLink({ requirementId, canEdit }: { requirementId
           </p>
         </>
       ) : (
-        <p className="text-sm text-muted-foreground">No public page yet. Turn it on to get a link you can post anywhere. It shows the job title and description, never the client.</p>
+        <p className="text-sm text-muted-foreground">Not published. Choose Yes to get a link you can post anywhere. It shows the job title and description, never the client. The page closes by itself when the job is no longer open.</p>
       )}
       {set.error && (
         <ErrorNote variant="plain" size="xs">
@@ -66,11 +81,6 @@ export function RequirementApplyLink({ requirementId, canEdit }: { requirementId
         {url && (
           <Button type="button" variant="outline" size="sm" onClick={copy}>
             Copy link
-          </Button>
-        )}
-        {canEdit && (
-          <Button type="button" variant={url ? "outline" : "default"} size="sm" disabled={set.isPending} onClick={() => set.mutate(!url)}>
-            {url ? "Turn off" : "Turn on public link"}
           </Button>
         )}
       </div>
