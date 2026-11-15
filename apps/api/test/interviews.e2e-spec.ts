@@ -1,5 +1,6 @@
 import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomInt, randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { INestApplication } from '@nestjs/common';
 import { ROLES, type InterviewStatus, type Stage } from '@fa/shared';
 import request from 'supertest';
@@ -334,6 +335,52 @@ describe('Interviews (e2e)', () => {
       expect(await sheet('FRESH')).toBe(1);
       expect(await sheet('RESCHEDULED')).toBe(1);
       await get(recCookie, '/interviews?lineup=OLD').expect(400);
+    });
+
+    it('the migration backfill sets the original time from the first change-log row, else the current time (T-1723)', async () => {
+      const { recCookie, interview } = await scheduled();
+      await patch(recCookie, `/interviews/${interview.id}`, {
+        scheduledAt: iso(5 * DAY_MS),
+        note: 'Moved',
+      }).expect(200);
+      const noLog = await scheduled();
+      // Simulate rows from before the column: clear it, drop the log of the second one.
+      await prisma.interview.updateMany({
+        where: { id: { in: [interview.id, noLog.interview.id] } },
+        data: { originalScheduledAt: null },
+      });
+      await prisma.interviewChange.deleteMany({
+        where: { interviewId: noLog.interview.id },
+      });
+      const sql = readFileSync(
+        new URL(
+          './../prisma/migrations/20261206000100_interview_original_scheduled_at/migration.sql',
+          import.meta.url,
+        ),
+        'utf8',
+      );
+      const backfill = sql.slice(sql.indexOf('UPDATE'));
+      // Only these two rows: the statement is the migration's, scoped by id.
+      await prisma.$executeRawUnsafe(
+        backfill.replace(
+          /;\s*$/,
+          ` WHERE i."id" IN ('${interview.id}', '${noLog.interview.id}');`,
+        ),
+      );
+      const rows = await prisma.interview.findMany({
+        where: { id: { in: [interview.id, noLog.interview.id] } },
+        select: { id: true, originalScheduledAt: true, scheduledAt: true },
+      });
+      const byId = new Map(rows.map((r) => [r.id, r]));
+      expect(byId.get(interview.id)?.originalScheduledAt?.toISOString()).toBe(
+        interview.scheduledAt,
+      );
+      expect(byId.get(interview.id)?.scheduledAt.toISOString()).not.toBe(
+        interview.scheduledAt,
+      );
+      expect(byId.get(noLog.interview.id)?.originalScheduledAt).toEqual(
+        byId.get(noLog.interview.id)?.scheduledAt,
+      );
     });
 
     it('a re-done round keeps its trail: reschedule, cancel, then a new time re-opens it', async () => {

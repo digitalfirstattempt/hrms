@@ -514,6 +514,20 @@ describe('InterviewsService.update: a new time', () => {
     ).not.toHaveProperty('originalScheduledAt');
   });
 
+  it('logs the new date, the old date and the reason on a reschedule (T-1723, Excel FLOW-033)', async () => {
+    const { prisma, tx } = mock();
+    await service(prisma).update(
+      caller(),
+      INTERVIEW,
+      updateDto({ scheduledAt: T1.toISOString(), note: 'Client asked' }),
+    );
+    expect(tx.interviewChange.create.mock.calls[0]?.[0].data).toMatchObject({
+      fromScheduledAt: T0,
+      toScheduledAt: T1,
+      note: 'Client asked',
+    });
+  });
+
   it('writes a null note when none is given', async () => {
     const { prisma, tx } = mock();
     await service(prisma).update(
