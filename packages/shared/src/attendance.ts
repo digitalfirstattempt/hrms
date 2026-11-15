@@ -98,12 +98,12 @@ export const BREAK_CATEGORY_LABEL: Record<BreakCategory, string> = {
   TEA: "Tea",
 };
 
-/** Where a day's active-hours shortfall is (T-1634): approved = excused, rejected = stands. The Prisma enum `ShortfallStatus` uses this list. */
+/** Where a day's active-hours shortfall is (T-1634): approved = the day counts as a half day (D-1726), rejected and waiting = a full day. The Prisma enum `ShortfallStatus` uses this list. */
 export const SHORTFALL_STATUSES = ["PENDING", "APPROVED", "REJECTED"] as const;
 export type ShortfallStatus = (typeof SHORTFALL_STATUSES)[number];
 
 export const SHORTFALL_STATUS_LABEL: Record<ShortfallStatus, string> = {
   PENDING: "Waiting",
-  APPROVED: "Excused",
-  REJECTED: "Not excused",
+  APPROVED: "Half day",
+  REJECTED: "Full day",
 };

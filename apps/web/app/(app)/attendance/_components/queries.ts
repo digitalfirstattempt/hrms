@@ -17,6 +17,29 @@ export type AttendanceListParams = NonNullable<operations["AttendanceController_
 export type TeamAttendanceParams = NonNullable<operations["AttendanceController_team"]["parameters"]["query"]>;
 export type PresenceParams = NonNullable<operations["AttendanceController_presenceBoard"]["parameters"]["query"]>;
 export type LeaveListParams = NonNullable<operations["LeavesController_list"]["parameters"]["query"]>;
+export type Shortfall = components["schemas"]["ShortfallResponse"];
+export type ShortfallListParams = NonNullable<operations["ShortfallsController_list"]["parameters"]["query"]>;
+
+/** One page of active-hours shortfalls in the caller's scope (`GET /attendance/shortfalls`, T-1634). Leads only. */
+export function useShortfalls(params: ShortfallListParams) {
+  return useQuery({
+    queryKey: [ATTENDANCE, "shortfalls", params],
+    queryFn: () => unwrap(api.GET("/attendance/shortfalls", { params: { query: params } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Approve (the day counts as a half day, D-1726) or reject; both need a remark. */
+export function useDecideShortfall() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, action, note }: { id: string; action: "approve" | "reject"; note: string }) =>
+      action === "approve"
+        ? unwrap(api.POST("/attendance/shortfalls/{id}/approve", { params: { path: { id } }, body: { note } }))
+        : unwrap(api.POST("/attendance/shortfalls/{id}/reject", { params: { path: { id } }, body: { note } })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [ATTENDANCE] }),
+  });
+}
 
 /** Every key of this module starts with the slug, so one invalidation refreshes check-ins, the board and leave. */
 const ATTENDANCE = "attendance";

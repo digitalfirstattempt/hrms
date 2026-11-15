@@ -19981,7 +19981,8 @@
                 "SUPPORT_REQUEST_UPDATED",
                 "HEADCOUNT_UNDER_COMMITMENT",
                 "CANDIDATE_SELECTED",
-                "INVOICE_EXPECTED_DUE"
+                "INVOICE_EXPECTED_DUE",
+                "SHORTFALL_RAISED"
               ]
             }
           }
@@ -40219,7 +40220,8 @@
                 "SUPPORT_REQUEST_UPDATED",
                 "HEADCOUNT_UNDER_COMMITMENT",
                 "CANDIDATE_SELECTED",
-                "INVOICE_EXPECTED_DUE"
+                "INVOICE_EXPECTED_DUE",
+                "SHORTFALL_RAISED"
               ],
               "type": "string"
             }
@@ -61562,7 +61564,8 @@
               "SUPPORT_REQUEST_UPDATED",
               "HEADCOUNT_UNDER_COMMITMENT",
               "CANDIDATE_SELECTED",
-              "INVOICE_EXPECTED_DUE"
+              "INVOICE_EXPECTED_DUE",
+              "SHORTFALL_RAISED"
             ]
           },
           "message": {
@@ -61722,7 +61725,8 @@
                 "SUPPORT_REQUEST_UPDATED",
                 "HEADCOUNT_UNDER_COMMITMENT",
                 "CANDIDATE_SELECTED",
-                "INVOICE_EXPECTED_DUE"
+                "INVOICE_EXPECTED_DUE",
+                "SHORTFALL_RAISED"
               ]
             }
           }
@@ -61794,7 +61798,8 @@
                 "SUPPORT_REQUEST_UPDATED",
                 "HEADCOUNT_UNDER_COMMITMENT",
                 "CANDIDATE_SELECTED",
-                "INVOICE_EXPECTED_DUE"
+                "INVOICE_EXPECTED_DUE",
+                "SHORTFALL_RAISED"
               ]
             }
           }
@@ -84319,7 +84324,8 @@
               "SUPPORT_REQUEST_UPDATED",
               "HEADCOUNT_UNDER_COMMITMENT",
               "CANDIDATE_SELECTED",
-              "INVOICE_EXPECTED_DUE"
+              "INVOICE_EXPECTED_DUE",
+              "SHORTFALL_RAISED"
             ]
           },
           "label": {
