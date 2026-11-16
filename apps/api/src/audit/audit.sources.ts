@@ -992,6 +992,36 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     subject: through('vendor_users', 'seatId', 'vendorId', 'vendors'),
     detail: `'By ' || ${lookup('vendor_users', 'actorId', 'email')}`,
   },
+  {
+    // Which recruiter a vendor is mapped to (T-1902, D-1735): from and to are user ids, shown as names.
+    key: 'vendor-recruiter',
+    table: 'vendor_recruiter_changes',
+    area: 'VENDORS',
+    actor: ACTOR,
+    action: `'Vendor recruiter: ' || concat_ws(' → ', COALESCE(${lookup('users', 'fromRecruiterId')}, 'none'), COALESCE(${lookup('users', 'toRecruiterId')}, 'none'))`,
+    subject: lookup('vendors', 'vendorId'),
+    detail: null,
+  },
+  {
+    // Payout terms on a requirement (T-1733): the figures stay on the requirement screen.
+    key: 'requirement-payout-term',
+    table: 'requirement_payout_term_changes',
+    area: 'REQUIREMENTS',
+    actor: ACTOR,
+    action: `'Payout terms changed'`,
+    subject: lookup('requirements', 'requirementId', 'title'),
+    detail: null,
+  },
+  {
+    // A remark on a job application (the remark text is not copied here).
+    key: 'job-application-remark',
+    table: 'job_application_remark_changes',
+    area: 'PIPELINE',
+    actor: ACTOR,
+    action: `'Application remark changed'`,
+    subject: null,
+    detail: null,
+  },
 ];
 
 /**
