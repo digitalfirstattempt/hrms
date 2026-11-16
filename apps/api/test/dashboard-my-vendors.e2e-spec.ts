@@ -6,7 +6,13 @@ import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { indiaDay, toDbDate } from './../src/common/date-only.js';
 import type { MyVendorsResponse } from './../src/dashboard/dto/my-vendors.response.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
-import { type TestUser, bootApp, createDeepa, sessionFor, userIds } from './helpers.js';
+import {
+  type TestUser,
+  bootApp,
+  createDeepa,
+  sessionFor,
+  userIds,
+} from './helpers.js';
 
 /**
  * The Recruiter dashboard's partner card (T-1795, Excel ORG-009): vendors a Recruiter works with and their own
@@ -60,7 +66,9 @@ describe('Dashboard my vendors (e2e, T-1795)', () => {
       data: {
         agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa ${run} candidate`,
-        phone: `9${Math.floor(Math.random() * 1e9).toString().padStart(9, '0')}`,
+        phone: `9${Math.floor(Math.random() * 1e9)
+          .toString()
+          .padStart(9, '0')}`,
         ownerId: owner.id,
         vendorId: vid,
         vendorConsentAt: vid ? new Date() : null,
@@ -121,7 +129,12 @@ describe('Dashboard my vendors (e2e, T-1795)', () => {
     });
     clientId = client.id;
     const requirement = await prisma.requirement.create({
-      data: { clientId, title: `Deepa ${run} shared`, openings: 3, createdById: manager.id },
+      data: {
+        clientId,
+        title: `Deepa ${run} shared`,
+        openings: 3,
+        createdById: manager.id,
+      },
       select: { id: true },
     });
     requirementId = requirement.id;
@@ -147,10 +160,16 @@ describe('Dashboard my vendors (e2e, T-1795)', () => {
     await prisma.interview.deleteMany({ where: own });
     await prisma.joining.deleteMany({ where: own });
     await prisma.submissionStageChange.deleteMany({ where: own });
-    await prisma.submission.deleteMany({ where: { candidateId: { in: candidateIds } } });
+    await prisma.submission.deleteMany({
+      where: { candidateId: { in: candidateIds } },
+    });
     await prisma.candidate.deleteMany({ where: { id: { in: candidateIds } } });
-    await prisma.vendorRequirement.deleteMany({ where: { vendorId: { in: vendorIds } } });
-    await prisma.requirementAssignmentChange.deleteMany({ where: { userId: me.id } });
+    await prisma.vendorRequirement.deleteMany({
+      where: { vendorId: { in: vendorIds } },
+    });
+    await prisma.requirementAssignmentChange.deleteMany({
+      where: { userId: me.id },
+    });
     await prisma.requirementAssignment.deleteMany({ where: { userId: me.id } });
     await prisma.requirement.deleteMany({ where: { clientId } });
     await prisma.vendor.deleteMany({ where: { id: { in: vendorIds } } });

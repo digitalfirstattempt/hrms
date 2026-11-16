@@ -46,9 +46,8 @@ describe("useSuggestions", () => {
   it("reads GET /assistant/suggestions and never retries or refetches on its own", async () => {
     const day = { day: "2026-11-01", generatedAt: "2026-11-01T04:00:00Z", items: ["Clear the stale submissions."] };
     client.GET.mockReturnValue(ok(day));
-    const options = useSuggestions(true) as unknown as Options & { enabled: boolean; retry: boolean; refetchOnWindowFocus: boolean };
+    const options = useSuggestions() as unknown as Options & { retry: boolean; refetchOnWindowFocus: boolean };
     expect(options.queryKey).toEqual(["ai", "suggestions"]);
-    expect(options.enabled).toBe(true);
     // Each try may call the AI service, so a failure is shown with a button, not retried.
     expect(options.retry).toBe(false);
     expect(options.refetchOnWindowFocus).toBe(false);
@@ -56,13 +55,9 @@ describe("useSuggestions", () => {
     expect(client.GET).toHaveBeenCalledWith("/assistant/suggestions");
   });
 
-  it("is off while the key is not known to be set", () => {
-    expect((useSuggestions(false) as unknown as { enabled: boolean }).enabled).toBe(false);
-  });
-
   it("throws the API's sentence for a 503", async () => {
     client.GET.mockReturnValue(failed(503, { message: "The AI assistant is not set up yet." }));
-    const options = useSuggestions(true) as unknown as Options;
+    const options = useSuggestions() as unknown as Options;
     await expect(options.queryFn?.()).rejects.toMatchObject({ status: 503, message: "The AI assistant is not set up yet." });
   });
 });

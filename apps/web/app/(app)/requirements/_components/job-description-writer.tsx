@@ -15,7 +15,8 @@ import { useDraftJobDescription, useJobDescriptionStatus } from "./queries";
  * "Write with AI" for the job description (T-801, F-025). Opens a small panel for skills, experience and
  * client notes; with the job title from the form it asks the API for a draft and hands the text to
  * `onDraft`. The API gets only these four typed values, never a record, and saves nothing: the person
- * edits the text and saves the requirement. Without an AI key on the server the button is off and says so.
+ * edits the text and saves the requirement. With AI off for the agency (the default) or no key on the server
+ * the same panel fills a template instead, and nothing goes to an AI service (T-1910, D-1910).
  */
 export function JobDescriptionWriter({ getTitle, onDraft }: { getTitle: () => string; onDraft: (text: string) => void }) {
   const status = useJobDescriptionStatus(true);
@@ -27,7 +28,7 @@ export function JobDescriptionWriter({ getTitle, onDraft }: { getTitle: () => st
   const [titleError, setTitleError] = useState<string | null>(null);
 
   const enabled = status.data?.enabled === true;
-  const setUp = status.data !== undefined;
+  const ready = status.data !== undefined;
 
   const write = () => {
     const title = getTitle();
@@ -56,18 +57,18 @@ export function JobDescriptionWriter({ getTitle, onDraft }: { getTitle: () => st
   return (
     <div className="grid min-w-0 gap-2">
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" variant="outline" size="sm" disabled={!enabled} aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+        <Button type="button" variant="outline" size="sm" disabled={!ready} aria-expanded={open} onClick={() => setOpen((v) => !v)}>
           <Sparkles aria-hidden />
-          Write with AI
+          {enabled ? "Write with AI" : "Fill from template"}
         </Button>
-        {setUp && !enabled && (
-          <p className="text-xs text-muted-foreground">AI is not set up yet. Ask the Owner to add the key. You can still write the description yourself.</p>
-        )}
+        {ready && !enabled && <p className="text-xs text-muted-foreground">AI is off for your agency. A template fills the description; you edit it.</p>}
       </div>
-      {open && enabled && (
-        <div className="grid min-w-0 gap-3 rounded-lg border bg-muted/30 p-3" role="group" aria-label="Write with AI">
+      {open && ready && (
+        <div className="grid min-w-0 gap-3 rounded-lg border bg-muted/30 p-3" role="group" aria-label={enabled ? "Write with AI" : "Fill from template"}>
           <p className="text-xs text-muted-foreground">
-            The job title above and what you type here go to the AI service. Nothing else is sent, and nothing is saved until you save the requirement.
+            {enabled
+              ? "The job title above and what you type here go to the AI service. Nothing else is sent, and nothing is saved until you save the requirement."
+              : "The job title above and what you type here fill a template. Nothing goes to an AI service, and nothing is saved until you save the requirement."}
           </p>
           <Field id="ai-skills" label="Skills">
             <Input
@@ -105,7 +106,7 @@ export function JobDescriptionWriter({ getTitle, onDraft }: { getTitle: () => st
           {draft.error && <ErrorNote size="xs">{errorMessage(draft.error)}</ErrorNote>}
           <div className="flex justify-end">
             <Button type="button" size="sm" disabled={draft.isPending} onClick={write}>
-              {draft.isPending ? "Writing…" : "Write draft"}
+              {draft.isPending ? "Writing…" : enabled ? "Write draft" : "Fill template"}
             </Button>
           </div>
         </div>

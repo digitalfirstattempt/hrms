@@ -21,13 +21,12 @@ export function useAssistantStatus() {
 /**
  * Today's "what to focus on" items (`GET /assistant/suggestions`, T-810). The API writes them once a day and keeps them, so a repeat is
  * free; a failure is not kept, so nothing here retries on its own (each try may call the AI service) and a focus change does not refetch.
- * `enabled` is false while no key is set or for a role that may not read them.
+ * With AI off for the agency the API answers from fixed rules (`source: "RULES"`, T-1910), so it always has an answer.
  */
-export function useSuggestions(enabled: boolean) {
+export function useSuggestions() {
   return useQuery({
     queryKey: ["ai", "suggestions"],
     queryFn: () => unwrap(api.GET("/assistant/suggestions")),
-    enabled,
     retry: false,
     refetchOnWindowFocus: false,
     staleTime: 30 * 60_000,

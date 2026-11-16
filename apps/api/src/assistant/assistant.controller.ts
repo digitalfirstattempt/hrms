@@ -77,8 +77,10 @@ export class AssistantController {
   @Get('job-description/status')
   @Roles(...JOB_DESCRIPTION_ROLES)
   @ApiOkResponse({ type: AssistantStatusResponse })
-  jobDescriptionStatus(): AssistantStatusResponse {
-    return this.jobDescriptions.status();
+  jobDescriptionStatus(
+    @CurrentUser() user: SessionUser,
+  ): Promise<AssistantStatusResponse> {
+    return this.jobDescriptions.status(user);
   }
 
   /** A draft for the requirement form (T-801). Nothing is saved: the person edits the text and saves the requirement. */

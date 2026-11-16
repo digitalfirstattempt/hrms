@@ -88,6 +88,7 @@ describe('SubmissionsService', () => {
     candidateField: { findMany: ReturnType<typeof vi.fn> };
     joining: { findUnique: ReturnType<typeof vi.fn> };
     requirement: { findFirst: ReturnType<typeof vi.fn> };
+    user: { findFirst: ReturnType<typeof vi.fn> };
     $transaction: ReturnType<typeof vi.fn>;
   };
   let tx: {
@@ -155,6 +156,7 @@ describe('SubmissionsService', () => {
         findFirst: vi.fn().mockResolvedValue(row()),
         create: vi.fn().mockResolvedValue(row('INTERESTED', [CREATED])),
       },
+      user: { findFirst: vi.fn().mockResolvedValue(null) },
       submissionStageChange: {
         findMany: vi.fn().mockResolvedValue([]),
         count: vi.fn().mockResolvedValue(0),
@@ -326,6 +328,8 @@ describe('SubmissionsService', () => {
   describe('create', () => {
     it('puts the candidate forward at Interested, owned by the caller, with the first log row', async () => {
       prisma.submission.findFirst.mockResolvedValue(null);
+      // No earlier pipeline of this candidate: nothing is reused (T-1912).
+      prisma.submission.findMany.mockResolvedValueOnce([]);
       const res = await service.create(as('TL'), {
         candidateId: CANDIDATE,
         requirementId: REQUIREMENT,
@@ -365,6 +369,7 @@ describe('SubmissionsService', () => {
         },
         submission: {
           findFirst: vi.fn().mockResolvedValue(null),
+          findMany: vi.fn().mockResolvedValue([]),
           create: vi.fn().mockResolvedValue(row()),
         },
       };

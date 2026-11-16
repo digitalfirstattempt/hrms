@@ -1,10 +1,8 @@
-import { ServiceUnavailableException } from '@nestjs/common';
 import type {
   AssistantFacts,
   FocusFacts,
   TeamNumbers,
 } from './assistant-facts.js';
-import { NOT_SET_UP } from './assistant.service.js';
 import type { TeamReportDto } from './dto/team-report.dto.js';
 import type { PlainWriter } from './plain-writer.js';
 import {
@@ -27,7 +25,13 @@ const team: TeamNumbers = {
   counts,
   previousCounts: { ...counts, submissions: 6 },
 };
-const attention = { today: '2026-11-01' } as FocusFacts;
+const attention: FocusFacts = {
+  today: '2026-11-01',
+  staleSubmissions: { count: 0, notMovedForDays: 7, candidateCodes: [] },
+  interviewsToday: 0,
+  overdueFollowUps: 0,
+  openRequirementsWithNoCandidate: { count: 0, codes: [] },
+};
 const user = {
   agencyId: '00000000-0000-4000-8000-000000000001',
   id: 'u1',
@@ -39,13 +43,15 @@ const now = new Date('2026-11-01T06:30:00Z');
 
 function build(text = 'Submissions rose from 6 to 8.') {
   const write = vi.fn().mockResolvedValue(text);
-  const writer = { enabled: true, write } as unknown as PlainWriter;
+  const available = vi.fn().mockResolvedValue(true);
+  const writer = { available, write } as unknown as PlainWriter;
   const facts = {
     team: vi.fn().mockResolvedValue(team),
     focus: vi.fn().mockResolvedValue(attention),
   };
   return {
     write,
+    available,
     writer,
     facts,
     service: new TeamReportService(facts as unknown as AssistantFacts, writer),
@@ -61,14 +67,19 @@ describe('teamReportPrompt', () => {
 });
 
 describe('TeamReportService', () => {
-  it('is off without a key: 503 before any query or model call', async () => {
-    const { service, writer, facts, write } = build();
-    (writer as { enabled: boolean }).enabled = false;
-    await expect(service.write(user, dto, now)).rejects.toThrow(
-      new ServiceUnavailableException(NOT_SET_UP),
-    );
-    expect(facts.team).not.toHaveBeenCalled();
-    expect(facts.focus).not.toHaveBeenCalled();
+  it('is off for the agency: a report from fixed rules over the same counts, no model call', async () => {
+    const { service, available, write } = build();
+    available.mockResolvedValue(false);
+    const res = await service.write(user, dto, now);
+    expect(res).toMatchObject({
+      period: 'WEEK',
+      from: '2026-10-26',
+      to: '2026-11-01',
+      source: 'RULES',
+    });
+    expect(res.report).toContain('submissions up from 6 to 8');
+    expect(res.report).toContain('joinings stayed flat at 1');
+    expect(res.report).toContain('Joinings were 12.5% of submissions.');
     expect(write).not.toHaveBeenCalled();
   });
 
@@ -79,6 +90,7 @@ describe('TeamReportService', () => {
       from: '2026-10-26',
       to: '2026-11-01',
       report: 'Submissions rose from 6 to 8.',
+      source: 'AI',
     });
     expect(facts.team).toHaveBeenCalledWith(user, 'WEEK', now);
     const request = write.mock.calls[0]?.[0] as {

@@ -6,16 +6,15 @@ import { ApiError } from "@/lib/api/errors";
 import { installDomPolyfills } from "@/lib/testing/dom";
 import { TeamReportButton } from "./team-report-dialog";
 
-const hooks = vi.hoisted(() => ({ useAssistantStatus: vi.fn(), useTeamReport: vi.fn(), useCurrentUser: vi.fn() }));
-vi.mock("@/lib/assistant", () => ({ useAssistantStatus: hooks.useAssistantStatus, useTeamReport: hooks.useTeamReport }));
+const hooks = vi.hoisted(() => ({ useTeamReport: vi.fn(), useCurrentUser: vi.fn() }));
+vi.mock("@/lib/assistant", () => ({ useTeamReport: hooks.useTeamReport }));
 vi.mock("@/lib/session", () => ({ useCurrentUser: hooks.useCurrentUser }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const mutate = vi.fn();
 
-function setup({ role = "MANAGER", enabled = true, write = {} as Record<string, unknown> } = {}) {
+function setup({ role = "MANAGER", write = {} as Record<string, unknown> } = {}) {
   hooks.useCurrentUser.mockReturnValue({ role });
-  hooks.useAssistantStatus.mockReturnValue({ data: { enabled } });
   hooks.useTeamReport.mockReturnValue({ mutate, isPending: false, error: null, data: undefined, ...write });
   render(<TeamReportButton />);
   return userEvent.setup();
@@ -24,7 +23,7 @@ function setup({ role = "MANAGER", enabled = true, write = {} as Record<string, 
 beforeEach(() => {
   installDomPolyfills();
   mutate.mockReset();
-  hooks.useAssistantStatus.mockReset();
+  hooks.useTeamReport.mockReset();
 });
 afterEach(cleanup);
 
@@ -32,20 +31,13 @@ describe("TeamReportButton", () => {
   it.each(["RECRUITER", "ACCOUNTS"])("is not shown to %s", (role) => {
     setup({ role });
     expect(screen.queryByRole("button", { name: /Team report/ })).toBeNull();
-    expect(hooks.useAssistantStatus).not.toHaveBeenCalled();
+    expect(hooks.useTeamReport).not.toHaveBeenCalled();
   });
 
   it.each(["BOSS", "MANAGER", "TL"])("is shown to %s and asks nothing until opened", (role) => {
     setup({ role });
     expect(screen.getByRole("button", { name: /Team report/ })).toBeTruthy();
-    expect(hooks.useAssistantStatus).not.toHaveBeenCalled();
-  });
-
-  it("says AI is not set up when the server has no key, with no way to write", async () => {
-    const user = setup({ enabled: false });
-    await user.click(screen.getByRole("button", { name: /Team report/ }));
-    expect(screen.getByText(/AI is not set up yet/)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Write report" })).toBeNull();
+    expect(hooks.useTeamReport).not.toHaveBeenCalled();
   });
 
   it("writes the report for this week by default", async () => {
@@ -56,12 +48,19 @@ describe("TeamReportButton", () => {
   });
 
   it("shows the report with its dates and a copy button, and writes again", async () => {
-    const user = setup({ write: { data: { period: "MONTH", from: "2026-11-01", to: "2026-11-10", report: "Submissions rose from 6 to 8." } } });
+    const user = setup({ write: { data: { period: "MONTH", from: "2026-11-01", to: "2026-11-10", report: "Submissions rose from 6 to 8.", source: "AI" } } });
     await user.click(screen.getByRole("button", { name: /Team report/ }));
     expect(screen.getByTestId("team-report-text").textContent).toBe("Submissions rose from 6 to 8.");
     expect(screen.getByText(/This month: 1 Nov 2026 to 10 Nov 2026/)).toBeTruthy();
     expect(screen.getByRole("button", { name: /Copy/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Write again" })).toBeTruthy();
+  });
+
+  it("says when fixed rules wrote the report because AI is off for the agency (T-1910)", async () => {
+    const user = setup({ write: { data: { period: "WEEK", from: "2026-11-01", to: "2026-11-10", report: "From 2026-11-01: submissions up from 6 to 8.", source: "RULES" } } });
+    await user.click(screen.getByRole("button", { name: /Team report/ }));
+    expect(screen.getByText(/Worked out from counts by fixed rules/)).toBeTruthy();
+    expect(screen.queryByText(/Written by AI/)).toBeNull();
   });
 
   it("shows the API's sentence when the report fails", async () => {

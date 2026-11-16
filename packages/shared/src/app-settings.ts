@@ -58,6 +58,13 @@ export type SettingDefinition = {
  * Never rename or reuse a key: stored values and audit rows are keyed by it.
  */
 export const APP_SETTINGS = {
+  "assistant.aiEnabled": {
+    type: "boolean",
+    default: false,
+    label: "Write with AI",
+    description:
+      "When off (the default), job descriptions come from a template, and the dashboard's Focus today card and the team report are worked out by fixed rules from your own counts. Turn it on to let the AI service word them; it also needs the server's AI key.",
+  },
   "assistant.questionsPer10Min": {
     type: "integer",
     default: 20,

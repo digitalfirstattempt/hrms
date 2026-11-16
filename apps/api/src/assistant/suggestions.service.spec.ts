@@ -1,7 +1,5 @@
-import { ServiceUnavailableException } from '@nestjs/common';
 import { MAX_SUGGESTIONS } from '@fa/shared';
 import type { AssistantFacts, FocusFacts } from './assistant-facts.js';
-import { NOT_SET_UP } from './assistant.service.js';
 import type { PlainWriter } from './plain-writer.js';
 import {
   MAX_CACHED_USERS,
@@ -43,10 +41,12 @@ function build(
 ) {
   const focus = vi.fn().mockResolvedValue(facts);
   const write = vi.fn().mockResolvedValue(text);
-  const writer = { enabled: true, write } as unknown as PlainWriter;
+  const available = vi.fn().mockResolvedValue(true);
+  const writer = { available, write } as unknown as PlainWriter;
   return {
     focus,
     write,
+    available,
     writer,
     service: new SuggestionsService(
       { focus } as unknown as AssistantFacts,
@@ -80,14 +80,32 @@ describe('suggestionsPrompt', () => {
 });
 
 describe('SuggestionsService', () => {
-  it('is off without a key: 503, no query, no model call', async () => {
-    const { service, writer, focus, write } = build();
-    (writer as { enabled: boolean }).enabled = false;
-    await expect(service.get(user, noon)).rejects.toThrow(
-      new ServiceUnavailableException(NOT_SET_UP),
-    );
-    expect(focus).not.toHaveBeenCalled();
+  it('is off for the agency: worded by rules from the same counts, no model call, nothing kept', async () => {
+    const { service, available, focus, write } = build();
+    available.mockResolvedValue(false);
+    const first = await service.get(user, noon);
+    expect(first).toEqual({
+      day: '2026-11-01',
+      generatedAt: noon.toISOString(),
+      items: [
+        'Follow up on 3 candidates who have not moved for 7 days (CAND-0001).',
+        'Prepare for 2 interviews today.',
+        'Find candidates for 1 open job with nobody in the pipeline (REQ-0002).',
+      ],
+      source: 'RULES',
+    });
+    await service.get(user, noon);
     expect(write).not.toHaveBeenCalled();
+    expect(focus).toHaveBeenCalledTimes(2);
+  });
+
+  it('is off for the agency on a quiet day: an empty list', async () => {
+    const { service, available } = build(quiet);
+    available.mockResolvedValue(false);
+    await expect(service.get(user, noon)).resolves.toMatchObject({
+      items: [],
+      source: 'RULES',
+    });
   });
 
   it('sends the model the numbers as JSON and nothing about the person', async () => {
@@ -96,6 +114,7 @@ describe('SuggestionsService', () => {
       day: '2026-11-01',
       generatedAt: noon.toISOString(),
       items: ['Clear the 3 stale submissions.', 'Prepare for 2 interviews.'],
+      source: 'AI',
     });
     const request = write.mock.calls[0]?.[0] as {
       prompt: string;

@@ -49,6 +49,20 @@ export const defaultAppSettings = {
   },
 };
 
+/**
+ * Like `defaultAppSettings`, but with the agency's AI switch on (`assistant.aiEnabled`, T-1910, D-1910: off by default).
+ * For specs of the AI writers that script a model.
+ */
+export const aiOnAppSettings = {
+  provide: AppSettingsService,
+  useValue: {
+    get: (key: keyof typeof APP_SETTINGS) =>
+      Promise.resolve(
+        key === 'assistant.aiEnabled' ? true : APP_SETTINGS[key].default,
+      ),
+  },
+};
+
 let app: INestApplication | undefined;
 let prisma: PrismaService | undefined;
 const cookies = new Map<string, string>();
@@ -405,7 +419,9 @@ export async function deleteAgencySubscriptions(
  */
 export function acceptedAgreement(acceptedById: string) {
   return {
-    create: { version: 1, bodySnapshot: 'Deepa test agreement',
+    create: {
+      version: 1,
+      bodySnapshot: 'Deepa test agreement',
       acceptanceMethod: 'STAFF_RECORDED' as const,
       acceptedById,
     },

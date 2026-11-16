@@ -1,5 +1,5 @@
-import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
-import { RECRUITER_COMPARE_MIN, type BuilderDataset, type ReportKind } from "@fa/shared";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { RECRUITER_COMPARE_MIN, SAVED_FILTERS_PER_REPORT_MAX, type BuilderDataset, type ReportKind } from "@fa/shared";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import type { components, operations } from "@/lib/api/schema";
@@ -78,6 +78,37 @@ export function useRecruiterWorkload(params: { q?: string; page: number; pageSiz
     queryKey: ["reports", "workload", params],
     queryFn: () => unwrap(api.GET("/reports/workload", { params: { query: params } })),
     placeholderData: keepPreviousData,
+  });
+}
+
+export type SavedFilter = components["schemas"]["SavedReportFilterResponse"];
+export type SaveFilterBody = components["schemas"]["CreateSavedReportFilterDto"];
+
+const SAVED_FILTERS = ["reports", "saved-filters"] as const;
+
+/** The signed-in person's own saved filter sets for one report (`GET /report-filters`, T-1909); at most `SAVED_FILTERS_PER_REPORT_MAX`, so one page. */
+export function useSavedFilters(kind: ReportKind) {
+  return useQuery({
+    queryKey: [...SAVED_FILTERS, kind],
+    queryFn: () => unwrap(api.GET("/report-filters", { params: { query: { kind, page: 1, pageSize: SAVED_FILTERS_PER_REPORT_MAX } } })),
+  });
+}
+
+/** Saves the filters now on screen under a name (`POST /report-filters`). */
+export function useSaveFilter() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: SaveFilterBody) => unwrap(api.POST("/report-filters", { body })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: SAVED_FILTERS }),
+  });
+}
+
+/** Removes one saved filter set from the list (`DELETE /report-filters/:id`). */
+export function useDeleteSavedFilter() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => unwrap(api.DELETE("/report-filters/{id}", { params: { path: { id } } })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: SAVED_FILTERS }),
   });
 }
 

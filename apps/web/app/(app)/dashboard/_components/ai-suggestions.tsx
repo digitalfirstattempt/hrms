@@ -8,13 +8,13 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
 import { formatTime } from "@/lib/datetime";
 import { useCurrentUser } from "@/lib/session";
-import { useAssistantStatus, useSuggestions } from "@/lib/assistant";
+import { useSuggestions } from "@/lib/assistant";
 
 /**
- * "Focus today" (T-810, F-076): up to five short items the AI wrote from the signed-in person's own counts (stale
- * submissions, interviews today, overdue follow-ups, open jobs with no candidate). The API writes them once a day;
- * the model sees counts and codes, never a name. Owner, Manager and Team Lead only. Without an AI key it says so and
- * the rest of the dashboard is untouched; a failure shows here, once, with a retry.
+ * "Focus today" (T-810, F-076): up to five short items from the signed-in person's own counts (stale submissions,
+ * interviews today, overdue follow-ups, open jobs with no candidate). With AI on for the agency the API has the AI
+ * service word them once a day (it sees counts and codes, never a name); with AI off, the default, fixed rules word the
+ * same counts (T-1910, D-1910) and the card says which. Owner, Manager and Team Lead only; a failure shows here, once, with a retry.
  */
 export function AiSuggestions() {
   const me = useCurrentUser();
@@ -23,9 +23,7 @@ export function AiSuggestions() {
 }
 
 function SuggestionsCard() {
-  const status = useAssistantStatus();
-  const enabled = status.data?.enabled === true;
-  const suggestions = useSuggestions(enabled);
+  const suggestions = useSuggestions();
   const { data, error, isFetching } = suggestions;
 
   return (
@@ -34,13 +32,7 @@ function SuggestionsCard() {
         <Sparkles className="size-4 text-primary" aria-hidden />
         Focus today
       </h2>
-      {status.error ? (
-        <ErrorNote>{errorMessage(status.error)}</ErrorNote>
-      ) : !status.data ? (
-        <Skeleton className="h-16" />
-      ) : !enabled ? (
-        <p className="text-sm text-muted-foreground">AI suggestions are not set up yet. Ask the Owner to add the AI key. The rest of the dashboard works without it.</p>
-      ) : error ? (
+      {error ? (
         <div className="grid gap-2">
           <ErrorNote>{errorMessage(error)}</ErrorNote>
           <div>
@@ -63,7 +55,11 @@ function SuggestionsCard() {
               </li>
             ))}
           </ul>
-          <p className="mt-3 text-xs text-muted-foreground">Written by AI from your own counts at {formatTime(data.generatedAt)}. Check before you act.</p>
+          <p className="mt-3 text-xs text-muted-foreground">
+            {data.source === "AI"
+              ? `Written by AI from your own counts at ${formatTime(data.generatedAt)}. Check before you act.`
+              : `Worked out from your own counts at ${formatTime(data.generatedAt)}. AI is off for your agency.`}
+          </p>
         </>
       )}
     </section>

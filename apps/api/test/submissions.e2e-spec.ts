@@ -230,6 +230,62 @@ describe('Submissions (e2e)', () => {
       });
     }
 
+    it('tells the original recruiter and the new person’s manager when a candidate is reused, and logs both references (T-1912)', async () => {
+      const b = await submitted();
+      const other = await secondJob(b);
+      const codes = await prisma.requirement.findMany({
+        where: { id: { in: [b.requirement.id, other.id] } },
+        select: { id: true, code: true },
+      });
+      const ref = (id: string) =>
+        `REQ-${String(codes.find((c) => c.id === id)?.code).padStart(4, '0')}`;
+      // The Team Lead puts the recruiter's candidate forward on a second job.
+      const res = await post(b.tlCookie, '/submissions', {
+        candidateId: b.candidate.id,
+        requirementId: other.id,
+      });
+      expect(res.status, JSON.stringify(res.body)).toBe(201);
+      const created = res.body as Submission;
+
+      const toOriginal = await prisma.notification.findMany({
+        where: { userId: b.rec.id, kind: 'CANDIDATE_REUSED' },
+      });
+      expect(toOriginal).toHaveLength(1);
+      expect(toOriginal[0]?.message).toContain(ref(b.requirement.id));
+      expect(toOriginal[0]?.message).toContain(ref(other.id));
+      const toManager = await prisma.notification.findMany({
+        where: { userId: b.manager.id, kind: 'CANDIDATE_REUSED' },
+      });
+      expect(toManager).toHaveLength(1);
+      expect(toManager[0]?.message).toContain(ref(b.requirement.id));
+      expect(toManager[0]?.message).toContain(ref(other.id));
+      // The person who reused is not told about their own move.
+      expect(
+        await prisma.notification.count({
+          where: { userId: b.tl.id, kind: 'CANDIDATE_REUSED' },
+        }),
+      ).toBe(0);
+
+      const log = await get(
+        b.tlCookie,
+        `/submissions/${created.id}/stage-changes`,
+      ).expect(200);
+      const first = (log.body.items as StageChange[]).at(-1);
+      expect(first?.note).toContain(ref(b.requirement.id));
+    });
+
+    it('sends no reuse notice for a first application', async () => {
+      const b = await submitted();
+      expect(
+        await prisma.notification.count({
+          where: {
+            kind: 'CANDIDATE_REUSED',
+            userId: { in: [b.rec.id, b.manager.id, b.tl.id] },
+          },
+        }),
+      ).toBe(0);
+    });
+
     it('counts a live application the recruiter cannot see, with no detail (T-1725)', async () => {
       const b = await submitted();
       const other = await secondJob(b);

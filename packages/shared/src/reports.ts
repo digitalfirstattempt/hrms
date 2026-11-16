@@ -176,3 +176,12 @@ export const DROPOUT_MAX_DAYS = 366;
 
 /** What the dropout reasons list calls a drop with no catalog reason: the reason is never required (T-882). */
 export const DROPOUT_NO_REASON_LABEL = "No reason given";
+
+/**
+ * Saved report filters (T-1909, D-1909): a person names the search, status and cost centre they set on one standard report and
+ * opens them again later. They are private to the person who saved them; the dates are never saved.
+ */
+export const SAVED_FILTER_NAME_MAX = 60;
+
+/** Most saved filter sets one person keeps for one report. */
+export const SAVED_FILTERS_PER_REPORT_MAX = 20;

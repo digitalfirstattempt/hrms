@@ -20086,7 +20086,8 @@
                 "CANDIDATE_SELECTED",
                 "INVOICE_EXPECTED_DUE",
                 "INTERVIEW_RESCHEDULE_FOLLOW_UP",
-                "SHORTFALL_RAISED"
+                "SHORTFALL_RAISED",
+                "CANDIDATE_REUSED"
               ]
             }
           }
@@ -36828,6 +36829,143 @@
         ]
       }
     },
+    "/report-filters": {
+      "get": {
+        "operationId": "SavedReportFiltersController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "RECRUITER",
+                "TEAM",
+                "CLIENT",
+                "JOB",
+                "VENDOR",
+                "CLIENT_BILLING",
+                "EXPENSES",
+                "CLIENT_PROFITABILITY",
+                "PLACEMENT_PROFITABILITY",
+                "BILLING_DISPUTES"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedReportFilterPage"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "SavedReportFilters"
+        ]
+      },
+      "post": {
+        "operationId": "SavedReportFiltersController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSavedReportFilterDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedReportFilterResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The name or filters are not valid."
+          },
+          "403": {
+            "description": "Your role cannot open this report."
+          },
+          "409": {
+            "description": "The name is taken for this report, or too many are saved."
+          }
+        },
+        "tags": [
+          "SavedReportFilters"
+        ]
+      }
+    },
+    "/report-filters/{id}": {
+      "delete": {
+        "operationId": "SavedReportFiltersController_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "description": "This saved filter was not found."
+          }
+        },
+        "tags": [
+          "SavedReportFilters"
+        ]
+      }
+    },
     "/audit-events": {
       "get": {
         "operationId": "AuditController_list",
@@ -40517,7 +40655,8 @@
                 "CANDIDATE_SELECTED",
                 "INVOICE_EXPECTED_DUE",
                 "INTERVIEW_RESCHEDULE_FOLLOW_UP",
-                "SHORTFALL_RAISED"
+                "SHORTFALL_RAISED",
+                "CANDIDATE_REUSED"
               ],
               "type": "string"
             }
@@ -61974,7 +62113,8 @@
               "CANDIDATE_SELECTED",
               "INVOICE_EXPECTED_DUE",
               "INTERVIEW_RESCHEDULE_FOLLOW_UP",
-              "SHORTFALL_RAISED"
+              "SHORTFALL_RAISED",
+              "CANDIDATE_REUSED"
             ]
           },
           "message": {
@@ -62136,7 +62276,8 @@
                 "CANDIDATE_SELECTED",
                 "INVOICE_EXPECTED_DUE",
                 "INTERVIEW_RESCHEDULE_FOLLOW_UP",
-                "SHORTFALL_RAISED"
+                "SHORTFALL_RAISED",
+                "CANDIDATE_REUSED"
               ]
             }
           }
@@ -62210,7 +62351,8 @@
                 "CANDIDATE_SELECTED",
                 "INVOICE_EXPECTED_DUE",
                 "INTERVIEW_RESCHEDULE_FOLLOW_UP",
-                "SHORTFALL_RAISED"
+                "SHORTFALL_RAISED",
+                "CANDIDATE_REUSED"
               ]
             }
           }
@@ -80782,6 +80924,124 @@
           "recipientIds"
         ]
       },
+      "SavedReportFilterResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "RECRUITER",
+              "TEAM",
+              "CLIENT",
+              "JOB",
+              "VENDOR",
+              "CLIENT_BILLING",
+              "EXPENSES",
+              "CLIENT_PROFITABILITY",
+              "PLACEMENT_PROFITABILITY",
+              "BILLING_DISPUTES"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "q": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "nullable": true
+          },
+          "costCentre": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "q",
+          "status",
+          "costCentre",
+          "createdAt"
+        ]
+      },
+      "SavedReportFilterPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SavedReportFilterResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "CreateSavedReportFilterDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "RECRUITER",
+              "TEAM",
+              "CLIENT",
+              "JOB",
+              "VENDOR",
+              "CLIENT_BILLING",
+              "EXPENSES",
+              "CLIENT_PROFITABILITY",
+              "PLACEMENT_PROFITABILITY",
+              "BILLING_DISPUTES"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "q": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "nullable": true
+          },
+          "costCentre": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "kind",
+          "name"
+        ]
+      },
       "AuditEventResponse": {
         "type": "object",
         "properties": {
@@ -83471,10 +83731,18 @@
         "properties": {
           "description": {
             "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "AI",
+              "RULES"
+            ]
           }
         },
         "required": [
-          "description"
+          "description",
+          "source"
         ]
       },
       "SuggestionsResponse": {
@@ -83492,12 +83760,20 @@
             "items": {
               "type": "string"
             }
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "AI",
+              "RULES"
+            ]
           }
         },
         "required": [
           "day",
           "generatedAt",
-          "items"
+          "items",
+          "source"
         ]
       },
       "TeamReportDto": {
@@ -83533,13 +83809,21 @@
           },
           "report": {
             "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "AI",
+              "RULES"
+            ]
           }
         },
         "required": [
           "period",
           "from",
           "to",
-          "report"
+          "report",
+          "source"
         ]
       },
       "CreateOnboardingInviteDto": {
@@ -84894,7 +85178,8 @@
               "CANDIDATE_SELECTED",
               "INVOICE_EXPECTED_DUE",
               "INTERVIEW_RESCHEDULE_FOLLOW_UP",
-              "SHORTFALL_RAISED"
+              "SHORTFALL_RAISED",
+              "CANDIDATE_REUSED"
             ]
           },
           "label": {

@@ -1,11 +1,11 @@
-import { Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { ROLE_LABEL, TEAM_REPORT_PERIOD_LABEL } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { AssistantFacts } from './assistant-facts.js';
-import { NOT_SET_UP } from './assistant.service.js';
 import type { TeamReportDto } from './dto/team-report.dto.js';
 import type { TeamReportResponse } from './dto/assistant.response.js';
 import { PlainWriter } from './plain-writer.js';
+import { ruleTeamReport } from './rule-based-writer.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
 
@@ -46,12 +46,24 @@ export class TeamReportService {
     now = new Date(),
     signal?: AbortSignal,
   ): Promise<TeamReportResponse> {
-    // The key is checked before any query: without one nothing runs.
-    if (!this.writer.enabled) throw new ServiceUnavailableException(NOT_SET_UP);
-    const [team, attention] = await Promise.all([
+    const [team, attention, ai] = await Promise.all([
       this.facts.team(user, dto.period, now),
       this.facts.focus(user, now),
+      this.writer.available(user.agencyId),
     ]);
+    // AI off for the agency, or no key: worded by fixed rules from the same counts (T-1910, D-1910).
+    if (!ai) {
+      return {
+        period: dto.period,
+        from: team.window.from,
+        to: team.window.to,
+        report: ruleTeamReport(team, attention).slice(
+          0,
+          TEAM_REPORT_MAX_LENGTH,
+        ),
+        source: 'RULES',
+      };
+    }
     const text = await this.writer.write({
       userId: user.id,
       agencyId: user.agencyId,
@@ -74,6 +86,7 @@ export class TeamReportService {
       from: team.window.from,
       to: team.window.to,
       report: text.slice(0, TEAM_REPORT_MAX_LENGTH),
+      source: 'AI',
     };
   }
 }

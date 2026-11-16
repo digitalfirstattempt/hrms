@@ -37,6 +37,8 @@ import {
   changeStage,
 } from './change-stage.js';
 import { MOVED_MEANWHILE } from './stage-move.js';
+import { earlierPipelines, notifyReuse, reuseLogNote } from './reuse-notice.js';
+import { inAgency } from '../common/agency.js';
 import {
   assertWithinSeatCap,
   assertWithinVendorCaps,
@@ -357,6 +359,8 @@ export class SubmissionsService {
       },
       select: {
         id: true,
+        code: true,
+        name: true,
         vendorId: true,
         submittedByVendorUserId: true,
         customFields: true,
@@ -380,6 +384,7 @@ export class SubmissionsService {
       },
       select: {
         id: true,
+        code: true,
         status: true,
         approvalStatus: true,
         client: { select: { archivedAt: true } },
@@ -435,6 +440,9 @@ export class SubmissionsService {
       );
     }
 
+    // Reusing a candidate on another job (T-1912, D-1912): both pipeline references go on the first log row.
+    const earlier = await earlierPipelines(db, candidate.id, requirement.id);
+    const reuseNote = reuseLogNote(earlier);
     try {
       const row = await db.submission.create({
         data: {
@@ -447,12 +455,27 @@ export class SubmissionsService {
               fromStage: null,
               toStage: 'INTERESTED',
               changedById: caller.id,
-              note,
+              note: [note, reuseNote].filter(Boolean).join(' ') || null,
             },
           },
         },
         select: SUBMISSION_SELECT,
       });
+      if (earlier.length > 0) {
+        const me = await db.user.findFirst({
+          where: { id: caller.id, ...inAgency(caller) },
+          select: { name: true, reportsToId: true },
+        });
+        if (me) {
+          await notifyReuse(db, {
+            caller: { id: caller.id, ...me },
+            agencyId: caller.agencyId,
+            candidate,
+            requirementCode: requirement.code,
+            earlier,
+          });
+        }
+      }
       return toResponse(row);
     } catch (error) {
       if (isUniqueViolation(error)) {

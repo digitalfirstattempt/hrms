@@ -1,15 +1,11 @@
-import {
-  BadGatewayException,
-  Injectable,
-  ServiceUnavailableException,
-} from '@nestjs/common';
+import { BadGatewayException, Injectable } from '@nestjs/common';
 import { MAX_SUGGESTIONS, ROLE_LABEL } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { indiaDay } from '../common/date-only.js';
 import { AssistantFacts, isQuiet } from './assistant-facts.js';
-import { NOT_SET_UP } from './assistant.service.js';
 import type { SuggestionsResponse } from './dto/assistant.response.js';
 import { PlainWriter } from './plain-writer.js';
+import { ruleSuggestions } from './rule-based-writer.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
 
@@ -68,14 +64,23 @@ export class SuggestionsService {
     now = new Date(),
     signal?: AbortSignal,
   ): Promise<SuggestionsResponse> {
-    if (!this.writer.enabled) throw new ServiceUnavailableException(NOT_SET_UP);
     const day = indiaDay(now);
+    // AI off for the agency, or no key: the same counts worded by fixed rules, nothing kept or sent (T-1910, D-1910).
+    if (!(await this.writer.available(user.agencyId))) {
+      const facts = await this.facts.focus(user, now);
+      return {
+        day,
+        generatedAt: now.toISOString(),
+        items: ruleSuggestions(facts),
+        source: 'RULES',
+      };
+    }
     const kept = this.cache.get(user.id);
     if (kept?.day === day) return kept.response;
 
     const facts = await this.facts.focus(user, now);
     if (isQuiet(facts)) {
-      return { day, generatedAt: now.toISOString(), items: [] };
+      return { day, generatedAt: now.toISOString(), items: [], source: 'AI' };
     }
     const text = await this.writer.write({
       userId: user.id,
@@ -89,7 +94,12 @@ export class SuggestionsService {
     });
     const items = parseSuggestions(text);
     if (items.length === 0) throw new BadGatewayException(NO_SUGGESTIONS);
-    const response = { day, generatedAt: now.toISOString(), items };
+    const response: SuggestionsResponse = {
+      day,
+      generatedAt: now.toISOString(),
+      items,
+      source: 'AI',
+    };
     this.keep(user.id, { day, response });
     return response;
   }

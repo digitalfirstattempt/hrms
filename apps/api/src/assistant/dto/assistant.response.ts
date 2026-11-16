@@ -1,4 +1,9 @@
-import { TEAM_REPORT_PERIODS, type TeamReportPeriod } from '@fa/shared';
+import {
+  TEAM_REPORT_PERIODS,
+  WRITER_SOURCES,
+  type TeamReportPeriod,
+  type WriterSource,
+} from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
 
 export class AssistantStatusResponse {
@@ -20,6 +25,10 @@ export class JobDescriptionDraftResponse {
   /** Plain text for the description field. Not saved: the person edits it and saves the requirement. */
   @ApiProperty()
   description: string;
+
+  /** Who wrote it: the AI service, or fixed rules over the same counts when AI is off for the agency (T-1910, D-1910). */
+  @ApiProperty({ enum: WRITER_SOURCES })
+  source: WriterSource;
 }
 
 export class SuggestionsResponse {
@@ -33,6 +42,10 @@ export class SuggestionsResponse {
   /** Up to five short sentences, most urgent first. Empty when nothing needs attention. */
   @ApiProperty({ type: [String] })
   items: string[];
+
+  /** Who wrote it: the AI service, or fixed rules over the same counts when AI is off for the agency (T-1910, D-1910). */
+  @ApiProperty({ enum: WRITER_SOURCES })
+  source: WriterSource;
 }
 
 export class TeamReportResponse {
@@ -49,4 +62,8 @@ export class TeamReportResponse {
   /** Plain text. Not saved. */
   @ApiProperty()
   report: string;
+
+  /** Who wrote it: the AI service, or fixed rules over the same counts when AI is off for the agency (T-1910, D-1910). */
+  @ApiProperty({ enum: WRITER_SOURCES })
+  source: WriterSource;
 }
