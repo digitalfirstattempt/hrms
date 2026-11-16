@@ -7908,6 +7908,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/vendor-recruiters/counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorRecruitersController_counts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendor-recruiters/mine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorRecruitersController_mine"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendor-recruiters/{vendorId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["VendorRecruitersController_set"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/vendors": {
         parameters: {
             query?: never;
@@ -8494,6 +8542,38 @@ export interface paths {
         get: operations["VendorPortalController_limits"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendor-portal/submissions/{id}/status-history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorPortalController_statusHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendor-portal/submissions/{id}/interviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["VendorPortalController_scheduleInterview"];
         delete?: never;
         options?: never;
         head?: never;
@@ -14253,6 +14333,7 @@ export interface components {
                 [key: string]: string | number | boolean;
             };
             vendor: components["schemas"]["CandidateVendorSummary"] | null;
+            vendorRecruiter: components["schemas"]["CandidateVendorSeat"] | null;
             vendorSeat: components["schemas"]["CandidateVendorSeat"] | null;
             vendorRemark: string | null;
             resume: components["schemas"]["CandidateResumeResponse"] | null;
@@ -17887,6 +17968,8 @@ export interface components {
             id: string;
             label: string;
             vendorFeedback: string;
+            /** @enum {string} */
+            vendorStatus: "REJECTED" | "NOT_INTERESTED" | "DROPPED";
         };
         RejectionReasonPage: {
             items: components["schemas"]["RejectionReasonResponse"][];
@@ -17907,10 +17990,14 @@ export interface components {
         CreateRejectionReasonDto: {
             label: string;
             vendorFeedback: string;
+            /** @enum {string} */
+            vendorStatus?: "REJECTED" | "NOT_INTERESTED" | "DROPPED";
         };
         UpdateRejectionReasonDto: {
             label?: string;
             vendorFeedback?: string;
+            /** @enum {string} */
+            vendorStatus?: "REJECTED" | "NOT_INTERESTED" | "DROPPED";
         };
         PipelineStageRuleResponse: {
             /** @enum {string} */
@@ -20287,12 +20374,53 @@ export interface components {
             agreementState: "ACTIVE" | "ACCEPTANCE_PENDING" | "REACCEPTANCE_PENDING";
             suspension: components["schemas"]["VendorSuspensionSummary"] | null;
             owner: components["schemas"]["PersonSummary"];
+            recruiter: components["schemas"]["PersonSummary"] | null;
             candidatesCount: number;
             login: components["schemas"]["VendorLoginSummary"] | null;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
             archivedAt: string | null;
+        };
+        RecruiterVendorCount: {
+            recruiter: components["schemas"]["PersonSummary"];
+            vendorCount: number;
+        };
+        RecruiterVendorCountPage: {
+            items: components["schemas"]["RecruiterVendorCount"][];
+            total: number;
+            page: number;
+            pageSize: number;
+            unmappedCount: number;
+        };
+        MappedVendorResponse: {
+            /** Format: uuid */
+            id: string;
+            code: number;
+            name: string;
+            city: string;
+            /** @enum {string} */
+            status: "ACTIVE" | "ON_HOLD" | "INACTIVE" | "SUSPENDED";
+            candidates: number;
+            submissions: number;
+            interviews: number;
+            selections: number;
+            joinings: number;
+        };
+        MappedVendorPage: {
+            items: components["schemas"]["MappedVendorResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        SetVendorRecruiterDto: {
+            /** Format: uuid */
+            recruiterId: string | null;
+        };
+        VendorRecruiterResponse: {
+            /** Format: uuid */
+            vendorId: string;
+            recruiter: components["schemas"]["PersonSummary"] | null;
         };
         VendorPage: {
             items: components["schemas"]["VendorResponse"][];
@@ -20777,6 +20905,9 @@ export interface components {
             noticePeriodDays: number | null;
             resume: components["schemas"]["CandidateResumeResponse"] | null;
             /** @enum {string|null} */
+            status: "SCHEDULED" | "DONE" | "SELECTED" | "REJECTED" | "NOT_INTERESTED" | "JOINING" | "DROPPED" | null;
+            statusLabel: string | null;
+            /** @enum {string|null} */
             stage: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED" | null;
             stageLabel: string | null;
             rejection: components["schemas"]["VendorRejection"] | null;
@@ -20786,6 +20917,19 @@ export interface components {
         };
         VendorSubmissionPage: {
             items: components["schemas"]["VendorSubmissionResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        VendorStatusStep: {
+            /** @enum {string} */
+            status: "SCHEDULED" | "DONE" | "SELECTED" | "REJECTED" | "NOT_INTERESTED" | "JOINING" | "DROPPED";
+            label: string;
+            /** Format: date-time */
+            at: string;
+        };
+        VendorStatusHistoryPage: {
+            items: components["schemas"]["VendorStatusStep"][];
             total: number;
             page: number;
             pageSize: number;
@@ -44703,6 +44847,121 @@ export interface operations {
             };
         };
     };
+    VendorRecruitersController_counts: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecruiterVendorCountPage"];
+                };
+            };
+            /** @description Only the Owner and Managers. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorRecruitersController_mine: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MappedVendorPage"];
+                };
+            };
+            /** @description Only Recruiters. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorRecruitersController_set: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vendorId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetVendorRecruiterDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorRecruiterResponse"];
+                };
+            };
+            /** @description Not an active recruiter in your team, or the vendor is not approved. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the Owner and Managers. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your vendors. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Changed by someone else. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     VendorsController_list: {
         parameters: {
             query?: {
@@ -46310,6 +46569,71 @@ export interface operations {
             };
             /** @description No valid vendor session. */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorPortalController_statusHistory: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorStatusHistoryPage"];
+                };
+            };
+            /** @description No valid vendor session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or not your submission. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorPortalController_scheduleInterview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No valid vendor session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A vendor cannot schedule interviews. */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

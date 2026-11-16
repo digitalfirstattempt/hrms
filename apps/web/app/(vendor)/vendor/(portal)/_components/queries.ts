@@ -25,6 +25,15 @@ export function useSubmissions(params: SubmissionListParams) {
   });
 }
 
+/** The status history of one of the vendor's candidates, newest first (`GET /vendor-portal/submissions/:id/status-history`, T-1903); read once the card is opened. */
+export function useStatusHistory(id: string, enabled: boolean) {
+  return useQuery({
+    queryKey: [...SUBMISSIONS, "status-history", id],
+    queryFn: () => unwrap(api.GET("/vendor-portal/submissions/{id}/status-history", { params: { path: { id }, query: { page: 1, pageSize: 20 } } })),
+    enabled,
+  });
+}
+
 /** The vendor's own submission limits and what it holds against them (`GET /vendor-portal/submissions/limits`, T-880). */
 export function useSubmissionLimits() {
   return useQuery({

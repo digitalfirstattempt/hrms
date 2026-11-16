@@ -76,6 +76,8 @@ export type VendorOrigin = {
   vendorConsentAt: Date;
   /** The portal login (main or seat) that added it (T-886, D-369). */
   submittedByVendorUserId: string | null;
+  /** The recruiter the vendor is mapped to now, kept on the candidate for good (T-1902, D-1735). */
+  vendorRecruiterId?: string | null;
 };
 
 /** Most matches a sort by a custom field orders in memory (T-986, D-933). */
@@ -115,6 +117,8 @@ const CANDIDATE_SELECT = {
   cvSharedWith: true,
   customFields: true,
   vendor: { select: { id: true, code: true, name: true } },
+  /** The recruiter credited with a vendor's application (T-1902). */
+  vendorRecruiter: { select: { id: true, name: true } },
   vendorRemark: true,
   resumeFileName: true,
   resumeMimeType: true,

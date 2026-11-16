@@ -48,6 +48,8 @@ const SUBMISSION_KEYS = [
   'resume',
   'stage',
   'stageLabel',
+  'status',
+  'statusLabel',
   'submittedAt',
 ];
 

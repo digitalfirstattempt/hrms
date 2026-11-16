@@ -1,10 +1,18 @@
 import {
   REJECTION_REASON_FEEDBACK_MAX,
   REJECTION_REASON_LABEL_MAX,
+  REJECTION_VENDOR_STATUSES,
+  type RejectionVendorStatus,
 } from '@fa/shared';
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsNotEmpty, IsString, MaxLength } from 'class-validator';
+import {
+  IsIn,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  MaxLength,
+} from 'class-validator';
 import { trim } from '../../common/text.js';
 
 /** `POST /rejection-reasons` (T-882, F-149). Owner only. */
@@ -28,4 +36,12 @@ export class CreateRejectionReasonDto {
     message: `Keep the vendor feedback to ${REJECTION_REASON_FEEDBACK_MAX} characters.`,
   })
   vendorFeedback: string;
+
+  /** What the vendor portal shows as the status of a candidate dropped for this reason (T-1903, D-1736). Default Rejected. */
+  @ApiPropertyOptional({ enum: REJECTION_VENDOR_STATUSES })
+  @IsOptional()
+  @IsIn(REJECTION_VENDOR_STATUSES, {
+    message: 'Choose Rejected, Not interested or Dropped.',
+  })
+  vendorStatus?: RejectionVendorStatus;
 }

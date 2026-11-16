@@ -1,4 +1,8 @@
-import type { Page } from '@fa/shared';
+import {
+  REJECTION_VENDOR_STATUSES,
+  type Page,
+  type RejectionVendorStatus,
+} from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
 
 /** A rejection reason of the catalog (T-882, F-149). */
@@ -12,6 +16,10 @@ export class RejectionReasonResponse {
   /** What a vendor is told when a candidate is dropped for this reason. */
   @ApiProperty()
   vendorFeedback: string;
+
+  /** The status the vendor portal shows for a candidate dropped for this reason (T-1903, D-1736). */
+  @ApiProperty({ enum: REJECTION_VENDOR_STATUSES })
+  vendorStatus: RejectionVendorStatus;
 }
 
 export class RejectionReasonPage implements Page<RejectionReasonResponse> {

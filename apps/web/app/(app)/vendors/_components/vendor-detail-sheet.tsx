@@ -28,6 +28,7 @@ import { VendorVerification } from "./vendor-verification";
 import { VendorAgreementBadge } from "./vendor-agreement-badge";
 import { VendorVerificationBadge } from "./vendor-verification-badge";
 import { VendorLogin } from "./vendor-login";
+import { VendorRecruiter } from "./vendor-recruiter";
 import { VendorPayouts } from "./vendor-payouts";
 import { VendorRequirements } from "./vendor-requirements";
 import { VendorSeats } from "./vendor-seats";
@@ -170,6 +171,7 @@ function VendorDetail({ vendorId, onClose, onEdit }: { vendorId: string; onClose
             </div>
           ))}
         </dl>
+        {canWriteVendors(me.role) && <VendorRecruiter vendor={vendor} canWrite={canWrite} />}
         <VendorVerification vendor={vendor} canWrite={canWrite} />
         <VendorDocumentRequests vendor={vendor} canWrite={canWrite} />
         <VendorIdentity vendor={vendor} canWrite={canWrite} />

@@ -185,7 +185,9 @@ describe('VendorPortalService', () => {
       where: { archivedAt: null },
       select: {
         stage: true,
-        rejectionReason: { select: { vendorFeedback: true } },
+        rejectionReason: {
+          select: { vendorFeedback: true, vendorStatus: true },
+        },
       },
       orderBy: { updatedAt: 'desc' },
       take: 1,

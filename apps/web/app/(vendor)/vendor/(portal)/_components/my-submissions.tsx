@@ -21,6 +21,7 @@ import { useClampPage } from "@/lib/pagination";
 import { RESUME_ACCEPT, resumeProblem } from "@/lib/resume-file";
 import { formatExperienceMonths, noticeLabel } from "./format";
 import { PutForwardDialog } from "./put-forward-dialog";
+import { SubmissionStatus } from "./submission-status";
 import { useSubmissions, useUploadResume, type VendorSubmission } from "./queries";
 
 const NONE = <span className="text-muted-foreground">—</span>;
@@ -109,7 +110,10 @@ function SubmissionRow({ submission, onPutForward }: { submission: VendorSubmiss
       <TableCell className="whitespace-nowrap">{formatBusinessDate(kolkataDay(submission.submittedAt))}</TableCell>
       <TableCell>
         {submission.stage ? (
-          <StageLabelBadge stage={submission.stage} label={submission.stageLabel ?? submission.stage} />
+          <div className="grid justify-items-start gap-1">
+            <StageLabelBadge stage={submission.stage} label={submission.stageLabel ?? submission.stage} />
+            <SubmissionStatus submission={submission} />
+          </div>
         ) : (
           <div className="grid justify-items-start gap-1">
             <StatusBadge tone="info">Submitted</StatusBadge>
