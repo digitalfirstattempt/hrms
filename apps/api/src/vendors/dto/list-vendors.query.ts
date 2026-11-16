@@ -69,6 +69,12 @@ export class ListVendorsQuery extends PaginationQuery {
   @IsUUID('all', { message: 'Choose a valid manager.' })
   ownerId?: string;
 
+  /** Only vendors mapped to this recruiter (T-1917, D-2010). */
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID('all', { message: 'Choose a valid recruiter.' })
+  recruiterId?: string;
+
   @ApiPropertyOptional({ enum: VENDOR_SORTS, default: 'name' })
   @IsOptional()
   @IsIn(VENDOR_SORTS, { message: 'Choose a valid sort order.' })

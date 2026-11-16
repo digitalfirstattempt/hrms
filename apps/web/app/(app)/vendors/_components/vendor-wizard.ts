@@ -3,8 +3,8 @@ import type { VendorDraftData } from "./queries";
 
 /** The steps of the add-vendor wizard (T-874, F-141, D-366) and the checks that run when "Next" is pressed. */
 export const VENDOR_WIZARD_STEPS = [
-  { key: "agency", label: "Agency", title: "Agency details", fields: ["vendorType", "name", "city", "status", "contactName", "contactPhone", "contactEmail", "gstin"] },
-  { key: "sourcing", label: "Sourcing", title: "Specialization and geography", fields: ["specialties", "preferredCities", "sourcingCapacity"] },
+  { key: "agency", label: "Agency", title: "Agency details", fields: ["vendorType", "name", "city", "status", "contactName", "contactPhone", "contactEmail", "gstin", "alternatePhone", "registeredAddress", "baseState", "basePin"] },
+  { key: "sourcing", label: "Sourcing", title: "Specialization and geography", fields: ["specialties", "preferredCities", "sourcingCapacity", "workingLocations"] },
   {
     key: "terms",
     label: "Terms",
@@ -21,7 +21,9 @@ export type VendorWizardValues = { text: (name: string) => string; payoutKind: s
 
 /** The step that shows the API property `name`, or `null` for a name no step owns. */
 export function stepOfField(name: string): number | null {
-  const at = VENDOR_WIZARD_STEPS.findIndex((step) => (step.fields as readonly string[]).includes(name));
+  // A list item's property (`workingLocations.0.city`) belongs to the step of the list.
+  const property = name.split(".")[0] ?? name;
+  const at = VENDOR_WIZARD_STEPS.findIndex((step) => (step.fields as readonly string[]).includes(property));
   return at < 0 ? null : at;
 }
 

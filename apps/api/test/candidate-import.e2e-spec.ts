@@ -465,6 +465,7 @@ describe('Candidate import (e2e)', () => {
     return {
       requirement,
       vendor,
+      rec,
       managerCookie: await sessionFor(manager),
       recCookie: await sessionFor(rec),
       bossCookie: await sessionFor(boss),
@@ -508,6 +509,44 @@ describe('Candidate import (e2e)', () => {
       expect(row.submissions[0].requirementId).toBe(requirement.id);
       expect(row.submissions[0].stage).toBe('INTERESTED');
     }
+  });
+
+  // T-1917 (D-2010): the vendor's recruiter at import time is credited on every imported row.
+  it('credits the recruiter the vendor is mapped to on each imported candidate', async () => {
+    const { vendor, rec, managerCookie } = await placement();
+    await prisma.vendor.update({
+      where: { id: vendor.id },
+      data: { recruiterId: rec.id },
+    });
+    const [a, none] = [phone(), phone()];
+    const csv = (n: string) =>
+      `Full Name,Mobile,Email,Experience,CTC,Consent\nDeepa,${n},,,,`;
+    const res = await run(managerCookie, csv(a), {
+      vendorId: vendor.id,
+      vendorConsent: 'true',
+    });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    const row = await prisma.candidate.findFirstOrThrow({
+      where: { phone: a },
+    });
+    expect(row.vendorRecruiterId).toBe(rec.id);
+    // Re-mapping afterwards never rewrites it; an unmapped vendor credits no one.
+    await prisma.vendor.update({
+      where: { id: vendor.id },
+      data: { recruiterId: null },
+    });
+    await run(managerCookie, csv(none), {
+      vendorId: vendor.id,
+      vendorConsent: 'true',
+    });
+    expect(
+      (await prisma.candidate.findFirstOrThrow({ where: { phone: a } }))
+        .vendorRecruiterId,
+    ).toBe(rec.id);
+    expect(
+      (await prisma.candidate.findFirstOrThrow({ where: { phone: none } }))
+        .vendorRecruiterId,
+    ).toBeNull();
   });
 
   it('puts rows forward without a vendor, and a dry run writes nothing', async () => {

@@ -45520,6 +45520,7 @@ export interface operations {
                 reviewDue?: boolean;
                 filesWaiting?: boolean;
                 ownerId?: string;
+                recruiterId?: string;
                 sort?: "name" | "-name" | "code" | "-code" | "createdAt" | "-createdAt";
             };
             header?: never;
@@ -45588,6 +45589,7 @@ export interface operations {
                 reviewDue?: boolean;
                 filesWaiting?: boolean;
                 ownerId?: string;
+                recruiterId?: string;
                 sort?: "name" | "-name" | "code" | "-code" | "createdAt" | "-createdAt" | "supplied" | "-supplied" | "placed" | "-placed" | "successPercent" | "-successPercent";
                 from?: string;
                 to?: string;

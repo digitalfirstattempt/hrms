@@ -154,6 +154,22 @@ describe('Vendor to recruiter mapping (e2e)', () => {
     expect(rows.every((r) => r.changedById === boss.id)).toBe(true);
   });
 
+  // T-1917 (D-2010): the vendor list filters by recruiter.
+  it('filters the vendor list by recruiter and refuses a bad recruiter id', async () => {
+    const boss = await createDeepa('BOSS');
+    const manager = await createDeepa('MANAGER', boss.id);
+    const recruiter = await createDeepa('RECRUITER', manager.id);
+    const mapped = await makeVendor(manager);
+    const other = await makeVendor(manager);
+    expect((await map(boss, mapped.id, recruiter.id)).status).toBe(200);
+    const list = await get(boss, `/vendors?recruiterId=${recruiter.id}`);
+    expect(list.status, JSON.stringify(list.body)).toBe(200);
+    const ids = (list.body.items as { id: string }[]).map((v) => v.id);
+    expect(ids).toContain(mapped.id);
+    expect(ids).not.toContain(other.id);
+    expect((await get(boss, '/vendors?recruiterId=nope')).status).toBe(400);
+  });
+
   it('refuses a person who is not an active recruiter, an unapproved vendor and a bad body', async () => {
     const boss = await createDeepa('BOSS');
     const manager = await createDeepa('MANAGER', boss.id);

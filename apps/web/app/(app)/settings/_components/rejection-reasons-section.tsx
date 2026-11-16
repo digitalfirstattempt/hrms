@@ -1,6 +1,6 @@
 "use client";
 
-import { DEFAULT_PAGE_SIZE, REJECTION_REASONS_MAX } from "@fa/shared";
+import { DEFAULT_PAGE_SIZE, REJECTION_REASONS_MAX, VENDOR_CANDIDATE_STATUS_LABEL } from "@fa/shared";
 import { Archive, Ban, Pencil, Plus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -72,7 +72,9 @@ export function RejectionReasonsSection() {
                 <div className="min-w-0">
                   <p className="font-medium">{reason.label}</p>
                   <p className="text-sm text-muted-foreground">{reason.vendorFeedback}</p>
-                  <p className="tabular mt-1 text-xs text-muted-foreground">{counts.get(reason.id) ?? 0} dropped</p>
+                  <p className="tabular mt-1 text-xs text-muted-foreground">
+                    {counts.get(reason.id) ?? 0} dropped · Vendor sees {VENDOR_CANDIDATE_STATUS_LABEL[reason.vendorStatus]}
+                  </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <Button variant="outline" size="sm" onClick={() => setEditing({ reason })} aria-label={`Edit ${reason.label}`}>

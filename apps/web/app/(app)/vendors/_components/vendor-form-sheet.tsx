@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { ApiError } from "@/lib/api/errors";
+import type { components } from "@/lib/api/schema";
 import { basisPointsToPercentText, percentTextToBasisPoints } from "@/lib/deductions";
 import { paiseToRupeeInput, rupeeInputToPaise } from "@/lib/money";
 import { describePayoutTerms } from "@/lib/vendor-payouts";
@@ -21,6 +22,7 @@ import { wholeOrNull } from "@/lib/number-input";
 import { useCurrentUser } from "@/lib/session";
 import { parseCities } from "./format";
 import { useCreateVendor, useDiscardVendorDraft, useIssueVendorDraftLink, useManagerOptions, useRevokeVendorDraftLink, useSaveVendorDraft, useSubmitVendorDraft, useUpdateVendor, type Vendor, type VendorDraft } from "./queries";
+import { VendorBaseFields, VendorWorkingLocations, initialLocationRows, type LocationRow } from "./vendor-location-fields";
 import { draftDataFrom, firstStepWithFieldError, LAST_VENDOR_WIZARD_STEP, stepProblems, VENDOR_WIZARD_STEPS } from "./vendor-wizard";
 import { formatDateTimeWithYear } from "@/lib/datetime";
 
@@ -77,11 +79,12 @@ export function VendorFormSheet({
   );
 }
 
+type VendorBody = components["schemas"]["CreateVendorDto"];
 type VendorFields = ReturnType<typeof readVendorFields>["fields"];
 
 /** The vendor the form holds, as the API takes it, and a reader for the text of an input by name. */
-function readVendorFields(form: HTMLFormElement, state: { payoutKind: VendorPayoutKind | null; specialties: VendorSpecialty[]; ownerId: string | null }) {
-  const { payoutKind, specialties, ownerId } = state;
+function readVendorFields(form: HTMLFormElement, state: { payoutKind: VendorPayoutKind | null; specialties: VendorSpecialty[]; ownerId: string | null; baseState: string; locations: LocationRow[] }) {
+  const { payoutKind, specialties, ownerId, baseState, locations } = state;
   const data = new FormData(form);
   const text = (name: string) => String(data.get(name) ?? "").trim();
   const fields = {
@@ -106,6 +109,13 @@ function readVendorFields(form: HTMLFormElement, state: { payoutKind: VendorPayo
     // Empty = no limit; a number the API refuses shows next to the field.
     maxActiveJobs: text("maxActiveJobs") === "" ? null : Number(text("maxActiveJobs")),
     maxOpenPerJob: text("maxOpenPerJob") === "" ? null : Number(text("maxOpenPerJob")),
+    // Empty clears each of these; the API checks the formats and says what is wrong by the field (T-1918, D-2011).
+    alternatePhone: text("alternatePhone") || null,
+    registeredAddress: text("registeredAddress") || null,
+    baseState: (baseState || null) as VendorBody["baseState"],
+    basePin: text("basePin") || null,
+    // Empty rows are left out; a half-filled row goes as typed so the API's sentence shows by the row.
+    workingLocations: locations.filter((r) => r.city.trim() || r.state).map((r) => ({ city: r.city.trim(), state: r.state as VendorBody["baseState"] & string })),
     // Only the Owner picks the manager; a Manager's vendors are always their own.
     ...(ownerId === null ? {} : { ownerId }),
   };
@@ -165,6 +175,9 @@ function VendorForm({ vendor, draft, onCancel, onClose, onDirty, onSaved }: { ve
   // What the vendor sources best (T-876, D-213); none ticked = not stated.
   const [specialties, setSpecialties] = useState<VendorSpecialty[]>(vendor?.specialties ?? draft?.data.specialties ?? []);
   // The Owner manages a vendor they leave unassigned, so "Me" is the default.
+  // Base state and the working city and state pairs (T-1918, D-2011): not kept in a draft.
+  const [baseState, setBaseState] = useState(vendor?.baseState ?? "");
+  const [locations, setLocations] = useState<LocationRow[]>(() => initialLocationRows(vendor));
   const [ownerId, setOwnerId] = useState(vendor?.owner.id ?? me.id);
 
   // The current manager stays choosable even when they are no longer an active Manager.
@@ -173,7 +186,7 @@ function VendorForm({ vendor, draft, onCancel, onClose, onDirty, onSaved }: { ve
     managerOptions.unshift({ id: vendor.owner.id, name: vendor.owner.name });
   }
 
-  const read = (form: HTMLFormElement) => readVendorFields(form, { payoutKind, specialties, ownerId: meIsOwner ? ownerId : null });
+  const read = (form: HTMLFormElement) => readVendorFields(form, { payoutKind, specialties, ownerId: meIsOwner ? ownerId : null, baseState, locations });
 
   const goTo = (next: number) => {
     setProblems({});
@@ -334,6 +347,7 @@ function VendorForm({ vendor, draft, onCancel, onClose, onDirty, onSaved }: { ve
             />
           </Field>
         </div>
+        <VendorBaseFields vendor={vendor} baseState={baseState} onBaseState={(next) => { touch(); setBaseState(next); }} />
         </section>
         <section hidden={!shown(1)} className={section}>
         {heading(1, "Specialization and geography")}
@@ -362,6 +376,7 @@ function VendorForm({ vendor, draft, onCancel, onClose, onDirty, onSaved }: { ve
             className="tabular sm:max-w-40"
           />
         </Field>
+        <VendorWorkingLocations rows={locations} onChange={(next) => { touch(); setLocations(next); }} />
         </section>
         <section hidden={!shown(2)} className={section}>
         {heading(2, "Submission limits")}

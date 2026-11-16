@@ -1,6 +1,6 @@
 "use client";
 
-import { REJECTION_REASON_FEEDBACK_MAX, REJECTION_REASON_LABEL_MAX } from "@fa/shared";
+import { REJECTION_REASON_FEEDBACK_MAX, REJECTION_REASON_LABEL_MAX, REJECTION_VENDOR_STATUSES, VENDOR_CANDIDATE_STATUS_LABEL, type RejectionVendorStatus } from "@fa/shared";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Field } from "@/components/patterns/field";
@@ -8,6 +8,7 @@ import { Form, FormErrorNote } from "@/components/patterns/form";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useCreateRejectionReason, useUpdateRejectionReason, type RejectionReason } from "./rejection-reason-queries";
 
@@ -26,6 +27,7 @@ function ReasonForm({ reason, onDone }: { reason: RejectionReason | null; onDone
   const mutation = reason ? update : create;
   const [label, setLabel] = useState(reason?.label ?? "");
   const [feedback, setFeedback] = useState(reason?.vendorFeedback ?? "");
+  const [vendorStatus, setVendorStatus] = useState<RejectionVendorStatus>(reason?.vendorStatus ?? "REJECTED");
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
@@ -35,7 +37,7 @@ function ReasonForm({ reason, onDone }: { reason: RejectionReason | null; onDone
     if (!feedback.trim()) found.vendorFeedback = "Enter what the vendor is told.";
     setErrors(found);
     if (Object.keys(found).length > 0) return;
-    const body = { label: label.trim(), vendorFeedback: feedback.trim() };
+    const body = { label: label.trim(), vendorFeedback: feedback.trim(), vendorStatus };
     const done = () => {
       toast.success(reason ? "Reason saved." : "Reason added.");
       onDone();
@@ -62,6 +64,20 @@ function ReasonForm({ reason, onDone }: { reason: RejectionReason | null; onDone
           onChange={(event) => setFeedback(event.target.value)}
           placeholder="The client's budget is below the candidate's expectation."
         />
+      </Field>
+      <Field id="reason-vendor-status" label="Vendor status" hint="What the vendor portal shows for a candidate dropped for this reason.">
+        <Select value={vendorStatus} onValueChange={(value) => setVendorStatus(value as RejectionVendorStatus)}>
+          <SelectTrigger id="reason-vendor-status" className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {REJECTION_VENDOR_STATUSES.map((status) => (
+              <SelectItem key={status} value={status}>
+                {VENDOR_CANDIDATE_STATUS_LABEL[status]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </Field>
       <FormErrorNote />
       <DialogFooter>

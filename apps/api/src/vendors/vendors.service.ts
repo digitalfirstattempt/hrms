@@ -378,6 +378,7 @@ export class VendorsService {
     const today = indiaDay(new Date());
     const extra: Prisma.VendorWhereInput[] = [];
     if (query.specialty) extra.push({ specialties: { has: query.specialty } });
+    if (query.recruiterId) extra.push({ recruiterId: query.recruiterId });
     if (query.verification) {
       extra.push({ verificationStatus: query.verification });
     }

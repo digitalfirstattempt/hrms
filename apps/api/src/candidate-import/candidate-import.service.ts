@@ -138,7 +138,8 @@ export class CandidateImportService {
       throw new BadRequestException(IMPORT_NEEDS_CONSENT_SOURCE);
     }
     const validateOnly = dto.validateOnly === true;
-    const vendorId = await this.checkVendor(caller, dto);
+    const vendor = await this.checkVendor(caller, dto);
+    const vendorId = vendor?.id;
     const requirementId = await this.checkRequirement(caller, dto);
 
     const rejected: CandidateImportRejected[] = [];
@@ -224,6 +225,7 @@ export class CandidateImportService {
                     vendorId,
                     vendorConsentAt: new Date(),
                     submittedByVendorUserId: null,
+                    vendorRecruiterId: vendor?.recruiterId ?? null,
                   }
                 : undefined,
             );
@@ -292,11 +294,14 @@ export class CandidateImportService {
     };
   }
 
-  /** The vendor to set on every row, or undefined. Owner and Manager only (the vendor scope), and the candidates' consent must be confirmed. */
+  /**
+   * The vendor to set on every row, or undefined, with the recruiter it is mapped to now (T-1917, D-2010). Owner and
+   * Manager only (the vendor scope), and the candidates' consent must be confirmed.
+   */
   private async checkVendor(
     caller: Caller,
     dto: ImportCandidatesDto,
-  ): Promise<string | undefined> {
+  ): Promise<{ id: string; recruiterId: string | null } | undefined> {
     if (!dto.vendorId) return undefined;
     if (dto.vendorConsent !== true) {
       throw new BadRequestException(IMPORT_NEEDS_VENDOR_CONSENT);
@@ -305,10 +310,10 @@ export class CandidateImportService {
       this.prisma,
       caller,
       dto.vendorId,
-      { id: true },
+      { id: true, recruiterId: true },
       true,
     );
-    return vendor.id;
+    return vendor;
   }
 
   /** The requirement to put every row forward for, or undefined. It must be open, approved and one the caller works on. */

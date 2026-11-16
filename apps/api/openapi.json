@@ -29736,6 +29736,15 @@
             }
           },
           {
+            "name": "recruiterId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
             "name": "sort",
             "required": false,
             "in": "query",
@@ -29900,6 +29909,15 @@
           },
           {
             "name": "ownerId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "recruiterId",
             "required": false,
             "in": "query",
             "schema": {

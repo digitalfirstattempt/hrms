@@ -41,6 +41,8 @@ describe("stepOfField", () => {
     expect(stepOfField("preferredCities")).toBe(1);
     expect(stepOfField("payoutDays")).toBe(2);
     expect(stepOfField("ownerId")).toBe(3);
+    expect(stepOfField("basePin")).toBe(0);
+    expect(stepOfField("workingLocations.2.state")).toBe(1);
     expect(stepOfField("unknown")).toBeNull();
   });
 

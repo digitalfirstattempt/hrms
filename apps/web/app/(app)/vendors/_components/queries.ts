@@ -779,9 +779,10 @@ export function useVendorOnboardingTimeline(vendorId: string, params: VendorOnbo
 export type RecruiterVendorCount = components["schemas"]["RecruiterVendorCount"];
 
 /** The recruiters the caller may map vendors to, with how many vendors each holds (`GET /vendor-recruiters/counts`, T-1902). */
-export function useVendorRecruiterOptions() {
+export function useVendorRecruiterOptions(enabled = true) {
   return useQuery({
     queryKey: [VENDORS, "recruiters"],
+    enabled,
     queryFn: () => unwrap(api.GET("/vendor-recruiters/counts", { params: { query: { page: 1, pageSize: MAX_PAGE_SIZE } } })),
   });
 }
