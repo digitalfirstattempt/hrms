@@ -1,6 +1,6 @@
 "use client";
 
-import { MAX_INVOICE_LINES } from "@fa/shared";
+import { GST_STATES, MAX_INVOICE_LINES } from "@fa/shared";
 import { FilePen, FileText } from "lucide-react";
 import { useDeferredValue, useState } from "react";
 import { toast } from "sonner";
@@ -10,6 +10,7 @@ import { Pager } from "@/components/patterns/pager";
 import { ErrorNote } from "@/components/patterns/error-note";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/api/errors";
@@ -85,6 +86,8 @@ function RaiseForm({ settingsMissing, prefill, onDone, onRaised }: { settingsMis
 
   /** The Owner's reason to bill past soft eligibility failures (T-855, D-241). */
   const [overrideReason, setOverrideReason] = useState("");
+  /** The place of supply chosen for the invoice (T-1908); "client" = the state of the client GSTIN. */
+  const [supplyState, setSupplyState] = useState("client");
   const eligibilityBody: EligibilityBody | null = client && pickedList.length > 0
     ? {
         clientId: client.id,
@@ -133,6 +136,7 @@ function RaiseForm({ settingsMissing, prefill, onDone, onRaised }: { settingsMis
         // A client is billed one way, so the ticked ones are all joinings or all selections.
         ...eligibilityBody,
         overrideReason: eligibility?.needsOverride ? overrideReason.trim() : null,
+        placeOfSupplyCode: GST_STATES.find((state) => state.code === supplyState)?.code,
         invoiceDate: value("invoiceDate") || null,
         dueDate: value("dueDate") || null,
         notes: value("notes") || null,
@@ -248,6 +252,22 @@ function RaiseForm({ settingsMissing, prefill, onDone, onRaised }: { settingsMis
         <p className="-mt-2 text-xs text-muted-foreground">
           Leave the due date empty for {client?.creditDays ?? data?.defaultDueDays ?? "the default number of"} days after the invoice date{client?.creditDays != null ? ` (${client.name}'s credit days)` : ""}.
         </p>
+        <Field id="placeOfSupplyCode" label="Place of supply">
+          <Select value={supplyState} onValueChange={setSupplyState}>
+            <SelectTrigger id="placeOfSupplyCode" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="client">State of the client GSTIN</SelectItem>
+              {GST_STATES.map((state) => (
+                <SelectItem key={state.code} value={state.code}>
+                  {state.name} ({state.code})
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+        <p className="-mt-2 text-xs text-muted-foreground">A state other than ours means IGST; our own state means CGST and SGST. A saved draft always uses the client&apos;s state.</p>
         <Field id="notes" label="Notes on the invoice">
           <Textarea id="notes" name="notes" maxLength={1000} placeholder="Payment details, purchase order number" />
         </Field>

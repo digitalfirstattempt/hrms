@@ -18763,6 +18763,7 @@ export interface components {
             headcount: number | null;
             costPaise: number | null;
             markupBasisPoints: number | null;
+            sacCode: string | null;
             pureAgent: boolean;
         };
         InvoiceVoidResponse: {
@@ -18875,6 +18876,11 @@ export interface components {
             /** Format: date */
             dueDate?: string | null;
             notes?: string | null;
+            /**
+             * @description The place of supply as a GST state code (T-1908, D-1740), e.g. `29`. Leave it out for the state of the client GSTIN. An invoice is inter-state (IGST) when this state differs from the state of our GSTIN.
+             * @enum {string|null}
+             */
+            placeOfSupplyCode?: "01" | "02" | "03" | "04" | "05" | "06" | "07" | "08" | "09" | "10" | "11" | "12" | "13" | "14" | "15" | "16" | "17" | "18" | "19" | "20" | "21" | "22" | "23" | "24" | "26" | "27" | "29" | "30" | "31" | "32" | "33" | "34" | "35" | "36" | "37" | "38" | "97" | "99" | null;
             /** @description Owner only (D-241). Bills past soft eligibility failures (billing period still open, joining date not reached, client on hold or closed) and is stored with the invoice (table `invoice_eligibility_overrides`, who, when, why). Hard failures are never overridden. */
             overrideReason?: string | null;
         };

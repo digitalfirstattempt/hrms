@@ -13,6 +13,7 @@ import {
   MAX_INVOICE_PAISE,
   accountingExportFileName,
   canOverrideEligibility,
+  placeOfSupplyOf,
   siteKeyOf,
   taxRateFor,
   taxStatementOf,
@@ -89,6 +90,7 @@ import {
 import {
   defaultDueDate,
   gstSplit,
+  gstinStateCode,
   isInterState,
   outstandingOf,
   standingOf,
@@ -184,6 +186,7 @@ const DETAIL_SELECT = {
       costPaise: true,
       markupBasisPoints: true,
       pureAgent: true,
+      sacCode: true,
     },
   },
   feeRevisionId: true,
@@ -1402,6 +1405,7 @@ export class InvoicesService {
         dueDate,
         lines,
         notes: dto.notes ?? null,
+        placeOfSupplyCode: dto.placeOfSupplyCode ?? null,
         eligibilityOverride:
           overridden.length > 0 && dto.overrideReason
             ? {
@@ -1437,6 +1441,8 @@ export class InvoicesService {
       dueDate: string;
       lines: Prisma.InvoiceLineUncheckedCreateWithoutInvoiceInput[];
       notes: string | null;
+      /** A state chosen as the place of supply (T-1908, D-1740): its GST state code. Null = the client GSTIN's state. */
+      placeOfSupplyCode?: string | null;
       /** The 409 sentence when a unique index stops the write (a line or a month already billed). */
       conflict?: string;
       /** Runs first inside the write transaction, so a kind can lock and re-check what its lines were built from (T-896). */
@@ -1475,7 +1481,10 @@ export class InvoicesService {
       (sum, line) => sum + (line.pureAgent ? line.feePaise : 0),
       0,
     );
-    const interState = isInterState(company.gstin, client.gstin);
+    const supplyCode = input.placeOfSupplyCode ?? null;
+    const interState = supplyCode
+      ? gstinStateCode(company.gstin) !== supplyCode
+      : isInterState(company.gstin, client.gstin);
     const gstRatePercent = taxRateFor(
       input.extra?.taxTreatment ?? 'STANDARD',
       Number(
@@ -1505,6 +1514,12 @@ export class InvoicesService {
       { name: client.name, gstin: client.gstin, address: client.address },
       gst.totalPaise,
     );
+    if (supplyCode) statutory.placeOfSupply = placeOfSupplyOf(supplyCode);
+    // Every line prints the HSN/SAC code the invoice was raised with (T-1908, D-1740).
+    const lineRows = lines.map((line) => ({
+      ...line,
+      sacCode: line.sacCode ?? statutory.sacCode,
+    }));
     const override = input.eligibilityOverride ?? null;
 
     try {
@@ -1541,7 +1556,7 @@ export class InvoicesService {
             totalPaise: gst.totalPaise,
             notes: input.notes,
             createdById: caller.id,
-            lines: { create: lines },
+            lines: { create: lineRows },
             ...(override
               ? {
                   eligibilityOverride: {

@@ -4653,7 +4653,8 @@ model Invoice {
   clientAddress     String?
   /// Characters 3 to 12 of the client GSTIN.
   clientPan         String?
-  /// State name and code from the client GSTIN's first two digits, e.g. "Karnataka (29)".
+  /// State name and code, e.g. "Karnataka (29)": the state chosen when the invoice was raised (T-1908, D-1740), else the one
+  /// from the client GSTIN's first two digits. `interState` follows it.
   placeOfSupply     String?
   sacCode           String?
   /// "Rupees Forty Two Thousand ... Only", written by the API from `totalPaise`.
@@ -4797,6 +4798,9 @@ model InvoiceLine {
   markupBasisPoints Int?
   /// A STAFFING_EXTRA line billed at cost as a pure agent (T-1200, D-1135): outside GST value, counted in `invoices.exemptPaise`.
   pureAgent         Boolean          @default(false)
+  /// The HSN/SAC code printed on this line (T-1908, D-1740): the company's code when the invoice was raised, never read again.
+  /// Null on a line raised before T-1908 that has no invoice code either.
+  sacCode           String?
   /// An ADJUSTMENT line that carries a credit or debit note onto this invoice (T-1073, D-1160): the note it carries. One live
   /// line per note (partial unique index), so a note is carried once; voiding the invoice archives the line and frees the note.
   noteId            String?
