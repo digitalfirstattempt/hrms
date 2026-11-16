@@ -9,6 +9,9 @@ import {
 import {
   ACCOUNTING_EXPORT_MAX_DAYS,
   ACCOUNTING_EXPORT_MAX_ROWS,
+  AGREEMENT_SERVICE_TYPES,
+  INVOICE_KIND_SERVICE_TYPE,
+  CLIENT_NOT_APPROVED_MESSAGE,
   INVOICE_NOT_ELIGIBLE,
   MAX_INVOICE_PAISE,
   accountingExportFileName,
@@ -100,6 +103,8 @@ import {
   toStatutory,
 } from './statutory.js';
 import { toStaffingBasis } from './staffing-basis.js';
+import type { ServiceTypeReportQuery } from './dto/service-type-report.query.js';
+import type { ServiceTypeReport } from './dto/service-type-report.response.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'agencyId'>;
 
@@ -822,6 +827,42 @@ export class InvoicesService {
   }
 
   /**
+   * Issued invoices split by service type (T-1913, D-1913): placement invoices are recruitment, staffing invoices payroll
+   * staffing (`INVOICE_KIND_SERVICE_TYPE`). Under `invoiceScope`; void invoices are left out. Two rows, so no page.
+   */
+  async serviceTypeReport(
+    caller: Caller,
+    query: ServiceTypeReportQuery,
+  ): Promise<ServiceTypeReport> {
+    const filters: Prisma.InvoiceWhereInput[] = [
+      invoiceScope(caller),
+      { status: 'ISSUED' },
+    ];
+    if (query.clientId) filters.push({ clientId: query.clientId });
+    if (query.from)
+      filters.push({ invoiceDate: { gte: toDbDate(query.from) } });
+    if (query.to) filters.push({ invoiceDate: { lte: toDbDate(query.to) } });
+    const groups = await this.prisma.invoice.groupBy({
+      by: ['kind'],
+      where: { AND: filters },
+      _count: { _all: true },
+      _sum: { subtotalPaise: true, totalPaise: true },
+    });
+    const items = AGREEMENT_SERVICE_TYPES.map((serviceType) => {
+      const row = groups.find(
+        (g) => INVOICE_KIND_SERVICE_TYPE[g.kind] === serviceType,
+      );
+      return {
+        serviceType,
+        invoiceCount: row?._count._all ?? 0,
+        subtotalPaise: row?._sum.subtotalPaise ?? 0,
+        totalPaise: row?._sum.totalPaise ?? 0,
+      };
+    });
+    return { items };
+  }
+
+  /**
    * Receivables aging (T-860, D-158): clients' unpaid issued invoices in 0-30, 31-60, 61-90 and 90+
    * day buckets by invoice age, one page of clients plus the bucket totals. `receivablesAgingPage`
    * is SQL under `invoiceClientSql`, the twin of the `invoiceScope` the list uses.
@@ -1510,6 +1551,14 @@ export class InvoicesService {
     try {
       const row = await this.prisma.$transaction(async (tx) => {
         await input.beforeWrite?.(tx);
+        // An unapproved client is never billed, whatever the kind of invoice (T-1914, D-1914).
+        const approval = await tx.client.findUnique({
+          where: { id: client.id },
+          select: { approvalStatus: true },
+        });
+        if (approval?.approvalStatus !== 'APPROVED') {
+          throw new ConflictException(CLIENT_NOT_APPROVED_MESSAGE);
+        }
         const seq = await this.nextSeq(tx, caller.agencyId, financialYear);
         await this.assertNotBackdated(
           tx,

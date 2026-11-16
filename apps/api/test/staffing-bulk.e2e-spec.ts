@@ -61,6 +61,7 @@ describe('Bulk staffing invoices (e2e)', () => {
   const makeClient = async (terms: Terms = {}, managerId = manager.id) => {
     const client = await prisma.client.create({
       data: {
+        approvalStatus: 'APPROVED',
         agencyId: BOOTSTRAP_AGENCY_ID,
         name: `${TAG} ${randomUUID().slice(0, 6)}`,
         serviceType: 'PAYROLL_STAFFING',

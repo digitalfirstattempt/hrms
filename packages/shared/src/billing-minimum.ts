@@ -10,6 +10,11 @@ export interface BillingMinimum {
   minMonthlyPaise: number | null;
   /** PER_HEAD only: head count billed for at least this many people; null = none. */
   minHeadcount: number | null;
+  /**
+   * A retainer the client pays apart from the monthly invoice (T-1907, D-1907): the minimum monthly charge is billed
+   * less this amount. Absent or null = none. Needs `minMonthlyPaise`.
+   */
+  retainerPaise?: number | null;
 }
 
 export const NO_BILLING_MINIMUM: BillingMinimum = { minMonthlyPaise: null, minHeadcount: null };
@@ -40,6 +45,7 @@ export function effectiveMinimum(standing: BillingMinimum, exception: MinimumExc
   return {
     minMonthlyPaise: exception.minMonthlyPaise ?? standing.minMonthlyPaise,
     minHeadcount: exception.minHeadcount ?? standing.minHeadcount,
+    ...(standing.retainerPaise ? { retainerPaise: standing.retainerPaise } : {}),
   };
 }
 
@@ -51,6 +57,13 @@ export function billingMinimumError(model: ClientCommercialModel | null, m: Bill
   }
   if (minHeadcount !== null && (!Number.isInteger(minHeadcount) || minHeadcount < 1 || minHeadcount > MINIMUM_HEADCOUNT_MAX)) {
     return "Set the committed head count to a whole number above zero.";
+  }
+  const retainer = m.retainerPaise ?? null;
+  if (retainer !== null && (!Number.isInteger(retainer) || retainer < 1 || retainer > MINIMUM_PAISE_MAX)) {
+    return "Set the retainer above zero.";
+  }
+  if (retainer !== null && minMonthlyPaise === null) {
+    return "A retainer is netted against the minimum monthly charge. Set the minimum monthly charge too.";
   }
   if (model === null) return null;
   if (minMonthlyPaise !== null && (!isStaffingFeeModel(model) || model === "RETAINER")) {
@@ -114,8 +127,10 @@ export interface MinimumResult {
   /** PER_HEAD: people short of the commitment, and what they bill at the rate. */
   commitmentHeads: number;
   commitmentPaise: number;
-  /** What the fee, with the commitment, fell short of the monthly minimum by. */
+  /** What the fee, with the commitment and the retainer, fell short of the monthly minimum by. */
   topUpPaise: number;
+  /** The retainer netted off the minimum monthly charge (T-1907); 0 when none applied. */
+  retainerPaise: number;
 }
 
 /**
@@ -134,11 +149,13 @@ export function applyBillingMinimum(
   const month = terms.model === "RETAINER" || !isStaffingFeeModel(terms.model) ? null : minimum.minMonthlyPaise;
   const commitmentHeads = heads === null ? 0 : Math.max(0, heads - headcount);
   const commitmentPaise = commitmentHeads * (terms.feePaise ?? 0);
-  const topUpPaise = month === null ? 0 : Math.max(0, month - (serviceFeePaise + commitmentPaise));
+  // A retainer is paid apart from the invoice, so the minimum is billed less it; a retainer above the minimum bills no top-up (D-1907).
+  const retainerPaise = month === null ? 0 : (minimum.retainerPaise ?? 0);
+  const topUpPaise = month === null ? 0 : Math.max(0, month - retainerPaise - (serviceFeePaise + commitmentPaise));
   // An invoice line is a 32-bit integer of paise, so a total past that cannot be billed.
   if (!Number.isSafeInteger(commitmentPaise) || commitmentPaise > INT32_MAX) return null;
   if (topUpPaise > INT32_MAX) return null;
-  return { minMonthlyPaise: month, minHeadcount: heads, commitmentHeads, commitmentPaise, topUpPaise };
+  return { minMonthlyPaise: month, minHeadcount: heads, commitmentHeads, commitmentPaise, topUpPaise, retainerPaise };
 }
 
 /** Steps in the audit log. Prisma enum `BillingMinimumAction`. */

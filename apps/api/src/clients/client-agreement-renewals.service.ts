@@ -1,3 +1,4 @@
+import { canSeeClientFee } from '@fa/shared';
 import {
   BadRequestException,
   ConflictException,
@@ -96,7 +97,12 @@ export class ClientAgreementRenewalsService {
     ]);
     return {
       items: rows.map((row) => ({
-        ...this.agreements.toResponse(row, today, windowDays),
+        ...this.agreements.toResponse(
+          row,
+          today,
+          windowDays,
+          canSeeClientFee(caller.role),
+        ),
         client: row.client,
       })),
       total,

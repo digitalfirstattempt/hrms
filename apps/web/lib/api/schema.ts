@@ -3924,6 +3924,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/clients/{id}/commercial-edits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientsController_commercialEdits"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/clients/{id}/approval-changes": {
         parameters: {
             query?: never;
@@ -6748,6 +6764,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["InvoicesController_billingDue"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/invoices/by-service-type": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["InvoicesController_byServiceType"];
         put?: never;
         post?: never;
         delete?: never;
@@ -15610,6 +15642,24 @@ export interface components {
             page: number;
             pageSize: number;
         };
+        ClientCommercialEditResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @description A commercial field key (`feePaise`, `creditDays`, ...) or `agreement.<key>` for a client agreement fee term. */
+            field: string;
+            fromValue: string | null;
+            toValue: string | null;
+            reason: string | null;
+            changedBy: components["schemas"]["ClientManager"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        ClientCommercialEditPage: {
+            items: components["schemas"]["ClientCommercialEditResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
         ClientApprovalChangeResponse: {
             /** Format: uuid */
             id: string;
@@ -15840,6 +15890,7 @@ export interface components {
             commitmentHeads: number;
             commitmentPaise: number;
             minimumTopUpPaise: number;
+            retainerPaise: number;
             totalPaise: number;
         };
         ScheduledMinimum: {
@@ -15852,6 +15903,7 @@ export interface components {
             minMonthlyPaise: number | null;
             minHeadcount: number | null;
             minQuarterlyPaise: number | null;
+            retainerPaise: number | null;
             /** Format: date */
             effectiveFrom: string | null;
             /** Format: date-time */
@@ -15867,6 +15919,8 @@ export interface components {
             minHeadcount?: number | null;
             /** @description The least a calendar quarter’s service fee may total, integer paise. The shortfall is billed once, on the invoice of the quarter’s last month. Per head, markup and cost-plus only. */
             minQuarterlyPaise?: number | null;
+            /** @description A retainer the client pays apart from the invoice, integer paise. The minimum monthly charge is billed less it; needs the minimum monthly charge. */
+            retainerPaise?: number | null;
             /**
              * @description The month these figures start to apply (YYYY-MM). Left out = no start month: they apply to every month before the first dated step.
              * @example 2026-12
@@ -15919,6 +15973,8 @@ export interface components {
             toMinMonthlyPaise: number | null;
             fromMinQuarterlyPaise: number | null;
             toMinQuarterlyPaise: number | null;
+            fromRetainerPaise: number | null;
+            toRetainerPaise: number | null;
             fromMinHeadcount: number | null;
             toMinHeadcount: number | null;
             note: string | null;
@@ -16221,6 +16277,21 @@ export interface components {
             renewalStatus: "RENEWED" | "NOT_RENEWING" | "LAPSED" | null;
             /** @description Agreed headcount (T-1093, D-1112); null = no commitment. */
             committedHeadcount: number | null;
+            /**
+             * @description The service this contract covers (T-1913); null = not set.
+             * @enum {string|null}
+             */
+            serviceType: "RECRUITMENT" | "PAYROLL_STAFFING" | null;
+            /**
+             * @description Contract fee model (T-1913). The five fee fields are null for a role that may not see client rates.
+             * @enum {string|null}
+             */
+            commercialModel: "FLAT" | "PERCENT_OF_CTC" | "PER_HEAD" | "RETAINER" | "MARKUP" | "COST_PLUS" | null;
+            feePaise: number | null;
+            feeBasisPoints: number | null;
+            minFeePaise: number | null;
+            /** @enum {string|null} */
+            feeBase: "GROSS_PAY" | "EMPLOYER_COST" | null;
             /** @description ACTIVE deployments on this agreement now. */
             deployedHeadcount: number;
             /** @description How many people under the commitment; null with none or while it is met. */
@@ -16260,6 +16331,15 @@ export interface components {
             expiresOn?: string | null;
             /** @example 25 */
             committedHeadcount?: number | null;
+            /** @enum {string|null} */
+            serviceType?: "RECRUITMENT" | "PAYROLL_STAFFING" | null;
+            /** @enum {string|null} */
+            commercialModel?: "FLAT" | "PERCENT_OF_CTC" | "PER_HEAD" | "RETAINER" | "MARKUP" | "COST_PLUS" | null;
+            feePaise?: number | null;
+            feeBasisPoints?: number | null;
+            minFeePaise?: number | null;
+            /** @enum {string|null} */
+            feeBase?: "GROSS_PAY" | "EMPLOYER_COST" | null;
         };
         UpdateClientAgreementDto: {
             /** @enum {string} */
@@ -16283,6 +16363,15 @@ export interface components {
             expiresOn?: string | null;
             /** @example 25 */
             committedHeadcount?: number | null;
+            /** @enum {string|null} */
+            serviceType?: "RECRUITMENT" | "PAYROLL_STAFFING" | null;
+            /** @enum {string|null} */
+            commercialModel?: "FLAT" | "PERCENT_OF_CTC" | "PER_HEAD" | "RETAINER" | "MARKUP" | "COST_PLUS" | null;
+            feePaise?: number | null;
+            feeBasisPoints?: number | null;
+            minFeePaise?: number | null;
+            /** @enum {string|null} */
+            feeBase?: "GROSS_PAY" | "EMPLOYER_COST" | null;
         };
         ClientAgreementVersionPage: {
             items: components["schemas"]["ClientAgreementVersionResponse"][];
@@ -16382,6 +16471,21 @@ export interface components {
             renewalStatus: "RENEWED" | "NOT_RENEWING" | "LAPSED" | null;
             /** @description Agreed headcount (T-1093, D-1112); null = no commitment. */
             committedHeadcount: number | null;
+            /**
+             * @description The service this contract covers (T-1913); null = not set.
+             * @enum {string|null}
+             */
+            serviceType: "RECRUITMENT" | "PAYROLL_STAFFING" | null;
+            /**
+             * @description Contract fee model (T-1913). The five fee fields are null for a role that may not see client rates.
+             * @enum {string|null}
+             */
+            commercialModel: "FLAT" | "PERCENT_OF_CTC" | "PER_HEAD" | "RETAINER" | "MARKUP" | "COST_PLUS" | null;
+            feePaise: number | null;
+            feeBasisPoints: number | null;
+            minFeePaise: number | null;
+            /** @enum {string|null} */
+            feeBase: "GROSS_PAY" | "EMPLOYER_COST" | null;
             /** @description ACTIVE deployments on this agreement now. */
             deployedHeadcount: number;
             /** @description How many people under the commitment; null with none or while it is met. */
@@ -18812,6 +18916,18 @@ export interface components {
             dueCount: number;
             upcomingCount: number;
         };
+        ServiceTypeReportRow: {
+            /** @enum {string} */
+            serviceType: "RECRUITMENT" | "PAYROLL_STAFFING";
+            invoiceCount: number;
+            /** @description Taxable value, integer paise. */
+            subtotalPaise: number;
+            /** @description Invoice total with GST, integer paise. */
+            totalPaise: number;
+        };
+        ServiceTypeReport: {
+            items: components["schemas"]["ServiceTypeReportRow"][];
+        };
         AgingClient: {
             /** Format: uuid */
             id: string;
@@ -18849,6 +18965,7 @@ export interface components {
             commitmentHeads: number;
             commitmentPaise: number;
             topUpPaise: number;
+            retainerPaise: number;
             /** @enum {string|null} */
             exception: "WAIVED" | "OVERRIDE" | null;
         };
@@ -34194,6 +34311,46 @@ export interface operations {
             };
         };
     };
+    ClientsController_commercialEdits: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientCommercialEditPage"];
+                };
+            };
+            /** @description Not the Owner, a Manager or Accounts. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or outside your clients. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     ClientsController_approvalChanges: {
         parameters: {
             query?: {
@@ -41903,6 +42060,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BillingDuePage"];
+                };
+            };
+        };
+    };
+    InvoicesController_byServiceType: {
+        parameters: {
+            query?: {
+                clientId?: string;
+                from?: string;
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceTypeReport"];
                 };
             };
         };

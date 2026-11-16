@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import {
   CLIENT_FEE_HISTORY_ROLES,
+  CLIENT_NOT_APPROVED_MESSAGE,
   canSeeClientFee,
   commercialTermsError,
   isOwner,
@@ -24,11 +25,13 @@ import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { recordSnapshot, termsOf } from './client-commercial.js';
+import { commercialEditRows } from './client-commercial-edits.js';
 import { feeEditOf } from './client-fee-edits.js';
 import { decidablePendingRevision } from './fee-revisions.js';
 import { FeeRevisionsService } from './fee-revisions.service.js';
 import { assertContractOrder, contractEndsInDays } from './contract-expiry.js';
 import type { ClientApprovalChangePage } from './dto/client-approval-change.response.js';
+import type { ClientCommercialEditPage } from './dto/client-commercial-edit.response.js';
 import type { ClientFeeEditPage } from './dto/client-fee-edit.response.js';
 import type { ClientChangePage } from './dto/client-change.response.js';
 import type { ClientPage, ClientResponse } from './dto/client.response.js';
@@ -90,6 +93,19 @@ const ORDER_BY: Record<ClientSort, Prisma.ClientOrderByWithRelationInput> = {
   createdAt: { createdAt: 'asc' },
   '-createdAt': { createdAt: 'desc' },
 };
+
+/** The client columns `CLIENT_COMMERCIAL_FIELDS` names that sit on the client row itself (T-1914). */
+const COMMERCIAL_FIELDS_SELECT = {
+  feeModel: true,
+  serviceType: true,
+  feePaise: true,
+  sourcingFeePaise: true,
+  feeCtcBasis: true,
+  billingDays: true,
+  creditDays: true,
+  replacementDeadlineDays: true,
+  targetJoinings: true,
+} satisfies Prisma.ClientSelect;
 
 const NOT_FOUND = 'This client was not found.';
 const CHANGED =
@@ -335,6 +351,20 @@ export class ClientsService {
         WHERE "id" = ${id} AND "archivedAt" IS NULL
         FOR UPDATE`;
       if (!before) throw new NotFoundException(NOT_FOUND);
+      // An unapproved client is not made active (T-1914, D-1914): approval comes first.
+      if (dto.status === 'ACTIVE' && before.status !== 'ACTIVE') {
+        const approval = await tx.client.findUniqueOrThrow({
+          where: { id },
+          select: { approvalStatus: true },
+        });
+        if (approval.approvalStatus !== 'APPROVED') {
+          throw new ConflictException(CLIENT_NOT_APPROVED_MESSAGE);
+        }
+      }
+      const commercialBefore = await tx.client.findUniqueOrThrow({
+        where: { id },
+        select: COMMERCIAL_FIELDS_SELECT,
+      });
       // A body that names only one date is checked against the stored other one, under the lock.
       assertContractOrder(
         contractStartsOn === undefined
@@ -404,6 +434,18 @@ export class ClientsService {
           indiaDay(new Date()),
           'Asked on the client record.',
         );
+      }
+      // Every changed commercial field leaves a before and after row (T-1914, D-1914).
+      const editRows = commercialEditRows(commercialBefore, updated);
+      if (editRows.length > 0) {
+        await tx.clientCommercialEdit.createMany({
+          data: editRows.map((row) => ({
+            clientId: id,
+            ...row,
+            reason: feeChangeReason || null,
+            changedById: caller.id,
+          })),
+        });
       }
       // A changed sourcing fee or fee basis leaves who, when, before, after and why (T-1721, D-1721).
       // No approval step: the Excel asks for a record only; pending Owner sign-off.
@@ -609,6 +651,53 @@ export class ClientsService {
         ...pageArgs(query),
       }),
       this.prisma.clientFeeEdit.count({ where }),
+    ]);
+    return {
+      items: rows.map(({ createdAt, ...row }) => ({
+        ...row,
+        createdAt: createdAt.toISOString(),
+      })),
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+    };
+  }
+
+  /** Every commercial field edit of one client in scope, newest first, paginated (T-1914). Owner, Manager and Accounts only. */
+  async commercialEdits(
+    caller: Caller,
+    id: string,
+    query: PaginationQuery,
+  ): Promise<ClientCommercialEditPage> {
+    if (
+      !(CLIENT_FEE_HISTORY_ROLES as readonly string[]).includes(caller.role)
+    ) {
+      throw new ForbiddenException(
+        'The commercial change log is for the Owner, Managers and Accounts.',
+      );
+    }
+    const client = await this.prisma.client.findFirst({
+      where: { AND: [{ id }, clientScope(caller)] },
+      select: { id: true },
+    });
+    if (!client) throw new NotFoundException(NOT_FOUND);
+    const where: Prisma.ClientCommercialEditWhereInput = { clientId: id };
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.clientCommercialEdit.findMany({
+        where,
+        select: {
+          id: true,
+          field: true,
+          fromValue: true,
+          toValue: true,
+          reason: true,
+          changedBy: PERSON,
+          createdAt: true,
+        },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        ...pageArgs(query),
+      }),
+      this.prisma.clientCommercialEdit.count({ where }),
     ]);
     return {
       items: rows.map(({ createdAt, ...row }) => ({

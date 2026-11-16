@@ -97,6 +97,7 @@ describe('Payments (e2e)', () => {
   ): Promise<Invoice> {
     const client = await prisma.client.create({
       data: {
+        approvalStatus: 'APPROVED',
         agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa Textiles ${randomUUID().slice(0, 8)}`,
         gstin: GSTIN_SAME_STATE,
@@ -830,6 +831,7 @@ describe('Payments (e2e)', () => {
     ) {
       const client = await prisma.client.create({
         data: {
+          approvalStatus: 'APPROVED',
           agencyId: BOOTSTRAP_AGENCY_ID,
           name: `Deepa Textiles ${randomUUID().slice(0, 8)}`,
           managerId: manager.id,

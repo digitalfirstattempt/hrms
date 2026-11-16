@@ -1,4 +1,10 @@
 import {
+  AGREEMENT_FEE_MODELS,
+  AGREEMENT_SERVICE_TYPES,
+  STAFFING_FEE_BASES,
+  type AgreementFeeModel,
+  type AgreementServiceType,
+  type StaffingFeeBase,
   CLIENT_AGREEMENT_HEADCOUNT_MAX,
   CLIENT_AGREEMENT_KINDS,
   CLIENT_AGREEMENT_STATUSES,
@@ -71,4 +77,54 @@ export class CreateClientAgreementDto {
     message: 'The committed headcount is too large.',
   })
   committedHeadcount?: number | null;
+
+  /** The one service this contract covers (T-1913, D-1913); `null` or missing = not set. */
+  @ApiPropertyOptional({
+    enum: AGREEMENT_SERVICE_TYPES,
+    nullable: true,
+  })
+  @IsOptional()
+  @IsIn(AGREEMENT_SERVICE_TYPES, {
+    message: 'Choose recruitment or payroll staffing.',
+  })
+  serviceType?: AgreementServiceType | null;
+
+  /** Contract-level fee model (T-1913); slabs and instalments stay on the client. `null` clears the fee terms. */
+  @ApiPropertyOptional({ enum: AGREEMENT_FEE_MODELS, nullable: true })
+  @IsOptional()
+  @IsIn(AGREEMENT_FEE_MODELS, { message: 'Choose a fee model.' })
+  commercialModel?: AgreementFeeModel | null;
+
+  @ApiPropertyOptional({ type: Number, nullable: true, maximum: 2147483647 })
+  @IsOptional()
+  @IsInt({ message: 'Enter the fee in whole paise.' })
+  @Min(1, { message: 'Set a fee amount above zero.' })
+  @Max(2147483647, { message: 'That fee is too large.' })
+  feePaise?: number | null;
+
+  @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    minimum: 1,
+    maximum: 10000,
+  })
+  @IsOptional()
+  @IsInt({ message: 'Enter the percentage in basis points.' })
+  @Min(1, { message: 'The percentage must be above zero.' })
+  @Max(10000, { message: 'The percentage cannot pass 100%.' })
+  feeBasisPoints?: number | null;
+
+  @ApiPropertyOptional({ type: Number, nullable: true, maximum: 2147483647 })
+  @IsOptional()
+  @IsInt({ message: 'Enter the minimum fee in whole paise.' })
+  @Min(1, { message: 'Set the minimum fee above zero.' })
+  @Max(2147483647, { message: 'That minimum fee is too large.' })
+  minFeePaise?: number | null;
+
+  @ApiPropertyOptional({ enum: STAFFING_FEE_BASES, nullable: true })
+  @IsOptional()
+  @IsIn(STAFFING_FEE_BASES, {
+    message: 'Choose what the percentage is taken of.',
+  })
+  feeBase?: StaffingFeeBase | null;
 }

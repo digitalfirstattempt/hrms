@@ -139,6 +139,7 @@ describe('ClientsService rules', () => {
           feeRules: null,
         }),
       },
+      clientCommercialEdit: { createMany: vi.fn() },
       clientChange: { create: changeCreate },
       clientCommercialSnapshot: {
         aggregate: vi.fn().mockResolvedValue({ _max: { version: null } }),

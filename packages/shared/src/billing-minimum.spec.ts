@@ -143,3 +143,23 @@ describe("quarterly commitment (T-1150)", () => {
     expect(quarterlyMinimumError("PER_HEAD")).toBeNull();
   });
 });
+
+describe("retainer offset (T-1907)", () => {
+  const terms = { model: "PER_HEAD" as const, feePaise: 100_000 };
+  it("bills the minimum less the retainer", () => {
+    const r = applyBillingMinimum(terms, { minMonthlyPaise: 1_000_000, minHeadcount: null, retainerPaise: 300_000 }, 2, 200_000);
+    expect(r?.topUpPaise).toBe(500_000);
+    expect(r?.retainerPaise).toBe(300_000);
+  });
+  it("bills no top-up when the retainer is above the minimum", () => {
+    const r = applyBillingMinimum(terms, { minMonthlyPaise: 1_000_000, minHeadcount: null, retainerPaise: 1_500_000 }, 2, 200_000);
+    expect(r?.topUpPaise).toBe(0);
+  });
+  it("needs a minimum monthly charge", () => {
+    expect(billingMinimumError("PER_HEAD", { minMonthlyPaise: null, minHeadcount: null, retainerPaise: 5 })).toMatch(/minimum monthly charge/);
+  });
+  it("a waiver clears the retainer", () => {
+    const standing = { minMonthlyPaise: 10, minHeadcount: null, retainerPaise: 5 };
+    expect(effectiveMinimum(standing, { kind: "WAIVED", minMonthlyPaise: null, minHeadcount: null }).retainerPaise ?? null).toBeNull();
+  });
+});

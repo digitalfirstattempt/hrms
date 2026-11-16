@@ -100,3 +100,29 @@ export const CLIENT_CONTACT_FUNCTION_LABEL: Record<ClientContactFunction, string
 /** Escalation levels of a contact: 1 is the first call, 3 the last resort (D-228). */
 export const CLIENT_CONTACT_ESCALATION_LEVELS = [1, 2, 3] as const;
 export type ClientContactEscalationLevel = (typeof CLIENT_CONTACT_ESCALATION_LEVELS)[number];
+
+/**
+ * The commercial fields of a client whose edits leave a before and after row (T-1914, D-1914). `client_commercial_edits.field`
+ * holds one of these keys, or `agreement.<key>` for a fee term of a client agreement (T-1913).
+ */
+export const CLIENT_COMMERCIAL_FIELD_LABEL = {
+  feeModel: "Fee model",
+  serviceType: "Service type",
+  feePaise: "Fee",
+  sourcingFeePaise: "Sourcing fee",
+  feeCtcBasis: "Fee basis",
+  billingDays: "Billing days",
+  creditDays: "Credit days",
+  replacementDeadlineDays: "Replacement deadline days",
+  targetJoinings: "Target joinings",
+  commercialModel: "Commercial model",
+  feeBasisPoints: "Fee percentage",
+  minFeePaise: "Minimum fee",
+  feeBase: "Fee calculation base",
+} as const;
+export type ClientCommercialField = keyof typeof CLIENT_COMMERCIAL_FIELD_LABEL;
+export const CLIENT_COMMERCIAL_FIELDS = Object.keys(CLIENT_COMMERCIAL_FIELD_LABEL) as ClientCommercialField[];
+
+/** Why an unapproved client cannot be billed or activated (T-1914). */
+export const CLIENT_NOT_APPROVED_MESSAGE =
+  "This client is not approved yet. A Manager or the Owner must approve it before it can be billed or set active.";

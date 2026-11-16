@@ -1,4 +1,10 @@
 import {
+  AGREEMENT_FEE_MODELS,
+  AGREEMENT_SERVICE_TYPES,
+  STAFFING_FEE_BASES,
+  type ClientCommercialModel,
+  type ClientServiceType,
+  type StaffingFeeBase,
   AGREEMENT_RENEWAL_STATUSES,
   CLIENT_AGREEMENT_EXPIRY_STATES,
   CLIENT_AGREEMENT_KINDS,
@@ -102,6 +108,33 @@ export class ClientAgreementResponse {
     description: 'Agreed headcount (T-1093, D-1112); null = no commitment.',
   })
   committedHeadcount: number | null;
+
+  @ApiProperty({
+    enum: AGREEMENT_SERVICE_TYPES,
+    nullable: true,
+    description: 'The service this contract covers (T-1913); null = not set.',
+  })
+  serviceType: ClientServiceType | null;
+
+  @ApiProperty({
+    enum: AGREEMENT_FEE_MODELS,
+    nullable: true,
+    description:
+      'Contract fee model (T-1913). The five fee fields are null for a role that may not see client rates.',
+  })
+  commercialModel: ClientCommercialModel | null;
+
+  @ApiProperty({ type: Number, nullable: true })
+  feePaise: number | null;
+
+  @ApiProperty({ type: Number, nullable: true })
+  feeBasisPoints: number | null;
+
+  @ApiProperty({ type: Number, nullable: true })
+  minFeePaise: number | null;
+
+  @ApiProperty({ enum: STAFFING_FEE_BASES, nullable: true })
+  feeBase: StaffingFeeBase | null;
 
   @ApiProperty({ description: 'ACTIVE deployments on this agreement now.' })
   deployedHeadcount: number;

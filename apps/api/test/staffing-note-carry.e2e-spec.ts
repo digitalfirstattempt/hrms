@@ -58,6 +58,7 @@ describe('Carry notes onto a staffing invoice (e2e)', () => {
   async function staffingClient() {
     const client = await prisma.client.create({
       data: {
+        approvalStatus: 'APPROVED',
         agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa Carry ${randomUUID().slice(0, 8)}`,
         serviceType: 'PAYROLL_STAFFING',

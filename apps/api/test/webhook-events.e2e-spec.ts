@@ -216,6 +216,7 @@ describe('Webhook events (e2e)', () => {
     };
     client = await prisma.client.create({
       data: {
+        approvalStatus: 'APPROVED',
         agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa Textiles ${randomUUID().slice(0, 8)}`,
         gstin: '27BBBBB1111B1Z5',
@@ -604,6 +605,7 @@ describe('Webhook events (e2e)', () => {
     it('a staffing raise queues one delivery; the preview queues none', async () => {
       const staffing = await prisma.client.create({
         data: {
+          approvalStatus: 'APPROVED',
           agencyId: BOOTSTRAP_AGENCY_ID,
           name: `Deepa Staffing ${randomUUID().slice(0, 8)}`,
           serviceType: 'PAYROLL_STAFFING',

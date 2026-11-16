@@ -87,6 +87,7 @@ export class ClientBillingMinimumService {
       minMonthlyPaise: true,
       minHeadcount: true,
       minQuarterlyPaise: true,
+      retainerPaise: true,
       effectiveFrom: true,
       updatedAt: true,
       updatedBy: WHO,
@@ -123,6 +124,7 @@ export class ClientBillingMinimumService {
       return {
         ...NO_BILLING_MINIMUM,
         minQuarterlyPaise: null,
+        retainerPaise: null,
         effectiveFrom: null,
         updatedAt: null,
         updatedBy: null,
@@ -134,6 +136,7 @@ export class ClientBillingMinimumService {
       minMonthlyPaise: row.minMonthlyPaise,
       minHeadcount: row.minHeadcount,
       minQuarterlyPaise: row.minQuarterlyPaise,
+      retainerPaise: row.retainerPaise,
       effectiveFrom:
         fromDbDate(row.effectiveFrom) === UNDATED
           ? null
@@ -154,6 +157,7 @@ export class ClientBillingMinimumService {
     const next: BillingMinimum = {
       minMonthlyPaise: dto.minMonthlyPaise ?? null,
       minHeadcount: dto.minHeadcount ?? null,
+      retainerPaise: dto.retainerPaise ?? null,
     };
     const quarterly = dto.minQuarterlyPaise ?? null;
     const today = indiaDay(now);
@@ -191,13 +195,19 @@ export class ClientBillingMinimumService {
           minMonthlyPaise: true,
           minHeadcount: true,
           minQuarterlyPaise: true,
+          retainerPaise: true,
         },
       });
-      const was = before ?? { ...NO_BILLING_MINIMUM, minQuarterlyPaise: null };
+      const was = before ?? {
+        ...NO_BILLING_MINIMUM,
+        minQuarterlyPaise: null,
+        retainerPaise: null,
+      };
       if (
         was.minMonthlyPaise === next.minMonthlyPaise &&
         was.minHeadcount === next.minHeadcount &&
-        was.minQuarterlyPaise === quarterly
+        was.minQuarterlyPaise === quarterly &&
+        was.retainerPaise === next.retainerPaise
       ) {
         return;
       }
@@ -247,6 +257,8 @@ export class ClientBillingMinimumService {
           toMinHeadcount: next.minHeadcount,
           fromMinQuarterlyPaise: was.minQuarterlyPaise,
           toMinQuarterlyPaise: quarterly,
+          fromRetainerPaise: was.retainerPaise,
+          toRetainerPaise: next.retainerPaise,
           changedById: caller.id,
         },
       });
@@ -269,6 +281,7 @@ export class ClientBillingMinimumService {
           minMonthlyPaise: true,
           minHeadcount: true,
           minQuarterlyPaise: true,
+          retainerPaise: true,
         },
       }),
       db.clientBillingMinimumException.findFirst({
@@ -294,6 +307,7 @@ export class ClientBillingMinimumService {
       standing: {
         minMonthlyPaise: standing.minMonthlyPaise,
         minHeadcount: standing.minHeadcount,
+        retainerPaise: row?.retainerPaise ?? null,
       },
       quarterlyPaise:
         exception?.kind === 'WAIVED' ? null : (row?.minQuarterlyPaise ?? null),
@@ -524,6 +538,8 @@ export class ClientBillingMinimumService {
           toMinHeadcount: true,
           fromMinQuarterlyPaise: true,
           toMinQuarterlyPaise: true,
+          fromRetainerPaise: true,
+          toRetainerPaise: true,
           note: true,
           createdAt: true,
           changedBy: WHO,

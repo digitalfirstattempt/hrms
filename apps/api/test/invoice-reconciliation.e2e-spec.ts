@@ -85,6 +85,7 @@ describe('Invoice reconciliation (e2e)', () => {
   async function client(managerId: string) {
     const row = await prisma.client.create({
       data: {
+        approvalStatus: 'APPROVED',
         agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa Traders ${randomUUID().slice(0, 8)}`,
         managerId,

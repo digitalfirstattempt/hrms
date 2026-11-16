@@ -92,6 +92,7 @@ describe('Finance reports (e2e, T-604)', () => {
   async function client(label: string, managerId: string, boss: TestUser) {
     const row = await prisma.client.create({
       data: {
+        approvalStatus: 'APPROVED',
         agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa ${run} ${label}`,
         managerId,

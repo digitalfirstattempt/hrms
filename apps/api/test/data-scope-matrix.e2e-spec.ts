@@ -243,6 +243,7 @@ describe('Data scope role matrix (e2e)', () => {
     // Clients and contacts: A is Manager A's, B is Manager B's.
     const clientA = await prisma.client.create({
       data: {
+        approvalStatus: 'APPROVED',
         agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa client A ${TAG}`,
         managerId: mgrA.id,
@@ -251,6 +252,7 @@ describe('Data scope role matrix (e2e)', () => {
     });
     const clientB = await prisma.client.create({
       data: {
+        approvalStatus: 'APPROVED',
         agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa client B ${TAG}`,
         managerId: mgrB.id,

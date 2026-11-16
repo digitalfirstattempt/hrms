@@ -410,6 +410,8 @@ function raiseMock(
         .mockResolvedValue(
           over.client === undefined ? clientRow() : over.client,
         ),
+      // The approval gate of the write (T-1914).
+      findUnique: vi.fn().mockResolvedValue({ approvalStatus: 'APPROVED' }),
     },
     joining: { findMany: vi.fn().mockResolvedValue(over.joinings ?? []) },
     submission: {

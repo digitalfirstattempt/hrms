@@ -143,6 +143,9 @@ function toMinimumBasis(
     commitmentHeads: e,
     commitmentPaise: c,
     topUpPaise: d,
+    // Absent on an invoice raised before T-1907, which netted no retainer.
+    retainerPaise:
+      typeof value.retainerPaise === 'number' ? value.retainerPaise : 0,
     exception,
   };
 }

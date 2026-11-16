@@ -3,6 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { commercialEditRows } from './client-commercial-edits.js';
 import {
   applyBillingMinimum,
   commercialTermsError,
@@ -51,6 +52,15 @@ const TERMS_SELECT = {
   feeBase: true,
   feeRules: true,
 } satisfies Prisma.ClientSelect;
+
+/** The terms columns whose change leaves a `client_commercial_edits` row (T-1914); slabs and instalments are in the snapshot history. */
+const COMMERCIAL_TERM_FIELDS = [
+  'commercialModel',
+  'feePaise',
+  'feeBasisPoints',
+  'minFeePaise',
+  'feeBase',
+] as const;
 
 /**
  * A client's commercial terms (T-893, F-160, D-267, D-268). They live on the `clients` row
@@ -116,6 +126,21 @@ export class ClientCommercialService {
       });
       if (sameTerms(termsOf(current), next)) return;
       await this.revisions.setNow(tx, clientId, next, caller);
+      // The change leaves a before and after row per field (T-1914, D-1914).
+      const after = await tx.client.findUniqueOrThrow({
+        where: { id: clientId },
+        select: TERMS_SELECT,
+      });
+      const rows = commercialEditRows(current, after, COMMERCIAL_TERM_FIELDS);
+      if (rows.length > 0) {
+        await tx.clientCommercialEdit.createMany({
+          data: rows.map((row) => ({
+            clientId,
+            ...row,
+            changedById: caller.id,
+          })),
+        });
+      }
     });
     return this.get(caller, clientId);
   }
@@ -378,6 +403,7 @@ export class ClientCommercialService {
       commitmentHeads: applied.commitmentHeads,
       commitmentPaise: applied.commitmentPaise,
       minimumTopUpPaise: applied.topUpPaise,
+      retainerPaise: applied.retainerPaise,
       minMonthlyPaise: applied.minMonthlyPaise,
       minHeadcount: applied.minHeadcount,
       minimumWarning: ignoredMinimumNote(terms.model, standing),
