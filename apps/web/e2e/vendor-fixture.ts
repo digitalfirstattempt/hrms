@@ -1,4 +1,4 @@
-import { expect, type Browser, type Page } from "@playwright/test";
+import { expect, request, type Browser, type Page } from "@playwright/test";
 import { API_URL, WRITE_HEADERS } from "./env";
 
 /** Valid, made-up identity and bank details for a staffing agency; the values pass the API's format checks. */
@@ -47,4 +47,24 @@ export async function vendorPage(browser: Browser, vendor: PortalVendor) {
   await expect(page).toHaveURL(/\/vendor$/);
   await expect(page.getByRole("heading", { name: `Welcome, ${vendor.name}` })).toBeVisible();
   return { context, page };
+}
+
+/**
+ * Gives a vendor a portal login (through the staff session on `page`) and has the vendor accept the agreement in force
+ * itself, as it does in the portal (D-1718): staff cannot accept for it, and approval waits for the acceptance (D-1710).
+ * Call it before `approveVendor`.
+ */
+export async function giveVendorLoginAndAccept(page: Page, vendorId: string, email: string) {
+  const login = await page.request.post(`${API_URL}/vendors/${vendorId}/login`, { data: { email, password: VENDOR_PASSWORD }, headers: WRITE_HEADERS });
+  expect(login.ok(), `give the vendor a login: ${await login.text()}`).toBe(true);
+  const vendor = await request.newContext();
+  try {
+    const signedIn = await vendor.post(`${API_URL}/vendor-portal/auth/login`, { data: { email, password: VENDOR_PASSWORD }, headers: WRITE_HEADERS });
+    expect(signedIn.ok(), "vendor sign-in").toBe(true);
+    const state = (await (await vendor.get(`${API_URL}/vendor-portal/agreement`)).json()) as { currentVersion: number };
+    const accepted = await vendor.post(`${API_URL}/vendor-portal/agreement`, { data: { version: state.currentVersion }, headers: WRITE_HEADERS });
+    expect(accepted.ok(), `accept the agreement: ${await accepted.text()}`).toBe(true);
+  } finally {
+    await vendor.dispose();
+  }
 }
