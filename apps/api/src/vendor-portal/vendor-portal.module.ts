@@ -5,6 +5,9 @@ import { SubmissionsModule } from '../submissions/submissions.module.js';
 import { VendorsModule } from '../vendors/vendors.module.js';
 import { VendorVisibilityModule } from '../vendor-visibility/vendor-visibility.module.js';
 import { VendorPortalProfileController } from './vendor-portal-profile.controller.js';
+import { VendorPortalSlaController } from './vendor-portal-sla.controller.js';
+import { VendorPortalSlaService } from './vendor-portal-sla.service.js';
+import { AppSettingsModule } from '../app-settings/app-settings.module.js';
 import { VendorPortalSeatsController } from './vendor-portal-seats.controller.js';
 import { VendorPortalSeatsService } from './vendor-portal-seats.service.js';
 import { VendorPortalVerificationController } from './vendor-portal-verification.controller.js';
@@ -20,6 +23,7 @@ import { VendorPortalService } from './vendor-portal.service.js';
     VendorVisibilityModule,
     IntegrationsModule,
     VendorsModule,
+    AppSettingsModule,
   ],
   controllers: [
     VendorPortalController,
@@ -27,11 +31,13 @@ import { VendorPortalService } from './vendor-portal.service.js';
     VendorPortalVerificationController,
     VendorPortalSeatsController,
     VendorPortalProfileController,
+    VendorPortalSlaController,
   ],
   providers: [
     VendorPortalService,
     VendorPortalRequirementsService,
     VendorPortalSeatsService,
+    VendorPortalSlaService,
   ],
 })
 export class VendorPortalModule {}

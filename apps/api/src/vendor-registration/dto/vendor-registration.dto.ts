@@ -1,0 +1,113 @@
+import {
+  INDIAN_STATE_NAMES,
+  PIN_MESSAGE,
+  PIN_PATTERN,
+  VENDOR_REGISTRATION_LINK_MAX_DAYS,
+  VENDOR_REGISTRATION_LINK_STATES,
+  type VendorRegistrationLinkState,
+} from '@fa/shared';
+import { ApiProperty, ApiPropertyOptional, PickType } from '@nestjs/swagger';
+import { Transform, Type } from 'class-transformer';
+import {
+  IsEmail,
+  IsIn,
+  IsInt,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Matches,
+  Max,
+  MaxLength,
+  Min,
+} from 'class-validator';
+import { toEmailOrNull } from '../../candidates/dto/create-candidate.dto.js';
+import { PaginationQuery } from '../../common/pagination.query.js';
+import { trim, trimOrNull } from '../../common/text.js';
+import {
+  CreateVendorDto,
+  toState,
+} from '../../vendors/dto/create-vendor.dto.js';
+
+export class CreateVendorRegistrationLinkDto {
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'Who or what the link is for, shown to staff only.',
+    example: 'Deepa Staffing, Pune drive',
+  })
+  @Transform(trimOrNull)
+  @IsOptional()
+  @IsString()
+  @MaxLength(160)
+  label?: string | null;
+
+  @ApiPropertyOptional({
+    minimum: 1,
+    maximum: VENDOR_REGISTRATION_LINK_MAX_DAYS,
+    description: 'Days the link stays open. Default 30.',
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({ message: 'Days must be a whole number.' })
+  @Min(1, { message: 'The link must stay open at least 1 day.' })
+  @Max(VENDOR_REGISTRATION_LINK_MAX_DAYS, {
+    message: `The link can stay open at most ${VENDOR_REGISTRATION_LINK_MAX_DAYS} days.`,
+  })
+  days?: number;
+
+  /** The Owner may name a Manager (or leave it out to manage the vendors themselves); a Manager may not name anyone else. */
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID('all', { message: 'Choose the manager for these vendors.' })
+  ownerId?: string;
+}
+
+export class ListVendorRegistrationLinksQuery extends PaginationQuery {
+  @ApiPropertyOptional({ enum: VENDOR_REGISTRATION_LINK_STATES })
+  @IsOptional()
+  @IsIn(VENDOR_REGISTRATION_LINK_STATES, {
+    message: 'Choose a valid link state.',
+  })
+  state?: VendorRegistrationLinkState;
+}
+
+/**
+ * What a vendor sends through a registration link (T-1905, D-1735). The commercial terms, caps, status and
+ * manager are staff's to set: none of them is accepted here (an unknown field is refused by the global pipe).
+ */
+export class RegisterVendorDto extends PickType(CreateVendorDto, [
+  'vendorType',
+  'name',
+  'city',
+  'contactName',
+  'contactPhone',
+  'alternatePhone',
+  'gstin',
+  'workingLocations',
+] as const) {
+  /** Required here, optional for staff. */
+  @ApiProperty({ example: 'contact@agency.example' })
+  @Transform(toEmailOrNull)
+  @IsNotEmpty({ message: 'Enter your email address.' })
+  @IsEmail({}, { message: 'Enter a valid email address.' })
+  @MaxLength(254)
+  contactEmail: string;
+
+  @ApiProperty()
+  @Transform(trim)
+  @IsString()
+  @IsNotEmpty({ message: 'Enter the registered address.' })
+  @MaxLength(400)
+  registeredAddress: string;
+
+  @ApiProperty({ enum: INDIAN_STATE_NAMES })
+  @Transform(toState)
+  @IsIn(INDIAN_STATE_NAMES, { message: 'Choose a state from the list.' })
+  baseState: string;
+
+  @ApiProperty({ example: '411001' })
+  @Transform(trim)
+  @Matches(PIN_PATTERN, { message: PIN_MESSAGE })
+  basePin: string;
+}

@@ -1059,6 +1059,30 @@ export function clientOnboardingInviteScope(
   }
 }
 
+/**
+ * Vendor registration links (T-1905, D-1735): the Owner sees every link of the agency, a Manager the links they
+ * issued or that name them as manager, everyone else none. The public registration reads one link by its token.
+ */
+export function vendorRegistrationLinkScope(
+  user: Caller,
+): Prisma.VendorRegistrationLinkWhereInput {
+  switch (user.role) {
+    case 'BOSS':
+      return inAgency(user);
+    case 'MANAGER':
+      return {
+        ...inAgency(user),
+        OR: [{ createdById: user.id }, { ownerId: user.id }],
+      };
+    case 'TL':
+    case 'RECRUITER':
+    case 'ACCOUNTS':
+      return NOTHING;
+    default:
+      return unknownRole(user.role);
+  }
+}
+
 /** Client onboarding submissions follow the link they came through (T-830, D-324). */
 export function clientOnboardingScope(
   user: Caller,

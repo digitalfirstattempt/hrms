@@ -17,7 +17,6 @@ import {
   type VendorType,
 } from '@fa/shared';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Transform } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
@@ -35,7 +34,17 @@ import {
   ValidateIf,
 } from 'class-validator';
 import { toEmailOrNull } from '../../candidates/dto/create-candidate.dto.js';
-import { PHONE_MESSAGE, PHONE_PATTERN } from '@fa/shared';
+import {
+  canonicalStateName,
+  INDIAN_STATE_NAMES,
+  PHONE_MESSAGE,
+  PHONE_PATTERN,
+  PIN_MESSAGE,
+  PIN_PATTERN,
+  VENDOR_MAX_WORKING_LOCATIONS,
+} from '@fa/shared';
+import { Transform, Type } from 'class-transformer';
+import { ValidateNested } from 'class-validator';
 
 import { toPhone } from '../../candidates/phone.js';
 import { GSTIN_PATTERN } from '../../clients/dto/create-client.dto.js';
@@ -48,6 +57,45 @@ export const MAX_REPLACEMENT_DAYS = 3650;
 const unlessUndefined = ValidateIf(
   (_: object, value: unknown) => value !== undefined,
 );
+
+/** A state typed in any case becomes the listed spelling; anything else is kept so `@IsIn` refuses it. */
+export const toState = ({ value }: { value: unknown }): unknown =>
+  typeof value === 'string' ? (canonicalStateName(value) ?? value.trim()) : value;
+
+const toPhoneOrNull = ({ value }: { value: unknown }): unknown =>
+  value === null || value === '' ? null : toPhone({ value });
+
+/** One city and state the vendor works in (T-1905, D-1735). */
+export class VendorWorkingLocationDto {
+  @ApiProperty({ example: 'Pune' })
+  @Transform(trim)
+  @IsString()
+  @IsNotEmpty({ message: 'Enter the city.' })
+  @MaxLength(MAX_VENDOR_CITY_LENGTH)
+  city: string;
+
+  @ApiProperty({ example: 'Maharashtra', enum: INDIAN_STATE_NAMES })
+  @Transform(toState)
+  @IsIn(INDIAN_STATE_NAMES, { message: 'Choose a state from the list.' })
+  state: string;
+}
+
+/** The pairs without repeats (city compared without case, per state). */
+export function distinctLocations(
+  value: unknown,
+): unknown {
+  if (!Array.isArray(value)) return value;
+  const seen = new Set<string>();
+  return value.filter((item: unknown) => {
+    if (typeof item !== 'object' || item === null) return true;
+    const { city, state } = item as { city?: unknown; state?: unknown };
+    if (typeof city !== 'string' || typeof state !== 'string') return true;
+    const key = `${city.toLowerCase()}|${state.toLowerCase()}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
 
 /** A partner agency (T-307, D-040). The managing staff member is the caller or, for the Owner, a Manager. */
 export class CreateVendorDto {
@@ -307,4 +355,55 @@ export class CreateVendorDto {
   @unlessUndefined
   @IsIn(VENDOR_TYPES, { message: 'Choose freelancer or staffing agency.' })
   vendorType?: VendorType;
+
+  /** A second mobile number, stored as 10 digits (T-1905); `null` clears it. */
+  @ApiPropertyOptional({ type: String, nullable: true, example: '9876543211' })
+  @Transform(toPhoneOrNull)
+  @IsOptional()
+  @IsString()
+  @Matches(PHONE_PATTERN, { message: PHONE_MESSAGE })
+  alternatePhone?: string | null;
+
+  /** Registered address (T-1905); `null` clears it. */
+  @ApiPropertyOptional({ type: String, nullable: true })
+  @Transform(trimOrNull)
+  @IsOptional()
+  @IsString()
+  @MaxLength(400)
+  registeredAddress?: string | null;
+
+  /** Base state: the base city is `city` (T-1905). */
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    enum: INDIAN_STATE_NAMES,
+  })
+  @Transform(({ value }: { value: unknown }) =>
+    value === '' ? null : toState({ value }),
+  )
+  @IsOptional()
+  @IsIn(INDIAN_STATE_NAMES, { message: 'Choose a state from the list.' })
+  baseState?: string | null;
+
+  /** Base PIN code (T-1905), six digits. */
+  @ApiPropertyOptional({ type: String, nullable: true, example: '411001' })
+  @Transform(trimOrNull)
+  @IsOptional()
+  @Matches(PIN_PATTERN, { message: PIN_MESSAGE })
+  basePin?: string | null;
+
+  /** Cities and states the vendor works in (T-1905); replaces the list; an empty list clears it. */
+  @ApiPropertyOptional({
+    type: [VendorWorkingLocationDto],
+    maxItems: VENDOR_MAX_WORKING_LOCATIONS,
+  })
+  @Transform(({ value }: { value: unknown }) => distinctLocations(value))
+  @unlessUndefined
+  @IsArray({ message: 'Enter the working locations as a list.' })
+  @ArrayMaxSize(VENDOR_MAX_WORKING_LOCATIONS, {
+    message: `Add at most ${VENDOR_MAX_WORKING_LOCATIONS} working locations.`,
+  })
+  @ValidateNested({ each: true })
+  @Type(() => VendorWorkingLocationDto)
+  workingLocations?: VendorWorkingLocationDto[];
 }

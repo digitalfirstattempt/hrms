@@ -62,6 +62,14 @@ export class VendorAgreementResponse {
   uploadedAt: string;
 }
 
+export class VendorWorkingLocationResponse {
+  @ApiProperty()
+  city: string;
+
+  @ApiProperty()
+  state: string;
+}
+
 /** A vendor (partner agency), in the list and as the body of get, create, update, archive and login writes. */
 export class VendorResponse {
   @ApiProperty({ format: 'uuid' })
@@ -167,6 +175,24 @@ export class VendorResponse {
 
   @ApiProperty({ enum: VENDOR_REGISTRATION_SOURCES })
   registrationSource: VendorRegistrationSource;
+
+  /** Second mobile, 10 digits (T-1905). */
+  @ApiProperty({ type: String, nullable: true })
+  alternatePhone: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  registeredAddress: string | null;
+
+  /** Base state; the base city is `city` (T-1905). */
+  @ApiProperty({ type: String, nullable: true })
+  baseState: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  basePin: string | null;
+
+  /** Cities and states the vendor works in, sorted by city. */
+  @ApiProperty({ type: [VendorWorkingLocationResponse] })
+  workingLocations: VendorWorkingLocationResponse[];
 
   /** Onboarding review stage (T-846, D-295); only `APPROVED` vendors may be given jobs. */
   @ApiProperty({ enum: VENDOR_VERIFICATION_STATUSES })

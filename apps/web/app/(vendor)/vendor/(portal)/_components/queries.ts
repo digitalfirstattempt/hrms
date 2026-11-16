@@ -444,3 +444,12 @@ export function useSetSeatDisabled() {
     onError: (e) => toast.error(errorMessage(e)),
   });
 }
+
+/** The vendor's own turnaround clocks (`GET /vendor-portal/sla`, T-1906, D-1736). Read only. */
+export function usePortalSla(params: NonNullable<operations["VendorPortalSlaController_list"]["parameters"]["query"]>) {
+  return useQuery({
+    queryKey: [VENDOR_PORTAL, "sla", params],
+    queryFn: () => unwrap(api.GET("/vendor-portal/sla", { params: { query: params } })),
+    placeholderData: keepPreviousData,
+  });
+}

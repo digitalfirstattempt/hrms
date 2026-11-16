@@ -7,6 +7,7 @@ import { VendorPortalDocumentRequestsController } from '../vendor-document-reque
 import { VendorPortalPayoutsController } from '../vendor-payouts/vendor-portal-payouts.controller.js';
 import { VendorPortalRequirementsController } from '../vendor-portal/vendor-portal-requirements.controller.js';
 import { VendorPortalProfileController } from '../vendor-portal/vendor-portal-profile.controller.js';
+import { VendorPortalSlaController } from '../vendor-portal/vendor-portal-sla.controller.js';
 import { VendorPortalSeatsController } from '../vendor-portal/vendor-portal-seats.controller.js';
 import { VendorPortalVerificationController } from '../vendor-portal/vendor-portal-verification.controller.js';
 import { VendorPortalController } from '../vendor-portal/vendor-portal.controller.js';
@@ -24,6 +25,7 @@ const CONTROLLERS: Ctor[] = [
   VendorPortalController,
   VendorPortalRequirementsController,
   VendorPortalProfileController,
+  VendorPortalSlaController,
   VendorPortalSeatsController,
   VendorPortalVerificationController,
   VendorPortalTicketsController,
@@ -47,6 +49,7 @@ const SEAT_ALLOWED = [
   'VendorPortalRequirementsController.jd',
   'VendorPortalRequirementsController.jdZip',
   'VendorPortalRequirementsController.list',
+  'VendorPortalSlaController.list',
 ].sort();
 
 function routes(controller: Ctor): { name: string; seat: boolean }[] {

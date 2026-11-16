@@ -30,6 +30,7 @@ import { PlatformDashboardModule } from './platform-dashboard/platform-dashboard
 import { UsageAnalyticsModule } from './usage-analytics/usage-analytics.module.js';
 import { AgencyRegistrationsModule } from './agency-registrations/agency-registrations.module.js';
 import { ClientOnboardingModule } from './client-onboarding/client-onboarding.module.js';
+import { VendorRegistrationModule } from './vendor-registration/vendor-registration.module.js';
 import { ClientsModule } from './clients/clients.module.js';
 import { RequestedWithMiddleware } from './common/requested-with.middleware.js';
 import { AgencyBrandingModule } from './agency-branding/agency-branding.module.js';
@@ -187,6 +188,7 @@ import { VendorsModule } from './vendors/vendors.module.js';
     DailyCountsModule,
     AssistantModule,
     ClientOnboardingModule,
+    VendorRegistrationModule,
     AgencyRegistrationsModule,
     PlatformDashboardModule,
     PlatformAdminsModule,

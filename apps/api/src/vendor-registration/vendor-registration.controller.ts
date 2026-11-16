@@ -1,0 +1,113 @@
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
+import {
+  ApiBadRequestResponse,
+  ApiConflictResponse,
+  ApiCreatedResponse,
+  ApiNotFoundResponse,
+  ApiOkResponse,
+  ApiTooManyRequestsResponse,
+} from '@nestjs/swagger';
+import { VENDOR_REGISTRATION_ROLES } from '@fa/shared';
+import { CurrentUser } from '../auth/current-user.decorator.js';
+import { SessionUser } from '../auth/dto/session-user.response.js';
+import { Public } from '../auth/public.decorator.js';
+import { Roles } from '../auth/roles.decorator.js';
+import { IntakeThrottleGuard } from '../client-onboarding/intake-throttle.guard.js';
+import { ParseOnboardingTokenPipe } from '../client-onboarding/onboarding-token.js';
+import {
+  CreateVendorRegistrationLinkDto,
+  ListVendorRegistrationLinksQuery,
+  RegisterVendorDto,
+} from './dto/vendor-registration.dto.js';
+import {
+  CreatedVendorRegistrationLinkResponse,
+  PublicVendorRegistrationLinkResponse,
+  PublicVendorRegistrationReceiptResponse,
+  VendorRegistrationLinkPage,
+  VendorRegistrationLinkResponse,
+} from './dto/vendor-registration.response.js';
+import { VendorRegistrationLinksService } from './vendor-registration-links.service.js';
+import { VendorRegistrationPublicService } from './vendor-registration-public.service.js';
+
+const TOO_MANY =
+  'Too many requests from this address. `Retry-After` gives the wait in seconds.';
+
+/** Staff side of vendor self-registration (T-1905, D-1735): Owner and Managers issue and close links. */
+@Controller('vendor-registration/links')
+@Roles(...VENDOR_REGISTRATION_ROLES)
+export class VendorRegistrationController {
+  constructor(private readonly links: VendorRegistrationLinksService) {}
+
+  @Post()
+  @ApiCreatedResponse({ type: CreatedVendorRegistrationLinkResponse })
+  create(
+    @CurrentUser() user: SessionUser,
+    @Body() body: CreateVendorRegistrationLinkDto,
+  ): Promise<CreatedVendorRegistrationLinkResponse> {
+    return this.links.create(user, body);
+  }
+
+  @Get()
+  @ApiOkResponse({ type: VendorRegistrationLinkPage })
+  list(
+    @CurrentUser() user: SessionUser,
+    @Query() query: ListVendorRegistrationLinksQuery,
+  ): Promise<VendorRegistrationLinkPage> {
+    return this.links.list(user, query);
+  }
+
+  @Post(':id/revoke')
+  @HttpCode(200)
+  @ApiOkResponse({ type: VendorRegistrationLinkResponse })
+  @ApiNotFoundResponse({ description: 'Link not found or not yours.' })
+  @ApiConflictResponse({ description: 'The link is already closed.' })
+  revoke(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<VendorRegistrationLinkResponse> {
+    return this.links.revoke(user, id);
+  }
+}
+
+/**
+ * The public side (T-1905): no session, the secret token in the path is the credential. The per-IP throttle counts
+ * every request first (429 with `Retry-After`). Writes need `X-Requested-With` like every other write.
+ */
+@Public()
+@UseGuards(IntakeThrottleGuard)
+@Controller('vendor-registration/public/:token')
+export class VendorRegistrationPublicController {
+  constructor(private readonly registration: VendorRegistrationPublicService) {}
+
+  @Get()
+  @ApiOkResponse({ type: PublicVendorRegistrationLinkResponse })
+  @ApiNotFoundResponse({ description: 'The link is not valid.' })
+  @ApiTooManyRequestsResponse({ description: TOO_MANY })
+  link(
+    @Param('token', ParseOnboardingTokenPipe) token: string,
+  ): Promise<PublicVendorRegistrationLinkResponse> {
+    return this.registration.link(token);
+  }
+
+  @Post()
+  @ApiCreatedResponse({ type: PublicVendorRegistrationReceiptResponse })
+  @ApiBadRequestResponse({ description: 'Invalid registration details.' })
+  @ApiNotFoundResponse({ description: 'The link is not valid.' })
+  @ApiTooManyRequestsResponse({ description: TOO_MANY })
+  register(
+    @Param('token', ParseOnboardingTokenPipe) token: string,
+    @Body() body: RegisterVendorDto,
+  ): Promise<PublicVendorRegistrationReceiptResponse> {
+    return this.registration.register(token, body);
+  }
+}
