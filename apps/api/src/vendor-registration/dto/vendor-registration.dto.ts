@@ -98,7 +98,7 @@ export class RegisterVendorDto extends PickType(CreateVendorDto, [
   @Transform(trim)
   @IsString()
   @IsNotEmpty({ message: 'Enter the registered address.' })
-  @MaxLength(400)
+  @MaxLength(400, { message: 'The address must be 400 characters or fewer.' })
   registeredAddress: string;
 
   @ApiProperty({ enum: INDIAN_STATE_NAMES })

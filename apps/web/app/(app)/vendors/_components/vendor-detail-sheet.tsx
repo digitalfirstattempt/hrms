@@ -142,7 +142,7 @@ function VendorDetail({ vendorId, onClose, onEdit }: { vendorId: string; onClose
           <VendorAgreementBadge state={vendor.agreementState} />
         </div>
         <SheetDescription>{vendor.city}</SheetDescription>
-        <div className="mt-2 flex gap-2">
+        <div className="mt-2 flex flex-wrap gap-2">
           <Link href={`/vendors/statement?vendor=${vendor.id}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
             <ScrollText /> Statement
           </Link>

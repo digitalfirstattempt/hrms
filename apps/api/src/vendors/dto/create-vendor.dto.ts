@@ -369,7 +369,7 @@ export class CreateVendorDto {
   @Transform(trimOrNull)
   @IsOptional()
   @IsString()
-  @MaxLength(400)
+  @MaxLength(400, { message: 'The address must be 400 characters or fewer.' })
   registeredAddress?: string | null;
 
   /** Base state: the base city is `city` (T-1905). */

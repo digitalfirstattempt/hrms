@@ -191,6 +191,11 @@ describe('Vendor registration link (e2e)', () => {
     ]) {
       expect((await pub(t, bad)).status, JSON.stringify(bad)).toBe(400);
     }
+    const long = await pub(t, body({ registeredAddress: 'a'.repeat(401) }));
+    expect(long.status).toBe(400);
+    expect(long.body.fields.registeredAddress).toEqual([
+      'The address must be 400 characters or fewer.',
+    ]);
   });
 
   it('answers one 404 for unknown, malformed, revoked and expired links', async () => {
