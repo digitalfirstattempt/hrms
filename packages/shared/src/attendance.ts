@@ -4,6 +4,12 @@ import type { Role } from "./roles.js";
  * Roles that lead people (T-402, D-033): they see the team attendance board and approve leave for the people who
  * report to them (the Owner for anyone). Everyone checks in and asks for leave; these roles also look after others.
  */
+/** Who loads attendance from a CSV file (T-1911, D-1911), for the people their attendance scope covers. */
+export const ATTENDANCE_IMPORT_ROLES = ["BOSS", "MANAGER"] as const satisfies readonly Role[];
+
+/** Most rows one attendance import takes. */
+export const ATTENDANCE_IMPORT_MAX_ROWS = 500;
+
 export const ATTENDANCE_LEAD_ROLES = ["BOSS", "MANAGER", "TL"] as const satisfies readonly Role[];
 
 export function isAttendanceLead(role: Role): boolean {

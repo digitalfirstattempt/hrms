@@ -1,12 +1,19 @@
 import {
+  OVERTIME_MULTIPLIER_MAX_BP,
+  OVERTIME_MULTIPLIER_MIN_BP,
+  OVERTIME_STANDARD_MINUTES_DEFAULT,
+  OVERTIME_STANDARD_MINUTES_MAX,
+  OVERTIME_STANDARD_MINUTES_MIN,
   PAYROLL_CYCLE_REASON_MAX,
   PAYROLL_CYCLE_START_DAY_MAX,
 } from '@fa/shared';
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
+  IsBoolean,
   IsInt,
   IsNotEmpty,
+  IsOptional,
   IsString,
   Matches,
   Max,
@@ -39,6 +46,54 @@ export class CreatePayrollCyclePolicyDto {
     message: `The cycle start day is at most ${PAYROLL_CYCLE_START_DAY_MAX}.`,
   })
   cycleStartDay: number;
+
+  @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    minimum: OVERTIME_MULTIPLIER_MIN_BP,
+    maximum: OVERTIME_MULTIPLIER_MAX_BP,
+    description:
+      'Overtime pay in basis points of the normal hourly rate (T-1911): 15000 pays 1.5 times. Leave it out or send null to not pay overtime.',
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({
+    message: 'The overtime multiplier must be a whole number of basis points.',
+  })
+  @Min(OVERTIME_MULTIPLIER_MIN_BP, {
+    message: `Overtime pays at least ${OVERTIME_MULTIPLIER_MIN_BP} basis points (1 times).`,
+  })
+  @Max(OVERTIME_MULTIPLIER_MAX_BP, {
+    message: `Overtime pays at most ${OVERTIME_MULTIPLIER_MAX_BP} basis points (3 times).`,
+  })
+  overtimeMultiplierBp?: number | null;
+
+  @ApiPropertyOptional({
+    minimum: OVERTIME_STANDARD_MINUTES_MIN,
+    maximum: OVERTIME_STANDARD_MINUTES_MAX,
+    default: OVERTIME_STANDARD_MINUTES_DEFAULT,
+    description:
+      'Minutes of a worked day that are normal time; the rest is overtime.',
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({ message: 'The standard day must be a whole number of minutes.' })
+  @Min(OVERTIME_STANDARD_MINUTES_MIN, {
+    message: `The standard day is at least ${OVERTIME_STANDARD_MINUTES_MIN} minutes.`,
+  })
+  @Max(OVERTIME_STANDARD_MINUTES_MAX, {
+    message: `The standard day is at most ${OVERTIME_STANDARD_MINUTES_MAX} minutes.`,
+  })
+  overtimeStandardMinutes?: number;
+
+  @ApiPropertyOptional({
+    default: true,
+    description:
+      'Whether approved unpaid leave takes pay off. False keeps the leave on the payslip but takes nothing off.',
+  })
+  @IsOptional()
+  @IsBoolean({ message: 'Choose whether unpaid leave takes pay off.' })
+  unpaidLeaveDeducts?: boolean;
 
   @ApiProperty({ maxLength: PAYROLL_CYCLE_REASON_MAX })
   @Transform(trim)

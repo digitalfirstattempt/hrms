@@ -93,14 +93,13 @@ export class CreateInvoiceDto {
     nullable: true,
     enum: GST_STATES.map((state) => state.code),
     description:
-      'The place of supply as a GST state code (T-1908, D-1740), e.g. `29`. Leave it out for the state of the client GSTIN. An invoice is inter-state (IGST) when this state differs from the state of our GSTIN.',
+      'The place of supply as a GST state code (T-1908, D-1908), e.g. `29`. Leave it out for the state of the client GSTIN. An invoice is inter-state (IGST) when this state differs from the state of our GSTIN.',
   })
   @Transform(trimOrNull)
   @IsOptional()
-  @IsIn(
-    GST_STATES.map((state) => state.code),
-    { message: 'Choose a state for the place of supply.' },
-  )
+  @IsIn(GST_STATES.map((state) => state.code), {
+    message: 'Choose a state for the place of supply.',
+  })
   placeOfSupplyCode?: string | null;
 
   @ApiPropertyOptional({

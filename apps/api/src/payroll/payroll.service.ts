@@ -22,6 +22,7 @@ import {
   netPayPaise,
   type StatutoryLayout,
   DEFAULT_CYCLE_START_DAY,
+  OVERTIME_STANDARD_MINUTES_DEFAULT,
   cycleDates,
   cyclePolicyForCycle,
 } from '@fa/shared';
@@ -49,7 +50,9 @@ import {
   computeDeductions,
   financialYearOf,
 } from './deductions.js';
+import { workedMinutes } from '../attendance/attendance-day.js';
 import { computeEarnings } from './earnings.js';
+import { overtimeMinutesIn, overtimePaise } from './overtime.js';
 import { EmployeeIdentityService } from '../employees/employee-identity.service.js';
 import { statutoryReturnCsv } from './statutory-csv.js';
 import {
@@ -101,7 +104,28 @@ interface RunPeriod {
   last: string;
   /** Which part of each month's component amount a payslip carries (D-101). */
   share: MonthShare;
+  /** Overtime and leave treatment of the policy version in force (T-1911, D-1911). */
+  pay: PayRules;
 }
+
+/** What the payroll policy decides about overtime and unpaid leave (T-1911, D-1911). */
+interface PayRules {
+  /** Basis points of the hourly rate; null = overtime is not paid. */
+  overtimeMultiplierBp: number | null;
+  overtimeStandardMinutes: number;
+  unpaidLeaveDeducts: boolean;
+}
+
+/** No version, or a weekly run: overtime is not paid and unpaid leave takes pay off, as before T-1911. */
+const DEFAULT_PAY_RULES: PayRules = {
+  overtimeMultiplierBp: null,
+  overtimeStandardMinutes: OVERTIME_STANDARD_MINUTES_DEFAULT,
+  unpaidLeaveDeducts: true,
+};
+
+/** The overtime earning line prints after the component lines and the incentives line, before TDS (T-1911). */
+export const OVERTIME_LINE_NAME = 'Overtime';
+export const OVERTIME_LINE_SORT_ORDER = 110_000;
 
 /**
  * Most people one payroll run reads at once. The agency has tens of staff; past this the run fails
@@ -246,10 +270,11 @@ function toResponse(
     row;
   return {
     ...fields,
-    // The one earning line with no component is the person's incentives (T-783, D-119).
+    // The earning line with no component is the person's incentives (T-783, D-119), or their overtime (T-1911).
     earnings: fields.earnings.map(({ componentId, ...line }) => ({
       ...line,
-      incentive: componentId === null,
+      incentive: componentId === null && line.name !== OVERTIME_LINE_NAME,
+      overtime: componentId === null && line.name === OVERTIME_LINE_NAME,
     })),
     // The one deduction line with no component is the person's TDS (T-751, D-134).
     deductions: fields.deductions.map(({ componentId, ...line }) => ({
@@ -654,12 +679,18 @@ export class PayrollService {
     // The cycle's own dates from the version in force on its first day (T-1691, T-1722); no version is the calendar month.
     const versions = await this.prisma.payrollCyclePolicy.findMany({
       where: { agencyId: caller.agencyId },
-      select: { effectiveFrom: true, cycleStartDay: true },
+      select: {
+        effectiveFrom: true,
+        cycleStartDay: true,
+        overtimeMultiplierBp: true,
+        overtimeStandardMinutes: true,
+        unpaidLeaveDeducts: true,
+      },
     });
     const version = cyclePolicyForCycle(
       versions.map((v) => ({
+        ...v,
         effectiveFrom: fromDbDate(v.effectiveFrom),
-        cycleStartDay: v.cycleStartDay,
       })),
       month,
     );
@@ -673,6 +704,15 @@ export class PayrollService {
       first,
       last,
       share: WHOLE_MONTH,
+      pay: version
+        ? {
+            overtimeMultiplierBp: version.overtimeMultiplierBp ?? null,
+            overtimeStandardMinutes:
+              version.overtimeStandardMinutes ??
+              OVERTIME_STANDARD_MINUTES_DEFAULT,
+            unpaidLeaveDeducts: version.unpaidLeaveDeducts ?? true,
+          }
+        : DEFAULT_PAY_RULES,
     });
   }
 
@@ -704,6 +744,7 @@ export class PayrollService {
       first: week,
       last: addDays(week, 6),
       share: weekShareOf(week),
+      pay: DEFAULT_PAY_RULES,
     });
   }
 
@@ -712,7 +753,7 @@ export class PayrollService {
     caller: Caller,
     period: RunPeriod,
   ): Promise<PayrollRunResponse> {
-    const { month, weekStart, share } = period;
+    const { month, weekStart, share, pay } = period;
     const monthDate = toDbDate(`${month}-01`);
     const components = await this.prisma.deductionComponent.findMany({
       where: { agencyId: caller.agencyId, archivedAt: null, active: true },
@@ -819,6 +860,17 @@ export class PayrollService {
     );
     const workingDays = workingDaysIn(period.first, period.last, rules);
 
+    // Overtime minutes per person from the checked-out days of a monthly period (T-1911). A weekly payslip is gross only (D-093).
+    const overtimeMinutes: Map<string, number> =
+      weekStart || pay.overtimeMultiplierBp === null
+        ? new Map()
+        : await this.overtimeMinutesOf(
+            people.map((p) => p.id),
+            period.first,
+            period.last,
+            pay.overtimeStandardMinutes,
+          );
+
     // Approved incentives each monthly-paid person is owed go on the payslip as one earning line (T-783, D-119).
     // A weekly payslip is gross only (D-093), so those people are paid their incentives by hand.
     const incentivesByPerson: Map<string, PayableIncentives> = weekStart
@@ -914,6 +966,8 @@ export class PayrollService {
     >();
     /** Per person, the approved incentives the payslip about to be written pays. */
     const incentivesToPay = new Map<string, PayableIncentives>();
+    /** Per person, the overtime minutes and pay of the payslip about to be written (T-1911). */
+    const overtimeToPay = new Map<string, { minutes: number; paise: number }>();
     /** Per person, the employer contribution lines of the payslip about to be written. */
     const employerByPerson = new Map<
       string,
@@ -946,18 +1000,30 @@ export class PayrollService {
         share,
       );
       const incentive = incentivesByPerson.get(person.id);
-      const incentivePaise = incentive?.totalPaise ?? 0;
+      const overtimeMins = overtimeMinutes.get(person.id) ?? 0;
+      const overtimePay = overtimePaise(
+        person.salaryPaise,
+        overtimeMins,
+        workingDays,
+        pay.overtimeStandardMinutes,
+        pay.overtimeMultiplierBp,
+      );
+      // Overtime is pay on top of the salary like incentives, so it moves tax and deductions the same way.
+      const incentivePaise = (incentive?.totalPaise ?? 0) + overtimePay;
       const unpaidLeaveHalfDays = unpaidHalfDaysIn(
         unpaidLeaves.get(person.id) ?? [],
         period.first,
         period.last,
         rules,
       );
-      const unpaidLeavePaise = unpaidLeaveAmount(
-        person.salaryPaise,
-        unpaidLeaveHalfDays,
-        workingDays,
-      );
+      // A policy that does not deduct unpaid leave still records the days on the payslip (T-1911).
+      const unpaidLeavePaise = pay.unpaidLeaveDeducts
+        ? unpaidLeaveAmount(
+            person.salaryPaise,
+            unpaidLeaveHalfDays,
+            workingDays,
+          )
+        : 0;
       const taxRule = taxRules.get(person.taxRegime);
       const tdsPaise = taxRule
         ? monthlyTds({
@@ -1027,6 +1093,12 @@ export class PayrollService {
       }
       earningsByPerson.set(person.id, earnings.lines);
       if (incentive) incentivesToPay.set(person.id, incentive);
+      if (overtimePay > 0) {
+        overtimeToPay.set(person.id, {
+          minutes: overtimeMins,
+          paise: overtimePay,
+        });
+      }
       employerByPerson.set(person.id, employer.lines);
       const open = person.payslips.find(
         (slip) => slip.voided !== null && slip.voided.replacementId === null,
@@ -1146,9 +1218,29 @@ export class PayrollService {
           },
         ];
       });
-      if (earningLines.length + incentiveLines.length > 0)
+      // The overtime line: `value` holds the overtime minutes it paid (T-1911, D-1911).
+      const overtimeLines = rows.flatMap((row) => {
+        const overtime = overtimeToPay.get(row.userId);
+        if (!overtime) return [];
+        return [
+          {
+            payslipId: row.id,
+            componentId: null,
+            name: OVERTIME_LINE_NAME,
+            kind: 'FLAT_PAISE' as const,
+            value: overtime.minutes,
+            capPaise: null,
+            amountPaise: overtime.paise,
+            sortOrder: OVERTIME_LINE_SORT_ORDER,
+          },
+        ];
+      });
+      if (
+        earningLines.length + incentiveLines.length + overtimeLines.length >
+        0
+      )
         await tx.payslipEarning.createMany({
-          data: [...earningLines, ...incentiveLines],
+          data: [...earningLines, ...incentiveLines, ...overtimeLines],
         });
       for (const row of rows) {
         const incentive = incentivesToPay.get(row.userId);
@@ -1320,6 +1412,44 @@ export class PayrollService {
         'Another payroll run changed this year’s tax. Run payroll again.',
       );
     }
+  }
+
+  /**
+   * Per person, the overtime minutes of their checked-out days in the period (T-1911, D-1911): worked minutes (breaks out)
+   * past the policy's standard day, day by day. Bounded by the run's size x 31 days.
+   */
+  private async overtimeMinutesOf(
+    userIds: readonly string[],
+    first: string,
+    last: string,
+    standardMinutes: number,
+  ): Promise<Map<string, number>> {
+    const result = new Map<string, number>();
+    if (userIds.length === 0) return result;
+    const days = await this.prisma.attendanceDay.findMany({
+      where: {
+        userId: { in: [...userIds] },
+        day: { gte: toDbDate(first), lte: toDbDate(last) },
+        checkOutAt: { not: null },
+      },
+      select: {
+        userId: true,
+        checkInAt: true,
+        checkOutAt: true,
+        breaks: { select: { startedAt: true, endedAt: true } },
+      },
+      take: PAYROLL_RUN_MAX * 31,
+    });
+    const worked = new Map<string, (number | null)[]>();
+    for (const d of days) {
+      const own = worked.get(d.userId) ?? [];
+      own.push(workedMinutes(d.checkInAt, d.checkOutAt, d.breaks));
+      worked.set(d.userId, own);
+    }
+    for (const [userId, minutes] of worked) {
+      result.set(userId, overtimeMinutesIn(minutes, standardMinutes));
+    }
+    return result;
   }
 
   /**

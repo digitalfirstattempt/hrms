@@ -60,3 +60,6 @@ export class DataMigrationInterceptor extends importInterceptor(4) {}
 
 /** The bank statement import (T-1023) has no text field besides the file. */
 export class StatementImportInterceptor extends importInterceptor(1) {}
+
+/** The attendance CSV import (T-1911) has no text field besides the file. */
+export class AttendanceImportInterceptor extends importInterceptor(1) {}

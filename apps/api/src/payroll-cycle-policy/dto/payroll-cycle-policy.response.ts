@@ -15,6 +15,18 @@ export class PayrollCyclePolicyResponse {
   @ApiProperty()
   cycleStartDay: number;
 
+  /** Overtime pay in basis points of the hourly rate (T-1911); null = overtime is not paid. */
+  @ApiProperty({ type: Number, nullable: true })
+  overtimeMultiplierBp: number | null;
+
+  /** Minutes of a worked day that are normal time (T-1911). */
+  @ApiProperty()
+  overtimeStandardMinutes: number;
+
+  /** Whether approved unpaid leave takes pay off (T-1911). */
+  @ApiProperty()
+  unpaidLeaveDeducts: boolean;
+
   @ApiProperty()
   reason: string;
 
@@ -50,6 +62,16 @@ export class PayrollCycleForMonthResponse {
 
   @ApiProperty()
   cycleStartDay: number;
+
+  /** The overtime and leave rules of the same version (T-1911); the defaults when no version applies. */
+  @ApiProperty({ type: Number, nullable: true })
+  overtimeMultiplierBp: number | null;
+
+  @ApiProperty()
+  overtimeStandardMinutes: number;
+
+  @ApiProperty()
+  unpaidLeaveDeducts: boolean;
 
   @ApiProperty({ example: '2026-10-26' })
   first: string;

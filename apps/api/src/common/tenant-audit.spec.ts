@@ -14,6 +14,7 @@ const AUDITED: Record<string, number> = {
   'agency-registrations/agency-registrations.service.ts': 1,
   'assets/employee-assets.service.ts': 1,
   'assistant/assistant-tools.ts': 2,
+  'attendance/attendance-import.service.ts': 1,
   'attendance/attendance.service.ts': 4,
   'attendance/leaves.service.ts': 3,
   'audit/audit.service.ts': 1,

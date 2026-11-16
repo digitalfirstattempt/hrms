@@ -77,7 +77,8 @@ export function invoicePdf(
   const hasStatutory = st.companyName !== null;
   const untaxed = invoice.taxTreatment !== 'STANDARD';
   // HSN/SAC prints per line (T-1908); an older invoice's lines have none and use the invoice's code.
-  const sacOf = (line: { sacCode: string | null }) => line.sacCode ?? st.sacCode;
+  const sacOf = (line: { sacCode: string | null }) =>
+    line.sacCode ?? st.sacCode;
   const hasSac = invoice.lines.some((line) => sacOf(line));
   const descriptionWidth = (hasSac ? SAC_X : JOINED_X) - DESCRIPTION_X - 12;
   const pages: PdfPage[] = [];

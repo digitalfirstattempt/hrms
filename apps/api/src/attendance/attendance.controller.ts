@@ -1,11 +1,27 @@
-import { Body, Controller, Get, HttpCode, Post, Query } from '@nestjs/common';
 import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Post,
+  Query,
+  UploadedFile,
+  UseInterceptors,
+} from '@nestjs/common';
+import {
+  ApiBadRequestResponse,
+  ApiBody,
   ApiConflictResponse,
+  ApiConsumes,
   ApiForbiddenResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
 } from '@nestjs/swagger';
-import { ATTENDANCE_LEAD_ROLES } from '@fa/shared';
+import {
+  ATTENDANCE_IMPORT_MAX_ROWS,
+  ATTENDANCE_IMPORT_ROLES,
+  ATTENDANCE_LEAD_ROLES,
+} from '@fa/shared';
 import { AllowOutsideShift } from '../auth/allow-outside-shift.decorator.js';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
@@ -14,6 +30,12 @@ import { Roles } from '../auth/roles.decorator.js';
 import { PresenceService } from '../presence/presence.service.js';
 import { PresencePage } from '../presence/dto/presence.response.js';
 import { PresenceQuery } from '../presence/dto/presence.query.js';
+import { AttendanceImportInterceptor } from '../candidate-import/import-upload.interceptor.js';
+import {
+  AttendanceImportService,
+  type UploadedCsv,
+} from './attendance-import.service.js';
+import { AttendanceImportResponse } from './dto/attendance-import.response.js';
 import { AttendanceService } from './attendance.service.js';
 import {
   AttendanceMonthResponse,
@@ -38,6 +60,7 @@ import {
 export class AttendanceController {
   constructor(
     private readonly attendance: AttendanceService,
+    private readonly imports: AttendanceImportService,
     private readonly presence: PresenceService,
   ) {}
 
@@ -47,6 +70,35 @@ export class AttendanceController {
   @ApiOkResponse({ type: TodayAttendanceResponse })
   today(@CurrentUser() user: SessionUser): Promise<TodayAttendanceResponse> {
     return this.attendance.today(user);
+  }
+
+  /**
+   * Loads attendance days from a CSV (T-1911, D-1911): columns `email`, `date`, `check_in`, optional `check_out`. Owner and
+   * Manager, for the people their attendance scope covers; the rest of the file loads when a row is refused.
+   */
+  @Post('import')
+  @HttpCode(200)
+  @Roles(...ATTENDANCE_IMPORT_ROLES)
+  @UseInterceptors(AttendanceImportInterceptor)
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    description: `A UTF-8 CSV file, at most ${ATTENDANCE_IMPORT_MAX_ROWS} rows, with a header row naming email, date, check_in and optionally check_out (HH:MM, India time).`,
+    schema: {
+      type: 'object',
+      required: ['file'],
+      properties: { file: { type: 'string', format: 'binary' } },
+    },
+  })
+  @ApiOkResponse({ type: AttendanceImportResponse })
+  @ApiBadRequestResponse({
+    description:
+      'No file, an unreadable file, a missing column or too many rows.',
+  })
+  importDays(
+    @CurrentUser() user: SessionUser,
+    @UploadedFile() file: UploadedCsv | undefined,
+  ): Promise<AttendanceImportResponse> {
+    return this.imports.run(user, file);
   }
 
   @Post('check-in')

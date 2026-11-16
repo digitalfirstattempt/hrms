@@ -1091,6 +1091,7 @@ model User {
   assignedClientInquiries               ClientInquiry[]                       @relation("ClientInquiryAssignee")
   clientInquiryRoutes                   ClientInquiryRoute[]                  @relation("ClientInquiryRouteAssignee")
   attendanceDays                        AttendanceDay[]                       @relation("AttendanceUser")
+  attendanceImported                    AttendanceDay[]                       @relation("AttendanceImportedBy")
   leaveRequests                         LeaveRequest[]                        @relation("LeaveRequester")
   leaveStatusChanges                    LeaveStatusChange[]                   @relation("LeaveStatusChangeBy")
   performanceTargets                    PerformanceTarget[]                   @relation("PerformanceTargetUser")
@@ -3958,6 +3959,13 @@ model PayrollCyclePolicy {
   effectiveFrom DateTime @db.Date
   /// The day of the month a payroll cycle starts: 1 is the calendar month, 26 means the 26th to the 25th.
   cycleStartDay Int
+  /// Overtime pay (T-1911, D-1911), in basis points of the normal hourly rate: 15000 pays 1.5 times. Null = overtime is not paid
+  /// (the behaviour before T-1911). CHECK 10000 to 30000 when set.
+  overtimeMultiplierBp    Int?
+  /// Minutes of a worked day (breaks out) that are normal time; minutes past it are overtime. CHECK 60 to 960.
+  overtimeStandardMinutes Int     @default(480)
+  /// Whether approved unpaid leave takes pay off (D-084). False = the leave is still counted on the payslip but costs nothing.
+  unpaidLeaveDeducts      Boolean @default(true)
   /// Why the rules changed, as the Owner wrote it.
   reason        String
   createdById   String
@@ -4184,15 +4192,19 @@ model AttendanceDay {
   /// Minutes after the person's shift start at check-in (0 = on time), worked out from
   /// `users.shiftStartMinute` at that moment. Null when no shift applied (none set, or the Owner).
   lateMinutes Int?
+  /// Who loaded this day from a CSV file (T-1911, D-1911); null for a day the person checked in themselves.
+  importedById String?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
-  user      User                 @relation("AttendanceUser", fields: [userId], references: [id], onDelete: Cascade)
+  user       User                 @relation("AttendanceUser", fields: [userId], references: [id], onDelete: Cascade)
+  importedBy User?                @relation("AttendanceImportedBy", fields: [importedById], references: [id], onDelete: SetNull)
   breaks    AttendanceBreak[]
   shortfall AttendanceShortfall?
 
   @@unique([userId, day])
   @@index([day])
+  @@index([importedById])
   @@map("attendance_days")
 }
 
@@ -4653,7 +4665,7 @@ model Invoice {
   clientAddress     String?
   /// Characters 3 to 12 of the client GSTIN.
   clientPan         String?
-  /// State name and code, e.g. "Karnataka (29)": the state chosen when the invoice was raised (T-1908, D-1740), else the one
+  /// State name and code, e.g. "Karnataka (29)": the state chosen when the invoice was raised (T-1908, D-1908), else the one
   /// from the client GSTIN's first two digits. `interState` follows it.
   placeOfSupply     String?
   sacCode           String?
@@ -4798,7 +4810,7 @@ model InvoiceLine {
   markupBasisPoints Int?
   /// A STAFFING_EXTRA line billed at cost as a pure agent (T-1200, D-1135): outside GST value, counted in `invoices.exemptPaise`.
   pureAgent         Boolean          @default(false)
-  /// The HSN/SAC code printed on this line (T-1908, D-1740): the company's code when the invoice was raised, never read again.
+  /// The HSN/SAC code printed on this line (T-1908, D-1908): the company's code when the invoice was raised, never read again.
   /// Null on a line raised before T-1908 that has no invoice code either.
   sacCode           String?
   /// An ADJUSTMENT line that carries a credit or debit note onto this invoice (T-1073, D-1160): the note it carries. One live
