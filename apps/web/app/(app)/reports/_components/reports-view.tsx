@@ -20,6 +20,8 @@ import {
   canManageSchedules,
   canUseReportBuilder,
   findNavItem,
+  matchPeriod,
+  periodRange,
   reportsForRole,
 } from "@fa/shared";
 import { BarChart3, Download, Lock } from "lucide-react";
@@ -39,6 +41,7 @@ import { errorMessage } from "@/lib/api/errors";
 import { useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
 import { saveBlob } from "@/lib/save-blob";
+import { todayInIndia } from "@/lib/datetime";
 import { useCurrentUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { exportFileName, formatCell, isNumeric } from "./format";
@@ -200,9 +203,12 @@ function ReportsBody({ title, purpose }: { title: string; purpose: string }) {
 
             <SavedFilters
               key={kind}
-              kind={kind}
-              current={{ q, status, costCentre }}
-              onApply={(f) => setParams({ q: f.q, status: f.status, costCentre: f.costCentre, page: null })}
+              target={{ kind }}
+              current={{ q, status, costCentre, period: matchPeriod(from || data?.from || "", to || data?.to || "", todayInIndia()) }}
+              onApply={(f) => {
+                const dates = f.period ? periodRange(f.period, todayInIndia()) : null;
+                setParams({ q: f.q, status: f.status, costCentre: f.costCentre, from: dates?.from ?? null, to: dates?.to ?? null, page: null });
+              }}
             />
 
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center">

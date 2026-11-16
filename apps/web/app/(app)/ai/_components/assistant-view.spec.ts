@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // state it shows for each answer of the API and which roles reach the API at all.
 const state = vi.hoisted(() => ({
   role: "MANAGER" as string,
-  status: { isPending: false, error: null, data: { enabled: true }, refetch: () => undefined } as Record<string, unknown>,
+  status: { isPending: false, error: null, data: { enabled: true, aiOff: false }, refetch: () => undefined } as Record<string, unknown>,
   ask: { isPending: false, error: null, mutate: () => undefined, reset: () => undefined } as Record<string, unknown>,
   statusCalls: 0,
 }));
@@ -28,7 +28,7 @@ const render = () => renderToStaticMarkup(createElement(AssistantView));
 
 beforeEach(() => {
   state.role = "MANAGER";
-  state.status = { isPending: false, error: null, data: { enabled: true }, refetch: () => undefined };
+  state.status = { isPending: false, error: null, data: { enabled: true, aiOff: false }, refetch: () => undefined };
   state.ask = { isPending: false, error: null, mutate: () => undefined, reset: () => undefined };
   state.statusCalls = 0;
 });
@@ -82,12 +82,20 @@ describe("AssistantView", () => {
   });
 
   it("says it is not set up, and offers no box to type in, when the server has no key", () => {
-    state.status = { isPending: false, error: null, data: { enabled: false }, refetch: () => undefined };
+    state.status = { isPending: false, error: null, data: { enabled: false, aiOff: false }, refetch: () => undefined };
     const html = render();
     expect(html).toContain("The AI assistant is not set up yet");
     expect(html).toContain("nothing you type here is sent anywhere");
     expect(html).not.toContain("<textarea");
     expect(html).not.toContain("Ask about your data");
+  });
+
+  it("says AI is off for the agency, with no box to type in, when the Owner has not turned it on (T-1922)", () => {
+    state.status = { isPending: false, error: null, data: { enabled: false, aiOff: true }, refetch: () => undefined };
+    const html = render();
+    expect(html).toContain("AI is off for your agency");
+    expect(html).not.toContain("not set up");
+    expect(html).not.toContain("<textarea");
   });
 
   it("offers the suggested questions and a box limited to the message length, with Ask off until there is text", () => {

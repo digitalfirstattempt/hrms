@@ -63,7 +63,7 @@ export const APP_SETTINGS = {
     default: false,
     label: "Write with AI",
     description:
-      "When off (the default), job descriptions come from a template, and the dashboard's Focus today card and the team report are worked out by fixed rules from your own counts. Turn it on to let the AI service word them; it also needs the server's AI key.",
+      "When off (the default), job descriptions come from a template, and the dashboard's Focus today card and the team report are worked out by fixed rules from your own counts. The AI assistant page and candidate matching answer that AI is off. Turn it on to let the AI service word and answer them; it also needs the server's AI key.",
   },
   "assistant.questionsPer10Min": {
     type: "integer",

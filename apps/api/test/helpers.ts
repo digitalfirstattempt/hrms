@@ -4,7 +4,10 @@ import type { INestApplication, Type } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { APP_SETTINGS, type Role } from '@fa/shared';
 import request from 'supertest';
-import { AppSettingsService } from './../src/app-settings/app-settings.service.js';
+import {
+  APP_SETTING_DEFINITIONS,
+  AppSettingsService,
+} from './../src/app-settings/app-settings.service.js';
 import { AppModule } from './../src/app.module.js';
 import { configureApp } from './../src/app.setup.js';
 import { hashPassword } from './../src/auth/password.js';
@@ -60,6 +63,18 @@ export const aiOnAppSettings = {
       Promise.resolve(
         key === 'assistant.aiEnabled' ? true : APP_SETTINGS[key].default,
       ),
+  },
+};
+
+/**
+ * AI on by registry default, real settings otherwise (T-1922, D-2030): for a spec that scripts a model and also
+ * reads or writes the stored settings (the assistant limits spec).
+ */
+export const aiOnDefinitions = {
+  provide: APP_SETTING_DEFINITIONS,
+  useValue: {
+    ...APP_SETTINGS,
+    'assistant.aiEnabled': { ...APP_SETTINGS['assistant.aiEnabled'], default: true },
   },
 };
 

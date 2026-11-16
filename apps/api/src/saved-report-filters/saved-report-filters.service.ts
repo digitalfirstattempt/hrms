@@ -9,6 +9,7 @@ import {
   REPORT_COST_CENTRE_FILTER,
   REPORT_STATUS_FILTER,
   SAVED_FILTERS_PER_REPORT_MAX,
+  SAVED_TAB_FIELDS,
   canOpenReport,
 } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
@@ -34,10 +35,13 @@ export const SAVED_FILTER_FULL = `You can keep at most ${SAVED_FILTERS_PER_REPOR
 const SELECT = {
   id: true,
   kind: true,
+  tab: true,
   name: true,
   q: true,
   status: true,
   costCentre: true,
+  period: true,
+  people: true,
   createdAt: true,
 } satisfies Prisma.SavedReportFilterSelect;
 
@@ -48,7 +52,8 @@ function toResponse(row: Row): SavedReportFilterResponse {
 }
 
 /**
- * Saved report filters (T-1909, D-1909): a person's own named search, status and cost centre for one standard report.
+ * Saved report filters (T-1909, D-1909): a person's own named search, status, cost centre, relative period and (for Compare) recruiters, for one standard report or
+ * one of the dropouts, workload and compare tabs (T-1923, D-2031).
  * Private: every read and write is bound to the caller (`savedReportFilterScope`), the Owner's included. Deleting
  * archives the row.
  */
@@ -65,6 +70,8 @@ export class SavedReportFiltersService {
         savedReportFilterScope(user),
         { archivedAt: null },
         ...(query.kind ? [{ kind: query.kind }] : []),
+        // A tab's sets and a standard report's sets never mix, though both are stored under a report kind.
+        ...(query.tab || query.kind ? [{ tab: query.tab ?? null }] : []),
       ],
     };
     const [rows, total] = await this.prisma.$transaction([
@@ -88,32 +95,68 @@ export class SavedReportFiltersService {
     user: Caller,
     dto: CreateSavedReportFilterDto,
   ): Promise<SavedReportFilterResponse> {
-    if (!canOpenReport(user.role, dto.kind)) {
+    const tab = dto.tab ?? null;
+    if (tab !== null && dto.kind !== undefined && dto.kind !== 'RECRUITER') {
+      throw new BadRequestException('Choose a report.');
+    }
+    const kind = tab !== null ? 'RECRUITER' : dto.kind;
+    if (kind === undefined) throw new BadRequestException('Choose a report.');
+    if (!canOpenReport(user.role, kind)) {
       throw new ForbiddenException('You do not have permission to do this.');
     }
     const q = dto.q ?? null;
     const status = dto.status ?? null;
     const costCentre = dto.costCentre ?? null;
-    if (status !== null) {
-      const allowed = REPORT_STATUS_FILTER[dto.kind];
-      if (!allowed) {
-        throw new BadRequestException('This report has no status filter.');
+    const period = dto.period ?? null;
+    const people = [...new Set(dto.people ?? [])];
+    if (tab === null) {
+      if (people.length > 0) {
+        throw new BadRequestException('This report has no recruiters to save.');
       }
-      if (!allowed.values.includes(status)) {
-        throw new BadRequestException(`Choose a valid ${allowed.noun}.`);
+      if (status !== null) {
+        const allowed = REPORT_STATUS_FILTER[kind];
+        if (!allowed) {
+          throw new BadRequestException('This report has no status filter.');
+        }
+        if (!allowed.values.includes(status)) {
+          throw new BadRequestException(`Choose a valid ${allowed.noun}.`);
+        }
+      }
+      if (costCentre !== null && !REPORT_COST_CENTRE_FILTER.includes(kind)) {
+        throw new BadRequestException(
+          'This report has no cost centre filter.',
+        );
+      }
+    } else {
+      const takes = SAVED_TAB_FIELDS[tab];
+      if (status !== null || costCentre !== null) {
+        throw new BadRequestException('This report has no such filter.');
+      }
+      if (q !== null && !takes.q) {
+        throw new BadRequestException('This report has no search to save.');
+      }
+      if (people.length > 0 && !takes.people) {
+        throw new BadRequestException('This report has no recruiters to save.');
+      }
+      if (period !== null && !takes.periods.includes(period)) {
+        throw new BadRequestException('This report cannot save that period.');
       }
     }
-    if (costCentre !== null && !REPORT_COST_CENTRE_FILTER.includes(dto.kind)) {
-      throw new BadRequestException('This report has no cost centre filter.');
-    }
-    if (q === null && status === null && costCentre === null) {
+    if (
+      q === null &&
+      status === null &&
+      costCentre === null &&
+      period === null &&
+      people.length === 0
+    ) {
       throw new BadRequestException(SAVED_FILTER_EMPTY);
     }
     const mine: Prisma.SavedReportFilterWhereInput = {
       AND: [
         savedReportFilterScope(user),
         { archivedAt: null },
-        { kind: dto.kind },
+        { kind },
+        { tab },
       ],
     };
     const [same, count] = await Promise.all([
@@ -133,11 +176,14 @@ export class SavedReportFiltersService {
       data: {
         agencyId: user.agencyId,
         ownerId: user.id,
-        kind: dto.kind,
+        kind,
+        tab,
         name: dto.name,
         q,
         status,
         costCentre,
+        period,
+        people,
       },
       select: SELECT,
     });

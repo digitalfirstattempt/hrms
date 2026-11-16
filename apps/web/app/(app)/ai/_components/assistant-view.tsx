@@ -105,6 +105,14 @@ function AssistantBody({ title, purpose }: { title: string; purpose: string }) {
       </>
     );
   }
+  if (status.data.aiOff) {
+    return (
+      <>
+        {header}
+        <EmptyState icon={Sparkles} title="AI is off for your agency" hint="The Owner can turn it on in Settings. Until then nothing you type here is sent anywhere." />
+      </>
+    );
+  }
   if (!status.data.enabled) {
     return (
       <>

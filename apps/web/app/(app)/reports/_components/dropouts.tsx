@@ -1,6 +1,6 @@
 "use client";
 
-import { DROPOUT_NO_REASON_LABEL } from "@fa/shared";
+import { DROPOUT_NO_REASON_LABEL, matchPeriod, periodRange } from "@fa/shared";
 import { UserX } from "lucide-react";
 import { DateRangeFilter } from "@/components/patterns/date-filter";
 import { EmptyState } from "@/components/patterns/empty-state";
@@ -10,8 +10,10 @@ import { STAGE_DOT } from "@/components/patterns/status-badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { errorMessage } from "@/lib/api/errors";
+import { todayInIndia } from "@/lib/datetime";
 import { useListParams } from "@/lib/list-params";
 import { formatCell } from "./format";
+import { SavedFilters } from "./saved-filters";
 import { useDropouts } from "./queries";
 import { useStageName } from "@/lib/pipeline-config";
 
@@ -33,6 +35,13 @@ export function DropoutsTab() {
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+      <SavedFilters
+        target={{ tab: "DROPOUTS" }}
+        current={{ period: matchPeriod(from || data?.from || "", to || data?.to || "", todayInIndia()) }}
+        onApply={(f) => {
+          if (f.period) setParams(periodRange(f.period, todayInIndia()));
+        }}
+      />
       <DateRangeFilter
         label="Period"
         fromLabel="From date"

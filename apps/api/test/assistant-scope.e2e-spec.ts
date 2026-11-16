@@ -25,6 +25,7 @@ import {
   createDeepa,
   sessionFor,
   userIds,
+  aiOnAppSettings,
 } from './helpers.js';
 
 /**
@@ -209,6 +210,7 @@ describe('AI assistant lookups by role (e2e, T-603)', () => {
     ({ app, prisma } = await bootApp({
       overrides: [
         { provide: ASSISTANT_MODEL, useValue: model },
+        aiOnAppSettings,
         // These specs ask more often than a person may; the limit has its own spec.
         {
           provide: AssistantThrottle,

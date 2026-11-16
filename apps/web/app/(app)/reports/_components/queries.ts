@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { RECRUITER_COMPARE_MIN, SAVED_FILTERS_PER_REPORT_MAX, type BuilderDataset, type ReportKind } from "@fa/shared";
+import { RECRUITER_COMPARE_MIN, SAVED_FILTERS_PER_REPORT_MAX, type BuilderDataset, type ReportKind, type SavedFilterTab } from "@fa/shared";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import type { components, operations } from "@/lib/api/schema";
@@ -86,11 +86,14 @@ export type SaveFilterBody = components["schemas"]["CreateSavedReportFilterDto"]
 
 const SAVED_FILTERS = ["reports", "saved-filters"] as const;
 
-/** The signed-in person's own saved filter sets for one report (`GET /report-filters`, T-1909); at most `SAVED_FILTERS_PER_REPORT_MAX`, so one page. */
-export function useSavedFilters(kind: ReportKind) {
+/** Where a saved set opens: a standard report, or the dropouts, workload or compare tab (T-1923). */
+export type SavedTarget = { kind: ReportKind; tab?: undefined } | { tab: SavedFilterTab; kind?: undefined };
+
+/** The signed-in person's own saved filter sets for one report or tab (`GET /report-filters`, T-1909, T-1923); at most `SAVED_FILTERS_PER_REPORT_MAX`, so one page. */
+export function useSavedFilters(target: SavedTarget) {
   return useQuery({
-    queryKey: [...SAVED_FILTERS, kind],
-    queryFn: () => unwrap(api.GET("/report-filters", { params: { query: { kind, page: 1, pageSize: SAVED_FILTERS_PER_REPORT_MAX } } })),
+    queryKey: [...SAVED_FILTERS, target.tab ?? target.kind],
+    queryFn: () => unwrap(api.GET("/report-filters", { params: { query: { ...target, page: 1, pageSize: SAVED_FILTERS_PER_REPORT_MAX } } })),
   });
 }
 

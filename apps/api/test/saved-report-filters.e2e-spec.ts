@@ -17,6 +17,9 @@ type Saved = {
   q: string | null;
   status: string | null;
   costCentre: string | null;
+  tab: string | null;
+  period: string | null;
+  people: string[];
 };
 
 /**
@@ -187,5 +190,99 @@ describe('Saved report filters (e2e, T-1909)', () => {
     const res = await post(recruiter, { kind: 'CLIENT', name: 'Mine', q: 'x' });
     expect(res.status).toBe(403);
     expect((await get(recruiter, '/report-filters')).status).toBe(403);
+  });
+
+  describe('tabs and relative periods (T-1923, D-2031)', () => {
+    it('saves a relative period on a standard report and keeps it by name', async () => {
+      const res = await post(manager, {
+        kind: 'CLIENT',
+        name: 'This month clients',
+        period: 'THIS_MONTH',
+      });
+      expect(res.status, JSON.stringify(res.body)).toBe(201);
+      expect(res.body).toMatchObject({
+        kind: 'CLIENT',
+        tab: null,
+        period: 'THIS_MONTH',
+        q: null,
+      });
+      expect(
+        (await post(manager, { kind: 'CLIENT', name: 'Bad', period: 'FOREVER' }))
+          .status,
+      ).toBe(400);
+    });
+
+    it('saves dropouts, workload and compare sets under their own tab, apart from the Recruiter report', async () => {
+      const drop = await post(manager, {
+        tab: 'DROPOUTS',
+        name: 'Last 30 days',
+        period: 'LAST_30_DAYS',
+      });
+      expect(drop.status, JSON.stringify(drop.body)).toBe(201);
+      expect(drop.body).toMatchObject({
+        kind: 'RECRUITER',
+        tab: 'DROPOUTS',
+        period: 'LAST_30_DAYS',
+      });
+      const work = await post(manager, {
+        tab: 'WORKLOAD',
+        name: 'Deepa team',
+        q: 'Deepa',
+      });
+      expect(work.status, JSON.stringify(work.body)).toBe(201);
+      const compare = await post(manager, {
+        tab: 'COMPARE',
+        name: 'Two of us',
+        period: 'LAST_MONTH',
+        people: [recruiter.id, manager.id, recruiter.id],
+      });
+      expect(compare.status, JSON.stringify(compare.body)).toBe(201);
+      expect((compare.body as Saved).people).toEqual([recruiter.id, manager.id]);
+
+      const names = async (query: string) =>
+        ((await get(manager, `/report-filters${query}`)).body.items as Saved[]).map(
+          (s) => s.name,
+        );
+      expect(await names('?tab=DROPOUTS')).toEqual(['Last 30 days']);
+      expect(await names('?tab=WORKLOAD')).toEqual(['Deepa team']);
+      expect(await names('?tab=COMPARE')).toEqual(['Two of us']);
+      // The Recruiter report's own list holds none of them.
+      expect(await names('?kind=RECRUITER')).toEqual([]);
+    });
+
+    it('keeps each tab to the fields it has', async () => {
+      const bad = async (body: object) =>
+        (await post(manager, { name: 'Nope', ...body })).status;
+      expect(await bad({ tab: 'WORKLOAD', period: 'THIS_MONTH' })).toBe(400);
+      expect(await bad({ tab: 'DROPOUTS', q: 'x' })).toBe(400);
+      expect(await bad({ tab: 'COMPARE', period: 'LAST_7_DAYS' })).toBe(400);
+      expect(await bad({ tab: 'DROPOUTS', status })).toBe(400);
+      expect(await bad({ tab: 'DROPOUTS' })).toBe(400);
+      expect(await bad({ q: 'x' })).toBe(400);
+      expect(await bad({ kind: 'CLIENT', q: 'x', people: [recruiter.id] })).toBe(
+        400,
+      );
+      expect(
+        await bad({
+          tab: 'COMPARE',
+          people: Array.from({ length: 6 }, () => recruiter.id),
+        }),
+      ).toBe(400);
+      expect(await bad({ tab: 'COMPARE', people: ['not-an-id'] })).toBe(400);
+    });
+
+    it('is private, and closed to a role that opens no report', async () => {
+      const mine = (
+        await post(manager, { tab: 'DROPOUTS', name: 'Mine', period: 'THIS_MONTH' })
+      ).body as Saved;
+      const other = await get(otherManager, '/report-filters?tab=DROPOUTS');
+      expect((other.body.items as Saved[]).map((s) => s.id)).not.toContain(
+        mine.id,
+      );
+      expect(
+        (await post(recruiter, { tab: 'DROPOUTS', name: 'x', period: 'THIS_MONTH' }))
+          .status,
+      ).toBe(403);
+    });
   });
 });

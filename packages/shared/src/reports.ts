@@ -185,3 +185,63 @@ export const SAVED_FILTER_NAME_MAX = 60;
 
 /** Most saved filter sets one person keeps for one report. */
 export const SAVED_FILTERS_PER_REPORT_MAX = 20;
+
+/**
+ * Saved relative periods (T-1923, D-2031): a saved set keeps a period by name, not by date, so "This month" opens on the
+ * right dates whenever it is used. `periodRange` turns a period into the dates for a given India day.
+ */
+export const SAVED_PERIODS = ["THIS_MONTH", "LAST_MONTH", "LAST_7_DAYS", "LAST_30_DAYS"] as const;
+export type SavedPeriod = (typeof SAVED_PERIODS)[number];
+
+export const SAVED_PERIOD_LABEL: Record<SavedPeriod, string> = {
+  THIS_MONTH: "This month",
+  LAST_MONTH: "Last month",
+  LAST_7_DAYS: "Last 7 days",
+  LAST_30_DAYS: "Last 30 days",
+};
+
+/** The Reports tabs that are not report kinds but can save a filter set (T-1923): the set is stored under the Recruiter report, which opens them all. */
+export const SAVED_FILTER_TABS = ["DROPOUTS", "WORKLOAD", "COMPARE"] as const;
+export type SavedFilterTab = (typeof SAVED_FILTER_TABS)[number];
+
+/** What a tab's saved set may hold: the search, which relative periods, the chosen recruiters. */
+export const SAVED_TAB_FIELDS: Record<SavedFilterTab, { q: boolean; periods: readonly SavedPeriod[]; people: boolean }> = {
+  DROPOUTS: { q: false, periods: SAVED_PERIODS, people: false },
+  WORKLOAD: { q: true, periods: [], people: false },
+  COMPARE: { q: false, periods: ["THIS_MONTH", "LAST_MONTH"], people: true },
+};
+
+const pad = (n: number) => String(n).padStart(2, "0");
+const iso = (d: Date) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+
+/** The first and last day (`YYYY-MM-DD`) of a saved period, counted back from `today` (an India day, `YYYY-MM-DD`). THIS_MONTH ends today; LAST_MONTH ends on that month's last day. */
+export function periodRange(period: SavedPeriod, today: string): { from: string; to: string } {
+  const [y, m, d] = today.split("-").map(Number) as [number, number, number];
+  switch (period) {
+    case "THIS_MONTH":
+      return { from: `${y}-${pad(m)}-01`, to: today };
+    case "LAST_MONTH":
+      return { from: iso(new Date(Date.UTC(y, m - 2, 1))), to: iso(new Date(Date.UTC(y, m - 1, 0))) };
+    case "LAST_7_DAYS":
+      return { from: iso(new Date(Date.UTC(y, m - 1, d - 6))), to: today };
+    case "LAST_30_DAYS":
+      return { from: iso(new Date(Date.UTC(y, m - 1, d - 29))), to: today };
+  }
+}
+
+/** The `YYYY-MM` month a THIS_MONTH or LAST_MONTH period means on `today`; null for the others. */
+export function periodMonth(period: SavedPeriod, today: string): string | null {
+  if (period === "THIS_MONTH") return today.slice(0, 7);
+  if (period === "LAST_MONTH") return periodRange(period, today).from.slice(0, 7);
+  return null;
+}
+
+/** The period whose range is exactly `from` to `to` on `today`, if any: how the screen knows which period to save. */
+export function matchPeriod(from: string, to: string, today: string): SavedPeriod | null {
+  return (
+    SAVED_PERIODS.find((p) => {
+      const r = periodRange(p, today);
+      return r.from === from && r.to === to;
+    }) ?? null
+  );
+}

@@ -113,4 +113,19 @@ describe('AI off by default (e2e, T-1910)', () => {
     expect(text.report).toContain('submissions');
     expect(requests).toHaveLength(0);
   });
+
+  it('answers the chat plainly with AI off: no model call, and the page status says so (T-1922)', async () => {
+    const status = await get(manager, '/assistant/status');
+    expect(status.status).toBe(200);
+    expect(status.body).toEqual({ enabled: false, aiOff: true });
+    const res = await post(manager, '/assistant/ask', {
+      messages: [{ role: 'user', text: 'match candidates to REQ-0001' }],
+    });
+    expect(res.status).toBe(201);
+    expect(res.body).toEqual({
+      answer: expect.stringContaining('AI is off for your agency') as string,
+      lookups: [],
+    });
+    expect(requests).toHaveLength(0);
+  });
 });

@@ -37390,6 +37390,19 @@
                 "BILLING_DISPUTES"
               ]
             }
+          },
+          {
+            "name": "tab",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "DROPOUTS",
+                "WORKLOAD",
+                "COMPARE"
+              ]
+            }
           }
         ],
         "responses": {
@@ -39939,7 +39952,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AssistantStatusResponse"
+                  "$ref": "#/components/schemas/JobDescriptionStatusResponse"
                 }
               }
             }
@@ -82821,6 +82834,15 @@
               "BILLING_DISPUTES"
             ]
           },
+          "tab": {
+            "type": "string",
+            "enum": [
+              "DROPOUTS",
+              "WORKLOAD",
+              "COMPARE"
+            ],
+            "nullable": true
+          },
           "name": {
             "type": "string"
           },
@@ -82836,6 +82858,22 @@
             "type": "string",
             "nullable": true
           },
+          "period": {
+            "type": "string",
+            "enum": [
+              "THIS_MONTH",
+              "LAST_MONTH",
+              "LAST_7_DAYS",
+              "LAST_30_DAYS"
+            ],
+            "nullable": true
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -82844,10 +82882,13 @@
         "required": [
           "id",
           "kind",
+          "tab",
           "name",
           "q",
           "status",
           "costCentre",
+          "period",
+          "people",
           "createdAt"
         ]
       },
@@ -82895,6 +82936,14 @@
               "BILLING_DISPUTES"
             ]
           },
+          "tab": {
+            "type": "string",
+            "enum": [
+              "DROPOUTS",
+              "WORKLOAD",
+              "COMPARE"
+            ]
+          },
           "name": {
             "type": "string",
             "maxLength": 60
@@ -82910,10 +82959,25 @@
           "costCentre": {
             "type": "string",
             "nullable": true
+          },
+          "period": {
+            "type": "string",
+            "enum": [
+              "THIS_MONTH",
+              "LAST_MONTH",
+              "LAST_7_DAYS",
+              "LAST_30_DAYS"
+            ],
+            "nullable": true
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
-          "kind",
           "name"
         ]
       },
@@ -85514,10 +85578,14 @@
         "properties": {
           "enabled": {
             "type": "boolean"
+          },
+          "aiOff": {
+            "type": "boolean"
           }
         },
         "required": [
-          "enabled"
+          "enabled",
+          "aiOff"
         ]
       },
       "AssistantMessageDto": {
@@ -85571,6 +85639,17 @@
         "required": [
           "answer",
           "lookups"
+        ]
+      },
+      "JobDescriptionStatusResponse": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
         ]
       },
       "DraftJobDescriptionDto": {

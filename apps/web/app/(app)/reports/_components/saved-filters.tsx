@@ -1,6 +1,6 @@
 "use client";
 
-import { SAVED_FILTER_NAME_MAX, type ReportKind } from "@fa/shared";
+import { SAVED_FILTER_NAME_MAX, SAVED_PERIOD_LABEL, type SavedPeriod } from "@fa/shared";
 import { Bookmark, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -10,25 +10,28 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { errorMessage } from "@/lib/api/errors";
-import { useDeleteSavedFilter, useSaveFilter, useSavedFilters, type SavedFilter } from "./queries";
+import { useDeleteSavedFilter, useSaveFilter, useSavedFilters, type SavedFilter, type SavedTarget } from "./queries";
 
-type Current = { q: string; status?: string; costCentre?: string };
+/** What is on screen now. `period` is the relative period the dates match, if any (the page works it out); `people` are the recruiters ticked on Compare. */
+type Current = { q?: string; status?: string; costCentre?: string; period?: SavedPeriod | null; people?: string[] };
 
 /**
- * Saved filters of a standard report (T-1909, D-1909): the person names the search, status and cost centre now on screen,
- * opens a saved set later and deletes it. Private to the person; the dates are never saved, so a set opens on the dates
- * on screen. Not a report builder: the API checks which filters the report takes and keeps the list per person.
+ * Saved filters of a standard report or of the dropouts, workload and compare tabs (T-1909, D-1909, T-1923, D-2031): the person
+ * names what is on screen, opens a saved set later and deletes it. Private to the person. Absolute dates are never saved; when the
+ * dates on screen are a relative period (this month, last 30 days) the set can keep the period by name and opens on the right
+ * dates whenever it is used. The API checks which filters the report takes and keeps the list per person.
  */
-export function SavedFilters({ kind, current, onApply }: { kind: ReportKind; current: Current; onApply: (filter: Pick<SavedFilter, "q" | "status" | "costCentre">) => void }) {
-  const saved = useSavedFilters(kind);
+export function SavedFilters({ target, current, onApply }: { target: SavedTarget; current: Current; onApply: (filter: Pick<SavedFilter, "q" | "status" | "costCentre" | "period" | "people">) => void }) {
+  const saved = useSavedFilters(target);
   const save = useSaveFilter();
   const remove = useDeleteSavedFilter();
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState("");
   const [chosen, setChosen] = useState<string>("");
+  const [keepPeriod, setKeepPeriod] = useState(true);
   const [deleting, setDeleting] = useState<SavedFilter | null>(null);
 
-  const anySet = Boolean(current.q || current.status || current.costCentre);
+  const anySet = Boolean(current.q || current.status || current.costCentre || current.period || (current.people?.length ?? 0) > 0);
   const items = saved.data?.items ?? [];
 
   const open = (id: string) => {
@@ -39,7 +42,7 @@ export function SavedFilters({ kind, current, onApply }: { kind: ReportKind; cur
   };
   const submit = () => {
     save.mutate(
-      { kind, name, q: current.q || null, status: current.status ?? null, costCentre: current.costCentre ?? null },
+      { ...target, name, q: current.q || null, status: current.status ?? null, costCentre: current.costCentre ?? null, period: keepPeriod ? (current.period ?? null) : null, people: current.people ?? [] },
       {
         onSuccess: (created) => {
           toast.success("Filters saved.");
@@ -97,6 +100,12 @@ export function SavedFilters({ kind, current, onApply }: { kind: ReportKind; cur
             Cancel
           </Button>
         </div>
+      )}
+      {naming && current.period && (
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" className="size-4" checked={keepPeriod} onChange={(e) => setKeepPeriod(e.target.checked)} />
+          Keep the period &ldquo;{SAVED_PERIOD_LABEL[current.period]}&rdquo;, so it opens on the right dates later
+        </label>
       )}
       {naming && save.error && <ErrorNote size="xs">{errorMessage(save.error)}</ErrorNote>}
       {saved.error && <ErrorNote size="xs">{errorMessage(saved.error)}</ErrorNote>}
