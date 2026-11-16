@@ -55,7 +55,7 @@ function useLinks(state: VendorRegistrationLinkState | undefined, page: number) 
 }
 
 /**
- * Vendor registration links (T-1905, D-1735): Owner and Managers issue a shared link, many vendors register through it,
+ * Vendor registration links (T-1905, D-1930): Owner and Managers issue a shared link, many vendors register through it,
  * each lands in the onboarding review. The token is shown once. The API scopes the rows (a Manager sees their own links).
  */
 export function RegistrationLinksView() {

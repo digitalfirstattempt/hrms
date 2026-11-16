@@ -20,7 +20,7 @@ const ago = (hours: number) => new Date(Date.now() - hours * HOUR_MS);
 const phone = () =>
   `6${String(randomInt(0, 1_000_000_000)).padStart(9, '0')}`;
 
-// T-1906 (D-1736): a vendor reads the turnaround of its own submissions only; staff-only figures stay hidden.
+// T-1906 (D-1931): a vendor reads the turnaround of its own submissions only; staff-only figures stay hidden.
 describe('Vendor SLA view (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;

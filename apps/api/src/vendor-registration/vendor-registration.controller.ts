@@ -42,7 +42,7 @@ import { VendorRegistrationPublicService } from './vendor-registration-public.se
 const TOO_MANY =
   'Too many requests from this address. `Retry-After` gives the wait in seconds.';
 
-/** Staff side of vendor self-registration (T-1905, D-1735): Owner and Managers issue and close links. */
+/** Staff side of vendor self-registration (T-1905, D-1930): Owner and Managers issue and close links. */
 @Controller('vendor-registration/links')
 @Roles(...VENDOR_REGISTRATION_ROLES)
 export class VendorRegistrationController {

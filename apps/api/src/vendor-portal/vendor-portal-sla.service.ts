@@ -26,7 +26,7 @@ import type {
 const CANDIDATE = { select: { id: true, name: true } } as const;
 
 /**
- * The vendor's read-only view of turnaround (T-1906, F-156, D-1736). The clocks are the staff tracker's own
+ * The vendor's read-only view of turnaround (T-1906, F-156, D-1931). The clocks are the staff tracker's own
  * (`sla-clock.ts`, D-198), narrowed to the signed-in vendor's candidates (`vendorCandidateScope`, so a recruiter
  * seat sees only what it added) and to the fields a vendor may see. Nothing here selects a staff member, client,
  * requirement or interview id.

@@ -1060,7 +1060,7 @@ export function clientOnboardingInviteScope(
 }
 
 /**
- * Vendor registration links (T-1905, D-1735): the Owner sees every link of the agency, a Manager the links they
+ * Vendor registration links (T-1905, D-1930): the Owner sees every link of the agency, a Manager the links they
  * issued or that name them as manager, everyone else none. The public registration reads one link by its token.
  */
 export function vendorRegistrationLinkScope(

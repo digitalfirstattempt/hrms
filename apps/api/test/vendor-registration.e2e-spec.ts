@@ -36,7 +36,7 @@ const body = (extra: object = {}) => ({
   ...extra,
 });
 
-// T-1905 (D-1735): a shared registration link lets a vendor register itself; the row shows source SHARED_LINK and
+// T-1905 (D-1930): a shared registration link lets a vendor register itself; the row shows source SHARED_LINK and
 // the new fields, while a staff add shows STAFF.
 describe('Vendor registration link (e2e)', () => {
   let app: INestApplication;

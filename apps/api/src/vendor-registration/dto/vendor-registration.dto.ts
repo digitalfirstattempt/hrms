@@ -73,7 +73,7 @@ export class ListVendorRegistrationLinksQuery extends PaginationQuery {
 }
 
 /**
- * What a vendor sends through a registration link (T-1905, D-1735). The commercial terms, caps, status and
+ * What a vendor sends through a registration link (T-1905, D-1930). The commercial terms, caps, status and
  * manager are staff's to set: none of them is accepted here (an unknown field is refused by the global pipe).
  */
 export class RegisterVendorDto extends PickType(CreateVendorDto, [

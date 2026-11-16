@@ -5076,7 +5076,7 @@ model Vendor {
   /// Freelancer or staffing agency (T-846, D-294): picks the identity and tax fields. Rows from before are agencies.
   vendorType             VendorType               @default(AGENCY)
   registrationSource     VendorRegistrationSource @default(STAFF)
-  /// Second mobile number, 10 digits like `contactPhone` (T-1905, D-1735). Null = none given.
+  /// Second mobile number, 10 digits like `contactPhone` (T-1905, D-1930). Null = none given.
   alternatePhone         String?
   /// Registered address, free text (T-1905). Null = not given.
   registeredAddress      String?
@@ -9382,7 +9382,7 @@ model RequirementPayoutTermChange {
   @@map("requirement_payout_term_changes")
 }
 
-/// A city and state a vendor works in (T-1905, D-1735). One row per pair, case-insensitive duplicates refused by the API.
+/// A city and state a vendor works in (T-1905, D-1930). One row per pair, case-insensitive duplicates refused by the API.
 model VendorWorkingLocation {
   id        String   @id @default(uuid())
   vendorId  String
@@ -9396,7 +9396,7 @@ model VendorWorkingLocation {
   @@map("vendor_working_locations")
 }
 
-/// A shareable link staff issue so vendors can register themselves (T-1905, D-1735). Many vendors may use one link until it
+/// A shareable link staff issue so vendors can register themselves (T-1905, D-1930). Many vendors may use one link until it
 /// expires or is revoked. Only the SHA-256 of the token is stored. A vendor that registers through it is created in `agencyId`,
 /// managed by `ownerId`, in PENDING_REVIEW with source SHARED_LINK.
 model VendorRegistrationLink {

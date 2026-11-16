@@ -20,7 +20,7 @@ function elapsed(hours: number): string {
 }
 
 /**
- * "Turnaround" (T-1906, F-156, D-1736): how long each of this vendor's candidates has waited for interview feedback, a shortlist
+ * "Turnaround" (T-1906, F-156, D-1931): how long each of this vendor's candidates has waited for interview feedback, a shortlist
  * decision or a joining, against the agency's target. Read only. It shows no staff, client or job, and no figure over the vendor's own.
  */
 export function MyTurnaround() {

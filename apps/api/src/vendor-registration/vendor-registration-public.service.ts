@@ -12,7 +12,7 @@ import type {
 } from './dto/vendor-registration.response.js';
 
 /**
- * The public side of vendor self-registration (T-1905, D-1735). The secret token is the credential; an unknown,
+ * The public side of vendor self-registration (T-1905, D-1930). The secret token is the credential; an unknown,
  * expired or revoked link is one and the same 404, so nothing tells them apart. Nothing of a vendor, staff
  * member or other agency is returned, only the agency's name and the new vendor's code.
  */

@@ -2,7 +2,7 @@ import { GST_STATES } from "./gst-states.js";
 import type { Role } from "./roles.js";
 
 /**
- * Vendor self-registration through a shareable link (T-1905, D-1735). Owner and Managers issue a link; many vendors may
+ * Vendor self-registration through a shareable link (T-1905, D-1930). Owner and Managers issue a link; many vendors may
  * register through it until it expires or is revoked. The vendor lands in the onboarding review (D-295) with source
  * `SHARED_LINK`. Only the link's token is public; every link, vendor and manager is bound to one agency.
  */

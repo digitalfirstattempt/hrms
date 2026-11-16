@@ -13,7 +13,7 @@ export const VENDOR_TYPE_LABEL: Record<VendorType, string> = {
   AGENCY: "Staffing agency / company",
 };
 
-/** How the vendor reached us (T-846, D-294). `STAFF` for a vendor staff add, `SHARED_LINK` for one that registered through a shared link (T-1905, D-1735); `PUBLIC_LINK` is reserved. Mirrors `VendorRegistrationSource`. */
+/** How the vendor reached us (T-846, D-294). `STAFF` for a vendor staff add, `SHARED_LINK` for one that registered through a shared link (T-1905, D-1930); `PUBLIC_LINK` is reserved. Mirrors `VendorRegistrationSource`. */
 export const VENDOR_REGISTRATION_SOURCES = ["STAFF", "PUBLIC_LINK", "SHARED_LINK"] as const;
 export type VendorRegistrationSource = (typeof VENDOR_REGISTRATION_SOURCES)[number];
 

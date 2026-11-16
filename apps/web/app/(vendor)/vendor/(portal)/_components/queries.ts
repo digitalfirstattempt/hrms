@@ -445,7 +445,7 @@ export function useSetSeatDisabled() {
   });
 }
 
-/** The vendor's own turnaround clocks (`GET /vendor-portal/sla`, T-1906, D-1736). Read only. */
+/** The vendor's own turnaround clocks (`GET /vendor-portal/sla`, T-1906, D-1931). Read only. */
 export function usePortalSla(params: NonNullable<operations["VendorPortalSlaController_list"]["parameters"]["query"]>) {
   return useQuery({
     queryKey: [VENDOR_PORTAL, "sla", params],

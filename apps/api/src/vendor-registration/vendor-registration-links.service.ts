@@ -90,7 +90,7 @@ function toResponse(row: LinkRow, now: Date): VendorRegistrationLinkResponse {
 }
 
 /**
- * Vendor registration links (T-1905, D-1735): issued and revoked by the Owner and Managers, read through
+ * Vendor registration links (T-1905, D-1930): issued and revoked by the Owner and Managers, read through
  * `vendorRegistrationLinkScope`. The token is made here, shown once and stored only as its SHA-256.
  */
 @Injectable()

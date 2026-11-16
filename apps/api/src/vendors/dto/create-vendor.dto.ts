@@ -65,7 +65,7 @@ export const toState = ({ value }: { value: unknown }): unknown =>
 const toPhoneOrNull = ({ value }: { value: unknown }): unknown =>
   value === null || value === '' ? null : toPhone({ value });
 
-/** One city and state the vendor works in (T-1905, D-1735). */
+/** One city and state the vendor works in (T-1905, D-1930). */
 export class VendorWorkingLocationDto {
   @ApiProperty({ example: 'Pune' })
   @Transform(trim)

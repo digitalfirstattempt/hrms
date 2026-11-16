@@ -29,7 +29,7 @@ export class VendorSlaCandidate {
 }
 
 /**
- * One running clock on the vendor's own candidate (T-1906, D-1736). It carries no staff name, client, job,
+ * One running clock on the vendor's own candidate (T-1906, D-1931). It carries no staff name, client, job,
  * escalation level or hours past the target: only how long the agency has taken against its target.
  */
 export class VendorSlaRow {

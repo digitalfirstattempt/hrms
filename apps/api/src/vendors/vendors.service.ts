@@ -458,7 +458,7 @@ export class VendorsService {
   }
 
   /**
-   * A vendor that registered itself through a shared link (T-1905, D-1735). The link fixes the agency and the
+   * A vendor that registered itself through a shared link (T-1905, D-1930). The link fixes the agency and the
    * managing staff member; the vendor starts in review like a staff add, with source SHARED_LINK. Returns only
    * the human code, nothing else of the row.
    */

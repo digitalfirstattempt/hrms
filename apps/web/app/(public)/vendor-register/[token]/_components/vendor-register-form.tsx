@@ -17,7 +17,7 @@ import { useRegisterVendor, useRegistrationLink, type RegisterVendorBody } from 
 type Row = { key: number; city: string; state: string };
 
 /**
- * What a vendor opens from a registration link (T-1905, D-1735): who it is, where it is based and which cities and
+ * What a vendor opens from a registration link (T-1905, D-1930): who it is, where it is based and which cities and
  * states it works in. It lands in staff's onboarding review; it sees nothing else of the agency. A link that is not
  * valid (unknown, expired or revoked) shows one sentence and nothing else.
  */

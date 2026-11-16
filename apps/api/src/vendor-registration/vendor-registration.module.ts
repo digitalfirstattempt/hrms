@@ -10,7 +10,7 @@ import {
 import { VendorRegistrationLinksService } from './vendor-registration-links.service.js';
 import { VendorRegistrationPublicService } from './vendor-registration-public.service.js';
 
-/** Vendor self-registration through a shared link (T-1905, D-1735). */
+/** Vendor self-registration through a shared link (T-1905, D-1930). */
 @Module({
   imports: [VendorsModule],
   controllers: [VendorRegistrationController, VendorRegistrationPublicController],

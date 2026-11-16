@@ -53,7 +53,7 @@ export function canReadSla(role: Role): boolean {
 }
 
 /**
- * What a vendor sees of the SLA (T-1906, D-1736): only the clocks of its own submissions, as elapsed time against the
+ * What a vendor sees of the SLA (T-1906, D-1931): only the clocks of its own submissions, as elapsed time against the
  * agency's target. Never the people (recruiter, Team Lead, Manager), the client, the job, the escalation level, how far past
  * the target a clock is, or any agency-wide count.
  */
