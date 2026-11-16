@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import {
   DEFAULT_CYCLE_START_DAY,
+  OVERTIME_STANDARD_MINUTES_DEFAULT,
   cycleDates,
   cyclePolicyForCycle,
   cyclePolicyInForce,
@@ -30,6 +31,9 @@ const SELECT = {
   version: true,
   effectiveFrom: true,
   cycleStartDay: true,
+  overtimeMultiplierBp: true,
+  overtimeStandardMinutes: true,
+  unpaidLeaveDeducts: true,
   reason: true,
   createdAt: true,
   createdBy: { select: { name: true } },
@@ -48,6 +52,9 @@ function toResponse(
     version: row.version,
     effectiveFrom: fromDbDate(row.effectiveFrom),
     cycleStartDay: row.cycleStartDay,
+    overtimeMultiplierBp: row.overtimeMultiplierBp,
+    overtimeStandardMinutes: row.overtimeStandardMinutes,
+    unpaidLeaveDeducts: row.unpaidLeaveDeducts,
     reason: row.reason,
     createdByName: row.createdBy.name,
     createdAt: row.createdAt.toISOString(),
@@ -102,7 +109,14 @@ export class PayrollCyclePolicyService {
   ): Promise<PayrollCycleForMonthResponse> {
     const rows = await this.prisma.payrollCyclePolicy.findMany({
       where: { agencyId: caller.agencyId },
-      select: { version: true, effectiveFrom: true, cycleStartDay: true },
+      select: {
+        version: true,
+        effectiveFrom: true,
+        cycleStartDay: true,
+        overtimeMultiplierBp: true,
+        overtimeStandardMinutes: true,
+        unpaidLeaveDeducts: true,
+      },
     });
     const version = cyclePolicyForCycle(
       rows.map((r) => ({ ...r, effectiveFrom: fromDbDate(r.effectiveFrom) })),
@@ -112,6 +126,10 @@ export class PayrollCyclePolicyService {
     return {
       month,
       cycleStartDay,
+      overtimeMultiplierBp: version?.overtimeMultiplierBp ?? null,
+      overtimeStandardMinutes:
+        version?.overtimeStandardMinutes ?? OVERTIME_STANDARD_MINUTES_DEFAULT,
+      unpaidLeaveDeducts: version?.unpaidLeaveDeducts ?? true,
       ...cycleDates(month, cycleStartDay),
       version: version?.version ?? null,
     };
@@ -142,6 +160,10 @@ export class PayrollCyclePolicyService {
             version: (latest._max.version ?? 0) + 1,
             effectiveFrom: toDbDate(dto.effectiveFrom),
             cycleStartDay: dto.cycleStartDay,
+            overtimeMultiplierBp: dto.overtimeMultiplierBp ?? null,
+            overtimeStandardMinutes:
+              dto.overtimeStandardMinutes ?? OVERTIME_STANDARD_MINUTES_DEFAULT,
+            unpaidLeaveDeducts: dto.unpaidLeaveDeducts ?? true,
             reason: dto.reason,
             createdById: caller.id,
           },

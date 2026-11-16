@@ -600,6 +600,7 @@ describe('InvoicesService.raise: the invoice it writes', () => {
         joiningDate: new Date('2026-09-01T00:00:00.000Z'),
         selectedOn: null,
         feePaise: 1_000_000,
+        sacCode: '998512',
       },
       expect.objectContaining({
         joiningId: id(2),
@@ -1056,6 +1057,7 @@ describe('InvoicesService.raise: a client billed per selection (D-052)', () => {
         joiningDate: null,
         selectedOn: new Date('2026-09-02T00:00:00.000Z'),
         feePaise: 800_000,
+        sacCode: '998512',
       },
     ]);
     expect(written(prisma).subtotalPaise).toBe(800_000);

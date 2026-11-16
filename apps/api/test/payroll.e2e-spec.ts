@@ -1138,6 +1138,7 @@ describe('Payroll (e2e)', () => {
           capPaise: null,
           amountPaise: 160_000,
           incentive: false,
+          overtime: false,
         },
         {
           name: 'Incentive',
@@ -1146,6 +1147,7 @@ describe('Payroll (e2e)', () => {
           capPaise: 30_000,
           amountPaise: 30_000,
           incentive: false,
+          overtime: false,
         },
       ]);
 

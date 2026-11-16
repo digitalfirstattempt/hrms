@@ -1044,6 +1044,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/attendance/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AttendanceController_importDays"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/attendance/check-in": {
         parameters: {
             query?: never;
@@ -12320,6 +12336,15 @@ export interface components {
             breakCategory: "BREAK" | "LUNCH" | "TEA";
             idleMinutes: number;
         };
+        AttendanceImportProblem: {
+            line: number;
+            email: string;
+            message: string;
+        };
+        AttendanceImportResponse: {
+            created: number;
+            rejected: components["schemas"]["AttendanceImportProblem"][];
+        };
         StartBreakDto: {
             /** @enum {string} */
             category?: "BREAK" | "LUNCH" | "TEA";
@@ -16814,6 +16839,7 @@ export interface components {
             capPaise: number | null;
             amountPaise: number;
             incentive: boolean;
+            overtime: boolean;
         };
         PayslipDeductionResponse: {
             name: string;
@@ -18287,6 +18313,9 @@ export interface components {
             /** @example 2026-12-01 */
             effectiveFrom: string;
             cycleStartDay: number;
+            overtimeMultiplierBp: number | null;
+            overtimeStandardMinutes: number;
+            unpaidLeaveDeducts: boolean;
             reason: string;
             createdByName: string;
             /** Format: date-time */
@@ -18303,6 +18332,9 @@ export interface components {
             /** @example 2026-11 */
             month: string;
             cycleStartDay: number;
+            overtimeMultiplierBp: number | null;
+            overtimeStandardMinutes: number;
+            unpaidLeaveDeducts: boolean;
             /** @example 2026-10-26 */
             first: string;
             /** @example 2026-11-25 */
@@ -18317,6 +18349,18 @@ export interface components {
             effectiveFrom: string;
             /** @description The day of the month a cycle starts; 1 is the calendar month. */
             cycleStartDay: number;
+            /** @description Overtime pay in basis points of the normal hourly rate (T-1911): 15000 pays 1.5 times. Leave it out or send null to not pay overtime. */
+            overtimeMultiplierBp?: number | null;
+            /**
+             * @description Minutes of a worked day that are normal time; the rest is overtime.
+             * @default 480
+             */
+            overtimeStandardMinutes: number;
+            /**
+             * @description Whether approved unpaid leave takes pay off. False keeps the leave on the payslip but takes nothing off.
+             * @default true
+             */
+            unpaidLeaveDeducts: boolean;
             reason: string;
         };
         TaxSlabResponse: {
@@ -19031,6 +19075,7 @@ export interface components {
             headcount: number | null;
             costPaise: number | null;
             markupBasisPoints: number | null;
+            sacCode: string | null;
             pureAgent: boolean;
         };
         InvoiceVoidResponse: {
@@ -19143,6 +19188,11 @@ export interface components {
             /** Format: date */
             dueDate?: string | null;
             notes?: string | null;
+            /**
+             * @description The place of supply as a GST state code (T-1908, D-1908), e.g. `29`. Leave it out for the state of the client GSTIN. An invoice is inter-state (IGST) when this state differs from the state of our GSTIN.
+             * @enum {string|null}
+             */
+            placeOfSupplyCode?: "01" | "02" | "03" | "04" | "05" | "06" | "07" | "08" | "09" | "10" | "11" | "12" | "13" | "14" | "15" | "16" | "17" | "18" | "19" | "20" | "21" | "22" | "23" | "24" | "26" | "27" | "29" | "30" | "31" | "32" | "33" | "34" | "35" | "36" | "37" | "38" | "97" | "99" | null;
             /** @description Owner only (D-241). Bills past soft eligibility failures (billing period still open, joining date not reached, client on hold or closed) and is stored with the invoice (table `invoice_eligibility_overrides`, who, when, why). Hard failures are never overridden. */
             overrideReason?: string | null;
         };
@@ -26307,6 +26357,40 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["TodayAttendanceResponse"];
                 };
+            };
+        };
+    };
+    AttendanceController_importDays: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description A UTF-8 CSV file, at most 500 rows, with a header row naming email, date, check_in and optionally check_out (HH:MM, India time). */
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceImportResponse"];
+                };
+            };
+            /** @description No file, an unreadable file, a missing column or too many rows. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

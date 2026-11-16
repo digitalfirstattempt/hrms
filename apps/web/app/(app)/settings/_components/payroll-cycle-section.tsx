@@ -1,6 +1,14 @@
 "use client";
 
-import { DEFAULT_PAGE_SIZE, PAYROLL_CYCLE_POLICY_WRITE_ROLES, PAYROLL_CYCLE_REASON_MAX, PAYROLL_CYCLE_START_DAY_MAX } from "@fa/shared";
+import {
+  DEFAULT_PAGE_SIZE,
+  OVERTIME_STANDARD_MINUTES_DEFAULT,
+  OVERTIME_STANDARD_MINUTES_MAX,
+  OVERTIME_STANDARD_MINUTES_MIN,
+  PAYROLL_CYCLE_POLICY_WRITE_ROLES,
+  PAYROLL_CYCLE_REASON_MAX,
+  PAYROLL_CYCLE_START_DAY_MAX,
+} from "@fa/shared";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Field } from "@/components/patterns/field";
@@ -10,6 +18,7 @@ import { Pager } from "@/components/patterns/pager";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { currentMonthInIndia, formatBusinessDate, todayInIndia } from "@/lib/datetime";
 import { useClampPage } from "@/lib/pagination";
@@ -17,6 +26,24 @@ import { useCurrentUser } from "@/lib/session";
 import { useAddPayrollCyclePolicy, usePayrollCycleForMonth, usePayrollCyclePolicies } from "./payroll-cycle-queries";
 
 const HEADING = "payroll-cycle-heading";
+
+/** Overtime pay choices (T-1911, D-1911): basis points of the hourly rate; "none" = overtime is not paid. */
+const OVERTIME_CHOICES = [
+  { value: "none", label: "Overtime is not paid" },
+  { value: "10000", label: "1 times the hourly rate" },
+  { value: "12500", label: "1.25 times" },
+  { value: "15000", label: "1.5 times" },
+  { value: "20000", label: "2 times" },
+] as const;
+
+/** A version's rules in a sentence for the list. */
+function rulesLine(row: { overtimeMultiplierBp: number | null; overtimeStandardMinutes: number; unpaidLeaveDeducts: boolean }) {
+  const overtime =
+    row.overtimeMultiplierBp === null
+      ? "overtime not paid"
+      : `overtime at ${row.overtimeMultiplierBp / 10000} times past ${row.overtimeStandardMinutes / 60} hours a day`;
+  return `${overtime}, unpaid leave ${row.unpaidLeaveDeducts ? "takes pay off" : "takes nothing off"}`;
+}
 
 /**
  * "Payroll cycle" (T-1636, D-1161): dated versions of the cycle rules. The Owner adds a version with an effective date today
@@ -35,10 +62,20 @@ export function PayrollCycleSection() {
   const [effectiveFrom, setEffectiveFrom] = useState(todayInIndia());
   const [startDay, setStartDay] = useState("1");
   const [reason, setReason] = useState("");
+  const [overtime, setOvertime] = useState("none");
+  const [standardMinutes, setStandardMinutes] = useState(String(OVERTIME_STANDARD_MINUTES_DEFAULT));
+  const [leaveDeducts, setLeaveDeducts] = useState(true);
 
   const onAdd = () => {
     add.mutate(
-      { effectiveFrom, cycleStartDay: Number(startDay), reason },
+      {
+        effectiveFrom,
+        cycleStartDay: Number(startDay),
+        overtimeMultiplierBp: overtime === "none" ? null : Number(overtime),
+        overtimeStandardMinutes: Number(standardMinutes),
+        unpaidLeaveDeducts: leaveDeducts,
+        reason,
+      },
       {
         onSuccess: () => {
           toast.success("Payroll cycle version added.");
@@ -82,6 +119,36 @@ export function PayrollCycleSection() {
               />
             </Field>
           </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field id="overtimeMultiplierBp" label="Overtime" hint="Worked time past the standard day, from attendance.">
+              <Select value={overtime} onValueChange={setOvertime}>
+                <SelectTrigger id="overtimeMultiplierBp" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {OVERTIME_CHOICES.map((choice) => (
+                    <SelectItem key={choice.value} value={choice.value}>
+                      {choice.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+            <Field id="overtimeStandardMinutes" label="Standard day (minutes)" hint="Minutes past this count as overtime.">
+              <Input
+                id="overtimeStandardMinutes"
+                type="number"
+                min={OVERTIME_STANDARD_MINUTES_MIN}
+                max={OVERTIME_STANDARD_MINUTES_MAX}
+                value={standardMinutes}
+                onChange={(event) => setStandardMinutes(event.target.value)}
+              />
+            </Field>
+          </div>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={leaveDeducts} onChange={(event) => setLeaveDeducts(event.target.checked)} />
+            Approved unpaid leave takes pay off
+          </label>
           <Field id="reason" label="Reason" required>
             <Input id="reason" value={reason} maxLength={PAYROLL_CYCLE_REASON_MAX} onChange={(event) => setReason(event.target.value)} />
           </Field>
@@ -110,6 +177,7 @@ export function PayrollCycleSection() {
                   </span>
                   {row.inForce && <Badge variant="secondary">In force</Badge>}
                 </span>
+                <span className="break-words text-xs text-muted-foreground">{rulesLine(row)}</span>
                 <span className="break-words text-xs text-muted-foreground">
                   {row.reason} · {row.createdByName}
                 </span>

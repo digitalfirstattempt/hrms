@@ -161,6 +161,7 @@ function InvoiceBody({ invoice, canWrite, onVoid }: { invoice: Invoice; canWrite
                   <span className="block truncate font-medium">{line.candidateName}</span>
                   <span className="block truncate text-xs text-muted-foreground">
                     {line.lineKind ? line.requirementTitle : `${line.requirementTitle} · ${line.submissionId ? "selected" : "joined"} ${formatBusinessDate(line.selectedOn ?? line.joiningDate)}`}
+                    {(line.sacCode ?? invoice.statutory.sacCode) && ` · HSN/SAC ${line.sacCode ?? invoice.statutory.sacCode}`}
                   </span>
                 </span>
                 <span className="tabular shrink-0 font-medium">{formatPaise(line.feePaise)}</span>
@@ -180,6 +181,14 @@ function InvoiceBody({ invoice, canWrite, onVoid }: { invoice: Invoice; canWrite
           <dd className="font-mono">{invoice.clientGstin}</dd>
           <dt className="text-muted-foreground">Our GSTIN</dt>
           <dd className="font-mono">{invoice.companyGstin}</dd>
+          {invoice.statutory.placeOfSupply && (
+            <>
+              <dt className="text-muted-foreground">Place of supply</dt>
+              <dd>
+                {invoice.statutory.placeOfSupply} · {invoice.interState ? "IGST" : "CGST + SGST"}
+              </dd>
+            </>
+          )}
           <dt className="text-muted-foreground">Raised by</dt>
           <dd>{invoice.createdBy.name}</dd>
           {invoice.notes && (

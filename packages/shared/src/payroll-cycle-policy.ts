@@ -11,6 +11,15 @@ export const PAYROLL_CYCLE_START_DAY_MAX = 28;
 
 export const PAYROLL_CYCLE_REASON_MAX = 200;
 
+/** Overtime pay as basis points of the normal hourly rate (T-1911, D-1911): 10000 is 1 times, 30000 is 3 times. */
+export const OVERTIME_MULTIPLIER_MIN_BP = 10_000;
+export const OVERTIME_MULTIPLIER_MAX_BP = 30_000;
+
+/** Minutes of a worked day that are normal time when no version says otherwise, and the limits a version may set. */
+export const OVERTIME_STANDARD_MINUTES_DEFAULT = 480;
+export const OVERTIME_STANDARD_MINUTES_MIN = 60;
+export const OVERTIME_STANDARD_MINUTES_MAX = 960;
+
 /** The cycle start day when no version is in force: the calendar month. */
 export const DEFAULT_CYCLE_START_DAY = 1;
 

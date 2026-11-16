@@ -92,6 +92,7 @@ type Invoice = {
     candidateName: string;
     requirementTitle: string;
     feePaise: number;
+    sacCode: string | null;
   }[];
   voided: { reason: string; voidedBy: { id: string } } | null;
 };
@@ -654,6 +655,50 @@ describe('Invoices (e2e)', () => {
         igstPaise: 648_000,
         totalPaise: 4_248_000,
       });
+    });
+
+    it('prints the company HSN/SAC code on every line (T-1908)', async () => {
+      const client = await makeClient();
+      const a = await placement(client);
+      const b = await placement(client);
+      const invoice = await raised(client.id, [a.joiningId, b.joiningId]);
+      expect(invoice.lines.map((l) => l.sacCode)).toEqual([
+        COMPANY_STATUTORY.sacCode,
+        COMPANY_STATUTORY.sacCode,
+      ]);
+    });
+
+    it('takes the chosen place of supply, and IGST follows it, not the client GSTIN (T-1908, D-1740)', async () => {
+      // The client GSTIN is in our state (27); the supply is to Karnataka (29).
+      const client = await makeClient({ gstin: GSTIN_SAME_STATE });
+      const p = await placement(client);
+      const invoice = await raised(client.id, [p.joiningId], {
+        placeOfSupplyCode: '29',
+      });
+      expect(invoice).toMatchObject({
+        interState: true,
+        cgstPaise: 0,
+        sgstPaise: 0,
+        igstPaise: 648_000,
+      });
+      expect(invoice.statutory.placeOfSupply).toBe('Karnataka (29)');
+      // And the other way: a client GSTIN in another state, supplied in our own state.
+      const other = await makeClient({ gstin: GSTIN_OTHER_STATE });
+      const q = await placement(other);
+      const same = await raised(other.id, [q.joiningId], {
+        placeOfSupplyCode: '27',
+      });
+      expect(same).toMatchObject({ interState: false, igstPaise: 0 });
+      expect(same.statutory.placeOfSupply).toBe('Maharashtra (27)');
+    });
+
+    it('refuses a place of supply that is not a GST state (400)', async () => {
+      const client = await makeClient();
+      const p = await placement(client);
+      const res = await raise(cookies.accounts, client.id, [p.joiningId], {
+        placeOfSupplyCode: '55',
+      });
+      expect(res.status).toBe(400);
     });
 
     it('keeps the fee, name and GSTIN it was raised with when the client changes afterwards', async () => {
@@ -2303,6 +2348,10 @@ describe('Invoices (e2e)', () => {
         data: Object.fromEntries(
           Object.keys(invoice.statutory).map((key) => [key, null]),
         ),
+      });
+      await prisma.invoiceLine.updateMany({
+        where: { invoiceId: invoice.id },
+        data: { sacCode: null },
       });
       const detail = await get(
         cookies.accounts,

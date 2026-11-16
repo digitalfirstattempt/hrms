@@ -310,6 +310,10 @@ export class InvoiceLineResponse {
   @ApiProperty({ type: Number, nullable: true })
   markupBasisPoints: number | null;
 
+  /** The HSN/SAC code on this line (T-1908, D-1740); null on a line of an invoice raised before it that had none. */
+  @ApiProperty({ type: String, nullable: true })
+  sacCode: string | null;
+
   /** A pure-agent reimbursement line (T-1200, D-1135): billed at cost and outside GST value. False on every other line. */
   @ApiProperty()
   pureAgent: boolean;

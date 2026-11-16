@@ -26,6 +26,7 @@ function line(i: number) {
     costPaise: null,
     markupBasisPoints: null,
     pureAgent: false,
+    sacCode: null as string | null,
   };
 }
 
@@ -317,6 +318,21 @@ describe('invoicePdf', () => {
     }
     expect(pdf).toContain('(First Attempt)');
     expect(pdf).toContain('(This is a computer-generated invoice');
+  });
+
+  it('prints the HSN/SAC code each line stored (T-1908)', () => {
+    const pdf = text(
+      invoice({
+        statutory: STATUTORY,
+        lines: [
+          { ...line(1), sacCode: '998511' },
+          { ...line(2), sacCode: null },
+        ],
+      }),
+    );
+    expect(pdf).toContain('(998511)');
+    // A line with no code of its own falls back to the invoice's code.
+    expect(pdf).toContain('(998512)');
   });
 
   it('prints every statutory value the invoice stored', () => {

@@ -2868,6 +2868,50 @@
         ]
       }
     },
+    "/attendance/import": {
+      "post": {
+        "operationId": "AttendanceController_importDays",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "description": "A UTF-8 CSV file, at most 500 rows, with a header row naming email, date, check_in and optionally check_out (HH:MM, India time).",
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceImportResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No file, an unreadable file, a missing column or too many rows."
+          }
+        },
+        "tags": [
+          "Attendance"
+        ]
+      }
+    },
     "/attendance/check-in": {
       "post": {
         "operationId": "AttendanceController_checkIn",
@@ -44784,6 +44828,43 @@
           "idleMinutes"
         ]
       },
+      "AttendanceImportProblem": {
+        "type": "object",
+        "properties": {
+          "line": {
+            "type": "number"
+          },
+          "email": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "line",
+          "email",
+          "message"
+        ]
+      },
+      "AttendanceImportResponse": {
+        "type": "object",
+        "properties": {
+          "created": {
+            "type": "number"
+          },
+          "rejected": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AttendanceImportProblem"
+            }
+          }
+        },
+        "required": [
+          "created",
+          "rejected"
+        ]
+      },
       "StartBreakDto": {
         "type": "object",
         "properties": {
@@ -60939,6 +61020,9 @@
           },
           "incentive": {
             "type": "boolean"
+          },
+          "overtime": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -60947,7 +61031,8 @@
           "value",
           "capPaise",
           "amountPaise",
-          "incentive"
+          "incentive",
+          "overtime"
         ]
       },
       "PayslipDeductionResponse": {
@@ -66589,6 +66674,16 @@
           "cycleStartDay": {
             "type": "number"
           },
+          "overtimeMultiplierBp": {
+            "type": "number",
+            "nullable": true
+          },
+          "overtimeStandardMinutes": {
+            "type": "number"
+          },
+          "unpaidLeaveDeducts": {
+            "type": "boolean"
+          },
           "reason": {
             "type": "string"
           },
@@ -66608,6 +66703,9 @@
           "version",
           "effectiveFrom",
           "cycleStartDay",
+          "overtimeMultiplierBp",
+          "overtimeStandardMinutes",
+          "unpaidLeaveDeducts",
           "reason",
           "createdByName",
           "createdAt",
@@ -66650,6 +66748,16 @@
           "cycleStartDay": {
             "type": "number"
           },
+          "overtimeMultiplierBp": {
+            "type": "number",
+            "nullable": true
+          },
+          "overtimeStandardMinutes": {
+            "type": "number"
+          },
+          "unpaidLeaveDeducts": {
+            "type": "boolean"
+          },
           "first": {
             "type": "string",
             "example": "2026-10-26"
@@ -66666,6 +66774,9 @@
         "required": [
           "month",
           "cycleStartDay",
+          "overtimeMultiplierBp",
+          "overtimeStandardMinutes",
+          "unpaidLeaveDeducts",
           "first",
           "last",
           "version"
@@ -66684,6 +66795,25 @@
             "minimum": 1,
             "maximum": 28,
             "description": "The day of the month a cycle starts; 1 is the calendar month."
+          },
+          "overtimeMultiplierBp": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 10000,
+            "maximum": 30000,
+            "description": "Overtime pay in basis points of the normal hourly rate (T-1911): 15000 pays 1.5 times. Leave it out or send null to not pay overtime."
+          },
+          "overtimeStandardMinutes": {
+            "type": "number",
+            "minimum": 60,
+            "maximum": 960,
+            "default": 480,
+            "description": "Minutes of a worked day that are normal time; the rest is overtime."
+          },
+          "unpaidLeaveDeducts": {
+            "type": "boolean",
+            "default": true,
+            "description": "Whether approved unpaid leave takes pay off. False keeps the leave on the payslip but takes nothing off."
           },
           "reason": {
             "type": "string",
@@ -69309,6 +69439,10 @@
             "type": "number",
             "nullable": true
           },
+          "sacCode": {
+            "type": "string",
+            "nullable": true
+          },
           "pureAgent": {
             "type": "boolean"
           }
@@ -69327,6 +69461,7 @@
           "headcount",
           "costPaise",
           "markupBasisPoints",
+          "sacCode",
           "pureAgent"
         ]
       },
@@ -69786,6 +69921,51 @@
             "type": "string",
             "nullable": true,
             "maxLength": 1000
+          },
+          "placeOfSupplyCode": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "01",
+              "02",
+              "03",
+              "04",
+              "05",
+              "06",
+              "07",
+              "08",
+              "09",
+              "10",
+              "11",
+              "12",
+              "13",
+              "14",
+              "15",
+              "16",
+              "17",
+              "18",
+              "19",
+              "20",
+              "21",
+              "22",
+              "23",
+              "24",
+              "26",
+              "27",
+              "29",
+              "30",
+              "31",
+              "32",
+              "33",
+              "34",
+              "35",
+              "36",
+              "37",
+              "38",
+              "97",
+              "99"
+            ],
+            "description": "The place of supply as a GST state code (T-1908, D-1908), e.g. `29`. Leave it out for the state of the client GSTIN. An invoice is inter-state (IGST) when this state differs from the state of our GSTIN."
           },
           "overrideReason": {
             "type": "string",

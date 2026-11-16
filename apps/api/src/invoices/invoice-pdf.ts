@@ -76,7 +76,11 @@ export function invoicePdf(
   const st = invoice.statutory;
   const hasStatutory = st.companyName !== null;
   const untaxed = invoice.taxTreatment !== 'STANDARD';
-  const descriptionWidth = (st.sacCode ? SAC_X : JOINED_X) - DESCRIPTION_X - 12;
+  // HSN/SAC prints per line (T-1908); an older invoice's lines have none and use the invoice's code.
+  const sacOf = (line: { sacCode: string | null }) =>
+    line.sacCode ?? st.sacCode;
+  const hasSac = invoice.lines.some((line) => sacOf(line));
+  const descriptionWidth = (hasSac ? SAC_X : JOINED_X) - DESCRIPTION_X - 12;
   const pages: PdfPage[] = [];
   let page: PdfPage = { texts: [], lines: [] };
   let y = TOP;
@@ -123,7 +127,7 @@ export function invoicePdf(
   const tableHeader = () => {
     text(LEFT, 9, '#', { bold: true });
     text(DESCRIPTION_X, 9, 'Description', { bold: true });
-    if (st.sacCode) text(SAC_X, 9, 'HSN/SAC', { bold: true });
+    if (hasSac) text(SAC_X, 9, 'HSN/SAC', { bold: true });
     text(JOINED_X, 9, dateTitle, { bold: true });
     text(RIGHT, 9, 'Amount', { bold: true, right: true });
     y -= 8;
@@ -282,7 +286,8 @@ export function invoicePdf(
       text: fitText(line.requirementTitle, 8.5, descriptionWidth),
       gray: GRAY,
     });
-    if (st.sacCode) text(SAC_X, 9, st.sacCode);
+    const sac = sacOf(line);
+    if (sac) text(SAC_X, 9, sac);
     text(
       JOINED_X,
       9,

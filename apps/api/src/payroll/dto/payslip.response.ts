@@ -133,6 +133,10 @@ export class PayslipEarningResponse {
   /** True for the one line that carries the person's approved incentives (T-783, D-119): it has no rate, `value` is its amount. */
   @ApiProperty()
   incentive: boolean;
+
+  /** True for the line that carries the person's overtime pay (T-1911, D-1911): `value` is the overtime minutes it paid. */
+  @ApiProperty()
+  overtime: boolean;
 }
 
 /**
