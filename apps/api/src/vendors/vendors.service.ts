@@ -96,6 +96,14 @@ const VENDOR_SELECT = {
   status: true,
   vendorType: true,
   registrationSource: true,
+  alternatePhone: true,
+  registeredAddress: true,
+  baseState: true,
+  basePin: true,
+  workingLocations: {
+    select: { city: true, state: true },
+    orderBy: [{ city: 'asc' }, { state: 'asc' }],
+  },
   verificationStatus: true,
   /** The latest suspension; shown only while the vendor is suspended (T-854). */
   statusChanges: {
@@ -438,31 +446,94 @@ export class VendorsService {
     const ownerId = ownerIdFor(caller, dto.ownerId);
     await this.assertActiveManager(caller, ownerId);
     assertPayoutTerms(mergePayoutTerms(NO_PAYOUT_TERMS, dto));
-    const row = await this.prisma.$transaction(async (tx) => {
-      const created = await tx.vendor.create({
-        data: {
-          ...dto,
-          agencyId: caller.agencyId,
-          ownerId,
-          createdById: caller.id,
-          registrationSource: 'STAFF',
-          verificationStatus: 'PENDING_REVIEW',
-        },
-        select: VENDOR_SELECT,
-      });
-      await tx.vendorVerificationEvent.create({
-        data: {
-          vendorId: created.id,
-          kind: 'SUBMITTED',
-          toStatus: 'PENDING_REVIEW',
-          actorId: caller.id,
-        },
-      });
-      await this.documents.ensure(tx, created.id);
-      await inTransaction?.(tx, created.id);
-      return created;
-    });
+    const row = await this.prisma.$transaction((tx) =>
+      this.insert(tx, dto, {
+        agencyId: caller.agencyId,
+        ownerId,
+        actorId: caller.id,
+        source: 'STAFF',
+        registrationLinkId: null,
+        inTransaction,
+      }),
+    );
     return this.respond(row);
+  }
+
+  /**
+   * A vendor that registered itself through a shared link (T-1905, D-1930). The link fixes the agency and the
+   * managing staff member; the vendor starts in review like a staff add, with source SHARED_LINK. Returns only
+   * the human code, nothing else of the row.
+   */
+  async registerThroughLink(
+    link: {
+      id: string;
+      agencyId: string;
+      ownerId: string;
+      createdById: string;
+    },
+    dto: CreateVendorDto,
+  ): Promise<{ code: number }> {
+    await this.assertActiveManager({ agencyId: link.agencyId }, link.ownerId);
+    const row = await this.prisma.$transaction((tx) =>
+      this.insert(tx, dto, {
+        agencyId: link.agencyId,
+        ownerId: link.ownerId,
+        // The review log needs a staff actor: the one who issued the link.
+        actorId: link.createdById,
+        source: 'SHARED_LINK',
+        registrationLinkId: link.id,
+      }),
+    );
+    return { code: row.code };
+  }
+
+  private async insert(
+    tx: Prisma.TransactionClient,
+    dto: CreateVendorDto,
+    ctx: {
+      agencyId: string;
+      ownerId: string;
+      actorId: string;
+      source: 'STAFF' | 'SHARED_LINK';
+      registrationLinkId: string | null;
+      inTransaction?: (
+        tx: Prisma.TransactionClient,
+        vendorId: string,
+      ) => Promise<void>;
+    },
+  ): Promise<VendorRow> {
+    const { workingLocations, ...fields } = dto;
+    const created = await tx.vendor.create({
+      data: {
+        ...fields,
+        agencyId: ctx.agencyId,
+        ownerId: ctx.ownerId,
+        createdById: ctx.actorId,
+        registrationSource: ctx.source,
+        registrationLinkId: ctx.registrationLinkId,
+        verificationStatus: 'PENDING_REVIEW',
+        workingLocations: workingLocations?.length
+          ? {
+              create: workingLocations.map(({ city, state }) => ({
+                city,
+                state,
+              })),
+            }
+          : undefined,
+      },
+      select: VENDOR_SELECT,
+    });
+    await tx.vendorVerificationEvent.create({
+      data: {
+        vendorId: created.id,
+        kind: 'SUBMITTED',
+        toStatus: 'PENDING_REVIEW',
+        actorId: ctx.actorId,
+      },
+    });
+    await this.documents.ensure(tx, created.id);
+    await ctx.inTransaction?.(tx, created.id);
+    return created;
   }
 
   async update(
@@ -507,10 +578,21 @@ export class VendorsService {
         });
         assertPayoutTerms(mergePayoutTerms(stored, dto));
       }
+      const { workingLocations, ...columns } = dto;
+      if (workingLocations !== undefined) {
+        await tx.vendorWorkingLocation.deleteMany({ where: { vendorId: id } });
+        await tx.vendorWorkingLocation.createMany({
+          data: workingLocations.map(({ city, state }) => ({
+            vendorId: id,
+            city,
+            state,
+          })),
+        });
+      }
       const updated = await tx.vendor.update({
         where: { id },
         data: {
-          ...dto,
+          ...columns,
           // Left out when the body names no manager, so a Manager's edit never writes back
           // the owner it read.
           ownerId: dto.ownerId === undefined ? undefined : ownerId,
@@ -768,7 +850,10 @@ export class VendorsService {
   }
 
   /** A vendor is managed by an active Manager or the Owner. */
-  private async assertActiveManager(caller: Caller, id: string) {
+  private async assertActiveManager(
+    caller: Pick<Caller, 'agencyId'>,
+    id: string,
+  ) {
     const manager = await this.prisma.user.findFirst({
       where: {
         id,

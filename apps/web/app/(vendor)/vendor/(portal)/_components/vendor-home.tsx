@@ -13,6 +13,7 @@ import { MyVerification } from "./my-verification";
 import { MyDocumentRequests } from "./my-document-requests";
 import { MyPayouts } from "./my-payouts";
 import { MyTickets } from "./my-tickets";
+import { MyTurnaround } from "./my-turnaround";
 import { MySeats } from "./my-seats";
 import { MySubmissions } from "./my-submissions";
 import { SubmitCandidateForm } from "./submit-candidate-form";
@@ -49,6 +50,7 @@ export function VendorHome() {
       <Suspense fallback={<Skeleton className="h-40" />}>
         <AssignedRequirements />
       </Suspense>
+      <MyTurnaround />
       <SubmitCandidateForm />
       {/* The list reads its search and page from the URL (`useSearchParams`), so it renders below a Suspense boundary. */}
       <Suspense fallback={<Skeleton className="h-64" />}>

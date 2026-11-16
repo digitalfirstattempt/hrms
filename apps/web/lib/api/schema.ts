@@ -8836,6 +8836,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/vendor-portal/sla": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorPortalSlaController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/vendor-visibility/ranking": {
         parameters: {
             query?: never;
@@ -11006,6 +11022,54 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["OnboardingPublicController_upload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendor-registration/links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorRegistrationController_list"];
+        put?: never;
+        post: operations["VendorRegistrationController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendor-registration/links/{id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["VendorRegistrationController_revoke"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vendor-registration/public/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["VendorRegistrationPublicController_link"];
+        put?: never;
+        post: operations["VendorRegistrationPublicController_register"];
         delete?: never;
         options?: never;
         head?: never;
@@ -20255,6 +20319,15 @@ export interface components {
             /** @description The random token for the link. Put it in the link and nowhere else. */
             token: string;
         };
+        VendorWorkingLocationDto: {
+            /** @example Pune */
+            city: string;
+            /**
+             * @example Maharashtra
+             * @enum {string}
+             */
+            state: "Jammu and Kashmir" | "Himachal Pradesh" | "Punjab" | "Chandigarh" | "Uttarakhand" | "Haryana" | "Delhi" | "Rajasthan" | "Uttar Pradesh" | "Bihar" | "Sikkim" | "Arunachal Pradesh" | "Nagaland" | "Manipur" | "Mizoram" | "Tripura" | "Meghalaya" | "Assam" | "West Bengal" | "Jharkhand" | "Odisha" | "Chhattisgarh" | "Madhya Pradesh" | "Gujarat" | "Dadra and Nagar Haveli and Daman and Diu" | "Maharashtra" | "Karnataka" | "Goa" | "Lakshadweep" | "Kerala" | "Tamil Nadu" | "Puducherry" | "Andaman and Nicobar Islands" | "Telangana" | "Andhra Pradesh" | "Ladakh" | "Other Territory" | "Centre Jurisdiction";
+        };
         SubmitVendorDraftDto: {
             /** @example Deepa Staffing Services */
             name: string;
@@ -20311,6 +20384,14 @@ export interface components {
              * @enum {string}
              */
             vendorType: "FREELANCER" | "AGENCY";
+            /** @example 9876543211 */
+            alternatePhone?: string | null;
+            registeredAddress?: string | null;
+            /** @enum {string|null} */
+            baseState?: "Jammu and Kashmir" | "Himachal Pradesh" | "Punjab" | "Chandigarh" | "Uttarakhand" | "Haryana" | "Delhi" | "Rajasthan" | "Uttar Pradesh" | "Bihar" | "Sikkim" | "Arunachal Pradesh" | "Nagaland" | "Manipur" | "Mizoram" | "Tripura" | "Meghalaya" | "Assam" | "West Bengal" | "Jharkhand" | "Odisha" | "Chhattisgarh" | "Madhya Pradesh" | "Gujarat" | "Dadra and Nagar Haveli and Daman and Diu" | "Maharashtra" | "Karnataka" | "Goa" | "Lakshadweep" | "Kerala" | "Tamil Nadu" | "Puducherry" | "Andaman and Nicobar Islands" | "Telangana" | "Andhra Pradesh" | "Ladakh" | "Other Territory" | "Centre Jurisdiction" | null;
+            /** @example 411001 */
+            basePin?: string | null;
+            workingLocations?: components["schemas"]["VendorWorkingLocationDto"][];
         };
         VendorAgreementResponse: {
             fileName: string;
@@ -20319,6 +20400,10 @@ export interface components {
             sizeBytes: number;
             /** Format: date-time */
             uploadedAt: string;
+        };
+        VendorWorkingLocationResponse: {
+            city: string;
+            state: string;
         };
         VendorSuspensionSummary: {
             reason: string;
@@ -20368,6 +20453,11 @@ export interface components {
             vendorType: "FREELANCER" | "AGENCY";
             /** @enum {string} */
             registrationSource: "STAFF" | "PUBLIC_LINK" | "SHARED_LINK";
+            alternatePhone: string | null;
+            registeredAddress: string | null;
+            baseState: string | null;
+            basePin: string | null;
+            workingLocations: components["schemas"]["VendorWorkingLocationResponse"][];
             /** @enum {string} */
             verificationStatus: "PENDING_REVIEW" | "IN_VERIFICATION" | "APPROVED" | "REJECTED";
             /** @enum {string} */
@@ -20527,6 +20617,14 @@ export interface components {
              * @enum {string}
              */
             vendorType: "FREELANCER" | "AGENCY";
+            /** @example 9876543211 */
+            alternatePhone?: string | null;
+            registeredAddress?: string | null;
+            /** @enum {string|null} */
+            baseState?: "Jammu and Kashmir" | "Himachal Pradesh" | "Punjab" | "Chandigarh" | "Uttarakhand" | "Haryana" | "Delhi" | "Rajasthan" | "Uttar Pradesh" | "Bihar" | "Sikkim" | "Arunachal Pradesh" | "Nagaland" | "Manipur" | "Mizoram" | "Tripura" | "Meghalaya" | "Assam" | "West Bengal" | "Jharkhand" | "Odisha" | "Chhattisgarh" | "Madhya Pradesh" | "Gujarat" | "Dadra and Nagar Haveli and Daman and Diu" | "Maharashtra" | "Karnataka" | "Goa" | "Lakshadweep" | "Kerala" | "Tamil Nadu" | "Puducherry" | "Andaman and Nicobar Islands" | "Telangana" | "Andhra Pradesh" | "Ladakh" | "Other Territory" | "Centre Jurisdiction" | null;
+            /** @example 411001 */
+            basePin?: string | null;
+            workingLocations?: components["schemas"]["VendorWorkingLocationDto"][];
         };
         UpdateVendorDto: {
             /** @example Deepa Staffing Services */
@@ -20579,6 +20677,14 @@ export interface components {
             status?: "ACTIVE" | "ON_HOLD" | "INACTIVE";
             /** Format: uuid */
             ownerId?: string;
+            /** @example 9876543211 */
+            alternatePhone?: string | null;
+            registeredAddress?: string | null;
+            /** @enum {string|null} */
+            baseState?: "Jammu and Kashmir" | "Himachal Pradesh" | "Punjab" | "Chandigarh" | "Uttarakhand" | "Haryana" | "Delhi" | "Rajasthan" | "Uttar Pradesh" | "Bihar" | "Sikkim" | "Arunachal Pradesh" | "Nagaland" | "Manipur" | "Mizoram" | "Tripura" | "Meghalaya" | "Assam" | "West Bengal" | "Jharkhand" | "Odisha" | "Chhattisgarh" | "Madhya Pradesh" | "Gujarat" | "Dadra and Nagar Haveli and Daman and Diu" | "Maharashtra" | "Karnataka" | "Goa" | "Lakshadweep" | "Kerala" | "Tamil Nadu" | "Puducherry" | "Andaman and Nicobar Islands" | "Telangana" | "Andhra Pradesh" | "Ladakh" | "Other Territory" | "Centre Jurisdiction" | null;
+            /** @example 411001 */
+            basePin?: string | null;
+            workingLocations?: components["schemas"]["VendorWorkingLocationDto"][];
         };
         VendorStatusChangeDto: {
             /** @example Submitted the same candidate twice. */
@@ -21057,6 +21163,35 @@ export interface components {
              * @example 2
              */
             version: number;
+        };
+        VendorSlaCandidate: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        VendorSlaRow: {
+            /** @enum {string} */
+            clock: "FEEDBACK" | "SHORTLIST" | "JOINING";
+            candidate: components["schemas"]["VendorSlaCandidate"];
+            /** Format: date-time */
+            startedAt: string;
+            elapsedHours: number;
+            /** @enum {string} */
+            state: "ON_TRACK" | "BREACHED";
+        };
+        VendorSlaCount: {
+            /** @enum {string} */
+            clock: "FEEDBACK" | "SHORTLIST" | "JOINING";
+            running: number;
+            pastTarget: number;
+            targetHours: number;
+        };
+        VendorSlaPage: {
+            items: components["schemas"]["VendorSlaRow"][];
+            total: number;
+            page: number;
+            pageSize: number;
+            counts: components["schemas"]["VendorSlaCount"][];
         };
         VendorRankingRow: {
             /** @description Position by success rate over the whole list. */
@@ -23119,6 +23254,88 @@ export interface components {
             kind: "GST_CERTIFICATE" | "PAN_CARD" | "INCORPORATION" | "ADDRESS_PROOF" | "AGREEMENT" | "OTHER";
             fileName: string;
             sizeBytes: number;
+        };
+        CreateVendorRegistrationLinkDto: {
+            /**
+             * @description Who or what the link is for, shown to staff only.
+             * @example Deepa Staffing, Pune drive
+             */
+            label?: string | null;
+            /** @description Days the link stays open. Default 30. */
+            days?: number;
+            /** Format: uuid */
+            ownerId?: string;
+        };
+        CreatedVendorRegistrationLinkResponse: {
+            /** Format: uuid */
+            id: string;
+            label: string | null;
+            /** @enum {string} */
+            state: "OPEN" | "EXPIRED" | "REVOKED";
+            /** Format: date-time */
+            expiresAt: string;
+            /** Format: date-time */
+            createdAt: string;
+            createdBy: components["schemas"]["PersonSummary"];
+            owner: components["schemas"]["PersonSummary"];
+            vendorsCount: number;
+            /** @description Secret token of the link. Shown once; open /vendor-register/<token>. */
+            token: string;
+        };
+        VendorRegistrationLinkResponse: {
+            /** Format: uuid */
+            id: string;
+            label: string | null;
+            /** @enum {string} */
+            state: "OPEN" | "EXPIRED" | "REVOKED";
+            /** Format: date-time */
+            expiresAt: string;
+            /** Format: date-time */
+            createdAt: string;
+            createdBy: components["schemas"]["PersonSummary"];
+            owner: components["schemas"]["PersonSummary"];
+            vendorsCount: number;
+        };
+        VendorRegistrationLinkPage: {
+            items: components["schemas"]["VendorRegistrationLinkResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        PublicVendorRegistrationLinkResponse: {
+            agencyName: string;
+            /** Format: date-time */
+            expiresAt: string;
+        };
+        RegisterVendorDto: {
+            /** @example Deepa Staffing Services */
+            name: string;
+            /** @example Pune */
+            city: string;
+            /** @example Deepa */
+            contactName: string;
+            /** @example +91 98765 43210 */
+            contactPhone: string;
+            /** @example 27AAPFU0939F1ZV */
+            gstin?: string | null;
+            /**
+             * @default AGENCY
+             * @enum {string}
+             */
+            vendorType: "FREELANCER" | "AGENCY";
+            /** @example 9876543211 */
+            alternatePhone?: string | null;
+            workingLocations?: components["schemas"]["VendorWorkingLocationDto"][];
+            /** @example contact@agency.example */
+            contactEmail: string;
+            registeredAddress: string;
+            /** @enum {string} */
+            baseState: "Jammu and Kashmir" | "Himachal Pradesh" | "Punjab" | "Chandigarh" | "Uttarakhand" | "Haryana" | "Delhi" | "Rajasthan" | "Uttar Pradesh" | "Bihar" | "Sikkim" | "Arunachal Pradesh" | "Nagaland" | "Manipur" | "Mizoram" | "Tripura" | "Meghalaya" | "Assam" | "West Bengal" | "Jharkhand" | "Odisha" | "Chhattisgarh" | "Madhya Pradesh" | "Gujarat" | "Dadra and Nagar Haveli and Daman and Diu" | "Maharashtra" | "Karnataka" | "Goa" | "Lakshadweep" | "Kerala" | "Tamil Nadu" | "Puducherry" | "Andaman and Nicobar Islands" | "Telangana" | "Andhra Pradesh" | "Ladakh" | "Other Territory" | "Centre Jurisdiction";
+            /** @example 411001 */
+            basePin: string;
+        };
+        PublicVendorRegistrationReceiptResponse: {
+            reference: string;
         };
         RegisterAgencyDto: {
             /** @example Deepa Staffing */
@@ -47369,6 +47586,39 @@ export interface operations {
             };
         };
     };
+    VendorPortalSlaController_list: {
+        parameters: {
+            query: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                clock: "FEEDBACK" | "SHORTLIST" | "JOINING";
+                state?: "ON_TRACK" | "BREACHED";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorSlaPage"];
+                };
+            };
+            /** @description No valid vendor session. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     VendorVisibilityController_ranking: {
         parameters: {
             query?: {
@@ -52895,6 +53145,170 @@ export interface operations {
             };
             /** @description The company details were not sent yet. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Too many requests from this address. `Retry-After` gives the wait in seconds. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorRegistrationController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+                state?: "OPEN" | "EXPIRED" | "REVOKED";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorRegistrationLinkPage"];
+                };
+            };
+        };
+    };
+    VendorRegistrationController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateVendorRegistrationLinkDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedVendorRegistrationLinkResponse"];
+                };
+            };
+        };
+    };
+    VendorRegistrationController_revoke: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorRegistrationLinkResponse"];
+                };
+            };
+            /** @description Link not found or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The link is already closed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorRegistrationPublicController_link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicVendorRegistrationLinkResponse"];
+                };
+            };
+            /** @description The link is not valid. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Too many requests from this address. `Retry-After` gives the wait in seconds. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    VendorRegistrationPublicController_register: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterVendorDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicVendorRegistrationReceiptResponse"];
+                };
+            };
+            /** @description Invalid registration details. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The link is not valid. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

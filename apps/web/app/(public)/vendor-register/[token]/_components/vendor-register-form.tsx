@@ -1,0 +1,217 @@
+"use client";
+
+import { INDIAN_STATE_NAMES, VENDOR_MAX_WORKING_LOCATIONS, VENDOR_TYPES, VENDOR_TYPE_LABEL, type VendorType } from "@fa/shared";
+import { CheckCircle2, Plus, Trash2 } from "lucide-react";
+import { useState } from "react";
+import { Field } from "@/components/patterns/field";
+import { Form, FormErrorNote } from "@/components/patterns/form";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
+import { ApiError, errorMessage } from "@/lib/api/errors";
+import { useRegisterVendor, useRegistrationLink, type RegisterVendorBody } from "./queries";
+
+type Row = { key: number; city: string; state: string };
+
+/**
+ * What a vendor opens from a registration link (T-1905, D-1930): who it is, where it is based and which cities and
+ * states it works in. It lands in staff's onboarding review; it sees nothing else of the agency. A link that is not
+ * valid (unknown, expired or revoked) shows one sentence and nothing else.
+ */
+export function VendorRegisterForm({ token }: { token: string }) {
+  const link = useRegistrationLink(token);
+  if (link.isPending) return <Skeleton className="h-64 w-full max-w-xl" />;
+  if (link.error) {
+    const invalid = link.error instanceof ApiError && link.error.status === 404;
+    return (
+      <Card className="w-full max-w-xl">
+        <CardHeader>
+          <CardTitle className="text-lg">{invalid ? "This link is not valid" : "Something went wrong"}</CardTitle>
+          <CardDescription>{invalid ? "It may have expired or been closed. Ask your First Attempt contact for a new one." : errorMessage(link.error)}</CardDescription>
+        </CardHeader>
+        {!invalid && (
+          <CardContent>
+            <Button type="button" variant="outline" onClick={() => link.refetch()}>
+              Try again
+            </Button>
+          </CardContent>
+        )}
+      </Card>
+    );
+  }
+  return <RegisterCard token={token} agencyName={link.data.agencyName} />;
+}
+
+function RegisterCard({ token, agencyName }: { token: string; agencyName: string }) {
+  const register = useRegisterVendor(token);
+  const [type, setType] = useState<VendorType>("AGENCY");
+  const [baseState, setBaseState] = useState("");
+  const [rows, setRows] = useState<Row[]>([{ key: 0, city: "", state: "" }]);
+  const [nextKey, setNextKey] = useState(1);
+  const [reference, setReference] = useState<string | null>(null);
+
+  if (reference) {
+    return (
+      <Card className="w-full max-w-xl">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-lg">
+            <CheckCircle2 className="size-5 text-success" aria-hidden /> Thank you
+          </CardTitle>
+          <CardDescription>
+            We have your registration. {agencyName} will review it and get in touch. Your reference is <span className="font-mono font-medium text-foreground">{reference}</span>.
+          </CardDescription>
+        </CardHeader>
+      </Card>
+    );
+  }
+
+  const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const text = (name: string) => String(form.get(name) ?? "").trim();
+    const optional = (name: string) => text(name) || null;
+    register.mutate(
+      {
+        vendorType: type,
+        name: text("name"),
+        contactName: text("contactName"),
+        contactPhone: text("contactPhone"),
+        alternatePhone: optional("alternatePhone"),
+        contactEmail: text("contactEmail"),
+        registeredAddress: text("registeredAddress"),
+        city: text("city"),
+        baseState: baseState as RegisterVendorBody["baseState"],
+        basePin: text("basePin"),
+        gstin: optional("gstin"),
+        workingLocations: rows.filter((r) => r.city.trim() || r.state).map((r) => ({ city: r.city.trim(), state: r.state as RegisterVendorBody["baseState"] })),
+      },
+      { onSuccess: (receipt) => setReference(receipt.reference) },
+    );
+  };
+
+  const update = (key: number, patch: Partial<Row>) => setRows((all) => all.map((r) => (r.key === key ? { ...r, ...patch } : r)));
+  const nameLabel = type === "FREELANCER" ? "Your full name" : "Company name";
+
+  return (
+    <Card className="w-full max-w-xl">
+      <CardHeader>
+        <CardTitle className="text-lg">Register with {agencyName}</CardTitle>
+        <CardDescription>Tell us who you are and where you work. Fields marked * are needed. Documents and bank details come later, after we have reviewed this.</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <Form error={register.error} onSubmit={onSubmit} aria-label="Vendor registration" className="grid gap-4">
+          <Field id="vendorType" label="I am a" required>
+            <Select value={type} onValueChange={(v) => setType(v as VendorType)}>
+              <SelectTrigger id="vendorType" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {VENDOR_TYPES.map((t) => (
+                  <SelectItem key={t} value={t}>
+                    {VENDOR_TYPE_LABEL[t]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+          <Field id="name" label={nameLabel} required>
+            <Input id="name" name="name" required maxLength={160} autoComplete="organization" />
+          </Field>
+          <div className="grid items-start gap-4 sm:grid-cols-2">
+            <Field id="contactName" label="Contact person" required>
+              <Input id="contactName" name="contactName" required maxLength={120} autoComplete="name" />
+            </Field>
+            <Field id="contactEmail" label="Email" required>
+              <Input id="contactEmail" name="contactEmail" type="email" required maxLength={254} autoComplete="email" />
+            </Field>
+          </div>
+          <div className="grid items-start gap-4 sm:grid-cols-2">
+            <Field id="contactPhone" label="Mobile" required hint="10-digit Indian mobile number.">
+              <Input id="contactPhone" name="contactPhone" type="tel" required maxLength={20} autoComplete="tel" />
+            </Field>
+            <Field id="alternatePhone" label="Alternate mobile">
+              <Input id="alternatePhone" name="alternatePhone" type="tel" maxLength={20} />
+            </Field>
+          </div>
+          {type === "AGENCY" && (
+            <Field id="gstin" label="GSTIN" hint="15 characters, if you have one.">
+              <Input id="gstin" name="gstin" maxLength={15} className="font-mono uppercase" autoComplete="off" />
+            </Field>
+          )}
+          <Field id="registeredAddress" label="Registered address" required>
+            <Textarea id="registeredAddress" name="registeredAddress" rows={2} required maxLength={400} autoComplete="street-address" />
+          </Field>
+          <div className="grid items-start gap-4 sm:grid-cols-3">
+            <Field id="city" label="Base city" required>
+              <Input id="city" name="city" required maxLength={80} autoComplete="address-level2" />
+            </Field>
+            <Field id="baseState" label="Base state" required>
+              <StateSelect id="baseState" value={baseState} onChange={setBaseState} />
+            </Field>
+            <Field id="basePin" label="PIN code" required>
+              <Input id="basePin" name="basePin" required inputMode="numeric" maxLength={6} pattern="[1-9][0-9]{5}" autoComplete="postal-code" />
+            </Field>
+          </div>
+
+          <fieldset className="grid gap-3">
+            <legend className="text-overline text-muted-foreground uppercase">Where you work</legend>
+            <p className="text-xs text-muted-foreground">Add each city and state you can hire in.</p>
+            {rows.map((r, index) => (
+              <div key={r.key} className="grid items-end gap-2 sm:grid-cols-[1fr_1fr_auto]">
+                <Field id={`loc-city-${r.key}`} name={`workingLocations.${index}.city`} label={index === 0 ? "City" : `City ${index + 1}`}>
+                  <Input id={`loc-city-${r.key}`} value={r.city} maxLength={80} onChange={(e) => update(r.key, { city: e.target.value })} />
+                </Field>
+                <Field id={`loc-state-${r.key}`} name={`workingLocations.${index}.state`} label="State">
+                  <StateSelect id={`loc-state-${r.key}`} value={r.state} onChange={(state) => update(r.key, { state })} />
+                </Field>
+                {rows.length > 1 && (
+                  <Button type="button" variant="ghost" size="icon" aria-label={`Remove location ${index + 1}`} onClick={() => setRows((all) => all.filter((x) => x.key !== r.key))}>
+                    <Trash2 />
+                  </Button>
+                )}
+              </div>
+            ))}
+            {rows.length < VENDOR_MAX_WORKING_LOCATIONS && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="w-fit"
+                onClick={() => {
+                  setRows((all) => [...all, { key: nextKey, city: "", state: "" }]);
+                  setNextKey((k) => k + 1);
+                }}
+              >
+                <Plus /> Add another city
+              </Button>
+            )}
+          </fieldset>
+          <FormErrorNote />
+          <Button type="submit" disabled={register.isPending}>
+            {register.isPending ? "Sending…" : "Register"}
+          </Button>
+        </Form>
+      </CardContent>
+    </Card>
+  );
+}
+
+function StateSelect({ id, value, onChange }: { id: string; value: string; onChange: (state: string) => void }) {
+  return (
+    <Select value={value} onValueChange={onChange}>
+      <SelectTrigger id={id} className="w-full">
+        <SelectValue placeholder="Choose a state" />
+      </SelectTrigger>
+      <SelectContent>
+        {INDIAN_STATE_NAMES.map((s) => (
+          <SelectItem key={s} value={s}>
+            {s}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}

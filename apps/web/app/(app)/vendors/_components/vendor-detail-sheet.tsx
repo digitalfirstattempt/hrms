@@ -1,6 +1,6 @@
 "use client";
 
-import { canViewVendorOnboarding, canWriteVendors, VENDOR_SPECIALTY_LABEL } from "@fa/shared";
+import { canViewVendorOnboarding, canWriteVendors, VENDOR_REGISTRATION_SOURCE_LABEL, VENDOR_SPECIALTY_LABEL } from "@fa/shared";
 import { Archive, ListChecks, Pencil, ScrollText } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -108,7 +108,13 @@ function VendorDetail({ vendorId, onClose, onEdit }: { vendorId: string; onClose
     ["Contact person", vendor.contactName],
     ["Phone", <span key="phone" className="tabular">{vendor.contactPhone}</span>],
     ["Email", vendor.contactEmail],
-    ["City", vendor.city],
+    ["Alternate mobile", vendor.alternatePhone && <span key="alt" className="tabular">{vendor.alternatePhone}</span>],
+    ["Registered address", vendor.registeredAddress],
+    ["Base city", vendor.city],
+    ["Base state", vendor.baseState],
+    ["Base PIN", vendor.basePin && <span key="pin" className="tabular">{vendor.basePin}</span>],
+    ["Working in", vendor.workingLocations.length > 0 ? vendor.workingLocations.map((l) => `${l.city}, ${l.state}`).join("; ") : null],
+    ["Source", VENDOR_REGISTRATION_SOURCE_LABEL[vendor.registrationSource]],
     ["GSTIN", vendor.gstin && <span className="font-mono">{vendor.gstin}</span>],
     [
       "Payout terms",

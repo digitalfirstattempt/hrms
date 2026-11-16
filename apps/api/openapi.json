@@ -32609,6 +32609,87 @@
         ]
       }
     },
+    "/vendor-portal/sla": {
+      "get": {
+        "operationId": "VendorPortalSlaController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "clock",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "FEEDBACK",
+                "SHORTLIST",
+                "JOINING"
+              ]
+            }
+          },
+          {
+            "name": "state",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ON_TRACK",
+                "BREACHED"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorSlaPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid vendor session."
+          }
+        },
+        "tags": [
+          "VendorPortalSla"
+        ]
+      }
+    },
     "/vendor-visibility/ranking": {
       "get": {
         "operationId": "VendorVisibilityController_ranking",
@@ -40216,6 +40297,220 @@
         },
         "tags": [
           "OnboardingPublic"
+        ]
+      }
+    },
+    "/vendor-registration/links": {
+      "post": {
+        "operationId": "VendorRegistrationController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateVendorRegistrationLinkDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedVendorRegistrationLinkResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "VendorRegistration"
+        ]
+      },
+      "get": {
+        "operationId": "VendorRegistrationController_list",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "OPEN",
+                "EXPIRED",
+                "REVOKED"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorRegistrationLinkPage"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "VendorRegistration"
+        ]
+      }
+    },
+    "/vendor-registration/links/{id}/revoke": {
+      "post": {
+        "operationId": "VendorRegistrationController_revoke",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorRegistrationLinkResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Link not found or not yours."
+          },
+          "409": {
+            "description": "The link is already closed."
+          }
+        },
+        "tags": [
+          "VendorRegistration"
+        ]
+      }
+    },
+    "/vendor-registration/public/{token}": {
+      "get": {
+        "operationId": "VendorRegistrationPublicController_link",
+        "parameters": [
+          {
+            "name": "token",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicVendorRegistrationLinkResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The link is not valid."
+          },
+          "429": {
+            "description": "Too many requests from this address. `Retry-After` gives the wait in seconds."
+          }
+        },
+        "tags": [
+          "VendorRegistrationPublic"
+        ]
+      },
+      "post": {
+        "operationId": "VendorRegistrationPublicController_register",
+        "parameters": [
+          {
+            "name": "token",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterVendorDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicVendorRegistrationReceiptResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid registration details."
+          },
+          "404": {
+            "description": "The link is not valid."
+          },
+          "429": {
+            "description": "Too many requests from this address. `Retry-After` gives the wait in seconds."
+          }
+        },
+        "tags": [
+          "VendorRegistrationPublic"
         ]
       }
     },
@@ -73991,6 +74286,63 @@
           "token"
         ]
       },
+      "VendorWorkingLocationDto": {
+        "type": "object",
+        "properties": {
+          "city": {
+            "type": "string",
+            "example": "Pune"
+          },
+          "state": {
+            "type": "string",
+            "example": "Maharashtra",
+            "enum": [
+              "Jammu and Kashmir",
+              "Himachal Pradesh",
+              "Punjab",
+              "Chandigarh",
+              "Uttarakhand",
+              "Haryana",
+              "Delhi",
+              "Rajasthan",
+              "Uttar Pradesh",
+              "Bihar",
+              "Sikkim",
+              "Arunachal Pradesh",
+              "Nagaland",
+              "Manipur",
+              "Mizoram",
+              "Tripura",
+              "Meghalaya",
+              "Assam",
+              "West Bengal",
+              "Jharkhand",
+              "Odisha",
+              "Chhattisgarh",
+              "Madhya Pradesh",
+              "Gujarat",
+              "Dadra and Nagar Haveli and Daman and Diu",
+              "Maharashtra",
+              "Karnataka",
+              "Goa",
+              "Lakshadweep",
+              "Kerala",
+              "Tamil Nadu",
+              "Puducherry",
+              "Andaman and Nicobar Islands",
+              "Telangana",
+              "Andhra Pradesh",
+              "Ladakh",
+              "Other Territory",
+              "Centre Jurisdiction"
+            ]
+          }
+        },
+        "required": [
+          "city",
+          "state"
+        ]
+      },
       "SubmitVendorDraftDto": {
         "type": "object",
         "properties": {
@@ -74128,6 +74480,71 @@
               "AGENCY"
             ],
             "default": "AGENCY"
+          },
+          "alternatePhone": {
+            "type": "string",
+            "nullable": true,
+            "example": "9876543211"
+          },
+          "registeredAddress": {
+            "type": "string",
+            "nullable": true
+          },
+          "baseState": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "Jammu and Kashmir",
+              "Himachal Pradesh",
+              "Punjab",
+              "Chandigarh",
+              "Uttarakhand",
+              "Haryana",
+              "Delhi",
+              "Rajasthan",
+              "Uttar Pradesh",
+              "Bihar",
+              "Sikkim",
+              "Arunachal Pradesh",
+              "Nagaland",
+              "Manipur",
+              "Mizoram",
+              "Tripura",
+              "Meghalaya",
+              "Assam",
+              "West Bengal",
+              "Jharkhand",
+              "Odisha",
+              "Chhattisgarh",
+              "Madhya Pradesh",
+              "Gujarat",
+              "Dadra and Nagar Haveli and Daman and Diu",
+              "Maharashtra",
+              "Karnataka",
+              "Goa",
+              "Lakshadweep",
+              "Kerala",
+              "Tamil Nadu",
+              "Puducherry",
+              "Andaman and Nicobar Islands",
+              "Telangana",
+              "Andhra Pradesh",
+              "Ladakh",
+              "Other Territory",
+              "Centre Jurisdiction"
+            ]
+          },
+          "basePin": {
+            "type": "string",
+            "nullable": true,
+            "example": "411001"
+          },
+          "workingLocations": {
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VendorWorkingLocationDto"
+            }
           }
         },
         "required": [
@@ -74162,6 +74579,21 @@
           "mimeType",
           "sizeBytes",
           "uploadedAt"
+        ]
+      },
+      "VendorWorkingLocationResponse": {
+        "type": "object",
+        "properties": {
+          "city": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "city",
+          "state"
         ]
       },
       "VendorSuspensionSummary": {
@@ -74347,6 +74779,28 @@
               "SHARED_LINK"
             ]
           },
+          "alternatePhone": {
+            "type": "string",
+            "nullable": true
+          },
+          "registeredAddress": {
+            "type": "string",
+            "nullable": true
+          },
+          "baseState": {
+            "type": "string",
+            "nullable": true
+          },
+          "basePin": {
+            "type": "string",
+            "nullable": true
+          },
+          "workingLocations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VendorWorkingLocationResponse"
+            }
+          },
           "verificationStatus": {
             "type": "string",
             "enum": [
@@ -74436,6 +74890,11 @@
           "status",
           "vendorType",
           "registrationSource",
+          "alternatePhone",
+          "registeredAddress",
+          "baseState",
+          "basePin",
+          "workingLocations",
           "verificationStatus",
           "agreementState",
           "suspension",
@@ -74945,6 +75404,71 @@
               "AGENCY"
             ],
             "default": "AGENCY"
+          },
+          "alternatePhone": {
+            "type": "string",
+            "nullable": true,
+            "example": "9876543211"
+          },
+          "registeredAddress": {
+            "type": "string",
+            "nullable": true
+          },
+          "baseState": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "Jammu and Kashmir",
+              "Himachal Pradesh",
+              "Punjab",
+              "Chandigarh",
+              "Uttarakhand",
+              "Haryana",
+              "Delhi",
+              "Rajasthan",
+              "Uttar Pradesh",
+              "Bihar",
+              "Sikkim",
+              "Arunachal Pradesh",
+              "Nagaland",
+              "Manipur",
+              "Mizoram",
+              "Tripura",
+              "Meghalaya",
+              "Assam",
+              "West Bengal",
+              "Jharkhand",
+              "Odisha",
+              "Chhattisgarh",
+              "Madhya Pradesh",
+              "Gujarat",
+              "Dadra and Nagar Haveli and Daman and Diu",
+              "Maharashtra",
+              "Karnataka",
+              "Goa",
+              "Lakshadweep",
+              "Kerala",
+              "Tamil Nadu",
+              "Puducherry",
+              "Andaman and Nicobar Islands",
+              "Telangana",
+              "Andhra Pradesh",
+              "Ladakh",
+              "Other Territory",
+              "Centre Jurisdiction"
+            ]
+          },
+          "basePin": {
+            "type": "string",
+            "nullable": true,
+            "example": "411001"
+          },
+          "workingLocations": {
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VendorWorkingLocationDto"
+            }
           }
         },
         "required": [
@@ -75083,6 +75607,71 @@
           "ownerId": {
             "type": "string",
             "format": "uuid"
+          },
+          "alternatePhone": {
+            "type": "string",
+            "nullable": true,
+            "example": "9876543211"
+          },
+          "registeredAddress": {
+            "type": "string",
+            "nullable": true
+          },
+          "baseState": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "Jammu and Kashmir",
+              "Himachal Pradesh",
+              "Punjab",
+              "Chandigarh",
+              "Uttarakhand",
+              "Haryana",
+              "Delhi",
+              "Rajasthan",
+              "Uttar Pradesh",
+              "Bihar",
+              "Sikkim",
+              "Arunachal Pradesh",
+              "Nagaland",
+              "Manipur",
+              "Mizoram",
+              "Tripura",
+              "Meghalaya",
+              "Assam",
+              "West Bengal",
+              "Jharkhand",
+              "Odisha",
+              "Chhattisgarh",
+              "Madhya Pradesh",
+              "Gujarat",
+              "Dadra and Nagar Haveli and Daman and Diu",
+              "Maharashtra",
+              "Karnataka",
+              "Goa",
+              "Lakshadweep",
+              "Kerala",
+              "Tamil Nadu",
+              "Puducherry",
+              "Andaman and Nicobar Islands",
+              "Telangana",
+              "Andhra Pradesh",
+              "Ladakh",
+              "Other Territory",
+              "Centre Jurisdiction"
+            ]
+          },
+          "basePin": {
+            "type": "string",
+            "nullable": true,
+            "example": "411001"
+          },
+          "workingLocations": {
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VendorWorkingLocationDto"
+            }
           }
         }
       },
@@ -76986,6 +77575,124 @@
         },
         "required": [
           "version"
+        ]
+      },
+      "VendorSlaCandidate": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "VendorSlaRow": {
+        "type": "object",
+        "properties": {
+          "clock": {
+            "type": "string",
+            "enum": [
+              "FEEDBACK",
+              "SHORTLIST",
+              "JOINING"
+            ]
+          },
+          "candidate": {
+            "$ref": "#/components/schemas/VendorSlaCandidate"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "elapsedHours": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "ON_TRACK",
+              "BREACHED"
+            ]
+          }
+        },
+        "required": [
+          "clock",
+          "candidate",
+          "startedAt",
+          "elapsedHours",
+          "state"
+        ]
+      },
+      "VendorSlaCount": {
+        "type": "object",
+        "properties": {
+          "clock": {
+            "type": "string",
+            "enum": [
+              "FEEDBACK",
+              "SHORTLIST",
+              "JOINING"
+            ]
+          },
+          "running": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "pastTarget": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "targetHours": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "clock",
+          "running",
+          "pastTarget",
+          "targetHours"
+        ]
+      },
+      "VendorSlaPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VendorSlaRow"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          },
+          "counts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VendorSlaCount"
+            }
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize",
+          "counts"
         ]
       },
       "VendorRankingRow": {
@@ -84707,6 +85414,291 @@
           "kind",
           "fileName",
           "sizeBytes"
+        ]
+      },
+      "CreateVendorRegistrationLinkDto": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "nullable": true,
+            "description": "Who or what the link is for, shown to staff only.",
+            "example": "Deepa Staffing, Pune drive"
+          },
+          "days": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 90,
+            "description": "Days the link stays open. Default 30."
+          },
+          "ownerId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "CreatedVendorRegistrationLinkResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "label": {
+            "type": "string",
+            "nullable": true
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "OPEN",
+              "EXPIRED",
+              "REVOKED"
+            ]
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdBy": {
+            "$ref": "#/components/schemas/PersonSummary"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/PersonSummary"
+          },
+          "vendorsCount": {
+            "type": "integer"
+          },
+          "token": {
+            "type": "string",
+            "description": "Secret token of the link. Shown once; open /vendor-register/<token>."
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "state",
+          "expiresAt",
+          "createdAt",
+          "createdBy",
+          "owner",
+          "vendorsCount",
+          "token"
+        ]
+      },
+      "VendorRegistrationLinkResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "label": {
+            "type": "string",
+            "nullable": true
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "OPEN",
+              "EXPIRED",
+              "REVOKED"
+            ]
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdBy": {
+            "$ref": "#/components/schemas/PersonSummary"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/PersonSummary"
+          },
+          "vendorsCount": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "state",
+          "expiresAt",
+          "createdAt",
+          "createdBy",
+          "owner",
+          "vendorsCount"
+        ]
+      },
+      "VendorRegistrationLinkPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VendorRegistrationLinkResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "PublicVendorRegistrationLinkResponse": {
+        "type": "object",
+        "properties": {
+          "agencyName": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "agencyName",
+          "expiresAt"
+        ]
+      },
+      "RegisterVendorDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Deepa Staffing Services"
+          },
+          "city": {
+            "type": "string",
+            "example": "Pune"
+          },
+          "contactName": {
+            "type": "string",
+            "example": "Deepa"
+          },
+          "contactPhone": {
+            "type": "string",
+            "example": "+91 98765 43210"
+          },
+          "gstin": {
+            "type": "string",
+            "nullable": true,
+            "example": "27AAPFU0939F1ZV"
+          },
+          "vendorType": {
+            "type": "string",
+            "enum": [
+              "FREELANCER",
+              "AGENCY"
+            ],
+            "default": "AGENCY"
+          },
+          "alternatePhone": {
+            "type": "string",
+            "nullable": true,
+            "example": "9876543211"
+          },
+          "workingLocations": {
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VendorWorkingLocationDto"
+            }
+          },
+          "contactEmail": {
+            "type": "string",
+            "example": "contact@agency.example"
+          },
+          "registeredAddress": {
+            "type": "string"
+          },
+          "baseState": {
+            "type": "string",
+            "enum": [
+              "Jammu and Kashmir",
+              "Himachal Pradesh",
+              "Punjab",
+              "Chandigarh",
+              "Uttarakhand",
+              "Haryana",
+              "Delhi",
+              "Rajasthan",
+              "Uttar Pradesh",
+              "Bihar",
+              "Sikkim",
+              "Arunachal Pradesh",
+              "Nagaland",
+              "Manipur",
+              "Mizoram",
+              "Tripura",
+              "Meghalaya",
+              "Assam",
+              "West Bengal",
+              "Jharkhand",
+              "Odisha",
+              "Chhattisgarh",
+              "Madhya Pradesh",
+              "Gujarat",
+              "Dadra and Nagar Haveli and Daman and Diu",
+              "Maharashtra",
+              "Karnataka",
+              "Goa",
+              "Lakshadweep",
+              "Kerala",
+              "Tamil Nadu",
+              "Puducherry",
+              "Andaman and Nicobar Islands",
+              "Telangana",
+              "Andhra Pradesh",
+              "Ladakh",
+              "Other Territory",
+              "Centre Jurisdiction"
+            ]
+          },
+          "basePin": {
+            "type": "string",
+            "example": "411001"
+          }
+        },
+        "required": [
+          "name",
+          "city",
+          "contactName",
+          "contactPhone",
+          "contactEmail",
+          "registeredAddress",
+          "baseState",
+          "basePin"
+        ]
+      },
+      "PublicVendorRegistrationReceiptResponse": {
+        "type": "object",
+        "properties": {
+          "reference": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "reference"
         ]
       },
       "RegisterAgencyDto": {

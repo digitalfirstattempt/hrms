@@ -43,6 +43,7 @@ model Agency {
   users                          User[]
   clients                        Client[]
   vendors                        Vendor[]
+  vendorRegistrationLinks        VendorRegistrationLink[]
   candidates                     Candidate[]
   shifts                         Shift[]
   taxConfigs                     TaxRegimeConfig[]
@@ -1087,6 +1088,8 @@ model User {
   vendorRecruiterChangesFrom            VendorRecruiterChange[]               @relation("VendorRecruiterChangeFrom")
   vendorRecruiterChangesTo              VendorRecruiterChange[]               @relation("VendorRecruiterChangeTo")
   createdVendors                        Vendor[]                              @relation("VendorCreatedBy")
+  vendorRegistrationLinksIssued         VendorRegistrationLink[]              @relation("VendorRegistrationLinkCreatedBy")
+  vendorRegistrationLinksManaged        VendorRegistrationLink[]              @relation("VendorRegistrationLinkOwner")
   vendorDrafts                          VendorOnboardingDraft[]               @relation("VendorDraftOwner")
   verifiedVendorDocuments               VendorDocument[]                      @relation("VendorDocumentVerifiedBy")
   vendorDocumentEvents                  VendorDocumentEvent[]                 @relation("VendorDocumentEventBy")
@@ -5091,6 +5094,13 @@ model Vendor {
   /// Freelancer or staffing agency (T-846, D-294): picks the identity and tax fields. Rows from before are agencies.
   vendorType             VendorType               @default(AGENCY)
   registrationSource     VendorRegistrationSource @default(STAFF)
+  /// Second mobile number, 10 digits like `contactPhone` (T-1905, D-1930). Null = none given.
+  alternatePhone         String?
+  /// Registered address, free text (T-1905). Null = not given.
+  registeredAddress      String?
+  /// Base state and PIN (T-1905); the base city is `city`. Null = not given. PIN is 6 digits.
+  baseState              String?
+  basePin                String?
   /// Onboarding review (T-846, D-295). The column default is APPROVED (rows from before, seed, specs); only `VendorsService.create` writes PENDING_REVIEW.
   verificationStatus     VendorVerificationStatus @default(APPROVED)
   /// The staff member who manages this vendor: an active Manager or the Owner. Manager data scope
@@ -5138,7 +5148,13 @@ model Vendor {
   verificationEvents    VendorVerificationEvent[]
   documentRequests      VendorDocumentRequest[]
   documentRequestEvents VendorDocumentRequestEvent[]
+  /// City and state pairs the vendor works in (T-1905).
+  workingLocations      VendorWorkingLocation[]
+  /// The registration link this vendor came through, if any (T-1905).
+  registrationLinkId    String?
+  registrationLink      VendorRegistrationLink?      @relation(fields: [registrationLinkId], references: [id])
 
+  @@index([registrationLinkId])
   @@index([ownerId])
   @@index([recruiterId])
   @@index([createdById])
@@ -9411,4 +9427,47 @@ model RequirementPayoutTermChange {
   @@index([changedById])
   @@index([termId])
   @@map("requirement_payout_term_changes")
+}
+
+/// A city and state a vendor works in (T-1905, D-1930). One row per pair, case-insensitive duplicates refused by the API.
+model VendorWorkingLocation {
+  id        String   @id @default(uuid())
+  vendorId  String
+  city      String
+  state     String
+  createdAt DateTime @default(now())
+
+  vendor Vendor @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+
+  @@unique([vendorId, city, state])
+  @@map("vendor_working_locations")
+}
+
+/// A shareable link staff issue so vendors can register themselves (T-1905, D-1930). Many vendors may use one link until it
+/// expires or is revoked. Only the SHA-256 of the token is stored. A vendor that registers through it is created in `agencyId`,
+/// managed by `ownerId`, in PENDING_REVIEW with source SHARED_LINK.
+model VendorRegistrationLink {
+  id          String    @id @default(uuid())
+  agencyId    String
+  /// Lower-case hex SHA-256 of the 256-bit random token in the link.
+  tokenHash   String    @unique
+  /// Staff's note of who the link is for. Optional.
+  label       String?
+  /// The Manager (or the Owner) who manages vendors that register through it.
+  ownerId     String
+  expiresAt   DateTime
+  revokedAt   DateTime?
+  revokedById String?
+  createdById String
+  createdAt   DateTime  @default(now())
+
+  agency    Agency   @relation(fields: [agencyId], references: [id])
+  owner     User     @relation("VendorRegistrationLinkOwner", fields: [ownerId], references: [id])
+  createdBy User     @relation("VendorRegistrationLinkCreatedBy", fields: [createdById], references: [id])
+  vendors   Vendor[]
+
+  @@index([agencyId, createdAt])
+  @@index([ownerId])
+  @@index([createdById])
+  @@map("vendor_registration_links")
 }
