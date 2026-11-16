@@ -32,13 +32,13 @@ afterEach(cleanup);
 describe("AiSuggestions", () => {
   it.each(["RECRUITER", "ACCOUNTS"])("shows nothing for %s and asks nothing", (role) => {
     setup({ role });
-    expect(screen.queryByText("Focus today")).toBeNull();
+    expect(screen.queryByText("First Attempt AI")).toBeNull();
     expect(hooks.useAssistantStatus).not.toHaveBeenCalled();
   });
 
   it.each(["BOSS", "MANAGER", "TL"])("shows the card for %s", (role) => {
     setup({ role, suggestions: { data: { day: "d", generatedAt: "2026-11-01T04:00:00Z", items: ["One."] }, error: null, isFetching: false } });
-    expect(screen.getByRole("heading", { name: "Focus today" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "First Attempt AI" })).toBeTruthy();
   });
 
   it("says AI is not set up, and does not ask for suggestions, when the server has no key", () => {

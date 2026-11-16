@@ -7,6 +7,7 @@ import { formatMonth } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { barPercent, chartScale, formatPaiseCompact, shortMonth } from "./revenue-format";
+import { DashboardCard } from "./dashboard-card";
 import { useDashboardTrends, type DashboardTrends } from "./trend-queries";
 
 type Month = DashboardTrends["months"][number];
@@ -23,12 +24,9 @@ export function TrendChart() {
   if (!isPending && !data) return null;
 
   return (
-    <section aria-labelledby="trend-heading" className="my-6">
-      <h2 id="trend-heading" className="mb-3 text-sm font-semibold">
-        Last 6 months
-      </h2>
-      {!data ? <Skeleton className="h-64 rounded-xl" /> : <Chart months={data.months} />}
-    </section>
+    <DashboardCard id="trend-heading" title="Last 6 months">
+      {!data ? <Skeleton className="h-64 rounded-lg" /> : <Chart months={data.months} />}
+    </DashboardCard>
   );
 }
 
@@ -46,14 +44,14 @@ function Chart({ months }: { months: Month[] }) {
 
   const scale = chartScale(values, null);
   const bars: { key: string; label: string; className: string; value: (m: Month) => number; show: (n: number) => string }[] = revenue
-    ? [{ key: "revenue", label: "Invoiced", className: "bg-chart-1", value: (m) => m.revenuePaise ?? 0, show: formatPaiseCompact }]
+    ? [{ key: "revenue", label: "Invoiced", className: "bg-primary", value: (m) => m.revenuePaise ?? 0, show: formatPaiseCompact }]
     : [
-        { key: "submissions", label: "Submissions", className: "bg-chart-1", value: (m) => m.submissions ?? 0, show: String },
+        { key: "submissions", label: "Submissions", className: "bg-primary", value: (m) => m.submissions ?? 0, show: String },
         { key: "joinings", label: "Joinings", className: "bg-chart-2", value: (m) => m.joinings ?? 0, show: String },
       ];
 
   return (
-    <div className="rounded-xl border bg-card p-4 sm:p-6">
+    <div>
       <ul className="mb-4 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground" aria-label="Legend">
         {bars.map((bar) => (
           <li key={bar.key} className="flex items-center gap-1.5">
@@ -68,7 +66,7 @@ function Chart({ months }: { months: Month[] }) {
             {bars.map((bar) => (
               <div
                 key={bar.key}
-                className={cn("w-full max-w-6 rounded-t-sm", bar.className, i < months.length - 1 && "opacity-60")}
+                className={cn("w-full max-w-6 rounded-t-sm", bar.className, i < months.length - 1 && "opacity-40")}
                 style={{ height: `${barPercent(bar.value(m), scale)}%`, minHeight: bar.value(m) > 0 ? 2 : 0 }}
                 title={`${formatMonth(m.month)}, ${bar.label}: ${revenue ? formatPaise(bar.value(m)) : bar.value(m)}`}
               />

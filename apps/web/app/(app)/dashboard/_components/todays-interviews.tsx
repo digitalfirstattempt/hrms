@@ -2,7 +2,6 @@
 
 import { canAccess, findNavItem } from "@fa/shared";
 import { CalendarDays } from "lucide-react";
-import Link from "next/link";
 import { ErrorNote } from "@/components/patterns/error-note";
 import { InterviewStatusBadge } from "@/components/patterns/interview-status-badge";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -10,6 +9,7 @@ import { errorMessage } from "@/lib/api/errors";
 import { formatTime } from "@/lib/datetime";
 import { useInterviews } from "@/lib/interviews";
 import { useCurrentUser } from "@/lib/session";
+import { DashboardCard } from "./dashboard-card";
 
 /** Most interviews listed on the dashboard; the Interviews page has the rest. */
 const SHOWN = 5;
@@ -23,41 +23,36 @@ export function TodaysInterviews() {
 
   if (!allowed) return null;
   return (
-    <section aria-labelledby="todays-interviews" className="mb-6 rounded-xl border bg-card p-4">
-      <div className="mb-3 flex items-center justify-between gap-2">
-        <h2 id="todays-interviews" className="flex items-center gap-2 text-base font-semibold">
-          <CalendarDays className="size-4 text-primary" /> Interviews today
-        </h2>
-        <Link href="/interviews?when=TODAY" className="text-sm text-primary hover:underline">
-          View all
-        </Link>
-      </div>
+    <DashboardCard id="todays-interviews" title="Today's schedule" icon={CalendarDays} action={{ href: "/interviews?when=TODAY", label: "View calendar" }}>
       {error ? (
-        <ErrorNote variant="plain">
-          {errorMessage(error)}
-        </ErrorNote>
+        <ErrorNote variant="plain">{errorMessage(error)}</ErrorNote>
       ) : isPending ? (
-        <Skeleton className="h-10" />
+        <Skeleton className="h-24" />
       ) : data.items.length === 0 ? (
         <p className="text-sm text-muted-foreground">No interviews today.</p>
       ) : (
-        <ul className="grid gap-2">
-          {data.items.map((interview) => (
-            <li key={interview.id} className="flex items-center justify-between gap-3 text-sm">
-              <span className="min-w-0">
-                <span className="tabular mr-2 font-medium">{formatTime(interview.scheduledAt)}</span>
-                <span>{interview.submission.candidate.name}</span>
-                <span className="text-muted-foreground">
-                  {" "}
-                  · Round {interview.round} · {interview.submission.requirement.title}
+        <ol className="grid">
+          {data.items.map((interview, i) => (
+            <li key={interview.id} className="grid grid-cols-[4.5rem_auto_minmax(0,1fr)] gap-x-3 text-sm">
+              <span className="tabular pt-0.5 text-xs text-muted-foreground">{formatTime(interview.scheduledAt)}</span>
+              <span aria-hidden="true" className="flex flex-col items-center">
+                <span className="mt-1.5 size-2.5 shrink-0 rounded-full border-2 border-success bg-card" />
+                {i < data.items.length - 1 && <span className="w-px flex-1 bg-border" />}
+              </span>
+              <span className="min-w-0 pb-4">
+                <span className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-medium">Interview, {interview.submission.candidate.name}</span>
+                  <InterviewStatusBadge status={interview.status} />
+                </span>
+                <span className="block truncate text-xs text-muted-foreground">
+                  {interview.submission.requirement.title} · Round {interview.round}
                 </span>
               </span>
-              <InterviewStatusBadge status={interview.status} />
             </li>
           ))}
           {data.total > SHOWN && <li className="text-xs text-muted-foreground">and {data.total - SHOWN} more</li>}
-        </ul>
+        </ol>
       )}
-    </section>
+    </DashboardCard>
   );
 }

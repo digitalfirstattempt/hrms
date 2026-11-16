@@ -34,7 +34,7 @@ test("a Manager schedules an interview for today and sees it on the dashboard an
   await expect(sheet).toBeHidden();
 
   await page.goto("/dashboard");
-  const today = page.getByRole("region", { name: "Interviews today", exact: true });
+  const today = page.getByRole("region", { name: "Today's schedule", exact: true });
   await expect(today).toContainText(candidateName);
   await expect(today).toContainText("Round 1");
 

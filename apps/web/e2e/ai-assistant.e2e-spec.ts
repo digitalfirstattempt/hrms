@@ -105,8 +105,8 @@ for (const role of ROLES) {
     await signInAs(page, role);
 
     await page.goto("/dashboard");
-    await expect(page.getByRole("heading", { name: "Dashboard", level: 1 })).toBeVisible();
-    const focus = page.getByRole("heading", { name: "Focus today" });
+    await expect(page.getByRole("heading", { name: /^Good (morning|afternoon|evening)/, level: 1 })).toBeVisible();
+    const focus = page.getByRole("heading", { name: "First Attempt AI" });
     await page.goto("/reports");
     const teamReport = page.getByRole("button", { name: "Team report" });
 

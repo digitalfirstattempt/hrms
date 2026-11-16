@@ -46,6 +46,6 @@ describe("DashboardAlerts", () => {
 
   it("renders nothing for a role the API sends no alerts", () => {
     show([]);
-    expect(screen.queryByText("Needs your attention")).toBeNull();
+    expect(screen.queryByText("Alerts & notifications")).toBeNull();
   });
 });

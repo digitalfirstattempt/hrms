@@ -20,6 +20,7 @@ import {
   kolkataLocalToIso,
   monthRange,
   todayInIndia,
+  hourInIndia,
 } from "./datetime";
 
 // 19:00 UTC on 9 Oct is 00:30 on 10 Oct in India: the instant that catches UTC-vs-India mistakes.
@@ -70,6 +71,18 @@ describe("todayInIndia", () => {
     expect(todayInIndia()).toBe("2026-10-09");
     vi.setSystemTime(new Date("2026-10-09T18:30:00.000Z"));
     expect(todayInIndia()).toBe("2026-10-10");
+  });
+});
+
+describe("hourInIndia", () => {
+  it("is the India hour, not the UTC hour", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-10-09T18:29:59.000Z"));
+    expect(hourInIndia()).toBe(23);
+    vi.setSystemTime(new Date("2026-10-09T18:30:00.000Z"));
+    expect(hourInIndia()).toBe(0);
+    vi.setSystemTime(new Date("2026-10-09T06:30:00.000Z"));
+    expect(hourInIndia()).toBe(12);
   });
 });
 
