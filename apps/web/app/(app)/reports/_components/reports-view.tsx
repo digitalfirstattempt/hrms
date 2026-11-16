@@ -47,6 +47,7 @@ import { RecruiterComparisonTab } from "./recruiter-comparison";
 import { DropoutsTab } from "./dropouts";
 import { RecruiterWorkloadTab } from "./recruiter-workload";
 import { ReportBuilder } from "./report-builder";
+import { SavedFilters } from "./saved-filters";
 import { SchedulesTab } from "./schedules-tab";
 import { TeamReportButton } from "./team-report-dialog";
 
@@ -196,6 +197,13 @@ function ReportsBody({ title, purpose }: { title: string; purpose: string }) {
         ) : (
           <>
             <p className="text-sm text-muted-foreground">{REPORT_PURPOSE[kind]}</p>
+
+            <SavedFilters
+              key={kind}
+              kind={kind}
+              current={{ q, status, costCentre }}
+              onApply={(f) => setParams({ q: f.q, status: f.status, costCentre: f.costCentre, page: null })}
+            />
 
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
               <SearchBox key={kind} value={q} onSearch={(value) => setParams({ q: value, page: null })} placeholder={REPORT_SEARCH_HINT[kind]} label="Search report" />

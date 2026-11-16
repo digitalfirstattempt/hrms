@@ -7,13 +7,12 @@ import {
   type AssistantModel,
   type AssistantRequest,
 } from './../src/assistant/assistant-model.js';
-import { NOT_SET_UP } from './../src/assistant/assistant.service.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import {
   type TestUser,
   bootApp,
   createDeepa,
-  defaultAppSettings,
+  aiOnAppSettings,
   sessionFor,
   userIds,
 } from './helpers.js';
@@ -62,7 +61,7 @@ describe('Job description writer (e2e, T-801)', () => {
       overrides: [
         { provide: ASSISTANT_MODEL, useValue: model },
         // The limit is the default of 20, whatever another spec has set in the shared database.
-        defaultAppSettings,
+        aiOnAppSettings,
       ],
     }));
     const boss = await createDeepa('BOSS');
@@ -157,6 +156,7 @@ describe('Job description writer (e2e, T-801)', () => {
       expect(res.status).toBe(201);
       expect(res.body).toEqual({
         description: 'About the role:\n- Answer calls.',
+        source: 'AI',
       });
       expect(requests).toHaveLength(1);
       const sent = requests[0];
@@ -204,12 +204,18 @@ describe('Job description writer (e2e, T-801)', () => {
       expect(requests).toHaveLength(0);
     });
 
-    it('answers 503 with one sentence and calls nothing when there is no key', async () => {
+    it('writes a template and calls nothing when there is no key (T-1910)', async () => {
       model.enabled = false;
-      const res = await draft(people.MANAGER, { title: 'Accountant' });
-      expect(res.status).toBe(503);
-      expect(res.body.message).toBe(NOT_SET_UP);
+      const res = await draft(people.MANAGER, {
+        title: 'Accountant',
+        skills: 'Tally, GST',
+      });
+      expect(res.status).toBe(201);
+      expect(res.body.source).toBe('RULES');
+      expect(res.body.description).toContain('We are hiring a Accountant.');
+      expect(res.body.description).toContain('Skills:\n- Tally\n- GST');
       expect(requests).toHaveLength(0);
+      expect((await status(people.MANAGER)).body).toEqual({ enabled: false });
     });
 
     it('answers 502 with a sentence that never repeats the provider text', async () => {

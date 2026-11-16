@@ -50,3 +50,11 @@ export const TEAM_REPORT_PERIOD_LABEL: Record<TeamReportPeriod, string> = {
   WEEK: "This week",
   MONTH: "This month",
 };
+
+/**
+ * AI is off for every agency until its Owner turns on `assistant.aiEnabled` (T-1910, D-1910). With it off, or with no API key on the
+ * server, the job description, the daily "Focus today" card and the team report are written by fixed rules from the same counts:
+ * `source` on each response says which wrote it.
+ */
+export const WRITER_SOURCES = ["AI", "RULES"] as const;
+export type WriterSource = (typeof WRITER_SOURCES)[number];

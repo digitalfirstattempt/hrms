@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { MAX_JOB_DESCRIPTION } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { PlainWriter } from './plain-writer.js';
+import { templateJobDescription } from './rule-based-writer.js';
 import type { DraftJobDescriptionDto } from './dto/draft-job-description.dto.js';
 import type { JobDescriptionDraftResponse } from './dto/assistant.response.js';
 
@@ -43,8 +44,11 @@ export function jobDescriptionRequest(dto: DraftJobDescriptionDto): string {
 export class JobDescriptionService {
   constructor(private readonly writer: PlainWriter) {}
 
-  status(): { enabled: boolean } {
-    return { enabled: this.writer.enabled };
+  /** True when the AI writes drafts for this agency; false means the template does (T-1910, D-1910). */
+  async status(
+    user: Pick<SessionUser, 'agencyId'>,
+  ): Promise<{ enabled: boolean }> {
+    return { enabled: await this.writer.available(user.agencyId) };
   }
 
   /** `signal` ends the draft early (the browser went away); the draft's own deadline ends it too. */
@@ -53,6 +57,10 @@ export class JobDescriptionService {
     dto: DraftJobDescriptionDto,
     signal?: AbortSignal,
   ): Promise<JobDescriptionDraftResponse> {
+    // AI off for the agency, or no key: the rule-based template, no model call and no throttle slot (T-1910, D-1910).
+    if (!(await this.writer.available(user.agencyId))) {
+      return { description: templateJobDescription(dto), source: 'RULES' };
+    }
     const text = await this.writer.write({
       userId: user.id,
       agencyId: user.agencyId,
@@ -63,6 +71,6 @@ export class JobDescriptionService {
       refused: REFUSED,
       empty: NO_DRAFT,
     });
-    return { description: text.slice(0, MAX_JOB_DESCRIPTION) };
+    return { description: text.slice(0, MAX_JOB_DESCRIPTION), source: 'AI' };
   }
 }

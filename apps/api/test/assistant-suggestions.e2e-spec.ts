@@ -10,14 +10,13 @@ import {
   type AssistantRequest,
 } from './../src/assistant/assistant-model.js';
 import { SuggestionsService } from './../src/assistant/suggestions.service.js';
-import { NOT_SET_UP } from './../src/assistant/assistant.service.js';
 import { addDays, indiaDay, toDbDate } from './../src/common/date-only.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import {
   type TestUser,
   bootApp,
   createDeepa,
-  defaultAppSettings,
+  aiOnAppSettings,
   sessionFor,
   userIds,
 } from './helpers.js';
@@ -188,7 +187,7 @@ describe('AI suggestions and team report (e2e, T-810)', () => {
       overrides: [
         { provide: ASSISTANT_MODEL, useValue: model },
         // The limit is the default of 20, whatever another spec has set in the shared database.
-        defaultAppSettings,
+        aiOnAppSettings,
       ],
     }));
     await fixture();
@@ -272,15 +271,19 @@ describe('AI suggestions and team report (e2e, T-810)', () => {
     );
   });
 
-  describe('without a key', () => {
-    it('answers 503 with a sentence on both, and sends nothing', async () => {
+  describe('without a key (T-1910)', () => {
+    it('writes both from rules, from the same counts, and sends nothing', async () => {
       model.enabled = false;
       const s = await suggestions(people.MANAGER);
-      expect(s.status).toBe(503);
-      expect((s.body as { message: string }).message).toBe(NOT_SET_UP);
+      expect(s.status).toBe(200);
+      const body = s.body as { source: string; items: string[] };
+      expect(body.source).toBe('RULES');
+      expect(body.items.length).toBeGreaterThan(0);
       const r = await report(people.MANAGER);
-      expect(r.status).toBe(503);
-      expect((r.body as { message: string }).message).toBe(NOT_SET_UP);
+      expect(r.status).toBe(201);
+      const text = r.body as { source: string; report: string };
+      expect(text.source).toBe('RULES');
+      expect(text.report).toContain('submissions');
       expect(requests).toHaveLength(0);
     });
   });

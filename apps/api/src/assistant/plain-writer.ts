@@ -56,9 +56,22 @@ export class PlainWriter {
     return this.model.enabled;
   }
 
+  /**
+   * Whether this agency's AI writers run (T-1910, D-1910): a key is set on the server AND the agency's Owner turned
+   * `assistant.aiEnabled` on (off by default). When false the callers write from fixed rules and the model is never called.
+   */
+  async available(agencyId: string): Promise<boolean> {
+    return (
+      this.model.enabled &&
+      (await this.settings.get('assistant.aiEnabled', agencyId))
+    );
+  }
+
   /** Throws the 503, 429, 504 or 502; returns the model's text, trimmed and never empty. */
   async write(request: PlainRequest): Promise<string> {
-    if (!this.model.enabled) throw new ServiceUnavailableException(NOT_SET_UP);
+    if (!(await this.available(request.agencyId))) {
+      throw new ServiceUnavailableException(NOT_SET_UP);
+    }
     const free = this.throttle.reserve(
       request.userId,
       await this.settings.get('assistant.questionsPer10Min', request.agencyId),

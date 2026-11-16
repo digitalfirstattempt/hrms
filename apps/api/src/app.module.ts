@@ -79,6 +79,7 @@ import { PublicApiModule } from './public-api/public-api.module.js';
 import { AutomationModule } from './automation/automation.module.js';
 import { RetentionModule } from './retention/retention.module.js';
 import { ScheduledReportsModule } from './scheduled-reports/scheduled-reports.module.js';
+import { SavedReportFiltersModule } from './saved-report-filters/saved-report-filters.module.js';
 import { PrescreeningModule } from './prescreening/prescreening.module.js';
 import { RequirementsModule } from './requirements/requirements.module.js';
 import { StageRequestsModule } from './stage-requests/stage-requests.module.js';
@@ -174,6 +175,7 @@ import { VendorsModule } from './vendors/vendors.module.js';
     IncentivesModule,
     ReportsModule,
     ScheduledReportsModule,
+    SavedReportFiltersModule,
     AuditModule,
     DataRecoveryModule,
     DataMigrationModule,

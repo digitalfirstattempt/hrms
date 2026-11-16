@@ -298,6 +298,16 @@ export function scheduledReportScope(
   }
 }
 
+/**
+ * Saved report filters (T-1909, D-1909): private to the person who saved them, the Owner's included. Every role gets the
+ * same own-only reach; a role with no report simply has none saved.
+ */
+export function savedReportFilterScope(
+  user: Caller,
+): Prisma.SavedReportFilterWhereInput {
+  return { ownerId: user.id, ...inAgency(user) };
+}
+
 /** Submissions: Manager via requirement → client; TL and Recruiter by `ownerId`. */
 export function submissionScope(user: Caller): Prisma.SubmissionWhereInput {
   switch (user.role) {

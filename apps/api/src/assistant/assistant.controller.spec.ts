@@ -31,7 +31,7 @@ describe('AssistantController', () => {
       ask,
     };
     const jobDescriptions = {
-      status: vi.fn().mockReturnValue({ enabled: false }),
+      status: vi.fn().mockResolvedValue({ enabled: false }),
       draft: vi.fn().mockResolvedValue({ description: 'A draft.' }),
     };
     const suggestions = {
@@ -134,9 +134,11 @@ describe('AssistantController', () => {
   describe('job description draft (T-801)', () => {
     const details = { title: 'Support executive' } as DraftJobDescriptionDto;
 
-    it('answers its own status from the writer, open to the roles that may draft', () => {
+    it('answers its own status from the writer, open to the roles that may draft', async () => {
       const { controller, jobDescriptions } = build();
-      expect(controller.jobDescriptionStatus()).toEqual({ enabled: false });
+      await expect(controller.jobDescriptionStatus(user)).resolves.toEqual({
+        enabled: false,
+      });
       expect(jobDescriptions.status).toHaveBeenCalledTimes(1);
       expect(
         Reflect.getMetadata(

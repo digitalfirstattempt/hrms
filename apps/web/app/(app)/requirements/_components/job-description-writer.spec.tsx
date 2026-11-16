@@ -27,17 +27,22 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("JobDescriptionWriter", () => {
-  it("turns the button off and says AI is not set up when the server has no key", () => {
-    setup({ enabled: false });
-    expect((screen.getByRole("button", { name: "Write with AI" }) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByText(/AI is not set up yet/)).toBeTruthy();
+  it("offers a template, not AI, when AI is off for the agency (T-1910)", async () => {
+    const user = setup({ enabled: false });
+    expect(screen.queryByRole("button", { name: "Write with AI" })).toBeNull();
+    expect(screen.getByText(/AI is off for your agency/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Fill from template" }));
+    expect(screen.getByText(/Nothing goes to an AI service/)).toBeTruthy();
+    await user.type(screen.getByLabelText("Skills"), "Tally");
+    await user.click(screen.getByRole("button", { name: "Fill template" }));
+    expect(mutate.mock.calls[0]?.[0]).toEqual({ title: "Support executive", skills: "Tally", experience: null, notes: null });
   });
 
   it("says nothing and keeps the panel closed while the status is unknown", () => {
     hooks.useJobDescriptionStatus.mockReturnValue({ data: undefined });
     hooks.useDraftJobDescription.mockReturnValue({ mutate, isPending: false, error: null });
     render(<JobDescriptionWriter getTitle={() => "x"} onDraft={onDraft} />);
-    expect(screen.queryByText(/AI is not set up yet/)).toBeNull();
+    expect(screen.queryByText(/AI is off for your agency/)).toBeNull();
   });
 
   it("opens a panel and asks for a draft from the title and the three typed values only", async () => {

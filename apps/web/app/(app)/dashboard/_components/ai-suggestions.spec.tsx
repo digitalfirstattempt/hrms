@@ -5,19 +5,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api/errors";
 import { AiSuggestions } from "./ai-suggestions";
 
-const hooks = vi.hoisted(() => ({ useAssistantStatus: vi.fn(), useSuggestions: vi.fn(), useCurrentUser: vi.fn() }));
-vi.mock("@/lib/assistant", () => ({ useAssistantStatus: hooks.useAssistantStatus, useSuggestions: hooks.useSuggestions }));
+const hooks = vi.hoisted(() => ({ useSuggestions: vi.fn(), useCurrentUser: vi.fn() }));
+vi.mock("@/lib/assistant", () => ({ useSuggestions: hooks.useSuggestions }));
 vi.mock("@/lib/session", () => ({ useCurrentUser: hooks.useCurrentUser }));
 
 const refetch = vi.fn();
 
 function setup({
   role = "MANAGER",
-  status = { data: { enabled: true } } as Record<string, unknown>,
   suggestions = { data: undefined, error: null, isFetching: false } as Record<string, unknown>,
 } = {}) {
   hooks.useCurrentUser.mockReturnValue({ role });
-  hooks.useAssistantStatus.mockReturnValue(status);
   hooks.useSuggestions.mockReturnValue({ refetch, ...suggestions });
   render(<AiSuggestions />);
   return userEvent.setup();
@@ -33,7 +31,7 @@ describe("AiSuggestions", () => {
   it.each(["RECRUITER", "ACCOUNTS"])("shows nothing for %s and asks nothing", (role) => {
     setup({ role });
     expect(screen.queryByText("Focus today")).toBeNull();
-    expect(hooks.useAssistantStatus).not.toHaveBeenCalled();
+    expect(hooks.useSuggestions).not.toHaveBeenCalled();
   });
 
   it.each(["BOSS", "MANAGER", "TL"])("shows the card for %s", (role) => {
@@ -41,23 +39,16 @@ describe("AiSuggestions", () => {
     expect(screen.getByRole("heading", { name: "Focus today" })).toBeTruthy();
   });
 
-  it("says AI is not set up, and does not ask for suggestions, when the server has no key", () => {
-    setup({ status: { data: { enabled: false } } });
-    expect(screen.getByText(/AI suggestions are not set up yet/)).toBeTruthy();
-    expect(hooks.useSuggestions).toHaveBeenCalledWith(false);
-  });
-
-  it("waits for the status, then asks for suggestions", () => {
-    setup({ status: { data: undefined } });
-    expect(hooks.useSuggestions).toHaveBeenCalledWith(false);
-    cleanup();
-    setup();
-    expect(hooks.useSuggestions).toHaveBeenLastCalledWith(true);
+  it("shows rule-based items without calling them AI when AI is off for the agency (T-1910)", () => {
+    setup({ suggestions: { data: { day: "d", generatedAt: "2026-11-01T04:00:00Z", items: ["Prepare for 2 interviews today."], source: "RULES" }, error: null, isFetching: false } });
+    expect(screen.getByText("Prepare for 2 interviews today.")).toBeTruthy();
+    expect(screen.getByText(/Worked out from your own counts/)).toBeTruthy();
+    expect(screen.queryByText(/Written by AI/)).toBeNull();
   });
 
   it("lists the items with who wrote them", () => {
     setup({
-      suggestions: { data: { day: "2026-11-01", generatedAt: "2026-11-01T04:00:00Z", items: ["Move the 3 stale submissions.", "Prepare for 2 interviews."] }, error: null, isFetching: false },
+      suggestions: { data: { day: "2026-11-01", generatedAt: "2026-11-01T04:00:00Z", items: ["Move the 3 stale submissions.", "Prepare for 2 interviews."], source: "AI" }, error: null, isFetching: false },
     });
     expect(screen.getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Move the 3 stale submissions.", "Prepare for 2 interviews."]);
     expect(screen.getByText(/Written by AI from your own counts/)).toBeTruthy();
@@ -73,10 +64,5 @@ describe("AiSuggestions", () => {
     expect(screen.getByRole("alert").textContent).toBe("The AI service did not answer. Try again in a moment.");
     await user.click(screen.getByRole("button", { name: "Try again" }));
     expect(refetch).toHaveBeenCalledTimes(1);
-  });
-
-  it("shows the status error as it is", () => {
-    setup({ status: { data: undefined, error: new ApiError(403, ["You do not have permission to do this."]) } });
-    expect(screen.getByRole("alert").textContent).toBe("You do not have permission to do this.");
   });
 });

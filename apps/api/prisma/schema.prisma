@@ -79,6 +79,7 @@ model Agency {
   retentionRuns                  RetentionRun[]
   candidateFields                CandidateField[]
   scheduledReports               ScheduledReport[]
+  savedReportFilters             SavedReportFilter[]
   dataBackups                    DataBackup[]
   incentiveRules                 IncentiveRule[]
   permissionOverrides            PermissionOverride[]
@@ -1040,6 +1041,7 @@ model User {
   invoiceOverrides                      InvoiceEligibilityOverride[]          @relation("InvoiceEligibilityOverriddenBy")
   invoiceEmailsSent                     InvoiceEmail[]                        @relation("InvoiceEmailSentBy")
   scheduledReports                      ScheduledReport[]                     @relation("ScheduledReportOwner")
+  savedReportFilters                    SavedReportFilter[]                   @relation("SavedReportFilterOwner")
   scheduledReportRecipients             ScheduledReportRecipient[]
   offerLetterEmailsSent                 OfferLetterEmail[]                    @relation("OfferLetterEmailSentBy")
   companySettingsEdits                  CompanySettings[]                     @relation("CompanySettingsUpdatedBy")
@@ -3434,6 +3436,7 @@ enum NotificationKind {
   INVOICE_EXPECTED_DUE
   INTERVIEW_RESCHEDULE_FOLLOW_UP
   SHORTFALL_RAISED
+  CANDIDATE_REUSED
 }
 
 /// A to-do given to one person: a task, or a call / WhatsApp follow-up due on a date.
@@ -6473,6 +6476,29 @@ model ScheduledReport {
   @@index([archivedAt, paused])
   @@index([agencyId])
   @@map("scheduled_reports")
+}
+
+/// A person's named set of filters for one standard report (T-1909, D-1909). Private to its owner: no one else lists, opens
+/// or deletes it. Only the report's own filters are kept (search, status or category, cost centre), never the dates, so a
+/// saved view always opens on the dates the person picks. Deleting archives it (`archivedAt`).
+model SavedReportFilter {
+  id         String     @id @default(uuid())
+  agencyId   String
+  agency     Agency     @relation(fields: [agencyId], references: [id])
+  ownerId    String
+  owner      User       @relation("SavedReportFilterOwner", fields: [ownerId], references: [id])
+  kind       ReportKind
+  name       String
+  q          String?
+  status     String?
+  costCentre String?
+  archivedAt DateTime?
+  createdAt  DateTime   @default(now())
+  updatedAt  DateTime   @updatedAt
+
+  @@index([ownerId, kind, archivedAt])
+  @@index([agencyId])
+  @@map("saved_report_filters")
 }
 
 /// A staff member a schedule mails. The address is read from the user when the report is sent.

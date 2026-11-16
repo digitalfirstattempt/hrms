@@ -11,12 +11,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { errorMessage } from "@/lib/api/errors";
 import { formatBusinessDate } from "@/lib/datetime";
 import { useCurrentUser } from "@/lib/session";
-import { useAssistantStatus, useTeamReport } from "@/lib/assistant";
+import { useTeamReport } from "@/lib/assistant";
 
 /**
- * "Team report" (T-810, F-076): the AI writes a short summary of the signed-in person's own scope for this week or this
- * month, from counts only (the numbers on this page and the dashboard). Nothing is saved. Owner, Manager and Team Lead
- * only; without an AI key the dialog says so and the page works as before.
+ * "Team report" (T-810, F-076): a short summary of the signed-in person's own scope for this week or this month, from
+ * counts only (the numbers on this page and the dashboard). With AI on for the agency the AI service words it; with AI off,
+ * the default, fixed rules do (T-1910, D-1910) and the dialog says which. Nothing is saved. Owner, Manager and Team Lead only.
  */
 export function TeamReportButton() {
   const me = useCurrentUser();
@@ -35,10 +35,8 @@ export function TeamReportButton() {
 }
 
 function TeamReportForm() {
-  const status = useAssistantStatus();
   const write = useTeamReport();
   const [period, setPeriod] = useState<TeamReportPeriod>("WEEK");
-  const enabled = status.data?.enabled === true;
   const report = write.data;
 
   const copy = async () => {
@@ -55,16 +53,9 @@ function TeamReportForm() {
     <>
       <DialogHeader>
         <DialogTitle>Team report</DialogTitle>
-        <DialogDescription>A short summary of your team&apos;s numbers, written by AI from counts only. Nothing is saved.</DialogDescription>
+        <DialogDescription>A short summary of your team&apos;s numbers, worked out from counts only. Nothing is saved.</DialogDescription>
       </DialogHeader>
-      {status.error ? (
-        <ErrorNote>{errorMessage(status.error)}</ErrorNote>
-      ) : !status.data ? (
-        <p className="text-sm text-muted-foreground">Checking…</p>
-      ) : !enabled ? (
-        <p className="text-sm text-muted-foreground">AI is not set up yet. Ask the Owner to add the AI key. The reports on this page work without it.</p>
-      ) : (
-        <div className="grid gap-3">
+      <div className="grid gap-3">
           <div className="flex flex-wrap items-center gap-2">
             <Select value={period} onValueChange={(v) => setPeriod(v as TeamReportPeriod)} disabled={write.isPending}>
               <SelectTrigger className="w-40" aria-label="Period">
@@ -91,11 +82,12 @@ function TeamReportForm() {
               <p className="whitespace-pre-line rounded-lg border bg-muted/30 p-3 text-sm" data-testid="team-report-text">
                 {report.report}
               </p>
-              <p className="text-xs text-muted-foreground">Written by AI from counts. Check before you share it.</p>
+              <p className="text-xs text-muted-foreground">
+                {report.source === "AI" ? "Written by AI from counts. Check before you share it." : "Worked out from counts by fixed rules. AI is off for your agency."}
+              </p>
             </div>
           )}
-        </div>
-      )}
+      </div>
       {report && (
         <DialogFooter>
           <Button variant="outline" onClick={() => void copy()}>

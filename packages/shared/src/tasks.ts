@@ -86,6 +86,7 @@ const NOTIFICATION_KIND_DEFS = {
   INVOICE_EXPECTED_DUE: { label: "Expected invoice due", href: "/invoices/billing-due" },
   INTERVIEW_RESCHEDULE_FOLLOW_UP: { label: "Rescheduled interview", href: "/interviews" },
   SHORTFALL_RAISED: { label: "Hours shortfall", href: "/attendance?tab=shortfalls", required: "Someone who reports to you finished a day under the active-hours target and waits for your decision." },
+  CANDIDATE_REUSED: { label: "Candidate reused on another job", href: "/candidates" },
 } as const satisfies Record<string, NotificationKindDef>;
 export type NotificationKind = keyof typeof NOTIFICATION_KIND_DEFS;
 

@@ -33,12 +33,15 @@ const text = (t: string) => message([{ type: 'text', text: t }]);
 function build(
   create = vi.fn().mockResolvedValue(text('About the role:\n- Answer calls.')),
   enabled = true,
+  aiOn = true,
 ) {
   const model = { enabled, create } as unknown as AssistantModel;
   const reserve = vi.fn(() => vi.fn());
   const throttle = { reserve } as unknown as AssistantThrottle;
   const settings = {
-    get: vi.fn().mockResolvedValue(20),
+    get: vi.fn((key: string) =>
+      Promise.resolve(key === 'assistant.aiEnabled' ? aiOn : 20),
+    ),
   } as unknown as AppSettingsService;
   return {
     create,
@@ -79,27 +82,46 @@ describe('jobDescriptionRequest', () => {
 describe('JobDescriptionService', () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it('reports whether a key is set', () => {
-    expect(build().service.status()).toEqual({ enabled: true });
-    expect(build(undefined, false).service.status()).toEqual({
-      enabled: false,
+  it('reports whether the AI writes for the agency: a key and the agency setting', async () => {
+    await expect(build().service.status(user)).resolves.toEqual({
+      enabled: true,
     });
+    await expect(build(undefined, false).service.status(user)).resolves.toEqual(
+      { enabled: false },
+    );
+    await expect(
+      build(undefined, true, false).service.status(user),
+    ).resolves.toEqual({ enabled: false });
   });
 
-  it('is off without a key: one sentence, no provider call, no throttle slot', async () => {
-    const { service, create, reserve } = build(undefined, false);
-    await expect(service.draft(user, details())).rejects.toThrow(
-      new ServiceUnavailableException(NOT_SET_UP),
-    );
-    expect(create).not.toHaveBeenCalled();
-    expect(reserve).not.toHaveBeenCalled();
-  });
+  it.each([
+    ['no key', false, true],
+    ['the agency setting off (the default)', true, false],
+  ])(
+    'writes from the template with %s: no provider call, no throttle slot',
+    async (_label, enabled, aiOn) => {
+      const { service, create, reserve } = build(undefined, enabled, aiOn);
+      const res = await service.draft(
+        user,
+        details({ skills: 'Hindi, Excel', experience: '2 to 4 years' }),
+      );
+      expect(res.source).toBe('RULES');
+      expect(res.description).toContain('We are hiring a Support executive.');
+      expect(res.description).toContain('- Experience: 2 to 4 years');
+      expect(res.description).toContain('Skills:\n- Hindi\n- Excel');
+      expect(create).not.toHaveBeenCalled();
+      expect(reserve).not.toHaveBeenCalled();
+    },
+  );
 
   it('sends the model the standing prompt and only the typed details, with no tools', async () => {
     const { service, create } = build();
     await expect(
       service.draft(user, details({ skills: 'Excel' })),
-    ).resolves.toEqual({ description: 'About the role:\n- Answer calls.' });
+    ).resolves.toEqual({
+      description: 'About the role:\n- Answer calls.',
+      source: 'AI',
+    });
     expect(create).toHaveBeenCalledTimes(1);
     const request = create.mock.calls[0]?.[0] as Parameters<
       AssistantModel['create']
@@ -147,6 +169,7 @@ describe('JobDescriptionService', () => {
     );
     await expect(service.draft(user, details())).resolves.toEqual({
       description: 'Part one.\nPart two.',
+      source: 'AI',
     });
   });
 
