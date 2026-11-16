@@ -41,6 +41,9 @@ export const QUESTION_DEADLINE_MS = 120_000;
 
 export const NOT_SET_UP =
   'The AI assistant is not set up yet. Ask the Owner to add an ANTHROPIC_API_KEY to the server settings.';
+/** What the assistant answers when the agency has AI switched off (T-1922, D-2030). */
+export const AI_OFF =
+  'AI is off for your agency. Ask the Owner to turn it on in Settings.';
 const PROVIDER_FAILED = 'The AI service did not answer. Try again in a moment.';
 const TOO_MANY_ROUNDS =
   'This question needed more lookups than the assistant allows. Ask it in smaller parts.';
@@ -87,8 +90,13 @@ export class AssistantService {
     private readonly limits: LimitsService,
   ) {}
 
-  status(): { enabled: boolean } {
-    return { enabled: this.model.enabled };
+  /** `enabled`: the assistant answers for this agency. `aiOff`: a key is set but the Owner has not turned AI on (T-1922, D-2030). */
+  async status(
+    agencyId: string,
+  ): Promise<{ enabled: boolean; aiOff: boolean }> {
+    if (!this.model.enabled) return { enabled: false, aiOff: false };
+    const on = await this.settings.get('assistant.aiEnabled', agencyId);
+    return { enabled: on, aiOff: !on };
   }
 
   /**
@@ -102,6 +110,10 @@ export class AssistantService {
     signal?: AbortSignal,
   ): Promise<AssistantReplyResponse> {
     if (!this.model.enabled) throw new ServiceUnavailableException(NOT_SET_UP);
+    // The agency's switch (T-1922, D-2030): off means a plain answer, no lookup, no throttle slot, no AI quota.
+    if (!(await this.settings.get('assistant.aiEnabled', user.agencyId))) {
+      return { answer: AI_OFF, lookups: [] };
+    }
     const last = dto.messages.at(-1);
     if (dto.messages[0]?.role !== 'user' || last?.role !== 'user') {
       throw new BadRequestException(

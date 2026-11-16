@@ -13,6 +13,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { errorMessage } from "@/lib/api/errors";
 import { useListParams } from "@/lib/list-params";
 import { formatCell } from "./format";
+import { SavedFilters } from "./saved-filters";
 import { useRecruiterWorkload } from "./queries";
 
 const LEVEL_TONE: Record<WorkloadLevel, Tone> = { AVAILABLE: "success", FULL: "warning", OVER: "danger" };
@@ -35,6 +36,7 @@ export function RecruiterWorkloadTab() {
         <StatCard label="Job assignments" value={data && formatCell("COUNT", data.openJobs)} error={!!error} />
         {data?.unassignedJobs != null && <StatCard label="Open jobs with nobody" value={formatCell("COUNT", data.unassignedJobs)} />}
       </div>
+      <SavedFilters target={{ tab: "WORKLOAD" }} current={{ q }} onApply={(f) => setParams({ q: f.q, page: null })} />
       <SearchBox value={q} onSearch={(value) => setParams({ q: value, page: null })} placeholder="Search recruiters by name" label="Search recruiters" />
       {error ? (
         <ErrorNote>{errorMessage(error)}</ErrorNote>

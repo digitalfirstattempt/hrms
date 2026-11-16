@@ -23,6 +23,7 @@ import { TeamReportDto } from './dto/team-report.dto.js';
 import {
   AssistantReplyResponse,
   AssistantStatusResponse,
+  JobDescriptionStatusResponse,
   JobDescriptionDraftResponse,
   SuggestionsResponse,
   TeamReportResponse,
@@ -41,8 +42,8 @@ export class AssistantController {
 
   @Get('status')
   @ApiOkResponse({ type: AssistantStatusResponse })
-  status(): AssistantStatusResponse {
-    return this.assistant.status();
+  status(@CurrentUser() user: SessionUser): Promise<AssistantStatusResponse> {
+    return this.assistant.status(user.agencyId);
   }
 
   @Post('ask')
@@ -76,10 +77,10 @@ export class AssistantController {
   /** Whether "Write with AI" is available (a key is set). Open to every role that may ask for a draft. */
   @Get('job-description/status')
   @Roles(...JOB_DESCRIPTION_ROLES)
-  @ApiOkResponse({ type: AssistantStatusResponse })
+  @ApiOkResponse({ type: JobDescriptionStatusResponse })
   jobDescriptionStatus(
     @CurrentUser() user: SessionUser,
-  ): Promise<AssistantStatusResponse> {
+  ): Promise<JobDescriptionStatusResponse> {
     return this.jobDescriptions.status(user);
   }
 

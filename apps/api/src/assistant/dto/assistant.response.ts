@@ -7,7 +7,17 @@ import {
 import { ApiProperty } from '@nestjs/swagger';
 
 export class AssistantStatusResponse {
-  /** False when no `ANTHROPIC_API_KEY` is set: the assistant cannot answer and sends nothing out. */
+  /** False when no `ANTHROPIC_API_KEY` is set or the agency has AI off: the assistant cannot answer and sends nothing out. */
+  @ApiProperty()
+  enabled: boolean;
+
+  /** True when a key is set but the agency's Owner has not turned AI on (`assistant.aiEnabled`, T-1922, D-2030). */
+  @ApiProperty()
+  aiOff: boolean;
+}
+
+export class JobDescriptionStatusResponse {
+  /** True when the AI writes the drafts for this agency; false means the template does (T-1910, D-1910). */
   @ApiProperty()
   enabled: boolean;
 }

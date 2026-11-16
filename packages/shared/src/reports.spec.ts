@@ -11,6 +11,9 @@ import {
   RECRUITER_JOB_CAPACITY,
   reportsForRole,
   workloadLevel,
+  periodRange,
+  periodMonth,
+  matchPeriod,
 } from "./reports.js";
 import { ROLES } from "./roles.js";
 
@@ -67,5 +70,26 @@ describe("Billing disputes report (T-1170)", () => {
   it("is a finance report for the dispute roles, with no status filter", () => {
     expect(REPORT_ROLES.BILLING_DISPUTES).toEqual(["BOSS", "MANAGER", "ACCOUNTS"]);
     expect(REPORT_STATUS_FILTER.BILLING_DISPUTES).toBeNull();
+  });
+});
+
+describe("saved periods (T-1923)", () => {
+  it("counts back from the India day", () => {
+    expect(periodRange("THIS_MONTH", "2026-11-16")).toEqual({ from: "2026-11-01", to: "2026-11-16" });
+    expect(periodRange("LAST_MONTH", "2026-11-16")).toEqual({ from: "2026-10-01", to: "2026-10-31" });
+    expect(periodRange("LAST_MONTH", "2026-01-05")).toEqual({ from: "2025-12-01", to: "2025-12-31" });
+    expect(periodRange("LAST_7_DAYS", "2026-03-03")).toEqual({ from: "2026-02-25", to: "2026-03-03" });
+    expect(periodRange("LAST_30_DAYS", "2026-11-16")).toEqual({ from: "2026-10-18", to: "2026-11-16" });
+  });
+
+  it("names the month of a month period only", () => {
+    expect(periodMonth("THIS_MONTH", "2026-11-16")).toBe("2026-11");
+    expect(periodMonth("LAST_MONTH", "2026-01-05")).toBe("2025-12");
+    expect(periodMonth("LAST_7_DAYS", "2026-11-16")).toBeNull();
+  });
+
+  it("recognises the dates of a period", () => {
+    expect(matchPeriod("2026-10-18", "2026-11-16", "2026-11-16")).toBe("LAST_30_DAYS");
+    expect(matchPeriod("2026-10-19", "2026-11-16", "2026-11-16")).toBeNull();
   });
 });

@@ -14,6 +14,7 @@ import {
   createDeepa,
   sessionFor,
   userIds,
+  aiOnDefinitions,
 } from './helpers.js';
 
 /**
@@ -58,7 +59,7 @@ describe('AI assistant limits (e2e, T-603)', () => {
 
   beforeAll(async () => {
     ({ app, prisma } = await bootApp({
-      overrides: [{ provide: ASSISTANT_MODEL, useValue: model }],
+      overrides: [{ provide: ASSISTANT_MODEL, useValue: model }, aiOnDefinitions],
     }));
     manager = await createDeepa('MANAGER');
     other = await createDeepa('MANAGER');

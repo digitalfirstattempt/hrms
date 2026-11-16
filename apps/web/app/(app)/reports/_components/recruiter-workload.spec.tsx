@@ -11,6 +11,7 @@ vi.mock("@/lib/pipeline-config", async () => {
 
 const hooks = vi.hoisted(() => ({ useRecruiterWorkload: vi.fn() }));
 vi.mock("./queries", () => ({ useRecruiterWorkload: hooks.useRecruiterWorkload }));
+vi.mock("./saved-filters", () => ({ SavedFilters: () => null }));
 vi.mock("@/lib/list-params", () => ({
   useListParams: () => ({ searchParams: new URLSearchParams(), page: 1, setParams: vi.fn() }),
 }));

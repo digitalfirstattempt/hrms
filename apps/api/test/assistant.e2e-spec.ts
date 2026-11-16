@@ -27,6 +27,7 @@ import {
   createDeepa,
   sessionFor,
   userIds,
+  aiOnAppSettings,
 } from './helpers.js';
 
 /**
@@ -226,6 +227,7 @@ describe('AI assistant (e2e, T-603)', () => {
     ({ app, prisma } = await bootApp({
       overrides: [
         { provide: ASSISTANT_MODEL, useValue: model },
+        aiOnAppSettings,
         // These specs ask more often than a person may; the limit has its own spec.
         {
           provide: AssistantThrottle,
@@ -297,7 +299,7 @@ describe('AI assistant (e2e, T-603)', () => {
           .get('/api/v1/assistant/status')
           .set('Cookie', await sessionFor(user))
           .expect(200);
-        expect(res.body).toEqual({ enabled: true });
+        expect(res.body).toEqual({ enabled: true, aiOff: false });
       }
     });
 
@@ -307,7 +309,7 @@ describe('AI assistant (e2e, T-603)', () => {
         .get('/api/v1/assistant/status')
         .set('Cookie', await sessionFor(fx.manager))
         .expect(200);
-      expect(status.body).toEqual({ enabled: false });
+      expect(status.body).toEqual({ enabled: false, aiOff: false });
       const res = await post(fx.manager, say('how many joinings?'));
       expect(res.status).toBe(503);
       expect(res.body.message).toBe(NOT_SET_UP);

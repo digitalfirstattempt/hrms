@@ -27,7 +27,7 @@ describe('AssistantController', () => {
     ask = vi.fn().mockResolvedValue({ answer: 'Two.', lookups: [] }),
   ) {
     const service = {
-      status: vi.fn().mockReturnValue({ enabled: true }),
+      status: vi.fn().mockResolvedValue({ enabled: true, aiOff: false }),
       ask,
     };
     const jobDescriptions = {
@@ -66,9 +66,12 @@ describe('AssistantController', () => {
     };
   }
 
-  it('answers status from the service', () => {
+  it('answers status from the service, for the caller\'s agency', async () => {
     const { controller, service } = build();
-    expect(controller.status()).toEqual({ enabled: true });
+    await expect(controller.status(user as never)).resolves.toEqual({
+      enabled: true,
+      aiOff: false,
+    });
     expect(service.status).toHaveBeenCalledTimes(1);
   });
 

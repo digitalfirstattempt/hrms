@@ -1,6 +1,6 @@
 "use client";
 
-import { RECRUITER_COMPARE_MAX, RECRUITER_COMPARE_MIN, isMonth } from "@fa/shared";
+import { RECRUITER_COMPARE_MAX, RECRUITER_COMPARE_MIN, isMonth, periodMonth } from "@fa/shared";
 import { Users, X } from "lucide-react";
 import { useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
@@ -12,11 +12,12 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { errorMessage } from "@/lib/api/errors";
-import { currentMonthInIndia } from "@/lib/datetime";
+import { currentMonthInIndia, shiftMonth, todayInIndia } from "@/lib/datetime";
 import { useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
 import { cn } from "@/lib/utils";
 import { formatCell } from "./format";
+import { SavedFilters } from "./saved-filters";
 import { useComparableRecruiters, useRecruiterComparison, type RecruiterComparison } from "./queries";
 
 const PICKER_PAGE_SIZE = 6;
@@ -63,6 +64,16 @@ export function RecruiterComparisonTab() {
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+      <SavedFilters
+        target={{ tab: "COMPARE" }}
+        current={{ period: month === thisMonth ? "THIS_MONTH" : month === shiftMonth(thisMonth, -1) ? "LAST_MONTH" : null, people: ids }}
+        onApply={(f) => {
+          const opened = f.period ? periodMonth(f.period, todayInIndia()) : null;
+          const people = f.people.slice(0, RECRUITER_COMPARE_MAX);
+          setIdsState(people);
+          setParams({ people: people.length ? people.join(",") : null, ...(opened ? { month: opened === thisMonth ? null : opened } : {}) });
+        }}
+      />
       <MonthSwitch month={month} onChange={(value) => setParams({ month: value === thisMonth ? null : value })} />
       <RecruiterPicker
         ids={ids}

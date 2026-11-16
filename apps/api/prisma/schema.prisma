@@ -6478,9 +6478,24 @@ model ScheduledReport {
   @@map("scheduled_reports")
 }
 
+/// Matches SAVED_FILTER_TABS in @fa/shared (T-1923).
+enum SavedFilterTab {
+  DROPOUTS
+  WORKLOAD
+  COMPARE
+}
+
+/// Matches SAVED_PERIODS in @fa/shared (T-1923).
+enum SavedPeriod {
+  THIS_MONTH
+  LAST_MONTH
+  LAST_7_DAYS
+  LAST_30_DAYS
+}
+
 /// A person's named set of filters for one standard report (T-1909, D-1909). Private to its owner: no one else lists, opens
-/// or deletes it. Only the report's own filters are kept (search, status or category, cost centre), never the dates, so a
-/// saved view always opens on the dates the person picks. Deleting archives it (`archivedAt`).
+/// or deletes it. Only the report's own filters are kept (search, status or category, cost centre) and a relative period, never
+/// absolute dates, so a saved view always opens on current dates. Deleting archives it (`archivedAt`).
 model SavedReportFilter {
   id         String     @id @default(uuid())
   agencyId   String
@@ -6492,6 +6507,12 @@ model SavedReportFilter {
   q          String?
   status     String?
   costCentre String?
+  /// A Reports tab that is not a report kind (dropouts, workload, compare, T-1923, D-2031); `kind` is then RECRUITER.
+  tab        SavedFilterTab?
+  /// A relative period, resolved to dates each time the set opens (T-1923, D-2031).
+  period     SavedPeriod?
+  /// The recruiters a Compare set holds (user ids, at most 5, opened only if still in the caller's scope).
+  people     String[]   @default([])
   archivedAt DateTime?
   createdAt  DateTime   @default(now())
   updatedAt  DateTime   @updatedAt

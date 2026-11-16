@@ -13,11 +13,13 @@ const save = vi.fn();
 const remove = vi.fn();
 const onApply = vi.fn();
 
-function setup({ current = { q: "", status: undefined, costCentre: undefined } as { q: string; status?: string; costCentre?: string }, items = [] as unknown[] } = {}) {
+type Current = { q?: string; status?: string; costCentre?: string; period?: "THIS_MONTH" | "LAST_30_DAYS" | null; people?: string[] };
+
+function setup({ current = {} as Current, items = [] as unknown[], target = { kind: "CLIENT" } as { kind: "CLIENT" } | { tab: "DROPOUTS" | "WORKLOAD" | "COMPARE" } } = {}) {
   hooks.useSavedFilters.mockReturnValue({ data: { items }, error: null });
   hooks.useSaveFilter.mockReturnValue({ mutate: save, isPending: false, error: null });
   hooks.useDeleteSavedFilter.mockReturnValue({ mutate: remove, isPending: false });
-  render(<SavedFilters kind="CLIENT" current={current} onApply={onApply} />);
+  render(<SavedFilters target={target} current={current} onApply={onApply} />);
   return userEvent.setup();
 }
 
@@ -40,7 +42,7 @@ describe("SavedFilters (T-1909)", () => {
     await user.click(screen.getByRole("button", { name: /Save filters/ }));
     await user.type(screen.getByLabelText("Saved filter name"), "Active Deepa");
     await user.click(screen.getByRole("button", { name: "Save" }));
-    expect(save.mock.calls[0]?.[0]).toEqual({ kind: "CLIENT", name: "Active Deepa", q: "Deepa", status: "ACTIVE", costCentre: null });
+    expect(save.mock.calls[0]?.[0]).toEqual({ kind: "CLIENT", name: "Active Deepa", q: "Deepa", status: "ACTIVE", costCentre: null, period: null, people: [] });
   });
 
   it("applies a saved set when it is picked", async () => {
@@ -50,5 +52,27 @@ describe("SavedFilters (T-1909)", () => {
     await user.click(screen.getByRole("option", { name: "Mine" }));
     expect(onApply).toHaveBeenCalledWith(items[0]);
     expect(screen.getByRole("button", { name: "Delete saved filter" })).toBeTruthy();
+  });
+
+  it("keeps a relative period by name when the dates match one, and not when the box is cleared (T-1923)", async () => {
+    const user = setup({ target: { tab: "DROPOUTS" }, current: { period: "LAST_30_DAYS" } });
+    await user.click(screen.getByRole("button", { name: /Save filters/ }));
+    await user.type(screen.getByLabelText("Saved filter name"), "Recent");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(save.mock.calls[0]?.[0]).toMatchObject({ tab: "DROPOUTS", name: "Recent", period: "LAST_30_DAYS" });
+    expect(save.mock.calls[0]?.[0]).not.toHaveProperty("kind");
+
+    save.mockReset();
+    await user.click(screen.getByRole("checkbox"));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(save.mock.calls[0]?.[0]).toMatchObject({ period: null });
+  });
+
+  it("saves the ticked recruiters of a compare set", async () => {
+    const user = setup({ target: { tab: "COMPARE" }, current: { period: "THIS_MONTH", people: ["a", "b"] } });
+    await user.click(screen.getByRole("button", { name: /Save filters/ }));
+    await user.type(screen.getByLabelText("Saved filter name"), "Pair");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(save.mock.calls[0]?.[0]).toMatchObject({ tab: "COMPARE", period: "THIS_MONTH", people: ["a", "b"] });
   });
 });

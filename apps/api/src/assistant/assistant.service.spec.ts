@@ -13,6 +13,7 @@ import { Prisma } from '../generated/prisma/client.js';
 import { MAX_ASSISTANT_MESSAGES } from '@fa/shared';
 import type { AssistantModel } from './assistant-model.js';
 import {
+  AI_OFF,
   AssistantService,
   LOOKUP_CONCURRENCY,
   MAX_CALLS_PER_REPLY,
@@ -93,10 +94,15 @@ describe('AssistantService', () => {
   function build(
     create: AssistantModel['create'] = () => Promise.resolve(text('Hello.')),
     enabled = true,
+    aiOn = true,
   ) {
     const run = vi.fn<AssistantTools['run']>();
     const model = { enabled, create: vi.fn(create) };
-    const getSetting = vi.fn(() => Promise.resolve(QUESTIONS_PER_WINDOW));
+    const getSetting = vi.fn((key: string) =>
+      Promise.resolve(
+        key === 'assistant.aiEnabled' ? aiOn : QUESTIONS_PER_WINDOW,
+      ),
+    );
     const throttle = new AssistantThrottle({
       now: () => clock.at,
     } as unknown as Clock);
@@ -124,7 +130,10 @@ describe('AssistantService', () => {
   describe('when there is no key', () => {
     it('says so on status, and on ask without calling the model or a lookup', async () => {
       const { service, model, run } = build(undefined, false);
-      expect(service.status()).toEqual({ enabled: false });
+      await expect(service.status(user.agencyId)).resolves.toEqual({
+        enabled: false,
+        aiOff: false,
+      });
       await expect(service.ask(user, ask('hi'))).rejects.toThrow(
         new ServiceUnavailableException(NOT_SET_UP),
       );
@@ -132,8 +141,28 @@ describe('AssistantService', () => {
       expect(run).not.toHaveBeenCalled();
     });
 
-    it('reports on when a key is set', () => {
-      expect(build().service.status()).toEqual({ enabled: true });
+    it('reports on when a key is set', async () => {
+      await expect(build().service.status(user.agencyId)).resolves.toEqual({
+        enabled: true,
+        aiOff: false,
+      });
+    });
+  });
+
+  describe('when the agency has AI switched off (T-1922)', () => {
+    it('says so on status and answers plainly, with no model call, lookup, throttle slot or quota', async () => {
+      const { service, model, run } = build(undefined, true, false);
+      await expect(service.status(user.agencyId)).resolves.toEqual({
+        enabled: false,
+        aiOff: true,
+      });
+      await expect(service.ask(user, ask('hi'))).resolves.toEqual({
+        answer: AI_OFF,
+        lookups: [],
+      });
+      expect(AI_OFF).toContain('AI is off for your agency');
+      expect(model.create).not.toHaveBeenCalled();
+      expect(run).not.toHaveBeenCalled();
     });
   });
 

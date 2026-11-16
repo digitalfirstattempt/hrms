@@ -22501,10 +22501,15 @@ export interface components {
             id: string;
             /** @enum {string} */
             kind: "RECRUITER" | "TEAM" | "CLIENT" | "JOB" | "VENDOR" | "CLIENT_BILLING" | "EXPENSES" | "CLIENT_PROFITABILITY" | "PLACEMENT_PROFITABILITY" | "BILLING_DISPUTES";
+            /** @enum {string|null} */
+            tab: "DROPOUTS" | "WORKLOAD" | "COMPARE" | null;
             name: string;
             q: string | null;
             status: string | null;
             costCentre: string | null;
+            /** @enum {string|null} */
+            period: "THIS_MONTH" | "LAST_MONTH" | "LAST_7_DAYS" | "LAST_30_DAYS" | null;
+            people: string[];
             /** Format: date-time */
             createdAt: string;
         };
@@ -22516,11 +22521,16 @@ export interface components {
         };
         CreateSavedReportFilterDto: {
             /** @enum {string} */
-            kind: "RECRUITER" | "TEAM" | "CLIENT" | "JOB" | "VENDOR" | "CLIENT_BILLING" | "EXPENSES" | "CLIENT_PROFITABILITY" | "PLACEMENT_PROFITABILITY" | "BILLING_DISPUTES";
+            kind?: "RECRUITER" | "TEAM" | "CLIENT" | "JOB" | "VENDOR" | "CLIENT_BILLING" | "EXPENSES" | "CLIENT_PROFITABILITY" | "PLACEMENT_PROFITABILITY" | "BILLING_DISPUTES";
+            /** @enum {string} */
+            tab?: "DROPOUTS" | "WORKLOAD" | "COMPARE";
             name: string;
             q?: string | null;
             status?: string | null;
             costCentre?: string | null;
+            /** @enum {string|null} */
+            period?: "THIS_MONTH" | "LAST_MONTH" | "LAST_7_DAYS" | "LAST_30_DAYS" | null;
+            people?: string[];
         };
         AuditEventResponse: {
             /** @description Source and record id, stable for the row. */
@@ -23257,6 +23267,7 @@ export interface components {
         };
         AssistantStatusResponse: {
             enabled: boolean;
+            aiOff: boolean;
         };
         AssistantMessageDto: {
             /** @enum {string} */
@@ -23269,6 +23280,9 @@ export interface components {
         AssistantReplyResponse: {
             answer: string;
             lookups: string[];
+        };
+        JobDescriptionStatusResponse: {
+            enabled: boolean;
         };
         DraftJobDescriptionDto: {
             /** @example Customer support executive */
@@ -51066,6 +51080,7 @@ export interface operations {
                 /** @description Search text. */
                 q?: string;
                 kind?: "RECRUITER" | "TEAM" | "CLIENT" | "JOB" | "VENDOR" | "CLIENT_BILLING" | "EXPENSES" | "CLIENT_PROFITABILITY" | "PLACEMENT_PROFITABILITY" | "BILLING_DISPUTES";
+                tab?: "DROPOUTS" | "WORKLOAD" | "COMPARE";
             };
             header?: never;
             path?: never;
@@ -53021,7 +53036,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AssistantStatusResponse"];
+                    "application/json": components["schemas"]["JobDescriptionStatusResponse"];
                 };
             };
         };
