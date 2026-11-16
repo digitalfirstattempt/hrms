@@ -110,6 +110,8 @@ const VENDOR_SELECT = {
     },
   },
   owner: { select: PERSON_SELECT },
+  /** The recruiter the vendor is mapped to (T-1902). */
+  recruiter: { select: PERSON_SELECT },
   _count: { select: { candidates: { where: { archivedAt: null } } } },
   /** Only the main login is the staff-facing "portal login"; seats are the vendor's own (T-886, D-369). */
   logins: {

@@ -487,6 +487,13 @@ enum VendorSeatEventKind {
   CAP_CHANGED
 }
 
+/// Matches `REJECTION_VENDOR_STATUSES` in @fa/shared (T-1903, D-1736).
+enum RejectionVendorStatus {
+  REJECTED
+  NOT_INTERESTED
+  DROPPED
+}
+
 /// Matches `VENDOR_STATUSES` in @fa/shared (T-307, D-040).
 enum VendorStatus {
   ACTIVE
@@ -1072,6 +1079,13 @@ model User {
   jobApplicationRemarkChanges           JobApplicationRemarkChange[]          @relation("JobApplicationRemarkChangedBy")
   ownedLeads                            Lead[]                                @relation("LeadOwner")
   ownedVendors                          Vendor[]                              @relation("VendorOwner")
+  /// Vendors mapped to this recruiter (T-1902, D-1735).
+  mappedVendors                         Vendor[]                              @relation("VendorRecruiter")
+  /// Candidates of mapped vendors whose application is credited to this recruiter (T-1902).
+  vendorCreditedCandidates              Candidate[]                           @relation("CandidateVendorRecruiter")
+  vendorRecruiterChangesMade            VendorRecruiterChange[]               @relation("VendorRecruiterChangeBy")
+  vendorRecruiterChangesFrom            VendorRecruiterChange[]               @relation("VendorRecruiterChangeFrom")
+  vendorRecruiterChangesTo              VendorRecruiterChange[]               @relation("VendorRecruiterChangeTo")
   createdVendors                        Vendor[]                              @relation("VendorCreatedBy")
   vendorDrafts                          VendorOnboardingDraft[]               @relation("VendorDraftOwner")
   verifiedVendorDocuments               VendorDocument[]                      @relation("VendorDocumentVerifiedBy")
@@ -2459,6 +2473,8 @@ model Candidate {
   vendorConsentAt         DateTime?
   /// The vendor login that submitted this candidate (T-886, D-369); a seat sees only its own. Null on older rows (the main login sees every candidate of its vendor).
   submittedByVendorUserId String?
+  /// The recruiter the vendor was mapped to when it submitted this candidate (T-1902, D-1735); a later re-mapping never changes it.
+  vendorRecruiterId       String?
   /// A short message from staff to the vendor, shown in the vendor's "My submissions" (T-701). Only
   /// on a vendor's candidate (CHECK candidates_vendor_remark). Never put internal notes here.
   vendorRemark            String?
@@ -2481,6 +2497,7 @@ model Candidate {
   owner                 User               @relation("CandidateOwner", fields: [ownerId], references: [id])
   vendor                Vendor?            @relation(fields: [vendorId], references: [id], onDelete: Restrict)
   submittedByVendorUser VendorUser?        @relation("CandidateSubmittedByVendorUser", fields: [submittedByVendorUserId], references: [id], onDelete: Restrict)
+  vendorRecruiter       User?              @relation("CandidateVendorRecruiter", fields: [vendorRecruiterId], references: [id])
   vendorTickets         VendorTicket[]
   submissions           Submission[]
   /// Follow-ups about this candidate (T-410).
@@ -2502,6 +2519,7 @@ model Candidate {
   @@index([noticePeriodDays])
   @@index([vendorId])
   @@index([submittedByVendorUserId])
+  @@index([vendorRecruiterId])
   @@index([agencyId])
   @@map("candidates")
 }
@@ -5078,12 +5096,16 @@ model Vendor {
   /// The staff member who manages this vendor: an active Manager or the Owner. Manager data scope
   /// filters on it, and the candidates this vendor submits are owned by them.
   ownerId                String
+  /// The one internal recruiter this vendor is mapped to (T-1902, D-1735); null = not mapped. Set only by `PUT /vendor-recruiters/:vendorId`.
+  recruiterId            String?
   createdById            String
   archivedAt             DateTime?
   createdAt              DateTime                 @default(now())
   updatedAt              DateTime                 @updatedAt
 
   owner                 User                         @relation("VendorOwner", fields: [ownerId], references: [id])
+  recruiter             User?                        @relation("VendorRecruiter", fields: [recruiterId], references: [id])
+  recruiterChanges      VendorRecruiterChange[]
   createdBy             User                         @relation("VendorCreatedBy", fields: [createdById], references: [id])
   draft                 VendorOnboardingDraft?       @relation("VendorFromDraft")
   logins                VendorUser[]
@@ -5118,12 +5140,35 @@ model Vendor {
   documentRequestEvents VendorDocumentRequestEvent[]
 
   @@index([ownerId])
+  @@index([recruiterId])
   @@index([createdById])
   @@index([status])
   @@index([verificationStatus])
   @@index([createdAt])
   @@index([agencyId])
   @@map("vendors")
+}
+
+/// One change of the recruiter a vendor is mapped to (T-1902, D-1735): who, when, from and to. Append-only.
+model VendorRecruiterChange {
+  id              String   @id @default(uuid())
+  vendorId        String
+  fromRecruiterId String?
+  toRecruiterId   String?
+  changedById     String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  vendor        Vendor @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  fromRecruiter User?  @relation("VendorRecruiterChangeFrom", fields: [fromRecruiterId], references: [id])
+  toRecruiter   User?  @relation("VendorRecruiterChangeTo", fields: [toRecruiterId], references: [id])
+  changedBy     User   @relation("VendorRecruiterChangeBy", fields: [changedById], references: [id])
+
+  @@index([vendorId, createdAt])
+  @@index([fromRecruiterId])
+  @@index([toRecruiterId])
+  @@index([changedById])
+  @@map("vendor_recruiter_changes")
 }
 
 /// One of a vendor's documents (bank, GST, PAN, agreement) and when it is next reviewed (T-885, F-152, D-249). Four rows
@@ -6416,6 +6461,8 @@ model RejectionReason {
   agency         Agency    @relation(fields: [agencyId], references: [id])
   label          String
   vendorFeedback String
+  /// What the vendor portal shows as the status when a candidate is dropped for this reason (T-1903, D-1736).
+  vendorStatus   RejectionVendorStatus @default(REJECTED)
   archivedAt     DateTime?
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt

@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  ForbiddenException,
   Get,
   Param,
   ParseUUIDPipe,
@@ -15,6 +16,7 @@ import {
   ApiBody,
   ApiConflictResponse,
   ApiConsumes,
+  ApiForbiddenResponse,
   ApiCreatedResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
@@ -28,10 +30,12 @@ import { CandidateResumeResponse } from '../candidates/dto/candidate-resume.resp
 import type { UploadedResume } from '../candidates/resume-file.js';
 import { ResumeUploadInterceptor } from '../candidates/resume-upload.interceptor.js';
 import { VendorCapsResponse } from '../vendors/dto/vendor-caps.response.js';
+import { PaginationQuery } from '../common/pagination.query.js';
 import { ListVendorSubmissionsQuery } from './dto/list-vendor-submissions.query.js';
 import { SubmitCandidateDto } from './dto/submit-candidate.dto.js';
 import { SubmitToRequirementDto } from './dto/submit-to-requirement.dto.js';
 import {
+  VendorStatusHistoryPage,
   VendorSubmissionPage,
   VendorSubmissionResponse,
 } from './dto/vendor-submission.response.js';
@@ -68,6 +72,32 @@ export class VendorPortalController {
   @ApiUnauthorizedResponse({ description: 'No valid vendor session.' })
   limits(@CurrentVendor() vendor: VendorSession): Promise<VendorCapsResponse> {
     return this.portal.limits(vendor);
+  }
+
+  /** The status history of one of the vendor's candidates, newest first (T-1903, D-1736). Read-only. */
+  @Get(':id/status-history')
+  @ApiOkResponse({ type: VendorStatusHistoryPage })
+  @ApiUnauthorizedResponse({ description: 'No valid vendor session.' })
+  @ApiNotFoundResponse({ description: 'Not found or not your submission.' })
+  statusHistory(
+    @CurrentVendor() vendor: VendorSession,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: PaginationQuery,
+  ): Promise<VendorStatusHistoryPage> {
+    return this.portal.statusHistory(vendor, id, query);
+  }
+
+  /**
+   * Vendors cannot schedule interviews (T-1903, D-1736, Excel ORG-045): First Attempt does. The route exists so the
+   * refusal is the API's, whoever asks (main login or seat); it reads nothing and writes nothing.
+   */
+  @Post(':id/interviews')
+  @ApiForbiddenResponse({ description: 'A vendor cannot schedule interviews.' })
+  @ApiUnauthorizedResponse({ description: 'No valid vendor session.' })
+  scheduleInterview(): never {
+    throw new ForbiddenException(
+      'Vendors cannot schedule interviews. First Attempt schedules them.',
+    );
   }
 
   /** Adds a candidate. Upload the resume with `PUT /:id/resume`, then `POST /:id/submit`. */

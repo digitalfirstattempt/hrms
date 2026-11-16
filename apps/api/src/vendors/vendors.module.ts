@@ -12,6 +12,8 @@ import { VendorAgreementTermsController } from './vendor-agreement-terms.control
 import { VendorAgreementTermsService } from './vendor-agreement-terms.service.js';
 import { VendorDraftsController } from './vendor-drafts.controller.js';
 import { VendorDraftsService } from './vendor-drafts.service.js';
+import { VendorRecruitersController } from './vendor-recruiters.controller.js';
+import { VendorRecruitersService } from './vendor-recruiters.service.js';
 import { VendorSeatsController } from './vendor-seats.controller.js';
 import { VendorSeatsService } from './vendor-seats.service.js';
 import { VendorsController } from './vendors.controller.js';
@@ -23,12 +25,14 @@ import { LimitsModule } from '../limits/limits.module.js';
   controllers: [
     VendorAgreementTermsController,
     VendorDraftsController,
+    VendorRecruitersController,
     VendorsController,
     VendorSeatsController,
   ],
   providers: [
     VendorsService,
     VendorSeatsService,
+    VendorRecruitersService,
     VendorDraftsService,
     VendorAgreementTermsService,
     VendorPerformanceService,

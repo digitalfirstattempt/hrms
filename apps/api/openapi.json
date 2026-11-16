@@ -29308,6 +29308,170 @@
         ]
       }
     },
+    "/vendor-recruiters/counts": {
+      "get": {
+        "operationId": "VendorRecruitersController_counts",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecruiterVendorCountPage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner and Managers."
+          }
+        },
+        "tags": [
+          "VendorRecruiters"
+        ]
+      }
+    },
+    "/vendor-recruiters/mine": {
+      "get": {
+        "operationId": "VendorRecruitersController_mine",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MappedVendorPage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only Recruiters."
+          }
+        },
+        "tags": [
+          "VendorRecruiters"
+        ]
+      }
+    },
+    "/vendor-recruiters/{vendorId}": {
+      "put": {
+        "operationId": "VendorRecruitersController_set",
+        "parameters": [
+          {
+            "name": "vendorId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetVendorRecruiterDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorRecruiterResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not an active recruiter in your team, or the vendor is not approved."
+          },
+          "403": {
+            "description": "Only the Owner and Managers."
+          },
+          "404": {
+            "description": "Not found or outside your vendors."
+          },
+          "409": {
+            "description": "Changed by someone else."
+          }
+        },
+        "tags": [
+          "VendorRecruiters"
+        ]
+      }
+    },
     "/vendors": {
       "get": {
         "operationId": "VendorsController_list",
@@ -31606,6 +31770,90 @@
           },
           "401": {
             "description": "No valid vendor session."
+          }
+        },
+        "tags": [
+          "VendorPortal"
+        ]
+      }
+    },
+    "/vendor-portal/submissions/{id}/status-history": {
+      "get": {
+        "operationId": "VendorPortalController_statusHistory",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorStatusHistoryPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid vendor session."
+          },
+          "404": {
+            "description": "Not found or not your submission."
+          }
+        },
+        "tags": [
+          "VendorPortal"
+        ]
+      }
+    },
+    "/vendor-portal/submissions/{id}/interviews": {
+      "post": {
+        "operationId": "VendorPortalController_scheduleInterview",
+        "parameters": [],
+        "responses": {
+          "401": {
+            "description": "No valid vendor session."
+          },
+          "403": {
+            "description": "A vendor cannot schedule interviews."
           }
         },
         "tags": [
@@ -51469,6 +51717,15 @@
               }
             ]
           },
+          "vendorRecruiter": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CandidateVendorSeat"
+              }
+            ]
+          },
           "vendorSeat": {
             "nullable": true,
             "type": "object",
@@ -51525,6 +51782,7 @@
           "cvSharedWith",
           "customFields",
           "vendor",
+          "vendorRecruiter",
           "vendorSeat",
           "vendorRemark",
           "resume",
@@ -65013,12 +65271,21 @@
           },
           "vendorFeedback": {
             "type": "string"
+          },
+          "vendorStatus": {
+            "type": "string",
+            "enum": [
+              "REJECTED",
+              "NOT_INTERESTED",
+              "DROPPED"
+            ]
           }
         },
         "required": [
           "id",
           "label",
-          "vendorFeedback"
+          "vendorFeedback",
+          "vendorStatus"
         ]
       },
       "RejectionReasonPage": {
@@ -65097,6 +65364,14 @@
           "vendorFeedback": {
             "type": "string",
             "maxLength": 300
+          },
+          "vendorStatus": {
+            "type": "string",
+            "enum": [
+              "REJECTED",
+              "NOT_INTERESTED",
+              "DROPPED"
+            ]
           }
         },
         "required": [
@@ -65114,6 +65389,14 @@
           "vendorFeedback": {
             "type": "string",
             "maxLength": 300
+          },
+          "vendorStatus": {
+            "type": "string",
+            "enum": [
+              "REJECTED",
+              "NOT_INTERESTED",
+              "DROPPED"
+            ]
           }
         }
       },
@@ -74093,6 +74376,15 @@
           "owner": {
             "$ref": "#/components/schemas/PersonSummary"
           },
+          "recruiter": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PersonSummary"
+              }
+            ]
+          },
           "candidatesCount": {
             "type": "integer"
           },
@@ -74148,10 +74440,171 @@
           "agreementState",
           "suspension",
           "owner",
+          "recruiter",
           "candidatesCount",
           "login",
           "createdAt",
           "archivedAt"
+        ]
+      },
+      "RecruiterVendorCount": {
+        "type": "object",
+        "properties": {
+          "recruiter": {
+            "$ref": "#/components/schemas/PersonSummary"
+          },
+          "vendorCount": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "recruiter",
+          "vendorCount"
+        ]
+      },
+      "RecruiterVendorCountPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecruiterVendorCount"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          },
+          "unmappedCount": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize",
+          "unmappedCount"
+        ]
+      },
+      "MappedVendorResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "city": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "ON_HOLD",
+              "INACTIVE",
+              "SUSPENDED"
+            ]
+          },
+          "candidates": {
+            "type": "integer"
+          },
+          "submissions": {
+            "type": "integer"
+          },
+          "interviews": {
+            "type": "integer"
+          },
+          "selections": {
+            "type": "integer"
+          },
+          "joinings": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "city",
+          "status",
+          "candidates",
+          "submissions",
+          "interviews",
+          "selections",
+          "joinings"
+        ]
+      },
+      "MappedVendorPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MappedVendorResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "SetVendorRecruiterDto": {
+        "type": "object",
+        "properties": {
+          "recruiterId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          }
+        },
+        "required": [
+          "recruiterId"
+        ]
+      },
+      "VendorRecruiterResponse": {
+        "type": "object",
+        "properties": {
+          "vendorId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "recruiter": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PersonSummary"
+              }
+            ]
+          }
+        },
+        "required": [
+          "vendorId",
+          "recruiter"
         ]
       },
       "VendorPage": {
@@ -75908,6 +76361,23 @@
               }
             ]
           },
+          "status": {
+            "type": "string",
+            "enum": [
+              "SCHEDULED",
+              "DONE",
+              "SELECTED",
+              "REJECTED",
+              "NOT_INTERESTED",
+              "JOINING",
+              "DROPPED"
+            ],
+            "nullable": true
+          },
+          "statusLabel": {
+            "type": "string",
+            "nullable": true
+          },
           "stage": {
             "type": "string",
             "enum": [
@@ -75955,6 +76425,8 @@
           "expectedCtcPaise",
           "noticePeriodDays",
           "resume",
+          "status",
+          "statusLabel",
           "stage",
           "stageLabel",
           "rejection",
@@ -75969,6 +76441,61 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/VendorSubmissionResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
+      "VendorStatusStep": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "SCHEDULED",
+              "DONE",
+              "SELECTED",
+              "REJECTED",
+              "NOT_INTERESTED",
+              "JOINING",
+              "DROPPED"
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "status",
+          "label",
+          "at"
+        ]
+      },
+      "VendorStatusHistoryPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VendorStatusStep"
             }
           },
           "total": {

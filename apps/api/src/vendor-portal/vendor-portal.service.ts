@@ -5,8 +5,10 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  VENDOR_CANDIDATE_STATUS_LABEL,
   VENDOR_VERIFICATION_STEPS,
   stageName,
+  vendorCandidateStatus,
   type PipelineStageRule,
 } from '@fa/shared';
 import { loadPipelineRules } from '../pipeline-config/pipeline-rules.js';
@@ -29,7 +31,7 @@ import {
   requirementScope,
   vendorCandidateScope,
 } from '../common/data-scope.js';
-import { pageArgs } from '../common/pagination.query.js';
+import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { SubmissionsService } from '../submissions/submissions.service.js';
@@ -45,6 +47,8 @@ import type { SubmitCandidateDto } from './dto/submit-candidate.dto.js';
 import type { SubmitToRequirementDto } from './dto/submit-to-requirement.dto.js';
 import { gateProblem } from './submission-gates.js';
 import type {
+  VendorStatusHistoryPage,
+  VendorStatusStep,
   VendorSubmissionPage,
   VendorSubmissionResponse,
 } from './dto/vendor-submission.response.js';
@@ -60,6 +64,9 @@ const GATE_SELECT = {
 } satisfies Prisma.CandidateSelect;
 
 const NOT_FOUND = 'This submission was not found.';
+
+/** Most stage-log rows read for one candidate's status history (T-1903). */
+const HISTORY_READ_MAX = 500;
 
 /**
  * What a vendor is told when the phone or email is already a candidate. One sentence for both
@@ -105,7 +112,7 @@ const SUBMISSION_SELECT = {
     where: { archivedAt: null },
     select: {
       stage: true,
-      rejectionReason: { select: { vendorFeedback: true } },
+      rejectionReason: { select: { vendorFeedback: true, vendorStatus: true } },
     },
     orderBy: { updatedAt: 'desc' },
     take: 1,
@@ -149,12 +156,22 @@ function toResponse(
       uploadedAt: resumeUploadedAt.toISOString(),
     };
   }
+  const status = submissions[0]
+    ? vendorCandidateStatus(
+        submissions[0].stage,
+        submissions[0].rejectionReason?.vendorStatus ?? null,
+      )
+    : null;
   return {
     ...fields,
     resume,
+    status,
+    statusLabel: status ? VENDOR_CANDIDATE_STATUS_LABEL[status] : null,
     stage: submissions[0]?.stage ?? null,
     stageLabel: submissions[0] ? stageName(rules, submissions[0].stage) : null,
-    rejection: submissions[0]?.rejectionReason ?? null,
+    rejection: submissions[0]?.rejectionReason
+      ? { vendorFeedback: submissions[0].rejectionReason.vendorFeedback }
+      : null,
     remark: vendorRemark,
     submittedAt: createdAt.toISOString(),
   };
@@ -250,11 +267,17 @@ export class VendorPortalService {
       // Only an approved vendor may add candidates (T-846, D-295); before the duplicate translation below.
       await assertVendorApproved(tx, vendor.id);
       await assertVendorAgreementCurrent(tx, vendor.id);
+      // The recruiter the vendor is mapped to right now is credited for good (T-1902, D-1735).
+      const mapped = await tx.vendor.findUnique({
+        where: { id: vendor.id },
+        select: { recruiterId: true },
+      });
       try {
         return await this.candidates.create(owner, candidate, tx, {
           vendorId: vendor.id,
           vendorConsentAt: new Date(),
           submittedByVendorUserId: vendor.userId,
+          vendorRecruiterId: mapped?.recruiterId ?? null,
         });
       } catch (error) {
         // Only the duplicate check is translated, so an unrelated 409 is never rewritten.
@@ -409,6 +432,66 @@ export class VendorPortalService {
   }
 
   /** One of the vendor's own non-archived submissions, or 404. */
+  /**
+   * The vendor-visible status history of one of the vendor's candidates (T-1903, D-1736): the stage log of the
+   * candidate's latest live submission mapped by `vendorCandidateStatus`, steps with no vendor status left out and
+   * a repeat of the same status folded in. No staff, job, client or note is selected. The log of one submission is
+   * short, so it is read whole (at most `HISTORY_READ_MAX` rows) and the page is cut from the mapped list.
+   */
+  async statusHistory(
+    vendor: VendorSession,
+    id: string,
+    query: PaginationQuery,
+  ): Promise<VendorStatusHistoryPage> {
+    const candidate = await this.prisma.candidate.findFirst({
+      where: {
+        AND: [{ id }, vendorCandidateScope(vendor), { archivedAt: null }],
+      },
+      select: {
+        submissions: {
+          where: { archivedAt: null },
+          orderBy: { updatedAt: 'desc' },
+          take: 1,
+          select: {
+            stage: true,
+            rejectionReason: { select: { vendorStatus: true } },
+            stageChanges: {
+              orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+              take: HISTORY_READ_MAX,
+              select: { toStage: true, createdAt: true },
+            },
+          },
+        },
+      },
+    });
+    if (!candidate) throw new NotFoundException(NOT_FOUND);
+    const submission = candidate.submissions[0];
+    const steps: VendorStatusStep[] = [];
+    const changes = submission?.stageChanges ?? [];
+    changes.forEach((change, index) => {
+      const isLast = index === changes.length - 1;
+      const reason =
+        isLast && submission?.stage === 'DROPPED'
+          ? (submission.rejectionReason?.vendorStatus ?? null)
+          : null;
+      const status = vendorCandidateStatus(change.toStage, reason);
+      if (status === null || steps[steps.length - 1]?.status === status) return;
+      steps.push({
+        status,
+        label: VENDOR_CANDIDATE_STATUS_LABEL[status],
+        at: change.createdAt.toISOString(),
+      });
+    });
+    steps.reverse();
+    const start = (query.page - 1) * query.pageSize;
+    return {
+      items: steps.slice(start, start + query.pageSize),
+      total: steps.length,
+      page: query.page,
+      pageSize: query.pageSize,
+    };
+  }
+
   private async findOwn(
     vendor: VendorSession,
     id: string,

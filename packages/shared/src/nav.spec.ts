@@ -39,7 +39,7 @@ describe("navForRole", () => {
       "employees", "attendance", "tasks", "performance", "my-performance", "incentives", "my-payslips", "announcements", "policies", "feedback", "chat", "reports", "ai",
     ],
     RECRUITER: [
-      "dashboard", "requirements", "candidates", "interviews", "sla", "follow-ups",
+      "dashboard", "requirements", "candidates", "interviews", "sla", "follow-ups", "mapped-vendors",
       "employees", "attendance", "tasks", "performance", "my-performance", "incentives", "my-payslips", "announcements", "policies", "feedback", "chat",
     ],
     ACCOUNTS: [

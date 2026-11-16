@@ -114,6 +114,13 @@ export class CandidateResponse {
   vendor: CandidateVendorSummary | null;
 
   /**
+   * The internal recruiter credited with this vendor application (T-1902, D-1735): the recruiter the vendor was mapped
+   * to when it submitted the candidate. Null for staff candidates and unmapped vendors; never changed by a re-mapping.
+   */
+  @ApiProperty({ type: CandidateVendorSeat, nullable: true })
+  vendorRecruiter: CandidateVendorSeat | null;
+
+  /**
    * The vendor's recruiter seat that added this candidate. Owner and Manager only (a seat's name is the vendor's staff,
    * T-1140, D-432): null for every other role, for staff candidates and for the vendor's main login.
    */

@@ -184,6 +184,10 @@ export class VendorResponse {
   @ApiProperty({ type: PersonSummary })
   owner: PersonSummary;
 
+  /** The internal recruiter this vendor is mapped to (T-1902, D-1735), or null. */
+  @ApiProperty({ type: PersonSummary, nullable: true })
+  recruiter: PersonSummary | null;
+
   /** Candidates this vendor submitted that are not archived. */
   @ApiProperty({ type: 'integer' })
   candidatesCount: number;

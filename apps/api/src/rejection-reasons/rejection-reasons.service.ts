@@ -27,6 +27,7 @@ const SELECT = {
   id: true,
   label: true,
   vendorFeedback: true,
+  vendorStatus: true,
 } satisfies Prisma.RejectionReasonSelect;
 
 export const NOT_FOUND = 'This rejection reason was not found.';
@@ -78,6 +79,7 @@ export class RejectionReasonsService {
             agencyId: caller.agencyId,
             label: dto.label,
             vendorFeedback: dto.vendorFeedback,
+            vendorStatus: dto.vendorStatus,
           },
           select: SELECT,
         });
@@ -96,7 +98,12 @@ export class RejectionReasonsService {
     try {
       const { count } = await this.prisma.rejectionReason.updateMany({
         where: { id, agencyId: caller.agencyId, archivedAt: null },
-        data: { label: dto.label, vendorFeedback: dto.vendorFeedback },
+        data: {
+          label: dto.label,
+          vendorFeedback: dto.vendorFeedback,
+          // `null` would fail the NOT NULL column: the DTO's @IsOptional lets it through, so leave it unchanged.
+          vendorStatus: dto.vendorStatus ?? undefined,
+        },
       });
       if (count === 0) throw new NotFoundException(NOT_FOUND);
       return await this.prisma.rejectionReason.findUniqueOrThrow({

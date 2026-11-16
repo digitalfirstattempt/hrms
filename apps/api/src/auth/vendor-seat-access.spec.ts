@@ -40,6 +40,8 @@ const SEAT_ALLOWED = [
   'VendorAuthController.me',
   'VendorPortalController.limits',
   'VendorPortalController.list',
+  'VendorPortalController.scheduleInterview',
+  'VendorPortalController.statusHistory',
   'VendorPortalController.submit',
   'VendorPortalController.submitToRequirement',
   'VendorPortalController.uploadResume',
