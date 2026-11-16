@@ -38,9 +38,9 @@ function db(liveIds: string[]) {
 
 describe('reuseLogNote', () => {
   it('names the earlier pipelines, and nothing for a first application', () => {
-    expect(reuseLogNote([])).toBeNull();
-    expect(reuseLogNote(earlier)).toBe(
-      'Reused from another job: also in the pipeline for REQ-0001 (Deepa).',
+    expect(reuseLogNote([], 2)).toBeNull();
+    expect(reuseLogNote(earlier, 2)).toBe(
+      'Reused from another job: REQ-0002 is also in the pipeline for REQ-0001 (Deepa).',
     );
   });
 });

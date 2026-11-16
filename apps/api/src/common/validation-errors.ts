@@ -33,9 +33,19 @@ function collect(
     if (error.constraints) {
       fields[path] = [
         ...(fields[path] ?? []),
-        ...Object.values(error.constraints),
+        ...sentences(error.property, Object.values(error.constraints)),
       ];
     }
     if (error.children?.length) collect(error.children, path, fields);
   }
+}
+
+/**
+ * One clear sentence per failed rule. A rule with no custom message gets class-validator's default, which always starts
+ * with the property name (`name must be a string`); when the field also carries a written sentence the defaults are
+ * noise, so they are dropped. Repeats are dropped too.
+ */
+function sentences(property: string, messages: string[]): string[] {
+  const written = messages.filter((m) => !m.startsWith(`${property} `));
+  return [...new Set(written.length > 0 ? written : messages)];
 }

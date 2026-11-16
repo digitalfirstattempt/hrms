@@ -51,6 +51,24 @@ describe('validationException', () => {
     });
   });
 
+  it('drops default class-validator text and repeats when a written sentence exists', () => {
+    const exception = validationException([
+      error('name', {
+        maxLength: 'name must be shorter than or equal to 160 characters',
+        isNotEmpty: 'Enter the agency name.',
+        isString: 'name must be a string',
+        other: 'Enter the agency name.',
+      }),
+      error('age', { isInt: 'age must be an integer number' }),
+    ]);
+    expect(exception.getResponse()).toMatchObject({
+      fields: {
+        name: ['Enter the agency name.'],
+        age: ['age must be an integer number'],
+      },
+    });
+  });
+
   it('skips properties with no constraints', () => {
     const exception = validationException([error('name')]);
     expect(exception.getResponse()).toMatchObject({

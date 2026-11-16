@@ -42,13 +42,16 @@ export async function earlierPipelines(
   }));
 }
 
-/** The remark on the new submission's first log row: both pipeline references, the earlier ones and (by the row itself) the new one. */
-export function reuseLogNote(earlier: EarlierPipeline[]): string | null {
+/** The remark on the new submission's first log row: both pipeline references, the earlier ones and the new job's code. */
+export function reuseLogNote(
+  earlier: EarlierPipeline[],
+  requirementCode: number,
+): string | null {
   if (earlier.length === 0) return null;
   const list = earlier
     .map((e) => `${reqCode(e.requirementCode)} (${e.owner.name})`)
     .join(', ');
-  return `Reused from another job: also in the pipeline for ${list}.`;
+  return `Reused from another job: ${reqCode(requirementCode)} is also in the pipeline for ${list}.`;
 }
 
 type Reuse = {

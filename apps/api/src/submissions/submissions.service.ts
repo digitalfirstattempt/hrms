@@ -442,7 +442,7 @@ export class SubmissionsService {
 
     // Reusing a candidate on another job (T-1912, D-1912): both pipeline references go on the first log row.
     const earlier = await earlierPipelines(db, candidate.id, requirement.id);
-    const reuseNote = reuseLogNote(earlier);
+    const reuseNote = reuseLogNote(earlier, requirement.code);
     try {
       const row = await db.submission.create({
         data: {

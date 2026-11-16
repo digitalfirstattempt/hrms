@@ -23,7 +23,8 @@ export class CreateSavedReportFilterDto {
   kind: ReportKind;
 
   @ApiProperty({ maxLength: SAVED_FILTER_NAME_MAX })
-  @Transform(squashOrNull)
+  // Blank or missing becomes '' (not null) so only "Name the saved filter." fails, never the length rule.
+  @Transform(({ value }) => squashOrNull({ value }) ?? '')
   @IsString({ message: 'Name the saved filter.' })
   @IsNotEmpty({ message: 'Name the saved filter.' })
   @MaxLength(SAVED_FILTER_NAME_MAX, {
