@@ -1,7 +1,10 @@
 "use client";
 
 import {
+  AGREEMENT_SERVICE_TYPE_LABEL,
+  AGREEMENT_SERVICE_TYPES,
   DEFAULT_PAGE_SIZE,
+  INVOICE_KIND_SERVICE_TYPE,
   INVOICE_STANDINGS,
   INVOICE_STANDING_LABEL,
   ROLE_LABEL,
@@ -35,7 +38,7 @@ import { InvoiceStandingBadge } from "@/components/patterns/invoice-standing-bad
 import { LoadError } from "@/components/patterns/load-error";
 import { SearchBox } from "@/components/patterns/search-box";
 import { DateFilter } from "@/components/patterns/date-filter";
-import { useCompanySettings, useInvoices, type Invoice } from "./queries";
+import { useCompanySettings, useInvoices, useInvoicesByServiceType, type Invoice } from "./queries";
 import { RaiseInvoiceSheet, type RaisePrefill } from "./raise-invoice-sheet";
 import { VoidInvoiceDialog } from "./void-invoice-dialog";
 
@@ -93,6 +96,7 @@ function InvoiceList({ title, purpose }: { title: string; purpose: string }) {
     pageSize: DEFAULT_PAGE_SIZE,
   });
 
+  const byService = useInvoicesByServiceType({ from: range?.from, to: range?.to });
   useClampPage(data, (p) => setParams({ page: p > 1 ? String(p) : null }));
 
   const filtered = Boolean(q || standing || costCentre || range);
@@ -133,6 +137,20 @@ function InvoiceList({ title, purpose }: { title: string; purpose: string }) {
         <div className="grid grid-cols-2 gap-3">
           <StatCard label={filtered ? "Invoiced (matching)" : "Invoiced"} value={data ? formatPaise(data.invoicedPaise) : undefined} error={Boolean(error)} />
           <StatCard label={filtered ? "Outstanding (matching)" : "Outstanding"} value={data ? formatPaise(data.outstandingPaise) : undefined} error={Boolean(error)} />
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2" aria-label="Invoiced by service type">
+          {AGREEMENT_SERVICE_TYPES.map((type) => {
+            const row = byService.data?.items.find((r) => r.serviceType === type);
+            return (
+              <StatCard
+                key={type}
+                label={`${AGREEMENT_SERVICE_TYPE_LABEL[type]} invoiced, before GST (${row?.invoiceCount ?? 0})`}
+                value={byService.data ? formatPaise(row?.subtotalPaise ?? 0) : undefined}
+                error={Boolean(byService.error)}
+              />
+            );
+          })}
         </div>
 
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
@@ -200,6 +218,7 @@ function InvoiceList({ title, purpose }: { title: string; purpose: string }) {
                         <span className="block text-xs whitespace-normal text-muted-foreground">
                           <span className="font-mono">{invoice.number}</span>
                           {invoice.kind === "STAFFING" && invoice.billingMonth && ` · Staffing ${formatMonth(invoice.billingMonth.slice(0, 7))}`}
+                          {` · ${AGREEMENT_SERVICE_TYPE_LABEL[INVOICE_KIND_SERVICE_TYPE[invoice.kind]]}`}
                           {invoice.site && ` · ${invoice.site}`}
                           {invoice.costCentre && ` · ${invoice.costCentre}`}
                           {invoice.firstLine && invoice.kind !== "STAFFING" && (

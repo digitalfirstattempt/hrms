@@ -1,6 +1,6 @@
 "use client";
 
-import { CLIENT_AGREEMENT_KIND_LABEL, CLIENT_AGREEMENT_STATUS_LABEL } from "@fa/shared";
+import { AGREEMENT_SERVICE_TYPE_LABEL, CLIENT_AGREEMENT_KIND_LABEL, CLIENT_AGREEMENT_STATUS_LABEL, CLIENT_COMMERCIAL_MODEL_LABEL } from "@fa/shared";
 import { Archive, ChevronDown, ChevronRight, Download, FileText, Pencil, Plus, Upload } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
@@ -15,6 +15,7 @@ import { errorMessage } from "@/lib/api/errors";
 import { formatBusinessDay, formatDateTime } from "@/lib/datetime";
 import { formatFileSize } from "@/lib/file-size";
 import { useClampPage } from "@/lib/pagination";
+import { basisPointsToPercentInput, formatPaise } from "@/lib/money";
 import { saveBlob } from "@/lib/save-blob";
 import { AGREEMENT_ACCEPT, agreementProblem } from "../../vendors/_components/format";
 import { AgreementForm } from "./agreement-form";
@@ -28,6 +29,15 @@ import {
   useUploadAgreementVersion,
   type ClientAgreement,
 } from "./agreement-queries";
+
+/** The fee of an agreement in words; empty when nothing is set (the API sends no fee to a role that may not see it). */
+function feeText(a: ClientAgreement): string {
+  const parts: string[] = [];
+  if (a.feePaise !== null) parts.push(formatPaise(a.feePaise));
+  if (a.feeBasisPoints !== null) parts.push(`${basisPointsToPercentInput(a.feeBasisPoints)}%`);
+  if (a.minFeePaise !== null) parts.push(`minimum ${formatPaise(a.minFeePaise)}`);
+  return parts.join(", ");
+}
 
 /** "Expires in 5 days" / "Expired 3 days ago" / null, from the API's derived expiry (D-226). */
 function expiryLabel(expiry: ClientAgreement["expiry"]): string | null {
@@ -173,6 +183,12 @@ function AgreementRow({
             From {formatBusinessDay(agreement.effectiveOn)}
             {agreement.expiresOn ? ` · to ${formatBusinessDay(agreement.expiresOn)}` : " · no expiry date"}
           </p>
+          {agreement.serviceType !== null && (
+            <p className="text-xs text-muted-foreground">
+              {AGREEMENT_SERVICE_TYPE_LABEL[agreement.serviceType]}
+              {agreement.commercialModel !== null && ` · ${CLIENT_COMMERCIAL_MODEL_LABEL[agreement.commercialModel]}${feeText(agreement) ? `: ${feeText(agreement)}` : ""}`}
+            </p>
+          )}
           {agreement.committedHeadcount !== null && (
             <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
               Committed headcount {agreement.committedHeadcount} · {agreement.deployedHeadcount} deployed

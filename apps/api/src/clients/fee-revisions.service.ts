@@ -48,6 +48,7 @@ import type {
   FeeRevisionResponse,
 } from './dto/fee-revision.response.js';
 import { effectiveFromError, endsOnBefore } from './fee-revisions.js';
+import { agreementPricingFor } from './agreement-pricing.js';
 import { CLIENT_NOT_FOUND, lockClient } from './lock-client.js';
 
 type Caller = Pick<
@@ -58,7 +59,7 @@ type Caller = Pick<
 type Actor = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
 type Db = Pick<
   Prisma.TransactionClient,
-  'client' | 'clientFeeRevision' | '$queryRaw'
+  'client' | 'clientFeeRevision' | 'clientAgreement' | '$queryRaw'
 >;
 
 /** The fee terms in force for one client on one day, and the revision they come from (T-895, D-337). */
@@ -438,6 +439,33 @@ export class FeeRevisionsService {
     const monthFirst = `${month}-01`;
     const monthLast = monthEndOf(monthFirst);
     const monthDays = daysBetween(monthFirst, monthLast) + 1;
+    // An ACTIVE payroll staffing agreement with fee terms that covers the month prices it whole (T-1920, D-2020).
+    const agreed = await agreementPricingFor(
+      db,
+      clientId,
+      'PAYROLL_STAFFING',
+      monthFirst,
+    );
+    if (agreed) {
+      return {
+        first: {
+          revisionId: null,
+          effectiveFrom: agreed.effectiveOn,
+          effectiveTo: null,
+          terms: agreed.terms,
+          decidedById: null,
+        },
+        parts: [
+          {
+            from: monthFirst,
+            days: monthDays,
+            terms: agreed.terms,
+            revisionId: null,
+          },
+        ],
+        modelChanges: false,
+      };
+    }
     const atFirst = await this.inForce(clientId, monthFirst, db);
     if (!atFirst) {
       const atLast = await this.inForce(clientId, monthLast, db);
@@ -530,7 +558,21 @@ export class FeeRevisionsService {
     for (const client of clients) {
       if (!fees.has(client.id)) {
         const found = await this.inForce(client.id, day, db);
-        fees.set(client.id, found ? found.terms.feePaise : client.feePaise);
+        // A recruitment agreement in force with a flat fee wins over the client's own fee (T-1920, D-2020).
+        const agreed = await agreementPricingFor(
+          db,
+          client.id,
+          'RECRUITMENT',
+          `${day.slice(0, 7)}-01`,
+        );
+        fees.set(
+          client.id,
+          agreed?.terms.model === 'FLAT' && agreed.terms.feePaise !== null
+            ? agreed.terms.feePaise
+            : found
+              ? found.terms.feePaise
+              : client.feePaise,
+        );
       }
       client.feePaise = fees.get(client.id) ?? null;
     }

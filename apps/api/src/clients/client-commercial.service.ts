@@ -27,6 +27,7 @@ import { personShares, type PersonShare } from './staffing-days.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { agreementPricingFor } from './agreement-pricing.js';
 import { normaliseTerms, sameTerms, termsOf } from './client-commercial.js';
 import type {
   ClientCommercialResponse,
@@ -202,7 +203,14 @@ export class ClientCommercialService {
     ctcPaise: number,
   ): Promise<ClientFeeQuoteResponse> {
     const { version: _version, ...terms } = await this.get(caller, clientId);
-    const quote = quoteFee(terms, ctcPaise);
+    // A recruitment agreement in force with fee terms prices the quote instead (T-1920, D-2020).
+    const agreed = await agreementPricingFor(
+      this.prisma,
+      clientId,
+      'RECRUITMENT',
+      `${indiaDay(new Date()).slice(0, 7)}-01`,
+    );
+    const quote = quoteFee(agreed ? agreed.terms : terms, ctcPaise);
     if (!quote) {
       throw new BadRequestException(
         'These terms cannot price this CTC. Set the fee first.',

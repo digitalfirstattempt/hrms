@@ -12,6 +12,7 @@ import { formatBusinessDay, formatDateTime } from "@/lib/datetime";
 import { clientCode } from "@/lib/codes";
 import { formatPaise } from "@/lib/money";
 import { useCurrentUser } from "@/lib/session";
+import { ClientCommercialEdits } from "./client-commercial-edits";
 import { ClientFeeEdits } from "./client-fee-edits";
 import { ArchiveDialog } from "@/components/patterns/archive-dialog";
 import { LoadError } from "@/components/patterns/load-error";
@@ -168,6 +169,7 @@ function ClientDetail({ clientId, onClose, onEdit }: { clientId: string; onClose
         </dl>
         <ClientApproval client={client} canDecide={canApprove} />
         {canSeeClientFee(me.role) && <ClientFeeEdits clientId={client.id} />}
+        {canSeeClientFee(me.role) && <ClientCommercialEdits clientId={client.id} />}
         <ClientCommercialTerms clientId={client.id} canWrite={canWrite} />
         {RENEWAL_READ_ROLES.some((r) => r === me.role) && <ClientRateEscalations clientId={client.id} canWrite={canWrite} />}
         {canSeeEscalations(me.role) && <ClientEscalations clientId={client.id} canWrite={canWrite} />}
