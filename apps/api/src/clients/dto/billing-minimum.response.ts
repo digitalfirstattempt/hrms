@@ -35,6 +35,10 @@ export class BillingMinimumResponse {
   @ApiProperty({ type: Number, nullable: true })
   minQuarterlyPaise: number | null;
 
+  /** Retainer paid apart from the invoice; the minimum monthly charge is billed less it (T-1907). */
+  @ApiProperty({ type: Number, nullable: true })
+  retainerPaise: number | null;
+
   /** `YYYY-MM-01` the figures in force started; null = no start month. */
   @ApiProperty({ type: String, format: 'date', nullable: true })
   effectiveFrom: string | null;
@@ -123,6 +127,12 @@ export class MinimumChangeResponse {
 
   @ApiProperty({ type: Number, nullable: true })
   toMinQuarterlyPaise: number | null;
+
+  @ApiProperty({ type: Number, nullable: true })
+  fromRetainerPaise: number | null;
+
+  @ApiProperty({ type: Number, nullable: true })
+  toRetainerPaise: number | null;
 
   @ApiProperty({ type: Number, nullable: true })
   fromMinHeadcount: number | null;

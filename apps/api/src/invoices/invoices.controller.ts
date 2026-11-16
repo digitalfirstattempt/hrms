@@ -40,6 +40,8 @@ import { VoidInvoiceDto } from './dto/void-invoice.dto.js';
 import { AgencyBrandingService } from '../agency-branding/agency-branding.service.js';
 import { invoiceFileName, invoicePdf } from './invoice-pdf.js';
 import { InvoicesService } from './invoices.service.js';
+import { ServiceTypeReportQuery } from './dto/service-type-report.query.js';
+import { ServiceTypeReport } from './dto/service-type-report.response.js';
 
 /**
  * Invoices raised from joinings (T-501, D-038). The Owner, Accounts and Managers read (the
@@ -84,6 +86,17 @@ export class InvoicesController {
     @Query() query: ListBillingDueQuery,
   ): Promise<BillingDuePage> {
     return this.invoices.billingDue(user, query);
+  }
+
+  /** Issued invoices split by service type, recruitment and payroll staffing (T-1913). Declared before `:id`. */
+  @Get('by-service-type')
+  @RequirePermission('invoices', 'view')
+  @ApiOkResponse({ type: ServiceTypeReport })
+  byServiceType(
+    @CurrentUser() user: SessionUser,
+    @Query() query: ServiceTypeReportQuery,
+  ): Promise<ServiceTypeReport> {
+    return this.invoices.serviceTypeReport(user, query);
   }
 
   /** Unpaid invoices by age, per client (T-860, D-158). Declared before `:id`. */

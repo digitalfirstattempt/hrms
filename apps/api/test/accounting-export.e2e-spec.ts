@@ -75,6 +75,7 @@ describe('Accounting export (e2e)', () => {
     name = `Deepa Exports ${randomUUID().slice(0, 8)}`;
     const client = await prisma.client.create({
       data: {
+        approvalStatus: 'APPROVED',
         agencyId: BOOTSTRAP_AGENCY_ID,
         name,
         managerId: manager.id,

@@ -62,6 +62,10 @@ export class StaffingMinimumBasisResponse {
   @ApiProperty()
   topUpPaise: number;
 
+  /** The retainer netted off the minimum monthly charge (T-1907); 0 when none. */
+  @ApiProperty({ type: 'integer', minimum: 0 })
+  retainerPaise: number;
+
   /** The month's exception that changed the standing figures, if any. */
   @ApiProperty({ enum: MINIMUM_EXCEPTION_KINDS, nullable: true })
   exception: MinimumExceptionKind | null;

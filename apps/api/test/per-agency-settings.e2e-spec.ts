@@ -211,6 +211,7 @@ describe('Per-agency settings (e2e)', () => {
       const endsInThirtyDays = async (agencyId: string, staff: Staff) => {
         const client = await prisma.client.create({
           data: {
+            approvalStatus: 'APPROVED',
             agencyId,
             name: `Deepa Textiles ${randomUUID().slice(0, 8)}`,
             managerId: staff.MANAGER.id,
@@ -271,6 +272,7 @@ describe('Per-agency settings (e2e)', () => {
     ): Promise<{ number: string }> {
       const client = await prisma.client.create({
         data: {
+          approvalStatus: 'APPROVED',
           agencyId,
           name: `Deepa Textiles ${randomUUID().slice(0, 8)}`,
           gstin: '27BBBBB1111B1Z5',

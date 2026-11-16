@@ -92,6 +92,8 @@ function sameMinimum(a: MinimumForMonth, b: MinimumForMonth): boolean {
   return (
     a.effective.minMonthlyPaise === b.effective.minMonthlyPaise &&
     a.effective.minHeadcount === b.effective.minHeadcount &&
+    (a.effective.retainerPaise ?? null) ===
+      (b.effective.retainerPaise ?? null) &&
     a.quarterlyPaise === b.quarterlyPaise &&
     (a.exception?.kind ?? null) === (b.exception?.kind ?? null)
   );
@@ -1158,6 +1160,7 @@ export class StaffingInvoicesService {
         commitmentHeads: plan.minimum.commitmentHeads,
         commitmentPaise: plan.minimum.commitmentPaise,
         topUpPaise: plan.minimum.topUpPaise,
+        retainerPaise: plan.minimum.retainerPaise,
         exception: minimum.exception?.kind ?? null,
       },
     };

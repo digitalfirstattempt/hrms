@@ -22,6 +22,7 @@ import { SessionUser } from '../auth/dto/session-user.response.js';
 import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { PaginationQuery } from '../common/pagination.query.js';
 import { ClientsService } from './clients.service.js';
+import { ClientCommercialEditPage } from './dto/client-commercial-edit.response.js';
 import { ClientFeeEditPage } from './dto/client-fee-edit.response.js';
 import { ClientApprovalChangePage } from './dto/client-approval-change.response.js';
 import { ClientChangePage } from './dto/client-change.response.js';
@@ -88,6 +89,22 @@ export class ClientsController {
     @Query() query: PaginationQuery,
   ): Promise<ClientFeeEditPage> {
     return this.clients.feeEdits(user, id, query);
+  }
+
+  /** Every changed commercial field with before and after, who and when (T-1914). Owner, Manager and Accounts only: the service checks the role. */
+  @Get(':id/commercial-edits')
+  @RequirePermission('clients', 'view')
+  @ApiOkResponse({ type: ClientCommercialEditPage })
+  @ApiForbiddenResponse({
+    description: 'Not the Owner, a Manager or Accounts.',
+  })
+  @ApiNotFoundResponse({ description: 'Not found or outside your clients.' })
+  commercialEdits(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: PaginationQuery,
+  ): Promise<ClientCommercialEditPage> {
+    return this.clients.commercialEdits(user, id, query);
   }
 
   /** Who approved or rejected the client, and why (T-831, D-224). Same roles as the client. */

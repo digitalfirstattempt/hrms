@@ -75,6 +75,7 @@ describe('Invoice approval workflow (e2e)', () => {
   async function makeClient(managerId: string) {
     const row = await prisma.client.create({
       data: {
+        approvalStatus: 'APPROVED',
         agencyId,
         name: `Deepa Textiles ${randomUUID().slice(0, 8)}`,
         gstin: '27BBBBB1111B1Z5',

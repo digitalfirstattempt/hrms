@@ -62,6 +62,7 @@ describe('Multi-site payroll billing (e2e)', () => {
   const makeClient = async (managerId = manager.id) => {
     const client = await prisma.client.create({
       data: {
+        approvalStatus: 'APPROVED',
         agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa Sites ${randomUUID().slice(0, 8)}`,
         serviceType: 'PAYROLL_STAFFING',

@@ -341,7 +341,7 @@ export function planStaffingLines(
     lines.push({
       lineKind: 'STAFFING_MINIMUM',
       title: 'Minimum monthly charge',
-      description: `${label}: top-up to the minimum of ${inr(applied.minMonthlyPaise ?? 0)}`,
+      description: `${label}: top-up to the minimum of ${inr(applied.minMonthlyPaise ?? 0)}${applied.retainerPaise > 0 ? `, less the retainer of ${inr(applied.retainerPaise)}` : ''}`,
       site: null,
       headcount: null,
       amountPaise: applied.topUpPaise,

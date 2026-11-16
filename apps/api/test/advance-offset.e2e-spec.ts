@@ -43,6 +43,7 @@ describe('Advance retainer offset against staffing invoices (e2e)', () => {
   async function client() {
     const c = await prisma.client.create({
       data: {
+        approvalStatus: 'APPROVED',
         agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa Retainer ${randomUUID().slice(0, 8)}`,
         serviceType: 'PAYROLL_STAFFING',

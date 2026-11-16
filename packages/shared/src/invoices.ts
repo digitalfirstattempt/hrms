@@ -64,6 +64,12 @@ export const INVOICE_PREFIX_PATTERN = /^[A-Z0-9]{1,4}$/;
 export const INVOICE_KINDS = ["PLACEMENT", "STAFFING"] as const;
 export type InvoiceKind = (typeof INVOICE_KINDS)[number];
 
+/** The service an invoice kind bills (T-1913): placement invoices are recruitment, staffing invoices payroll staffing. */
+export const INVOICE_KIND_SERVICE_TYPE: Record<InvoiceKind, "RECRUITMENT" | "PAYROLL_STAFFING"> = {
+  PLACEMENT: "RECRUITMENT",
+  STAFFING: "PAYROLL_STAFFING",
+};
+
 export const INVOICE_KIND_LABEL: Record<InvoiceKind, string> = {
   PLACEMENT: "Placement",
   STAFFING: "Staffing",

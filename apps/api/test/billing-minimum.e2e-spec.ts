@@ -67,6 +67,7 @@ describe('Minimum billing (e2e)', () => {
   const makeClient = async (terms: Terms = {}, managerId = manager.id) => {
     const client = await prisma.client.create({
       data: {
+        approvalStatus: 'APPROVED',
         agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa Staffing ${randomUUID().slice(0, 8)}`,
         serviceType: 'PAYROLL_STAFFING',
@@ -287,6 +288,64 @@ describe('Minimum billing (e2e)', () => {
     ).toBe(2);
   });
 
+  it('bills the minimum less the retainer, and no top-up when the retainer is above the minimum (T-1907)', async () => {
+    const client = await twoSites(); // fee 400,000 for two approved people
+    // a retainer needs a minimum monthly charge
+    const alone = await put(cookies.boss, path(client.id), {
+      retainerPaise: 100_000,
+    });
+    expect(alone.status).toBe(400);
+    expect(JSON.stringify(alone.body)).toMatch(/minimum monthly charge/i);
+
+    const set = await put(cookies.boss, path(client.id), {
+      minMonthlyPaise: 1_000_000,
+      retainerPaise: 300_000,
+    });
+    expect(set.status, JSON.stringify(set.body)).toBe(200);
+    expect(set.body).toMatchObject({
+      minMonthlyPaise: 1_000_000,
+      retainerPaise: 300_000,
+    });
+    const changes = await get(cookies.manager, path(client.id, '/changes'));
+    expect(changes.body.items[0]).toMatchObject({
+      action: 'TERMS_SET',
+      fromRetainerPaise: null,
+      toRetainerPaise: 300_000,
+    });
+    // 1,000,000 minimum less 300,000 retainer less 400,000 fee = 300,000 top-up
+    const res = await preview(cookies.accounts, {
+      clientId: client.id,
+      month: MONTH,
+    });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    const top = res.body.lines.find(
+      (l: { lineKind: string }) => l.lineKind === 'STAFFING_MINIMUM',
+    );
+    expect(top.amountPaise).toBe(300_000);
+    expect(top.description).toMatch(/less the retainer/);
+    expect(res.body.basis.minimum).toMatchObject({
+      topUpPaise: 300_000,
+      retainerPaise: 300_000,
+    });
+
+    // a retainer above the minimum leaves nothing to top up
+    await put(cookies.boss, path(client.id), {
+      minMonthlyPaise: 1_000_000,
+      retainerPaise: 1_500_000,
+    });
+    const above = await preview(cookies.accounts, {
+      clientId: client.id,
+      month: MONTH,
+    });
+    expect(above.status, JSON.stringify(above.body)).toBe(200);
+    expect(
+      above.body.lines.filter(
+        (l: { lineKind: string }) => l.lineKind === 'STAFFING_MINIMUM',
+      ),
+    ).toEqual([]);
+    expect(above.body.subtotalPaise).toBe(400_000);
+  });
+
   it('prices a month with the commitment first and the monthly minimum over every site, in preview and on the invoice', async () => {
     const client = await twoSites(); // two approved people: Pune 1, Nashik 1 at 2,000 each
     await put(cookies.boss, path(client.id), {
@@ -323,6 +382,7 @@ describe('Minimum billing (e2e)', () => {
       commitmentHeads: 3,
       commitmentPaise: 600_000,
       topUpPaise: 200_000,
+      retainerPaise: 0,
       exception: null,
     });
 

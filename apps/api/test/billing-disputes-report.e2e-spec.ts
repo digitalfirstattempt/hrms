@@ -73,6 +73,7 @@ describe('Billing disputes report and export (e2e)', () => {
   async function client(label: string, managerId: string, prefix = '') {
     const row = await prisma.client.create({
       data: {
+        approvalStatus: 'APPROVED',
         agencyId: BOOTSTRAP_AGENCY_ID,
         name: `${prefix}Deepa Disputes ${run} ${label}`,
         managerId,
@@ -377,6 +378,7 @@ describe('Billing disputes report and export (e2e)', () => {
       const tag = randomUUID().slice(0, 8);
       const edge = await prisma.client.create({
         data: {
+          approvalStatus: 'APPROVED',
           agencyId: BOOTSTRAP_AGENCY_ID,
           name: `Deepa Edge ${tag}`,
           managerId: manager.id,

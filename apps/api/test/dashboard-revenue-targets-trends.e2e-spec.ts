@@ -91,6 +91,7 @@ describe('Dashboard revenue, targets and trends (e2e, T-808)', () => {
   async function client(label: string, managerId: string) {
     const row = await prisma.client.create({
       data: {
+        approvalStatus: 'APPROVED',
         agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa ${run} ${label}`,
         managerId,

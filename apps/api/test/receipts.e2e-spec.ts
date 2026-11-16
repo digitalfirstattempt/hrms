@@ -65,6 +65,7 @@ describe('Receipts and allocations (e2e)', () => {
   async function newClient(managerId = manager.id): Promise<string> {
     const client = await prisma.client.create({
       data: {
+        approvalStatus: 'APPROVED',
         agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa Traders ${randomUUID().slice(0, 8)}`,
         managerId,

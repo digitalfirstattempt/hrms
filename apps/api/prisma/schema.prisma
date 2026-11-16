@@ -877,6 +877,7 @@ model User {
   clientsApprovalDecided          Client[]                             @relation("ClientApprovalDecidedBy")
   clientApprovalChangesMade       ClientApprovalChange[]               @relation("ClientApprovalChangeBy")
   clientFeeEditsMade              ClientFeeEdit[]                      @relation("ClientFeeEditBy")
+  clientCommercialEditsMade       ClientCommercialEdit[]               @relation("ClientCommercialEditBy")
   clientEscalationsRaised         ClientEscalation[]                   @relation("ClientEscalationRaisedBy")
   clientEscalationsResolved       ClientEscalation[]                   @relation("ClientEscalationResolvedBy")
   clientEscalationChangesMade     ClientEscalationChange[]             @relation("ClientEscalationChangeBy")
@@ -1441,6 +1442,7 @@ model Client {
   approvalDecidedBy        User?                           @relation("ClientApprovalDecidedBy", fields: [approvalDecidedById], references: [id])
   approvalChanges          ClientApprovalChange[]
   feeEdits                 ClientFeeEdit[]
+  commercialEdits          ClientCommercialEdit[]
   requirements             Requirement[]
   contacts                 ClientContact[]
   agreements               ClientAgreement[]
@@ -1703,6 +1705,26 @@ model ClientFeeEdit {
   @@index([changedById])
   @@index([createdAt])
   @@map("client_fee_edits")
+}
+
+/// One changed commercial field of a client (T-1914, D-1914): who, when, before and after, as text. One row per field.
+model ClientCommercialEdit {
+  id          String   @id @default(uuid())
+  clientId    String
+  /// A `CLIENT_COMMERCIAL_FIELDS` key from @fa/shared.
+  field       String
+  fromValue   String?
+  toValue     String?
+  reason      String?
+  changedById String
+  createdAt   DateTime @default(now())
+
+  client    Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  changedBy User   @relation("ClientCommercialEditBy", fields: [changedById], references: [id])
+
+  @@index([clientId, createdAt])
+  @@index([changedById])
+  @@map("client_commercial_edits")
 }
 
 model ClientApprovalChange {
@@ -2055,6 +2077,14 @@ model ClientAgreement {
   renewalStatus      AgreementRenewalStatus?
   /// Agreed number of deployed people on this contract (T-1093, D-1112); null = no commitment. CHECK 1 to 100000.
   committedHeadcount Int?
+  /// The one service this contract covers (T-1913, D-1913); null = not set. BOTH is refused (CHECK).
+  serviceType        ClientServiceType?
+  /// Contract-level fee terms (T-1913, D-1913): what this agreement prices, apart from the client's own terms. Null = none. Validated with `commercialTermsError`; SLAB and MILESTONE are refused (CHECK).
+  commercialModel    ClientCommercialModel?
+  feePaise           Int?
+  feeBasisPoints     Int?
+  minFeePaise        Int?
+  feeBase            StaffingFeeBase?
   archivedAt         DateTime?
   archivedById       String?
   createdAt          DateTime                @default(now())
@@ -2798,18 +2828,18 @@ model InterviewChange {
 
 /// Joining for a selected submission. Whether the candidate joined is the submission stage.
 model Joining {
-  id             String    @id @default(uuid())
-  submissionId   String    @unique
-  joiningDate    DateTime  @db.Date
+  id                  String    @id @default(uuid())
+  submissionId        String    @unique
+  joiningDate         DateTime  @db.Date
   /// The offered annual CTC in integer paise (T-702, D-100); null until known. A vendor paid a
   /// percent of CTC needs it before the candidate can reach Joined. CHECK > 0 in the migration.
-  annualCtcPaise Int?
+  annualCtcPaise      Int?
   /// The client's billing days when the joining was scheduled (T-802, D-137): a later edit of the
   /// client never moves a placement already made. Maturity date = joiningDate + billingDays, derived
   /// on every read, so a moved joining date moves it. CHECK >= 0 in the migration.
-  billingDays    Int       @default(0)
+  billingDays         Int       @default(0)
   /// The person's last day at the old employer (T-1649, FLOW-038); null until known. CHECK: not after the joining date.
-  lastWorkingDay DateTime? @db.Date
+  lastWorkingDay      DateTime? @db.Date
   /// Rate snapshot taken when the candidate is moved to Joined (T-1798, NEW-081): the approved JD's flat fee,
   /// percent and replacement days, so a later JD edit never moves the expected or raised amount. Null
   /// snapshot time = never at Joined (the live JD is read); a set time with null values = the JD had no approved commercial then.
@@ -2817,9 +2847,9 @@ model Joining {
   rateFeePaise        Int?
   rateFeePercentBp    Int?
   rateReplacementDays Int?
-  createdById    String
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
+  createdById         String
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
 
   submission       Submission             @relation(fields: [submissionId], references: [id])
   createdBy        User                   @relation("JoiningCreatedBy", fields: [createdById], references: [id])
@@ -8023,6 +8053,8 @@ model ClientBillingMinimum {
   minHeadcount      Int?
   /// Quarterly commitment (T-1150, D-1133): the least the service fee of a calendar quarter may total; the shortfall is billed once at the quarter end.
   minQuarterlyPaise Int?
+  /// Retainer paid apart from the invoice (T-1907, D-1907): the minimum monthly charge is billed less it. Null = none. Needs `minMonthlyPaise` (CHECK).
+  retainerPaise     Int?
   updatedById       String
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
@@ -8111,6 +8143,8 @@ model ClientBillingMinimumChange {
   toMinHeadcount        Int?
   fromMinQuarterlyPaise Int?
   toMinQuarterlyPaise   Int?
+  fromRetainerPaise     Int?
+  toRetainerPaise       Int?
   note                  String?
   changedById           String
   createdAt             DateTime             @default(now())
@@ -9220,7 +9254,7 @@ model VendorAgreementTerm {
 /// The agreement as accepted when staff submitted the add-vendor wizard (T-1652, D-1701): the version and the full text
 /// at that moment, so a later version never changes what was accepted. Append-only; one row per vendor and version.
 model VendorAgreementAcceptance {
-  id                     String   @id @default(uuid())
+  id                     String                          @id @default(uuid())
   vendorId               String
   version                Int
   bodySnapshot           String
@@ -9232,9 +9266,9 @@ model VendorAgreementAcceptance {
   acceptedByVendorUserId String?
   /// Who accepted, as it read then (the login's name, or the contact name on a main login, and its email).
   acceptedByName         String?
-  acceptedAt             DateTime @default(now())
-  createdAt              DateTime @default(now())
-  updatedAt              DateTime @updatedAt
+  acceptedAt             DateTime                        @default(now())
+  createdAt              DateTime                        @default(now())
+  updatedAt              DateTime                        @updatedAt
 
   vendor               Vendor      @relation("VendorAcceptances", fields: [vendorId], references: [id], onDelete: Restrict)
   acceptedBy           User?       @relation("VendorAgreementAcceptanceBy", fields: [acceptedById], references: [id], onDelete: Restrict)

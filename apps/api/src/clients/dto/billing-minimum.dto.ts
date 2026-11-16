@@ -69,6 +69,20 @@ export class SetBillingMinimumDto {
   minQuarterlyPaise?: number | null;
 
   @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    minimum: 1,
+    maximum: MINIMUM_PAISE_MAX,
+    description:
+      'A retainer the client pays apart from the invoice, integer paise. The minimum monthly charge is billed less it; needs the minimum monthly charge.',
+  })
+  @IsOptional()
+  @IsInt({ message: 'Enter the retainer in whole paise.' })
+  @Min(1, { message: 'Set the retainer above zero.' })
+  @Max(MINIMUM_PAISE_MAX, { message: 'That retainer is too large.' })
+  retainerPaise?: number | null;
+
+  @ApiPropertyOptional({
     type: String,
     example: '2026-12',
     description:

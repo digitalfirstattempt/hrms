@@ -199,6 +199,10 @@ export class ClientStaffingQuoteResponse {
   @ApiProperty()
   minimumTopUpPaise: number;
 
+  /** The retainer netted off the minimum monthly charge in `minimumTopUpPaise` (T-1907); 0 when none. */
+  @ApiProperty({ type: 'integer', minimum: 0 })
+  retainerPaise: number;
+
   /** `feePaise + passThroughPaise` plus the commitment and the top-up. */
   @ApiProperty({ type: Number })
   totalPaise: number;

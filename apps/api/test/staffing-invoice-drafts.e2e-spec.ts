@@ -97,6 +97,7 @@ describe('Staffing invoice drafts (e2e)', () => {
     });
     const client = await prisma.client.create({
       data: {
+        approvalStatus: 'APPROVED',
         agencyId,
         name: `Deepa Staffing ${randomUUID().slice(0, 8)}`,
         serviceType: 'PAYROLL_STAFFING',

@@ -62,6 +62,7 @@ describe('Two-agency list, detail, export and write cases (e2e)', () => {
     const recruiter = await createDeepa('RECRUITER', tl.id, extra);
     const client = await prisma.client.create({
       data: {
+        approvalStatus: 'APPROVED',
         name: `${label} Mills ${run} ${randomUUID().slice(0, 6)}`,
         managerId: manager.id,
         createdById: boss.id,

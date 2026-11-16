@@ -143,6 +143,7 @@ describe('Invoices (e2e)', () => {
   async function makeClient(options: ClientOptions = {}) {
     const client = await prisma.client.create({
       data: {
+        approvalStatus: 'APPROVED',
         agencyId: BOOTSTRAP_AGENCY_ID,
         name: `Deepa Textiles ${randomUUID().slice(0, 8)}`,
         gstin: options.gstin === undefined ? GSTIN_SAME_STATE : options.gstin,

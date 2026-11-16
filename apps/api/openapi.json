@@ -14047,6 +14047,73 @@
         ]
       }
     },
+    "/clients/{id}/commercial-edits": {
+      "get": {
+        "operationId": "ClientsController_commercialEdits",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Search text.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientCommercialEditPage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not the Owner, a Manager or Accounts."
+          },
+          "404": {
+            "description": "Not found or outside your clients."
+          }
+        },
+        "tags": [
+          "Clients"
+        ]
+      }
+    },
     "/clients/{id}/approval-changes": {
       "get": {
         "operationId": "ClientsController_approvalChanges",
@@ -24981,6 +25048,55 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/BillingDuePage"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Invoices"
+        ]
+      }
+    },
+    "/invoices/by-service-type": {
+      "get": {
+        "operationId": "InvoicesController_byServiceType",
+        "parameters": [
+          {
+            "name": "clientId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceTypeReport"
                 }
               }
             }
@@ -56061,6 +56177,73 @@
           "pageSize"
         ]
       },
+      "ClientCommercialEditResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "field": {
+            "type": "string",
+            "description": "A commercial field key (`feePaise`, `creditDays`, ...) or `agreement.<key>` for a client agreement fee term."
+          },
+          "fromValue": {
+            "type": "string",
+            "nullable": true
+          },
+          "toValue": {
+            "type": "string",
+            "nullable": true
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "changedBy": {
+            "$ref": "#/components/schemas/ClientManager"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "field",
+          "fromValue",
+          "toValue",
+          "reason",
+          "changedBy",
+          "createdAt"
+        ]
+      },
+      "ClientCommercialEditPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClientCommercialEditResponse"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "pageSize": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "pageSize"
+        ]
+      },
       "ClientApprovalChangeResponse": {
         "type": "object",
         "properties": {
@@ -56824,6 +57007,10 @@
           "minimumTopUpPaise": {
             "type": "number"
           },
+          "retainerPaise": {
+            "type": "integer",
+            "minimum": 0
+          },
           "totalPaise": {
             "type": "number"
           }
@@ -56846,6 +57033,7 @@
           "commitmentHeads",
           "commitmentPaise",
           "minimumTopUpPaise",
+          "retainerPaise",
           "totalPaise"
         ]
       },
@@ -56886,6 +57074,10 @@
             "type": "number",
             "nullable": true
           },
+          "retainerPaise": {
+            "type": "number",
+            "nullable": true
+          },
           "effectiveFrom": {
             "type": "string",
             "format": "date",
@@ -56920,6 +57112,7 @@
           "minMonthlyPaise",
           "minHeadcount",
           "minQuarterlyPaise",
+          "retainerPaise",
           "effectiveFrom",
           "updatedAt",
           "updatedBy",
@@ -56950,6 +57143,13 @@
             "minimum": 1,
             "maximum": 2000000000,
             "description": "The least a calendar quarter’s service fee may total, integer paise. The shortfall is billed once, on the invoice of the quarter’s last month. Per head, markup and cost-plus only."
+          },
+          "retainerPaise": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 2000000000,
+            "description": "A retainer the client pays apart from the invoice, integer paise. The minimum monthly charge is billed less it; needs the minimum monthly charge."
           },
           "effectiveFrom": {
             "type": "string",
@@ -57131,6 +57331,14 @@
             "type": "number",
             "nullable": true
           },
+          "fromRetainerPaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "toRetainerPaise": {
+            "type": "number",
+            "nullable": true
+          },
           "fromMinHeadcount": {
             "type": "number",
             "nullable": true
@@ -57159,6 +57367,8 @@
           "toMinMonthlyPaise",
           "fromMinQuarterlyPaise",
           "toMinQuarterlyPaise",
+          "fromRetainerPaise",
+          "toRetainerPaise",
           "fromMinHeadcount",
           "toMinHeadcount",
           "note",
@@ -58278,6 +58488,48 @@
             "nullable": true,
             "description": "Agreed headcount (T-1093, D-1112); null = no commitment."
           },
+          "serviceType": {
+            "type": "string",
+            "enum": [
+              "RECRUITMENT",
+              "PAYROLL_STAFFING"
+            ],
+            "nullable": true,
+            "description": "The service this contract covers (T-1913); null = not set."
+          },
+          "commercialModel": {
+            "type": "string",
+            "enum": [
+              "FLAT",
+              "PERCENT_OF_CTC",
+              "PER_HEAD",
+              "RETAINER",
+              "MARKUP",
+              "COST_PLUS"
+            ],
+            "nullable": true,
+            "description": "Contract fee model (T-1913). The five fee fields are null for a role that may not see client rates."
+          },
+          "feePaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "feeBasisPoints": {
+            "type": "number",
+            "nullable": true
+          },
+          "minFeePaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "feeBase": {
+            "type": "string",
+            "enum": [
+              "GROSS_PAY",
+              "EMPLOYER_COST"
+            ],
+            "nullable": true
+          },
           "deployedHeadcount": {
             "type": "number",
             "description": "ACTIVE deployments on this agreement now."
@@ -58318,6 +58570,12 @@
           "expiry",
           "renewalStatus",
           "committedHeadcount",
+          "serviceType",
+          "commercialModel",
+          "feePaise",
+          "feeBasisPoints",
+          "minFeePaise",
+          "feeBase",
           "deployedHeadcount",
           "underCommitmentBy",
           "versionCount",
@@ -58391,6 +58649,50 @@
             "minimum": 1,
             "maximum": 100000,
             "example": 25
+          },
+          "serviceType": {
+            "type": "string",
+            "enum": [
+              "RECRUITMENT",
+              "PAYROLL_STAFFING"
+            ],
+            "nullable": true
+          },
+          "commercialModel": {
+            "type": "string",
+            "enum": [
+              "FLAT",
+              "PERCENT_OF_CTC",
+              "PER_HEAD",
+              "RETAINER",
+              "MARKUP",
+              "COST_PLUS"
+            ],
+            "nullable": true
+          },
+          "feePaise": {
+            "type": "number",
+            "nullable": true,
+            "maximum": 2147483647
+          },
+          "feeBasisPoints": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 10000
+          },
+          "minFeePaise": {
+            "type": "number",
+            "nullable": true,
+            "maximum": 2147483647
+          },
+          "feeBase": {
+            "type": "string",
+            "enum": [
+              "GROSS_PAY",
+              "EMPLOYER_COST"
+            ],
+            "nullable": true
           }
         },
         "required": [
@@ -58439,6 +58741,50 @@
             "minimum": 1,
             "maximum": 100000,
             "example": 25
+          },
+          "serviceType": {
+            "type": "string",
+            "enum": [
+              "RECRUITMENT",
+              "PAYROLL_STAFFING"
+            ],
+            "nullable": true
+          },
+          "commercialModel": {
+            "type": "string",
+            "enum": [
+              "FLAT",
+              "PERCENT_OF_CTC",
+              "PER_HEAD",
+              "RETAINER",
+              "MARKUP",
+              "COST_PLUS"
+            ],
+            "nullable": true
+          },
+          "feePaise": {
+            "type": "number",
+            "nullable": true,
+            "maximum": 2147483647
+          },
+          "feeBasisPoints": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 10000
+          },
+          "minFeePaise": {
+            "type": "number",
+            "nullable": true,
+            "maximum": 2147483647
+          },
+          "feeBase": {
+            "type": "string",
+            "enum": [
+              "GROSS_PAY",
+              "EMPLOYER_COST"
+            ],
+            "nullable": true
           }
         }
       },
@@ -58775,6 +59121,48 @@
             "nullable": true,
             "description": "Agreed headcount (T-1093, D-1112); null = no commitment."
           },
+          "serviceType": {
+            "type": "string",
+            "enum": [
+              "RECRUITMENT",
+              "PAYROLL_STAFFING"
+            ],
+            "nullable": true,
+            "description": "The service this contract covers (T-1913); null = not set."
+          },
+          "commercialModel": {
+            "type": "string",
+            "enum": [
+              "FLAT",
+              "PERCENT_OF_CTC",
+              "PER_HEAD",
+              "RETAINER",
+              "MARKUP",
+              "COST_PLUS"
+            ],
+            "nullable": true,
+            "description": "Contract fee model (T-1913). The five fee fields are null for a role that may not see client rates."
+          },
+          "feePaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "feeBasisPoints": {
+            "type": "number",
+            "nullable": true
+          },
+          "minFeePaise": {
+            "type": "number",
+            "nullable": true
+          },
+          "feeBase": {
+            "type": "string",
+            "enum": [
+              "GROSS_PAY",
+              "EMPLOYER_COST"
+            ],
+            "nullable": true
+          },
           "deployedHeadcount": {
             "type": "number",
             "description": "ACTIVE deployments on this agreement now."
@@ -58818,6 +59206,12 @@
           "expiry",
           "renewalStatus",
           "committedHeadcount",
+          "serviceType",
+          "commercialModel",
+          "feePaise",
+          "feeBasisPoints",
+          "minFeePaise",
+          "feeBase",
           "deployedHeadcount",
           "underCommitmentBy",
           "versionCount",
@@ -67860,6 +68254,50 @@
           "upcomingCount"
         ]
       },
+      "ServiceTypeReportRow": {
+        "type": "object",
+        "properties": {
+          "serviceType": {
+            "type": "string",
+            "enum": [
+              "RECRUITMENT",
+              "PAYROLL_STAFFING"
+            ]
+          },
+          "invoiceCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "subtotalPaise": {
+            "type": "number",
+            "description": "Taxable value, integer paise."
+          },
+          "totalPaise": {
+            "type": "number",
+            "description": "Invoice total with GST, integer paise."
+          }
+        },
+        "required": [
+          "serviceType",
+          "invoiceCount",
+          "subtotalPaise",
+          "totalPaise"
+        ]
+      },
+      "ServiceTypeReport": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ServiceTypeReportRow"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
       "AgingClient": {
         "type": "object",
         "properties": {
@@ -68010,6 +68448,10 @@
           "topUpPaise": {
             "type": "number"
           },
+          "retainerPaise": {
+            "type": "integer",
+            "minimum": 0
+          },
           "exception": {
             "type": "string",
             "enum": [
@@ -68025,6 +68467,7 @@
           "commitmentHeads",
           "commitmentPaise",
           "topUpPaise",
+          "retainerPaise",
           "exception"
         ]
       },

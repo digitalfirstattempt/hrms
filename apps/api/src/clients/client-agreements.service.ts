@@ -5,6 +5,15 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
+import {
+  agreementFeeModelError,
+  canSeeClientFee,
+  commercialTermsError,
+  type ClientCommercialModel,
+  type ClientServiceType,
+  type StaffingFeeBase,
+} from '@fa/shared';
+import { commercialEditRows } from './client-commercial-edits.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import {
   storedFileName,
@@ -42,6 +51,65 @@ import { LimitsService } from '../limits/limits.service.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
 
+interface AgreementTermFields {
+  serviceType: ClientServiceType | null;
+  commercialModel: ClientCommercialModel | null;
+  feePaise: number | null;
+  feeBasisPoints: number | null;
+  minFeePaise: number | null;
+  feeBase: StaffingFeeBase | null;
+}
+
+const AGREEMENT_TERM_KEYS = [
+  'serviceType',
+  'commercialModel',
+  'feePaise',
+  'feeBasisPoints',
+  'minFeePaise',
+  'feeBase',
+] as const;
+
+/**
+ * The service type and fee terms of an agreement, checked as a whole (T-1913, D-1913): a fee model needs a service type
+ * that suits it, the same `commercialTermsError` as the client's own terms must pass, and with no model no fee figure is kept.
+ */
+export function agreementTerms(t: AgreementTermFields): AgreementTermFields {
+  if (t.serviceType === 'BOTH') {
+    throw new BadRequestException(
+      'An agreement covers one service. Choose recruitment or payroll staffing.',
+    );
+  }
+  if (t.commercialModel === 'SLAB' || t.commercialModel === 'MILESTONE') {
+    throw new BadRequestException(
+      'Slab and milestone fees stay on the client. Choose another fee model.',
+    );
+  }
+  if (t.commercialModel === null) {
+    if (
+      t.feePaise !== null ||
+      t.feeBasisPoints !== null ||
+      t.minFeePaise !== null ||
+      t.feeBase !== null
+    ) {
+      throw new BadRequestException('Choose a fee model for these fee terms.');
+    }
+    return t;
+  }
+  const modelProblem = agreementFeeModelError(t.serviceType, t.commercialModel);
+  if (modelProblem) throw new BadRequestException(modelProblem);
+  const problem = commercialTermsError({
+    model: t.commercialModel,
+    feePaise: t.feePaise,
+    feeBasisPoints: t.feeBasisPoints,
+    minFeePaise: t.minFeePaise,
+    feeBase: t.feeBase,
+    slabs: [],
+    milestones: [],
+  });
+  if (problem) throw new BadRequestException(problem);
+  return t;
+}
+
 const AGREEMENT_NOT_FOUND = 'This agreement was not found.';
 /** Largest value of the `version` Int column. */
 const MAX_VERSION = 2_147_483_647;
@@ -76,6 +144,12 @@ export const AGREEMENT_SELECT = {
   expiresOn: true,
   renewalStatus: true,
   committedHeadcount: true,
+  serviceType: true,
+  commercialModel: true,
+  feePaise: true,
+  feeBasisPoints: true,
+  minFeePaise: true,
+  feeBase: true,
   archivedAt: true,
   _count: {
     select: {
@@ -91,6 +165,13 @@ export const AGREEMENT_SELECT = {
 } satisfies Prisma.ClientAgreementSelect;
 
 const EDITABLE_SELECT = {
+  title: true,
+  serviceType: true,
+  commercialModel: true,
+  feePaise: true,
+  feeBasisPoints: true,
+  minFeePaise: true,
+  feeBase: true,
   status: true,
   effectiveOn: true,
   expiresOn: true,
@@ -136,24 +217,40 @@ export class ClientAgreementsService {
   ) {}
 
   private async respond(
-    caller: Pick<Caller, 'agencyId'>,
+    caller: Pick<Caller, 'agencyId' | 'role'>,
     row: AgreementRow,
   ): Promise<ClientAgreementResponse> {
     const windowDays = await this.settings.get(
       'clients.contractAlertDays',
       caller.agencyId,
     );
-    return this.toResponse(row, indiaDay(new Date()), windowDays);
+    return this.toResponse(
+      row,
+      indiaDay(new Date()),
+      windowDays,
+      canSeeClientFee(caller.role),
+    );
   }
 
   toResponse(
     row: AgreementRow,
     today: string,
     windowDays: number,
+    showFee: boolean,
   ): ClientAgreementResponse {
     const { _count, versions, ...rest } = row;
     return {
       ...rest,
+      // Contract rates are client revenue: only the roles that see the client's own fee see them (D-1762, T-1913).
+      ...(showFee
+        ? {}
+        : {
+            commercialModel: null,
+            feePaise: null,
+            feeBasisPoints: null,
+            minFeePaise: null,
+            feeBase: null,
+          }),
       effectiveOn: fromDbDate(row.effectiveOn),
       expiresOn: fromDbDate(row.expiresOn),
       expiry: agreementExpiry(row, today, windowDays),
@@ -205,7 +302,9 @@ export class ClientAgreementsService {
       caller.agencyId,
     );
     return {
-      items: rows.map((row) => this.toResponse(row, today, windowDays)),
+      items: rows.map((row) =>
+        this.toResponse(row, today, windowDays, canSeeClientFee(caller.role)),
+      ),
       total,
       page: query.page,
       pageSize: query.pageSize,
@@ -218,6 +317,14 @@ export class ClientAgreementsService {
     dto: CreateClientAgreementDto,
   ): Promise<ClientAgreementResponse> {
     this.checkDates(dto.effectiveOn, dto.expiresOn ?? null);
+    const terms = agreementTerms({
+      serviceType: dto.serviceType ?? null,
+      commercialModel: dto.commercialModel ?? null,
+      feePaise: dto.feePaise ?? null,
+      feeBasisPoints: dto.feeBasisPoints ?? null,
+      minFeePaise: dto.minFeePaise ?? null,
+      feeBase: dto.feeBase ?? null,
+    });
     await this.visibleClient(caller, clientId, true);
     const row = await this.prisma.$transaction(async (tx) => {
       await lockClient(tx, clientId);
@@ -232,6 +339,7 @@ export class ClientAgreementsService {
           effectiveOn: toDbDate(dto.effectiveOn),
           expiresOn: toDbDate(dto.expiresOn ?? null),
           committedHeadcount: dto.committedHeadcount ?? null,
+          ...terms,
         },
         select: AGREEMENT_SELECT,
       });
@@ -254,9 +362,37 @@ export class ClientAgreementsService {
           ? fromDbDate(current.expiresOn)
           : dto.expiresOn;
       this.checkDates(effectiveOn, expiresOn);
+      // A field the body leaves out keeps its value; the result is checked as a whole (T-1913, D-1913).
+      const pick = <K extends keyof AgreementTermFields>(key: K) =>
+        dto[key] === undefined ? current[key] : (dto[key] ?? null);
+      const next = agreementTerms({
+        serviceType: pick('serviceType'),
+        commercialModel: pick('commercialModel'),
+        feePaise: pick('feePaise'),
+        feeBasisPoints: pick('feeBasisPoints'),
+        minFeePaise: pick('minFeePaise'),
+        feeBase: pick('feeBase'),
+      });
+      const rows = commercialEditRows(
+        current,
+        next,
+        AGREEMENT_TERM_KEYS,
+        'agreement.',
+      );
+      if (rows.length > 0) {
+        await tx.clientCommercialEdit.createMany({
+          data: rows.map((row) => ({
+            clientId,
+            ...row,
+            reason: `Agreement: ${dto.title ?? current.title}`,
+            changedById: caller.id,
+          })),
+        });
+      }
       return tx.clientAgreement.update({
         where: { id },
         data: {
+          ...next,
           kind: dto.kind,
           title: dto.title,
           status: dto.status,
