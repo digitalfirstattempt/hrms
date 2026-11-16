@@ -14,6 +14,7 @@ export type UpdateContactBody = components["schemas"]["UpdateClientContactDto"];
 export type ClientChange = components["schemas"]["ClientChangeResponse"];
 export type ClientApprovalChange = components["schemas"]["ClientApprovalChangeResponse"];
 export type DecideApprovalBody = components["schemas"]["DecideClientApprovalDto"];
+export type ClientCommercialEdit = components["schemas"]["ClientCommercialEditResponse"];
 export type ClientFeeEdit = components["schemas"]["ClientFeeEditResponse"];
 export type ClientEscalation = components["schemas"]["ClientEscalationResponse"];
 
@@ -142,6 +143,15 @@ export function useClientFeeEdits(id: string, page: number) {
   return useQuery({
     queryKey: [CLIENTS, "fee-edits", id, page],
     queryFn: () => unwrap(api.GET("/clients/{id}/fee-edits", { params: { path: { id }, query: { page } } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** One page of a client's commercial change log, newest first (`GET /clients/:id/commercial-edits`, T-1914). */
+export function useClientCommercialEdits(id: string, page: number) {
+  return useQuery({
+    queryKey: [CLIENTS, "commercial-edits", id, page],
+    queryFn: () => unwrap(api.GET("/clients/{id}/commercial-edits", { params: { path: { id }, query: { page } } })),
     placeholderData: keepPreviousData,
   });
 }

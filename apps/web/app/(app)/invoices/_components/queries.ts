@@ -63,6 +63,15 @@ export function useInvoices(params: InvoiceListParams) {
   });
 }
 
+/** Issued invoices split by service type, recruitment and payroll staffing (`GET /invoices/by-service-type`, T-1913). */
+export function useInvoicesByServiceType(params: { from?: string; to?: string }) {
+  return useQuery({
+    queryKey: [INVOICES, "by-service-type", params],
+    queryFn: () => unwrap(api.GET("/invoices/by-service-type", { params: { query: params } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
 /** One invoice with its lines (`GET /invoices/:id`). */
 export function useInvoice(id: string) {
   return useQuery({

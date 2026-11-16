@@ -419,6 +419,86 @@ describe('Client contract terms and approval gate (e2e)', () => {
     });
   });
 
+  it('prices a staffing month from the agreement with the latest effective date, and a placement quote from the recruitment one (T-1920)', async () => {
+    const client = await makeClient();
+    await person(client.id);
+    const preview = () =>
+      send('post', cookies.accounts, '/invoices/staffing/preview', {
+        clientId: client.id,
+        month: MONTH,
+      });
+    // No agreement: the client's own PER_HEAD 2,00,000 per head prices one person.
+    const before = await preview();
+    expect(before.status, JSON.stringify(before.body)).toBe(200);
+    expect(before.body.subtotalPaise).toBe(200_000);
+
+    const make = (body: object) =>
+      send('post', cookies.boss, agreements(client.id), agreement(body));
+    const staffing = (title: string, effectiveOn: string, feePaise: number) =>
+      make({
+        title,
+        status: 'ACTIVE',
+        effectiveOn,
+        serviceType: 'PAYROLL_STAFFING',
+        commercialModel: 'PER_HEAD',
+        feePaise,
+      });
+    // A draft never prices; an agreement ending before the month never prices.
+    expect(
+      (
+        await make({
+          title: 'Draft',
+          effectiveOn: '2026-07-01',
+          serviceType: 'PAYROLL_STAFFING',
+          commercialModel: 'PER_HEAD',
+          feePaise: 999_000,
+        })
+      ).status,
+    ).toBe(201);
+    expect((await staffing('Old', '2026-02-01', 300_000)).status).toBe(201);
+    const first = await preview();
+    expect(first.body.subtotalPaise).toBe(300_000);
+    // Two cover August: the later effective date wins.
+    expect((await staffing('Newer', '2026-06-01', 450_000)).status).toBe(201);
+    const second = await preview();
+    expect(second.body.subtotalPaise).toBe(450_000);
+    // Archiving the winner hands the month back to the other one.
+    const list = await get(cookies.boss, agreements(client.id));
+    const newer = list.body.items.find(
+      (a: { title: string }) => a.title === 'Newer',
+    );
+    expect(
+      (
+        await send(
+          'post',
+          cookies.boss,
+          agreements(client.id, `/${newer.id}/archive`),
+          {},
+        )
+      ).status,
+    ).toBe(200);
+    expect((await preview()).body.subtotalPaise).toBe(300_000);
+
+    // A recruitment agreement prices the placement fee quote.
+    expect(
+      (
+        await make({
+          title: 'Recruit',
+          status: 'ACTIVE',
+          serviceType: 'RECRUITMENT',
+          commercialModel: 'PERCENT_OF_CTC',
+          feeBasisPoints: 1000,
+        })
+      ).status,
+    ).toBe(201);
+    const quote = await get(
+      cookies.accounts,
+      `/clients/${client.id}/commercial-terms/quote?ctcPaise=10000000`,
+    );
+    expect(quote.status, JSON.stringify(quote.body)).toBe(200);
+    expect(quote.body.feePaise).toBe(1_000_000);
+  });
+
   it('splits issued invoices by service type, recruitment and payroll staffing (T-1913)', async () => {
     const client = await makeClient();
     await person(client.id);

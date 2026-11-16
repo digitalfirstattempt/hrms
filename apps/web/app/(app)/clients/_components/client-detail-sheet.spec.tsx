@@ -28,6 +28,7 @@ vi.mock("./client-commercial-terms", () => ({ ClientCommercialTerms: () => null 
 vi.mock("./client-rate-escalations", () => ({ ClientRateEscalations: () => null }));
 vi.mock("./client-escalations", () => ({ ClientEscalations: () => null }));
 vi.mock("./client-fee-edits", () => ({ ClientFeeEdits: () => null }));
+vi.mock("./client-commercial-edits", () => ({ ClientCommercialEdits: () => null }));
 vi.mock("./client-contacts", () => ({ ClientContacts: () => null }));
 vi.mock("./client-agreements", () => ({ ClientAgreements: () => null }));
 vi.mock("./client-history", () => ({ ClientHistory: () => null }));
