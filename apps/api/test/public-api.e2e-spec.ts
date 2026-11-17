@@ -11,6 +11,7 @@ import {
   deleteAgencySubscriptions,
   sessionFor,
   userIds,
+  testPlanSortOrder,
 } from './helpers.js';
 
 /** Public API keys and metering (T-1571, D-1100): a keyed call is counted and refused with 402 past the plan's quota. */
@@ -29,7 +30,7 @@ describe('Public API metering (e2e, T-1571)', () => {
         description: 'Test plan',
         monthlyPaise: 0,
         yearlyPaise: 0,
-        sortOrder: 9500 + Math.floor(Math.random() * 400),
+        sortOrder: testPlanSortOrder(),
         active: false,
         maxApiCalls,
       },

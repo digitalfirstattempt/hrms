@@ -14,6 +14,7 @@ import {
   deleteAgencySubscriptions,
   sessionFor,
   userIds,
+  testPlanSortOrder,
 } from './helpers.js';
 
 function randomPhone(): string {
@@ -702,7 +703,7 @@ describe('Vendor commercial agreement (e2e)', () => {
         description: 'Test plan',
         monthlyPaise: 0,
         yearlyPaise: 0,
-        sortOrder: 9000 + randomInt(0, 1000),
+        sortOrder: testPlanSortOrder(),
         active: false,
         maxStorageMb: 0,
       },

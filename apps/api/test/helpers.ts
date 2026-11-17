@@ -1,5 +1,5 @@
 import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
-import { randomUUID } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import type { INestApplication, Type } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { APP_SETTINGS, type Role } from '@fa/shared';
@@ -74,7 +74,10 @@ export const aiOnDefinitions = {
   provide: APP_SETTING_DEFINITIONS,
   useValue: {
     ...APP_SETTINGS,
-    'assistant.aiEnabled': { ...APP_SETTINGS['assistant.aiEnabled'], default: true },
+    'assistant.aiEnabled': {
+      ...APP_SETTINGS['assistant.aiEnabled'],
+      default: true,
+    },
   },
 };
 
@@ -508,4 +511,13 @@ export function acceptedAgreement(acceptedById: string) {
       acceptedById,
     },
   };
+}
+
+/**
+ * A `subscription_plans.sortOrder` for a test plan (the column is unique). Files that picked from a few hundred
+ * numbers collided now and then in a full run (T-1932); this range is wide enough that they do not, and it stays above
+ * the shipped plans.
+ */
+export function testPlanSortOrder(): number {
+  return 1_000_000 + randomInt(0, 1_000_000_000);
 }

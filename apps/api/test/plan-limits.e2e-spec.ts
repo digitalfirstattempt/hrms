@@ -21,6 +21,7 @@ import {
   sessionFor,
   userIds,
   deleteAgencySubscriptions,
+  testPlanSortOrder,
 } from './helpers.js';
 
 interface Usage {
@@ -57,7 +58,7 @@ describe('Plan limits (e2e)', () => {
   const agencyIds: string[] = [];
   const planIds: string[] = [];
   const cookies = new Map<string, string>();
-  let sortOrder = 9000 + Math.floor(Math.random() * 900);
+  let sortOrder = testPlanSortOrder();
 
   const http = () => request(app.getHttpServer());
   const get = (user: TestUser, path: string) =>

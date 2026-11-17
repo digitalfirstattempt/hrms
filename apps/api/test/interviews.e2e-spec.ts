@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { INestApplication } from '@nestjs/common';
 import { ROLES, type InterviewStatus, type Stage } from '@fa/shared';
 import request from 'supertest';
+import { indiaDay } from './../src/common/date-only.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import { bootApp, createDeepa, sessionFor, userIds } from './helpers.js';
 
@@ -315,7 +316,8 @@ describe('Interviews (e2e)', () => {
       // The original day keeps its Fresh count; the moved interview is also Rescheduled (T-1723).
       expect(moved.body.originalScheduledAt).toBe(interview.scheduledAt);
       expect(await counts()).toEqual({ fresh: 1, rescheduled: 1, total: 2 });
-      const day = (iso: string) => iso.slice(0, 10);
+      // The line-up's `from` and `to` are India days: the UTC date is the day before from 00:00 to 05:30 (T-1932).
+      const day = (iso: string) => indiaDay(new Date(iso));
       const origDay = `from=${day(interview.scheduledAt)}&to=${day(interview.scheduledAt)}`;
       const newDay = `from=${day(moved.body.scheduledAt)}&to=${day(moved.body.scheduledAt)}`;
       const dayCounts = (q: string) =>
@@ -481,7 +483,7 @@ describe('Interviews (e2e)', () => {
         }
       }
       // The same date filters narrow it like the flat report.
-      const day = iso(DAY_MS).slice(0, 10);
+      const day = indiaDay(new Date(iso(DAY_MS)));
       const ranged = await get(
         b.recCookie,
         `/interviews/lineup/breakdown?by=CLIENT&from=${day}&to=${day}`,
@@ -565,7 +567,7 @@ describe('Interviews (e2e)', () => {
         },
       });
       const q = (s: { submissionId: string }, at: Date) =>
-        `/interviews/lineup?submissionId=${s.submissionId}&from=${at.toISOString().slice(0, 10)}&to=${at.toISOString().slice(0, 10)}`;
+        `/interviews/lineup?submissionId=${s.submissionId}&from=${indiaDay(at)}&to=${indiaDay(at)}`;
       expect((await get(past.recCookie, q(past, pastAt))).body).toEqual({
         fresh: 1,
         rescheduled: 0,

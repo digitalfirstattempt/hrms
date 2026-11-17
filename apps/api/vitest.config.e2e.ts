@@ -1,12 +1,14 @@
 import { configDefaults, defineConfig } from 'vitest/config';
 import tsconfigPaths from 'vite-tsconfig-paths';
 
-// Specs whose requests notify every platform admin (support requests, agency registrations, T-1932). Platform admins
-// all live in the one platform agency, which other files fill with admins and delete in their `afterAll`, so a notice
-// insert could hit a person deleted mid-request (a foreign-key 409). These files run after the rest, one at a time.
-const PLATFORM_NOTICE_SPECS = [
+// Specs whose requests or jobs notify people outside their own agency (T-1932, D-2032): every platform admin (support
+// requests, agency registrations) or the Owners of every agency (the rate escalation and agreement renewal sweeps).
+// Other files create such people and delete them in their `afterAll`, so a notice insert could hit a person deleted
+// mid-request (a foreign-key 409), and a private agency cannot help. These files run after the rest, one at a time.
+const SERIAL_SPECS = [
   'test/support-requests.e2e-spec.ts',
   'test/agency-registration.e2e-spec.ts',
+  'test/rate-escalation-notices.e2e-spec.ts',
 ];
 
 export default defineConfig({
@@ -42,15 +44,15 @@ export default defineConfig({
         test: {
           name: 'e2e',
           include: ['**/*.e2e-spec.ts'],
-          exclude: [...configDefaults.exclude, ...PLATFORM_NOTICE_SPECS],
+          exclude: [...configDefaults.exclude, ...SERIAL_SPECS],
           sequence: { groupOrder: 0 },
         },
       },
       {
         extends: true,
         test: {
-          name: 'platform-notices',
-          include: PLATFORM_NOTICE_SPECS,
+          name: 'serial',
+          include: SERIAL_SPECS,
           sequence: { groupOrder: 1 },
           fileParallelism: false,
         },
