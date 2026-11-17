@@ -51,7 +51,8 @@ function TaskForm({ task, meId, onDone }: { task?: Task; meId: string; onDone: (
   const current = task && !options.some((p) => p.id === task.assignee.id) ? [{ ...task.assignee, designation: null }] : [];
   const choices = [...current, ...options];
   const searchable = search !== "" || (assignees.data !== undefined && assignees.data.total > assignees.data.items.length);
-  const onlyMe = !searchable && options.length === 1 && options[0]?.id === meId;
+  // A task given to someone the list does not hold still shows the field, so it can be given back (T-1677).
+  const onlyMe = !searchable && current.length === 0 && options.length === 1 && options[0]?.id === meId;
 
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();

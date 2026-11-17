@@ -39,7 +39,8 @@ function SalaryForm({ employee, onDone }: { employee: Employee; onDone: () => vo
   const basicPaise = rupeeInputToPaise(basicText);
   const basicTooBig = basicPaise != null && paise != null && basicPaise > paise;
   const basicInvalid = basicPaise === undefined || basicTooBig;
-  const invalid = paise === undefined || noticeInvalid || basicInvalid;
+  const grossInvalid = paise === undefined;
+  const invalid = grossInvalid || noticeInvalid || basicInvalid;
   const period = PAYMENT_FREQUENCY_LABEL[employee.paymentFrequency].toLowerCase();
 
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
@@ -76,12 +77,12 @@ function SalaryForm({ employee, onDone }: { employee: Employee; onDone: () => vo
             onChange={(event) => setText(event.target.value)}
             placeholder="35000"
             className="tabular"
-            aria-invalid={invalid}
+            aria-invalid={grossInvalid}
             aria-describedby="salary-hint"
           />
         </InputGroup>
-        <p id="salary-hint" className={invalid ? "text-xs text-danger" : "text-xs text-muted-foreground"}>
-          {invalid ? "Enter an amount in rupees, with up to two decimals." : `In rupees, paid ${period}. Leave empty to clear it.`}
+        <p id="salary-hint" className={grossInvalid ? "text-xs text-danger" : "text-xs text-muted-foreground"}>
+          {grossInvalid ? "Enter an amount in rupees, with up to two decimals." : `In rupees, paid ${period}. Leave empty to clear it.`}
         </p>
       </div>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-2">

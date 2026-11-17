@@ -184,7 +184,7 @@ function ScheduleForm({ vendor, document, onDone }: { vendor: Vendor; document: 
         <DialogDescription>How often {vendor.name}&apos;s {label.toLowerCase()} is re-verified, and the day it lapses, if it has one.</DialogDescription>
       </DialogHeader>
       <Field id="vendor-document-days" name="reviewIntervalDays" label="Review every (days)" required hint={`1 to ${MAX_VENDOR_DOCUMENT_INTERVAL_DAYS}`}>
-        <Input id="vendor-document-days" inputMode="numeric" value={days} onChange={(event) => setDays(event.target.value)} />
+        <Input id="vendor-document-days" type="number" min={1} max={MAX_VENDOR_DOCUMENT_INTERVAL_DAYS} step={1} required className="tabular" value={days} onChange={(event) => setDays(event.target.value)} />
       </Field>
       <Field id="vendor-document-expiry" name="expiresOn" label="Expiry date" hint="Leave empty for no expiry">
         <Input id="vendor-document-expiry" type="date" value={expiresOn} onChange={(event) => setExpiresOn(event.target.value)} />
