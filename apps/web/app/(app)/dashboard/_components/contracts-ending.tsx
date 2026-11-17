@@ -5,6 +5,7 @@ import Link from "next/link";
 import { clientCode } from "@/lib/codes";
 import { contractEndsLabel } from "@/lib/contract-expiry";
 import { formatBusinessDate } from "@/lib/datetime";
+import { DashboardCard } from "./dashboard-card";
 import { useDashboard } from "./queries";
 
 /**
@@ -16,24 +17,30 @@ export function ContractsEnding() {
   const alert = data?.contractsEnding;
   if (!alert || alert.total === 0) return null;
   return (
-    <section aria-labelledby="contracts-ending" className="mb-6 rounded-xl border border-warning/30 bg-warning-soft p-4">
-      <h2 id="contracts-ending" className="mb-3 flex items-center gap-2 text-base font-semibold">
-        <CalendarClock className="size-4 text-warning" />
-        {alert.total === 1 ? "1 client contract ends" : `${alert.total} client contracts end`} within {alert.withinDays} days
-      </h2>
+    <DashboardCard
+      id="contracts-ending"
+      icon={CalendarClock}
+      title={`${alert.total === 1 ? "1 client contract ends" : `${alert.total} client contracts end`} within ${alert.withinDays} days`}
+      className="border-warning/30"
+    >
       <ul className="grid gap-2">
         {alert.items.map((client) => (
-          <li key={client.id} className="flex flex-wrap items-center justify-between gap-x-3 text-sm">
-            <Link href={`/clients?q=${clientCode(client.code)}`} className="min-w-0 hover:underline">
-              <span className="font-medium">{client.name}</span> <span className="font-mono text-xs text-muted-foreground">{clientCode(client.code)}</span>
+          <li key={client.id}>
+            <Link
+              href={`/clients?q=${clientCode(client.code)}`}
+              className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 rounded-lg bg-warning-soft/60 px-3 py-2 text-sm hover:bg-warning-soft focus-visible:outline-2 focus-visible:outline-ring"
+            >
+              <span className="min-w-0">
+                <span className="font-medium">{client.name}</span> <span className="font-mono text-xs text-muted-foreground">{clientCode(client.code)}</span>
+              </span>
+              <span className="tabular text-xs text-muted-foreground">
+                {contractEndsLabel(client.daysLeft)} · {formatBusinessDate(client.contractEndsOn)}
+              </span>
             </Link>
-            <span className="tabular">
-              {contractEndsLabel(client.daysLeft)} · {formatBusinessDate(client.contractEndsOn)}
-            </span>
           </li>
         ))}
         {alert.total > alert.items.length && <li className="text-xs text-muted-foreground">and {alert.total - alert.items.length} more</li>}
       </ul>
-    </section>
+    </DashboardCard>
   );
 }

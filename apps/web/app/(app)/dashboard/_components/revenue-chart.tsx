@@ -9,6 +9,7 @@ import { formatMonth } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
 import { useCurrentUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
+import { DashboardCard } from "./dashboard-card";
 import { barPercent, changeLabel, chartScale, formatPaiseCompact, shortMonth } from "./revenue-format";
 import { useRevenueChart, type RevenueChart as Revenue } from "./revenue-queries";
 
@@ -27,18 +28,16 @@ export function RevenueChart() {
   if (!isPending && !data) return null;
 
   return (
-    <section aria-labelledby="revenue-heading" className="my-6">
-      <h2 id="revenue-heading" className="mb-3 text-sm font-semibold">
-        Revenue
-      </h2>
-      {!data ? <Skeleton className="h-64 rounded-xl" /> : <Chart data={data} owner={isOwner(me.role)} />}
-    </section>
+    <DashboardCard id="revenue-heading" title="Revenue overview" action={{ href: "/reports?report=CLIENT_BILLING", label: "View report" }}>
+      {!data ? <Skeleton className="h-64 rounded-lg" /> : <Chart data={data} owner={isOwner(me.role)} />}
+    </DashboardCard>
   );
 }
 
 function Chart({ data, owner }: { data: Revenue; owner: boolean }) {
   const { months, changePercent, targetPaise, progressPercent } = data;
   const thisMonth = months[months.length - 1];
+  const lastMonth = months.length > 1 ? months[months.length - 2] : undefined;
 
   if (months.every((m) => m.revenuePaise === 0) && targetPaise === null) {
     return (
@@ -57,20 +56,23 @@ function Chart({ data, owner }: { data: Revenue; owner: boolean }) {
   );
 
   return (
-    <div className="grid gap-6 rounded-xl border bg-card p-4 sm:p-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-      <div className="space-y-4">
+    <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+      <div className="space-y-3">
         <div>
           <p className="text-xs text-muted-foreground">{formatMonth(thisMonth.month)}</p>
-          <p className="tabular text-2xl font-bold">{formatPaise(thisMonth.revenuePaise)}</p>
+          <p className="tabular text-2xl font-bold tracking-tight">{formatPaise(thisMonth.revenuePaise)}</p>
           <p className={cn("mt-1 flex items-center gap-1 text-sm", changePercent !== null && changePercent < 0 ? "text-danger" : "text-muted-foreground")}>
             {changePercent !== null && changePercent !== 0 && (changePercent > 0 ? <TrendingUp className="size-4 text-success" aria-hidden="true" /> : <TrendingDown className="size-4" aria-hidden="true" />)}
             {changeLabel(changePercent)}
           </p>
         </div>
+        {lastMonth && (
+          <div className="rounded-lg bg-muted/60 px-3 py-2">
+            <p className="text-xs text-muted-foreground">Last month ({shortMonth(lastMonth.month)})</p>
+            <p className="tabular text-sm font-semibold">{formatPaise(lastMonth.revenuePaise)}</p>
+          </div>
+        )}
         {owner && <TargetProgress targetPaise={targetPaise} progressPercent={progressPercent} />}
-        <Link href="/reports?report=CLIENT_BILLING" className="inline-block text-xs text-muted-foreground underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-ring">
-          Open the Client billing report
-        </Link>
       </div>
 
       {/* More than six months keep a readable column width and scroll sideways on a phone. */}
@@ -85,7 +87,7 @@ function Chart({ data, owner }: { data: Revenue; owner: boolean }) {
             {months.map((m, i) => (
               <div key={m.month} className="flex h-full flex-1 items-end">
                 <div
-                  className={cn("w-full rounded-t-sm", i === months.length - 1 ? "bg-chart-1" : "bg-chart-1/40")}
+                  className={cn("w-full rounded-t-sm", i === months.length - 1 ? "bg-primary" : "bg-primary-soft")}
                   style={{ height: `${barPercent(m.revenuePaise, scale)}%`, minHeight: m.revenuePaise > 0 ? 2 : 0 }}
                   title={`${formatMonth(m.month)}: ${formatPaise(m.revenuePaise)}`}
                 />
@@ -113,16 +115,16 @@ function Chart({ data, owner }: { data: Revenue; owner: boolean }) {
 function TargetProgress({ targetPaise, progressPercent }: { targetPaise: number | null; progressPercent: number | null }) {
   if (targetPaise === null || progressPercent === null) {
     return (
-      <p className="text-sm text-muted-foreground">
+      <p className="rounded-lg bg-muted/60 px-3 py-2 text-sm text-muted-foreground">
         No monthly target set. The Owner sets one in <Link href="/settings" className="underline underline-offset-2">Settings, Configuration</Link>.
       </p>
     );
   }
   const filled = Math.min(100, progressPercent);
   return (
-    <div>
+    <div className="rounded-lg bg-primary-soft/60 px-3 py-2">
       <div className="mb-1 flex items-baseline justify-between gap-2 text-sm">
-        <span className="font-medium">Monthly target</span>
+        <span className="font-medium text-primary">Monthly target</span>
         <span className="tabular text-muted-foreground">{formatPaise(targetPaise)}</span>
       </div>
       <div
@@ -132,7 +134,7 @@ function TargetProgress({ targetPaise, progressPercent }: { targetPaise: number 
         aria-valuemax={100}
         aria-valuenow={filled}
         aria-valuetext={`${progressPercent}% of the monthly target`}
-        className="h-2.5 overflow-hidden rounded-full bg-muted"
+        className="h-2 overflow-hidden rounded-full bg-card"
       >
         <div className={cn("h-full rounded-full", progressPercent >= 100 ? "bg-success" : "bg-chart-1")} style={{ width: `${filled}%` }} />
       </div>

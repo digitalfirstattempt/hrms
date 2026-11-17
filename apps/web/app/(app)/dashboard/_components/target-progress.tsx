@@ -6,6 +6,7 @@ import { EmptyState } from "@/components/patterns/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatMonth } from "@/lib/datetime";
 import { cn } from "@/lib/utils";
+import { DashboardCard } from "./dashboard-card";
 import { useDashboard, type Dashboard } from "./queries";
 import { barPercent } from "./revenue-format";
 
@@ -15,6 +16,7 @@ type Targets = NonNullable<Dashboard["targets"]>;
  * This month's targets against what was achieved (T-808, F-007), for the recruiting roles: a Recruiter's (and, while team
  * leads have targets, a Team Lead's) own, or for the Owner and Managers the sum over the recruiters they set targets for. The API
  * counts both sides with the Performance page's definitions (`targets` in `GET /dashboard`); a target of 0 means none is set.
+ * Shown as the Figma "My performance" boxes: "6 / 15" with a thin bar.
  */
 export function TargetProgress() {
   const { data, isPending } = useDashboard();
@@ -23,19 +25,19 @@ export function TargetProgress() {
   // Accounts, and a Team Lead with no targets, get none; an error shows once, in the dashboard's own banner.
   if (!isPending && !targets) return null;
 
+  const own = targets?.scope === "OWN";
   return (
-    <section aria-labelledby="targets-heading" className="my-6">
-      <h2 id="targets-heading" className="mb-3 text-sm font-semibold">
-        Targets this month
-      </h2>
-      {!targets ? <Skeleton className="h-36 rounded-xl" /> : <Progress targets={targets} />}
-    </section>
+    <DashboardCard
+      id="targets-heading"
+      title={own ? "My performance this month" : "Team targets this month"}
+      action={targets && { href: own ? "/my-performance" : "/performance", label: "Details" }}
+    >
+      {!targets ? <Skeleton className="h-28 rounded-lg" /> : <Progress targets={targets} own={own} />}
+    </DashboardCard>
   );
 }
 
-function Progress({ targets }: { targets: Targets }) {
-  const own = targets.scope === "OWN";
-  const href = own ? "/my-performance" : "/performance";
+function Progress({ targets, own }: { targets: Targets; own: boolean }) {
   const rows = [
     { key: "submissions", label: "Submissions", done: targets.submissions, target: targets.submissionsTarget },
     { key: "joinings", label: "Joinings", done: targets.joinings, target: targets.joiningsTarget },
@@ -60,35 +62,34 @@ function Progress({ targets }: { targets: Targets }) {
   }
 
   return (
-    <div className="space-y-4 rounded-xl border bg-card p-4 sm:p-6">
+    <div className="space-y-3">
       <p className="text-xs text-muted-foreground">
         {formatMonth(targets.month)}
         {own ? ", your numbers" : ", all your recruiters together"}
       </p>
-      {rows.map((row) => (
-        <div key={row.key}>
-          <div className="mb-1 flex items-baseline justify-between gap-2 text-sm">
-            <span className="font-medium">{row.label}</span>
-            <span className="tabular text-muted-foreground">{row.target === 0 ? `${row.done}, no target` : `${row.done} of ${row.target}`}</span>
-          </div>
-          {row.target > 0 && (
-            <div
-              role="progressbar"
-              aria-label={`${row.label} against the target`}
-              aria-valuemin={0}
-              aria-valuemax={row.target}
-              aria-valuenow={Math.min(row.done, row.target)}
-              aria-valuetext={`${row.done} of ${row.target}`}
-              className="h-2.5 overflow-hidden rounded-full bg-muted"
-            >
-              <div className={cn("h-full rounded-full", row.done >= row.target ? "bg-success" : "bg-chart-1")} style={{ width: `${barPercent(row.done, row.target)}%` }} />
-            </div>
-          )}
-        </div>
-      ))}
-      <Link href={href} className="inline-block text-xs text-muted-foreground underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-ring">
-        {own ? "Open My performance" : "Open Performance"}
-      </Link>
+      <ul className="grid grid-cols-2 gap-3">
+        {rows.map((row) => (
+          <li key={row.key} className="rounded-lg bg-muted/60 p-3">
+            <p className="text-xs text-muted-foreground">{row.label}</p>
+            <p className="tabular mt-0.5 text-lg font-semibold">{row.target === 0 ? row.done : `${row.done} / ${row.target}`}</p>
+            {row.target === 0 ? (
+              <p className="text-xs text-muted-foreground">No target</p>
+            ) : (
+              <div
+                role="progressbar"
+                aria-label={`${row.label} against the target`}
+                aria-valuemin={0}
+                aria-valuemax={row.target}
+                aria-valuenow={Math.min(row.done, row.target)}
+                aria-valuetext={`${row.done} of ${row.target}`}
+                className="mt-2 h-1.5 overflow-hidden rounded-full bg-card"
+              >
+                <div className={cn("h-full rounded-full", row.done >= row.target ? "bg-success" : "bg-primary")} style={{ width: `${barPercent(row.done, row.target)}%` }} />
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

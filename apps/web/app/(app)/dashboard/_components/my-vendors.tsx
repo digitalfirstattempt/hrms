@@ -31,7 +31,7 @@ export function MyVendors() {
   if (!mayRead || (!isPending && !data)) return null;
 
   return (
-    <section aria-labelledby="my-vendors-heading" className="my-6">
+    <section aria-labelledby="my-vendors-heading">
       <h2 id="my-vendors-heading" className="mb-3 text-sm font-semibold">
         My vendors
       </h2>

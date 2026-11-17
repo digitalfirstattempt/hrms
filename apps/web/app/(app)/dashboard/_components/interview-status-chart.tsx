@@ -8,6 +8,7 @@ import { EmptyState } from "@/components/patterns/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCurrentUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
+import { DashboardCard } from "./dashboard-card";
 import { useDashboard } from "./queries";
 
 /** Chart colours in the design system's order; the legend's counts carry the numbers, so colour is never the only cue. */
@@ -40,12 +41,9 @@ export function InterviewStatusChart() {
   if (!isPending && !outcomes) return null;
 
   return (
-    <section aria-labelledby="interview-status-heading" className="my-6">
-      <h2 id="interview-status-heading" className="mb-3 text-sm font-semibold">
-        Interviews today by status
-      </h2>
-      {!outcomes ? <Skeleton className="h-44 rounded-xl" /> : <Chart outcomes={outcomes} />}
-    </section>
+    <DashboardCard id="interview-status-heading" title="Today's interview status" action={{ href: "/interviews?when=TODAY", label: "View all" }}>
+      {!outcomes ? <Skeleton className="h-44 rounded-lg" /> : <Chart outcomes={outcomes} />}
+    </DashboardCard>
   );
 }
 
@@ -65,8 +63,8 @@ function Chart({ outcomes }: { outcomes: readonly { outcome: InterviewOutcome; c
   });
 
   return (
-    <div className="flex flex-col items-center gap-6 rounded-xl border bg-card p-4 sm:flex-row sm:gap-10 sm:p-6">
-      <div className="relative size-40 shrink-0">
+    <div className="flex flex-col items-center gap-4">
+      <div className="relative size-36 shrink-0">
         <svg viewBox="0 0 120 120" className="size-full -rotate-90" aria-hidden="true">
           <circle cx="60" cy="60" r={RADIUS} fill="none" strokeWidth="16" className="stroke-border" />
           {arcs.map(({ outcome, count, length, offset: start }) => (
@@ -87,8 +85,8 @@ function Chart({ outcomes }: { outcomes: readonly { outcome: InterviewOutcome; c
           ))}
         </svg>
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+          <span className="text-xs text-muted-foreground">Total</span>
           <span className="tabular text-2xl font-bold">{total}</span>
-          <span className="text-xs text-muted-foreground">{total === 1 ? "interview" : "interviews"}</span>
         </div>
       </div>
       <ul className="grid w-full flex-1 gap-1 text-sm" aria-label="Interviews today by status">

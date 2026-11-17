@@ -1,7 +1,8 @@
 "use client";
 
-import { BellRing, ChevronRight } from "lucide-react";
+import { AlertTriangle, BellRing, ChevronRight } from "lucide-react";
 import Link from "next/link";
+import { DashboardCard } from "./dashboard-card";
 import { useDashboard } from "./queries";
 
 /**
@@ -10,34 +11,35 @@ import { useDashboard } from "./queries";
  * scope, so this renders the list as it comes and a new kind needs no change here. Alerts at 0 are left out;
  * when none is left the panel says so. A kind that lists its newest few things (open client escalations) sends
  * `items`, shown under its count, each opening its page. Nothing shows while loading, on an error, or for a role with no alerts.
+ * Each alert is a Figma alert row: a tinted row with an icon chip, the label, the count and a chevron.
  */
 export function DashboardAlerts() {
   const { data } = useDashboard();
   if (!data || data.alerts.length === 0) return null;
   const waiting = data.alerts.filter((alert) => alert.count > 0);
   return (
-    <section aria-labelledby="dashboard-alerts" className="mb-6 rounded-xl border bg-card p-4">
-      <h2 id="dashboard-alerts" className="mb-3 flex items-center gap-2 text-base font-semibold">
-        <BellRing className="size-4 text-primary" /> Needs your attention
-      </h2>
+    <DashboardCard id="dashboard-alerts" title="Alerts & notifications" icon={AlertTriangle}>
       {waiting.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Nothing is waiting for you.</p>
+        <p className="flex items-center gap-2 text-sm text-muted-foreground">
+          <BellRing className="size-4" aria-hidden="true" /> Nothing is waiting for you.
+        </p>
       ) : (
-        <ul className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-2">
+        <ul className="grid gap-2">
           {waiting.map((alert) => (
             <li key={alert.kind} className="grid content-start gap-1">
               <Link
                 href={alert.href}
-                className="group flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-sm hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
+                className="group flex items-center gap-3 rounded-lg bg-warning-soft/60 px-3 py-2.5 text-sm hover:bg-warning-soft focus-visible:outline-2 focus-visible:outline-ring"
               >
-                <span className="min-w-0">{alert.label}</span>
-                <span className="flex shrink-0 items-center gap-1.5">
-                  <span className="tabular rounded-full bg-warning-soft px-2 py-0.5 text-xs font-semibold text-warning">{alert.count}</span>
-                  <ChevronRight className="size-4 text-muted-foreground group-hover:text-foreground" />
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-card text-warning">
+                  <BellRing className="size-4" aria-hidden="true" />
                 </span>
+                <span className="min-w-0 flex-1 font-medium">{alert.label}</span>
+                <span className="tabular rounded-full bg-card px-2 py-0.5 text-xs font-semibold text-warning">{alert.count}</span>
+                <ChevronRight className="size-4 shrink-0 text-muted-foreground group-hover:text-foreground" aria-hidden="true" />
               </Link>
               {alert.items && alert.items.length > 0 && (
-                <ul className="grid gap-1 pl-3">
+                <ul className="grid gap-1 pl-11">
                   {alert.items.map((item) => (
                     <li key={item.id}>
                       <Link
@@ -55,6 +57,6 @@ export function DashboardAlerts() {
           ))}
         </ul>
       )}
-    </section>
+    </DashboardCard>
   );
 }

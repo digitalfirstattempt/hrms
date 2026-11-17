@@ -77,7 +77,7 @@ export function PartnerSummary() {
       : null;
 
   return (
-    <section aria-labelledby="partner-summary-heading" className="my-6">
+    <section aria-labelledby="partner-summary-heading">
       <h2 id="partner-summary-heading" className="mb-3 text-sm font-semibold">
         Vendors and recruiters this month
       </h2>

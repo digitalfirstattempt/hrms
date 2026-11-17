@@ -14,6 +14,7 @@ const BUSINESS_DAY = new Intl.DateTimeFormat("en-IN", { weekday: "short", day: "
 const DAY = new Intl.DateTimeFormat("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: ZONE });
 const MONTH_LABEL = new Intl.DateTimeFormat("en-IN", { month: "long", year: "numeric", timeZone: "UTC" });
 const TIME = new Intl.DateTimeFormat("en-IN", { hour: "numeric", minute: "2-digit", timeZone: ZONE });
+const HOUR = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", hourCycle: "h23", timeZone: ZONE });
 /** `en-CA` formats a date as `YYYY-MM-DD`. */
 const ISO_DAY = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: ZONE });
 
@@ -57,6 +58,11 @@ export function formatTime(iso: string) {
 /** Today in India as `YYYY-MM-DD`, the same day the API stamps on new daily records. */
 export function todayInIndia() {
   return ISO_DAY.format(new Date());
+}
+
+/** The hour of the day in India now, 0 to 23. */
+export function hourInIndia() {
+  return Number(HOUR.format(new Date()));
 }
 
 /** The current month in India, `YYYY-MM`. */
