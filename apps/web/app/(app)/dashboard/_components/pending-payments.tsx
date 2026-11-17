@@ -34,7 +34,7 @@ export function PendingPayments() {
       ) : data.items.length === 0 ? (
         <EmptyState compact icon={Receipt} title="Nothing is owed" hint="Invoices that are issued and not fully paid appear here." />
       ) : (
-        <div className="overflow-x-auto">
+        <div className="relative overflow-x-auto">
           <table className="w-full min-w-[30rem] text-sm">
             <thead>
               <tr className="bg-muted/60 text-left text-xs text-muted-foreground">

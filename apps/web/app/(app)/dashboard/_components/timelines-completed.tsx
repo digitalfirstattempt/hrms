@@ -29,7 +29,7 @@ export function TimelinesCompleted() {
       ) : data.items.length === 0 ? (
         <EmptyState compact icon={FileCheck} title="No bills to create" hint="Placements that are ready to invoice appear here." />
       ) : (
-        <div className="overflow-x-auto">
+        <div className="relative overflow-x-auto">
           <table className="w-full min-w-[28rem] text-sm">
             <thead>
               <tr className="bg-muted/60 text-left text-xs text-muted-foreground">
