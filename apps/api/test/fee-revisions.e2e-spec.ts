@@ -1,4 +1,3 @@
-import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { INestApplication } from '@nestjs/common';
@@ -12,12 +11,16 @@ import {
   type TestUser,
   bootApp,
   createDeepa,
+  deleteAgencySubscriptions,
   sessionFor,
   userIds,
 } from './helpers.js';
 
 describe('Fee revisions (e2e)', () => {
   let app: INestApplication;
+  // A private agency (T-1931, as T-963): a revision's notices go to every Owner of the agency, so in the shared one an
+  // Owner another spec deletes mid-request broke the notice insert (a foreign-key 409).
+  let agencyId: string;
   let prisma: PrismaService;
 
   const http = () => request(app.getHttpServer());
@@ -56,19 +59,19 @@ describe('Fee revisions (e2e)', () => {
   });
 
   async function org() {
-    const boss = await createDeepa('BOSS');
-    const manager = await createDeepa('MANAGER', boss.id);
-    const otherManager = await createDeepa('MANAGER', boss.id);
-    const tl = await createDeepa('TL', manager.id);
-    const accounts = await createDeepa('ACCOUNTS', manager.id);
-    const recruiter = await createDeepa('RECRUITER', tl.id);
+    const boss = await createDeepa('BOSS', null, { agencyId });
+    const manager = await createDeepa('MANAGER', boss.id, { agencyId });
+    const otherManager = await createDeepa('MANAGER', boss.id, { agencyId });
+    const tl = await createDeepa('TL', manager.id, { agencyId });
+    const accounts = await createDeepa('ACCOUNTS', manager.id, { agencyId });
+    const recruiter = await createDeepa('RECRUITER', tl.id, { agencyId });
     return { boss, manager, otherManager, tl, accounts, recruiter };
   }
 
   async function seedClient(manager: TestUser) {
     return prisma.client.create({
       data: {
-        agencyId: BOOTSTRAP_AGENCY_ID,
+        agencyId,
         name: `Deepa Textiles ${randomUUID().slice(0, 8)}`,
         managerId: manager.id,
         createdById: manager.id,
@@ -94,6 +97,11 @@ describe('Fee revisions (e2e)', () => {
 
   beforeAll(async () => {
     ({ app, prisma } = await bootApp());
+    agencyId = (
+      await prisma.agency.create({
+        data: { name: `Deepa Fee Revisions ${randomUUID().slice(0, 8)}` },
+      })
+    ).id;
   });
 
   afterAll(async () => {
@@ -115,6 +123,8 @@ describe('Fee revisions (e2e)', () => {
       });
     }
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    await deleteAgencySubscriptions(prisma, [agencyId]);
+    await prisma.agency.deleteMany({ where: { id: agencyId } });
     await app.close();
   });
 
@@ -909,7 +919,7 @@ describe('Fee revisions (e2e)', () => {
       const { boss, manager, otherManager } = await org();
       const client = await prisma.client.create({
         data: {
-          agencyId: BOOTSTRAP_AGENCY_ID,
+          agencyId,
           name: `Deepa Textiles ${randomUUID().slice(0, 8)}`,
           managerId: manager.id,
           createdById: manager.id,
@@ -942,9 +952,11 @@ describe('Fee revisions (e2e)', () => {
     it('an archived Owner or an archived client Manager is not told', async () => {
       const { boss } = await org();
       const oldOwner = await createDeepa('BOSS', null, {
+        agencyId,
         archivedAt: new Date(),
       });
       const oldManager = await createDeepa('MANAGER', boss.id, {
+        agencyId,
         archivedAt: new Date(),
       });
       const client = await seedClient(oldManager);
@@ -974,7 +986,7 @@ describe('Fee revisions (e2e)', () => {
 
     it('one person who is both an Owner and the client Manager gets exactly one notice', async () => {
       const { boss } = await org();
-      const otherOwner = await createDeepa('BOSS');
+      const otherOwner = await createDeepa('BOSS', null, { agencyId });
       const client = await seedClient(boss);
       expect(
         (await ask(otherOwner, client.id, later, retainer(6000000))).status,
@@ -1003,7 +1015,7 @@ describe('Fee revisions (e2e)', () => {
 
     it("an Owner who decides another Owner's request tells that Owner", async () => {
       const { boss, manager } = await org();
-      const otherOwner = await createDeepa('BOSS');
+      const otherOwner = await createDeepa('BOSS', null, { agencyId });
       const client = await seedClient(manager);
       const asked = await ask(otherOwner, client.id, later, retainer(6000000));
       const done = await send(
@@ -1037,7 +1049,7 @@ describe('Fee revisions (e2e)', () => {
       ).toBe(200);
       expect(await notices(manager, client.id)).toEqual([]);
 
-      const otherOwner = await createDeepa('BOSS');
+      const otherOwner = await createDeepa('BOSS', null, { agencyId });
       const fromOwner = await ask(
         otherOwner,
         client.id,

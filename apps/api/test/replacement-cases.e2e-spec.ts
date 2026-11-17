@@ -97,6 +97,23 @@ describe('Replacement cases (e2e)', () => {
       .send(body);
 
   /** A candidate placed and Joined; returns the submission and joining ids. */
+  /**
+   * The hourly reminder sweep, over this file's own people (T-1931). `raiseDue` walks every person in the shared
+   * database and inserts their notices, so another file's `afterAll` deleting one of its people mid-sweep broke the
+   * insert (a foreign-key error). Each person is read the way `raiseDue` reads them and passed to `raiseFor`.
+   */
+  async function sweep() {
+    const { ReplacementNoticesService } =
+      await import('./../src/notifications/replacement-notices.service.js');
+    const service = new ReplacementNoticesService(prisma);
+    const people = await prisma.user.findMany({
+      where: { id: { in: userIds }, archivedAt: null },
+      select: { id: true, role: true, agencyId: true },
+      orderBy: { id: 'asc' },
+    });
+    for (const person of people) await service.raiseFor(person);
+  }
+
   async function placed(
     joiningDate: string,
     withVendor: boolean,
@@ -579,20 +596,16 @@ describe('Replacement cases (e2e)', () => {
       });
 
     // The hourly job (T-1719) writes the notices with nobody signed in: no request below touches the bell.
-    const { ReplacementNoticesService } =
-      await import('./../src/notifications/replacement-notices.service.js');
-    const service = new ReplacementNoticesService(prisma);
 
     await setDeadline(10);
-    await service.raiseDue();
+    await sweep();
     expect(await keys()).toEqual([]);
 
     await setDeadline(3);
-    await service.raiseDue();
+    await sweep();
     expect(await keys()).toEqual([`replacement:${id}:3`]);
-    // Running the job again sends no second notice. The sweep's count covers every open case in the shared database
-    // (other files add theirs while this one runs, T-1931), so only this case's notices are compared.
-    await service.raiseDue();
+    // Running the job again sends no second notice.
+    await sweep();
     expect(await keys()).toEqual([`replacement:${id}:3`]);
 
     // The bell no longer writes notices: loading it adds nothing.
@@ -600,11 +613,11 @@ describe('Replacement cases (e2e)', () => {
     await get(c.boss, '/notifications/unread-count').expect(200);
     expect(await keys()).toEqual([`replacement:${id}:3`]);
 
-    await service.raiseDue();
+    await sweep();
     await setDeadline(0);
-    await service.raiseDue();
+    await sweep();
     await setDeadline(-2);
-    await service.raiseDue();
+    await sweep();
     expect(await keys()).toEqual([
       `replacement:${id}:0`,
       `replacement:${id}:1`,
@@ -626,7 +639,7 @@ describe('Replacement cases (e2e)', () => {
     await prisma.notification.deleteMany({
       where: { documentKey: { startsWith: `replacement:${id}:` } },
     });
-    await service.raiseDue();
+    await sweep();
     expect(await keys()).toEqual([]);
   });
 
@@ -641,9 +654,7 @@ describe('Replacement cases (e2e)', () => {
       where: { id },
       data: { deadlineOn: toDbDate(addDays(TODAY, 3)) },
     });
-    const { ReplacementNoticesService } =
-      await import('./../src/notifications/replacement-notices.service.js');
-    await new ReplacementNoticesService(prisma).raiseDue();
+    await sweep();
     const told = async (userId: string) =>
       prisma.notification.count({
         where: { userId, documentKey: `replacement:${id}:3` },
@@ -654,10 +665,7 @@ describe('Replacement cases (e2e)', () => {
     expect(await told(recruiter2.id)).toBe(0);
     expect(await told(accounts.id)).toBe(0);
     // Two runs at once (several API instances) still tell each person once.
-    await Promise.all([
-      new ReplacementNoticesService(prisma).raiseDue(),
-      new ReplacementNoticesService(prisma).raiseDue(),
-    ]);
+    await Promise.all([sweep(), sweep()]);
     expect(await told(recruiter.id)).toBe(1);
     expect(await told(manager.id)).toBe(1);
   });

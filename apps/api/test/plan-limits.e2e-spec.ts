@@ -7,6 +7,7 @@ import {
   ROLES,
 } from '@fa/shared';
 import request from 'supertest';
+import { vi } from 'vitest';
 import {
   PlanLimitException,
   LimitsService,
@@ -763,42 +764,17 @@ describe('Plan limits (e2e)', () => {
   }
 
   it('storage: a platform backup is not agency storage; a full operator agency can still start one (T-1572)', async () => {
-    const plan = await prisma.subscriptionPlan.create({
-      data: {
-        code: `T824_${randomUUID().slice(0, 8)}`,
-        name: 'Deepa test plan',
-        description: 'Test plan',
-        monthlyPaise: 0,
-        yearlyPaise: 0,
-        sortOrder: (sortOrder += 1),
-        active: false,
-        maxStorageMb: 0,
-      },
-    });
-    planIds.push(plan.id);
-    const existing = await prisma.agencySubscription.findUnique({
-      where: { agencyId: PLATFORM_AGENCY_ID },
-      select: { id: true, planId: true },
-    });
-    const now = new Date();
-    if (existing) {
-      await prisma.agencySubscription.update({
-        where: { id: existing.id },
-        data: { planId: plan.id },
+    // The shared operator agency is shown a full plan through this file's own `LimitsService` (T-1931): putting its
+    // subscription on a 0 MB plan in the database made every other file's upload in that agency a 402 meanwhile.
+    const realLimits = limits.limitsOf.bind(limits);
+    const full = vi
+      .spyOn(limits, 'limitsOf')
+      .mockImplementation(async (agencyId, db) => {
+        const caps = await realLimits(agencyId, db);
+        return agencyId === PLATFORM_AGENCY_ID
+          ? { ...caps, storageBytes: 0 }
+          : caps;
       });
-    } else {
-      await prisma.agencySubscription.create({
-        data: {
-          agencyId: PLATFORM_AGENCY_ID,
-          planId: plan.id,
-          interval: 'MONTHLY',
-          status: 'ACTIVE',
-          pricePaise: 0,
-          currentPeriodStart: now,
-          currentPeriodEnd: new Date(now.getTime() + 30 * 86_400_000),
-        },
-      });
-    }
     let backupId: string | undefined;
     try {
       const operator = await createDeepa('BOSS', null, {
@@ -825,18 +801,9 @@ describe('Plan limits (e2e)', () => {
         before,
       );
     } finally {
+      full.mockRestore();
       if (backupId)
         await prisma.dataBackup.deleteMany({ where: { id: backupId } });
-      if (existing) {
-        await prisma.agencySubscription.update({
-          where: { id: existing.id },
-          data: { planId: existing.planId },
-        });
-      } else {
-        await prisma.agencySubscription.deleteMany({
-          where: { agencyId: PLATFORM_AGENCY_ID },
-        });
-      }
     }
   });
 

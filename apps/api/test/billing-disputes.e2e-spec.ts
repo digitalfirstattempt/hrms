@@ -1,4 +1,3 @@
-import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
@@ -10,6 +9,7 @@ import {
   type TestUser,
   bootApp,
   createDeepa,
+  deleteAgencySubscriptions,
   sessionFor,
   userIds,
 } from './helpers.js';
@@ -51,6 +51,7 @@ describe('Billing disputes (e2e)', () => {
   let prisma: PrismaService;
   const clientIds: string[] = [];
   const invoiceIds: string[] = [];
+  let agencyId: string;
   const today = indiaDay(new Date());
 
   let boss: TestUser;
@@ -82,7 +83,7 @@ describe('Billing disputes (e2e)', () => {
   async function client(managerId: string) {
     const row = await prisma.client.create({
       data: {
-        agencyId: BOOTSTRAP_AGENCY_ID,
+        agencyId,
         name: `Deepa Traders ${randomUUID().slice(0, 8)}`,
         managerId,
         createdById: boss.id,
@@ -102,7 +103,7 @@ describe('Billing disputes (e2e)', () => {
     const half = Math.floor(total / 4);
     const row = await prisma.invoice.create({
       data: {
-        agencyId: BOOTSTRAP_AGENCY_ID,
+        agencyId,
         ...invoiceNumbering(addDays(today, -40)),
         clientId: owner.id,
         clientName: owner.name,
@@ -162,12 +163,20 @@ describe('Billing disputes (e2e)', () => {
 
   beforeAll(async () => {
     ({ app, prisma } = await bootApp());
-    boss = await createDeepa('BOSS');
-    manager = await createDeepa('MANAGER', boss.id);
-    otherManager = await createDeepa('MANAGER', boss.id);
-    accounts = await createDeepa('ACCOUNTS', manager.id);
-    tl = await createDeepa('TL', manager.id);
-    recruiter = await createDeepa('RECRUITER', tl.id);
+    // A private agency (T-1931, as T-963): a dispute's notices go to every Owner of the agency, so in the shared one an
+    // Owner another spec deletes mid-request broke the notice insert (a foreign-key 409).
+    agencyId = (
+      await prisma.agency.create({
+        data: { name: `Deepa Disputes ${randomUUID().slice(0, 8)}` },
+      })
+    ).id;
+    const here = { agencyId };
+    boss = await createDeepa('BOSS', null, here);
+    manager = await createDeepa('MANAGER', boss.id, here);
+    otherManager = await createDeepa('MANAGER', boss.id, here);
+    accounts = await createDeepa('ACCOUNTS', manager.id, here);
+    tl = await createDeepa('TL', manager.id, here);
+    recruiter = await createDeepa('RECRUITER', tl.id, here);
     cookies = {
       boss: await sessionFor(boss),
       manager: await sessionFor(manager),
@@ -196,6 +205,11 @@ describe('Billing disputes (e2e)', () => {
       });
     }
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    // The private agency's own invoice and note counters go with it.
+    await prisma.invoiceNoteSeries.deleteMany({ where: { agencyId } });
+    await prisma.invoiceSeries.deleteMany({ where: { agencyId } });
+    await deleteAgencySubscriptions(prisma, [agencyId]);
+    await prisma.agency.deleteMany({ where: { id: agencyId } });
     await app.close();
   });
 
