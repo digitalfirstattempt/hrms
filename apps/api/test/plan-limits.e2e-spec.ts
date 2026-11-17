@@ -795,12 +795,15 @@ describe('Plan limits (e2e)', () => {
       backupId = (made.body as { id: string }).id;
       const finished = await prisma.dataBackup.findUniqueOrThrow({
         where: { id: backupId },
-        select: { status: true, scope: true },
+        select: { status: true, scope: true, sizeBytes: true },
       });
       expect(finished).toMatchObject({ status: 'DONE', scope: 'PLATFORM' });
-      expect((await limits.usageOf(PLATFORM_AGENCY_ID)).STORAGE_BYTES).toBe(
-        before,
-      );
+      // Other files' small uploads to the shared agency can grow its usage while this runs (T-1932), so the check is
+      // that the growth stays below the backup's size: a counted platform backup (a dump of every table) would pass it.
+      const grown =
+        (await limits.usageOf(PLATFORM_AGENCY_ID)).STORAGE_BYTES - before;
+      expect(grown).toBeGreaterThanOrEqual(0);
+      expect(grown).toBeLessThan(finished.sizeBytes ?? 0);
     } finally {
       full.mockRestore();
       if (backupId)
