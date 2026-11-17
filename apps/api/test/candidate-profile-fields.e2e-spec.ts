@@ -135,7 +135,10 @@ describe('Candidate profile fields (e2e, T-1647)', () => {
 
   it('reads a resume for the form without storing anything', async () => {
     const { cookie } = await recruiter();
-    const before = await prisma.candidate.count();
+    // Counted for this file's people only: other files add candidates to the shared database meanwhile (T-1932).
+    const mine = () =>
+      prisma.candidate.count({ where: { ownerId: { in: userIds } } });
+    const before = await mine();
     const res = await http()
       .post('/api/v1/candidates/resume-parse')
       .set('Cookie', cookie)
@@ -160,7 +163,7 @@ describe('Candidate profile fields (e2e, T-1647)', () => {
       dateOfBirth: '1995-03-10',
       gender: 'FEMALE',
     });
-    expect(await prisma.candidate.count()).toBe(before);
+    expect(await mine()).toBe(before);
   });
 
   it('answers textFound false for a file with no readable text, and 400 for a wrong type or no file', async () => {

@@ -541,7 +541,10 @@ describe('Deployment timesheets (e2e)', () => {
     await post(manager, `/timesheets/${sheet.body.id}/verify`, {}).then((r) =>
       r.expect(201),
     );
-    await upload(manager, sheet.body.id, PDF, 'approval.pdf');
+    // Checked here, so a refused upload (a 402 while the shared agency's plan was full, T-1932) is named as the cause.
+    expect(
+      (await upload(manager, sheet.body.id, PDF, 'approval.pdf')).status,
+    ).toBe(201);
     await post(manager, `/timesheets/${sheet.body.id}/client-approval`, {
       approverName: 'Deepa',
       approvedOn: indiaDay(new Date()),

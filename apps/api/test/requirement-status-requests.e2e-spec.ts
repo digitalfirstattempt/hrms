@@ -1,4 +1,3 @@
-import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
@@ -8,6 +7,7 @@ import {
   type TestUser,
   bootApp,
   createDeepa,
+  deleteAgencySubscriptions,
   sessionFor,
   userIds,
 } from './helpers.js';
@@ -26,6 +26,7 @@ describe('Requirement hold and close approval (e2e)', () => {
   let other: TestUser;
   let recruiter: TestUser;
   let clientId: string;
+  let agencyId: string;
 
   const http = () => request(app.getHttpServer());
   const get = (cookie: string, path: string) =>
@@ -60,17 +61,24 @@ describe('Requirement hold and close approval (e2e)', () => {
 
   beforeAll(async () => {
     ({ app, prisma } = await bootApp());
-    boss = await createDeepa('BOSS');
-    manager = await createDeepa('MANAGER', boss.id);
-    other = await createDeepa('MANAGER', boss.id);
-    recruiter = await createDeepa('RECRUITER', manager.id);
+    // A private agency (T-1932, as T-963): a request tells every Owner of the agency, so in the shared one an Owner
+    // another spec deletes mid-request broke the notice insert (a foreign-key 409).
+    agencyId = (
+      await prisma.agency.create({
+        data: { name: `Deepa Job Status ${randomUUID().slice(0, 8)}` },
+      })
+    ).id;
+    boss = await createDeepa('BOSS', null, { agencyId });
+    manager = await createDeepa('MANAGER', boss.id, { agencyId });
+    other = await createDeepa('MANAGER', boss.id, { agencyId });
+    recruiter = await createDeepa('RECRUITER', manager.id, { agencyId });
     c.boss = await sessionFor(boss);
     c.manager = await sessionFor(manager);
     c.other = await sessionFor(other);
     c.recruiter = await sessionFor(recruiter);
     const client = await prisma.client.create({
       data: {
-        agencyId: BOOTSTRAP_AGENCY_ID,
+        agencyId,
         name: `Deepa ${run} Textiles`,
         managerId: manager.id,
         createdById: boss.id,
@@ -101,6 +109,8 @@ describe('Requirement hold and close approval (e2e)', () => {
       });
     }
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    await deleteAgencySubscriptions(prisma, [agencyId]);
+    await prisma.agency.deleteMany({ where: { id: agencyId } });
     await app.close();
   });
 
@@ -166,11 +176,11 @@ describe('Requirement hold and close approval (e2e)', () => {
   });
 
   it('an approved hold moves the openings into the on-hold count of the vacancy inventory', async () => {
-    const other2 = await createDeepa('MANAGER', boss.id);
+    const other2 = await createDeepa('MANAGER', boss.id, { agencyId });
     const cookie = await sessionFor(other2);
     const own = await prisma.client.create({
       data: {
-        agencyId: BOOTSTRAP_AGENCY_ID,
+        agencyId,
         name: `Deepa ${run} Inventory`,
         managerId: other2.id,
         createdById: boss.id,

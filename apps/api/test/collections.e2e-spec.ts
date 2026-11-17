@@ -816,9 +816,12 @@ describe('Collections follow-up (e2e)', () => {
   describe('escalation notices', () => {
     it("tells the Owner and the client's Manager, never the person who raised it", async () => {
       const id = await invoice(own, -12);
-      const before = await prisma.notification.count({
-        where: { kind: 'COLLECTION_ESCALATED' },
-      });
+      // Only this file's people are counted: other files add and delete escalation notices meanwhile (T-1932).
+      const mine = () =>
+        prisma.notification.count({
+          where: { kind: 'COLLECTION_ESCALATED', userId: { in: userIds } },
+        });
+      const before = await mine();
       const res = await api(cookies.accounts).post(`/${id}/escalations`, {
         note: 'Hand over',
       });
@@ -836,11 +839,7 @@ describe('Collections follow-up (e2e)', () => {
       expect(to).toContain(manager.id);
       expect(to).not.toContain(accounts.id);
       expect(to).not.toContain(otherManager.id);
-      expect(
-        await prisma.notification.count({
-          where: { kind: 'COLLECTION_ESCALATED' },
-        }),
-      ).toBeGreaterThan(before);
+      expect(await mine()).toBeGreaterThan(before);
     });
 
     it('writes none when the raise is refused', async () => {
