@@ -44,17 +44,21 @@ export class DeductionOverridesController {
   @Get()
   @ApiOkResponse({ type: DeductionOverridePage })
   @ApiForbiddenResponse({ description: 'Only the Owner reads them.' })
-  list(@Query() query: DeductionOverrideQuery): Promise<DeductionOverridePage> {
-    return this.overrides.list(query);
+  list(
+    @CurrentUser() user: SessionUser,
+    @Query() query: DeductionOverrideQuery,
+  ): Promise<DeductionOverridePage> {
+    return this.overrides.list(user, query);
   }
 
   @Get('changes')
   @ApiOkResponse({ type: DeductionOverrideChangePage })
   @ApiForbiddenResponse({ description: 'Only the Owner reads the log.' })
   changes(
+    @CurrentUser() user: SessionUser,
     @Query() query: PaginationQuery,
   ): Promise<DeductionOverrideChangePage> {
-    return this.overrides.changes(query);
+    return this.overrides.changes(user, query);
   }
 
   @Post()
