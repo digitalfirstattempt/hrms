@@ -181,11 +181,14 @@ describe('Job description writer (e2e, T-801)', () => {
     });
 
     it('is never saved: no requirement is created or changed', async () => {
-      const before = await prisma.requirement.count();
+      // Counted for this file's people only: other files add requirements to the shared database meanwhile (T-1932).
+      const mine = () =>
+        prisma.requirement.count({ where: { createdById: { in: userIds } } });
+      const before = await mine();
       await draft(people.MANAGER, { title: 'Accountant' }).then((r) =>
         expect(r.status).toBe(201),
       );
-      expect(await prisma.requirement.count()).toBe(before);
+      expect(await mine()).toBe(before);
     });
 
     it('refuses a missing title, a too long value and an unknown field with 400, calling nothing', async () => {
