@@ -1,12 +1,19 @@
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
 import tsconfigPaths from 'vite-tsconfig-paths';
+
+// Specs whose requests notify every platform admin (support requests, agency registrations, T-1932). Platform admins
+// all live in the one platform agency, which other files fill with admins and delete in their `afterAll`, so a notice
+// insert could hit a person deleted mid-request (a foreign-key 409). These files run after the rest, one at a time.
+const PLATFORM_NOTICE_SPECS = [
+  'test/support-requests.e2e-spec.ts',
+  'test/agency-registration.e2e-spec.ts',
+];
 
 export default defineConfig({
   plugins: [tsconfigPaths()],
   test: {
     globals: true,
     root: './',
-    include: ['**/*.e2e-spec.ts'],
     // Refuses a non-loopback DATABASE_URL or production before any test touches the database.
     globalSetup: ['./test/global-setup.ts'],
     // Opt-in `E2E_NOW` clock for date-dependent runs (T-799); does nothing when unset.
@@ -29,5 +36,25 @@ export default defineConfig({
       include: ['src/common/data-scope.ts'],
       reporter: ['text'],
     },
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: 'e2e',
+          include: ['**/*.e2e-spec.ts'],
+          exclude: [...configDefaults.exclude, ...PLATFORM_NOTICE_SPECS],
+          sequence: { groupOrder: 0 },
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: 'platform-notices',
+          include: PLATFORM_NOTICE_SPECS,
+          sequence: { groupOrder: 1 },
+          fileParallelism: false,
+        },
+      },
+    ],
   },
 });
