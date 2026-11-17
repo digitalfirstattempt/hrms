@@ -1,4 +1,3 @@
-import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomInt, randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES, VENDOR_ONBOARDING_STATES } from '@fa/shared';
@@ -8,6 +7,7 @@ import {
   type TestUser,
   bootApp,
   createDeepa,
+  deleteAgencySubscriptions,
   sessionFor,
   userIds,
   acceptedAgreement,
@@ -28,6 +28,9 @@ describe('Vendor onboarding tracker (e2e)', () => {
   const http = () => request(app.getHttpServer());
   const run = randomUUID().slice(0, 8);
   const vendorIds: string[] = [];
+  // A private agency (T-1931, as T-963): a vendor's file notifies every Owner of the agency, so in the shared one an
+  // Owner another spec deletes mid-request broke the notice insert (a foreign-key 409).
+  let agencyId: string;
   let boss: TestUser;
   let manager: TestUser;
   let otherManager: TestUser;
@@ -64,7 +67,7 @@ describe('Vendor onboarding tracker (e2e)', () => {
   ) {
     const vendor = await prisma.vendor.create({
       data: {
-        agencyId: BOOTSTRAP_AGENCY_ID,
+        agencyId,
         name: `Deepa ${run} ${label}`,
         city: 'Pune',
         contactName: 'Deepa',
@@ -82,12 +85,16 @@ describe('Vendor onboarding tracker (e2e)', () => {
 
   beforeAll(async () => {
     ({ app, prisma } = await bootApp());
-    boss = await createDeepa('BOSS');
-    manager = await createDeepa('MANAGER', boss.id);
-    otherManager = await createDeepa('MANAGER', boss.id);
-    const tl = await createDeepa('TL', manager.id);
-    const recruiter = await createDeepa('RECRUITER', tl.id);
-    const accounts = await createDeepa('ACCOUNTS', manager.id);
+    agencyId = (
+      await prisma.agency.create({ data: { name: `Deepa Onboarding ${run}` } })
+    ).id;
+    const here = { agencyId };
+    boss = await createDeepa('BOSS', null, here);
+    manager = await createDeepa('MANAGER', boss.id, here);
+    otherManager = await createDeepa('MANAGER', boss.id, here);
+    const tl = await createDeepa('TL', manager.id, here);
+    const recruiter = await createDeepa('RECRUITER', tl.id, here);
+    const accounts = await createDeepa('ACCOUNTS', manager.id, here);
     c.boss = await sessionFor(boss);
     c.manager = await sessionFor(manager);
     c.other = await sessionFor(otherManager);
@@ -127,6 +134,8 @@ describe('Vendor onboarding tracker (e2e)', () => {
       });
     }
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    await deleteAgencySubscriptions(prisma, [agencyId]);
+    await prisma.agency.deleteMany({ where: { id: agencyId } });
     await app.close();
   });
 

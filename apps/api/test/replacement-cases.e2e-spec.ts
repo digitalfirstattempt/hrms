@@ -590,8 +590,9 @@ describe('Replacement cases (e2e)', () => {
     await setDeadline(3);
     await service.raiseDue();
     expect(await keys()).toEqual([`replacement:${id}:3`]);
-    // Running the job again sends no second notice.
-    expect(await service.raiseDue()).toBe(0);
+    // Running the job again sends no second notice. The sweep's count covers every open case in the shared database
+    // (other files add theirs while this one runs, T-1931), so only this case's notices are compared.
+    await service.raiseDue();
     expect(await keys()).toEqual([`replacement:${id}:3`]);
 
     // The bell no longer writes notices: loading it adds nothing.
