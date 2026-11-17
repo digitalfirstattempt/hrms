@@ -1,4 +1,3 @@
-import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomUUID } from 'node:crypto';
 import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -12,6 +11,7 @@ import {
   type TestUser,
   bootApp,
   createDeepa,
+  deleteAgencySubscriptions,
   sessionFor,
   userIds,
 } from './helpers.js';
@@ -24,6 +24,9 @@ describe('Contract renewal and rate escalation (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
   let uploadDir: string;
+  // A private agency (T-1932, as T-963): a revision request tells every Owner of the agency, so in the shared one an
+  // Owner another spec deletes mid-request broke the notice insert (a foreign-key 409).
+  let agencyId: string;
   const previousUploadDir = process.env.UPLOAD_DIR;
   const today = indiaDay(new Date());
 
@@ -38,15 +41,15 @@ describe('Contract renewal and rate escalation (e2e)', () => {
     http().get(url).set('Cookie', cookie);
 
   async function org() {
-    const boss = await createDeepa('BOSS');
-    const manager = await createDeepa('MANAGER', boss.id);
-    const other = await createDeepa('MANAGER', boss.id);
-    const tl = await createDeepa('TL', manager.id);
-    const accounts = await createDeepa('ACCOUNTS', manager.id);
-    const rec = await createDeepa('RECRUITER', tl.id);
+    const boss = await createDeepa('BOSS', null, { agencyId });
+    const manager = await createDeepa('MANAGER', boss.id, { agencyId });
+    const other = await createDeepa('MANAGER', boss.id, { agencyId });
+    const tl = await createDeepa('TL', manager.id, { agencyId });
+    const accounts = await createDeepa('ACCOUNTS', manager.id, { agencyId });
+    const rec = await createDeepa('RECRUITER', tl.id, { agencyId });
     const client = await prisma.client.create({
       data: {
-        agencyId: BOOTSTRAP_AGENCY_ID,
+        agencyId,
         name: `Deepa Textiles ${randomUUID().slice(0, 8)}`,
         managerId: manager.id,
         createdById: manager.id,
@@ -108,6 +111,11 @@ describe('Contract renewal and rate escalation (e2e)', () => {
     uploadDir = await mkdtemp(join(tmpdir(), 'fa-t908-uploads-'));
     process.env.UPLOAD_DIR = uploadDir;
     ({ app, prisma } = await bootApp());
+    agencyId = (
+      await prisma.agency.create({
+        data: { name: `Deepa Renewals ${randomUUID().slice(0, 8)}` },
+      })
+    ).id;
   });
 
   afterAll(async () => {
@@ -133,6 +141,8 @@ describe('Contract renewal and rate escalation (e2e)', () => {
       });
     }
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    await deleteAgencySubscriptions(prisma, [agencyId]);
+    await prisma.agency.deleteMany({ where: { id: agencyId } });
     await app.close();
     if (previousUploadDir === undefined) delete process.env.UPLOAD_DIR;
     else process.env.UPLOAD_DIR = previousUploadDir;

@@ -435,7 +435,7 @@ describe('Data migration undo (e2e)', () => {
     const res = await undo(run.runId as string);
     expect(res.status).toBe(409);
     expect(res.body.message).toMatch(
-      /^The candidate CAND-\d{4} \(old id L-.+\) was changed after the import/,
+      /^The candidate CAND-\d{4,} \(old id L-.+\) was changed after the import/,
     );
 
     // A run that created nothing has nothing to undo.
@@ -560,7 +560,7 @@ describe('Data migration undo (e2e)', () => {
     const res = await undo(run.runId as string);
     expect(res.status).toBe(409);
     expect(res.body.message).toMatch(
-      /^The candidate CAND-\d{4} \(old id N-.+-1\) has a note, so it cannot be undone\.$/,
+      /^The candidate CAND-\d{4,} \(old id N-.+-1\) has a note, so it cannot be undone\.$/,
     );
     expect(
       await prisma.candidate.count({
