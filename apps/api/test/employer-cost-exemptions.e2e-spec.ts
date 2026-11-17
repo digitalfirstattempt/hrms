@@ -7,7 +7,10 @@ import {
   type TestUser,
   bootApp,
   createDeepa,
+  deleteAgencyPayroll,
+  deleteOwnAgency,
   sessionFor,
+  useOwnAgency,
   userIds,
 } from './helpers.js';
 
@@ -20,6 +23,7 @@ const COST = 'T1100 Employer PF';
 describe('Employer cost exemptions (e2e, T-1100)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
+  let agencyId: string;
   let boss: TestUser;
   let manager: TestUser;
   let accounts: TestUser;
@@ -46,13 +50,6 @@ describe('Employer cost exemptions (e2e, T-1100)', () => {
     const res = await call(accounts, 'post', '/api/v1/payslips/run', {
       month: MONTH,
     });
-    const others = { month: MONTH_DATE, userId: { notIn: userIds } };
-    await prisma.payslipDeduction.deleteMany({ where: { payslip: others } });
-    await prisma.payslipEarning.deleteMany({ where: { payslip: others } });
-    await prisma.payslipEmployerContribution.deleteMany({
-      where: { payslip: others },
-    });
-    await prisma.payslip.deleteMany({ where: others });
     return res;
   };
   const lineOf = async (user: TestUser) =>
@@ -73,6 +70,7 @@ describe('Employer cost exemptions (e2e, T-1100)', () => {
 
   beforeAll(async () => {
     ({ app, prisma } = await bootApp());
+    agencyId = await useOwnAgency();
     boss = await createDeepa('BOSS');
     manager = await createDeepa('MANAGER', boss.id);
     accounts = await createDeepa('ACCOUNTS', manager.id);
@@ -97,31 +95,14 @@ describe('Employer cost exemptions (e2e, T-1100)', () => {
   });
 
   afterAll(async () => {
-    const mine = {
-      OR: [{ userId: { in: userIds } }, { generatedById: { in: userIds } }],
-    };
-    await prisma.payslipEmployerContribution.deleteMany({
-      where: { payslip: mine },
-    });
-    await prisma.payslip.deleteMany({ where: mine });
-    await prisma.employerCostExemptionChange.deleteMany({
-      where: { changedById: { in: userIds } },
-    });
-    await prisma.employerCostExemption.deleteMany({
-      where: { createdById: { in: userIds } },
-    });
-    await prisma.employerContributionComponentChange.deleteMany({
-      where: { changedById: { in: userIds } },
-    });
-    await prisma.employerContributionComponent.deleteMany({
-      where: { createdById: { in: userIds } },
-    });
+    await deleteAgencyPayroll(prisma, agencyId);
     for (const role of [...ROLES].reverse()) {
       await prisma.user.deleteMany({
         where: { id: { in: userIds }, role, reportsToId: { not: null } },
       });
     }
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    await deleteOwnAgency(prisma);
     await app.close();
   });
 

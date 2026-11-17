@@ -1,4 +1,3 @@
-import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
@@ -8,13 +7,17 @@ import {
   type TestUser,
   bootApp,
   createDeepa,
+  deleteAgencyPayroll,
+  deleteOwnAgency,
   sessionFor,
+  useOwnAgency,
   userIds,
 } from './helpers.js';
 
 describe('Deployment lifecycle and settlement (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
+  let agencyId: string;
 
   const http = () => request(app.getHttpServer());
 
@@ -54,7 +57,7 @@ describe('Deployment lifecycle and settlement (e2e)', () => {
   async function seedClient(manager: TestUser) {
     return prisma.client.create({
       data: {
-        agencyId: BOOTSTRAP_AGENCY_ID,
+        agencyId,
         name: `Deepa Textiles ${randomUUID().slice(0, 8)}`,
         managerId: manager.id,
         createdById: manager.id,
@@ -73,6 +76,7 @@ describe('Deployment lifecycle and settlement (e2e)', () => {
 
   beforeAll(async () => {
     ({ app, prisma } = await bootApp());
+    agencyId = await useOwnAgency();
   });
 
   afterAll(async () => {
@@ -86,9 +90,7 @@ describe('Deployment lifecycle and settlement (e2e)', () => {
     await prisma.incentiveRule.deleteMany({
       where: { createdById: { in: userIds } },
     });
-    await prisma.earningComponent.deleteMany({
-      where: { createdById: { in: userIds } },
-    });
+    await deleteAgencyPayroll(prisma, agencyId);
     await prisma.deploymentSettlement.deleteMany({ where: deployments });
     await prisma.employeeDeploymentEvent.deleteMany({ where: deployments });
     await prisma.employeeDeploymentChange.deleteMany({ where: deployments });
@@ -107,6 +109,7 @@ describe('Deployment lifecycle and settlement (e2e)', () => {
       });
     }
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    await deleteOwnAgency(prisma);
     await app.close();
   });
 
@@ -735,16 +738,16 @@ describe('Deployment lifecycle and settlement (e2e)', () => {
         generatedById: boss.id,
       },
     });
-    await post(accounts, `/deployments/${dep.id}/settlement/approve`).then(
-      (r) => r.expect(409),
+    await post(accounts, `/deployments/${dep.id}/settlement/approve`).then((r) =>
+      r.expect(409),
     );
     const again = await post(
       accounts,
       `/deployments/${dep.id}/settlement/calculate`,
     ).then((r) => r.expect(201));
     expect(again.body).toMatchObject({ coveredByPayslip: true, netPaise: 0 });
-    await post(accounts, `/deployments/${dep.id}/settlement/approve`).then(
-      (r) => r.expect(201),
+    await post(accounts, `/deployments/${dep.id}/settlement/approve`).then((r) =>
+      r.expect(201),
     );
     await prisma.payslip.deleteMany({ where: { userId: person.id } });
   });
@@ -875,7 +878,7 @@ describe('Deployment lifecycle and settlement (e2e)', () => {
     await setSalary(person.id, 3_000_000);
     const rule = await prisma.incentiveRule.create({
       data: {
-        agencyId: BOOTSTRAP_AGENCY_ID,
+        agencyId,
         name: `Deepa rule ${randomUUID().slice(0, 8)}`,
         roleScope: 'RECRUITER',
         kind: 'PER_JOINING',
@@ -906,10 +909,10 @@ describe('Deployment lifecycle and settlement (e2e)', () => {
       lastWorkingDay: LAST,
       reason: 'Resigned.',
     }).then((r) => r.expect(201));
-    // The component exists only while the draft is worked out: the agency's components are shared by parallel files.
+    // The component exists only while the draft is worked out, so this file's other settlements never see it.
     const component = await prisma.earningComponent.create({
       data: {
-        agencyId: BOOTSTRAP_AGENCY_ID,
+        agencyId,
         name: `Deepa allowance ${randomUUID().slice(0, 8)}`,
         kind: 'PERCENT_OF_GROSS',
         value: 1000,

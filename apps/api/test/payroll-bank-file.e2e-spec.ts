@@ -7,7 +7,10 @@ import {
   type TestUser,
   bootApp,
   createDeepa,
+  deleteAgencyPayroll,
+  deleteOwnAgency,
   sessionFor,
+  useOwnAgency,
   userIds,
 } from './helpers.js';
 
@@ -21,6 +24,7 @@ const ACCOUNT = '123456789012';
 describe('Bank file and statement import (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
+  let agencyId: string;
   let boss: TestUser;
   let accounts: TestUser;
   let manager: TestUser;
@@ -92,19 +96,14 @@ describe('Bank file and statement import (e2e)', () => {
 
   beforeAll(async () => {
     ({ app, prisma } = await bootApp());
+    agencyId = await useOwnAgency();
     boss = await createDeepa('BOSS');
     accounts = await createDeepa('ACCOUNTS');
     manager = await createDeepa('MANAGER');
   });
 
   afterAll(async () => {
-    const mine = { payslip: { userId: { in: userIds } } };
-    await prisma.payslipDisbursementEvent.deleteMany({
-      where: { disbursement: mine },
-    });
-    await prisma.payslipDisbursement.deleteMany({ where: mine });
-    await prisma.payslipApprovalEvent.deleteMany({ where: mine });
-    await prisma.payslip.deleteMany({ where: { userId: { in: userIds } } });
+    await deleteAgencyPayroll(prisma, agencyId);
     await prisma.employeeIdentityEvent.deleteMany({
       where: { employeeId: { in: userIds } },
     });
@@ -117,6 +116,7 @@ describe('Bank file and statement import (e2e)', () => {
       });
     }
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    await deleteOwnAgency(prisma);
     await app.close();
   });
 
