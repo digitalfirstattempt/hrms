@@ -37,4 +37,37 @@ describe('statementCsv', () => {
       '',
     ]);
   });
+
+  it('writes negative amounts and balances as plain numbers, still guarding text', () => {
+    const csv = statementCsv(
+      [
+        {
+          key: 'TDS:a',
+          date: '2026-03-12',
+          kind: 'TDS',
+          candidate: null,
+          code: null,
+          detail: '-Deepa note',
+          amountPaise: -54000,
+          balancePaise: -4000,
+        },
+      ],
+      {
+        submissionsCount: 0,
+        joiningsCount: 0,
+        ticketsCount: 0,
+        openingPaise: 50000,
+        earningsPaise: 0,
+        deductionsPaise: 54000,
+        paidPaise: 0,
+        closingPaise: -4000,
+      },
+      '2026-03-01',
+    );
+    expect(csv.split('\r\n').slice(1, 4)).toEqual([
+      '2026-03-01,Opening balance,,,,,500.00',
+      "2026-03-12,TDS withheld,,,'-Deepa note,-540.00,-40.00",
+      ',Closing balance,,,,,-40.00',
+    ]);
+  });
 });
