@@ -999,6 +999,7 @@ model User {
   billingMinimumRequestsDecided         ClientBillingMinimumRequest[]         @relation("BillingMinimumRequestDecidedBy")
   siteBillingSet                        ClientSiteBilling[]                   @relation("SiteBillingSetBy")
   billingSitesSet                       ClientBillingSite[]                   @relation("BillingSiteSetBy")
+  siteRatesSet                          ClientSiteRate[]                      @relation("SiteRateSetBy")
   siteBillingChangesMade                ClientSiteBillingChange[]             @relation("SiteBillingChangeBy")
   staffingExtrasRecorded                StaffingExtra[]                       @relation("StaffingExtraCreatedBy")
   staffingExtrasApproved                StaffingExtra[]                       @relation("StaffingExtraApprovedBy")
@@ -1556,6 +1557,8 @@ model Client {
   billingMinimumRequests   ClientBillingMinimumRequest[]
   siteBilling              ClientSiteBilling?
   billingSites             ClientBillingSite[]
+  /// Earlier rates of the client's billing sites (T-2111, D-2381).
+  siteRates                ClientSiteRate[]
   /// The cities the client hires for (T-2051, D-2130); the list and the city search read them.
   locations                ClientLocation[]
   /// The GST certificate's files, versioned (T-1701, D-2131). The highest version is current.
@@ -8752,6 +8755,9 @@ model ClientBillingSite {
   /// set (CHECK); null = the contract price.
   ratePaise       Int?
   rateBasisPoints Int?
+  /// The first day of the month the rate above applies from (T-2111, D-2381); null = every month. Earlier months take the
+  /// site's `client_site_rates` row in force then, else the contract price.
+  rateFrom        DateTime?        @db.Date
   updatedById     String
   createdAt       DateTime         @default(now())
   updatedAt       DateTime         @updatedAt
@@ -8762,6 +8768,28 @@ model ClientBillingSite {
   @@unique([clientId, siteKey])
   @@index([updatedById])
   @@map("client_billing_sites")
+}
+
+/// A rate a billing site had before its current one (T-2111, D-2381): it applies from `fromMonth` (the first day of a
+/// month; null = from the start) until the next earlier rate or the site's `rateFrom`. Written only by the site billing
+/// `PUT` when a rate changes from a later month; removed with the site. Both rates null = the contract price then.
+model ClientSiteRate {
+  id              String    @id @default(uuid())
+  clientId        String
+  siteKey         String
+  fromMonth       DateTime? @db.Date
+  ratePaise       Int?
+  rateBasisPoints Int?
+  createdById     String
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  client    Client @relation(fields: [clientId], references: [id])
+  createdBy User   @relation("SiteRateSetBy", fields: [createdById], references: [id])
+
+  @@unique([clientId, siteKey, fromMonth])
+  @@index([createdById])
+  @@map("client_site_rates")
 }
 
 /// Audit log of site billing (T-910, D-405): one row per mode change and per site added, changed or removed.
@@ -8784,6 +8812,9 @@ model ClientSiteBillingChange {
   toRatePaise         Int?
   fromRateBasisPoints Int?
   toRateBasisPoints   Int?
+  /// The month the site's rate applies from, before and after (T-2111, D-2381).
+  fromRateFrom        DateTime?         @db.Date
+  toRateFrom          DateTime?         @db.Date
   changedById         String
   createdAt           DateTime          @default(now())
 

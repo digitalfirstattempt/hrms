@@ -8,10 +8,17 @@ import {
   siteKeyOf,
   siteRateError,
   type SiteBillingMode,
+  type SiteRate,
+  type SiteTaxTreatment,
 } from '@fa/shared';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { clientScope } from '../common/data-scope.js';
-import { indiaDay } from '../common/date-only.js';
+import {
+  fromDbDate,
+  indiaDay,
+  monthLabel,
+  toDbDate,
+} from '../common/date-only.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -23,11 +30,12 @@ import type {
 } from './dto/site-billing.response.js';
 import { FeeRevisionsService } from './fee-revisions.service.js';
 import { CLIENT_NOT_FOUND, lockClient } from './lock-client.js';
+import { siteRateInMonth, type EarlierSiteRate } from './site-rates.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
 type Db = Pick<
   Prisma.TransactionClient,
-  'clientSiteBilling' | 'clientBillingSite'
+  'clientSiteBilling' | 'clientBillingSite' | 'clientSiteRate'
 >;
 
 const WHO = { select: { id: true, name: true } } as const;
@@ -40,11 +48,63 @@ const SITE_SELECT = {
   taxTreatment: true,
   ratePaise: true,
   rateBasisPoints: true,
+  rateFrom: true,
+} as const;
+
+const EARLIER_SELECT = {
+  siteKey: true,
+  fromMonth: true,
+  ratePaise: true,
+  rateBasisPoints: true,
 } as const;
 
 /** What a site's invoice carries, found by `siteKeyOf` (D-405, D-407). */
-export interface SiteDetails extends BillingSiteResponse {
+export interface SiteDetails {
+  site: string;
   siteKey: string;
+  costCentre: string | null;
+  gstin: string | null;
+  address: string | null;
+  taxTreatment: SiteTaxTreatment;
+  ratePaise: number | null;
+  rateBasisPoints: number | null;
+  /** The first day of the month the rate applies from (T-2111); null = every month. */
+  rateFrom: Date | null;
+}
+
+type EarlierRow = {
+  siteKey: string;
+  fromMonth: Date | null;
+  ratePaise: number | null;
+  rateBasisPoints: number | null;
+};
+
+/** `YYYY-MM-01` as stored → `YYYY-MM` as sent. */
+const monthOf = (d: Date | null) => fromDbDate(d)?.slice(0, 7) ?? null;
+
+const earlierOf = (rows: EarlierRow[], key: string): EarlierSiteRate[] =>
+  rows
+    .filter((r) => r.siteKey === key)
+    .map((r) => ({
+      fromMonth: fromDbDate(r.fromMonth),
+      ratePaise: r.ratePaise,
+      rateBasisPoints: r.rateBasisPoints,
+    }))
+    .sort((a, b) => ((a.fromMonth ?? '') < (b.fromMonth ?? '') ? -1 : 1));
+
+function toSiteResponse(
+  s: SiteDetails,
+  earlier: EarlierRow[],
+): BillingSiteResponse {
+  const { siteKey, rateFrom, ...rest } = s;
+  return {
+    ...rest,
+    rateFrom: monthOf(rateFrom),
+    earlierRates: earlierOf(earlier, siteKey).map((e) => ({
+      ...e,
+      fromMonth: e.fromMonth?.slice(0, 7) ?? null,
+    })),
+  };
 }
 
 /**
@@ -67,7 +127,7 @@ export class ClientSiteBillingService {
     now: Date = new Date(),
   ): Promise<SiteBillingResponse> {
     await this.assertInScope(caller, clientId, this.prisma);
-    const [row, sites] = await Promise.all([
+    const [row, sites, earlier] = await Promise.all([
       this.prisma.clientSiteBilling.findUnique({
         where: { clientId },
         select: {
@@ -81,6 +141,10 @@ export class ClientSiteBillingService {
         select: SITE_SELECT,
         orderBy: [{ siteKey: 'asc' }],
       }),
+      this.prisma.clientSiteRate.findMany({
+        where: { clientId },
+        select: EARLIER_SELECT,
+      }),
     ]);
     const mode: SiteBillingMode = row?.mode ?? 'CONSOLIDATED';
     // The fee model may have changed after PER_SITE was saved (to a retainer); say so rather than hide it (D-406).
@@ -93,7 +157,7 @@ export class ClientSiteBillingService {
         .find((e) => e !== null) ?? null;
     return {
       mode,
-      sites: sites.map(({ siteKey: _key, ...rest }) => rest),
+      sites: sites.map((s) => toSiteResponse(s, earlier)),
       updatedAt: row?.updatedAt.toISOString() ?? null,
       updatedBy: row?.updatedBy ?? null,
       warning: terms
@@ -143,16 +207,18 @@ export class ClientSiteBillingService {
         );
       }
 
-      const [row, current] = await Promise.all([
-        tx.clientSiteBilling.findUnique({
-          where: { clientId },
-          select: { mode: true },
-        }),
-        tx.clientBillingSite.findMany({
-          where: { clientId },
-          select: SITE_SELECT,
-        }),
-      ]);
+      const row = await tx.clientSiteBilling.findUnique({
+        where: { clientId },
+        select: { mode: true },
+      });
+      const current = await tx.clientBillingSite.findMany({
+        where: { clientId },
+        select: SITE_SELECT,
+      });
+      const earlierRows = await tx.clientSiteRate.findMany({
+        where: { clientId },
+        select: EARLIER_SELECT,
+      });
       const was: SiteBillingMode = row?.mode ?? 'CONSOLIDATED';
       if (was !== dto.mode) {
         await tx.clientSiteBilling.upsert({
@@ -179,6 +245,21 @@ export class ClientSiteBillingService {
         const taxTreatment = site.taxTreatment ?? 'STANDARD';
         const ratePaise = site.ratePaise ?? null;
         const rateBasisPoints = site.rateBasisPoints ?? null;
+        // A dated rate change keeps the old rate for the months before it (T-2111, D-2381).
+        const oldFrom = fromDbDate(old?.rateFrom ?? null);
+        const asked = site.rateFrom ? `${site.rateFrom}-01` : undefined;
+        const earlier = earlierOf(earlierRows, key);
+        const last = earlier.at(-1);
+        if (asked !== undefined && last?.fromMonth && asked <= last.fromMonth) {
+          throw new BadRequestException(
+            `${site.site}: an earlier rate began in ${monthLabel(last.fromMonth.slice(0, 7))}, so the rate must start in a later month.`,
+          );
+        }
+        const rateFrom = asked ?? oldFrom;
+        const rateChanged =
+          !old ||
+          old.ratePaise !== ratePaise ||
+          old.rateBasisPoints !== rateBasisPoints;
         if (
           old &&
           old.site === site.site &&
@@ -186,10 +267,33 @@ export class ClientSiteBillingService {
           old.gstin === gstin &&
           old.address === address &&
           old.taxTreatment === taxTreatment &&
-          old.ratePaise === ratePaise &&
-          old.rateBasisPoints === rateBasisPoints
+          !rateChanged &&
+          oldFrom === rateFrom
         ) {
           continue;
+        }
+        const oldHadRate =
+          old !== undefined &&
+          (old.ratePaise !== null ||
+            old.rateBasisPoints !== null ||
+            oldFrom !== null);
+        if (
+          old &&
+          rateChanged &&
+          oldHadRate &&
+          asked !== undefined &&
+          (oldFrom === null || asked > oldFrom)
+        ) {
+          await tx.clientSiteRate.create({
+            data: {
+              clientId,
+              siteKey: key,
+              fromMonth: old.rateFrom,
+              ratePaise: old.ratePaise,
+              rateBasisPoints: old.rateBasisPoints,
+              createdById: caller.id,
+            },
+          });
         }
         await tx.clientBillingSite.upsert({
           where: { clientId_siteKey: { clientId, siteKey: key } },
@@ -203,6 +307,7 @@ export class ClientSiteBillingService {
             taxTreatment,
             ratePaise,
             rateBasisPoints,
+            rateFrom: toDbDate(rateFrom),
             updatedById: caller.id,
           },
           update: {
@@ -213,6 +318,7 @@ export class ClientSiteBillingService {
             taxTreatment,
             ratePaise,
             rateBasisPoints,
+            rateFrom: toDbDate(rateFrom),
             updatedById: caller.id,
           },
         });
@@ -231,12 +337,18 @@ export class ClientSiteBillingService {
             toRatePaise: ratePaise,
             fromRateBasisPoints: old?.rateBasisPoints ?? null,
             toRateBasisPoints: rateBasisPoints,
+            fromRateFrom: old?.rateFrom ?? null,
+            toRateFrom: toDbDate(rateFrom),
             changedById: caller.id,
           },
         });
       }
       for (const old of current) {
         if (next.has(old.siteKey)) continue;
+        // A removed site's earlier rates go with it (T-2111, D-2381); the change row keeps what it had.
+        await tx.clientSiteRate.deleteMany({
+          where: { clientId, siteKey: old.siteKey },
+        });
         await tx.clientBillingSite.delete({
           where: {
             clientId_siteKey: { clientId, siteKey: old.siteKey },
@@ -252,6 +364,7 @@ export class ClientSiteBillingService {
             fromTaxTreatment: old.taxTreatment,
             fromRatePaise: old.ratePaise,
             fromRateBasisPoints: old.rateBasisPoints,
+            fromRateFrom: old.rateFrom,
             changedById: caller.id,
           },
         });
@@ -295,6 +408,41 @@ export class ClientSiteBillingService {
     });
   }
 
+  /**
+   * Each site's own rate for `month` (`YYYY-MM`), by site key, unscoped (T-2111, D-2381): the current rate from its
+   * month, else the earlier rate in force then (`siteRateInMonth`). Sites at the contract price that month are left
+   * out. The staffing invoice and the client's staffing quote both read it.
+   */
+  async ratesForMonth(
+    clientId: string,
+    month: string,
+    db: Db = this.prisma,
+  ): Promise<Map<string, SiteRate>> {
+    const sites = await db.clientBillingSite.findMany({
+      where: { clientId },
+      select: {
+        siteKey: true,
+        ratePaise: true,
+        rateBasisPoints: true,
+        rateFrom: true,
+      },
+    });
+    const earlier = await db.clientSiteRate.findMany({
+      where: { clientId },
+      select: EARLIER_SELECT,
+    });
+    const out = new Map<string, SiteRate>();
+    for (const s of sites) {
+      const rate = siteRateInMonth(
+        { ...s, rateFrom: fromDbDate(s.rateFrom) },
+        earlierOf(earlier, s.siteKey),
+        `${month}-01`,
+      );
+      if (rate) out.set(s.siteKey, rate);
+    }
+    return out;
+  }
+
   async changes(
     caller: Caller,
     clientId: string,
@@ -321,6 +469,8 @@ export class ClientSiteBillingService {
           toRatePaise: true,
           fromRateBasisPoints: true,
           toRateBasisPoints: true,
+          fromRateFrom: true,
+          toRateFrom: true,
           createdAt: true,
           changedBy: WHO,
         },
@@ -330,7 +480,12 @@ export class ClientSiteBillingService {
       this.prisma.clientSiteBillingChange.count({ where }),
     ]);
     return {
-      items: rows.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() })),
+      items: rows.map((r) => ({
+        ...r,
+        fromRateFrom: monthOf(r.fromRateFrom),
+        toRateFrom: monthOf(r.toRateFrom),
+        createdAt: r.createdAt.toISOString(),
+      })),
       total,
       page: query.page,
       pageSize: query.pageSize,

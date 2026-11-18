@@ -304,7 +304,9 @@ export class StaffingInvoicesService {
           await this.assertNotesCarryable(caller, client.id, carriedNotes, tx);
           await this.assertSplitUnchanged(client.id, dto.month, split, tx);
           if (
-            rateKey(await this.siteRates(client.id, tx)) !== rateKey(siteRates)
+            rateKey(
+              await this.siteBilling.ratesForMonth(client.id, dto.month, tx),
+            ) !== rateKey(siteRates)
           ) {
             throw new ConflictException(
               'A site rate changed while the invoice was being raised. Refresh and try again.',
@@ -639,10 +641,11 @@ export class StaffingInvoicesService {
     const split = supplementary
       ? await this.supplementarySplit(client, monthFirst)
       : await this.splitFor(client, terms, dto, monthFirst, monthGroups, all);
-    // Each site's own rate, if it has one, replaces the contract price for its people (T-2074, D-2231).
+    // Each site's own rate in force for the month, if it has one, replaces the contract price for its people (T-2074,
+    // D-2231; dated, T-2111, D-2381).
     const rates = supplementary
       ? new Map<string, SiteRate>()
-      : await this.siteRates(client.id, this.prisma);
+      : await this.siteBilling.ratesForMonth(client.id, dto.month);
     const groups = split.groups.map((g) => ({
       ...g,
       rate: rates.get(siteKeyOf(g.site)) ?? null,
@@ -840,22 +843,6 @@ export class StaffingInvoicesService {
       split: split.context,
       siteRates: rates,
     };
-  }
-
-  /** Every site of the client with its own rate, by site key (T-2074, D-2231). Unscoped, like `allDetails`. */
-  private async siteRates(
-    clientId: string,
-    db: Prisma.TransactionClient | PrismaService,
-  ): Promise<Map<string, SiteRate>> {
-    const all = await this.siteBilling.allDetails(clientId, db);
-    return new Map(
-      all
-        .filter((d) => d.ratePaise !== null || d.rateBasisPoints !== null)
-        .map((d) => [
-          d.siteKey,
-          { ratePaise: d.ratePaise, rateBasisPoints: d.rateBasisPoints },
-        ]),
-    );
   }
 
   /** Notes of a client that can still be carried (T-1073, D-1160): an unpaid debit note, or a credit note's held excess, on an issued invoice, with no live carrying line. */

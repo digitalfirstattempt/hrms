@@ -1,6 +1,7 @@
 import {
   COST_CENTRE_MAX,
   MAX_BILLING_SITES,
+  MONTH_PATTERN,
   SITE_ADDRESS_MAX,
   SITE_BILLING_MODES,
   SITE_NAME_MAX,
@@ -126,6 +127,18 @@ export class BillingSiteDto {
   @Min(1, { message: 'Set a site percentage between 0.01% and 100%.' })
   @Max(10000, { message: 'Set a site percentage between 0.01% and 100%.' })
   rateBasisPoints?: number | null;
+
+  @ApiPropertyOptional({
+    type: String,
+    example: '2026-10',
+    description:
+      'The month the site rate applies from (T-2111, D-2381), YYYY-MM. Left out = the start the saved rate already has (none = every month). Given with a changed rate, the old rate is kept for the months before it; it must be after every earlier rate’s month.',
+  })
+  @IsOptional()
+  @Matches(MONTH_PATTERN, {
+    message: 'Enter the month the site rate starts as YYYY-MM.',
+  })
+  rateFrom?: string;
 }
 
 /** `PUT /clients/:clientId/site-billing`: the whole setting. Sites not listed are removed. */
