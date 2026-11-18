@@ -6,6 +6,8 @@ import { signInAs, signInAsNewPerson } from "./users";
 // T-812: two people write in the company channel and to each other, each sees it within a poll (5 s), unread
 // clears on open, a third person sees the channel but never their direct messages, and the Owner removes a message.
 test("two people chat in the channel and directly; a third sees only the channel; the Owner removes a message", async ({ browser }) => {
+  // Four people and several 5 s polls: more than the default 30 s.
+  test.setTimeout(120_000);
   const run = Date.now().toString(36);
   const channelText = `Deepa channel note ${run}`;
   const directText = `Deepa private note ${run}`;
@@ -23,7 +25,11 @@ test("two people chat in the channel and directly; a third sees only the channel
   await ben.goto("/chat");
   await expect(ben.getByRole("heading", { name: "Company chat" })).toBeVisible();
   await anna.goto("/chat");
-  await anna.getByLabel("Message to everyone").fill(channelText);
+  // Retried: text typed before the page hydrates is dropped and Send stays disabled.
+  await expect(async () => {
+    await anna.getByLabel("Message to everyone").fill(channelText);
+    await expect(anna.getByRole("button", { name: "Send" })).toBeEnabled({ timeout: 1_000 });
+  }).toPass();
   await anna.getByRole("button", { name: "Send" }).click();
   await expect(anna.getByRole("list", { name: "Messages" }).getByText(channelText)).toBeVisible();
   await expect(ben.getByRole("list", { name: "Messages" }).getByText(channelText)).toBeVisible({ timeout: 20_000 });

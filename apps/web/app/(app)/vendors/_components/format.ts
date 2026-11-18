@@ -58,6 +58,18 @@ export type PerformanceSort = PerformanceSortKey | `-${PerformanceSortKey}`;
 /** The default order: vendor name, A to Z. */
 export const DEFAULT_PERFORMANCE_SORT: PerformanceSort = "name";
 
+/** Every order in words, for the phone's sort choice where the sortable headers are hidden (T-2120). */
+export const PERFORMANCE_SORT_LABEL: Record<PerformanceSort, string> = {
+  name: "Vendor, A to Z",
+  "-name": "Vendor, Z to A",
+  "-supplied": "Most supplied",
+  supplied: "Fewest supplied",
+  "-placed": "Most placed",
+  placed: "Fewest placed",
+  "-successPercent": "Highest success rate",
+  successPercent: "Lowest success rate",
+};
+
 /** The `sort` value from the URL, or the default when it is missing or not one of ours. */
 export function parsePerformanceSort(value: string | null): PerformanceSort {
   const key = value?.startsWith("-") ? value.slice(1) : value;

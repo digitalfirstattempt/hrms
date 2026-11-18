@@ -71,6 +71,8 @@ test("the Owner sets the company GST, raises an invoice, records a part payment 
   const client = await send("post", "/clients", { name: clientName, managerId: me.id, gstin: CLIENT_GSTIN, address: "7 Client Lane, Pune, Maharashtra 411002", feePaise: FEE, billingDays: 0, feeModel: "PER_JOINING" });
   const requirement = await createApprovedRequirement(page, { clientId: client.id, title: `Telecaller ${run}`, openings: 1 });
   const candidate = await send("post", "/candidates", { name: candidateName, phone: randomPhone() });
+  // A submission needs an Interested contact first (D-2241).
+  await send("post", `/candidates/${candidate.id}/contacts`, { channel: "CALL", outcome: "INTERESTED" });
   const submission = await send("post", "/submissions", { candidateId: candidate.id, requirementId: requirement.id });
   await send("post", `/submissions/${submission.id}/move`, { stage: "SELECTED" });
   const joiningDate = new Date(Date.now() - 5 * 86_400_000).toISOString().slice(0, 10);
@@ -144,9 +146,12 @@ test("the Owner sets the company GST, raises an invoice, records a part payment 
   // The Payments list shows the cash and the TDS apart, and the Outstanding tab the lower balance.
   const search = async (label: string, text: string) => {
     const box = page.getByRole("textbox", { name: label });
-    await box.fill(text);
-    await box.press("Enter");
-    await expect(page).toHaveURL(/[?&]q=/);
+    // Retried: a search sent before the page hydrates does nothing.
+    await expect(async () => {
+      await box.fill(text);
+      await box.press("Enter");
+      await expect(page).toHaveURL(/[?&]q=/, { timeout: 1_000 });
+    }).toPass();
   };
   await page.goto("/payments");
   await search("Search payments", reference);
@@ -179,7 +184,7 @@ test("the Owner sets the company GST, raises an invoice, records a part payment 
   const reverse = page.getByRole("dialog", { name: /^Reverse payment PMT-\d{4,}\?/ });
   await reverse.getByLabel("Reason").fill(`Bounced cheque in run ${run}`);
   await reverse.getByRole("button", { name: "Reverse payment" }).click();
-  await expect(page.getByText(new RegExp(`PMT-\\d{4,} reversed\\. ${code} owes it again\\.`))).toBeVisible();
+  await expect(page.getByText(new RegExp(`PMT-\\d{4,} reversed\\. ${code} owes it again; the cash is unallocated on RCT-\\d{4,}\\.`))).toBeVisible();
   await expect(page.getByRole("row").filter({ hasText: reference })).toHaveCount(0);
 
   await page.goto("/invoices");
@@ -209,6 +214,8 @@ test("a selected candidate of a client billed per selection is invoiced once, be
   const client = await send("post", "/clients", { name: clientName, managerId: me.id, gstin: CLIENT_GSTIN, address: "7 Client Lane, Pune, Maharashtra 411002", feePaise: FEE, billingDays: 0, feeModel: "PER_SELECTION" });
   const requirement = await createApprovedRequirement(page, { clientId: client.id, title: `Store manager ${run}`, openings: 1 });
   const candidate = await send("post", "/candidates", { name: candidateName, phone: randomPhone() });
+  // A submission needs an Interested contact first (D-2241).
+  await send("post", `/candidates/${candidate.id}/contacts`, { channel: "CALL", outcome: "INTERESTED" });
   const submission = await send("post", "/submissions", { candidateId: candidate.id, requirementId: requirement.id });
   await send("post", `/submissions/${submission.id}/move`, { stage: "SELECTED" });
 

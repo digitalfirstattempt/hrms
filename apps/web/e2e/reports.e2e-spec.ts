@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { BUILDER_TAB_LABEL, RECRUITER_COMPARE_LABEL, REPORT_LABEL, ROLE_LABEL, ROLES, SCHEDULES_TAB_LABEL, canManageSchedules, canOpenReport, canUseReportBuilder, reportsForRole } from "@fa/shared";
+import { BUILDER_TAB_LABEL, DROPOUTS_TAB_LABEL, RECRUITER_COMPARE_LABEL, WORKLOAD_TAB_LABEL, REPORT_LABEL, ROLE_LABEL, ROLES, SCHEDULES_TAB_LABEL, canManageSchedules, canOpenReport, canUseReportBuilder, reportsForRole } from "@fa/shared";
 import { expect, test } from "@playwright/test";
 import { consoleErrors, handled } from "./console";
 import { signInAs } from "./users";
@@ -24,7 +24,7 @@ for (const role of ROLES) {
     } else {
       await expect(page.getByRole("heading", { name: "Reports", level: 1 })).toBeVisible();
       const labels = kinds.map((kind) => REPORT_LABEL[kind]);
-      const tabs = [...labels, ...(canOpenReport(role, "RECRUITER") ? [RECRUITER_COMPARE_LABEL] : []), ...(canUseReportBuilder(role) ? [BUILDER_TAB_LABEL] : []), ...(canManageSchedules(role) ? [SCHEDULES_TAB_LABEL] : [])];
+      const tabs = [...labels, ...(canOpenReport(role, "RECRUITER") ? [RECRUITER_COMPARE_LABEL, WORKLOAD_TAB_LABEL, DROPOUTS_TAB_LABEL] : []), ...(canUseReportBuilder(role) ? [BUILDER_TAB_LABEL] : []), ...(canManageSchedules(role) ? [SCHEDULES_TAB_LABEL] : [])];
       await expect(page.getByRole("tab")).toHaveText(tabs);
       await expect(page.getByRole("tab", { selected: true })).toHaveText(REPORT_LABEL[kinds[0]]);
 

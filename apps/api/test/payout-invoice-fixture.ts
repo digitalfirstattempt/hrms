@@ -17,12 +17,14 @@ export async function invoiceJoining(
     submissionId?: string;
     createdById: string;
     paid: boolean;
+    /** The client's agency when the spec has its own (`useOwnAgency`); the bootstrap agency otherwise. */
+    agencyId?: string;
   },
 ): Promise<string> {
   const today = indiaDay(new Date());
   const invoice = await prisma.invoice.create({
     data: {
-      agencyId: BOOTSTRAP_AGENCY_ID,
+      agencyId: args.agencyId ?? BOOTSTRAP_AGENCY_ID,
       ...invoiceNumbering(today),
       clientId: args.clientId,
       clientName: 'Deepa Textiles',

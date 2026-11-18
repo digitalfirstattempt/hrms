@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agreementProblem, formatDays, formatPercent, formatReplacementDays, formatSourcingCapacity, generatePassword, nextPerformanceSort, parseCities, parsePerformanceSort, recruiterFilter } from "./format";
+import { agreementProblem, formatDays, formatPercent, formatReplacementDays, formatSourcingCapacity, generatePassword, nextPerformanceSort, parseCities, parsePerformanceSort, PERFORMANCE_SORT_KEYS, PERFORMANCE_SORT_LABEL, recruiterFilter } from "./format";
 
 describe("agreementProblem", () => {
   it("accepts a PDF up to 2 MB and says why anything else is refused", () => {
@@ -89,5 +89,13 @@ describe("recruiterFilter", () => {
     expect(recruiterFilter(null)).toEqual({});
     expect(recruiterFilter("unmapped")).toEqual({ unmapped: true });
     expect(recruiterFilter("8f0c")).toEqual({ recruiterId: "8f0c" });
+  });
+});
+
+describe("PERFORMANCE_SORT_LABEL (T-2120)", () => {
+  it("names both directions of every sortable column, each a value the URL reads back", () => {
+    const values = Object.keys(PERFORMANCE_SORT_LABEL);
+    expect(values.sort()).toEqual(PERFORMANCE_SORT_KEYS.flatMap((k) => [k, `-${k}`]).sort());
+    for (const value of values) expect(parsePerformanceSort(value)).toBe(value);
   });
 });

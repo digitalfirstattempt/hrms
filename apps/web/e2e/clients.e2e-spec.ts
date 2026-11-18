@@ -10,7 +10,7 @@ test("a Manager adds a client through the form and finds it in the list", async 
   await page.getByRole("button", { name: "Add client" }).first().click();
   const sheet = page.getByRole("dialog", { name: "Add client" });
   await sheet.getByLabel("Client name").fill(name);
-  await sheet.getByLabel("City").fill("Pune");
+  await sheet.getByLabel("Billing city").fill("Pune");
   await sheet.getByRole("button", { name: "Add client" }).click();
 
   await expect(page.getByText(`${name} added.`)).toBeVisible();
@@ -31,7 +31,8 @@ test("a client's sheet shows who changed its manager and status (T-208)", async 
   const created = await page.request.post(`${API_URL}/clients`, { data: { name }, headers: WRITE_HEADERS });
   expect(created.ok(), await created.text()).toBe(true);
   const { id } = (await created.json()) as { id: string };
-  const edited = await page.request.patch(`${API_URL}/clients/${id}`, { data: { status: "ON_HOLD" }, headers: WRITE_HEADERS });
+  // A new client starts On hold until approved (D-2171), so the status change is to Closed.
+  const edited = await page.request.patch(`${API_URL}/clients/${id}`, { data: { status: "CLOSED" }, headers: WRITE_HEADERS });
   expect(edited.ok(), await edited.text()).toBe(true);
 
   await page.goto("/clients");
@@ -42,7 +43,7 @@ test("a client's sheet shows who changed its manager and status (T-208)", async 
   const history = page.getByRole("region", { name: "History" });
   await expect(history.getByRole("listitem")).toHaveCount(2);
   await expect(history.getByText("Client added")).toBeVisible();
-  await expect(history.getByText("On hold")).toBeVisible();
+  await expect(history.getByText("Closed")).toBeVisible();
 });
 
 test("a Manager raises an escalation on a client, sees it open above the list, and resolves it with a note (T-784)", async ({ page }) => {

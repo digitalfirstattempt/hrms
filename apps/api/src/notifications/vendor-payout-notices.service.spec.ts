@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import type { PrismaService } from '../prisma/prisma.service.js';
 import {
+  PAYOUT_NOTICE_PAGE,
+  VendorPayoutNoticesService,
   payoutNotices,
   payoutDueKey,
   type NoticePayout,
@@ -70,5 +73,78 @@ describe('payoutNotices (T-1711, T-2064)', () => {
     expect(
       payoutNotices(payout({ paidPaise: 5_000_000 }), '2026-11-30'),
     ).toEqual([]);
+  });
+});
+
+describe('VendorPayoutNoticesService.raiseFor (T-2109)', () => {
+  /** A due payout row as the query returns it, with one live receipt of the whole invoice on 10 Nov. */
+  const row = (n: number) => ({
+    id: `p${String(n).padStart(4, '0')}`,
+    code: n,
+    vendor: { name: 'Deepa Staffing' },
+    kind: 'FLAT',
+    basisPoints: null,
+    amountPaise: 5_000_000,
+    adjustmentPaise: 0,
+    paidPaise: 0,
+    joining: {
+      invoiceLines: [
+        {
+          invoice: {
+            totalPaise: 1_000_000,
+            offsetPaise: 0,
+            payments: [
+              {
+                receivedOn: new Date('2026-11-10T00:00:00Z'),
+                amountPaise: 1_000_000,
+                tdsPaise: 0,
+              },
+            ],
+          },
+        },
+      ],
+      submission: { invoiceLines: [] },
+    },
+  });
+
+  it('reads every page of the payouts, so a person with more than one page gets every notice', async () => {
+    const first = Array.from({ length: PAYOUT_NOTICE_PAGE }, (_, i) => row(i));
+    const second = [row(PAYOUT_NOTICE_PAGE)];
+    const prisma = {
+      vendorPayout: {
+        findMany: vi
+          .fn()
+          .mockResolvedValueOnce(first)
+          .mockResolvedValueOnce(second),
+      },
+      notification: {
+        findMany: vi.fn().mockResolvedValue([]),
+        createMany: vi.fn().mockResolvedValue({ count: 0 }),
+      },
+      user: { findMany: vi.fn().mockResolvedValue([]) },
+      platformNotificationEvent: { findMany: vi.fn().mockResolvedValue([]) },
+    };
+    const service = new VendorPayoutNoticesService(
+      prisma as unknown as PrismaService,
+    );
+    await service.raiseFor(
+      { id: 'owner', agencyId: 'a', role: 'BOSS' },
+      new Date('2026-11-12T06:00:00Z'),
+    );
+    const reads = prisma.vendorPayout.findMany.mock.calls;
+    expect(reads).toHaveLength(2);
+    expect(reads[0]![0]).not.toHaveProperty('cursor');
+    expect(reads[1]![0]).toMatchObject({
+      cursor: { id: first[first.length - 1]!.id },
+      skip: 1,
+      take: PAYOUT_NOTICE_PAGE,
+    });
+    const written = prisma.notification.createMany.mock.calls.flatMap(
+      (call) => (call[0] as { data: { documentKey: string }[] }).data,
+    );
+    expect(written).toHaveLength(PAYOUT_NOTICE_PAGE + 1);
+    expect(written.map((n) => n.documentKey)).toContain(
+      payoutDueKey(row(PAYOUT_NOTICE_PAGE).id, '2026-11-10'),
+    );
   });
 });

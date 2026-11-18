@@ -103,7 +103,8 @@ test("operator sets the seller profile, with its own GSTIN and a refused bad one
   await signInAs(page, "BOSS");
   await page.goto("/platform-billing?tab=seller");
   await expect(page.getByRole("heading", { name: "Seller details", level: 3 }).or(page.getByText("Seller details").first())).toBeVisible();
-  await page.getByRole("button", { name: /^(Edit|Add seller details)$/ }).click();
+  // The seller card comes first on the tab; the lapse periods card below it has its own Edit.
+  await page.getByRole("button", { name: /^(Edit|Add seller details)$/ }).first().click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel(/^Legal name/).fill(SELLER.legalName);
   await dialog.getByLabel(/^GSTIN/).fill("27AABCD1234E1Z1");

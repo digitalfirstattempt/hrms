@@ -54,9 +54,12 @@ async function openDeposit(page: Page, clientId: string, title: string, amountPa
 async function openLedger(page: Page, clientName: string, rowShows: string[]) {
   await page.goto("/invoices/deposits");
   const box = page.getByRole("textbox", { name: "Search deposits" });
-  await box.fill(clientName);
-  await box.press("Enter");
-  await expect(page).toHaveURL(/[?&]q=/);
+  // Retried: a search sent before the page hydrates does nothing.
+  await expect(async () => {
+    await box.fill(clientName);
+    await box.press("Enter");
+    await expect(page).toHaveURL(/[?&]q=/, { timeout: 1_000 });
+  }).toPass();
   const row = page.getByRole("row").filter({ hasText: clientName });
   await expect(row).toHaveCount(1);
   for (const text of rowShows) await expect(row).toContainText(text);

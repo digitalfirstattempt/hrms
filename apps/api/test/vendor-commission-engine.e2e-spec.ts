@@ -1,4 +1,3 @@
-import { BOOTSTRAP_AGENCY_ID } from './../src/common/agency.js';
 import { randomInt, randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
@@ -14,6 +13,8 @@ import {
   sessionFor,
   userIds,
   deleteHelperInvoices,
+  deleteOwnAgency,
+  useOwnAgency,
 } from './helpers.js';
 
 function randomPhone(): string {
@@ -63,6 +64,7 @@ describe('Vendor commission engine (e2e)', () => {
   let other: TestUser;
   let accounts: TestUser;
   const c: Record<string, string> = {};
+  let agencyId: string;
   let clientId: string;
   let requirementId: string;
   let vendorId: string;
@@ -77,7 +79,7 @@ describe('Vendor commission engine (e2e)', () => {
   ): Promise<PayoutBody> {
     const candidate = await prisma.candidate.create({
       data: {
-        agencyId: BOOTSTRAP_AGENCY_ID,
+        agencyId,
         name: `Deepa ${run} ${randomUUID().slice(0, 6)}`,
         phone: randomPhone(),
         ownerId: manager.id,
@@ -115,6 +117,7 @@ describe('Vendor commission engine (e2e)', () => {
         joiningId: found.joiningId,
         createdById: boss.id,
         paid: clientPaid,
+        agencyId,
       }),
     );
     const read = await get(
@@ -170,6 +173,9 @@ describe('Vendor commission engine (e2e)', () => {
 
   beforeAll(async () => {
     ({ app, prisma } = await bootApp());
+    // Its own agency (T-2121): an approval tells every active Owner and Accounts person of the agency (D-2223), and in
+    // the shared agency that reached people another file was deleting, a foreign-key 409 on the approval.
+    agencyId = await useOwnAgency();
     boss = await createDeepa('BOSS');
     manager = await createDeepa('MANAGER', boss.id);
     other = await createDeepa('MANAGER', boss.id);
@@ -183,7 +189,7 @@ describe('Vendor commission engine (e2e)', () => {
     clientId = (
       await prisma.client.create({
         data: {
-          agencyId: BOOTSTRAP_AGENCY_ID,
+          agencyId,
           name: `Deepa ${run} Textiles`,
           managerId: manager.id,
           createdById: boss.id,
@@ -204,7 +210,7 @@ describe('Vendor commission engine (e2e)', () => {
     vendorId = (
       await prisma.vendor.create({
         data: {
-          agencyId: BOOTSTRAP_AGENCY_ID,
+          agencyId,
           name: `Deepa ${run} agency`,
           city: 'Pune',
           contactName: 'Deepa',
@@ -222,7 +228,7 @@ describe('Vendor commission engine (e2e)', () => {
     laterVendorId = (
       await prisma.vendor.create({
         data: {
-          agencyId: BOOTSTRAP_AGENCY_ID,
+          agencyId,
           name: `Deepa ${run} later agency`,
           city: 'Pune',
           contactName: 'Deepa',
@@ -241,7 +247,7 @@ describe('Vendor commission engine (e2e)', () => {
     guardedVendorId = (
       await prisma.vendor.create({
         data: {
-          agencyId: BOOTSTRAP_AGENCY_ID,
+          agencyId,
           name: `Deepa ${run} guarded agency`,
           city: 'Pune',
           contactName: 'Deepa',
@@ -295,6 +301,7 @@ describe('Vendor commission engine (e2e)', () => {
       });
     }
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    await deleteOwnAgency(prisma);
     await app.close();
   });
 

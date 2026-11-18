@@ -5,13 +5,22 @@ import { API_URL, WRITE_HEADERS } from "./env";
 import { signInAs, userFor } from "./users";
 import { AGENCY_IDENTITY, giveVendorLoginAndAccept, vendorPage } from "./vendor-fixture";
 
+/** Opens the add-vendor wizard; the click is retried because before the page hydrates it opens nothing. */
+async function openAddVendor(page: Page) {
+  const sheet = page.getByRole("dialog", { name: "Add vendor" });
+  await expect(async () => {
+    await page.getByRole("button", { name: "Add vendor" }).first().click();
+    await expect(sheet).toBeVisible({ timeout: 1_000 });
+  }).toPass();
+  return sheet;
+}
+
 test("a Manager adds a vendor through the form and finds it in the list", async ({ page }) => {
   const name = `Deepa Staffing ${Date.now().toString(36)}`;
   await signInAs(page, "MANAGER");
   await page.goto("/vendors");
 
-  await page.getByRole("button", { name: "Add vendor" }).first().click();
-  const sheet = page.getByRole("dialog", { name: "Add vendor" });
+  const sheet = await openAddVendor(page);
   await sheet.getByLabel("Agency name").fill(name);
   await sheet.getByRole("textbox", { name: "City" }).fill("Pune");
   await sheet.getByLabel("Contact person").fill("Deepa");
@@ -46,8 +55,7 @@ test("an Owner picks the manager on the Review step and a stray close asks befor
   const manager = userFor("MANAGER").name;
   await signInAs(page, "BOSS");
   await page.goto("/vendors");
-  await page.getByRole("button", { name: "Add vendor" }).first().click();
-  const sheet = page.getByRole("dialog", { name: "Add vendor" });
+  const sheet = await openAddVendor(page);
 
   // Escape with typed input asks first; "Cancel" keeps the form and what was typed.
   await sheet.getByLabel("Agency name").fill(name);
@@ -71,7 +79,7 @@ test("an Owner picks the manager on the Review step and a stray close asks befor
   await expect(page.getByRole("row").filter({ hasText: name })).toContainText(manager);
 
   // Discard really closes.
-  await page.getByRole("button", { name: "Add vendor" }).first().click();
+  await openAddVendor(page);
   await page.getByLabel("Agency name").fill("Deepa draft");
   await page.keyboard.press("Escape");
   await page.getByRole("dialog", { name: "Discard this vendor?" }).getByRole("button", { name: "Discard" }).click();
@@ -81,8 +89,7 @@ test("an Owner picks the manager on the Review step and a stray close asks befor
 test("the add-vendor wizard stops on a missing field, keeps values on Back, and returns to the step the API refuses", async ({ page }) => {
   await signInAs(page, "MANAGER");
   await page.goto("/vendors");
-  await page.getByRole("button", { name: "Add vendor" }).first().click();
-  const sheet = page.getByRole("dialog", { name: "Add vendor" });
+  const sheet = await openAddVendor(page);
   const progress = sheet.getByRole("list", { name: "Add vendor progress" });
   await expect(progress.locator("[aria-current=step]")).toContainText("Agency");
 
@@ -241,8 +248,7 @@ test("a Manager sets payout terms in the vendor form, sees them in the list and 
   await signInAs(page, "MANAGER");
   await page.goto("/vendors");
 
-  await page.getByRole("button", { name: "Add vendor" }).first().click();
-  const sheet = page.getByRole("dialog", { name: "Add vendor" });
+  const sheet = await openAddVendor(page);
   await sheet.getByLabel("Agency name").fill(name);
   await sheet.getByRole("textbox", { name: "City" }).fill("Pune");
   await sheet.getByLabel("Contact person").fill("Deepa");
@@ -286,8 +292,7 @@ test("a half-filled add-vendor wizard is saved as a draft and resumed from the D
   const name = `Deepa Draft ${Date.now().toString(36)}`;
   await signInAs(page, "MANAGER");
   await page.goto("/vendors");
-  await page.getByRole("button", { name: "Add vendor" }).first().click();
-  const sheet = page.getByRole("dialog", { name: "Add vendor" });
+  const sheet = await openAddVendor(page);
   await sheet.getByLabel("Agency name").fill(name);
   await sheet.getByRole("textbox", { name: "City" }).fill("Pune");
   await sheet.getByLabel("Phone").fill("98765");

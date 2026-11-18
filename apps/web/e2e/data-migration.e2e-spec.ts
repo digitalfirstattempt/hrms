@@ -36,9 +36,12 @@ async function openMigration(page: Page) {
 /** Steps 1 and 2: choose the file, read it, and check the columns the API suggested. */
 async function readFileAndMap(page: Page, file: Made, rows: number) {
   const section = page.getByRole("region", { name: "Data migration" });
-  await section.locator("input[type=file]").setInputFiles({ name: file.fileName, mimeType: "text/csv", buffer: Buffer.from(file.csv) });
-  await section.getByRole("button", { name: "Read file" }).click();
-  await expect(section).toContainText(`${file.fileName} · Clients · CSV · ${rows} rows`);
+  // Retried: a file chosen before the page hydrates is not kept, and Read file then does nothing.
+  await expect(async () => {
+    await section.locator("input[type=file]").setInputFiles({ name: file.fileName, mimeType: "text/csv", buffer: Buffer.from(file.csv) });
+    await section.getByRole("button", { name: "Read file" }).click();
+    await expect(section).toContainText(`${file.fileName} · Clients · CSV · ${rows} rows`, { timeout: 2_000 });
+  }).toPass();
   // The suggested mapping fills the three columns from their headers, with a sample under each field.
   await expect(section.getByRole("combobox", { name: /Id in the old system/ })).toHaveText("Id");
   await expect(section.getByRole("combobox", { name: /Client name/ })).toHaveText("Name");
