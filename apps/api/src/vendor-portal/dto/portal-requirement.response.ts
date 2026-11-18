@@ -1,6 +1,8 @@
 import {
   PAYOUT_TERM_KINDS,
   PRESCREEN_QUESTION_TYPES,
+  REQUIREMENT_SALARY_BASES,
+  type RequirementSalaryBasis,
   type PayoutTermKind,
   VENDOR_JOB_RESPONSES,
   type Page,
@@ -40,8 +42,8 @@ export class PortalJobResponse {
 
 /**
  * A requirement shared with the signed-in vendor (T-705, D-051). User decision: a vendor sees the
- * job title, the location, the job text and the questions to answer, and **nothing else** — no client (unless the job shows
- * its name, D-2151), code, fee, priority,
+ * job title, the location, the salary range with its basis (D-2270), the job text and the questions to answer, and
+ * **nothing else** — no client (unless the job shows its name, D-2151), code, fee, priority,
  * openings, status, owner, assignees or submissions.
  */
 export class PortalRequirementResponse {
@@ -58,6 +60,17 @@ export class PortalRequirementResponse {
 
   @ApiProperty({ type: String, nullable: true })
   location: string | null;
+
+  /** The salary range in paise, as typed by staff, with its basis (T-2079, D-2270); null ends are open. */
+  @ApiProperty({ type: 'integer', nullable: true })
+  salaryMinPaise: number | null;
+
+  @ApiProperty({ type: 'integer', nullable: true })
+  salaryMaxPaise: number | null;
+
+  /** What the two amounts mean (T-2054, D-2150). */
+  @ApiProperty({ enum: REQUIREMENT_SALARY_BASES })
+  salaryBasis: RequirementSalaryBasis;
 
   /** The job text (the JD), as plain text with line breaks; null when none was written. */
   @ApiProperty({ type: String, nullable: true })

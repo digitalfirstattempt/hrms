@@ -17902,6 +17902,10 @@ export interface components {
             experienceMaxYears: number | null;
             qualification: string | null;
             industry: string | null;
+            salaryMinPaise: number | null;
+            salaryMaxPaise: number | null;
+            /** @enum {string} */
+            salaryBasis: "MONTHLY_CTC" | "ANNUAL_CTC" | "MONTHLY_TAKE_HOME";
         };
         ApplyDto: {
             /** @example Deepa */
@@ -21693,6 +21697,10 @@ export interface components {
             title: string;
             clientName: string | null;
             location: string | null;
+            salaryMinPaise: number | null;
+            salaryMaxPaise: number | null;
+            /** @enum {string} */
+            salaryBasis: "MONTHLY_CTC" | "ANNUAL_CTC" | "MONTHLY_TAKE_HOME";
             description: string | null;
             prescreenQuestions: components["schemas"]["PortalQuestion"][];
             myResponse: components["schemas"]["PortalJobResponse"] | null;

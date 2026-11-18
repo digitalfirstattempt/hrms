@@ -389,6 +389,9 @@ describe('Vendor requirements (e2e)', () => {
             title: `Sales executive ${run}`,
             clientName: null,
             location: 'Surat',
+            salaryMinPaise: null,
+            salaryMaxPaise: null,
+            salaryBasis: 'MONTHLY_CTC',
             description: 'Field work.\nWeekly reports.',
             prescreenQuestions: [],
             myResponse: null,
@@ -422,6 +425,9 @@ describe('Vendor requirements (e2e)', () => {
         'location',
         'myResponse',
         'prescreenQuestions',
+        'salaryBasis',
+        'salaryMaxPaise',
+        'salaryMinPaise',
         'title',
       ]);
     });
@@ -442,12 +448,23 @@ describe('Vendor requirements (e2e)', () => {
         .patch(`/api/v1/requirements/${r}`)
         .set('X-Requested-With', 'fetch')
         .set('Cookie', c.boss)
-        .send({ showClientName: true })
+        .send({
+          showClientName: true,
+          salaryBasis: 'MONTHLY_TAKE_HOME',
+          salaryMinPaise: 2_000_000,
+          salaryMaxPaise: 2_500_000,
+        })
         .expect(200);
       const one = await get(cookie, `/vendor-portal/requirements/${r}`).expect(
         200,
       );
       expect(one.body.clientName).toBe(`Deepa ${run} Textiles`);
+      // The salary range and its basis reach the vendor (T-2079, D-2270).
+      expect(one.body).toMatchObject({
+        salaryBasis: 'MONTHLY_TAKE_HOME',
+        salaryMinPaise: 2_000_000,
+        salaryMaxPaise: 2_500_000,
+      });
       const list = await get(
         cookie,
         `/vendor-portal/requirements?q=${encodeURIComponent(`Named job ${run}`)}`,

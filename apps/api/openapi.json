@@ -65077,6 +65077,22 @@
           "industry": {
             "type": "string",
             "nullable": true
+          },
+          "salaryMinPaise": {
+            "type": "integer",
+            "nullable": true
+          },
+          "salaryMaxPaise": {
+            "type": "integer",
+            "nullable": true
+          },
+          "salaryBasis": {
+            "type": "string",
+            "enum": [
+              "MONTHLY_CTC",
+              "ANNUAL_CTC",
+              "MONTHLY_TAKE_HOME"
+            ]
           }
         },
         "required": [
@@ -65087,7 +65103,10 @@
           "experienceMinYears",
           "experienceMaxYears",
           "qualification",
-          "industry"
+          "industry",
+          "salaryMinPaise",
+          "salaryMaxPaise",
+          "salaryBasis"
         ]
       },
       "ApplyDto": {
@@ -79661,6 +79680,22 @@
             "type": "string",
             "nullable": true
           },
+          "salaryMinPaise": {
+            "type": "integer",
+            "nullable": true
+          },
+          "salaryMaxPaise": {
+            "type": "integer",
+            "nullable": true
+          },
+          "salaryBasis": {
+            "type": "string",
+            "enum": [
+              "MONTHLY_CTC",
+              "ANNUAL_CTC",
+              "MONTHLY_TAKE_HOME"
+            ]
+          },
           "description": {
             "type": "string",
             "nullable": true
@@ -79686,6 +79721,9 @@
           "title",
           "clientName",
           "location",
+          "salaryMinPaise",
+          "salaryMaxPaise",
+          "salaryBasis",
           "description",
           "prescreenQuestions",
           "myResponse"

@@ -1,4 +1,4 @@
-import { basisPointsToPercentInput, formatPaise, percentInputToBasisPoints, rupeeInputToPaise } from "@/lib/money";
+import { basisPointsToPercentInput, percentInputToBasisPoints, rupeeInputToPaise } from "@/lib/money";
 
 /** The JD fields of a requirement body (T-1643, T-1697). The commercials are sent only by a fee role. */
 export type JdBody = {
@@ -106,5 +106,4 @@ export function yearsRange(min: number | null, max: number | null): string | nul
   if (min !== null && max !== null && min !== max) return `${min} to ${max} years`;
   return rangeText(min, max, yearsText);
 }
-export const salaryText = (paise: number) => formatPaise(paise);
 export const percentText = (bp: number) => `${basisPointsToPercentInput(bp)}%`;

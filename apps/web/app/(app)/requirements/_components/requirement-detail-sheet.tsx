@@ -7,7 +7,6 @@ import {
   canSeeRequirementFee,
   canSeeRequirementHistory,
   REQUIREMENT_GENDER_LABEL,
-  REQUIREMENT_SALARY_BASIS_LABEL,
 } from "@fa/shared";
 import { Archive, GitBranch, Megaphone, Pencil } from "lucide-react";
 import Link from "next/link";
@@ -22,10 +21,11 @@ import { errorMessage } from "@/lib/api/errors";
 import { requirementCode } from "@/lib/codes";
 import { ageInDays, formatAge, formatDateTime } from "@/lib/datetime";
 import { formatPaise } from "@/lib/money";
+import { salaryRangeText } from "@/lib/salary";
 import { useCurrentUser } from "@/lib/session";
 import { BroadcastFormSheet } from "../../vendors/_components/broadcast-form-sheet";
 import { canAssignRequirements, canWriteRequirements, filledRuleText } from "./format";
-import { percentText, rangeText, salaryText, yearsRange } from "./jd-fields";
+import { percentText, yearsRange } from "./jd-fields";
 import { useArchiveRequirement, useRequirement, type Requirement } from "./queries";
 import { RequirementAssignments } from "./requirement-assignments";
 import { RequirementCovers, RequirementReminderButton } from "./requirement-covers";
@@ -138,10 +138,9 @@ function RequirementDetail({
     fields.push(["Fee", req.feePaise == null ? "Client's fee" : <span className="tabular">{formatPaise(req.feePaise)}</span>]);
   }
   // JD fields (T-1697). Commercials are absent for roles that may not see them (D-022), so only fee roles get the rows.
-  const salary = rangeText(req.salaryMinPaise, req.salaryMaxPaise, salaryText);
   fields.push(
     ["Experience", yearsRange(req.experienceMinYears, req.experienceMaxYears)],
-    ["Salary", salary && `${salary} (${REQUIREMENT_SALARY_BASIS_LABEL[req.salaryBasis]})`],
+    ["Salary", salaryRangeText(req)],
     ["Qualification", req.qualification],
     ["Age", yearsRange(req.ageMin, req.ageMax)],
     ["Gender", REQUIREMENT_GENDER_LABEL[req.gender]],

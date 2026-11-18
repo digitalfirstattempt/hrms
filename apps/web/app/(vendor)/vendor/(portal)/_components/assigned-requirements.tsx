@@ -1,7 +1,7 @@
 "use client";
 
 import { DEFAULT_PAGE_SIZE } from "@fa/shared";
-import { Briefcase, Building2, Download, MapPin } from "lucide-react";
+import { Briefcase, Building2, Download, IndianRupee, MapPin } from "lucide-react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { LoadError } from "@/components/patterns/load-error";
@@ -13,6 +13,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
 import { pageParam, useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
+import { salaryRangeText } from "@/lib/salary";
 import { saveBlob } from "@/lib/save-blob";
 import { ALL_JDS_FILE_NAME, jdFileName } from "./format";
 import { useCurrentVendor } from "@/lib/vendor-session";
@@ -99,6 +100,7 @@ function RequirementCard({ requirement }: { requirement: AssignedRequirement }) 
       onError: (e) => toast.error(errorMessage(e)),
     });
   };
+  const salary = salaryRangeText(requirement);
   return (
     <article className="rounded-xl border bg-card p-4" aria-label={requirement.title}>
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -112,6 +114,11 @@ function RequirementCard({ requirement }: { requirement: AssignedRequirement }) 
           {requirement.location && (
             <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
               <MapPin className="size-3.5" aria-hidden /> {requirement.location}
+            </p>
+          )}
+          {salary && (
+            <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
+              <IndianRupee className="size-3.5" aria-hidden /> {salary}
             </p>
           )}
         </div>

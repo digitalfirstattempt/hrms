@@ -751,6 +751,12 @@ describe('Job applications (e2e)', () => {
     });
     const shown = await get(`/public/jobs/${token}`).expect(200);
     expect(shown.body.clientName).toBe('Deepa Traders');
+    // The range and its basis reach the public page (T-2079, D-2270).
+    expect(shown.body).toMatchObject({
+      salaryBasis: 'ANNUAL_CTC',
+      salaryMinPaise: 30_000_000,
+      salaryMaxPaise: 45_000_000,
+    });
 
     // An edit without the fields leaves them; a wrong basis or a null flag is refused.
     const kept = await patch({ location: 'Pune' }).expect(200);
