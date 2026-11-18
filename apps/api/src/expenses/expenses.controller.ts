@@ -18,7 +18,7 @@ import {
 } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
-import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { CreateExpenseDto } from './dto/create-expense.dto.js';
 import {
   ApproveExpenseDto,
@@ -29,16 +29,17 @@ import { ListExpensesQuery } from './dto/list-expenses.query.js';
 import { ExpensesService } from './expenses.service.js';
 
 /**
- * Expenses with approval (T-503). Owner, Manager and Accounts read and log (the `expenses`
- * NavItem); only Owner and Manager approve or reject, limited by `canDecideExpense`.
+ * Expenses with approval (T-503). Module `expenses` of the permission builder (T-2071, D-2330): by default
+ * Owner, Manager and Accounts read and log (the `expenses` NavItem); only Owner and Manager approve or reject
+ * (`approve`), limited by `canDecideExpense`.
  * Rows follow `expenseScope` (out of scope = 404).
  */
 @Controller('expenses')
-@Roles('BOSS', 'MANAGER', 'ACCOUNTS')
 export class ExpensesController {
   constructor(private readonly expenses: ExpensesService) {}
 
   @Get()
+  @RequirePermission('expenses', 'view')
   @ApiOkResponse({ type: ExpensePage })
   list(
     @CurrentUser() user: SessionUser,
@@ -48,6 +49,7 @@ export class ExpensesController {
   }
 
   @Get(':id')
+  @RequirePermission('expenses', 'view')
   @ApiOkResponse({ type: ExpenseResponse })
   @ApiNotFoundResponse({ description: 'This expense was not found.' })
   findOne(
@@ -58,6 +60,7 @@ export class ExpensesController {
   }
 
   @Post()
+  @RequirePermission('expenses', 'create')
   @ApiCreatedResponse({ type: ExpenseResponse })
   @ApiBadRequestResponse({ description: 'Invalid input.' })
   create(
@@ -68,7 +71,7 @@ export class ExpensesController {
   }
 
   @Post(':id/approve')
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('expenses', 'approve')
   @HttpCode(200)
   @ApiOkResponse({ type: ExpenseResponse })
   @ApiForbiddenResponse({ description: 'You may not decide this expense.' })
@@ -83,7 +86,7 @@ export class ExpensesController {
   }
 
   @Post(':id/reject')
-  @Roles('BOSS', 'MANAGER')
+  @RequirePermission('expenses', 'approve')
   @HttpCode(200)
   @ApiOkResponse({ type: ExpenseResponse })
   @ApiBadRequestResponse({ description: 'The reason is missing.' })

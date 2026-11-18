@@ -17,7 +17,7 @@ import {
 } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
-import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { PaginationQuery } from '../common/pagination.query.js';
 import { CreateInterviewDto } from './dto/create-interview.dto.js';
 import {
@@ -35,15 +35,16 @@ import { UpdateInterviewDto } from './dto/update-interview.dto.js';
 import { InterviewsService } from './interviews.service.js';
 
 /**
- * Interview scheduling (T-305, D-037). Open to the `interviews` `NavItem` roles (Owner,
- * Manager, TL, Recruiter); rows follow `interviewScope` (out of scope = 404).
+ * Interview scheduling (T-305, D-037). Module `interviews` of the permission builder (T-2071, D-2330): view,
+ * create, edit, by default the `interviews` `NavItem` roles (Owner, Manager, TL, Recruiter); rows follow
+ * `interviewScope` (out of scope = 404).
  */
 @Controller('interviews')
-@Roles('BOSS', 'MANAGER', 'TL', 'RECRUITER')
 export class InterviewsController {
   constructor(private readonly interviews: InterviewsService) {}
 
   @Get()
+  @RequirePermission('interviews', 'view')
   @ApiOkResponse({ type: InterviewPage })
   list(
     @CurrentUser() user: SessionUser,
@@ -53,6 +54,7 @@ export class InterviewsController {
   }
 
   @Get('lineup')
+  @RequirePermission('interviews', 'view')
   @ApiOkResponse({ type: InterviewLineupResponse })
   lineup(
     @CurrentUser() user: SessionUser,
@@ -62,6 +64,7 @@ export class InterviewsController {
   }
 
   @Get('lineup/breakdown')
+  @RequirePermission('interviews', 'view')
   @ApiOkResponse({ type: InterviewLineupBreakdownResponse })
   lineupBreakdown(
     @CurrentUser() user: SessionUser,
@@ -71,6 +74,7 @@ export class InterviewsController {
   }
 
   @Get(':id')
+  @RequirePermission('interviews', 'view')
   @ApiOkResponse({ type: InterviewResponse })
   @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
   findOne(
@@ -81,6 +85,7 @@ export class InterviewsController {
   }
 
   @Get(':id/changes')
+  @RequirePermission('interviews', 'view')
   @ApiOkResponse({ type: InterviewChangePage })
   @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
   changes(
@@ -92,6 +97,7 @@ export class InterviewsController {
   }
 
   @Post()
+  @RequirePermission('interviews', 'create')
   @ApiCreatedResponse({ type: InterviewResponse })
   @ApiBadRequestResponse({
     description: 'Invalid input, or a dropped candidate.',
@@ -108,6 +114,7 @@ export class InterviewsController {
   }
 
   @Patch(':id')
+  @RequirePermission('interviews', 'edit')
   @ApiOkResponse({ type: InterviewResponse })
   @ApiBadRequestResponse({ description: 'Invalid input.' })
   @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })

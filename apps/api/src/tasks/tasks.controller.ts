@@ -18,7 +18,7 @@ import {
 } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
-import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import { PaginationQuery } from '../common/pagination.query.js';
 import { CreateTaskDto } from './dto/create-task.dto.js';
 import { ListTasksQuery } from './dto/list-tasks.query.js';
@@ -27,15 +27,15 @@ import { UpdateTaskDto } from './dto/update-task.dto.js';
 import { TasksService } from './tasks.service.js';
 
 /**
- * Tasks, personal to-dos and follow-ups (T-403). Same roles as the `tasks` NavItem (Accounts has
- * no Tasks). Rows are limited by `taskScope`; who may change what is decided in the service.
+ * Tasks, personal to-dos and follow-ups (T-403). Module `tasks` of the permission builder (T-2071, D-2330), by
+ * default the `tasks` NavItem roles (Accounts has no Tasks). Rows are limited by `taskScope`; who may change what is decided in the service.
  */
 @Controller('tasks')
-@Roles('BOSS', 'MANAGER', 'TL', 'RECRUITER')
 export class TasksController {
   constructor(private readonly tasks: TasksService) {}
 
   @Get()
+  @RequirePermission('tasks', 'view')
   @ApiOkResponse({ type: TaskPage })
   list(
     @CurrentUser() user: SessionUser,
@@ -46,6 +46,7 @@ export class TasksController {
 
   /** People the caller may give a task to or invite to a meeting. */
   @Get('assignees')
+  @RequirePermission('tasks', 'view')
   @ApiOkResponse({ type: AssigneePage })
   assignees(
     @CurrentUser() user: SessionUser,
@@ -55,6 +56,7 @@ export class TasksController {
   }
 
   @Post()
+  @RequirePermission('tasks', 'create')
   @ApiCreatedResponse({ type: TaskResponse })
   @ApiBadRequestResponse({
     description: 'Invalid input, or the assignee is outside your team.',
@@ -67,6 +69,7 @@ export class TasksController {
   }
 
   @Patch(':id')
+  @RequirePermission('tasks', 'edit')
   @ApiOkResponse({ type: TaskResponse })
   @ApiBadRequestResponse({
     description: 'Invalid input, or the assignee is outside your team.',
@@ -84,6 +87,7 @@ export class TasksController {
   }
 
   @Post(':id/archive')
+  @RequirePermission('tasks', 'delete')
   @HttpCode(200)
   @ApiOkResponse({ type: TaskResponse })
   @ApiForbiddenResponse({ description: 'Only the creator removes a task.' })

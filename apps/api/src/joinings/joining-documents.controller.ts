@@ -14,15 +14,10 @@ import {
   ApiOkResponse,
   ApiParam,
 } from '@nestjs/swagger';
-import {
-  JOINING_DOCUMENT_TYPES,
-  JOINING_READ_ROLES,
-  JOINING_WRITE_ROLES,
-  type JoiningDocumentType,
-} from '@fa/shared';
+import { JOINING_DOCUMENT_TYPES, type JoiningDocumentType } from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
-import { Roles } from '../auth/roles.decorator.js';
+import { RequirePermission } from '../permissions/require-permission.decorator.js';
 import {
   JoiningDocumentResponse,
   JoiningDocumentsResponse,
@@ -36,15 +31,15 @@ const documentPipe = new ParseEnumPipe(JOINING_DOCUMENT_TYPES, {
 });
 
 /**
- * The joining kit (T-768, D-121). Reads follow joinings (Owner, Manager, TL, Accounts) and ticking
- * is Owner, Manager and TL; rows follow `joiningScope` (out of scope = 404).
+ * The joining kit (T-768, D-121). Reading is `joinings` view (Owner, Manager, TL, Accounts) and ticking
+ * `joinings` edit (Owner, Manager, TL; T-2071, D-2330); rows follow `joiningScope` (out of scope = 404).
  */
 @Controller('joinings/:id/documents')
 export class JoiningDocumentsController {
   constructor(private readonly documents: JoiningDocumentsService) {}
 
   @Get()
-  @Roles(...JOINING_READ_ROLES)
+  @RequirePermission('joinings', 'view')
   @ApiOkResponse({ type: JoiningDocumentsResponse })
   @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
   list(
@@ -55,7 +50,7 @@ export class JoiningDocumentsController {
   }
 
   @Patch(':documentType')
-  @Roles(...JOINING_WRITE_ROLES)
+  @RequirePermission('joinings', 'edit')
   @ApiParam({ name: 'documentType', enum: JOINING_DOCUMENT_TYPES })
   @ApiOkResponse({ type: JoiningDocumentResponse })
   @ApiBadRequestResponse({ description: 'Invalid input or unknown document.' })
