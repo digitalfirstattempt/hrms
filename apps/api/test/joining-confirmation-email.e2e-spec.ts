@@ -48,11 +48,18 @@ describe('Joining confirmation email (e2e)', () => {
     } as unknown as Transporter;
   };
 
-  async function setup(withVendor: boolean) {
+  /** `mappedTo`: the vendor's mapped recruiter (T-2045), another recruiter or the submission owner. */
+  async function setup(withVendor: boolean, mappedTo?: 'other' | 'owner') {
     const boss = await createDeepa('BOSS');
     const manager = await createDeepa('MANAGER', boss.id);
     const tl = await createDeepa('TL', manager.id);
     const recruiter = await createDeepa('RECRUITER', tl.id);
+    const mapped =
+      mappedTo === 'other'
+        ? await createDeepa('RECRUITER', tl.id)
+        : mappedTo === 'owner'
+          ? recruiter
+          : null;
     const client = await prisma.client.create({
       data: {
         agencyId: BOOTSTRAP_AGENCY_ID,
@@ -82,6 +89,7 @@ describe('Joining confirmation email (e2e)', () => {
             contactEmail: vendorEmail,
             ownerId: manager.id,
             createdById: manager.id,
+            recruiterId: mapped?.id ?? null,
           },
           select: { id: true },
         })
@@ -116,7 +124,14 @@ describe('Joining confirmation email (e2e)', () => {
         createdById: manager.id,
       },
     });
-    return { manager, tl, recruiter, submissionId: submission.id, vendorEmail };
+    return {
+      manager,
+      tl,
+      recruiter,
+      mapped,
+      submissionId: submission.id,
+      vendorEmail,
+    };
   }
 
   const move = async (
@@ -201,6 +216,40 @@ describe('Joining confirmation email (e2e)', () => {
       ccEmails: tl.email,
       error: null,
     });
+  });
+
+  it("also mails the vendor's mapped recruiter on a vendor-sourced joining (T-2045)", async () => {
+    const { manager, tl, recruiter, mapped, submissionId, vendorEmail } =
+      await setup(true, 'other');
+    sent.length = 0;
+    expect((await move(manager, submissionId, 'JOINED')).status).toBe(200);
+    expect(sent).toHaveLength(1);
+    const mail = sent[0] as {
+      to: { address: string }[];
+      cc: { address: string }[];
+    };
+    expect(mail.to.map((a) => a.address).sort()).toEqual(
+      [recruiter.email, mapped!.email, vendorEmail].sort(),
+    );
+    expect(mail.cc.map((a) => a.address)).toEqual([tl.email]);
+    const [row] = await prisma.joiningEmail.findMany({
+      where: { submissionId },
+    });
+    expect(row.toEmails.split(', ')).toContain(mapped!.email);
+  });
+
+  it('mails the mapped recruiter once when they own the submission (T-2045)', async () => {
+    const { manager, recruiter, submissionId, vendorEmail } = await setup(
+      true,
+      'owner',
+    );
+    sent.length = 0;
+    expect((await move(manager, submissionId, 'JOINED')).status).toBe(200);
+    expect(sent).toHaveLength(1);
+    const mail = sent[0] as { to: { address: string }[] };
+    expect(mail.to.map((a) => a.address).sort()).toEqual(
+      [recruiter.email, vendorEmail].sort(),
+    );
   });
 
   it('sends nothing for another stage, and only to the recruiter without a vendor', async () => {

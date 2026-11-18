@@ -7,6 +7,7 @@ const BASE = {
   joiningDate: '2026-11-20',
   recruiterEmail: 'recruiter@example.test',
   vendorEmail: 'vendor@example.test',
+  mappedRecruiterEmail: null,
   managerEmail: 'manager@example.test',
 };
 
@@ -27,6 +28,29 @@ describe('joiningConfirmationMail', () => {
     });
     expect(mail.to).toBe('recruiter@example.test');
     expect(mail.cc).toEqual([]);
+  });
+
+  it("also writes to the vendor's mapped recruiter, once, after the owner (T-2045)", () => {
+    const mail = joiningConfirmationMail({
+      ...BASE,
+      mappedRecruiterEmail: 'mapped@example.test',
+    });
+    expect(mail.to).toBe(
+      'recruiter@example.test, mapped@example.test, vendor@example.test',
+    );
+    // The owner is the mapped recruiter (any case): one copy.
+    const same = joiningConfirmationMail({
+      ...BASE,
+      mappedRecruiterEmail: 'Recruiter@Example.test',
+    });
+    expect(same.to).toBe('recruiter@example.test, vendor@example.test');
+    // The reporting manager is the mapped recruiter: in To, not also in CC.
+    const manager = joiningConfirmationMail({
+      ...BASE,
+      mappedRecruiterEmail: 'manager@example.test',
+    });
+    expect(manager.to).toContain('manager@example.test');
+    expect(manager.cc).toEqual([]);
   });
 
   it('keeps a name on one line in the subject', () => {

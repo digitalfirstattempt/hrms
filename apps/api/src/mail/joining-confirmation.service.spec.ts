@@ -21,7 +21,10 @@ type Row = {
 type Opts = {
   notFound?: boolean;
   lookupError?: Error;
-  candidateVendor?: { contactEmail: string | null } | null;
+  candidateVendor?: {
+    contactEmail: string | null;
+    recruiter?: Person | null;
+  } | null;
   vendorEmail?: string;
   sendError?: Error;
   recordError?: Error;
@@ -128,6 +131,36 @@ describe('JoiningConfirmationService CC', () => {
 
 describe('JoiningConfirmationService To list', () => {
   const boss: Person = { email: 'boss@x.test', archivedAt: null };
+
+  it("adds the vendor's mapped recruiter, once (T-2045)", async () => {
+    const { svc, sent } = setup({ reportsTo: boss }, clientManager, {
+      candidateVendor: {
+        contactEmail: 'vendor@x.test',
+        recruiter: { email: 'mapped@x.test', archivedAt: null },
+      },
+    });
+    await svc.send('s1');
+    expect(sent[0]?.to).toBe('rec@x.test, mapped@x.test, vendor@x.test');
+  });
+
+  it('mails the owner once when the owner is the mapped recruiter, and skips an archived mapped recruiter', async () => {
+    const same = setup({ reportsTo: boss }, clientManager, {
+      candidateVendor: {
+        contactEmail: 'vendor@x.test',
+        recruiter: { email: 'rec@x.test', archivedAt: null },
+      },
+    });
+    await same.svc.send('s1');
+    expect(same.sent[0]?.to).toBe('rec@x.test, vendor@x.test');
+    const gone = setup({ reportsTo: boss }, clientManager, {
+      candidateVendor: {
+        contactEmail: 'vendor@x.test',
+        recruiter: { email: 'mapped@x.test', archivedAt: new Date() },
+      },
+    });
+    await gone.svc.send('s1');
+    expect(gone.sent[0]?.to).toBe('rec@x.test, vendor@x.test');
+  });
 
   it('mails only the recruiter when the vendor has no contact email', async () => {
     const { svc, sent } = setup({ reportsTo: boss }, clientManager, {
