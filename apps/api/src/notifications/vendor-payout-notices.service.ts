@@ -18,8 +18,8 @@ import { releaseSchedule } from '../vendor-payouts/payout-release.js';
 
 type Caller = Pick<SessionUser, 'id' | 'agencyId'> & { role: Role };
 
-/** Most payouts one check looks at; the soonest due come first and the rest follow at the next check. */
-const MAX_PER_CHECK = 200;
+/** Payouts read per page; a check reads every page of the person's open payouts (T-2109), soonest due first. */
+export const PAYOUT_NOTICE_PAGE = 200;
 /** A person's bell is polled often; their payouts are looked at most once in this time. */
 const CHECK_EVERY_MS = 60 * 1000;
 
@@ -122,8 +122,20 @@ export class VendorPayoutNoticesService {
     if (last !== undefined && now.getTime() - last < CHECK_EVERY_MS) return;
     this.checkedAt.set(caller.id, now.getTime());
     const today = indiaDay(now);
-    const payouts = await this.openPayouts(caller);
-    const notices = payouts.flatMap((payout) => payoutNotices(payout, today));
+    let after: string | undefined;
+    for (;;) {
+      const page = await this.openPayouts(caller, after);
+      await this.tell(
+        caller,
+        page.payouts.flatMap((payout) => payoutNotices(payout, today)),
+      );
+      if (page.last === undefined) break;
+      after = page.last;
+    }
+  }
+
+  /** Writes the notices the person was not told yet. */
+  private async tell(caller: Caller, notices: PayoutNotice[]): Promise<void> {
     if (notices.length === 0) return;
     const told = await this.prisma.notification.findMany({
       where: {
@@ -147,8 +159,14 @@ export class VendorPayoutNoticesService {
     );
   }
 
-  /** Due, unheld payouts in the caller's scope with a live client receipt, soonest due first. */
-  private async openPayouts(caller: Caller): Promise<NoticePayout[]> {
+  /**
+   * One page of the due, unheld payouts in the caller's scope with a live client receipt, soonest due first, after the
+   * payout `after` (cursor). `last` is the page's last payout id while another page may follow.
+   */
+  private async openPayouts(
+    caller: Caller,
+    after: string | undefined,
+  ): Promise<{ payouts: NoticePayout[]; last: string | undefined }> {
     const invoice = {
       AND: [invoiceScope(caller), { payments: { some: { archivedAt: null } } }],
     } satisfies Prisma.InvoiceWhereInput;
@@ -204,9 +222,10 @@ export class VendorPayoutNoticesService {
         },
       },
       orderBy: [{ dueOn: 'asc' }, { id: 'asc' }],
-      take: MAX_PER_CHECK,
+      take: PAYOUT_NOTICE_PAGE,
+      ...(after ? { cursor: { id: after }, skip: 1 } : {}),
     });
-    return rows.flatMap((row) => {
+    const payouts = rows.flatMap((row) => {
       const line =
         row.joining.invoiceLines[0] ?? row.joining.submission.invoiceLines[0];
       if (!line) return [];
@@ -231,5 +250,8 @@ export class VendorPayoutNoticesService {
         },
       ];
     });
+    const last =
+      rows.length < PAYOUT_NOTICE_PAGE ? undefined : rows[rows.length - 1]?.id;
+    return { payouts, last };
   }
 }
