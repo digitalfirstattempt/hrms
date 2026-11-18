@@ -1,5 +1,6 @@
 import { quoteFee, type CommercialTerms } from '@fa/shared';
 import { addDays, daysBetween } from '../common/date-only.js';
+import { commercialFor, type RateSnapshot } from './rate-snapshot.js';
 
 export type ExpectedInvoice = {
   amountPaise: number | null;
@@ -123,6 +124,16 @@ type FeeAmount = {
   missing: FeeInput | null;
 };
 
+/**
+ * The client's flat fee when a percentage or slab cannot be worked out for lack of a joining value (D-2230): a client
+ * that has a flat `feePaise` was billed it before its terms priced joinings, so it still is; null when it has none.
+ */
+function flatFallback(input: ExpectedFeeInput): FeeAmount | null {
+  return input.clientFeePaise === null
+    ? null
+    : { amountPaise: input.clientFeePaise, basis: 'CLIENT', missing: null };
+}
+
 /** The client's commercial terms as a fee, or null when they are a model the flat client fee stands for. */
 function clientTermsAmount(input: ExpectedFeeInput): FeeAmount | null {
   const terms = input.clientTerms;
@@ -130,11 +141,13 @@ function clientTermsAmount(input: ExpectedFeeInput): FeeAmount | null {
   if (terms.model === 'PERCENT_OF_CTC') {
     const base = percentBase(input);
     if (base.paise === null) {
-      return {
-        amountPaise: null,
-        basis: 'CLIENT_PERCENT',
-        missing: base.missing,
-      };
+      return (
+        flatFallback(input) ?? {
+          amountPaise: null,
+          basis: 'CLIENT_PERCENT',
+          missing: base.missing,
+        }
+      );
     }
     return {
       amountPaise: quoteFee(terms, base.paise)?.feePaise ?? null,
@@ -146,11 +159,13 @@ function clientTermsAmount(input: ExpectedFeeInput): FeeAmount | null {
     // The bands are set on the annual CTC, so the band and a band's percentage read it whatever the fee basis.
     const ctc = input.annualCtcPaise;
     if (ctc === null || ctc <= 0) {
-      return {
-        amountPaise: null,
-        basis: 'CLIENT_SLAB',
-        missing: 'OFFERED_CTC',
-      };
+      return (
+        flatFallback(input) ?? {
+          amountPaise: null,
+          basis: 'CLIENT_SLAB',
+          missing: 'OFFERED_CTC',
+        }
+      );
     }
     return {
       amountPaise: quoteFee(terms, ctc)?.feePaise ?? null,
@@ -219,6 +234,59 @@ export function expectedAmount(input: ExpectedFeeInput): FeeAmount {
     amountPaise: flat,
     basis: flat === null ? null : 'CLIENT',
     missing: flat === null ? missing : null,
+  };
+}
+
+/** The joining columns a fee is worked out from (T-1797); the raise and the reminder both select them. */
+export const JOINING_FEE_SELECT = {
+  annualCtcPaise: true,
+  monthlyTakeHomePaise: true,
+  rateSnapshotAt: true,
+  rateFeePaise: true,
+  rateFeePercentBp: true,
+  rateReplacementDays: true,
+} as const;
+
+/** A joining with its JD and client, as `joiningFeeInput` reads it (the raise's and the reminder's selects). */
+export type JoiningFeeRow = RateSnapshot & {
+  annualCtcPaise: number | null;
+  monthlyTakeHomePaise: number | null;
+  submission: {
+    requirement: {
+      approvalStatus: string;
+      feePaise: number | null;
+      feePercentBp: number | null;
+      replacementDays: number | null;
+      client: {
+        feePaise: number | null;
+        serviceType: string;
+        sourcingFeePaise: number | null;
+        sourcingFeeBasisPoints: number | null;
+        feeCtcBasis: FeeCtcBasis;
+      };
+    };
+  };
+};
+
+/**
+ * What a joining's fee is worked out from (T-1797, D-2230), for the raise, the billable and billing-due lists and the
+ * expected-invoice reminder alike: the commercial copied at Joined (else the live approved JD), the client's fee and
+ * terms in force (`FeeRevisionsService.applyInForce` sets `client.feePaise` and answers the terms) and the joining's
+ * values. One builder, so the reminder's amount is the raise's.
+ */
+export function joiningFeeInput(
+  row: JoiningFeeRow,
+  terms: CommercialTerms | null,
+) {
+  const { requirement } = row.submission;
+  return {
+    ...commercialFor(row, requirement),
+    clientFeePaise: requirement.client.feePaise,
+    sourcing: clientSourcing(requirement.client),
+    clientTerms: terms,
+    feeCtcBasis: requirement.client.feeCtcBasis,
+    annualCtcPaise: row.annualCtcPaise,
+    monthlyTakeHomePaise: row.monthlyTakeHomePaise,
   };
 }
 

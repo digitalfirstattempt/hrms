@@ -1320,6 +1320,88 @@ describe('Invoices (e2e)', () => {
       ).toEqual([2_000_000]);
     });
 
+    it('falls back to the flat fee when the CTC a percentage needs is missing, and refuses only with no flat fee (D-2230)', async () => {
+      const withFlat = await makeClient({ feePaise: 3_600_000 });
+      await prisma.client.update({
+        where: { id: withFlat.id },
+        data: { commercialModel: 'PERCENT_OF_CTC', feeBasisPoints: 833 },
+      });
+      const noCtc = await placement(withFlat);
+      const withCtc = await placement(withFlat, { annualCtcPaise: 60_000_000 });
+      expect(
+        (await billableOf(withFlat.id)).find(
+          (b) => b.joiningId === noCtc.joiningId,
+        ),
+      ).toMatchObject({ feePaise: 3_600_000, blockedReason: null });
+      expect(
+        (await raised(withFlat.id, [noCtc.joiningId, withCtc.joiningId])).lines
+          .map((l) => l.feePaise)
+          .sort((x, y) => x - y),
+      ).toEqual([3_600_000, 4_998_000]);
+
+      const noFlat = await makeClient({ feePaise: null });
+      await prisma.client.update({
+        where: { id: noFlat.id },
+        data: { commercialModel: 'PERCENT_OF_CTC', feeBasisPoints: 833 },
+      });
+      const p = await placement(noFlat);
+      const refused = await raise(cookies.accounts, noFlat.id, [p.joiningId]);
+      expect(refused.status).toBe(400);
+      expect(refused.body.message).toBe(
+        `The fee for ${p.name} is worked out from the offered CTC, which is not on the joining. Enter it on the joining first.`,
+      );
+    });
+
+    it('the expected-invoice reminder names the amount the raise bills, under a later approved fee revision', async () => {
+      // A Manager of their own, so the reminder reads only this client's joinings.
+      const owner = await createDeepa('MANAGER', boss.id);
+      const cookie = await sessionFor(owner);
+      const client = await makeClient({
+        feePaise: 3_600_000,
+        managerId: owner.id,
+      });
+      await prisma.client.update({
+        where: { id: client.id },
+        data: { creditDays: 0 },
+      });
+      const p = await placement(client, { joiningDate: addDays(TODAY, -45) });
+      const revision = (effectiveFrom: string, feePaise: number) => ({
+        clientId: client.id,
+        effectiveFrom: new Date(`${effectiveFrom}T00:00:00.000Z`),
+        model: 'FLAT' as const,
+        feePaise,
+        status: 'APPROVED' as const,
+        reason: 'Test revision.',
+        requestedById: boss.id,
+        decidedById: boss.id,
+        decidedAt: new Date(),
+      });
+      // The client row still holds ₹36,000; the revision in force today is ₹50,000.
+      await prisma.clientFeeRevision.createMany({
+        data: [
+          revision(addDays(TODAY, -90), 3_600_000),
+          revision(addDays(TODAY, -1), 5_000_000),
+        ],
+      });
+      expect(
+        (await billableOf(client.id)).find((b) => b.joiningId === p.joiningId)
+          ?.feePaise,
+      ).toBe(5_000_000);
+      await get(cookie, '/notifications/unread-count').expect(200);
+      const notice = await prisma.notification.findFirstOrThrow({
+        where: {
+          userId: owner.id,
+          documentKey: `expected-invoice:${p.joiningId}`,
+        },
+        select: { message: true },
+      });
+      expect(notice.message).toContain('(expected ₹50,000)');
+      expect((await raised(client.id, [p.joiningId])).subtotalPaise).toBe(
+        5_000_000,
+      );
+      await prisma.notification.deleteMany({ where: { userId: owner.id } });
+    });
+
     it('bills the slab the annual CTC falls in, and a milestone client its whole fee once', async () => {
       const slab = await makeClient();
       await terms(slab, {

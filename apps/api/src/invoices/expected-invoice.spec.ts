@@ -328,6 +328,32 @@ describe('fee bases (T-1797, D-2230)', () => {
     });
   });
 
+  it('falls back to the flat client fee when the base is missing, and refuses only without one', () => {
+    const percent = terms({ model: 'PERCENT_OF_CTC', feeBasisPoints: 833 });
+    const slab = terms({
+      model: 'SLAB',
+      slabs: [{ upToCtcPaise: null, flatPaise: 100, basisPoints: null }],
+    });
+    for (const clientTerms of [percent, slab]) {
+      expect(
+        expectedAmount({
+          ...none,
+          annualCtcPaise: null,
+          clientFeePaise: 3_600_000,
+          clientTerms,
+        }),
+      ).toEqual({ amountPaise: 3_600_000, basis: 'CLIENT', missing: null });
+    }
+    expect(
+      expectedAmount({
+        ...none,
+        clientFeePaise: 3_600_000,
+        clientTerms: percent,
+        feeCtcBasis: 'TAKE_HOME',
+      }).basis,
+    ).toBe('CLIENT');
+  });
+
   it("picks a client's slab by the annual CTC whatever the fee base", () => {
     const slab = terms({
       model: 'SLAB',

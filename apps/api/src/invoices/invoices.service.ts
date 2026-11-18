@@ -84,6 +84,8 @@ import {
   expectedAmount,
   expectedInvoice,
   type FeeInput,
+  JOINING_FEE_SELECT,
+  joiningFeeInput,
   missingFeeInputMessage,
 } from './expected-invoice.js';
 import { commercialFor } from './rate-snapshot.js';
@@ -356,12 +358,7 @@ const JOINING_SELECT = {
   submissionId: true,
   joiningDate: true,
   billingDays: true,
-  annualCtcPaise: true,
-  monthlyTakeHomePaise: true,
-  rateSnapshotAt: true,
-  rateFeePaise: true,
-  rateFeePercentBp: true,
-  rateReplacementDays: true,
+  ...JOINING_FEE_SELECT,
   submission: {
     select: {
       stage: true,
@@ -499,7 +496,7 @@ function expectedFor(
 ): ReturnType<typeof expectedInvoice> {
   const { requirement } = row.submission;
   return expectedInvoice({
-    ...feeInputOf(row, terms),
+    ...joiningFeeInput(row, terms),
     joiningDate: fromDbDate(row.joiningDate) as string,
     maturesOn: maturesOn(row.joiningDate, row.billingDays),
     creditDays: requirement.client.creditDays ?? defaultDueDays,
@@ -510,26 +507,12 @@ function expectedFor(
 /** The client's commercial terms in force on the day (`FeeRevisionsService.applyInForce`); null = none (T-1797). */
 type ClientTerms = CommercialTerms | null;
 
-/** What a joining's fee is worked out from (T-1797, D-2230): the commercial copied at Joined, the client and the joining. */
-function feeInputOf(row: JoiningRow, terms: ClientTerms) {
-  const { requirement } = row.submission;
-  return {
-    ...commercialFor(row, requirement),
-    clientFeePaise: requirement.client.feePaise,
-    sourcing: clientSourcing(requirement.client),
-    clientTerms: terms,
-    feeCtcBasis: requirement.client.feeCtcBasis,
-    annualCtcPaise: row.annualCtcPaise,
-    monthlyTakeHomePaise: row.monthlyTakeHomePaise,
-  };
-}
-
 /**
  * The price of a joining (`expectedAmount`): the amount the billable list, billing due and the raise all use, and the
  * joining value it waits for when there is none.
  */
 function joiningPrice(row: JoiningRow, terms: ClientTerms) {
-  return expectedAmount(feeInputOf(row, terms));
+  return expectedAmount(joiningFeeInput(row, terms));
 }
 
 /** The fee a joining is billed at: the expected invoice amount (`expectedAmount`, T-1796, T-1797). */
