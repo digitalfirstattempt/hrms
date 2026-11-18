@@ -72,6 +72,8 @@ const through = (
   `(SELECT g."${field}" FROM "${via}" x JOIN "${target}" g ON g."id" = x."${viaCol}" WHERE x."id" = t."${col}")`;
 
 const ACTOR = '"changedById"';
+/** A sign-in window's days and reason (T-2044): `2026-11-18 to 2026-11-20: Month-end close`. */
+const LOGIN_WINDOW_DETAIL = `to_char("startDate", 'YYYY-MM-DD') || ' to ' || to_char("endDate", 'YYYY-MM-DD') || ': ' || "reason"`;
 const ACTOR_CREATED = '"createdById"';
 
 /**
@@ -791,6 +793,38 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     detail: `coalesce("rejectionReason", '')`,
     at: '"decidedAt"',
     where: `"decidedById" IS NOT NULL AND "decidedAt" IS NOT NULL AND "status" IN ('APPROVED', 'REJECTED')`,
+  },
+  {
+    // Sign-in windows (T-2044, ORG-003, NEW-016, D-2163): approval, revoke and first use sit on the `login_windows` row.
+    key: 'login-window',
+    table: 'login_windows',
+    area: 'ACCESS',
+    actor: '"grantedById"',
+    action: `'Sign-in window approved'`,
+    subject: person('userId'),
+    detail: LOGIN_WINDOW_DETAIL,
+  },
+  {
+    key: 'login-window-revoke',
+    table: 'login_windows',
+    area: 'ACCESS',
+    actor: '"revokedById"',
+    action: `'Sign-in window revoked'`,
+    subject: person('userId'),
+    detail: LOGIN_WINDOW_DETAIL,
+    at: '"revokedAt"',
+    where: '"revokedById" IS NOT NULL AND "revokedAt" IS NOT NULL',
+  },
+  {
+    key: 'login-window-use',
+    table: 'login_windows',
+    area: 'ACCESS',
+    actor: '"userId"',
+    action: `'Signed in under a sign-in window'`,
+    subject: person('userId'),
+    detail: LOGIN_WINDOW_DETAIL,
+    at: '"firstUsedAt"',
+    where: '"firstUsedAt" IS NOT NULL',
   },
   {
     key: 'platform-admin',

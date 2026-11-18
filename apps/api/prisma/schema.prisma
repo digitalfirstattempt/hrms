@@ -1021,6 +1021,7 @@ model User {
   shiftChangesMade                      ShiftChange[]                         @relation("ShiftChangeBy")
   loginWindows                          LoginWindow[]                         @relation("LoginWindowUser")
   loginWindowsGranted                   LoginWindow[]                         @relation("LoginWindowGrantedBy")
+  loginWindowsRevoked                   LoginWindow[]                         @relation("LoginWindowRevokedBy")
   subscriptionChangesMade               SubscriptionChange[]                  @relation("SubscriptionChangeBy")
   subscriptionPlanChangesMade           SubscriptionPlanChange[]              @relation("SubscriptionPlanChangeBy")
   employeeDocuments                     EmployeeDocument[]                    @relation("EmployeeDocumentOwner")
@@ -5867,11 +5868,17 @@ model LoginWindow {
   grantedBy   User      @relation("LoginWindowGrantedBy", fields: [grantedById], references: [id])
   /// Set when the approver withdraws it early; the row stays as the record.
   revokedAt   DateTime?
+  /// Who withdrew it (T-2044, D-2163); null on a window revoked before this column existed.
+  revokedById String?
+  revokedBy   User?     @relation("LoginWindowRevokedBy", fields: [revokedById], references: [id])
+  /// The first sign-in outside the shift that this window let through (T-2044, D-2163); null until then.
+  firstUsedAt DateTime?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
   @@index([userId, startDate, endDate])
   @@index([grantedById])
+  @@index([revokedById])
   @@map("login_windows")
 }
 

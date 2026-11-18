@@ -228,8 +228,9 @@ export class AuthService {
     const { shiftStartMinute, shiftEndMinute, passwordChangedAt, ...user } =
       row;
     const now = new Date();
+    let windowId: string | null;
     try {
-      await assertMayUse(
+      windowId = await assertMayUse(
         this.prisma,
         { id: user.id, role: user.role, shiftStartMinute, shiftEndMinute },
         now,
@@ -254,6 +255,13 @@ export class AuthService {
       },
     });
     await this.record(user.id, email, 'SUCCESS', client);
+    // The first sign-in a window let through outside the shift is an audit row (T-2044, D-2163); later ones are not.
+    if (windowId) {
+      await this.prisma.loginWindow.updateMany({
+        where: { id: windowId, firstUsedAt: null },
+        data: { firstUsedAt: now },
+      });
+    }
     // Signing in marks the person present for their business day (T-818, D-156).
     await this.attendance.autoCheckIn(user, now);
     const payload = claimsFor(user.id, passwordChangedAt, sid);
