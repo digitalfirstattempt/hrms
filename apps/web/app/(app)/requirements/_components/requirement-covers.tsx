@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Field } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
 import { LoadError } from "@/components/patterns/load-error";
+import { Pager } from "@/components/patterns/pager";
 import type { PickerOption } from "@/components/patterns/option-picker";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -29,9 +30,11 @@ const STATUS_LABEL: Record<RequirementCover["status"], string> = {
  * Who is covering whom on a requirement (T-1644, T-1710, Excel FLOW-052). Everyone who may assign reads the list; only
  * the Owner and Managers (`canSet`) see the Cover action and Cancel, because the API refuses a Team Lead (D-1731). The
  * web works out nothing: it sends the two people and two days and prints the API's answer. A cover has no length cap (D-1768).
+ * The list pages on the server, newest first (T-2122); each assignee row also has its own Cover action.
  */
 export function RequirementCovers({ requirement, canSet }: { requirement: Requirement; canSet: boolean }) {
-  const { data, isPending, error, refetch } = useCovers(requirement.id);
+  const [page, setPage] = useState(1);
+  const { data, isPending, error, refetch } = useCovers(requirement.id, page);
   const cancel = useCancelCover(requirement.id);
   const [creating, setCreating] = useState(false);
 
@@ -82,6 +85,7 @@ export function RequirementCovers({ requirement, canSet }: { requirement: Requir
           })}
         </ul>
       )}
+      {data.total > data.pageSize && <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={setPage} />}
       {canSet && (
         <Button type="button" variant="outline" className="justify-self-start" onClick={() => setCreating(true)}>
           <Plus /> Cover
@@ -92,10 +96,11 @@ export function RequirementCovers({ requirement, canSet }: { requirement: Requir
   );
 }
 
-function CoverDialog({ requirement, onClose }: { requirement: Requirement; onClose: () => void }) {
+/** Sets up a cover; `fromUserId` starts it on one assignee, as the Cover action on their row does (T-2122). */
+export function CoverDialog({ requirement, fromUserId = "", onClose }: { requirement: Requirement; fromUserId?: string; onClose: () => void }) {
   const create = useCreateCover(requirement.id);
   const today = todayInIndia();
-  const [fromId, setFromId] = useState("");
+  const [fromId, setFromId] = useState(fromUserId);
   const [to, setTo] = useState<PickerOption | null>(null);
   const [startsOn, setStartsOn] = useState(today);
   const [endsOn, setEndsOn] = useState(today);

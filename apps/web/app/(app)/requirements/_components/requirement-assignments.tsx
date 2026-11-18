@@ -1,7 +1,7 @@
 "use client";
 
 import { ROLE_LABEL, assignWouldExceed, isOwner } from "@fa/shared";
-import { UserMinus, UserPlus } from "lucide-react";
+import { ArrowLeftRight, UserMinus, UserPlus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ErrorNote } from "@/components/patterns/error-note";
@@ -9,10 +9,11 @@ import type { PickerOption } from "@/components/patterns/option-picker";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { errorMessage } from "@/lib/api/errors";
-import { formatDateTime } from "@/lib/datetime";
+import { formatBusinessDay, formatDateTime } from "@/lib/datetime";
 import { useCurrentUser } from "@/lib/session";
 import { AssigneePicker } from "./assignee-picker";
-import { useAssign, useAssignablePeople, useAssigneeLoad, useUnassign, type Requirement } from "./queries";
+import { useAssign, useAssignablePeople, useAssigneeLoad, useCovers, useUnassign, type Requirement } from "./queries";
+import { CoverDialog } from "./requirement-covers";
 
 type Assignment = Requirement["assignments"][number];
 
@@ -21,9 +22,10 @@ const MAX_ASSIGNEES = 50;
 
 /**
  * Who works on a requirement, inside its detail sheet. Owner, Managers and TLs assign and remove
- * people in their own line (D-015); everyone else reads the list.
+ * people in their own line (D-015); everyone else reads the list. A person covering someone says whom and until when, and
+ * the Owner and Managers (`canCover`) start a cover from an assignee's row (T-2122).
  */
-export function RequirementAssignments({ requirement, canAssign }: { requirement: Requirement; canAssign: boolean }) {
+export function RequirementAssignments({ requirement, canAssign, canCover = false }: { requirement: Requirement; canAssign: boolean; canCover?: boolean }) {
   const me = useCurrentUser();
   // Who the caller may assign (first page), to know whose row gets a remove button; the picker below searches its own.
   const { people, truncated } = useAssignablePeople(me, canAssign, "");
@@ -31,6 +33,10 @@ export function RequirementAssignments({ requirement, canAssign }: { requirement
   const unassign = useUnassign(requirement.id);
   const [person, setPerson] = useState<PickerOption | null>(null);
   const [removing, setRemoving] = useState<Assignment | null>(null);
+  const [covering, setCovering] = useState<string | null>(null);
+  // Who covers whom now: the newest covers page (the API lists them only to people who may assign).
+  const covers = useCovers(requirement.id, 1, canAssign).data?.items ?? [];
+  const coverOf = new Map(covers.filter((c) => c.status === "ACTIVE").map((c) => [c.toUser.id, c]));
   // The chosen person's load, to warn (never block) before taking them past their capacity (T-2070).
   const chosenLoad = useAssigneeLoad(person ? [person.id] : []).data?.items.find((l) => l.userId === person?.id);
   const pastCapacity = chosenLoad !== undefined && assignWouldExceed(chosenLoad.openJobs, chosenLoad.capacity);
@@ -75,7 +81,9 @@ export function RequirementAssignments({ requirement, canAssign }: { requirement
         <p className="text-sm text-muted-foreground">No one is assigned yet.</p>
       ) : (
         <ul className="divide-y rounded-lg border">
-          {requirement.assignments.map((a) => (
+          {requirement.assignments.map((a) => {
+            const cover = coverOf.get(a.user.id);
+            return (
             <li key={a.user.id} className="flex items-center gap-3 px-3 py-2">
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium">
@@ -84,14 +92,25 @@ export function RequirementAssignments({ requirement, canAssign }: { requirement
                 <p className="truncate text-xs text-muted-foreground">
                   By {nameOf(a.assignedBy)} · {formatDateTime(a.assignedAt)}
                 </p>
+                {cover && (
+                  <p className="truncate text-xs text-muted-foreground">
+                    Covering {cover.fromUser.name} until {formatBusinessDay(cover.endsOn)}
+                  </p>
+                )}
               </div>
+              {canCover && !cover && (
+                <Button type="button" variant="ghost" size="icon-sm" aria-label={`Cover ${a.user.name}`} onClick={() => setCovering(a.user.id)}>
+                  <ArrowLeftRight />
+                </Button>
+              )}
               {canAssign && canRemove(a.user.id) && (
                 <Button type="button" variant="ghost" size="icon-sm" aria-label={`Remove ${a.user.name}`} onClick={() => setRemoving(a)}>
                   <UserMinus />
                 </Button>
               )}
             </li>
-          ))}
+            );
+          })}
         </ul>
       )}
       {canAssign && (
@@ -112,6 +131,7 @@ export function RequirementAssignments({ requirement, canAssign }: { requirement
           </Button>
         </form>
       )}
+      {covering && <CoverDialog requirement={requirement} fromUserId={covering} onClose={() => setCovering(null)} />}
       <Dialog open={removing !== null} onOpenChange={(isOpen) => !isOpen && setRemoving(null)}>
         <DialogContent>
           <DialogHeader>

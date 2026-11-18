@@ -387,10 +387,12 @@ export type RequirementCover = components["schemas"]["RequirementCoverResponse"]
 export type CreateCoverBody = components["schemas"]["CreateRequirementCoverDto"];
 
 /** One page of the requirement's covers, newest first (`GET /requirements/:id/covers`, T-1644). */
-export function useCovers(requirementId: string) {
+export function useCovers(requirementId: string, page = 1, enabled = true) {
   return useQuery({
-    queryKey: [REQUIREMENTS, "covers", requirementId],
-    queryFn: () => unwrap(api.GET("/requirements/{id}/covers", { params: { path: { id: requirementId } } })),
+    queryKey: [REQUIREMENTS, "covers", requirementId, page],
+    queryFn: () => unwrap(api.GET("/requirements/{id}/covers", { params: { path: { id: requirementId }, query: { page } } })),
+    enabled,
+    placeholderData: keepPreviousData,
   });
 }
 
