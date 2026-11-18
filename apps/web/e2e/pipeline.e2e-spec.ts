@@ -1,5 +1,8 @@
+import { createRequire } from "node:module";
+import { resolve } from "node:path";
 import { STAGE_LABEL, STAGES } from "@fa/shared";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+import { consoleErrors } from "./console";
 import { API_URL, WRITE_HEADERS } from "./env";
 import { createApprovedRequirement } from "./requirements-fixture";
 import { signInAs } from "./users";
@@ -136,43 +139,130 @@ test("the Candidates list and the pipeline board link both ways, and a candidate
   await expect(page.getByText("Showing only")).toBeHidden();
 });
 
-test("Add to pipeline warns about another live job and blocks the same job again (T-1646)", async ({ page }) => {
-  const run = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-  const candidateName = `Deepa Candidate ${run}`;
-  const jobA = `Cook ${run}`;
-  const jobB = `Driver ${run}`;
+/**
+ * The database the API uses, through the API package's own `pg` (as `support.e2e-spec.ts` does). Only to date a drop
+ * 31 days back: no route backdates a stage move, and the same job opens again only 30 days after a drop (D-1727).
+ */
+type PgClient = { connect(): Promise<void>; query(sql: string, params?: unknown[]): Promise<unknown>; end(): Promise<void> };
+async function withDb(run: (db: PgClient) => Promise<void>) {
+  const apiRequire = createRequire(resolve(__dirname, "../../api/package.json"));
+  const adapterRequire = createRequire(apiRequire.resolve("@prisma/adapter-pg"));
+  const { Client } = adapterRequire("pg") as { Client: new (config: { connectionString: string }) => PgClient };
+  const db = new Client({ connectionString: process.env.DATABASE_URL ?? "" });
+  await db.connect();
+  try {
+    await run(db);
+  } finally {
+    await db.end();
+  }
+}
+
+/** The theme is chosen before the first page load, as next-themes reads it. */
+async function useTheme(page: Page, theme: "light" | "dark") {
+  await page.addInitScript((value) => window.localStorage.setItem("theme", value), theme);
+}
+
+/** The page must not scroll sideways: a sheet that overflows at 375px is a layout bug. */
+async function expectNoSideScroll(page: Page) {
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow, "horizontal overflow in px").toBeLessThanOrEqual(0);
+}
+
+/** A Manager's own client and approved jobs with these titles, and an Interested candidate, through the API. */
+async function managerSetup(page: Page, run: string, titles: string[]) {
   await signInAs(page, "MANAGER");
-  const post = async (path: string, data: object) => {
+  const post = async (path: string, data: object = {}) => {
     const response = await page.request.post(`${API_URL}${path}`, { data, headers: WRITE_HEADERS });
     expect(response.ok(), `${path}: ${await response.text()}`).toBe(true);
     return (await response.json()) as { id: string };
   };
   const me = (await (await page.request.get(`${API_URL}/auth/me`)).json()) as { id: string };
   const client = await post("/clients", { name: `Deepa Textiles ${run}`, managerId: me.id });
-  const a = await createApprovedRequirement(page, { clientId: client.id, title: jobA, openings: 1 });
-  await createApprovedRequirement(page, { clientId: client.id, title: jobB, openings: 1 });
+  const jobs: { id: string }[] = [];
+  for (const title of titles) jobs.push(await createApprovedRequirement(page, { clientId: client.id, title, openings: 1 }));
+  const candidateName = `Deepa Candidate ${run}`;
   const candidate = await post("/candidates", { name: candidateName, phone: randomPhone() });
   // Adding to a job needs an Interested contact (T-2057).
   await post(`/candidates/${candidate.id}/contacts`, { channel: "CALL", outcome: "INTERESTED" });
-  await post("/submissions", { candidateId: candidate.id, requirementId: a.id });
+  return { post, jobs, candidate, candidateName };
+}
 
-  await page.goto(`/candidates/pipeline?q=${encodeURIComponent(candidateName)}`);
-  // Waiting for the board data means the page is hydrated before the click.
-  await expect(page.getByRole("region", { name: "Interested", exact: true })).toContainText("1 candidate");
-  await page.getByRole("button", { name: "Add to pipeline" }).click();
-  const sheet = page.getByRole("dialog", { name: "Add to pipeline" });
-  await sheet.getByRole("searchbox", { name: /Candidate/ }).fill(candidateName);
-  await sheet.getByRole("button", { name: new RegExp(candidateName) }).click();
+const THEMES = ["light", "dark"] as const;
+const SIZES = [["desktop", { width: 1280, height: 900 }], ["375px", { width: 375, height: 812 }]] as const;
 
-  // Another job: a warning that names the first one; the button stays on.
-  await sheet.getByRole("searchbox", { name: /Requirement/ }).fill(jobB);
-  await sheet.getByRole("button", { name: new RegExp(jobB) }).click();
-  await expect(sheet.getByText(new RegExp(`Also active for .*${jobA}`))).toBeVisible();
-  await expect(sheet.getByRole("button", { name: "Add to pipeline" })).toBeEnabled();
+for (const theme of THEMES) {
+  for (const [label, size] of SIZES) {
+    test(`Add to pipeline warns about another live job and blocks the same job again (T-1646, T-1810), ${theme}, ${label}`, async ({ page }) => {
+      const errors = consoleErrors(page);
+      await useTheme(page, theme);
+      await page.setViewportSize(size);
+      const run = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+      const jobA = `Cook ${run}`;
+      const jobB = `Driver ${run}`;
+      const { post, jobs, candidate, candidateName } = await managerSetup(page, run, [jobA, jobB]);
+      await post("/submissions", { candidateId: candidate.id, requirementId: jobs[0]!.id });
 
-  // The same job again: a block and the button goes off.
-  await sheet.getByRole("searchbox", { name: /Requirement/ }).fill(jobA);
-  await sheet.getByRole("button", { name: new RegExp(jobA) }).click();
-  await expect(sheet.getByText("This candidate is already in the pipeline for this requirement.")).toBeVisible();
-  await expect(sheet.getByRole("button", { name: "Add to pipeline" })).toBeDisabled();
-});
+      await page.goto(`/candidates/pipeline?q=${encodeURIComponent(candidateName)}`);
+      await expect(page.locator("html")).toHaveClass(theme === "dark" ? /dark/ : /^((?!dark).)*$/);
+      // Waiting for the board data means the page is hydrated before the click.
+      await expect(page.getByRole("region", { name: "Interested", exact: true })).toContainText("1 candidate");
+      await page.getByRole("button", { name: "Add to pipeline" }).click();
+      const sheet = page.getByRole("dialog", { name: "Add to pipeline" });
+      await sheet.getByRole("searchbox", { name: /Candidate/ }).fill(candidateName);
+      await sheet.getByRole("button", { name: new RegExp(candidateName) }).click();
+
+      // Another job: a warning that names the first one; the button stays on.
+      await sheet.getByRole("searchbox", { name: /Requirement/ }).fill(jobB);
+      await sheet.getByRole("button", { name: new RegExp(jobB) }).click();
+      await expect(sheet.getByText(new RegExp(`Also active for .*${jobA}`))).toBeVisible();
+      await expect(sheet.getByRole("button", { name: "Add to pipeline" })).toBeEnabled();
+      await expectNoSideScroll(page);
+
+      // The same job again: a block and the button goes off.
+      await sheet.getByRole("searchbox", { name: /Requirement/ }).fill(jobA);
+      await sheet.getByRole("button", { name: new RegExp(jobA) }).click();
+      await expect(sheet.getByText("This candidate is already in the pipeline for this requirement.")).toBeVisible();
+      await expect(sheet.getByRole("button", { name: "Add to pipeline" })).toBeDisabled();
+      await expectNoSideScroll(page);
+      expect(errors).toEqual([]);
+    });
+
+    test(`the pipeline sheet lists earlier attempts on the same job (T-1754, T-1810), ${theme}, ${label}`, async ({ page }) => {
+      const errors = consoleErrors(page);
+      await useTheme(page, theme);
+      await page.setViewportSize(size);
+      const run = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+      const job = `Cook ${run}`;
+      const remark = `Wanted more pay ${run}`;
+      const { post, jobs, candidate, candidateName } = await managerSetup(page, run, [job]);
+      const first = await post("/submissions", { candidateId: candidate.id, requirementId: jobs[0]!.id });
+      await post(`/submissions/${first.id}/move`, { stage: "DROPPED", note: remark });
+      // The drop is dated 31 days back, so the same job opens again (D-1727).
+      await withDb(async (db) => {
+        await db.query(`UPDATE submission_stage_changes SET "createdAt" = now() - interval '31 days' WHERE "submissionId" = $1 AND "toStage" = 'DROPPED'`, [first.id]);
+      });
+      await post("/submissions", { candidateId: candidate.id, requirementId: jobs[0]!.id });
+
+      await page.goto(`/candidates/pipeline?q=${encodeURIComponent(candidateName)}`);
+      await expect(page.locator("html")).toHaveClass(theme === "dark" ? /dark/ : /^((?!dark).)*$/);
+      const column = page.getByRole("region", { name: STAGE_LABEL[STAGES[0]], exact: true });
+      await expect(column).toContainText("1 candidate");
+      const card = column.getByRole("button", { name: new RegExp(`^${candidateName}`) });
+      const detail = page.getByRole("dialog", { name: candidateName, exact: true });
+      // Retried: before the page hydrates the card opens nothing.
+      await expect(async () => {
+        await card.click();
+        await expect(detail).toBeVisible({ timeout: 1_000 });
+      }).toPass();
+
+      // The new attempt's sheet reads the earlier one's log: put forward, then the drop with its remark.
+      const earlier = detail.getByRole("region", { name: "Earlier attempts on this job" });
+      await expect(earlier).toBeVisible();
+      await expect(earlier.getByText(`Put forward at ${STAGE_LABEL[STAGES[0]]}`)).toBeVisible();
+      await expect(earlier.getByText(new RegExp(`→ ${STAGE_LABEL.DROPPED}`))).toBeVisible();
+      await expect(earlier.getByText(remark)).toBeVisible();
+      await expectNoSideScroll(page);
+      expect(errors).toEqual([]);
+    });
+  }
+}
