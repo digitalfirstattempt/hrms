@@ -47,6 +47,9 @@ function InterviewForm({ interview, onDone }: { interview?: Interview; onDone: (
   // A new time needs the reason and who asked (T-1751); the status or details alone need neither.
   // The field holds whole minutes, so compare the text: an untouched field is not a move, whatever seconds the stored time has.
   const moved = interview !== undefined && when !== "" && when !== initialWhen;
+  // An outcome (Completed, No show, Cancelled) needs a free-text reason too (T-1714, Excel FLOW-034).
+  const outcome = interview !== undefined && status !== interview.status && status !== "SCHEDULED";
+  const reasonRequired = moved || outcome;
   const mutation = interview ? update : schedule;
 
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
@@ -165,8 +168,15 @@ function InterviewForm({ interview, onDone }: { interview?: Interview; onDone: (
           </Field>
         )}
         {interview && (
-          <Field id="note" label={moved ? "Reason for the new time" : "Reason for the change"} required={moved}>
-            <Input id="note" name="note" maxLength={500} autoComplete="off" required={moved} placeholder="Candidate asked for another day" />
+          <Field id="note" label={moved ? "Reason for the new time" : outcome ? "Reason for this status" : "Reason for the change"} required={reasonRequired}>
+            <Input
+              id="note"
+              name="note"
+              maxLength={500}
+              autoComplete="off"
+              required={reasonRequired}
+              placeholder={outcome && !moved ? "Candidate did not pick up the call" : "Candidate asked for another day"}
+            />
           </Field>
         )}
         <FormErrorNote id="interview-error" />

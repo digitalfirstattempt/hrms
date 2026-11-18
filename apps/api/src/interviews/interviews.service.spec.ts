@@ -16,6 +16,7 @@ import {
   DROPPED,
   DROPPED_UPDATE,
   InterviewsService,
+  OUTCOME_REASON_REQUIRED,
   REASON_REQUIRED,
   SIDE_REQUIRED,
   SIDE_WITHOUT_MOVE,
@@ -24,11 +25,22 @@ import {
   DEFAULT_LINEUP_RULE,
   lineupWhere,
   nextRound,
+  outcomeNeedsReason,
   revivesInterview,
   roundTaken,
   stageForStatus,
   timeFilter,
 } from './interviews.service.js';
+
+describe('outcomeNeedsReason (T-1714)', () => {
+  it('asks a reason for every outcome status, not for a return to Scheduled or no change', () => {
+    expect(outcomeNeedsReason(true, 'COMPLETED')).toBe(true);
+    expect(outcomeNeedsReason(true, 'NO_SHOW')).toBe(true);
+    expect(outcomeNeedsReason(true, 'CANCELLED')).toBe(true);
+    expect(outcomeNeedsReason(true, 'SCHEDULED')).toBe(false);
+    expect(outcomeNeedsReason(false, 'NO_SHOW')).toBe(false);
+  });
+});
 
 describe('nextRound', () => {
   it('starts at 1 and goes one past the last round', () => {
@@ -78,9 +90,15 @@ describe('lineupWhere (T-1723, T-1764)', () => {
   // today is after the range: every day in it is past
   const past = { ...DEFAULT_LINEUP_RULE, todayStart: today };
   const noHistory = { ...past, keepHistory: false };
-  const futureRule = { ...DEFAULT_LINEUP_RULE, todayStart: new Date('2026-11-01') };
+  const futureRule = {
+    ...DEFAULT_LINEUP_RULE,
+    todayStart: new Date('2026-11-01'),
+  };
   const fresh = (r: object) => ({
-    OR: [{ originalScheduledAt: r }, { originalScheduledAt: null, scheduledAt: r }],
+    OR: [
+      { originalScheduledAt: r },
+      { originalScheduledAt: null, scheduledAt: r },
+    ],
   });
 
   it('counts Fresh on the original day, even for an interview moved later', () => {
@@ -111,7 +129,10 @@ describe('lineupWhere (T-1723, T-1764)', () => {
     expect(lineupWhere('FRESH', range, rule).status).toEqual({
       in: ['SCHEDULED'],
     });
-    const all = { ...noHistory, statuses: ['SCHEDULED', 'NO_SHOW', 'COMPLETED', 'CANCELLED'] as const };
+    const all = {
+      ...noHistory,
+      statuses: ['SCHEDULED', 'NO_SHOW', 'COMPLETED', 'CANCELLED'] as const,
+    };
     expect(lineupWhere('RESCHEDULED', range, all).status).toEqual({
       in: ['SCHEDULED', 'NO_SHOW', 'COMPLETED', 'CANCELLED'],
     });
@@ -147,7 +168,10 @@ describe('lineupWhere (T-1723, T-1764)', () => {
     const w = lineupWhere('FRESH', range, futureRule);
     expect(w).toEqual({ status, ...fresh(range) });
     const later = { gte: new Date('2026-11-12'), lt: new Date('2026-11-13') };
-    expect(lineupWhere('FRESH', later, past)).toEqual({ status, ...fresh(later) });
+    expect(lineupWhere('FRESH', later, past)).toEqual({
+      status,
+      ...fresh(later),
+    });
   });
 });
 
@@ -316,11 +340,16 @@ function mock(
 }
 
 const service = (prisma: object) =>
-  new InterviewsService(prisma as unknown as PrismaService, {
-    get: vi.fn().mockImplementation(async (key: string) =>
-      key === 'interviews.lineupStatuses' ? 'open' : true,
-    ),
-  } as unknown as AppSettingsService);
+  new InterviewsService(
+    prisma as unknown as PrismaService,
+    {
+      get: vi
+        .fn()
+        .mockImplementation(async (key: string) =>
+          key === 'interviews.lineupStatuses' ? 'open' : true,
+        ),
+    } as unknown as AppSettingsService,
+  );
 
 type CreateDto = Parameters<InterviewsService['create']>[1];
 type UpdateDto = Parameters<InterviewsService['update']>[2];
@@ -330,11 +359,14 @@ const createDto = (over: Partial<CreateDto> = {}) =>
     scheduledAt: T0.toISOString(),
     ...over,
   }) as CreateDto;
-// A move to another time needs a reason and who asked (T-1751), so a helper dto that moves has both.
+// A move to another time needs a reason and who asked (T-1751), so a helper dto that moves has both;
+// an outcome status needs a reason too (T-1714), so a helper dto that sets one has a note.
 const updateDto = (over: Partial<UpdateDto> = {}) =>
   (over.scheduledAt && over.scheduledAt !== T0.toISOString()
     ? { note: 'Asked', rescheduleSide: 'CANDIDATE', ...over }
-    : over) as UpdateDto;
+    : over.status && over.status !== 'SCHEDULED'
+      ? { note: 'Outcome noted', ...over }
+      : over) as UpdateDto;
 
 describe('InterviewsService.create', () => {
   it('is 404 for a candidate outside the scope, looked up under the caller scope and the live rule', async () => {
@@ -811,6 +843,34 @@ describe('InterviewsService.update: a new status', () => {
       expect(tx.submission.updateMany).not.toHaveBeenCalled();
     },
   );
+
+  it.each(['COMPLETED', 'NO_SHOW', 'CANCELLED'] as const)(
+    'refuses %s without a reason and writes nothing (T-1714)',
+    async (status) => {
+      for (const note of [undefined, null, '  ']) {
+        const { prisma, tx } = mock();
+        await expect(
+          service(prisma).update(caller(), INTERVIEW, {
+            status,
+            note,
+          } as UpdateDto),
+        ).rejects.toThrow(new BadRequestException(OUTCOME_REASON_REQUIRED));
+        expect(tx.interview.updateMany).not.toHaveBeenCalled();
+      }
+    },
+  );
+
+  it('keeps the outcome reason on the log row (T-1714)', async () => {
+    const { prisma, tx } = mock();
+    await service(prisma).update(caller(), INTERVIEW, {
+      status: 'NO_SHOW',
+      note: 'Phone switched off',
+    } as UpdateDto);
+    expect(tx.interviewChange.create.mock.calls[0]?.[0].data).toMatchObject({
+      toStatus: 'NO_SHOW',
+      note: 'Phone switched off',
+    });
+  });
 
   it('a status that did not change writes no log row and moves no stage', async () => {
     const { prisma, tx } = mock();

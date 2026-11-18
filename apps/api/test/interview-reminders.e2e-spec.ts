@@ -264,11 +264,13 @@ describe('Interview reminders (e2e)', () => {
     const cancelledId = await schedule(t.recCookie, cancelled.submissionId, 20);
     await send('patch', t.recCookie, `/interviews/${cancelledId}`, {
       status: 'CANCELLED',
+      note: 'Outcome noted',
     }).expect(200);
     const noShow = await submit(t.recCookie, t.requirement.id);
     const noShowId = await schedule(t.recCookie, noShow.submissionId, 20);
     await send('patch', t.recCookie, `/interviews/${noShowId}`, {
       status: 'NO_SHOW',
+      note: 'Outcome noted',
     }).expect(200);
 
     expect(await reminders(t.recCookie)).toEqual([]);
@@ -439,6 +441,7 @@ describe('Interview reminders (e2e)', () => {
       });
       await send('patch', t.recCookie, `/interviews/${cancelled.interviewId}`, {
         status: 'CANCELLED',
+        note: 'Outcome noted',
       }).expect(200);
       expect(await followUps(t.recCookie)).toEqual([]);
     });

@@ -4,7 +4,12 @@ import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
 import type { operations } from "@/lib/api/schema";
 
-export type When = NonNullable<NonNullable<operations["InterviewsController_list"]["parameters"]["query"]>["when"]>;
+type ListQuery = NonNullable<operations["InterviewsController_list"]["parameters"]["query"]>;
+export type When = NonNullable<ListQuery["when"]>;
+/** A line-up sheet kind (T-1648): Fresh was first scheduled in the range, Rescheduled was moved into it. */
+export type Lineup = NonNullable<ListQuery["lineup"]>;
+/** The filters the line-up counts take: a `when` tab or an India day range. */
+export type LineupFilter = Pick<ListQuery, "when" | "from" | "to">;
 
 /** First segment of every interviews query key (the module slug, so the Interviews writes refresh these reads too). */
 export const INTERVIEWS = "interviews";
@@ -22,11 +27,21 @@ export function useInterviews(when: When, page: number, pageSize: number, enable
   });
 }
 
-/** Fresh, Rescheduled and Total line-ups for the same `when` as the list (`GET /interviews/lineup`, T-1648, T-1723). */
-export function useLineupCounts(when: When, enabled = true) {
+/** Fresh, Rescheduled and Total line-ups for the same filters as the list (`GET /interviews/lineup`, T-1648, T-1723). */
+export function useLineupCounts(filter: LineupFilter, enabled = true) {
   return useQuery({
-    queryKey: [INTERVIEWS, "lineup", { when }],
-    queryFn: () => unwrap(api.GET("/interviews/lineup", { params: { query: { when } } })),
+    queryKey: [INTERVIEWS, "lineup", filter],
+    queryFn: () => unwrap(api.GET("/interviews/lineup", { params: { query: filter } })),
+    placeholderData: keepPreviousData,
+    enabled,
+  });
+}
+
+/** One page of the line-up sheet (T-1714): `GET /interviews?lineup=&from=&to=`, the rows the counts count. */
+export function useLineupSheet(lineup: Lineup, from: string, to: string, page: number, pageSize: number, enabled = true) {
+  return useQuery({
+    queryKey: [INTERVIEWS, "list", { lineup, from, to, page, pageSize }],
+    queryFn: () => unwrap(api.GET("/interviews", { params: { query: { lineup, from, to, page, pageSize } } })),
     placeholderData: keepPreviousData,
     enabled,
   });

@@ -58,6 +58,8 @@ export const COMPLETED_FIRST =
 export const CHANGED_MEANWHILE =
   'Someone else just changed this interview. Refresh to see it.';
 export const REASON_REQUIRED = 'Give the reason for the new time.';
+export const OUTCOME_REASON_REQUIRED =
+  'Give the reason for this status, for example why the candidate did not show.';
 export const SIDE_REQUIRED =
   'Say who asked for the new time: the candidate or the client.';
 export const SIDE_WITHOUT_MOVE =
@@ -130,6 +132,17 @@ export function revivesInterview(
     moved ||
     (statusChanged && (status === 'SCHEDULED' || status === 'COMPLETED'))
   );
+}
+
+/**
+ * True when a status change needs a free-text reason (T-1714, Excel FLOW-033, FLOW-034, D-2180):
+ * every outcome (Completed, No show, Cancelled) does; going back to Scheduled does not.
+ */
+export function outcomeNeedsReason(
+  statusChanged: boolean,
+  status: InterviewStatus,
+): boolean {
+  return statusChanged && status !== 'SCHEDULED';
 }
 
 /** The round a new interview gets: one after the candidate's last round (1 for the first). */
@@ -334,11 +347,7 @@ export class InterviewsService {
     caller: Caller,
     query: ListInterviewsQuery,
   ): Promise<InterviewPage> {
-    const { filters, time } = await this.filters(
-      caller,
-      query,
-      query.lineup,
-    );
+    const { filters, time } = await this.filters(caller, query, query.lineup);
     const where: Prisma.InterviewWhereInput = { AND: filters };
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.interview.findMany({
@@ -583,6 +592,9 @@ export class InterviewsService {
       status = 'SCHEDULED';
     }
     const statusChanged = status !== current.status;
+    if (outcomeNeedsReason(statusChanged, status) && !dto.note?.trim()) {
+      throw new BadRequestException(OUTCOME_REASON_REQUIRED);
+    }
 
     await this.prisma.$transaction(async (tx) => {
       if (revivesInterview(moved, statusChanged, status)) {
