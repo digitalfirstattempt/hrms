@@ -24,7 +24,9 @@ test("a Manager adds a candidate to the pipeline, moves them by the card menu an
   const me = (await (await page.request.get(`${API_URL}/auth/me`)).json()) as { id: string };
   const client = await post("/clients", { name: `Deepa Textiles ${run}`, managerId: me.id });
   await createApprovedRequirement(page, { clientId: client.id, title: requirementTitle, openings: 1 });
-  await post("/candidates", { name: candidateName, phone: randomPhone() });
+  const fresh = await post("/candidates", { name: candidateName, phone: randomPhone() });
+  // Only a candidate whose latest contact is Interested can be put forward (T-2057).
+  await post(`/candidates/${fresh.id}/contacts`, { channel: "CALL", outcome: "INTERESTED" });
 
   // The search scopes every column to this candidate, so specs running in parallel don't change the counts.
   await page.goto(`/candidates/pipeline?q=${encodeURIComponent(candidateName)}`);
@@ -93,7 +95,11 @@ test("the Candidates list and the pipeline board link both ways, and a candidate
   const requirement = await createApprovedRequirement(page, { clientId: client.id, title: requirementTitle, openings: 2 });
   const candidate = await post("/candidates", { name: candidateName, phone: randomPhone() });
   const other = await post("/candidates", { name: otherName, phone: randomPhone() });
+  // Adding to a job needs an Interested contact (T-2057).
+  await post(`/candidates/${candidate.id}/contacts`, { channel: "CALL", outcome: "INTERESTED" });
   await post("/submissions", { candidateId: candidate.id, requirementId: requirement.id });
+  // Adding to a job needs an Interested contact (T-2057).
+  await post(`/candidates/${other.id}/contacts`, { channel: "CALL", outcome: "INTERESTED" });
   await post("/submissions", { candidateId: other.id, requirementId: requirement.id });
 
   // One click from the list to the board and one back, from either header.
@@ -146,6 +152,8 @@ test("Add to pipeline warns about another live job and blocks the same job again
   const a = await createApprovedRequirement(page, { clientId: client.id, title: jobA, openings: 1 });
   await createApprovedRequirement(page, { clientId: client.id, title: jobB, openings: 1 });
   const candidate = await post("/candidates", { name: candidateName, phone: randomPhone() });
+  // Adding to a job needs an Interested contact (T-2057).
+  await post(`/candidates/${candidate.id}/contacts`, { channel: "CALL", outcome: "INTERESTED" });
   await post("/submissions", { candidateId: candidate.id, requirementId: a.id });
 
   await page.goto(`/candidates/pipeline?q=${encodeURIComponent(candidateName)}`);

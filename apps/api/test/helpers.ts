@@ -521,3 +521,25 @@ export function acceptedAgreement(acceptedById: string) {
 export function testPlanSortOrder(): number {
   return 1_000_000 + randomInt(0, 1_000_000_000);
 }
+
+/**
+ * Staff add a candidate to a job only after an Interested contact (T-2057, D-2241). Logs one for the candidate's owner
+ * straight through Prisma; delete the `candidateContact` rows (`interestedCleanup`) before the candidates.
+ */
+export async function logInterested(
+  prisma: PrismaService,
+  candidateId: string,
+): Promise<void> {
+  const { ownerId } = await prisma.candidate.findUniqueOrThrow({
+    where: { id: candidateId },
+    select: { ownerId: true },
+  });
+  await prisma.candidateContact.create({
+    data: {
+      candidateId,
+      contactedById: ownerId,
+      channel: 'CALL',
+      outcome: 'INTERESTED',
+    },
+  });
+}

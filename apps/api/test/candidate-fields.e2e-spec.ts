@@ -4,7 +4,13 @@ import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
 import request from 'supertest';
 import { PrismaService } from './../src/prisma/prisma.service.js';
-import { bootApp, createDeepa, sessionFor, userIds } from './helpers.js';
+import {
+  bootApp,
+  createDeepa,
+  logInterested,
+  sessionFor,
+  userIds,
+} from './helpers.js';
 
 function randomPhone(): string {
   return `9${String(randomInt(0, 1_000_000_000)).padStart(9, '0')}`;
@@ -101,6 +107,9 @@ describe('Custom candidate fields (e2e)', () => {
       where: { createdById: { in: userIds } },
     });
     await prisma.client.deleteMany({ where: { managerId: { in: userIds } } });
+    await prisma.candidateContact.deleteMany({
+      where: { candidate: { ownerId: { in: userIds } } },
+    });
     await prisma.candidate.deleteMany({ where: { ownerId: { in: userIds } } });
     await prisma.candidateField.deleteMany({ where: { id: { in: fieldIds } } });
     // Lowest rung first: reportsToId restricts deletes.
@@ -650,6 +659,7 @@ describe('Custom candidate fields (e2e)', () => {
       });
       const body = { candidateId: cand.body.id, requirementId: requirement.id };
       try {
+        await logInterested(prisma, body.candidateId);
         const blocked = await post(t.cookie.rec, '/submissions', body).expect(
           400,
         );
@@ -659,6 +669,7 @@ describe('Custom candidate fields (e2e)', () => {
         await patch(t.cookie.rec, `/candidates/${cand.body.id}`, {
           customFields: { [id]: 'Relocating' },
         }).expect(200);
+        await logInterested(prisma, body.candidateId);
         await post(t.cookie.rec, '/submissions', body).expect(201);
       } finally {
         // Never leave a required field behind: it would block other specs' submissions.

@@ -4,7 +4,13 @@ import { INestApplication } from '@nestjs/common';
 import { ROLES } from '@fa/shared';
 import request from 'supertest';
 import { PrismaService } from './../src/prisma/prisma.service.js';
-import { bootApp, createDeepa, sessionFor, userIds } from './helpers.js';
+import {
+  bootApp,
+  createDeepa,
+  logInterested,
+  sessionFor,
+  userIds,
+} from './helpers.js';
 
 type Question = {
   id: string;
@@ -98,6 +104,7 @@ describe('Pre-screening questions (e2e)', () => {
       phone: `9${String(randomInt(0, 1_000_000_000)).padStart(9, '0')}`,
     });
     expect(res.status, JSON.stringify(res.body)).toBe(201);
+    await logInterested(prisma, res.body.id);
     return res.body as { id: string };
   }
 
@@ -125,6 +132,9 @@ describe('Pre-screening questions (e2e)', () => {
       where: { submission: mine },
     });
     await prisma.submission.deleteMany({ where: mine });
+    await prisma.candidateContact.deleteMany({
+      where: { candidate: { ownerId: { in: userIds } } },
+    });
     await prisma.candidate.deleteMany({ where: { ownerId: { in: userIds } } });
     await prisma.prescreenQuestion.deleteMany({
       where: { requirement: { createdById: { in: userIds } } },

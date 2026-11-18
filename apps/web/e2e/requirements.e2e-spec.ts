@@ -141,6 +141,8 @@ test("the requirement page groups its candidates by stage and opens from the she
   const names = [`Deepa One ${run}`, `Deepa Two ${run}`];
   for (const name of names) {
     const candidate = await send("/candidates", { name, phone: phone() });
+    // Adding to a job needs an Interested contact (T-2057).
+    await send(`/candidates/${candidate.id}/contacts`, { channel: "CALL", outcome: "INTERESTED" });
     await send("/submissions", { candidateId: candidate.id, requirementId: requirement.id });
   }
   const second = await (await page.request.get(`${API_URL}/submissions?q=${encodeURIComponent(names[1])}`)).json();

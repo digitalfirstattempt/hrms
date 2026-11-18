@@ -74,3 +74,15 @@ export const REENGAGE_CONTACT_FILTER_LABEL: Record<ReengageContactFilter, string
 
 /** Longest contact note. The API and the form read this one number. */
 export const CONTACT_NOTE_MAX = 500;
+
+/**
+ * Adding a candidate to a job by hand needs their latest contact to be Interested (T-2057, FLOW-029). Vendor-portal
+ * submissions, imports, data migration and lead assignment are not held to it: no contact is logged on those paths.
+ */
+export const PIPELINE_GATE_OUTCOME = "INTERESTED" as const satisfies ContactOutcome;
+
+/** The refusal sentence when the latest contact is not Interested; `last` null = no contact logged. The API and the form read it. */
+export function notInterestedMessage(last: ContactOutcome | null): string {
+  const lead = "Log a contact with the outcome Interested before adding this candidate to a job.";
+  return last === null ? `${lead} No contact is logged yet.` : `${lead} The last contact was ${CONTACT_OUTCOME_LABEL[last]}.`;
+}

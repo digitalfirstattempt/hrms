@@ -16,6 +16,7 @@ import {
   sessionFor,
   userIds,
   acceptedAgreement,
+  logInterested,
 } from './helpers.js';
 
 function randomPhone(): string {
@@ -223,6 +224,9 @@ describe('Vendor submits against a requirement, and Download all JDs (e2e)', () 
     });
     await prisma.submission.deleteMany({
       where: { id: { in: submissionIds } },
+    });
+    await prisma.candidateContact.deleteMany({
+      where: { candidate: { id: { in: candidateIds } } },
     });
     await prisma.candidate.deleteMany({ where: { id: { in: candidateIds } } });
     await prisma.vendorRequirement.deleteMany({
@@ -552,6 +556,7 @@ describe('Vendor submits against a requirement, and Download all JDs (e2e)', () 
       const cookie = await vendorCookie(v);
       const created = await submit(cookie, body()).expect(201);
       expect(created.body.resume).toBeNull();
+      await logInterested(prisma, created.body.id);
       await post(c.manager, '/submissions', {
         candidateId: created.body.id,
         requirementId: r,

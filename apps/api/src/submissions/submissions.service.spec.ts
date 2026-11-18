@@ -4,7 +4,7 @@ import {
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
-import type { Role, Stage } from '@fa/shared';
+import { notInterestedMessage, type Role, type Stage } from '@fa/shared';
 import { assertMoveAllowed } from '../pipeline-config/pipeline-rules.js';
 import { submissionSearch } from '../common/live-submission.js';
 import { Prisma } from '../generated/prisma/client.js';
@@ -93,6 +93,7 @@ describe('SubmissionsService', () => {
       ReturnType<typeof vi.fn>
     >;
     candidate: { findFirst: ReturnType<typeof vi.fn> };
+    candidateContact: { findFirst: ReturnType<typeof vi.fn> };
     candidateField: { findMany: ReturnType<typeof vi.fn> };
     joining: { findUnique: ReturnType<typeof vi.fn> };
     requirement: { findFirst: ReturnType<typeof vi.fn> };
@@ -175,6 +176,7 @@ describe('SubmissionsService', () => {
         count: vi.fn().mockResolvedValue(0),
       },
       candidate: { findFirst: vi.fn().mockResolvedValue({ id: CANDIDATE }) },
+      candidateContact: { findFirst: vi.fn().mockResolvedValue(null) },
       candidateField: { findMany: vi.fn().mockResolvedValue([]) },
       joining: {
         findUnique: vi.fn().mockResolvedValue({ id: 'joining-1' }),
@@ -287,6 +289,7 @@ describe('SubmissionsService', () => {
           },
         ],
         activeElsewhereHidden: 0,
+        lastContactOutcome: null,
       });
     });
 
@@ -317,6 +320,7 @@ describe('SubmissionsService', () => {
         joined: true,
         activeElsewhere: [],
         activeElsewhereHidden: 2,
+        lastContactOutcome: null,
       });
     });
 
@@ -427,6 +431,39 @@ describe('SubmissionsService', () => {
           }),
         }),
       );
+    });
+
+    it('with requireInterested, refuses unless the latest contact is Interested (T-2057)', async () => {
+      const dto = { candidateId: CANDIDATE, requirementId: REQUIREMENT };
+      const call = () =>
+        service.create(
+          as('RECRUITER'),
+          dto,
+          prisma as never,
+          null,
+          false,
+          false,
+          true,
+        );
+      await expect(call()).rejects.toThrow(
+        new ConflictException(notInterestedMessage(null)),
+      );
+      prisma.candidateContact.findFirst.mockResolvedValueOnce({
+        outcome: 'CALL_BACK_LATER',
+      });
+      await expect(call()).rejects.toThrow(
+        new ConflictException(notInterestedMessage('CALL_BACK_LATER')),
+      );
+      expect(prisma.submission.create).not.toHaveBeenCalled();
+      prisma.submission.findFirst.mockResolvedValue(null);
+      prisma.candidateContact.findFirst.mockResolvedValueOnce({
+        outcome: 'INTERESTED',
+      });
+      await expect(call()).resolves.toMatchObject({ stage: 'INTERESTED' });
+      // Without the flag (imports, leads, the vendor portal) no contact is read.
+      prisma.candidateContact.findFirst.mockClear();
+      await service.create(as('RECRUITER'), dto);
+      expect(prisma.candidateContact.findFirst).not.toHaveBeenCalled();
     });
 
     it('refuses a second application for the same requirement (409)', async () => {

@@ -12,6 +12,7 @@ import {
   sessionFor,
   userIds,
   acceptedAgreement,
+  logInterested,
 } from './helpers.js';
 
 const PASSWORD = 'vendor-horse-battery';
@@ -126,6 +127,7 @@ describe('Vendor seat submission caps (e2e)', () => {
       select: { id: true },
     });
     candidateIds.push(row.id);
+    await logInterested(prisma, row.id);
     return row.id;
   }
 
@@ -163,6 +165,9 @@ describe('Vendor seat submission caps (e2e)', () => {
       where: { submissionId: { in: ids } },
     });
     await prisma.submission.deleteMany({ where: { id: { in: ids } } });
+    await prisma.candidateContact.deleteMany({
+      where: { candidate: { id: { in: candidateIds } } },
+    });
     await prisma.candidate.deleteMany({ where: { id: { in: candidateIds } } });
     await prisma.vendorSeatEvent.deleteMany({
       where: { seat: { vendorId: { in: vendorIds } } },

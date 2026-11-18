@@ -5,7 +5,13 @@ import { ROLES } from '@fa/shared';
 import request from 'supertest';
 import { hashPassword } from './../src/auth/password.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
-import { bootApp, createDeepa, sessionFor, userIds } from './helpers.js';
+import {
+  bootApp,
+  createDeepa,
+  logInterested,
+  sessionFor,
+  userIds,
+} from './helpers.js';
 
 function randomPhone(): string {
   return `9${String(randomInt(0, 1_000_000_000)).padStart(9, '0')}`;
@@ -599,6 +605,7 @@ describe('Candidate merge undo (e2e)', () => {
 
   it('keeps a submission made through the API after the merge on the survivor', async () => {
     const { t, keep, dupe, before, mergeId, rows } = await mergedPair();
+    await logInterested(prisma, keep.id);
     const made = await post(t.cookie.manager, '/submissions', {
       candidateId: keep.id,
       requirementId: t.jobs[2].id,

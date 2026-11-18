@@ -30,6 +30,8 @@ test("a joining dated tomorrow shows under Tomorrow, not Today", async ({ page }
   const client = await post("/clients", { name: `Deepa Textiles ${run}`, managerId: me.id });
   const requirement = await createApprovedRequirement(page, { clientId: client.id, title: `Telecaller ${run}`, openings: 1 });
   const candidate = await post("/candidates", { name: candidateName, phone: randomPhone() });
+  // Adding to a job needs an Interested contact (T-2057).
+  await post(`/candidates/${candidate.id}/contacts`, { channel: "CALL", outcome: "INTERESTED" });
   const submission = await post("/submissions", { candidateId: candidate.id, requirementId: requirement.id });
   await post(`/submissions/${submission.id}/move`, { stage: "SELECTED" });
   await post("/joinings", { submissionId: submission.id, joiningDate: tomorrowInIndia() });
@@ -65,6 +67,8 @@ test("the joining sheet sets the last working day and the status, and the list f
   const client = await post("/clients", { name: `Deepa Textiles ${run}`, managerId: me.id });
   const requirement = await createApprovedRequirement(page, { clientId: client.id, title: `Telecaller ${run}`, openings: 1 });
   const candidate = await post("/candidates", { name: candidateName, phone: randomPhone() });
+  // Adding to a job needs an Interested contact (T-2057).
+  await post(`/candidates/${candidate.id}/contacts`, { channel: "CALL", outcome: "INTERESTED" });
   const submission = await post("/submissions", { candidateId: candidate.id, requirementId: requirement.id });
   await post(`/submissions/${submission.id}/move`, { stage: "SELECTED" });
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
@@ -129,6 +133,8 @@ test("a Manager opens, cancels and links a replacement case in the browser", asy
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
   const placed = async (name: string) => {
     const candidate = await post("/candidates", { name, phone: randomPhone() });
+    // Adding to a job needs an Interested contact (T-2057).
+    await post(`/candidates/${candidate.id}/contacts`, { channel: "CALL", outcome: "INTERESTED" });
     const submission = await post("/submissions", { candidateId: candidate.id, requirementId: requirement.id });
     await post(`/submissions/${submission.id}/move`, { stage: "SELECTED" });
     await post("/joinings", { submissionId: submission.id, joiningDate: today });

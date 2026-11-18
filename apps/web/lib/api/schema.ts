@@ -15344,6 +15344,8 @@ export interface components {
             joined: boolean;
             activeElsewhere: components["schemas"]["DuplicateOtherJob"][];
             activeElsewhereHidden: number;
+            /** @enum {string|null} */
+            lastContactOutcome: "INTERESTED" | "CALL_BACK_LATER" | "NO_RESPONSE" | "NOT_INTERESTED" | "DO_NOT_CONTACT" | "NOT_CONNECTED" | "CONTACTED" | null;
         };
         StageChangeResponse: {
             /** Format: uuid */
@@ -33418,7 +33420,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The candidate is already in the pipeline for this requirement, or has already joined. */
+            /** @description The candidate is already in the pipeline for this requirement, has already joined, or their latest contact is not Interested. */
             409: {
                 headers: {
                     [name: string]: unknown;

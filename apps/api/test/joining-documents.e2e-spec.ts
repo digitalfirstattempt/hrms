@@ -4,7 +4,13 @@ import { INestApplication } from '@nestjs/common';
 import { JOINING_DOCUMENT_TYPES, ROLES, type Stage } from '@fa/shared';
 import request from 'supertest';
 import { PrismaService } from './../src/prisma/prisma.service.js';
-import { bootApp, createDeepa, sessionFor, userIds } from './helpers.js';
+import {
+  bootApp,
+  createDeepa,
+  logInterested,
+  sessionFor,
+  userIds,
+} from './helpers.js';
 
 function randomPhone(): string {
   return `9${String(randomInt(0, 1_000_000_000)).padStart(9, '0')}`;
@@ -81,6 +87,7 @@ describe('Joining documents (e2e)', () => {
       phone: randomPhone(),
     });
     expect(candidate.status, JSON.stringify(candidate.body)).toBe(201);
+    await logInterested(prisma, candidate.body.id);
     const res = await post(b.recCookie, '/submissions', {
       candidateId: candidate.body.id,
       requirementId: b.requirement.id,
@@ -110,6 +117,9 @@ describe('Joining documents (e2e)', () => {
       where: { submission: mine },
     });
     await prisma.submission.deleteMany({ where: mine });
+    await prisma.candidateContact.deleteMany({
+      where: { candidate: { ownerId: { in: userIds } } },
+    });
     await prisma.candidate.deleteMany({ where: { ownerId: { in: userIds } } });
     await prisma.requirementAssignment.deleteMany({
       where: { userId: { in: userIds } },

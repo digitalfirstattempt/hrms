@@ -11966,7 +11966,7 @@
             "description": "Invalid input, the candidate or requirement is not one of yours or not open, a required pre-screening answer is missing, or a knockout is not met."
           },
           "409": {
-            "description": "The candidate is already in the pipeline for this requirement, or has already joined."
+            "description": "The candidate is already in the pipeline for this requirement, has already joined, or their latest contact is not Interested."
           }
         },
         "tags": [
@@ -55609,13 +55609,27 @@
           },
           "activeElsewhereHidden": {
             "type": "number"
+          },
+          "lastContactOutcome": {
+            "type": "string",
+            "enum": [
+              "INTERESTED",
+              "CALL_BACK_LATER",
+              "NO_RESPONSE",
+              "NOT_INTERESTED",
+              "DO_NOT_CONTACT",
+              "NOT_CONNECTED",
+              "CONTACTED"
+            ],
+            "nullable": true
           }
         },
         "required": [
           "alreadyOnThisJob",
           "joined",
           "activeElsewhere",
-          "activeElsewhereHidden"
+          "activeElsewhereHidden",
+          "lastContactOutcome"
         ]
       },
       "StageChangeResponse": {

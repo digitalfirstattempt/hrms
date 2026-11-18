@@ -12,6 +12,7 @@ import {
   sessionFor,
   userIds,
   acceptedAgreement,
+  logInterested,
 } from './helpers.js';
 
 function randomPhone(): string {
@@ -98,6 +99,7 @@ describe('Vendor submission caps (e2e)', () => {
       select: { id: true },
     });
     candidateIds.push(row.id);
+    await logInterested(prisma, row.id);
     return row.id;
   }
   const submit = (cookie: string, candidateId: string, requirementId: string) =>
@@ -139,6 +141,9 @@ describe('Vendor submission caps (e2e)', () => {
       where: { submissionId: { in: ids } },
     });
     await prisma.submission.deleteMany({ where: { id: { in: ids } } });
+    await prisma.candidateContact.deleteMany({
+      where: { candidate: { id: { in: candidateIds } } },
+    });
     await prisma.candidate.deleteMany({ where: { id: { in: candidateIds } } });
     await prisma.vendorUser.deleteMany({
       where: { vendorId: { in: vendorIds } },
@@ -249,6 +254,7 @@ describe('Vendor submission caps (e2e)', () => {
       select: { id: true },
     });
     candidateIds.push(own.id);
+    await logInterested(prisma, own.id);
     await submit(c.manager, own.id, r).expect(201);
   });
 

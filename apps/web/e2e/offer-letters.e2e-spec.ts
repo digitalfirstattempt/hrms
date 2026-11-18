@@ -23,6 +23,8 @@ test("a Manager prepares an offer letter, edits it into version 2 and downloads 
   const client = await post("/clients", { name: `Deepa Textiles ${run}`, managerId: me.id });
   const requirement = await createApprovedRequirement(page, { clientId: client.id, title: `Telecaller ${run}`, openings: 1 });
   const candidate = await post("/candidates", { name: candidateName, phone: randomPhone() });
+  // Adding to a job needs an Interested contact (T-2057).
+  await post(`/candidates/${candidate.id}/contacts`, { channel: "CALL", outcome: "INTERESTED" });
   const submission = await post("/submissions", { candidateId: candidate.id, requirementId: requirement.id });
   await post(`/submissions/${submission.id}/move`, { stage: "SELECTED" });
 
@@ -80,6 +82,8 @@ test("a Manager is told when the candidate has no email, and nothing is logged",
   const client = await post("/clients", { name: `Deepa Textiles ${run}`, managerId: me.id });
   const requirement = await createApprovedRequirement(page, { clientId: client.id, title: `Telecaller ${run}`, openings: 1 });
   const candidate = await post("/candidates", { name: candidateName, phone: randomPhone() });
+  // Adding to a job needs an Interested contact (T-2057).
+  await post(`/candidates/${candidate.id}/contacts`, { channel: "CALL", outcome: "INTERESTED" });
   const submission = await post("/submissions", { candidateId: candidate.id, requirementId: requirement.id });
   await post(`/submissions/${submission.id}/move`, { stage: "SELECTED" });
   await post("/offer-letters", { submissionId: submission.id, joiningDate: "2099-01-05", designation: "Telecaller", annualCtcPaise: 60_000_000 });

@@ -4,7 +4,13 @@ import { INestApplication } from '@nestjs/common';
 import { OFFER_LETTER_DEFAULT_BODY, ROLES, type Stage } from '@fa/shared';
 import request from 'supertest';
 import { PrismaService } from './../src/prisma/prisma.service.js';
-import { bootApp, createDeepa, sessionFor, userIds } from './helpers.js';
+import {
+  bootApp,
+  createDeepa,
+  logInterested,
+  sessionFor,
+  userIds,
+} from './helpers.js';
 
 type Letter = {
   id: string;
@@ -105,6 +111,7 @@ describe('Offer letters (e2e)', () => {
       phone: randomPhone(),
     });
     expect(candidate.status, JSON.stringify(candidate.body)).toBe(201);
+    await logInterested(prisma, candidate.body.id);
     const res = await post(s.cookies.rec, '/submissions', {
       candidateId: candidate.body.id,
       requirementId: s.requirement.id,
@@ -141,6 +148,9 @@ describe('Offer letters (e2e)', () => {
       where: { submission: mine },
     });
     await prisma.submission.deleteMany({ where: mine });
+    await prisma.candidateContact.deleteMany({
+      where: { candidate: { ownerId: { in: userIds } } },
+    });
     await prisma.candidate.deleteMany({ where: { ownerId: { in: userIds } } });
     await prisma.requirementAssignment.deleteMany({
       where: { userId: { in: userIds } },

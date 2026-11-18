@@ -33,6 +33,8 @@ test("at 375px a Recruiter sees a request's move, status and Cancel without scro
   // The Recruiter puts a candidate forward and asks to move them to Selected.
   await signInAs(page, "RECRUITER");
   const candidate = await send("/candidates", { name: candidateName, phone: randomPhone() });
+  // Adding to a job needs an Interested contact (T-2057).
+  await send(`/candidates/${candidate.id}/contacts`, { channel: "CALL", outcome: "INTERESTED" });
   const submission = await send("/submissions", { candidateId: candidate.id, requirementId: requirement.id });
   await send("/stage-change-requests", { submissionId: submission.id, stage: "SELECTED", note: "Client liked the profile" });
 

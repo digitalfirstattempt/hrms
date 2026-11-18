@@ -10,6 +10,7 @@ import {
   sessionFor,
   userIds,
   type TestUser,
+  logInterested,
 } from './helpers.js';
 
 // T-1715 (D-2191): a named onboarding owner per client, an agency default, and the Selected notice they get.
@@ -68,6 +69,7 @@ describe('Onboarding owner (e2e)', () => {
       phone: `9${String(randomInt(0, 1_000_000_000)).padStart(9, '0')}`,
     });
     expect(candidate.status, JSON.stringify(candidate.body)).toBe(201);
+    await logInterested(prisma, candidate.body.id);
     const submission = await send('post', recruiter, '/submissions', {
       candidateId: candidate.body.id,
       requirementId: requirement.id,
@@ -107,6 +109,9 @@ describe('Onboarding owner (e2e)', () => {
       where: { submission: mine },
     });
     await prisma.submission.deleteMany({ where: mine });
+    await prisma.candidateContact.deleteMany({
+      where: { candidate: { ownerId: { in: userIds } } },
+    });
     await prisma.candidate.deleteMany({ where: { ownerId: { in: userIds } } });
     await prisma.requirementAssignment.deleteMany({
       where: { userId: { in: userIds } },

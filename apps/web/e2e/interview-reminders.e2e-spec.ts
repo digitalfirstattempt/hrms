@@ -21,6 +21,8 @@ test("an interview 20 minutes away shows one toast and one bell reminder, and a 
   const client = await post("/clients", { name: `Deepa Textiles ${run}`, managerId: me.id });
   const requirement = await createApprovedRequirement(page, { clientId: client.id, title: `Telecaller ${run}`, openings: 1 });
   const candidate = await post("/candidates", { name: candidateName, phone: randomPhone() });
+  // Adding to a job needs an Interested contact (T-2057).
+  await post(`/candidates/${candidate.id}/contacts`, { channel: "CALL", outcome: "INTERESTED" });
   const submission = await post("/submissions", { candidateId: candidate.id, requirementId: requirement.id });
   await post("/interviews", { submissionId: submission.id, scheduledAt: new Date(Date.now() + 20 * 60_000).toISOString() });
 

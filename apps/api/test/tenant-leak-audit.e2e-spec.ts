@@ -11,6 +11,7 @@ import {
   deleteAgencySubscriptions,
   sessionFor,
   userIds,
+  logInterested,
 } from './helpers.js';
 
 /**
@@ -124,6 +125,9 @@ describe('Tenant leak audit (e2e)', () => {
       where: { submission: mine },
     });
     await prisma.submission.deleteMany({ where: mine });
+    await prisma.candidateContact.deleteMany({
+      where: { candidate: { ownerId: { in: userIds } } },
+    });
     await prisma.candidate.deleteMany({ where: { ownerId: { in: userIds } } });
     await prisma.requirementAssignment.deleteMany({
       where: { userId: { in: userIds } },
@@ -373,6 +377,7 @@ describe('Tenant leak audit (e2e)', () => {
         name: `Deepa ${randomUUID().slice(0, 8)}`,
         phone: phone(),
       }).expect(201);
+      await logInterested(prisma, candidate.body.id);
       const submission = await post(rec, '/submissions', {
         candidateId: candidate.body.id,
         requirementId: requirement.id,
