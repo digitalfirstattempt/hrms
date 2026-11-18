@@ -10,6 +10,7 @@ import { AgencyRegistrationCleanupRunner } from './agency-registrations/agency-r
 import { ReplacementNoticeRunner } from './notifications/replacement-notice-runner.js';
 import { ShortfallSweepRunner } from './attendance/shortfall-sweep-runner.js';
 import { RequirementCoverRunner } from './requirements/requirement-cover-runner.js';
+import { ClientCoverRunner } from './clients/client-cover-runner.js';
 import { RetentionRunner } from './retention/retention-runner.js';
 import { SubscriptionsRunner } from './subscriptions/subscriptions-runner.js';
 import { ScheduledReportRunner } from './scheduled-reports/scheduled-report-runner.js';
@@ -40,6 +41,8 @@ async function bootstrap() {
   app.get(AgencyRegistrationCleanupRunner).start();
   // Starts and ends temporary requirement covers (T-1644); tests never start it.
   app.get(RequirementCoverRunner).start();
+  // Starts and ends client-manager covers (T-1901); tests never start it.
+  app.get(ClientCoverRunner).start();
   // The hourly replacement deadline reminders (T-1719); tests never start it.
   app.get(ReplacementNoticeRunner).start();
   // Raises the active-hours shortfall at each person's shift end every ten minutes (T-2042); tests never start it.

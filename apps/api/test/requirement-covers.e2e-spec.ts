@@ -180,6 +180,30 @@ describe('Requirement covers (e2e)', () => {
       ].sort(),
     );
     expect(trail.every((t) => t.changedById === s.manager.id)).toBe(true);
+
+    // Both people are told when it starts and when it ends (T-1901).
+    const notices = await prisma.notification.findMany({
+      where: { kind: 'REQUIREMENT_COVER', documentKey: { startsWith: `requirement-cover:${cover.id}:` } },
+      select: { userId: true, documentKey: true, message: true },
+    });
+    expect(notices.map((n) => `${n.documentKey}=${n.userId}`).sort()).toEqual(
+      [
+        `requirement-cover:${cover.id}:started:to=${s.rec2.id}`,
+        `requirement-cover:${cover.id}:started:from=${s.rec1.id}`,
+        `requirement-cover:${cover.id}:ended:to=${s.rec2.id}`,
+        `requirement-cover:${cover.id}:ended:from=${s.rec1.id}`,
+      ].sort(),
+    );
+    expect(
+      notices.find((n) => n.documentKey?.endsWith(':started:to'))?.message,
+    ).toMatch(/^You cover .+ on the job Telecaller until \d{1,2} \w{3} \d{4}\.$/);
+    // A second tick tells nobody again.
+    await covers.processDue(new Date(Date.now() + 3 * 86_400_000));
+    expect(
+      await prisma.notification.count({
+        where: { documentKey: { startsWith: `requirement-cover:${cover.id}:` } },
+      }),
+    ).toBe(4);
   });
 
   it('a cover starting later waits, then starts on its date', async () => {

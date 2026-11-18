@@ -154,6 +154,20 @@ export function useAssignablePeople(me: { id: string; role: Role }, enabled: boo
   return { people, truncated, error: tls.error ?? recruiters.error ?? line.error };
 }
 
+/**
+ * Open jobs and capacity of the people the assign picker lists (`GET /reports/workload/assignees`, T-2070), so it can
+ * suggest the one with the most room and warn before going past a capacity. The API leaves out anyone the caller
+ * may not assign. Keyed under the slug, so an assign refreshes it.
+ */
+export function useAssigneeLoad(userIds: string[]) {
+  return useQuery({
+    queryKey: [REQUIREMENTS, "assignee-load", userIds],
+    queryFn: () => unwrap(api.GET("/reports/workload/assignees", { params: { query: { userIds } } })),
+    enabled: userIds.length > 0,
+    placeholderData: keepPreviousData,
+  });
+}
+
 export function useCreateRequirement() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -373,10 +387,12 @@ export type RequirementCover = components["schemas"]["RequirementCoverResponse"]
 export type CreateCoverBody = components["schemas"]["CreateRequirementCoverDto"];
 
 /** One page of the requirement's covers, newest first (`GET /requirements/:id/covers`, T-1644). */
-export function useCovers(requirementId: string) {
+export function useCovers(requirementId: string, page = 1, enabled = true) {
   return useQuery({
-    queryKey: [REQUIREMENTS, "covers", requirementId],
-    queryFn: () => unwrap(api.GET("/requirements/{id}/covers", { params: { path: { id: requirementId } } })),
+    queryKey: [REQUIREMENTS, "covers", requirementId, page],
+    queryFn: () => unwrap(api.GET("/requirements/{id}/covers", { params: { path: { id: requirementId }, query: { page } } })),
+    enabled,
+    placeholderData: keepPreviousData,
   });
 }
 

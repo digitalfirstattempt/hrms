@@ -73,3 +73,23 @@ export function statusNeedsRequest(role: Role, current: RequirementStatus, chose
 export function statusChoices<T extends RequirementStatus>(role: Role, all: readonly T[], isNew: boolean): T[] {
   return all.filter((s) => !(isNew && role !== "BOSS" && needsStatusApproval(s)));
 }
+
+/** One person's load as `GET /reports/workload/assignees` gives it (T-2070). */
+export type AssigneeLoad = { userId: string; openJobs: number; capacity: number };
+
+/**
+ * People ordered by load, most room first (open jobs as a share of their capacity), keeping the given order on a tie.
+ * Someone with no load row (not looked up yet) goes last. The assign picker suggests the first (T-2070).
+ */
+export function rankByLoad<T extends { id: string }>(people: T[], loads: AssigneeLoad[]): T[] {
+  const share = new Map(loads.map((l) => [l.userId, l.openJobs / l.capacity]));
+  return people
+    .map((person, index) => ({ person, index, share: share.get(person.id) ?? Number.POSITIVE_INFINITY }))
+    .sort((a, b) => a.share - b.share || a.index - b.index)
+    .map((row) => row.person);
+}
+
+/** "3 of 5 open jobs": a person's load in the assign picker. */
+export function loadText(load: AssigneeLoad): string {
+  return `${load.openJobs} of ${load.capacity} open jobs`;
+}

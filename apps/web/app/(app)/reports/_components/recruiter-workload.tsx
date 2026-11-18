@@ -1,29 +1,37 @@
 "use client";
 
-import { DEFAULT_PAGE_SIZE, WORKLOAD_LEVEL_LABEL, type WorkloadLevel } from "@fa/shared";
-import { Users } from "lucide-react";
+import { DEFAULT_PAGE_SIZE, WORKLOAD_LEVEL_LABEL, canManage, type WorkloadLevel } from "@fa/shared";
+import { Pencil, Users } from "lucide-react";
+import { useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { ErrorNote } from "@/components/patterns/error-note";
 import { Pager } from "@/components/patterns/pager";
 import { SearchBox } from "@/components/patterns/search-box";
 import { StatCard } from "@/components/patterns/stat-card";
 import { StatusBadge, type Tone } from "@/components/patterns/status-badge";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { errorMessage } from "@/lib/api/errors";
 import { useListParams } from "@/lib/list-params";
+import { useCurrentUser } from "@/lib/session";
 import { formatCell } from "./format";
+import { JobCapacityDialog } from "./job-capacity-dialog";
 import { SavedFilters } from "./saved-filters";
-import { useRecruiterWorkload } from "./queries";
+import { useRecruiterWorkload, type RecruiterWorkload } from "./queries";
 
 const LEVEL_TONE: Record<WorkloadLevel, Tone> = { AVAILABLE: "success", FULL: "warning", OVER: "danger" };
 
 /**
  * Recruiter workload (T-844, F-111): who carries how many open jobs and live candidates today, against the capacity the API
  * reports, so a Manager or Team Lead can see who has room before assigning. The search and page live in the URL. The API counts,
- * applies the data scope and names the level; the page prints what it returns.
+ * applies the data scope and names the level; the page prints what it returns. Each person has their own capacity or the agency's
+ * (T-2070); the Owner and Managers change one person's with the pencil (the API decides who they may change).
  */
 export function RecruiterWorkloadTab() {
+  const me = useCurrentUser();
+  const mayEdit = canManage(me.role);
+  const [editing, setEditing] = useState<RecruiterWorkload["items"][number] | null>(null);
   const { searchParams, page, setParams } = useListParams();
   const q = searchParams.get("q") ?? "";
   const { data, error, isPending, isFetching } = useRecruiterWorkload({ q: q || undefined, page, pageSize: DEFAULT_PAGE_SIZE });
@@ -66,8 +74,13 @@ export function RecruiterWorkloadTab() {
                 <TableRow key={row.id}>
                   <TableCell className="font-medium whitespace-nowrap">{row.name}</TableCell>
                   <TableCell className="whitespace-nowrap text-muted-foreground">{row.teamLead ?? "No team lead"}</TableCell>
-                  <TableCell className="tabular text-right">
-                    {formatCell("COUNT", row.openJobs)} of {formatCell("COUNT", data.capacity)}
+                  <TableCell className="tabular text-right whitespace-nowrap">
+                    {formatCell("COUNT", row.openJobs)} of {formatCell("COUNT", row.capacity)}
+                    {mayEdit && (
+                      <Button type="button" variant="ghost" size="icon-sm" className="ml-1" aria-label={`Set the capacity of ${row.name}`} onClick={() => setEditing(row)}>
+                        <Pencil />
+                      </Button>
+                    )}
                   </TableCell>
                   <TableCell className="tabular text-right">{formatCell("COUNT", row.activeCandidates)}</TableCell>
                   <TableCell className="tabular text-right">{formatCell("PERCENT", row.loadPercent)}</TableCell>
@@ -82,8 +95,10 @@ export function RecruiterWorkloadTab() {
       )}
       {data && data.total > data.pageSize && <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={(p) => setParams({ page: p === 1 ? null : String(p) })} />}
       <p className="text-xs text-muted-foreground">
-        Open jobs are the open jobs a recruiter is assigned to, out of {data?.capacity ?? "the"} they are meant to work at once. Active candidates are their live candidates not yet joined or dropped. You see only the jobs and candidates in your data.
+        Open jobs are the open jobs a recruiter is assigned to, out of the number they are meant to work at once: their own capacity, or the agency&apos;s{" "}
+        {data?.capacity ?? ""} when they have none. Active candidates are their live candidates not yet joined or dropped. You see only the jobs and candidates in your data.
       </p>
+      {data && <JobCapacityDialog person={editing} agencyCapacity={data.capacity} onClose={() => setEditing(null)} />}
     </div>
   );
 }

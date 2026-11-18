@@ -10,7 +10,9 @@ import {
   REPORT_ROLES,
   REPORT_SEARCH_HINT,
   REPORT_STATUS_FILTER,
-  RECRUITER_JOB_CAPACITY,
+  DEFAULT_RECRUITER_JOB_CAPACITY,
+  assignWouldExceed,
+  jobCapacityOf,
   reportsForRole,
   workloadLevel,
   periodRange,
@@ -61,10 +63,31 @@ describe("reports", () => {
 
 describe("workloadLevel", () => {
   it("has room below the capacity, is full at it and over above it", () => {
-    expect(workloadLevel(0)).toBe("AVAILABLE");
-    expect(workloadLevel(RECRUITER_JOB_CAPACITY - 1)).toBe("AVAILABLE");
-    expect(workloadLevel(RECRUITER_JOB_CAPACITY)).toBe("FULL");
-    expect(workloadLevel(RECRUITER_JOB_CAPACITY + 1)).toBe("OVER");
+    const cap = DEFAULT_RECRUITER_JOB_CAPACITY;
+    expect(workloadLevel(0, cap)).toBe("AVAILABLE");
+    expect(workloadLevel(cap - 1, cap)).toBe("AVAILABLE");
+    expect(workloadLevel(cap, cap)).toBe("FULL");
+    expect(workloadLevel(cap + 1, cap)).toBe("OVER");
+  });
+
+  it("follows a person's own capacity", () => {
+    expect(workloadLevel(3, 2)).toBe("OVER");
+    expect(workloadLevel(3, 8)).toBe("AVAILABLE");
+  });
+});
+
+describe("jobCapacityOf", () => {
+  it("uses the person's own capacity, else the agency's", () => {
+    expect(jobCapacityOf(3, 5)).toBe(3);
+    expect(jobCapacityOf(null, 5)).toBe(5);
+  });
+});
+
+describe("assignWouldExceed", () => {
+  it("warns only when one more job passes the capacity", () => {
+    expect(assignWouldExceed(4, 5)).toBe(false);
+    expect(assignWouldExceed(5, 5)).toBe(true);
+    expect(assignWouldExceed(7, 5)).toBe(true);
   });
 });
 

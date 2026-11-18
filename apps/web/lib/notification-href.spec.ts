@@ -30,6 +30,8 @@ describe("notificationHref", () => {
   it("opens a fee revision notice on the client's sheet", () => {
     expect(notificationHref({ kind: "FEE_REVISION_ASKED", month: null, clientId: "c-1" })).toBe("/clients?open=c-1");
     expect(notificationHref({ kind: "FEE_REVISION_DECIDED", month: null, clientId: "c-1" })).toBe("/clients?open=c-1");
+    expect(notificationHref({ kind: "CLIENT_COVER", month: null, clientId: "c-1" })).toBe("/clients?open=c-1");
+    expect(notificationHref({ kind: "REQUIREMENT_COVER", month: null })).toBe("/requirements");
   });
 
   it("opens the Clients page when a fee revision notice has no client", () => {

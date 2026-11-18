@@ -1,6 +1,6 @@
 import type { Role } from "@fa/shared";
 import { describe, expect, it } from "vitest";
-import { assignableFor, assignableMatches, canAssignRequirements, canWriteRequirements, filledRuleText, statusChoices, statusNeedsRequest } from "./format";
+import { assignableFor, assignableMatches, canAssignRequirements, canWriteRequirements, filledRuleText, loadText, rankByLoad, statusChoices, statusNeedsRequest } from "./format";
 import type { Employee } from "./queries";
 
 function person(id: string, role: Role, reportsTo: { id: string; role: Role } | null): Employee {
@@ -111,5 +111,22 @@ describe("statusChoices", () => {
     expect(statusChoices("MANAGER", all, true)).toEqual(["OPEN"]);
     expect(statusChoices("MANAGER", all, false)).toEqual(["OPEN", "ON_HOLD", "CLOSED"]);
     expect(statusChoices("BOSS", all, true)).toEqual(["OPEN", "ON_HOLD", "CLOSED"]);
+  });
+});
+
+describe("rankByLoad (T-2070)", () => {
+  const people = [{ id: "a" }, { id: "b" }, { id: "c" }, { id: "d" }];
+  it("puts the most room first by share of capacity, keeps order on a tie and unknown people last", () => {
+    const ranked = rankByLoad(people, [
+      { userId: "a", openJobs: 4, capacity: 5 },
+      { userId: "b", openJobs: 1, capacity: 2 },
+      { userId: "c", openJobs: 2, capacity: 10 },
+    ]);
+    expect(ranked.map((p) => p.id)).toEqual(["c", "b", "a", "d"]);
+    expect(rankByLoad(people, []).map((p) => p.id)).toEqual(["a", "b", "c", "d"]);
+  });
+
+  it("words a load", () => {
+    expect(loadText({ userId: "a", openJobs: 3, capacity: 5 })).toBe("3 of 5 open jobs");
   });
 });

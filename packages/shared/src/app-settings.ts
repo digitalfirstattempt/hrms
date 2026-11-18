@@ -7,6 +7,7 @@ import {
   unknownPlaceholders,
 } from "./offer-letters.js";
 import { INVOICE_PREFIX_PATTERN } from "./invoices.js";
+import { DEFAULT_RECRUITER_JOB_CAPACITY, JOB_CAPACITY_MAX, JOB_CAPACITY_MIN } from "./reports.js";
 import type { InterviewStatus } from "./interviews.js";
 import type { Role } from "./roles.js";
 
@@ -313,6 +314,15 @@ export const APP_SETTINGS = {
     label: "Idle after (minutes)",
     description:
       "A checked-in person who has sent no request for this many minutes shows as Idle to the Owner, Managers and Team Leads. Someone on a break shows On break instead. It is also how long the web app waits with no keyboard, mouse or touch input before it starts an automatic break, which ends at the next input and is taken out of the day's hours (D-156).",
+  },
+  "reports.recruiterJobCapacity": {
+    type: "integer",
+    default: DEFAULT_RECRUITER_JOB_CAPACITY,
+    min: JOB_CAPACITY_MIN,
+    max: JOB_CAPACITY_MAX,
+    label: "Open jobs one recruiter works at once",
+    description:
+      "The workload capacity of every team lead and recruiter who has no capacity of their own (set one on Reports > Workload). The workload report measures load against it, and the assign picker suggests the person with the most room and warns before taking someone past it.",
   },
   "revenue.monthlyTargetRupees": {
     type: "integer",

@@ -4116,6 +4116,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/clients/{id}/covers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientCoversController_list"];
+        put?: never;
+        post: operations["ClientCoversController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{id}/covers/{coverId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ClientCoversController_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/onboarding-owner": {
         parameters: {
             query?: never;
@@ -10221,6 +10253,38 @@ export interface paths {
         };
         get: operations["ReportsController_workload"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/workload/assignees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReportsController_assigneeLoad"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/workload/{userId}/capacity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["ReportsController_setCapacity"];
         post?: never;
         delete?: never;
         options?: never;
@@ -16382,6 +16446,41 @@ export interface components {
             contractEndsOn?: string | null;
             feeChangeReason?: string | null;
         };
+        ClientCoverResponse: {
+            /** Format: uuid */
+            id: string;
+            fromUser: components["schemas"]["AssigneeSummary"];
+            toUser: components["schemas"]["AssigneeSummary"];
+            /** Format: date */
+            startsOn: string;
+            /** Format: date */
+            endsOn: string;
+            /** @enum {string} */
+            status: "PENDING" | "ACTIVE" | "ENDED" | "CANCELLED";
+            createdBy: components["schemas"]["AssigneeSummary"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        ClientCoverPage: {
+            items: components["schemas"]["ClientCoverResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
+        CreateClientCoverDto: {
+            /** Format: uuid */
+            toUserId: string;
+            /**
+             * Format: date
+             * @example 2026-11-20
+             */
+            startsOn: string;
+            /**
+             * Format: date
+             * @example 2026-11-27
+             */
+            endsOn: string;
+        };
         DefaultOnboardingOwnerResponse: {
             owner: components["schemas"]["ClientManager"] | null;
         };
@@ -18012,7 +18111,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            kind: "TASK_ASSIGNED" | "FOLLOW_UP_ASSIGNED" | "MEETING_INVITED" | "MEETING_RESCHEDULED" | "MEETING_CANCELLED" | "LEAVE_ASKED" | "LEAVE_DECIDED" | "LEAVE_CANCELLED" | "REWARD_GIVEN" | "INTERVIEW_REMINDER" | "INCENTIVE_APPROVED" | "PAYSLIP_READY" | "EXPENSE_ASKED" | "EXPENSE_DECIDED" | "POLICY_PUBLISHED" | "ANNOUNCEMENT_POSTED" | "STAGE_CHANGE_ASKED" | "STAGE_CHANGE_DECIDED" | "REWARD_CLAIMED" | "CANDIDATE_JOINED" | "REQUIREMENT_AUTO_STATUS" | "COLLECTION_ESCALATED" | "VENDOR_TICKET_RAISED" | "SLA_BREACHED" | "INVOICE_OVERDUE" | "WRITE_OFF_ASKED" | "WRITE_OFF_DECIDED" | "DISPUTE_ASKED" | "DISPUTE_DECIDED" | "REQUIREMENT_APPROVAL_ASKED" | "REQUIREMENT_APPROVAL_DECIDED" | "VENDOR_DOCUMENT_DUE" | "REPLACEMENT_DEADLINE" | "INVOICE_APPROVAL_ASKED" | "INVOICE_APPROVAL_DECIDED" | "AUTOMATION_NOTICE" | "AUTOMATION_APPROVAL_ASKED" | "AUTOMATION_APPROVAL_DECIDED" | "DISBURSEMENT_FAILED" | "DISBURSEMENT_REVERSED" | "FEE_REVISION_ASKED" | "FEE_REVISION_DECIDED" | "VENDOR_FILE_SUBMITTED" | "RATE_ESCALATION_DUE" | "AGREEMENT_RENEWAL_DUE" | "PLAN_LIMIT_NOTICE" | "SUBSCRIPTION_EXPIRY" | "SUBSCRIPTION_EXPIRY_INFO" | "PLATFORM_INVOICE_ISSUED" | "AGENCY_REQUEST_PENDING" | "PLATFORM_INVOICE_OVERDUE" | "SUPPORT_REQUEST_RAISED" | "SUPPORT_REQUEST_UPDATED" | "HEADCOUNT_UNDER_COMMITMENT" | "CANDIDATE_SELECTED" | "INVOICE_EXPECTED_DUE" | "INTERVIEW_RESCHEDULE_FOLLOW_UP" | "SHORTFALL_RAISED" | "CANDIDATE_REUSED" | "SHORTFALL_DECIDED" | "JOB_APPLICATION_RECEIVED" | "VENDOR_PAYOUT_DUE" | "VENDOR_PAYOUT_APPROVED" | "VENDOR_PAYOUT_OVERDUE" | "REPLACEMENT_OVERDUE" | "CLIENT_INQUIRY_ROUTED";
+            kind: "TASK_ASSIGNED" | "FOLLOW_UP_ASSIGNED" | "MEETING_INVITED" | "MEETING_RESCHEDULED" | "MEETING_CANCELLED" | "LEAVE_ASKED" | "LEAVE_DECIDED" | "LEAVE_CANCELLED" | "REWARD_GIVEN" | "INTERVIEW_REMINDER" | "INCENTIVE_APPROVED" | "PAYSLIP_READY" | "EXPENSE_ASKED" | "EXPENSE_DECIDED" | "POLICY_PUBLISHED" | "ANNOUNCEMENT_POSTED" | "STAGE_CHANGE_ASKED" | "STAGE_CHANGE_DECIDED" | "REWARD_CLAIMED" | "CANDIDATE_JOINED" | "REQUIREMENT_AUTO_STATUS" | "COLLECTION_ESCALATED" | "VENDOR_TICKET_RAISED" | "SLA_BREACHED" | "INVOICE_OVERDUE" | "WRITE_OFF_ASKED" | "WRITE_OFF_DECIDED" | "DISPUTE_ASKED" | "DISPUTE_DECIDED" | "REQUIREMENT_APPROVAL_ASKED" | "REQUIREMENT_APPROVAL_DECIDED" | "VENDOR_DOCUMENT_DUE" | "REPLACEMENT_DEADLINE" | "INVOICE_APPROVAL_ASKED" | "INVOICE_APPROVAL_DECIDED" | "AUTOMATION_NOTICE" | "AUTOMATION_APPROVAL_ASKED" | "AUTOMATION_APPROVAL_DECIDED" | "DISBURSEMENT_FAILED" | "DISBURSEMENT_REVERSED" | "FEE_REVISION_ASKED" | "FEE_REVISION_DECIDED" | "VENDOR_FILE_SUBMITTED" | "RATE_ESCALATION_DUE" | "AGREEMENT_RENEWAL_DUE" | "PLAN_LIMIT_NOTICE" | "SUBSCRIPTION_EXPIRY" | "SUBSCRIPTION_EXPIRY_INFO" | "PLATFORM_INVOICE_ISSUED" | "AGENCY_REQUEST_PENDING" | "PLATFORM_INVOICE_OVERDUE" | "SUPPORT_REQUEST_RAISED" | "SUPPORT_REQUEST_UPDATED" | "HEADCOUNT_UNDER_COMMITMENT" | "CANDIDATE_SELECTED" | "INVOICE_EXPECTED_DUE" | "INTERVIEW_RESCHEDULE_FOLLOW_UP" | "SHORTFALL_RAISED" | "CANDIDATE_REUSED" | "SHORTFALL_DECIDED" | "JOB_APPLICATION_RECEIVED" | "VENDOR_PAYOUT_DUE" | "VENDOR_PAYOUT_APPROVED" | "VENDOR_PAYOUT_OVERDUE" | "REPLACEMENT_OVERDUE" | "CLIENT_INQUIRY_ROUTED" | "REQUIREMENT_COVER" | "CLIENT_COVER";
             message: string;
             /** Format: uuid */
             taskId: string | null;
@@ -18045,10 +18144,10 @@ export interface components {
             count: number;
         };
         NotificationPreferences: {
-            muted: ("TASK_ASSIGNED" | "FOLLOW_UP_ASSIGNED" | "MEETING_INVITED" | "MEETING_RESCHEDULED" | "MEETING_CANCELLED" | "LEAVE_ASKED" | "LEAVE_DECIDED" | "LEAVE_CANCELLED" | "REWARD_GIVEN" | "INTERVIEW_REMINDER" | "INCENTIVE_APPROVED" | "PAYSLIP_READY" | "EXPENSE_ASKED" | "EXPENSE_DECIDED" | "POLICY_PUBLISHED" | "ANNOUNCEMENT_POSTED" | "STAGE_CHANGE_ASKED" | "STAGE_CHANGE_DECIDED" | "REWARD_CLAIMED" | "CANDIDATE_JOINED" | "REQUIREMENT_AUTO_STATUS" | "COLLECTION_ESCALATED" | "VENDOR_TICKET_RAISED" | "SLA_BREACHED" | "INVOICE_OVERDUE" | "WRITE_OFF_ASKED" | "WRITE_OFF_DECIDED" | "DISPUTE_ASKED" | "DISPUTE_DECIDED" | "REQUIREMENT_APPROVAL_ASKED" | "REQUIREMENT_APPROVAL_DECIDED" | "VENDOR_DOCUMENT_DUE" | "REPLACEMENT_DEADLINE" | "INVOICE_APPROVAL_ASKED" | "INVOICE_APPROVAL_DECIDED" | "AUTOMATION_NOTICE" | "AUTOMATION_APPROVAL_ASKED" | "AUTOMATION_APPROVAL_DECIDED" | "DISBURSEMENT_FAILED" | "DISBURSEMENT_REVERSED" | "FEE_REVISION_ASKED" | "FEE_REVISION_DECIDED" | "VENDOR_FILE_SUBMITTED" | "RATE_ESCALATION_DUE" | "AGREEMENT_RENEWAL_DUE" | "PLAN_LIMIT_NOTICE" | "SUBSCRIPTION_EXPIRY" | "SUBSCRIPTION_EXPIRY_INFO" | "PLATFORM_INVOICE_ISSUED" | "AGENCY_REQUEST_PENDING" | "PLATFORM_INVOICE_OVERDUE" | "SUPPORT_REQUEST_RAISED" | "SUPPORT_REQUEST_UPDATED" | "HEADCOUNT_UNDER_COMMITMENT" | "CANDIDATE_SELECTED" | "INVOICE_EXPECTED_DUE" | "INTERVIEW_RESCHEDULE_FOLLOW_UP" | "SHORTFALL_RAISED" | "CANDIDATE_REUSED" | "SHORTFALL_DECIDED" | "JOB_APPLICATION_RECEIVED" | "VENDOR_PAYOUT_DUE" | "VENDOR_PAYOUT_APPROVED" | "VENDOR_PAYOUT_OVERDUE" | "REPLACEMENT_OVERDUE" | "CLIENT_INQUIRY_ROUTED")[];
+            muted: ("TASK_ASSIGNED" | "FOLLOW_UP_ASSIGNED" | "MEETING_INVITED" | "MEETING_RESCHEDULED" | "MEETING_CANCELLED" | "LEAVE_ASKED" | "LEAVE_DECIDED" | "LEAVE_CANCELLED" | "REWARD_GIVEN" | "INTERVIEW_REMINDER" | "INCENTIVE_APPROVED" | "PAYSLIP_READY" | "EXPENSE_ASKED" | "EXPENSE_DECIDED" | "POLICY_PUBLISHED" | "ANNOUNCEMENT_POSTED" | "STAGE_CHANGE_ASKED" | "STAGE_CHANGE_DECIDED" | "REWARD_CLAIMED" | "CANDIDATE_JOINED" | "REQUIREMENT_AUTO_STATUS" | "COLLECTION_ESCALATED" | "VENDOR_TICKET_RAISED" | "SLA_BREACHED" | "INVOICE_OVERDUE" | "WRITE_OFF_ASKED" | "WRITE_OFF_DECIDED" | "DISPUTE_ASKED" | "DISPUTE_DECIDED" | "REQUIREMENT_APPROVAL_ASKED" | "REQUIREMENT_APPROVAL_DECIDED" | "VENDOR_DOCUMENT_DUE" | "REPLACEMENT_DEADLINE" | "INVOICE_APPROVAL_ASKED" | "INVOICE_APPROVAL_DECIDED" | "AUTOMATION_NOTICE" | "AUTOMATION_APPROVAL_ASKED" | "AUTOMATION_APPROVAL_DECIDED" | "DISBURSEMENT_FAILED" | "DISBURSEMENT_REVERSED" | "FEE_REVISION_ASKED" | "FEE_REVISION_DECIDED" | "VENDOR_FILE_SUBMITTED" | "RATE_ESCALATION_DUE" | "AGREEMENT_RENEWAL_DUE" | "PLAN_LIMIT_NOTICE" | "SUBSCRIPTION_EXPIRY" | "SUBSCRIPTION_EXPIRY_INFO" | "PLATFORM_INVOICE_ISSUED" | "AGENCY_REQUEST_PENDING" | "PLATFORM_INVOICE_OVERDUE" | "SUPPORT_REQUEST_RAISED" | "SUPPORT_REQUEST_UPDATED" | "HEADCOUNT_UNDER_COMMITMENT" | "CANDIDATE_SELECTED" | "INVOICE_EXPECTED_DUE" | "INTERVIEW_RESCHEDULE_FOLLOW_UP" | "SHORTFALL_RAISED" | "CANDIDATE_REUSED" | "SHORTFALL_DECIDED" | "JOB_APPLICATION_RECEIVED" | "VENDOR_PAYOUT_DUE" | "VENDOR_PAYOUT_APPROVED" | "VENDOR_PAYOUT_OVERDUE" | "REPLACEMENT_OVERDUE" | "CLIENT_INQUIRY_ROUTED" | "REQUIREMENT_COVER" | "CLIENT_COVER")[];
         };
         SetNotificationPreferencesDto: {
-            muted: ("TASK_ASSIGNED" | "FOLLOW_UP_ASSIGNED" | "MEETING_INVITED" | "MEETING_RESCHEDULED" | "MEETING_CANCELLED" | "LEAVE_ASKED" | "LEAVE_DECIDED" | "LEAVE_CANCELLED" | "REWARD_GIVEN" | "INTERVIEW_REMINDER" | "INCENTIVE_APPROVED" | "PAYSLIP_READY" | "EXPENSE_ASKED" | "EXPENSE_DECIDED" | "POLICY_PUBLISHED" | "ANNOUNCEMENT_POSTED" | "STAGE_CHANGE_ASKED" | "STAGE_CHANGE_DECIDED" | "REWARD_CLAIMED" | "CANDIDATE_JOINED" | "REQUIREMENT_AUTO_STATUS" | "COLLECTION_ESCALATED" | "VENDOR_TICKET_RAISED" | "SLA_BREACHED" | "INVOICE_OVERDUE" | "WRITE_OFF_ASKED" | "WRITE_OFF_DECIDED" | "DISPUTE_ASKED" | "DISPUTE_DECIDED" | "REQUIREMENT_APPROVAL_ASKED" | "REQUIREMENT_APPROVAL_DECIDED" | "VENDOR_DOCUMENT_DUE" | "REPLACEMENT_DEADLINE" | "INVOICE_APPROVAL_ASKED" | "INVOICE_APPROVAL_DECIDED" | "AUTOMATION_NOTICE" | "AUTOMATION_APPROVAL_ASKED" | "AUTOMATION_APPROVAL_DECIDED" | "DISBURSEMENT_FAILED" | "DISBURSEMENT_REVERSED" | "FEE_REVISION_ASKED" | "FEE_REVISION_DECIDED" | "VENDOR_FILE_SUBMITTED" | "RATE_ESCALATION_DUE" | "AGREEMENT_RENEWAL_DUE" | "PLAN_LIMIT_NOTICE" | "SUBSCRIPTION_EXPIRY" | "SUBSCRIPTION_EXPIRY_INFO" | "PLATFORM_INVOICE_ISSUED" | "AGENCY_REQUEST_PENDING" | "PLATFORM_INVOICE_OVERDUE" | "SUPPORT_REQUEST_RAISED" | "SUPPORT_REQUEST_UPDATED" | "HEADCOUNT_UNDER_COMMITMENT" | "CANDIDATE_SELECTED" | "INVOICE_EXPECTED_DUE" | "INTERVIEW_RESCHEDULE_FOLLOW_UP" | "SHORTFALL_RAISED" | "CANDIDATE_REUSED" | "SHORTFALL_DECIDED" | "JOB_APPLICATION_RECEIVED" | "VENDOR_PAYOUT_DUE" | "VENDOR_PAYOUT_APPROVED" | "VENDOR_PAYOUT_OVERDUE" | "REPLACEMENT_OVERDUE" | "CLIENT_INQUIRY_ROUTED")[];
+            muted: ("TASK_ASSIGNED" | "FOLLOW_UP_ASSIGNED" | "MEETING_INVITED" | "MEETING_RESCHEDULED" | "MEETING_CANCELLED" | "LEAVE_ASKED" | "LEAVE_DECIDED" | "LEAVE_CANCELLED" | "REWARD_GIVEN" | "INTERVIEW_REMINDER" | "INCENTIVE_APPROVED" | "PAYSLIP_READY" | "EXPENSE_ASKED" | "EXPENSE_DECIDED" | "POLICY_PUBLISHED" | "ANNOUNCEMENT_POSTED" | "STAGE_CHANGE_ASKED" | "STAGE_CHANGE_DECIDED" | "REWARD_CLAIMED" | "CANDIDATE_JOINED" | "REQUIREMENT_AUTO_STATUS" | "COLLECTION_ESCALATED" | "VENDOR_TICKET_RAISED" | "SLA_BREACHED" | "INVOICE_OVERDUE" | "WRITE_OFF_ASKED" | "WRITE_OFF_DECIDED" | "DISPUTE_ASKED" | "DISPUTE_DECIDED" | "REQUIREMENT_APPROVAL_ASKED" | "REQUIREMENT_APPROVAL_DECIDED" | "VENDOR_DOCUMENT_DUE" | "REPLACEMENT_DEADLINE" | "INVOICE_APPROVAL_ASKED" | "INVOICE_APPROVAL_DECIDED" | "AUTOMATION_NOTICE" | "AUTOMATION_APPROVAL_ASKED" | "AUTOMATION_APPROVAL_DECIDED" | "DISBURSEMENT_FAILED" | "DISBURSEMENT_REVERSED" | "FEE_REVISION_ASKED" | "FEE_REVISION_DECIDED" | "VENDOR_FILE_SUBMITTED" | "RATE_ESCALATION_DUE" | "AGREEMENT_RENEWAL_DUE" | "PLAN_LIMIT_NOTICE" | "SUBSCRIPTION_EXPIRY" | "SUBSCRIPTION_EXPIRY_INFO" | "PLATFORM_INVOICE_ISSUED" | "AGENCY_REQUEST_PENDING" | "PLATFORM_INVOICE_OVERDUE" | "SUPPORT_REQUEST_RAISED" | "SUPPORT_REQUEST_UPDATED" | "HEADCOUNT_UNDER_COMMITMENT" | "CANDIDATE_SELECTED" | "INVOICE_EXPECTED_DUE" | "INTERVIEW_RESCHEDULE_FOLLOW_UP" | "SHORTFALL_RAISED" | "CANDIDATE_REUSED" | "SHORTFALL_DECIDED" | "JOB_APPLICATION_RECEIVED" | "VENDOR_PAYOUT_DUE" | "VENDOR_PAYOUT_APPROVED" | "VENDOR_PAYOUT_OVERDUE" | "REPLACEMENT_OVERDUE" | "CLIENT_INQUIRY_ROUTED" | "REQUIREMENT_COVER" | "CLIENT_COVER")[];
         };
         ReplacementReminderEmailResponse: {
             /**
@@ -23009,6 +23108,8 @@ export interface components {
             teamLead: string | null;
             openJobs: number;
             activeCandidates: number;
+            capacity: number;
+            ownCapacity: number | null;
             loadPercent: number;
             /** @enum {string} */
             level: "AVAILABLE" | "FULL" | "OVER";
@@ -23025,6 +23126,27 @@ export interface components {
             openJobs: number;
             activeCandidates: number;
             unassignedJobs: number | null;
+        };
+        AssigneeLoadRow: {
+            /** Format: uuid */
+            userId: string;
+            openJobs: number;
+            capacity: number;
+            /** @enum {string} */
+            level: "AVAILABLE" | "FULL" | "OVER";
+        };
+        AssigneeLoadResponse: {
+            items: components["schemas"]["AssigneeLoadRow"][];
+        };
+        SetJobCapacityDto: {
+            /** @description Open jobs at once. Null puts the person back on the agency's capacity. */
+            capacity: number | null;
+        };
+        JobCapacityResponse: {
+            /** Format: uuid */
+            userId: string;
+            capacity: number;
+            ownCapacity: number | null;
         };
         NoShowRound: {
             round: number;
@@ -24503,7 +24625,7 @@ export interface components {
         };
         PlatformNotificationEventResponse: {
             /** @enum {string} */
-            kind: "TASK_ASSIGNED" | "FOLLOW_UP_ASSIGNED" | "MEETING_INVITED" | "MEETING_RESCHEDULED" | "MEETING_CANCELLED" | "LEAVE_ASKED" | "LEAVE_DECIDED" | "LEAVE_CANCELLED" | "REWARD_GIVEN" | "INTERVIEW_REMINDER" | "INCENTIVE_APPROVED" | "PAYSLIP_READY" | "EXPENSE_ASKED" | "EXPENSE_DECIDED" | "POLICY_PUBLISHED" | "ANNOUNCEMENT_POSTED" | "STAGE_CHANGE_ASKED" | "STAGE_CHANGE_DECIDED" | "REWARD_CLAIMED" | "CANDIDATE_JOINED" | "REQUIREMENT_AUTO_STATUS" | "COLLECTION_ESCALATED" | "VENDOR_TICKET_RAISED" | "SLA_BREACHED" | "INVOICE_OVERDUE" | "WRITE_OFF_ASKED" | "WRITE_OFF_DECIDED" | "DISPUTE_ASKED" | "DISPUTE_DECIDED" | "REQUIREMENT_APPROVAL_ASKED" | "REQUIREMENT_APPROVAL_DECIDED" | "VENDOR_DOCUMENT_DUE" | "REPLACEMENT_DEADLINE" | "INVOICE_APPROVAL_ASKED" | "INVOICE_APPROVAL_DECIDED" | "AUTOMATION_NOTICE" | "AUTOMATION_APPROVAL_ASKED" | "AUTOMATION_APPROVAL_DECIDED" | "DISBURSEMENT_FAILED" | "DISBURSEMENT_REVERSED" | "FEE_REVISION_ASKED" | "FEE_REVISION_DECIDED" | "VENDOR_FILE_SUBMITTED" | "RATE_ESCALATION_DUE" | "AGREEMENT_RENEWAL_DUE" | "PLAN_LIMIT_NOTICE" | "SUBSCRIPTION_EXPIRY" | "SUBSCRIPTION_EXPIRY_INFO" | "PLATFORM_INVOICE_ISSUED" | "AGENCY_REQUEST_PENDING" | "PLATFORM_INVOICE_OVERDUE" | "SUPPORT_REQUEST_RAISED" | "SUPPORT_REQUEST_UPDATED" | "HEADCOUNT_UNDER_COMMITMENT" | "CANDIDATE_SELECTED" | "INVOICE_EXPECTED_DUE" | "INTERVIEW_RESCHEDULE_FOLLOW_UP" | "SHORTFALL_RAISED" | "CANDIDATE_REUSED" | "SHORTFALL_DECIDED" | "JOB_APPLICATION_RECEIVED" | "VENDOR_PAYOUT_DUE" | "VENDOR_PAYOUT_APPROVED" | "VENDOR_PAYOUT_OVERDUE" | "REPLACEMENT_OVERDUE" | "CLIENT_INQUIRY_ROUTED";
+            kind: "TASK_ASSIGNED" | "FOLLOW_UP_ASSIGNED" | "MEETING_INVITED" | "MEETING_RESCHEDULED" | "MEETING_CANCELLED" | "LEAVE_ASKED" | "LEAVE_DECIDED" | "LEAVE_CANCELLED" | "REWARD_GIVEN" | "INTERVIEW_REMINDER" | "INCENTIVE_APPROVED" | "PAYSLIP_READY" | "EXPENSE_ASKED" | "EXPENSE_DECIDED" | "POLICY_PUBLISHED" | "ANNOUNCEMENT_POSTED" | "STAGE_CHANGE_ASKED" | "STAGE_CHANGE_DECIDED" | "REWARD_CLAIMED" | "CANDIDATE_JOINED" | "REQUIREMENT_AUTO_STATUS" | "COLLECTION_ESCALATED" | "VENDOR_TICKET_RAISED" | "SLA_BREACHED" | "INVOICE_OVERDUE" | "WRITE_OFF_ASKED" | "WRITE_OFF_DECIDED" | "DISPUTE_ASKED" | "DISPUTE_DECIDED" | "REQUIREMENT_APPROVAL_ASKED" | "REQUIREMENT_APPROVAL_DECIDED" | "VENDOR_DOCUMENT_DUE" | "REPLACEMENT_DEADLINE" | "INVOICE_APPROVAL_ASKED" | "INVOICE_APPROVAL_DECIDED" | "AUTOMATION_NOTICE" | "AUTOMATION_APPROVAL_ASKED" | "AUTOMATION_APPROVAL_DECIDED" | "DISBURSEMENT_FAILED" | "DISBURSEMENT_REVERSED" | "FEE_REVISION_ASKED" | "FEE_REVISION_DECIDED" | "VENDOR_FILE_SUBMITTED" | "RATE_ESCALATION_DUE" | "AGREEMENT_RENEWAL_DUE" | "PLAN_LIMIT_NOTICE" | "SUBSCRIPTION_EXPIRY" | "SUBSCRIPTION_EXPIRY_INFO" | "PLATFORM_INVOICE_ISSUED" | "AGENCY_REQUEST_PENDING" | "PLATFORM_INVOICE_OVERDUE" | "SUPPORT_REQUEST_RAISED" | "SUPPORT_REQUEST_UPDATED" | "HEADCOUNT_UNDER_COMMITMENT" | "CANDIDATE_SELECTED" | "INVOICE_EXPECTED_DUE" | "INTERVIEW_RESCHEDULE_FOLLOW_UP" | "SHORTFALL_RAISED" | "CANDIDATE_REUSED" | "SHORTFALL_DECIDED" | "JOB_APPLICATION_RECEIVED" | "VENDOR_PAYOUT_DUE" | "VENDOR_PAYOUT_APPROVED" | "VENDOR_PAYOUT_OVERDUE" | "REPLACEMENT_OVERDUE" | "CLIENT_INQUIRY_ROUTED" | "REQUIREMENT_COVER" | "CLIENT_COVER";
             label: string;
             enabled: boolean;
             /** @description A required kind cannot be switched off. */
@@ -35652,6 +35774,128 @@ export interface operations {
             };
         };
     };
+    ClientCoversController_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientCoverPage"];
+                };
+            };
+            /** @description Only the Owner or a Manager. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or not yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientCoversController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateClientCoverDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientCoverResponse"];
+                };
+            };
+            /** @description Dates or person not allowed. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found or not a client you run. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The client already has a cover. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ClientCoversController_cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                coverId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientCoverResponse"];
+                };
+            };
+            /** @description Not found or not your cover. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already finished. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     OnboardingOwnerController_getDefault: {
         parameters: {
             query?: never;
@@ -39884,7 +40128,7 @@ export interface operations {
                 /** @description Search text. */
                 q?: string;
                 unread?: boolean;
-                kind?: "TASK_ASSIGNED" | "FOLLOW_UP_ASSIGNED" | "MEETING_INVITED" | "MEETING_RESCHEDULED" | "MEETING_CANCELLED" | "LEAVE_ASKED" | "LEAVE_DECIDED" | "LEAVE_CANCELLED" | "REWARD_GIVEN" | "INTERVIEW_REMINDER" | "INCENTIVE_APPROVED" | "PAYSLIP_READY" | "EXPENSE_ASKED" | "EXPENSE_DECIDED" | "POLICY_PUBLISHED" | "ANNOUNCEMENT_POSTED" | "STAGE_CHANGE_ASKED" | "STAGE_CHANGE_DECIDED" | "REWARD_CLAIMED" | "CANDIDATE_JOINED" | "REQUIREMENT_AUTO_STATUS" | "COLLECTION_ESCALATED" | "VENDOR_TICKET_RAISED" | "SLA_BREACHED" | "INVOICE_OVERDUE" | "WRITE_OFF_ASKED" | "WRITE_OFF_DECIDED" | "DISPUTE_ASKED" | "DISPUTE_DECIDED" | "REQUIREMENT_APPROVAL_ASKED" | "REQUIREMENT_APPROVAL_DECIDED" | "VENDOR_DOCUMENT_DUE" | "REPLACEMENT_DEADLINE" | "INVOICE_APPROVAL_ASKED" | "INVOICE_APPROVAL_DECIDED" | "AUTOMATION_NOTICE" | "AUTOMATION_APPROVAL_ASKED" | "AUTOMATION_APPROVAL_DECIDED" | "DISBURSEMENT_FAILED" | "DISBURSEMENT_REVERSED" | "FEE_REVISION_ASKED" | "FEE_REVISION_DECIDED" | "VENDOR_FILE_SUBMITTED" | "RATE_ESCALATION_DUE" | "AGREEMENT_RENEWAL_DUE" | "PLAN_LIMIT_NOTICE" | "SUBSCRIPTION_EXPIRY" | "SUBSCRIPTION_EXPIRY_INFO" | "PLATFORM_INVOICE_ISSUED" | "AGENCY_REQUEST_PENDING" | "PLATFORM_INVOICE_OVERDUE" | "SUPPORT_REQUEST_RAISED" | "SUPPORT_REQUEST_UPDATED" | "HEADCOUNT_UNDER_COMMITMENT" | "CANDIDATE_SELECTED" | "INVOICE_EXPECTED_DUE" | "INTERVIEW_RESCHEDULE_FOLLOW_UP" | "SHORTFALL_RAISED" | "CANDIDATE_REUSED" | "SHORTFALL_DECIDED" | "JOB_APPLICATION_RECEIVED" | "VENDOR_PAYOUT_DUE" | "VENDOR_PAYOUT_APPROVED" | "VENDOR_PAYOUT_OVERDUE" | "REPLACEMENT_OVERDUE" | "CLIENT_INQUIRY_ROUTED";
+                kind?: "TASK_ASSIGNED" | "FOLLOW_UP_ASSIGNED" | "MEETING_INVITED" | "MEETING_RESCHEDULED" | "MEETING_CANCELLED" | "LEAVE_ASKED" | "LEAVE_DECIDED" | "LEAVE_CANCELLED" | "REWARD_GIVEN" | "INTERVIEW_REMINDER" | "INCENTIVE_APPROVED" | "PAYSLIP_READY" | "EXPENSE_ASKED" | "EXPENSE_DECIDED" | "POLICY_PUBLISHED" | "ANNOUNCEMENT_POSTED" | "STAGE_CHANGE_ASKED" | "STAGE_CHANGE_DECIDED" | "REWARD_CLAIMED" | "CANDIDATE_JOINED" | "REQUIREMENT_AUTO_STATUS" | "COLLECTION_ESCALATED" | "VENDOR_TICKET_RAISED" | "SLA_BREACHED" | "INVOICE_OVERDUE" | "WRITE_OFF_ASKED" | "WRITE_OFF_DECIDED" | "DISPUTE_ASKED" | "DISPUTE_DECIDED" | "REQUIREMENT_APPROVAL_ASKED" | "REQUIREMENT_APPROVAL_DECIDED" | "VENDOR_DOCUMENT_DUE" | "REPLACEMENT_DEADLINE" | "INVOICE_APPROVAL_ASKED" | "INVOICE_APPROVAL_DECIDED" | "AUTOMATION_NOTICE" | "AUTOMATION_APPROVAL_ASKED" | "AUTOMATION_APPROVAL_DECIDED" | "DISBURSEMENT_FAILED" | "DISBURSEMENT_REVERSED" | "FEE_REVISION_ASKED" | "FEE_REVISION_DECIDED" | "VENDOR_FILE_SUBMITTED" | "RATE_ESCALATION_DUE" | "AGREEMENT_RENEWAL_DUE" | "PLAN_LIMIT_NOTICE" | "SUBSCRIPTION_EXPIRY" | "SUBSCRIPTION_EXPIRY_INFO" | "PLATFORM_INVOICE_ISSUED" | "AGENCY_REQUEST_PENDING" | "PLATFORM_INVOICE_OVERDUE" | "SUPPORT_REQUEST_RAISED" | "SUPPORT_REQUEST_UPDATED" | "HEADCOUNT_UNDER_COMMITMENT" | "CANDIDATE_SELECTED" | "INVOICE_EXPECTED_DUE" | "INTERVIEW_RESCHEDULE_FOLLOW_UP" | "SHORTFALL_RAISED" | "CANDIDATE_REUSED" | "SHORTFALL_DECIDED" | "JOB_APPLICATION_RECEIVED" | "VENDOR_PAYOUT_DUE" | "VENDOR_PAYOUT_APPROVED" | "VENDOR_PAYOUT_OVERDUE" | "REPLACEMENT_OVERDUE" | "CLIENT_INQUIRY_ROUTED" | "REQUIREMENT_COVER" | "CLIENT_COVER";
             };
             header?: never;
             path?: never;
@@ -52057,6 +52301,81 @@ export interface operations {
             };
         };
     };
+    ReportsController_assigneeLoad: {
+        parameters: {
+            query: {
+                /** @description The people to look up. Repeat the key. */
+                userIds: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssigneeLoadResponse"];
+                };
+            };
+            /** @description The people are not valid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReportsController_setCapacity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetJobCapacityDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobCapacityResponse"];
+                };
+            };
+            /** @description Not a valid capacity. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only the Owner or a Manager. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not someone you can assign. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     ReportsController_dropouts: {
         parameters: {
             query?: {
@@ -55874,7 +56193,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                kind: "TASK_ASSIGNED" | "FOLLOW_UP_ASSIGNED" | "MEETING_INVITED" | "MEETING_RESCHEDULED" | "MEETING_CANCELLED" | "LEAVE_ASKED" | "LEAVE_DECIDED" | "LEAVE_CANCELLED" | "REWARD_GIVEN" | "INTERVIEW_REMINDER" | "INCENTIVE_APPROVED" | "PAYSLIP_READY" | "EXPENSE_ASKED" | "EXPENSE_DECIDED" | "POLICY_PUBLISHED" | "ANNOUNCEMENT_POSTED" | "STAGE_CHANGE_ASKED" | "STAGE_CHANGE_DECIDED" | "REWARD_CLAIMED" | "CANDIDATE_JOINED" | "REQUIREMENT_AUTO_STATUS" | "COLLECTION_ESCALATED" | "VENDOR_TICKET_RAISED" | "SLA_BREACHED" | "INVOICE_OVERDUE" | "WRITE_OFF_ASKED" | "WRITE_OFF_DECIDED" | "DISPUTE_ASKED" | "DISPUTE_DECIDED" | "REQUIREMENT_APPROVAL_ASKED" | "REQUIREMENT_APPROVAL_DECIDED" | "VENDOR_DOCUMENT_DUE" | "REPLACEMENT_DEADLINE" | "INVOICE_APPROVAL_ASKED" | "INVOICE_APPROVAL_DECIDED" | "AUTOMATION_NOTICE" | "AUTOMATION_APPROVAL_ASKED" | "AUTOMATION_APPROVAL_DECIDED" | "DISBURSEMENT_FAILED" | "DISBURSEMENT_REVERSED" | "FEE_REVISION_ASKED" | "FEE_REVISION_DECIDED" | "VENDOR_FILE_SUBMITTED" | "RATE_ESCALATION_DUE" | "AGREEMENT_RENEWAL_DUE" | "PLAN_LIMIT_NOTICE" | "SUBSCRIPTION_EXPIRY" | "SUBSCRIPTION_EXPIRY_INFO" | "PLATFORM_INVOICE_ISSUED" | "AGENCY_REQUEST_PENDING" | "PLATFORM_INVOICE_OVERDUE" | "SUPPORT_REQUEST_RAISED" | "SUPPORT_REQUEST_UPDATED" | "HEADCOUNT_UNDER_COMMITMENT" | "CANDIDATE_SELECTED" | "INVOICE_EXPECTED_DUE" | "INTERVIEW_RESCHEDULE_FOLLOW_UP" | "SHORTFALL_RAISED" | "CANDIDATE_REUSED" | "SHORTFALL_DECIDED" | "JOB_APPLICATION_RECEIVED" | "VENDOR_PAYOUT_DUE" | "VENDOR_PAYOUT_APPROVED" | "VENDOR_PAYOUT_OVERDUE" | "REPLACEMENT_OVERDUE" | "CLIENT_INQUIRY_ROUTED";
+                kind: "TASK_ASSIGNED" | "FOLLOW_UP_ASSIGNED" | "MEETING_INVITED" | "MEETING_RESCHEDULED" | "MEETING_CANCELLED" | "LEAVE_ASKED" | "LEAVE_DECIDED" | "LEAVE_CANCELLED" | "REWARD_GIVEN" | "INTERVIEW_REMINDER" | "INCENTIVE_APPROVED" | "PAYSLIP_READY" | "EXPENSE_ASKED" | "EXPENSE_DECIDED" | "POLICY_PUBLISHED" | "ANNOUNCEMENT_POSTED" | "STAGE_CHANGE_ASKED" | "STAGE_CHANGE_DECIDED" | "REWARD_CLAIMED" | "CANDIDATE_JOINED" | "REQUIREMENT_AUTO_STATUS" | "COLLECTION_ESCALATED" | "VENDOR_TICKET_RAISED" | "SLA_BREACHED" | "INVOICE_OVERDUE" | "WRITE_OFF_ASKED" | "WRITE_OFF_DECIDED" | "DISPUTE_ASKED" | "DISPUTE_DECIDED" | "REQUIREMENT_APPROVAL_ASKED" | "REQUIREMENT_APPROVAL_DECIDED" | "VENDOR_DOCUMENT_DUE" | "REPLACEMENT_DEADLINE" | "INVOICE_APPROVAL_ASKED" | "INVOICE_APPROVAL_DECIDED" | "AUTOMATION_NOTICE" | "AUTOMATION_APPROVAL_ASKED" | "AUTOMATION_APPROVAL_DECIDED" | "DISBURSEMENT_FAILED" | "DISBURSEMENT_REVERSED" | "FEE_REVISION_ASKED" | "FEE_REVISION_DECIDED" | "VENDOR_FILE_SUBMITTED" | "RATE_ESCALATION_DUE" | "AGREEMENT_RENEWAL_DUE" | "PLAN_LIMIT_NOTICE" | "SUBSCRIPTION_EXPIRY" | "SUBSCRIPTION_EXPIRY_INFO" | "PLATFORM_INVOICE_ISSUED" | "AGENCY_REQUEST_PENDING" | "PLATFORM_INVOICE_OVERDUE" | "SUPPORT_REQUEST_RAISED" | "SUPPORT_REQUEST_UPDATED" | "HEADCOUNT_UNDER_COMMITMENT" | "CANDIDATE_SELECTED" | "INVOICE_EXPECTED_DUE" | "INTERVIEW_RESCHEDULE_FOLLOW_UP" | "SHORTFALL_RAISED" | "CANDIDATE_REUSED" | "SHORTFALL_DECIDED" | "JOB_APPLICATION_RECEIVED" | "VENDOR_PAYOUT_DUE" | "VENDOR_PAYOUT_APPROVED" | "VENDOR_PAYOUT_OVERDUE" | "REPLACEMENT_OVERDUE" | "CLIENT_INQUIRY_ROUTED" | "REQUIREMENT_COVER" | "CLIENT_COVER";
             };
             cookie?: never;
         };

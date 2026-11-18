@@ -94,6 +94,8 @@ const NOTIFICATION_KIND_DEFS = {
   VENDOR_PAYOUT_OVERDUE: { label: "Vendor payout overdue", href: "/payments?tab=vendors" },
   REPLACEMENT_OVERDUE: { label: "Replacement deadline missed", href: "/joinings?view=replacements", required: "A replacement deadline passed; decide whether the vendor owes a liability." },
   CLIENT_INQUIRY_ROUTED: { label: "Client inquiry for you", href: "/clients/prospects?tab=inquiries", required: "A client inquiry, or a rule that routes them, was handed to you." },
+  REQUIREMENT_COVER: { label: "Job cover started or ended", href: "/requirements", required: "It tells you a job was handed to you or back to you for a cover." },
+  CLIENT_COVER: { label: "Client cover started or ended", href: "/clients", required: "It tells you a client was handed to you or back to you for a cover." },
 } as const satisfies Record<string, NotificationKindDef>;
 export type NotificationKind = keyof typeof NOTIFICATION_KIND_DEFS;
 

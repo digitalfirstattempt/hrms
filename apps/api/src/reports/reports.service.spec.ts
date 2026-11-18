@@ -3,6 +3,7 @@ import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { JOINED_JOINING } from '../common/joined-joining.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { ExportReportQuery, ReportQuery } from './dto/report.query.js';
+import type { JobCapacityService } from './job-capacity.service.js';
 import { ReportsService } from './reports.service.js';
 
 const NOW = new Date('2026-10-14T19:00:00Z'); // 00:30 on 15 Oct in India
@@ -37,7 +38,12 @@ function setup(recruiterRows = 0) {
   return {
     db,
     prisma,
-    service: new ReportsService(prisma as unknown as PrismaService),
+    service: new ReportsService(
+      prisma as unknown as PrismaService,
+      {
+        agencyCapacity: vi.fn().mockResolvedValue(5),
+      } as unknown as JobCapacityService,
+    ),
   };
 }
 
