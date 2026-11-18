@@ -1,3 +1,4 @@
+import { STAGES, type Stage } from '@fa/shared';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
@@ -39,11 +40,29 @@ export class ListCandidatesQuery extends PaginationQuery {
   })
   maxNoticePeriodDays?: number;
 
-  /** Only candidates this person owns. */
+  /** Only candidates this recruiter owns. Never widens the caller's scope (T-2048). */
   @ApiPropertyOptional({ format: 'uuid' })
   @IsOptional()
   @IsUUID('all', { message: 'Choose a valid owner.' })
   ownerId?: string;
+
+  /** Only candidates with a live submission the caller can see in this stage (T-2048). */
+  @ApiPropertyOptional({ enum: STAGES })
+  @IsOptional()
+  @IsIn(STAGES, { message: 'Choose a valid stage.' })
+  stage?: Stage;
+
+  /** Only candidates with a live submission the caller can see on a job of this client (T-2048); with `stage`, the same submission. */
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID('all', { message: 'Choose a valid client.' })
+  clientId?: string;
+
+  /** Only candidates this vendor submitted (T-2048). */
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID('all', { message: 'Choose a valid vendor.' })
+  vendorId?: string;
 
   /** A live custom field (`GET /candidate-fields`) to filter by; needs `customValue` (T-986). */
   @ApiPropertyOptional({ format: 'uuid' })

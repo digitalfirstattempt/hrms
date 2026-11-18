@@ -140,6 +140,25 @@ export function useOwnerName(id: string | undefined) {
   });
 }
 
+/** Vendors matching `q` (`GET /vendors`), in the caller's vendor scope, for the vendor filter (T-2048). Only called for roles that may read vendors. */
+export function useVendorFilterOptions(enabled: boolean, q: string) {
+  return useQuery({
+    queryKey: [CANDIDATES, "vendors", q],
+    queryFn: () => unwrap(api.GET("/vendors", { params: { query: { q: q || undefined, pageSize: MAX_PAGE_SIZE } } })),
+    enabled,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** One vendor by id (`GET /vendors/:id`), to name the vendor filter's choice when it is not on the current page. */
+export function useVendorFilterName(id: string | undefined) {
+  return useQuery({
+    queryKey: [CANDIDATES, "vendor", id],
+    queryFn: () => unwrap(api.GET("/vendors/{id}", { params: { path: { id: id ?? "" } } })),
+    enabled: id !== undefined,
+  });
+}
+
 export function useCreateCandidate() {
   const queryClient = useQueryClient();
   return useMutation({

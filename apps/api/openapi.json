@@ -9740,6 +9740,42 @@
             }
           },
           {
+            "name": "stage",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "INTERESTED",
+                "CV_SUBMITTED",
+                "SCREENING",
+                "INTERVIEW_SCHEDULED",
+                "INTERVIEW_COMPLETED",
+                "SELECTED",
+                "JOINED",
+                "DROPPED"
+              ]
+            }
+          },
+          {
+            "name": "clientId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "vendorId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
             "name": "customField",
             "required": false,
             "in": "query",

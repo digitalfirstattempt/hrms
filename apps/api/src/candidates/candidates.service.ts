@@ -9,7 +9,12 @@ import {
 } from '@nestjs/common';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { fromDbDate, indiaDay, toDbDate } from '../common/date-only.js';
-import { candidateScope, candidateWriteScope } from '../common/data-scope.js';
+import {
+  candidateScope,
+  candidateWriteScope,
+  submissionScope,
+} from '../common/data-scope.js';
+import { LIVE_SUBMISSION } from '../common/live-submission.js';
 import { FileStorageService } from '../common/file-storage.service.js';
 import { pageArgs } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
@@ -277,6 +282,19 @@ export class CandidatesService {
       filters.push({ noticePeriodDays: { lte: query.maxNoticePeriodDays } });
     }
     if (query.ownerId) filters.push({ ownerId: query.ownerId });
+    if (query.vendorId) filters.push({ vendorId: query.vendorId });
+    if (query.stage || query.clientId) {
+      // One submission the caller can see matches both, so "Interview at Deepa Foods" is one application (T-2048).
+      const submission: Prisma.SubmissionWhereInput[] = [
+        submissionScope(caller),
+        LIVE_SUBMISSION,
+      ];
+      if (query.stage) submission.push({ stage: query.stage });
+      if (query.clientId) {
+        submission.push({ requirement: { clientId: query.clientId } });
+      }
+      filters.push({ submissions: { some: { AND: submission } } });
+    }
     if (query.q) filters.push(candidateSearch(query.q));
     if (query.customValue && !query.customField) {
       throw new BadRequestException({

@@ -31373,6 +31373,9 @@ export interface operations {
                 location?: string;
                 maxNoticePeriodDays?: number;
                 ownerId?: string;
+                stage?: "INTERESTED" | "CV_SUBMITTED" | "SCREENING" | "INTERVIEW_SCHEDULED" | "INTERVIEW_COMPLETED" | "SELECTED" | "JOINED" | "DROPPED";
+                clientId?: string;
+                vendorId?: string;
                 customField?: string;
                 customValue?: string;
                 sortField?: string;

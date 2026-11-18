@@ -1,6 +1,6 @@
 "use client";
 
-import { DEFAULT_PAGE_SIZE, ROLE_LABEL, canAccess, canWhatsAppCandidate, findNavItem, isRecruiter } from "@fa/shared";
+import { DEFAULT_PAGE_SIZE, ROLE_LABEL, STAGES, STAGE_LABEL, canAccess, canWhatsAppCandidate, findNavItem, isRecruiter } from "@fa/shared";
 import { Lock, MessageCircle, Plus, Upload, Users } from "lucide-react";
 import { useState } from "react";
 import { EmptyState } from "@/components/patterns/empty-state";
@@ -20,6 +20,7 @@ import { useListParams } from "@/lib/list-params";
 import { useOpenCreateFromUrl } from "@/lib/quick-action";
 import { formatPaise } from "@/lib/money";
 import { useClampPage } from "@/lib/pagination";
+import { useCan } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
 import { whatsappLink } from "@/lib/whatsapp";
 import { CandidateDetailSheet } from "./candidate-detail-sheet";
@@ -27,8 +28,10 @@ import { CandidateFormSheet } from "./candidate-form-sheet";
 import { CandidateImportSheet } from "./candidate-import-sheet";
 import { useCandidateFields } from "@/lib/candidate-fields";
 import { CustomFieldFilter, customFieldQuery } from "./custom-field-filter";
+import { ClientFilter } from "@/app/(app)/requirements/_components/client-filter";
 import { OwnerFilter } from "./owner-filter";
 import { useCandidates, type Candidate } from "./queries";
+import { VendorFilter } from "./vendor-filter";
 import { ViewSwitch } from "./view-switch";
 
 const ALL = "all";
@@ -41,8 +44,8 @@ const NOTICE_CHOICES = [0, 15, 30, 60, 90] as const;
 const NONE = <span className="text-muted-foreground">—</span>;
 
 /**
- * Candidates: list, add, edit, archive and resume. Search, location, notice, owner (not Recruiters)
- * and page live in the URL. The API limits rows by role and scope (D-025); this only hides things.
+ * Candidates: list, add, edit, archive and resume. Search, location, notice, owner (not Recruiters),
+ * stage, client and vendor (roles that may read clients or vendors, T-2048) and page live in the URL. The API limits rows by role and scope (D-025); this only hides things.
  */
 export function CandidatesView() {
   const me = useCurrentUser();
@@ -84,6 +87,11 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
   const noticeParam = searchParams.get("notice");
   const notice = NOTICE_CHOICES.find((n) => String(n) === noticeParam);
   const ownerId = canFilterOwner ? (searchParams.get("owner") ?? undefined) : undefined;
+  const canFilterClient = useCan("clients", "view");
+  const canFilterVendor = useCan("vendors", "view");
+  const stage = STAGES.find((s) => s === searchParams.get("stage"));
+  const clientId = canFilterClient ? (searchParams.get("client") ?? undefined) : undefined;
+  const vendorId = canFilterVendor ? (searchParams.get("vendor") ?? undefined) : undefined;
 
   // `"new"` = the add form; a candidate = its edit form.
   const [editing, setEditing] = useState<Candidate | "new" | null>(null);
@@ -106,6 +114,9 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
     location: location || undefined,
     maxNoticePeriodDays: notice,
     ownerId,
+    stage,
+    clientId,
+    vendorId,
     ...custom,
     page,
     pageSize: DEFAULT_PAGE_SIZE,
@@ -119,7 +130,7 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
     setParams({ q: String(form.get("q") ?? "").trim(), location: String(form.get("location") ?? "").trim(), page: null });
   };
 
-  const filtered = Boolean(q || location || notice !== undefined || ownerId || custom.customField);
+  const filtered = Boolean(q || location || notice !== undefined || ownerId || stage || clientId || vendorId || custom.customField);
   const addButton = (
     <Button onClick={() => setEditing("new")}>
       <Plus /> Add candidate
@@ -168,6 +179,23 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
             Search
           </button>
         </form>
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+          <Select value={stage ?? ALL} onValueChange={(v) => setParams({ stage: v === ALL ? null : v, page: null })}>
+            <SelectTrigger className="w-full sm:w-48" aria-label="Filter by stage">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>Any stage</SelectItem>
+              {STAGES.map((s) => (
+                <SelectItem key={s} value={s}>
+                  {STAGE_LABEL[s]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {canFilterClient && <ClientFilter value={clientId} onChange={(v) => setParams({ client: v ?? null, page: null })} />}
+          {canFilterVendor && <VendorFilter value={vendorId} onChange={(v) => setParams({ vendor: v ?? null, page: null })} />}
+        </div>
         <CustomFieldFilter params={searchParams} setParams={setParams} />
 
         {error ? (
@@ -182,7 +210,7 @@ function CandidateList({ title, purpose }: { title: string; purpose: string }) {
           <EmptyState
             icon={Users}
             title={filtered ? "No candidates match these filters" : "No candidates yet"}
-            hint={filtered ? "Try another search, location or notice period." : "Add your first interested candidate to start building your database."}
+            hint={filtered ? "Try another search or clear a filter." : "Add your first interested candidate to start building your database."}
             action={filtered ? undefined : addButton}
           />
         ) : (
