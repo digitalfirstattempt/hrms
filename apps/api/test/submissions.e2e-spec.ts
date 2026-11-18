@@ -481,6 +481,7 @@ describe('Submissions (e2e)', () => {
       expect(submission).toEqual({
         id: expect.any(String),
         stage: 'INTERESTED',
+        status: null,
         rejectionReason: null,
         stageSince: expect.any(String),
         createdAt: expect.any(String),
