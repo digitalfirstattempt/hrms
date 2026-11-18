@@ -155,8 +155,12 @@ test("the platform operator takes, assigns and resolves it", async ({ page }) =>
   // Assign, then resolve with the note required.
   await request.getByRole("button", { name: "Assign", exact: true }).click();
   // Taking it also assigned it to the operator, so saving the same person is the API's sentence in the form.
-  await request.getByRole("button", { name: "Save assignment" }).click();
-  await expect(request.getByRole("alert").filter({ hasText: "already has this person" })).toBeVisible();
+  // Retried: a save sent before the form has its current person loaded sends nothing; saving the same person again is
+  // the same handled 409, so a second try changes nothing.
+  await expect(async () => {
+    await request.getByRole("button", { name: "Save assignment" }).click({ timeout: 2_000 });
+    await expect(request.getByRole("alert").filter({ hasText: "already has this person" })).toBeVisible({ timeout: 3_000 });
+  }).toPass();
   await request.getByLabel("Give it to").click();
   await page.getByRole("option", { name: "Nobody" }).click();
   await request.getByRole("button", { name: "Save assignment" }).click();
