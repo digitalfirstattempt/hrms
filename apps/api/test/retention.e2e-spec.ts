@@ -86,6 +86,9 @@ describe('Data retention (e2e)', () => {
     await prisma.clientChange.deleteMany({
       where: { clientId: { in: migrationLinks.map((l) => l.recordId) } },
     });
+    await prisma.clientApprovalChange.deleteMany({
+      where: { clientId: { in: migrationLinks.map((l) => l.recordId) } },
+    });
     await prisma.client.deleteMany({
       where: { id: { in: migrationLinks.map((l) => l.recordId) } },
     });

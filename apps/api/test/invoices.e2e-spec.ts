@@ -390,6 +390,9 @@ describe('Invoices (e2e)', () => {
     await prisma.requirement.deleteMany({
       where: { clientId: { in: clientIds } },
     });
+    await prisma.clientApprovalChange.deleteMany({
+      where: { clientId: { in: clientIds } },
+    });
     await prisma.client.deleteMany({ where: { id: { in: clientIds } } });
     for (const role of [...ROLES].reverse()) {
       await prisma.user.deleteMany({
@@ -745,6 +748,11 @@ describe('Invoices (e2e)', () => {
       await put(-1).expect(400);
       const saved = await put(15).expect(200);
       expect(saved.body.creditDays).toBe(15);
+      // Credit days are a commercial term, so the edit sends the client back for approval (T-2052, D-2171).
+      await prisma.client.update({
+        where: { id: client.id },
+        data: { approvalStatus: 'APPROVED' },
+      });
 
       const billable = await get(
         cookies.accounts,
@@ -765,12 +773,20 @@ describe('Invoices (e2e)', () => {
       expect(typed.dueDate).toBe(addDays(TODAY, 3));
       // Zero credit days is a real term: due on the invoice date.
       await put(0).expect(200);
+      await prisma.client.update({
+        where: { id: client.id },
+        data: { approvalStatus: 'APPROVED' },
+      });
       const cash = await raised(client.id, [
         (await placement(client)).joiningId,
       ]);
       expect(cash.dueDate).toBe(TODAY);
       // A typed due date still wins, and null goes back to the default (30).
       await put(null).expect(200);
+      await prisma.client.update({
+        where: { id: client.id },
+        data: { approvalStatus: 'APPROVED' },
+      });
       const back = await raised(client.id, [
         (await placement(client)).joiningId,
       ]);
