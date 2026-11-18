@@ -35,7 +35,7 @@ export function CandidateInterviews({ candidateId }: { candidateId: string }) {
   );
 }
 
-function InterviewRow({ interview }: { interview: CandidateInterview }) {
+export function InterviewRow({ interview }: { interview: CandidateInterview }) {
   const { requirement } = interview.submission;
   return (
     <li className="grid gap-1 rounded-md border px-3 py-2">

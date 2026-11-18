@@ -22,7 +22,7 @@ import { useClampPage } from "@/lib/pagination";
 import { STICKY_ACTION } from "@/lib/sticky-action";
 import { cn } from "@/lib/utils";
 import { describeIncentive } from "./format";
-import { IncentiveStatusBadge } from "./incentive-status-badge";
+import { IncentiveStatusBadge } from "@/components/patterns/incentive-status-badge";
 import { PaySheet } from "./pay-sheet";
 import { ReasonDialog, type ReasonRequest } from "./reason-dialog";
 import { useApproveIncentive, useIncentives, type Incentive } from "./queries";

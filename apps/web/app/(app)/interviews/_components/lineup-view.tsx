@@ -12,7 +12,8 @@ import { isDay, mondayOf, shiftDay, todayInIndia } from "@/lib/datetime";
 import { useLineupCounts, useLineupSheet, type Lineup } from "@/lib/interviews";
 import { useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
-import { InterviewTable, LineupCounts } from "./interview-table";
+import { LineupCounts } from "@/components/patterns/lineup-counts";
+import { InterviewTable } from "./interview-table";
 import { BREAKDOWN_BY, LineupBreakdown } from "./lineup-breakdown";
 import type { Interview } from "./queries";
 

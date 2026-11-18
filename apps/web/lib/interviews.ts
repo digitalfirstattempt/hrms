@@ -8,8 +8,8 @@ type ListQuery = NonNullable<operations["InterviewsController_list"]["parameters
 export type When = NonNullable<ListQuery["when"]>;
 /** A line-up sheet kind (T-1648): Fresh was first scheduled in the range, Rescheduled was moved into it. */
 export type Lineup = NonNullable<ListQuery["lineup"]>;
-/** The filters the line-up counts take: a `when` tab or an India day range. */
-export type LineupFilter = Pick<ListQuery, "when" | "from" | "to">;
+/** The filters the line-up counts take: a `when` tab or an India day range, or one candidate (T-1655). */
+export type LineupFilter = Pick<ListQuery, "when" | "from" | "to" | "candidateId">;
 
 /** First segment of every interviews query key (the module slug, so the Interviews writes refresh these reads too). */
 export const INTERVIEWS = "interviews";
