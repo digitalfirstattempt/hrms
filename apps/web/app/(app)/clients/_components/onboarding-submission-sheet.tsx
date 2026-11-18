@@ -264,6 +264,7 @@ function Decision({ submission, meIsOwner }: { submission: OnboardingSubmission;
               </span>
             </label>
           )}
+          <p className="text-xs text-muted-foreground">Approving adds the client with these contacts, the city as its first location and any GST certificate as its certificate.</p>
           <div className="flex flex-wrap gap-2">
             <Button type="button" size="sm" disabled={approve.isPending} onClick={onApprove}>
               <Check /> {approve.isPending ? "Approving…" : "Approve and add client"}
