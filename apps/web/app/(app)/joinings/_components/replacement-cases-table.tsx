@@ -1,7 +1,7 @@
 "use client";
 
 import { DEFAULT_PAGE_SIZE, canDecideVendorLiability, canRecordVendorLiability, canWriteReplacementCases } from "@fa/shared";
-import { HandCoins, Link2, Mail, Repeat, X } from "lucide-react";
+import { HandCoins, History, Link2, Mail, Repeat, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/patterns/empty-state";
@@ -17,6 +17,7 @@ import { formatBusinessDate, formatDateTime } from "@/lib/datetime";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
 import { CancelReplacementDialog, LinkReplacementDialog } from "./replacement-case-dialogs";
+import { ReplacementEmailsSheet } from "./replacement-emails-sheet";
 import { ReplacementLiability } from "./replacement-liability";
 import { useEmailReplacementReminder, useReplacementCases, type ReplacementCase } from "./queries";
 import { replacementDaysLabel } from "./views";
@@ -34,6 +35,7 @@ export function ReplacementCasesTable({ page, setPage }: { page: number; setPage
   // A missed deadline offers the vendor liability to the people who record or approve one (T-1700, FLOW-044).
   const canLiability = canRecordVendorLiability(role) || canDecideVendorLiability(role);
   const [liability, setLiability] = useState<ReplacementCase | null>(null);
+  const [history, setHistory] = useState<ReplacementCase | null>(null);
   const [linking, setLinking] = useState<ReplacementCase | null>(null);
   const [cancelling, setCancelling] = useState<ReplacementCase | null>(null);
   useClampPage(data, setPage);
@@ -94,8 +96,12 @@ export function ReplacementCasesTable({ page, setPage }: { page: number; setPage
                 {row.lastReminder ? `${formatDateTime(row.lastReminder.at)} by ${row.lastReminder.by.name}` : "Not emailed"}
               </TableCell>
               <TableCell className="text-right">
+                <div className="flex flex-wrap justify-end gap-2 lg:flex-nowrap">
+                  <Button variant="ghost" size="sm" aria-label={`Email history for ${row.originalJoining.candidate.name}`} onClick={() => setHistory(row)}>
+                    <History /> <span className="max-sm:sr-only">History</span>
+                  </Button>
                 {row.status === "OPEN" && (
-                  <div className="flex flex-wrap justify-end gap-2 lg:flex-nowrap">
+                  <>
                     <Button variant="outline" size="sm" disabled={email.isPending} aria-label={`Email reminder for ${row.originalJoining.candidate.name}`} onClick={() => send(row)}>
                       <Mail /> <span className="max-sm:sr-only">Email reminder</span>
                     </Button>
@@ -114,8 +120,9 @@ export function ReplacementCasesTable({ page, setPage }: { page: number; setPage
                         </Button>
                       </>
                     )}
-                  </div>
+                  </>
                 )}
+                </div>
                 {row.status === "FULFILLED" && row.replacementJoining && (
                   <p className="text-xs whitespace-normal text-muted-foreground">Replaced by {row.replacementJoining.candidate.name}</p>
                 )}
@@ -130,6 +137,7 @@ export function ReplacementCasesTable({ page, setPage }: { page: number; setPage
       </div>
       <LinkReplacementDialog row={linking} onOpenChange={(open) => !open && setLinking(null)} />
       <CancelReplacementDialog row={cancelling} onOpenChange={(open) => !open && setCancelling(null)} />
+      <ReplacementEmailsSheet row={history} onOpenChange={(open) => !open && setHistory(null)} />
       <ReplacementLiability row={liability} onOpenChange={(open) => !open && setLiability(null)} />
     </div>
   );

@@ -32,7 +32,11 @@ import {
   ReplacementCasePage,
   ReplacementCaseResponse,
 } from './dto/replacement-case.response.js';
-import { ReplacementReminderEmailResponse } from './dto/replacement-reminder-email.response.js';
+import {
+  ReplacementReminderAttemptPage,
+  ReplacementReminderEmailResponse,
+} from './dto/replacement-reminder-email.response.js';
+import { PaginationQuery } from '../common/pagination.query.js';
 import { ReplacementCasesService } from './replacement-cases.service.js';
 import { ReplacementReminderMailService } from './replacement-reminder-mail.service.js';
 
@@ -61,6 +65,18 @@ export class ReplacementCasesController {
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<ReplacementReminderEmailResponse> {
     return this.reminderMail.send(user, id);
+  }
+
+  /** Every reminder email attempt of a case, newest first (T-1804). */
+  @Get(':id/emails')
+  @Roles(...REPLACEMENT_CASE_READ_ROLES)
+  @ApiOkResponse({ type: ReplacementReminderAttemptPage })
+  emails(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: PaginationQuery,
+  ): Promise<ReplacementReminderAttemptPage> {
+    return this.cases.emails(user, id, query);
   }
 
   @Get()

@@ -861,6 +861,38 @@ describe('Replacement cases (e2e)', () => {
     await post(c.manager, url).expect(409);
     process.env.SMTP_HOST = saved;
 
+    // The full send history, newest first, the refused attempt with its reason (T-1804).
+    const history = await get(
+      c.manager,
+      `/replacement-cases/${id}/emails`,
+    ).expect(200);
+    expect(history.body.total).toBe(2);
+    const [failed, sent] = history.body.items as {
+      status: string;
+      error: string | null;
+      by: { id: string };
+      to: string;
+      cc: string;
+    }[];
+    expect(failed).toMatchObject({ status: 'FAILED', by: { id: manager.id } });
+    expect(failed!.error).toBeTruthy();
+    expect(sent).toMatchObject({
+      status: 'SENT',
+      error: null,
+      by: { id: recruiter.id },
+    });
+    expect(sent!.to).toContain(recruiter.email);
+    expect(sent!.cc).toContain(manager.email);
+    const paged = await get(
+      c.manager,
+      `/replacement-cases/${id}/emails?pageSize=1&page=2`,
+    ).expect(200);
+    expect(paged.body.items).toHaveLength(1);
+    // The recruiter who placed the candidate reads it; another recruiter and Accounts do not.
+    await get(c.recruiter, `/replacement-cases/${id}/emails`).expect(200);
+    await get(c.recruiter2, `/replacement-cases/${id}/emails`).expect(404);
+    await get(c.accounts, `/replacement-cases/${id}/emails`).expect(403);
+
     await post(c.manager, `/replacement-cases/${id}/cancel`, {
       reason: 'Closed.',
     }).expect(200);

@@ -5668,6 +5668,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/replacement-cases/{id}/emails": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ReplacementCasesController_emails"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/replacement-cases": {
         parameters: {
             query?: never;
@@ -17823,6 +17839,29 @@ export interface components {
              */
             recipients: number;
         };
+        ReplacementPerson: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        ReplacementReminderAttempt: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            at: string;
+            by: components["schemas"]["ReplacementPerson"];
+            to: string;
+            cc: string;
+            /** @enum {string} */
+            status: "SENT" | "FAILED";
+            error: string | null;
+        };
+        ReplacementReminderAttemptPage: {
+            items: components["schemas"]["ReplacementReminderAttempt"][];
+            total: number;
+            page: number;
+            pageSize: number;
+        };
         ReplacementClient: {
             /** Format: uuid */
             id: string;
@@ -17841,11 +17880,6 @@ export interface components {
             /** @example 2026-11-03 */
             joiningDate: string;
             candidate: components["schemas"]["ReplacementCandidate"];
-        };
-        ReplacementPerson: {
-            /** Format: uuid */
-            id: string;
-            name: string;
         };
         ReplacementReminderSent: {
             /** Format: date-time */
@@ -39538,6 +39572,39 @@ export interface operations {
             };
             /** @description The mail server refused the email. */
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReplacementCasesController_emails: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplacementReminderAttemptPage"];
+                };
+            };
+            /** @description Not found or outside your scope. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

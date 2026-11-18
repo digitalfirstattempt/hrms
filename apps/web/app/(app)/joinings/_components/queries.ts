@@ -97,6 +97,17 @@ export function useReplacementCases(page: number, pageSize: number, enabled = tr
   });
 }
 
+export type ReplacementReminderAttempt = components["schemas"]["ReplacementReminderAttempt"];
+
+/** Every reminder email attempt of a case, newest first (`GET /replacement-cases/:id/emails`, T-1804). */
+export function useReplacementEmails(id: string, page: number, pageSize: number) {
+  return useQuery({
+    queryKey: [JOININGS, "replacement-cases", id, "emails", { page, pageSize }],
+    queryFn: () => unwrap(api.GET("/replacement-cases/{id}/emails", { params: { path: { id }, query: { page, pageSize } } })),
+    placeholderData: keepPreviousData,
+  });
+}
+
 /** Emails the people on an open case by hand (`POST /replacement-cases/:id/email-reminder`); the list then shows who sent it last. */
 export function useEmailReplacementReminder() {
   const queryClient = useQueryClient();
