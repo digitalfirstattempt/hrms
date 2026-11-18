@@ -1,6 +1,6 @@
 "use client";
 
-import { EMPLOYEE_TYPE_LABEL, canManageAssets, canReadDeployments, canSeeSettlement, canWriteDeployments, canReadEmployeeDocuments, canReadEmployeeIdentity, isOwner } from "@fa/shared";
+import { EMPLOYEE_TYPE_LABEL, LOGIN_WINDOW_ROLES, canManageAssets, canReadDeployments, canSeeSettlement, canWriteDeployments, canReadEmployeeDocuments, canReadEmployeeIdentity, isOwner } from "@fa/shared";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { formatBusinessDate } from "@/lib/datetime";
@@ -10,6 +10,7 @@ import { EmployeeDeployments } from "./employee-deployments";
 import { EmployeeDocuments } from "./employee-documents";
 import { EmployeeIdentity } from "./employee-identity";
 import { EmployeeHistory } from "./employee-history";
+import { EmployeeLoginWindows } from "./employee-login-windows";
 import { EmployeeMfaReset } from "./employee-mfa-reset";
 import { EmployeeRecordAccess } from "./employee-record-access";
 import { RoleBadge } from "./role-badge";
@@ -48,6 +49,8 @@ export function EmployeeDetailSheet({
   const mayManageAssets = canManageAssets(me.role) && canSeeHistory;
   const assetsShown = employee !== null && (employee.id === me.id || mayManageAssets);
   const deploymentsShown = employee !== null && canReadDeployments(me.role);
+  // Sign-in windows (T-1696): the Owner, or a Manager for the people they may edit; never their own.
+  const windowsShown = employee !== null && employee.id !== me.id && canSeeHistory && LOGIN_WINDOW_ROLES.some((r) => r === me.role);
   const profile = employee && (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
@@ -64,6 +67,7 @@ export function EmployeeDetailSheet({
       {isOwner(me.role) && employee.id !== me.id && employee.archivedAt === null && (
         <EmployeeMfaReset key={`mfa-${employee.id}`} employeeId={employee.id} employeeName={employee.name} />
       )}
+      {windowsShown && <EmployeeLoginWindows key={`windows-${employee.id}`} employeeId={employee.id} employeeName={employee.name} mayApprove={employee.archivedAt === null} />}
       {canSeeHistory && <EmployeeHistory key={`history-${employee.id}`} employeeId={employee.id} />}
     </div>
   );
