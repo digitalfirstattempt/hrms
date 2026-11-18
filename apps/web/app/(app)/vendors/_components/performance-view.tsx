@@ -18,6 +18,7 @@ import { useCurrentUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import {
   DEFAULT_PERFORMANCE_SORT,
+  PERFORMANCE_SORT_LABEL,
   formatDays,
   formatPercent,
   nextPerformanceSort,
@@ -70,6 +71,19 @@ export function PerformanceView() {
 }
 
 /** The body, rendered only for roles that may open Vendors, so a refused role never calls the API. */
+/**
+ * Phone layout (T-2120, the classes of the team attendance board, T-2078, and the renewals worklist, T-1123): under `md`
+ * each vendor and the totals row are a bordered card with the cells stacked and labelled, so the page never scrolls
+ * sideways. One DOM.
+ */
+const CARD_TABLE = "max-md:block";
+const CARD_HEAD = "max-md:hidden";
+const CARD_BODY = "max-md:flex max-md:flex-col max-md:gap-3 max-md:p-3 max-md:[&_tr:last-child]:border";
+const CARD_FOOT = "max-md:block max-md:border-t-0 max-md:bg-transparent max-md:px-3 max-md:pb-3";
+const CARD_ROW = "max-md:flex max-md:flex-col max-md:gap-1.5 max-md:rounded-lg max-md:border max-md:p-3";
+const CARD_CELL = "max-md:block max-md:min-w-0 max-md:max-w-none max-md:p-0";
+const CARD_DETAIL = `${CARD_CELL} max-md:text-sm`;
+
 function PerformanceTable() {
   const me = useCurrentUser();
   const meIsOwner = isOwner(me.role);
@@ -173,6 +187,19 @@ function PerformanceTable() {
               </SelectContent>
             </Select>
           )}
+          {/* The sortable headers are hidden on a phone card layout, so the order is a choice there (T-2120). */}
+          <Select value={sort} onValueChange={(v) => setParams({ sort: v === DEFAULT_PERFORMANCE_SORT ? null : v, page: null })}>
+            <SelectTrigger className="w-full md:hidden" aria-label="Sort vendors">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {Object.entries(PERFORMANCE_SORT_LABEL).map(([value, label]) => (
+                <SelectItem key={value} value={value}>
+                  {label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
           <DateRangeFilter label="Supplied" fromLabel="Supplied from" toLabel="Supplied to" from={from} to={to} onFrom={(value) => setParams({ from: value, page: null })} onTo={(value) => setParams({ to: value, page: null })} />
         </div>
 
@@ -192,8 +219,8 @@ function PerformanceTable() {
           />
         ) : (
           <div className="rounded-xl border bg-card">
-            <Table aria-busy={isFetching}>
-              <TableHeader>
+            <Table aria-busy={isFetching} className={CARD_TABLE}>
+              <TableHeader className={CARD_HEAD}>
                 <TableRow>
                   <SortHead label="Vendor" column="name" sort={sort} onSort={onSort} />
                   <TableHead className="text-overline uppercase">Manager</TableHead>
@@ -209,49 +236,55 @@ function PerformanceTable() {
                   <TableHead className="text-overline text-right uppercase">Time to submit</TableHead>
                 </TableRow>
               </TableHeader>
-              <TableBody>
+              <TableBody className={CARD_BODY}>
                 {data.items.map((row) => (
-                  <TableRow key={row.id}>
-                    <TableCell>
+                  <TableRow key={row.id} className={CARD_ROW}>
+                    <TableCell className={CARD_CELL}>
                       <span className="block font-medium">{row.name}</span>
                       <span className="mt-0.5 flex items-center gap-2">
                         <span className="font-mono text-xs text-muted-foreground">{vendorCode(row.code)}</span>
                         <VendorStatusBadge status={row.status} />
                       </span>
                     </TableCell>
-                    <TableCell>{row.owner.id === me.id ? `${row.owner.name} (you)` : row.owner.name}</TableCell>
-                    <TableCell className={cn(!row.recruiter && "text-muted-foreground")}>{row.recruiter?.name ?? "Not mapped"}</TableCell>
-                    {canWrite && <TableCell className="tabular text-right">{row.jobsShared}</TableCell>}
-                    {canWrite && <TableCell className="tabular text-right">{row.jobsAccepted}</TableCell>}
-                    <TableCell className="tabular text-right">{row.supplied}</TableCell>
-                    <TableCell className="tabular text-right">{row.submitted}</TableCell>
-                    <TableCell className="tabular text-right">{row.shortlisted}</TableCell>
-                    <TableCell className="tabular text-right">{row.selected}</TableCell>
-                    <TableCell className="tabular text-right">{row.placed}</TableCell>
-                    <TableCell className="tabular text-right">{formatPercent(row.successPercent)}</TableCell>
-                    <TableCell className="tabular text-right">{formatDays(row.averageDaysToSubmit)}</TableCell>
+                    <TableCell className={CARD_DETAIL}>
+                      <CardLabel>Manager </CardLabel>
+                      {row.owner.id === me.id ? `${row.owner.name} (you)` : row.owner.name}
+                    </TableCell>
+                    <TableCell className={cn(CARD_DETAIL, !row.recruiter && "text-muted-foreground")}>
+                      <CardLabel>Recruiter </CardLabel>
+                      {row.recruiter?.name ?? "Not mapped"}
+                    </TableCell>
+                    {canWrite && <NumberCell label="Jobs shared">{row.jobsShared}</NumberCell>}
+                    {canWrite && <NumberCell label="Accepted">{row.jobsAccepted}</NumberCell>}
+                    <NumberCell label="Supplied">{row.supplied}</NumberCell>
+                    <NumberCell label="Submitted">{row.submitted}</NumberCell>
+                    <NumberCell label="Shortlisted">{row.shortlisted}</NumberCell>
+                    <NumberCell label="Selected">{row.selected}</NumberCell>
+                    <NumberCell label="Placed">{row.placed}</NumberCell>
+                    <NumberCell label="Success rate">{formatPercent(row.successPercent)}</NumberCell>
+                    <NumberCell label="Time to submit">{formatDays(row.averageDaysToSubmit)}</NumberCell>
                   </TableRow>
                 ))}
               </TableBody>
-              <TableFooter>
-                <TableRow>
-                  <TableCell>
+              <TableFooter className={CARD_FOOT}>
+                <TableRow className={CARD_ROW}>
+                  <TableCell className={CARD_CELL}>
                     <span className="block font-semibold">Total</span>
                     <span className="text-xs text-muted-foreground">
                       {data.total} {data.total === 1 ? "vendor" : "vendors"}, every page
                     </span>
                   </TableCell>
-                  <TableCell />
-                  <TableCell />
-                  {canWrite && <TableCell className="tabular text-right font-semibold">{data.totals.jobsShared}</TableCell>}
-                  {canWrite && <TableCell className="tabular text-right font-semibold">{data.totals.jobsAccepted}</TableCell>}
-                  <TableCell className="tabular text-right font-semibold">{data.totals.supplied}</TableCell>
-                  <TableCell className="tabular text-right font-semibold">{data.totals.submitted}</TableCell>
-                  <TableCell className="tabular text-right font-semibold">{data.totals.shortlisted}</TableCell>
-                  <TableCell className="tabular text-right font-semibold">{data.totals.selected}</TableCell>
-                  <TableCell className="tabular text-right font-semibold">{data.totals.placed}</TableCell>
-                  <TableCell className="tabular text-right font-semibold">{formatPercent(data.totals.successPercent)}</TableCell>
-                  <TableCell className="tabular text-right font-semibold">{formatDays(data.totals.averageDaysToSubmit)}</TableCell>
+                  <TableCell className="max-md:hidden" />
+                  <TableCell className="max-md:hidden" />
+                  {canWrite && <NumberCell label="Jobs shared" total>{data.totals.jobsShared}</NumberCell>}
+                  {canWrite && <NumberCell label="Accepted" total>{data.totals.jobsAccepted}</NumberCell>}
+                  <NumberCell label="Supplied" total>{data.totals.supplied}</NumberCell>
+                  <NumberCell label="Submitted" total>{data.totals.submitted}</NumberCell>
+                  <NumberCell label="Shortlisted" total>{data.totals.shortlisted}</NumberCell>
+                  <NumberCell label="Selected" total>{data.totals.selected}</NumberCell>
+                  <NumberCell label="Placed" total>{data.totals.placed}</NumberCell>
+                  <NumberCell label="Success rate" total>{formatPercent(data.totals.successPercent)}</NumberCell>
+                  <NumberCell label="Time to submit" total>{formatDays(data.totals.averageDaysToSubmit)}</NumberCell>
                 </TableRow>
               </TableFooter>
             </Table>
@@ -315,5 +348,20 @@ function SortHead({
         <Icon aria-hidden className={cn("size-3.5", direction === "none" && "opacity-50")} />
       </button>
     </TableHead>
+  );
+}
+
+/** The column name in front of a value on a phone card, where the table header is hidden. */
+function CardLabel({ children }: { children: string }) {
+  return <span className="text-muted-foreground md:hidden">{children}</span>;
+}
+
+/** A number cell: right-aligned in the table, a labelled line on a phone card. */
+function NumberCell({ label, total = false, children }: { label: string; total?: boolean; children: React.ReactNode }) {
+  return (
+    <TableCell className={cn("tabular text-right max-md:text-left", CARD_DETAIL, total && "font-semibold")}>
+      <CardLabel>{`${label} `}</CardLabel>
+      {children}
+    </TableCell>
   );
 }
