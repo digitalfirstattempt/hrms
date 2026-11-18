@@ -16004,6 +16004,12 @@ export interface components {
             page: number;
             pageSize: number;
         };
+        ClientApprovalFieldChange: {
+            /** @description A commercial field key (`feePaise`, `creditDays`, ...) or `agreement.<key>` for a client agreement fee term. */
+            field: string;
+            fromValue: string | null;
+            toValue: string | null;
+        };
         ClientApprovalChangeResponse: {
             /** Format: uuid */
             id: string;
@@ -16013,6 +16019,8 @@ export interface components {
             toStatus: "PENDING" | "APPROVED" | "REJECTED";
             reason: string | null;
             changedBy: components["schemas"]["ClientManager"];
+            /** @description The field-level before and after of the commercial change that returned the client to pending; empty for a decision. Empty for a role that may not see client fees (FLOW-016). */
+            changes: components["schemas"]["ClientApprovalFieldChange"][];
             /** Format: date-time */
             createdAt: string;
         };
@@ -16043,7 +16051,7 @@ export interface components {
             /** Format: uuid */
             onboardingOwnerId?: string | null;
             /**
-             * @default ACTIVE
+             * @default ON_HOLD
              * @enum {string}
              */
             status: "ACTIVE" | "ON_HOLD" | "CLOSED";
@@ -16100,7 +16108,7 @@ export interface components {
             /** Format: uuid */
             onboardingOwnerId?: string | null;
             /**
-             * @default ACTIVE
+             * @default ON_HOLD
              * @enum {string}
              */
             status: "ACTIVE" | "ON_HOLD" | "CLOSED";

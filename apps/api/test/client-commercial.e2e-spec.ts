@@ -267,9 +267,17 @@ describe('Client commercial terms (e2e)', () => {
     for (const user of [manager, otherManager, tl, accounts, recruiter]) {
       await put(user, base, body).then((r) => r.expect(403));
     }
-    await get(recruiter, base).then((r) => r.expect(403));
-    for (const user of [boss, manager, tl, accounts]) {
+    // No client rate for a TL or a Recruiter (T-1805, D-2170, Excel FLOW-016).
+    for (const user of [tl, recruiter]) {
+      await get(user, base).then((r) => r.expect(403));
+      await get(user, `${base}/history`).then((r) => r.expect(403));
+      await get(user, `${base}/quote?ctcPaise=100000000`).then((r) =>
+        r.expect(403),
+      );
+    }
+    for (const user of [boss, manager, accounts]) {
       await get(user, base).then((r) => r.expect(200));
+      await get(user, `${base}/history`).then((r) => r.expect(200));
     }
     await get(otherManager, base).then((r) => r.expect(404));
 

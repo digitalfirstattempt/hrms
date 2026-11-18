@@ -62,6 +62,17 @@ export function canSeeClientFee(role: string): boolean {
 }
 
 /**
+ * Who reads a client's commercial terms, their versions, the try-it quote and the dated fee revisions
+ * (T-1805, D-2170, Excel FLOW-016 "no client rate leakage"): the same management and finance roles as the fee
+ * columns. A TL got these under D-267 and D-336; now a TL and a Recruiter get 403.
+ */
+export const CLIENT_COMMERCIAL_READ_ROLES = CLIENT_FEE_HISTORY_ROLES;
+
+export function canReadClientCommercial(role: string): boolean {
+  return canSeeClientFee(role);
+}
+
+/**
  * Onboarding approval of a client (T-831, F-098, D-222). The API's Prisma enum
  * `ClientApprovalStatus` uses this list. New clients start `PENDING`; the Owner or the client's
  * Manager decides `APPROVED` or `REJECTED` (a rejection needs a reason).
@@ -124,9 +135,13 @@ export const CLIENT_COMMERCIAL_FIELD_LABEL = {
 export type ClientCommercialField = keyof typeof CLIENT_COMMERCIAL_FIELD_LABEL;
 export const CLIENT_COMMERCIAL_FIELDS = Object.keys(CLIENT_COMMERCIAL_FIELD_LABEL) as ClientCommercialField[];
 
-/** Why an unapproved client cannot be billed or activated (T-1914). */
+/** Why an unapproved client cannot be billed or activated (T-1914, T-2052). */
 export const CLIENT_NOT_APPROVED_MESSAGE =
   "This client is not approved yet. A Manager or the Owner must approve it before it can be billed or set active.";
+
+/** Why a requirement cannot be raised on an unapproved client (T-2052, D-2171). */
+export const CLIENT_NOT_APPROVED_FOR_REQUIREMENT =
+  "This client is not approved yet. A Manager or the Owner must approve it before it can get requirements.";
 
 /** Most locations one client holds (T-2051, D-2130). */
 export const CLIENT_MAX_LOCATIONS = 50;

@@ -5,7 +5,13 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { REPORT_STATUS_FILTER, canOpenReport } from '@fa/shared';
+import {
+  CLIENT_REVENUE_REPORTS,
+  REPORT_ROLES,
+  REPORT_STATUS_FILTER,
+  canOpenReport,
+  type ReportKind,
+} from '@fa/shared';
 import { formatShiftTime, parseShiftTime } from '../auth/shift.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import { inAgency } from '../common/agency.js';
@@ -161,7 +167,7 @@ export class ScheduledReportsService {
         throw new BadRequestException(`Choose a valid ${allowed.noun}.`);
       }
     }
-    await this.assertRecipients(user, dto.recipientIds);
+    await this.assertRecipients(user, dto.recipientIds, dto.kind);
     const weekly = dto.frequency === 'WEEKLY';
     const created = await this.prisma.scheduledReport.create({
       data: {
@@ -280,16 +286,30 @@ export class ScheduledReportsService {
     return user.role === 'BOSS' ? inAgency(user) : peopleScope(user);
   }
 
-  /** Every recipient is a live person within `reach`. Anyone else is a 400, not a leak of who exists. */
-  private async assertRecipients(user: Caller, ids: string[]): Promise<void> {
+  /**
+   * Every recipient is a live person within `reach`; for a client revenue report also one whose role opens it (T-1767,
+   * D-2172: client rates never reach a TL or a Recruiter by email). Anyone else is a 400, not a leak of who exists.
+   */
+  private async assertRecipients(
+    user: Caller,
+    ids: string[],
+    kind: ReportKind,
+  ): Promise<void> {
     const found = await this.prisma.user.count({
       where: {
-        AND: [{ id: { in: ids } }, { archivedAt: null }, this.reach(user)],
+        AND: [
+          { id: { in: ids } },
+          { archivedAt: null },
+          ...((CLIENT_REVENUE_REPORTS as readonly ReportKind[]).includes(kind)
+            ? [{ role: { in: [...REPORT_ROLES[kind]] } }]
+            : []),
+          this.reach(user),
+        ],
       },
     });
     if (found !== ids.length) {
       throw new BadRequestException(
-        'Choose people you can send reports to. Archived people and people outside your team cannot get them.',
+        'Choose people you can send this report to. Archived people, people outside your team and, for a revenue report, people whose role cannot open it cannot get it.',
       );
     }
   }

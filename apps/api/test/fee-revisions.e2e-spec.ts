@@ -425,11 +425,15 @@ describe('Fee revisions (e2e)', () => {
       (r) => r.body,
     );
 
-    for (const user of [boss, manager, tl, accounts]) {
+    for (const user of [boss, manager, accounts]) {
       await send(user, 'get', base).expect(200);
       await send(user, 'get', `${base}/in-force?on=${today}`).expect(200);
     }
-    await send(recruiter, 'get', base).expect(403);
+    // No client rate for a TL or a Recruiter (T-1805, D-2170, Excel FLOW-016).
+    for (const user of [tl, recruiter]) {
+      await send(user, 'get', base).expect(403);
+      await send(user, 'get', `${base}/in-force?on=${today}`).expect(403);
+    }
     for (const user of [tl, accounts, recruiter]) {
       await ask(user, client.id, laterStill, retainer(7000000)).then((r) =>
         expect(r.status).toBe(403),
@@ -588,7 +592,7 @@ describe('Fee revisions (e2e)', () => {
   });
 
   it('reading the terms never writes, even when an approved revision is due and not on the row', async () => {
-    const { boss, manager, tl } = await org();
+    const { boss, manager, accounts } = await org();
     const client = await seedClient(manager);
     await send(
       boss,
@@ -613,7 +617,7 @@ describe('Fee revisions (e2e)', () => {
       prisma.clientCommercialSnapshot.count({ where: { clientId: client.id } });
     const before = await snapshots();
     const read = await send(
-      tl,
+      accounts,
       'get',
       `/clients/${client.id}/commercial-terms`,
     ).expect(200);

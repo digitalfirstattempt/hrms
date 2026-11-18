@@ -21,6 +21,8 @@ describe('Requirements (e2e)', () => {
   async function createClient(managerId: string, name = 'Deepa Traders') {
     const client = await prisma.client.create({
       data: {
+        // A requirement needs an approved client (T-2052, D-2171).
+        approvalStatus: 'APPROVED',
         agencyId: BOOTSTRAP_AGENCY_ID,
         name,
         managerId,

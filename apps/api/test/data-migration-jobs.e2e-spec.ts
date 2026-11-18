@@ -142,6 +142,9 @@ describe('Data migration: candidates linked to jobs (e2e)', () => {
     await prisma.clientChange.deleteMany({
       where: { clientId: { in: idsOf('CLIENT') } },
     });
+    await prisma.clientApprovalChange.deleteMany({
+      where: { clientId: { in: idsOf('CLIENT') } },
+    });
     await prisma.client.deleteMany({ where: { id: { in: idsOf('CLIENT') } } });
     for (const role of [...ROLES].reverse()) {
       await prisma.user.deleteMany({

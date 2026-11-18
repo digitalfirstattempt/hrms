@@ -25,7 +25,10 @@ import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { recordSnapshot, termsOf } from './client-commercial.js';
-import { commercialEditRows } from './client-commercial-edits.js';
+import {
+  commercialEditRows,
+  writeCommercialEdits,
+} from './client-commercial-edits.js';
 import { feeEditOf } from './client-fee-edits.js';
 import { decidablePendingRevision } from './fee-revisions.js';
 import { FeeRevisionsService } from './fee-revisions.service.js';
@@ -119,6 +122,8 @@ const COMMERCIAL_FIELDS_SELECT = {
 } satisfies Prisma.ClientSelect;
 
 const NOT_FOUND = 'This client was not found.';
+/** The trail row of a client the data import brought over approved (T-2052, D-2171). */
+const IMPORTED_APPROVAL_REASON = 'Imported from the old system, already working.';
 const CHANGED =
   'This client was changed by someone else. Reload and try again.';
 
@@ -300,12 +305,20 @@ export class ClientsService {
   /**
    * Adds a client. `db` is the caller's own transaction when the client is part of a bigger write
    * (an approved onboarding submission, T-830); without it the client is written in its own.
+   *
+   * A new client waits for approval and is not active until then (T-2052, D-2171, Excel FLOW-004): it starts
+   * PENDING and On hold, and asking for Active is a 409. `importedApproved` is the data import's: a client
+   * brought over from the old system is already working, so it starts approved with one trail row saying so.
    */
   async create(
     caller: Caller,
     dto: CreateClientDto,
     db?: Prisma.TransactionClient,
+    importedApproved = false,
   ): Promise<ClientResponse> {
+    if (!importedApproved && dto.status === 'ACTIVE') {
+      throw new ConflictException(CLIENT_NOT_APPROVED_MESSAGE);
+    }
     const managerId = managerIdFor(caller, dto.managerId);
     await this.assertActiveManager(caller, managerId);
     await assertMayOwnOnboarding(
@@ -329,6 +342,13 @@ export class ClientsService {
       const created = await tx.client.create({
         data: {
           ...fields,
+          ...(importedApproved
+            ? {
+                approvalStatus: 'APPROVED' as const,
+                approvalDecidedById: caller.id,
+                approvalDecidedAt: new Date(),
+              }
+            : { approvalStatus: 'PENDING' as const, status: fields.status ?? 'ON_HOLD' }),
           agencyId: caller.agencyId,
           managerId,
           createdById: caller.id,
@@ -351,6 +371,17 @@ export class ClientsService {
           changedById: caller.id,
         },
       });
+      if (importedApproved) {
+        await tx.clientApprovalChange.create({
+          data: {
+            clientId: created.id,
+            fromStatus: 'PENDING',
+            toStatus: 'APPROVED',
+            reason: IMPORTED_APPROVAL_REASON,
+            changedById: caller.id,
+          },
+        });
+      }
       // The starting terms are the first snapshot (D-268).
       await recordSnapshot(tx, created.id, caller.id);
       return created;
@@ -467,7 +498,7 @@ export class ClientsService {
           data: locations.map((l) => ({ clientId: id, ...locationRow(l) })),
         });
       }
-      const updated = await tx.client.update({
+      let updated = await tx.client.update({
         where: { id },
         data: {
           ...fields,
@@ -512,15 +543,17 @@ export class ClientsService {
         );
       }
       // Every changed commercial field leaves a before and after row (T-1914, D-1914).
-      const editRows = commercialEditRows(commercialBefore, updated);
-      if (editRows.length > 0) {
-        await tx.clientCommercialEdit.createMany({
-          data: editRows.map((row) => ({
-            clientId: id,
-            ...row,
-            reason: feeChangeReason || null,
-            changedById: caller.id,
-          })),
+      // An approved client goes back to pending with the diff on its approval trail (T-2052, D-2171).
+      const sentBack = await writeCommercialEdits(tx, {
+        clientId: id,
+        rows: commercialEditRows(commercialBefore, updated),
+        reason: feeChangeReason || null,
+        changedById: caller.id,
+      });
+      if (sentBack) {
+        updated = await tx.client.findUniqueOrThrow({
+          where: { id },
+          select: CLIENT_SELECT,
         });
       }
       // A changed sourcing fee or fee basis leaves who, when, before, after and why (T-1721, D-1721).
@@ -614,7 +647,13 @@ export class ClientsService {
     const row = await this.prisma.$transaction(async (tx) => {
       const before = await tx.client.findFirst({
         where: { id, archivedAt: null },
-        select: { approvalStatus: true },
+        select: {
+          approvalStatus: true,
+          status: true,
+          managerId: true,
+          contractStartsOn: true,
+          contractEndsOn: true,
+        },
       });
       if (!before) throw new NotFoundException(NOT_FOUND);
       if (before.approvalStatus === dto.decision) {
@@ -642,12 +681,52 @@ export class ClientsService {
           changedById: caller.id,
         },
       });
+      // A new client activates on its first approval (T-2052, D-2171, Excel FLOW-004). One that was approved
+      // before (a commercial change sent it back) keeps the status people gave it.
+      if (
+        dto.decision === 'APPROVED' &&
+        before.status === 'ON_HOLD' &&
+        !(await this.wasEverApproved(tx, id))
+      ) {
+        await tx.client.update({ where: { id }, data: { status: 'ACTIVE' } });
+        await tx.clientChange.create({
+          data: {
+            clientId: id,
+            fromManagerId: before.managerId,
+            toManagerId: before.managerId,
+            fromStatus: before.status,
+            toStatus: 'ACTIVE',
+            fromContractStartsOn: before.contractStartsOn,
+            toContractStartsOn: before.contractStartsOn,
+            fromContractEndsOn: before.contractEndsOn,
+            toContractEndsOn: before.contractEndsOn,
+            changedById: caller.id,
+          },
+        });
+      }
       return tx.client.findUniqueOrThrow({
         where: { id },
         select: CLIENT_SELECT,
       });
     });
     return this.respond(caller, row);
+  }
+
+  /**
+   * Whether the client was approved before this decision: a trail row to or from APPROVED other than the one just
+   * written. A client approved before T-831 has no row but is never pending without a commercial change, which writes one.
+   */
+  private async wasEverApproved(
+    tx: Prisma.TransactionClient,
+    clientId: string,
+  ): Promise<boolean> {
+    const approvals = await tx.clientApprovalChange.count({
+      where: {
+        clientId,
+        OR: [{ toStatus: 'APPROVED' }, { fromStatus: 'APPROVED' }],
+      },
+    });
+    return approvals > 1;
   }
 
   /** The approval trail of one client in scope, newest first, paginated (D-224). */
@@ -672,15 +751,22 @@ export class ClientsService {
           reason: true,
           changedBy: PERSON,
           createdAt: true,
+          commercialEdits: {
+            select: { field: true, fromValue: true, toValue: true },
+            orderBy: { id: 'asc' },
+          },
         },
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         ...pageArgs(query),
       }),
       this.prisma.clientApprovalChange.count({ where }),
     ]);
+    // The diff holds client rates: only the fee roles see it (Excel FLOW-016, D-2170).
+    const seeDiff = canSeeClientFee(caller.role);
     return {
-      items: rows.map(({ createdAt, ...row }) => ({
+      items: rows.map(({ createdAt, commercialEdits, ...row }) => ({
         ...row,
+        changes: seeDiff ? commercialEdits : [],
         createdAt: createdAt.toISOString(),
       })),
       total,

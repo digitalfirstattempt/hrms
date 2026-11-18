@@ -1,6 +1,6 @@
 "use client";
 
-import { CLIENT_FEE_MODEL_LABEL, CLIENT_SERVICE_TYPE_LABEL, RENEWAL_READ_ROLES, canReadClientAgreements, canSeeClientFee, canReadDeployments, canSeeSettlement, canWriteDeployments } from "@fa/shared";
+import { CLIENT_FEE_MODEL_LABEL, CLIENT_SERVICE_TYPE_LABEL, RENEWAL_READ_ROLES, canReadClientAgreements, canReadClientCommercial, canSeeClientFee, canReadDeployments, canSeeSettlement, canWriteDeployments } from "@fa/shared";
 import { Archive, Pencil } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -194,7 +194,7 @@ function ClientDetail({ clientId, onClose, onEdit }: { clientId: string; onClose
         <ClientApproval client={client} canDecide={canApprove} />
         {canSeeClientFee(me.role) && <ClientFeeEdits clientId={client.id} />}
         {canSeeClientFee(me.role) && <ClientCommercialEdits clientId={client.id} />}
-        <ClientCommercialTerms clientId={client.id} canWrite={canWrite} />
+        {canReadClientCommercial(me.role) && <ClientCommercialTerms clientId={client.id} canWrite={canWrite} />}
         {RENEWAL_READ_ROLES.some((r) => r === me.role) && <ClientRateEscalations clientId={client.id} canWrite={canWrite} />}
         {canSeeEscalations(me.role) && <ClientEscalations clientId={client.id} canWrite={canWrite} />}
         <ClientContacts clientId={client.id} canWrite={canWrite} />

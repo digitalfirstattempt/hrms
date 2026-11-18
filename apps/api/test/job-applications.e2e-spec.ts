@@ -34,6 +34,8 @@ describe('Job applications (e2e)', () => {
     const recruiter = await createDeepa('RECRUITER', tl.id);
     const client = await prisma.client.create({
       data: {
+        // A requirement needs an approved client (T-2052, D-2171).
+        approvalStatus: 'APPROVED',
         agencyId: BOOTSTRAP_AGENCY_ID,
         name: 'Deepa Traders',
         managerId: manager.id,

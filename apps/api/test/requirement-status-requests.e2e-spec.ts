@@ -78,6 +78,8 @@ describe('Requirement hold and close approval (e2e)', () => {
     c.recruiter = await sessionFor(recruiter);
     const client = await prisma.client.create({
       data: {
+        // A requirement needs an approved client (T-2052, D-2171).
+        approvalStatus: 'APPROVED',
         agencyId,
         name: `Deepa ${run} Textiles`,
         managerId: manager.id,
@@ -180,6 +182,8 @@ describe('Requirement hold and close approval (e2e)', () => {
     const cookie = await sessionFor(other2);
     const own = await prisma.client.create({
       data: {
+        // A requirement needs an approved client (T-2052, D-2171).
+        approvalStatus: 'APPROVED',
         agencyId,
         name: `Deepa ${run} Inventory`,
         managerId: other2.id,

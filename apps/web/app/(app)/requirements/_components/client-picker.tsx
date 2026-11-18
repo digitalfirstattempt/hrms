@@ -4,13 +4,13 @@ import { OptionPicker, useSettledSearch, type PickerProps } from "@/components/p
 import { PICKER_SIZE, useClientOptions } from "./queries";
 
 /**
- * Picks the active client for a new requirement by searching name, industry, city, GSTIN or code
- * (`GET /clients?status=ACTIVE`, one small page, so client 101 and beyond are as easy to find as the
+ * Picks the active, approved client for a new requirement (T-2052, D-2171) by searching name, industry, city, GSTIN or code
+ * (`GET /clients?status=ACTIVE&approvalStatus=APPROVED`, one small page, so client 101 and beyond are as easy to find as the
  * first, T-719).
  */
 export function ClientPicker(props: PickerProps) {
   const search = useSettledSearch();
-  const { data, error, isPending } = useClientOptions(true, search.q, { status: "ACTIVE", pageSize: PICKER_SIZE });
+  const { data, error, isPending } = useClientOptions(true, search.q, { status: "ACTIVE", approvalStatus: "APPROVED", pageSize: PICKER_SIZE });
   return (
     <OptionPicker
       {...props}

@@ -12,6 +12,7 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
 } from '@nestjs/swagger';
+import { CLIENT_COMMERCIAL_READ_ROLES } from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
@@ -28,15 +29,15 @@ import {
 import { SetClientCommercialDto } from './dto/set-client-commercial.dto.js';
 
 /**
- * One client's commercial terms (T-893, F-160, D-267). Reads are the client's own roles (Owner,
- * Manager, TL, Accounts) under `clientScope`; the write is Owner only (D-336); the Manager asks through `fee-revisions`. Out of scope = 404.
+ * One client's commercial terms (T-893, F-160, D-267). Reads are Owner, Manager and Accounts under
+ * `clientScope`, never a TL (T-1805, D-2170, Excel FLOW-016); the write is Owner only (D-336); the Manager asks through `fee-revisions`. Out of scope = 404.
  */
 @Controller('clients/:clientId/commercial-terms')
 export class ClientCommercialController {
   constructor(private readonly commercial: ClientCommercialService) {}
 
   @Get()
-  @Roles('BOSS', 'MANAGER', 'TL', 'ACCOUNTS')
+  @Roles(...CLIENT_COMMERCIAL_READ_ROLES)
   @ApiOkResponse({ type: ClientCommercialResponse })
   @ApiNotFoundResponse({ description: 'Not found or outside your clients.' })
   get(
@@ -61,7 +62,7 @@ export class ClientCommercialController {
 
   /** Every saved version of the terms, newest first. */
   @Get('history')
-  @Roles('BOSS', 'MANAGER', 'TL', 'ACCOUNTS')
+  @Roles(...CLIENT_COMMERCIAL_READ_ROLES)
   @ApiOkResponse({ type: ClientCommercialSnapshotPage })
   @ApiNotFoundResponse({ description: 'Not found or outside your clients.' })
   history(
@@ -74,7 +75,7 @@ export class ClientCommercialController {
 
   /** The fee the saved terms charge for one placement at `ctcPaise`. */
   @Get('quote')
-  @Roles('BOSS', 'MANAGER', 'TL', 'ACCOUNTS')
+  @Roles(...CLIENT_COMMERCIAL_READ_ROLES)
   @ApiOkResponse({ type: ClientFeeQuoteResponse })
   @ApiBadRequestResponse({ description: 'The terms cannot price this CTC.' })
   @ApiNotFoundResponse({ description: 'Not found or outside your clients.' })

@@ -5,7 +5,7 @@ import {
   Logger,
   type OnModuleDestroy,
 } from '@nestjs/common';
-import { REPORT_LABEL } from '@fa/shared';
+import { REPORT_LABEL, canReceiveReport } from '@fa/shared';
 import type { Prisma } from '../generated/prisma/client.js';
 import { MailSendError, MailService } from '../mail/mail.service.js';
 import { AgencyBrandingService } from '../agency-branding/agency-branding.service.js';
@@ -41,7 +41,7 @@ const SCHEDULE_SELECT = {
     select: { id: true, role: true, reportsToId: true, agencyId: true },
   },
   recipients: {
-    select: { user: { select: { email: true, archivedAt: true } } },
+    select: { user: { select: { email: true, archivedAt: true, role: true } } },
   },
 } as const;
 
@@ -171,8 +171,14 @@ export class ScheduledReportRunner implements OnModuleDestroy {
     due: Date,
     now: Date,
   ): Promise<{ rowCount: number; recipientCount: number }> {
+    // A client revenue report skips a recipient whose role cannot open it (a TL on Client profitability, say), so
+    // an older schedule or a role change never mails client rates (T-1767, D-2172, Excel FLOW-016).
     const to = schedule.recipients
-      .filter((r) => r.user.archivedAt === null)
+      .filter(
+        (r) =>
+          r.user.archivedAt === null &&
+          canReceiveReport(r.user.role, schedule.kind),
+      )
       .map((r) => r.user.email);
     if (to.length === 0) throw new ConflictException(NO_RECIPIENT);
     const { from, to: end } = reportDates(schedule.frequency, due);

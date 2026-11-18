@@ -2,6 +2,7 @@ import { inAgency } from '../common/agency.js';
 import {
   applyLinkPath,
   canManageJobApplications,
+  CLIENT_NOT_APPROVED_FOR_REQUIREMENT,
   canSeeRequirementFee,
   canSeeRequirementHistory,
   type RequirementApprovalStatus,
@@ -327,7 +328,7 @@ export class RequirementsService {
       where: {
         AND: [{ id: dto.clientId }, clientScope(caller), { archivedAt: null }],
       },
-      select: { id: true },
+      select: { id: true, approvalStatus: true },
     });
     if (!client) {
       throw new BadRequestException(
@@ -335,6 +336,10 @@ export class RequirementsService {
           ? 'Choose an active client.'
           : 'Choose an active client that you manage.',
       );
+    }
+    // No requirement on a client waiting for approval (T-2052, D-2171, Excel FLOW-004).
+    if (client.approvalStatus !== 'APPROVED') {
+      throw new ConflictException(CLIENT_NOT_APPROVED_FOR_REQUIREMENT);
     }
     assertCommercialsAllowed(caller, dto);
     assertMayPublish(caller, dto);

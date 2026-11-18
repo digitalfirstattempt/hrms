@@ -15,11 +15,14 @@ import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/api/errors";
 import { formatDateTimeWithYear } from "@/lib/datetime";
 import { ClientApprovalBadge } from "./client-approval-badge";
+import { commercialFieldLabel, commercialValue } from "./client-commercial-edits";
 import { useClientApprovalChanges, useDecideApproval, type Client } from "./queries";
 
 /**
  * A client's onboarding approval (F-098, D-222): the status, who decided and why, and the trail. The
  * Owner and the client's Manager decide (`canDecide`); an archived client only reads. The API enforces it.
+ * A new client is On hold and gets no requirement until approved; its first approval makes it Active, and a
+ * commercial change sends an approved client back here with the field diff on the trail (T-2052, D-2171).
  */
 export function ClientApproval({ client, canDecide }: { client: Client; canDecide: boolean }) {
   const [page, setPage] = useState(1);
@@ -107,6 +110,16 @@ export function ClientApproval({ client, canDecide }: { client: Client; canDecid
                     <ClientApprovalBadge status={change.toStatus} />
                   </span>
                   {change.reason && <span className="break-words whitespace-pre-line">{change.reason}</span>}
+                  {/* The commercial change that sent it back to pending (T-2052, D-2171); empty for roles that may not see fees. */}
+                  {change.changes.length > 0 && (
+                    <ul className="grid gap-0.5">
+                      {change.changes.map((c) => (
+                        <li key={c.field} className="break-words">
+                          <span className="font-medium">{commercialFieldLabel(c.field)}</span>: {commercialValue(c.field, c.fromValue)} to {commercialValue(c.field, c.toValue)}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                   <span className="text-muted-foreground">
                     {change.changedBy.name} · {formatDateTimeWithYear(change.createdAt)}
                   </span>

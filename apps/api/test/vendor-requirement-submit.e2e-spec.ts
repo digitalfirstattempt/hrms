@@ -186,6 +186,8 @@ describe('Vendor submits against a requirement, and Download all JDs (e2e)', () 
     const client = async (name: string, managerId: string) => {
       const row = await prisma.client.create({
         data: {
+          // A requirement needs an approved client (T-2052, D-2171).
+          approvalStatus: 'APPROVED',
           agencyId: BOOTSTRAP_AGENCY_ID,
           name: `Deepa ${run} ${name}`,
           managerId,
@@ -464,6 +466,8 @@ describe('Vendor submits against a requirement, and Download all JDs (e2e)', () 
       const v = await vendor('ArchivedClient');
       const archivedClient = await prisma.client.create({
         data: {
+          // A requirement needs an approved client (T-2052, D-2171).
+          approvalStatus: 'APPROVED',
           agencyId: BOOTSTRAP_AGENCY_ID,
           name: `Deepa ${run} Archived`,
           managerId: manager.id,

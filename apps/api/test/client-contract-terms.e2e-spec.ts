@@ -143,6 +143,7 @@ describe('Client contract terms and approval gate (e2e)', () => {
     await prisma.clientAgreement.deleteMany({ where: mine });
     await prisma.clientCommercialSnapshot.deleteMany({ where: mine });
     await prisma.clientChange.deleteMany({ where: mine });
+    await prisma.clientApprovalChange.deleteMany({ where: mine });
     await prisma.client.deleteMany({ where: { id: { in: clientIds } } });
     for (const role of [...ROLES].reverse()) {
       await prisma.user.deleteMany({
@@ -230,6 +231,101 @@ describe('Client contract terms and approval gate (e2e)', () => {
       });
       expect(['RECRUITMENT', 'PAYROLL_STAFFING']).toContain(a.serviceType);
     }
+  });
+
+  it('an agreement created with fee terms sends an approved client back to pending with the diff (T-2052, D-2171)', async () => {
+    const client = await makeClient();
+    const made = await send(
+      'post',
+      cookies.boss,
+      agreements(client.id),
+      agreement({
+        status: 'ACTIVE',
+        serviceType: 'RECRUITMENT',
+        commercialModel: 'FLAT',
+        feePaise: 400_000,
+      }),
+    );
+    expect(made.status, JSON.stringify(made.body)).toBe(201);
+    const row = await prisma.client.findUniqueOrThrow({
+      where: { id: client.id },
+      select: { approvalStatus: true },
+    });
+    expect(row.approvalStatus).toBe('PENDING');
+    const trail = await get(
+      cookies.boss,
+      `/clients/${client.id}/approval-changes`,
+    );
+    expect(trail.body.items[0]).toMatchObject({
+      fromStatus: 'APPROVED',
+      toStatus: 'PENDING',
+    });
+    expect(trail.body.items[0].changes).toEqual(
+      expect.arrayContaining([
+        { field: 'agreement.feePaise', fromValue: null, toValue: '400000' },
+        { field: 'agreement.commercialModel', fromValue: null, toValue: 'FLAT' },
+      ]),
+    );
+    // An agreement with no terms changes nothing commercial.
+    const plain = await makeClient();
+    await send('post', cookies.boss, agreements(plain.id), agreement({}));
+    expect(
+      (
+        await prisma.client.findUniqueOrThrow({
+          where: { id: plain.id },
+          select: { approvalStatus: true },
+        })
+      ).approvalStatus,
+    ).toBe('APPROVED');
+  });
+
+  it('activating a draft agreement that has fee terms is a commercial change (T-2052, D-2171)', async () => {
+    const client = await makeClient('PENDING');
+    const draft = await send(
+      'post',
+      cookies.boss,
+      agreements(client.id),
+      agreement({
+        status: 'DRAFT',
+        serviceType: 'RECRUITMENT',
+        commercialModel: 'FLAT',
+        feePaise: 400_000,
+      }),
+    );
+    expect(draft.status, JSON.stringify(draft.body)).toBe(201);
+    await prisma.client.update({
+      where: { id: client.id },
+      data: { approvalStatus: 'APPROVED' },
+    });
+    const activated = await send(
+      'patch',
+      cookies.manager,
+      agreements(client.id, `/${draft.body.id}`),
+      { status: 'ACTIVE' },
+    );
+    expect(activated.status, JSON.stringify(activated.body)).toBe(200);
+    expect(
+      (
+        await prisma.client.findUniqueOrThrow({
+          where: { id: client.id },
+          select: { approvalStatus: true },
+        })
+      ).approvalStatus,
+    ).toBe('PENDING');
+    const trail = await get(
+      cookies.boss,
+      `/clients/${client.id}/approval-changes`,
+    );
+    expect(trail.body.items[0]).toMatchObject({
+      fromStatus: 'APPROVED',
+      toStatus: 'PENDING',
+      changedBy: { id: manager.id },
+    });
+    expect(trail.body.items[0].changes).toEqual(
+      expect.arrayContaining([
+        { field: 'agreement.feePaise', fromValue: null, toValue: '400000' },
+      ]),
+    );
   });
 
   it('refuses fee terms that do not suit the service type, and logs an edit of them (T-1913, T-1914)', async () => {
