@@ -1,10 +1,14 @@
 import type { Page } from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
 
-/** What the public job page shows: the job, never the client or staff. */
+/** What the public job page shows: the job, never staff, and the client only when the job shows it (D-2151). */
 export class PublicJobResponse {
   @ApiProperty()
   title: string;
+
+  /** The client's name when staff chose to show it (T-2054, D-2151); null when hidden (the default). */
+  @ApiProperty({ type: String, nullable: true })
+  clientName: string | null;
 
   @ApiProperty({ type: String, nullable: true })
   location: string | null;

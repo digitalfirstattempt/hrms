@@ -108,10 +108,14 @@ export class JobApplicationsService {
         experienceMaxYears: true,
         qualification: true,
         industry: true,
+        showClientName: true,
+        client: { select: { name: true } },
       },
     });
     if (!job) throw new NotFoundException(JOB_NOT_OPEN);
-    return job;
+    // The client's name only when the requirement shows it (T-2054, D-2151).
+    const { showClientName, client, ...shown } = job;
+    return { ...shown, clientName: showClientName ? client.name : null };
   }
 
   async apply(token: string, dto: ApplyDto): Promise<ApplyReceiptResponse> {

@@ -619,6 +619,13 @@ enum RequirementGender {
   FEMALE
 }
 
+/// What a requirement's salary range means (T-2054, FLOW-012). Matches REQUIREMENT_SALARY_BASES in @fa/shared.
+enum RequirementSalaryBasis {
+  MONTHLY_CTC
+  ANNUAL_CTC
+  MONTHLY_TAKE_HOME
+}
+
 /// How a pre-screening question is answered. Matches PRESCREEN_QUESTION_TYPES in @fa/shared.
 enum PrescreenQuestionType {
   YES_NO
@@ -2162,9 +2169,12 @@ model Requirement {
   /// JD fields (T-1643). Years of experience asked for; CHECK >= 0 and min <= max in the migration.
   experienceMinYears Int?
   experienceMaxYears Int?
-  /// Salary range offered, in paise per month; CHECK >= 0 and min <= max in the migration.
+  /// Salary range offered, in paise; CHECK >= 0 and min <= max in the migration. `salaryBasis` says per what (T-2054, D-2150).
   salaryMinPaise     Int?
   salaryMaxPaise     Int?
+  salaryBasis        RequirementSalaryBasis    @default(MONTHLY_CTC)
+  /// Show the client's name to vendors and on the public job page (T-2054, D-2151). False = hidden, as before.
+  showClientName     Boolean                   @default(false)
   qualification      String?
   ageMin             Int?
   ageMax             Int?

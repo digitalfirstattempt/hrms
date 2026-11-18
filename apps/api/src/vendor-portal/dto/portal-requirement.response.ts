@@ -40,7 +40,8 @@ export class PortalJobResponse {
 
 /**
  * A requirement shared with the signed-in vendor (T-705, D-051). User decision: a vendor sees the
- * job title, the location, the job text and the questions to answer, and **nothing else** — no client, code, fee, priority,
+ * job title, the location, the job text and the questions to answer, and **nothing else** — no client (unless the job shows
+ * its name, D-2151), code, fee, priority,
  * openings, status, owner, assignees or submissions.
  */
 export class PortalRequirementResponse {
@@ -50,6 +51,10 @@ export class PortalRequirementResponse {
 
   @ApiProperty()
   title: string;
+
+  /** The client's name when staff chose to show it on this job (T-2054, D-2151); null when it is hidden (the default). */
+  @ApiProperty({ type: String, nullable: true })
+  clientName: string | null;
 
   @ApiProperty({ type: String, nullable: true })
   location: string | null;

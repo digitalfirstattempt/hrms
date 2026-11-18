@@ -118,6 +118,7 @@ import {
   REQUIREMENT_APPROVAL_STATUSES,
   REQUIREMENT_STATUS_REQUEST_STATUSES,
   REQUIREMENT_GENDERS,
+  REQUIREMENT_SALARY_BASES,
   REQUIREMENT_PRIORITIES,
   REQUIREMENT_STATUSES,
   ROLES,
@@ -259,6 +260,7 @@ import {
   RequirementStatusRequestStatus,
   RequirementPriority,
   RequirementGender,
+  RequirementSalaryBasis,
   RequirementStatus,
   Role,
   Stage,
@@ -433,6 +435,11 @@ describe('Prisma enums match @fa/shared', () => {
     ['RequirementStatus', RequirementStatus, REQUIREMENT_STATUSES],
     ['RequirementPriority', RequirementPriority, REQUIREMENT_PRIORITIES],
     ['RequirementGender', RequirementGender, REQUIREMENT_GENDERS],
+    [
+      'RequirementSalaryBasis',
+      RequirementSalaryBasis,
+      REQUIREMENT_SALARY_BASES,
+    ],
     [
       'RequirementStatusRequestStatus',
       RequirementStatusRequestStatus,

@@ -384,6 +384,8 @@ describe('RequirementsService rules', () => {
       experienceMaxYears: undefined,
       salaryMinPaise: undefined,
       salaryMaxPaise: undefined,
+      salaryBasis: undefined,
+      showClientName: undefined,
       qualification: undefined,
       ageMin: undefined,
       ageMax: undefined,

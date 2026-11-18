@@ -50594,6 +50594,17 @@
             "type": "integer",
             "nullable": true
           },
+          "salaryBasis": {
+            "type": "string",
+            "enum": [
+              "MONTHLY_CTC",
+              "ANNUAL_CTC",
+              "MONTHLY_TAKE_HOME"
+            ]
+          },
+          "showClientName": {
+            "type": "boolean"
+          },
           "qualification": {
             "type": "string",
             "nullable": true
@@ -50677,6 +50688,8 @@
           "experienceMaxYears",
           "salaryMinPaise",
           "salaryMaxPaise",
+          "salaryBasis",
+          "showClientName",
           "qualification",
           "ageMin",
           "ageMax",
@@ -51295,6 +51308,18 @@
             "minimum": 0,
             "maximum": 2147483647
           },
+          "salaryBasis": {
+            "type": "string",
+            "enum": [
+              "MONTHLY_CTC",
+              "ANNUAL_CTC",
+              "MONTHLY_TAKE_HOME"
+            ]
+          },
+          "showClientName": {
+            "type": "boolean",
+            "default": false
+          },
           "qualification": {
             "type": "string",
             "nullable": true,
@@ -51424,6 +51449,18 @@
             "nullable": true,
             "minimum": 0,
             "maximum": 2147483647
+          },
+          "salaryBasis": {
+            "type": "string",
+            "enum": [
+              "MONTHLY_CTC",
+              "ANNUAL_CTC",
+              "MONTHLY_TAKE_HOME"
+            ]
+          },
+          "showClientName": {
+            "type": "boolean",
+            "default": false
           },
           "qualification": {
             "type": "string",
@@ -63715,6 +63752,10 @@
           "title": {
             "type": "string"
           },
+          "clientName": {
+            "type": "string",
+            "nullable": true
+          },
           "location": {
             "type": "string",
             "nullable": true
@@ -63742,6 +63783,7 @@
         },
         "required": [
           "title",
+          "clientName",
           "location",
           "description",
           "experienceMinYears",
@@ -78062,6 +78104,10 @@
           "title": {
             "type": "string"
           },
+          "clientName": {
+            "type": "string",
+            "nullable": true
+          },
           "location": {
             "type": "string",
             "nullable": true
@@ -78089,6 +78135,7 @@
         "required": [
           "id",
           "title",
+          "clientName",
           "location",
           "description",
           "prescreenQuestions",

@@ -108,6 +108,19 @@ export const REQUIREMENT_GENDER_LABEL: Record<RequirementGender, string> = {
 };
 
 /**
+ * What a requirement's salary range means (T-2054, FLOW-012: "salary ranges (monthly/annual CTC, take-home)").
+ * The API's Prisma enum `RequirementSalaryBasis` uses this list. Defaults to monthly CTC, what the range meant before.
+ */
+export const REQUIREMENT_SALARY_BASES = ["MONTHLY_CTC", "ANNUAL_CTC", "MONTHLY_TAKE_HOME"] as const;
+export type RequirementSalaryBasis = (typeof REQUIREMENT_SALARY_BASES)[number];
+
+export const REQUIREMENT_SALARY_BASIS_LABEL: Record<RequirementSalaryBasis, string> = {
+  MONTHLY_CTC: "Monthly CTC",
+  ANNUAL_CTC: "Annual CTC",
+  MONTHLY_TAKE_HOME: "Monthly take-home",
+};
+
+/**
  * What an assignment-trail row records (T-208, D-062). The API's Prisma enum
  * `RequirementAssignmentAction` uses this list.
  */

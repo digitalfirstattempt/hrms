@@ -2,15 +2,22 @@
 
 import {
   canManageJobApplications,
+  canSeeRequirementFee,
   MAX_JOB_DESCRIPTION,
+  REQUIREMENT_GENDER_LABEL,
+  REQUIREMENT_GENDERS,
   REQUIREMENT_FILLED_RULE_LABEL,
   REQUIREMENT_FILLED_RULES,
   REQUIREMENT_PRIORITIES,
   REQUIREMENT_PRIORITY_LABEL,
+  REQUIREMENT_SALARY_BASES,
+  REQUIREMENT_SALARY_BASIS_LABEL,
   REQUIREMENT_STATUS_LABEL,
   REQUIREMENT_STATUSES,
   type RequirementFilledRule,
+  type RequirementGender,
   type RequirementPriority,
+  type RequirementSalaryBasis,
   type RequirementStatus,
 } from "@fa/shared";
 import { useRef, useState } from "react";
@@ -23,11 +30,12 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
-import { paiseToRupeeInput, rupeeInputToPaise } from "@/lib/money";
+import { basisPointsToPercentInput, paiseToRupeeInput, rupeeInputToPaise } from "@/lib/money";
 import { useCurrentUser } from "@/lib/session";
 import { ClientPicker } from "./client-picker";
 import { JobDescriptionWriter } from "./job-description-writer";
 import { statusChoices, statusNeedsRequest } from "./format";
+import { jdBodyOfText, type JdErrors, type JdText } from "./jd-fields";
 import { useAskStatus, useCreateRequirement, useUpdateRequirement, type Requirement } from "./queries";
 
 /** Largest openings the API takes (`MAX_OPENINGS` in the requirement DTO). */
@@ -91,6 +99,13 @@ function RequirementForm({
   const [publish, setPublish] = useState(requirement?.publishedOnWebsite ?? false);
   const [clientError, setClientError] = useState<string | null>(null);
   const [feeError, setFeeError] = useState<string | null>(null);
+  // JD fields (T-1697): every role that edits sees them; the commercials only the fee roles (D-022).
+  const withCommercials = canSeeRequirementFee(role);
+  const [gender, setGender] = useState<RequirementGender>(requirement?.gender ?? "ANY");
+  const [jdErrors, setJdErrors] = useState<JdErrors>({});
+  // T-2054: what the salary range means, and whether vendors and the public page see the client's name.
+  const [salaryBasis, setSalaryBasis] = useState<RequirementSalaryBasis>(requirement?.salaryBasis ?? "MONTHLY_CTC");
+  const [showClientName, setShowClientName] = useState(requirement?.showClientName ?? false);
   // The description is controlled so "Write with AI" can fill it; `before` is what it held, for Undo.
   const [description, setDescription] = useState(requirement?.description ?? "");
   const [before, setBefore] = useState<string | null>(null);
@@ -106,7 +121,21 @@ function RequirementForm({
     setFeeError(feePaise === undefined ? "Enter the fee in rupees, like 25000 or 25000.50." : null);
     const missingReason = requesting && reason.trim() === "";
     setReasonError(missingReason ? "Give a reason for the request." : null);
-    if (missingClient || feePaise === undefined || missingReason) return;
+    const jdText: JdText = {
+      experienceMinYears: text("experienceMinYears"),
+      experienceMaxYears: text("experienceMaxYears"),
+      salaryMinPaise: text("salaryMin"),
+      salaryMaxPaise: text("salaryMax"),
+      qualification: text("qualification"),
+      ageMin: text("ageMin"),
+      ageMax: text("ageMax"),
+      industry: text("industry"),
+      feePercentBp: text("feePercent"),
+      replacementDays: text("replacementDays"),
+    };
+    const jd = jdBodyOfText(jdText, withCommercials);
+    setJdErrors("errors" in jd ? jd.errors : {});
+    if (missingClient || feePaise === undefined || missingReason || "errors" in jd) return;
 
     const fields = {
       title: text("title"),
@@ -118,6 +147,10 @@ function RequirementForm({
       location: text("location") || null,
       description: description.trim() || null,
       feePaise,
+      ...jd.body,
+      gender,
+      salaryBasis,
+      showClientName,
       ...(canPublish && { publishOnWebsite: publish }),
     };
     const onSuccess = (saved: Requirement) => {
@@ -241,8 +274,19 @@ function RequirementForm({
             </Select>
           </Field>
         </div>
+        <Field id="showClientName" label="Show client name to vendors and on the website" hint="No keeps the client hidden from vendors, the JD file and the public job page.">
+          <Select value={showClientName ? "yes" : "no"} onValueChange={(v) => setShowClientName(v === "yes")}>
+            <SelectTrigger id="showClientName" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="yes">Yes</SelectItem>
+              <SelectItem value="no">No</SelectItem>
+            </SelectContent>
+          </Select>
+        </Field>
         {canPublish && (
-          <Field id="publish" label="Publish on website" hint="Yes gives the job a public apply link. It shows the title and description, never the client. The page opens only while the job is open and approved.">
+          <Field id="publish" label="Publish on website" hint="Yes gives the job a public apply link with the title and description, and the client only if shown above. The page opens only while the job is open and approved.">
             <Select value={publish ? "yes" : "no"} onValueChange={(v) => setPublish(v === "yes")}>
               <SelectTrigger id="publish" className="w-full">
                 <SelectValue />
@@ -266,6 +310,82 @@ function RequirementForm({
             {...invalidProps("fee", feeError)}
           />
         </Field>
+        <fieldset className="grid grid-cols-[minmax(0,1fr)] gap-4">
+          <legend className="mb-2 text-sm font-semibold">Job details</legend>
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
+            <Field id="experienceMinYears" label="Experience from (years)" error={jdErrors.experienceMinYears}>
+              <Input id="experienceMinYears" name="experienceMinYears" type="number" min={0} max={60} step={1} defaultValue={requirement?.experienceMinYears ?? ""} className="tabular" />
+            </Field>
+            <Field id="experienceMaxYears" label="Experience up to (years)" error={jdErrors.experienceMaxYears}>
+              <Input id="experienceMaxYears" name="experienceMaxYears" type="number" min={0} max={60} step={1} defaultValue={requirement?.experienceMaxYears ?? ""} className="tabular" />
+            </Field>
+          </div>
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
+            <Field id="salaryMin" name="salaryMinPaise" label="Salary from (₹)" error={jdErrors.salaryMinPaise}>
+              <Input id="salaryMin" name="salaryMin" inputMode="decimal" autoComplete="off" defaultValue={requirement?.salaryMinPaise == null ? "" : paiseToRupeeInput(requirement.salaryMinPaise)} placeholder="15000" className="tabular" />
+            </Field>
+            <Field id="salaryMax" name="salaryMaxPaise" label="Salary up to (₹)" error={jdErrors.salaryMaxPaise}>
+              <Input id="salaryMax" name="salaryMax" inputMode="decimal" autoComplete="off" defaultValue={requirement?.salaryMaxPaise == null ? "" : paiseToRupeeInput(requirement.salaryMaxPaise)} placeholder="25000" className="tabular" />
+            </Field>
+          </div>
+          <Field id="salaryBasis" label="Salary basis" hint="What the salary range above means.">
+            <Select value={salaryBasis} onValueChange={(v) => setSalaryBasis(REQUIREMENT_SALARY_BASES.find((b) => b === v) ?? "MONTHLY_CTC")}>
+              <SelectTrigger id="salaryBasis" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {REQUIREMENT_SALARY_BASES.map((b) => (
+                  <SelectItem key={b} value={b}>
+                    {REQUIREMENT_SALARY_BASIS_LABEL[b]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
+            <Field id="qualification" label="Qualification">
+              <Input id="qualification" name="qualification" maxLength={120} defaultValue={requirement?.qualification ?? ""} placeholder="Graduate" />
+            </Field>
+            <Field id="industry" label="Industry">
+              <Input id="industry" name="industry" maxLength={120} defaultValue={requirement?.industry ?? ""} placeholder="Telecom" />
+            </Field>
+          </div>
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-3">
+            <Field id="ageMin" label="Age from" error={jdErrors.ageMin}>
+              <Input id="ageMin" name="ageMin" type="number" min={14} max={100} step={1} defaultValue={requirement?.ageMin ?? ""} className="tabular" />
+            </Field>
+            <Field id="ageMax" label="Age up to" error={jdErrors.ageMax}>
+              <Input id="ageMax" name="ageMax" type="number" min={14} max={100} step={1} defaultValue={requirement?.ageMax ?? ""} className="tabular" />
+            </Field>
+            <Field id="gender" label="Gender">
+              <Select value={gender} onValueChange={(v) => setGender(REQUIREMENT_GENDERS.find((g) => g === v) ?? "ANY")}>
+                <SelectTrigger id="gender" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {REQUIREMENT_GENDERS.map((g) => (
+                    <SelectItem key={g} value={g}>
+                      {REQUIREMENT_GENDER_LABEL[g]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+          </div>
+        </fieldset>
+        {withCommercials && (
+          <fieldset className="grid grid-cols-[minmax(0,1fr)] gap-4">
+            <legend className="mb-2 text-sm font-semibold">Commercials for this job</legend>
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
+              <Field id="feePercent" name="feePercentBp" label="Fee (% of CTC)" error={jdErrors.feePercentBp}>
+                <Input id="feePercent" name="feePercent" inputMode="decimal" autoComplete="off" defaultValue={requirement?.feePercentBp == null ? "" : basisPointsToPercentInput(requirement.feePercentBp)} placeholder="8.33" className="tabular" />
+              </Field>
+              <Field id="replacementDays" label="Replacement days" error={jdErrors.replacementDays}>
+                <Input id="replacementDays" name="replacementDays" type="number" min={0} max={3650} step={1} defaultValue={requirement?.replacementDays ?? ""} className="tabular" />
+              </Field>
+            </div>
+          </fieldset>
+        )}
         <Field id="description" label="Job description">
           <Textarea
             id="description"

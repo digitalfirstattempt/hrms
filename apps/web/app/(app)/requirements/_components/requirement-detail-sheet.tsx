@@ -1,6 +1,14 @@
 "use client";
 
-import { canBroadcastToVendors, canManage, canManageJobApplications, canSeeRequirementFee, canSeeRequirementHistory } from "@fa/shared";
+import {
+  canBroadcastToVendors,
+  canManage,
+  canManageJobApplications,
+  canSeeRequirementFee,
+  canSeeRequirementHistory,
+  REQUIREMENT_GENDER_LABEL,
+  REQUIREMENT_SALARY_BASIS_LABEL,
+} from "@fa/shared";
 import { Archive, GitBranch, Megaphone, Pencil } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -17,6 +25,7 @@ import { formatPaise } from "@/lib/money";
 import { useCurrentUser } from "@/lib/session";
 import { BroadcastFormSheet } from "../../vendors/_components/broadcast-form-sheet";
 import { canAssignRequirements, canWriteRequirements, filledRuleText } from "./format";
+import { percentText, rangeText, salaryText, yearsRange } from "./jd-fields";
 import { useArchiveRequirement, useRequirement, type Requirement } from "./queries";
 import { RequirementAssignments } from "./requirement-assignments";
 import { RequirementCovers, RequirementReminderButton } from "./requirement-covers";
@@ -127,6 +136,23 @@ function RequirementDetail({
   // The fee key is absent for roles that may not see it (D-022); never read a missing key as "client's fee".
   if (canSeeRequirementFee(me.role)) {
     fields.push(["Fee", req.feePaise == null ? "Client's fee" : <span className="tabular">{formatPaise(req.feePaise)}</span>]);
+  }
+  // JD fields (T-1697). Commercials are absent for roles that may not see them (D-022), so only fee roles get the rows.
+  const salary = rangeText(req.salaryMinPaise, req.salaryMaxPaise, salaryText);
+  fields.push(
+    ["Experience", yearsRange(req.experienceMinYears, req.experienceMaxYears)],
+    ["Salary", salary && `${salary} (${REQUIREMENT_SALARY_BASIS_LABEL[req.salaryBasis]})`],
+    ["Qualification", req.qualification],
+    ["Age", yearsRange(req.ageMin, req.ageMax)],
+    ["Gender", REQUIREMENT_GENDER_LABEL[req.gender]],
+    ["Industry", req.industry],
+    ["Client name", req.showClientName ? "Shown to vendors and on the website" : "Hidden from vendors and the website"],
+  );
+  if (canSeeRequirementFee(me.role)) {
+    fields.push(
+      ["Fee percent", req.feePercentBp == null ? null : <span className="tabular">{percentText(req.feePercentBp)} of CTC</span>],
+      ["Replacement", req.replacementDays == null ? null : <span className="tabular">{req.replacementDays} days</span>],
+    );
   }
   fields.push(["Added", `${formatDateTime(req.createdAt)} (${formatAge(ageInDays(req.createdAt)).toLowerCase()})`]);
 
