@@ -12,6 +12,9 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   retries: 0,
+  // `next dev` compiles a route on its first visit, and with every worker opening new routes at once a navigation or
+  // a toast can take longer than the 5 s default (T-2134).
+  expect: { timeout: 10_000 },
   reporter: [["list"]],
   outputDir: "./test-results",
   use: {

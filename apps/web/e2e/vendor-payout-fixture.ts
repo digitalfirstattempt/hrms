@@ -3,6 +3,7 @@ import { expect, request, type Page } from "@playwright/test";
 import { API_URL, WRITE_HEADERS } from "./env";
 import { ownerSession, createApprovedRequirement } from "./requirements-fixture";
 import { approveVendor, giveVendorLoginAndAccept, VENDOR_PASSWORD } from "./vendor-fixture";
+import { postLogin } from "./users";
 
 /** First Attempt's own statutory values, fake and the same every run (as in `invoices.e2e-spec.ts`), so specs running in parallel never change what another reads. */
 const COMPANY = {
@@ -92,7 +93,7 @@ export async function createVendorPayout(page: Page, options: { paid: boolean })
   // The vendor puts a candidate forward through its portal, as its own session.
   const portal = await request.newContext();
   const candidateName = `Deepa Candidate ${tag}`;
-  const login = await portal.post(`${API_URL}/vendor-portal/auth/login`, { data: { email, password: VENDOR_PASSWORD }, headers: WRITE_HEADERS });
+  const login = await postLogin(portal, "/vendor-portal/auth/login", { email, password: VENDOR_PASSWORD });
   expect(login.ok(), "vendor sign-in").toBe(true);
   const portalSend = async (method: "post" | "put", path: string, options: { data?: object; multipart?: { file: { name: string; mimeType: string; buffer: Buffer } } }) => {
     const response = await portal[method](`${API_URL}${path}`, { ...options, headers: WRITE_HEADERS });

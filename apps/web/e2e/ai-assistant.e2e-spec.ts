@@ -137,9 +137,12 @@ for (const role of ROLES) {
 
     await page.goto("/reports");
     await expect(teamReport).toBeVisible();
-    await teamReport.click();
     const dialog = page.getByRole("dialog", { name: "Team report" });
-    await expect(dialog).toBeVisible();
+    // The click is retried: before the page hydrates it opens nothing.
+    await expect(async () => {
+      await teamReport.click();
+      await expect(dialog).toBeVisible({ timeout: 1_000 });
+    }).toPass();
     // AI on or off, the report can be written: by the model, or by the rules (D-1910).
     await expect(dialog.getByRole("button", { name: "Write report" })).toBeEnabled();
     expect(errors).toEqual([]);
