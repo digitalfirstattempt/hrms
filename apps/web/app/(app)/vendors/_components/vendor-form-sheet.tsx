@@ -175,9 +175,9 @@ function VendorForm({ vendor, draft, onCancel, onClose, onDirty, onSaved }: { ve
   // What the vendor sources best (T-876, D-213); none ticked = not stated.
   const [specialties, setSpecialties] = useState<VendorSpecialty[]>(vendor?.specialties ?? draft?.data.specialties ?? []);
   // The Owner manages a vendor they leave unassigned, so "Me" is the default.
-  // Base state and the working city and state pairs (T-1918, D-2011): not kept in a draft.
-  const [baseState, setBaseState] = useState(vendor?.baseState ?? "");
-  const [locations, setLocations] = useState<LocationRow[]>(() => initialLocationRows(vendor));
+  // Base state and the working city and state pairs (T-1918, D-2011); a draft keeps them too (T-1960, D-2140).
+  const [baseState, setBaseState] = useState<string>(vendor?.baseState ?? draft?.data.baseState ?? "");
+  const [locations, setLocations] = useState<LocationRow[]>(() => initialLocationRows(vendor, draft?.data.workingLocations));
   const [ownerId, setOwnerId] = useState(vendor?.owner.id ?? me.id);
 
   // The current manager stays choosable even when they are no longer an active Manager.
@@ -233,7 +233,7 @@ function VendorForm({ vendor, draft, onCancel, onClose, onDirty, onSaved }: { ve
     else {
       // Every add goes through a draft (D-1701).
       saveDraft.mutate(
-        { id: null, body: { data: draftDataFrom(text, { vendorType, status, payoutKind, specialties }), step } },
+        { id: null, body: { data: draftDataFrom(text, { vendorType, status, payoutKind, specialties }, { baseState, locations }), step } },
         { onSuccess: (next) => { setSaved(next); submitWith(next.id); } },
       );
     }
@@ -244,7 +244,7 @@ function VendorForm({ vendor, draft, onCancel, onClose, onDirty, onSaved }: { ve
     const form = formRef.current;
     if (!form) return;
     const { text } = read(form);
-    const body = { data: draftDataFrom(text, { vendorType, status, payoutKind, specialties }), step };
+    const body = { data: draftDataFrom(text, { vendorType, status, payoutKind, specialties }, { baseState, locations }), step };
     saveDraft.mutate(
       { id: saved?.id ?? null, body },
       {
@@ -347,7 +347,7 @@ function VendorForm({ vendor, draft, onCancel, onClose, onDirty, onSaved }: { ve
             />
           </Field>
         </div>
-        <VendorBaseFields vendor={vendor} baseState={baseState} onBaseState={(next) => { touch(); setBaseState(next); }} />
+        <VendorBaseFields vendor={vendor} draftText={draftText} baseState={baseState} onBaseState={(next) => { touch(); setBaseState(next); }} />
         </section>
         <section hidden={!shown(1)} className={section}>
         {heading(1, "Specialization and geography")}

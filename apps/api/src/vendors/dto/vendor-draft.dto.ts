@@ -2,6 +2,7 @@ import {
   MAX_VENDOR_DRAFT_TEXT,
   VENDOR_DRAFT_STATES,
   VENDOR_EDIT_STATUSES,
+  VENDOR_MAX_WORKING_LOCATIONS,
   VENDOR_PAYOUT_KINDS,
   VENDOR_SPECIALTIES,
   VENDOR_TYPES,
@@ -44,6 +45,12 @@ function Text(example: string): PropertyDecorator {
       decorator(target, key);
     }
   };
+}
+
+/** One working city and state row as typed (T-1960); the state is checked against the list only on submit. */
+export class VendorDraftLocation {
+  @Text('Pune') city?: string;
+  @Text('Maharashtra') state?: string;
 }
 
 /**
@@ -93,6 +100,21 @@ export class VendorDraftData {
   @Text('30') payoutDays?: string;
   @Text('Paid monthly') payoutTerms?: string;
   @Text('90') replacementDays?: string;
+  @Text('+91 98765 43211') alternatePhone?: string;
+  @Text('12 MG Road, Pune') registeredAddress?: string;
+  @Text('Maharashtra') baseState?: string;
+  @Text('411001') basePin?: string;
+
+  /** The working city and state pairs as picked, rows with nothing typed left out (T-1960). */
+  @ApiPropertyOptional({ type: () => VendorDraftLocation, isArray: true })
+  @IsOptional()
+  @IsArray({ message: 'Send the working cities as a list.' })
+  @ArrayMaxSize(VENDOR_MAX_WORKING_LOCATIONS, {
+    message: `At most ${VENDOR_MAX_WORKING_LOCATIONS} working cities.`,
+  })
+  @Type(() => VendorDraftLocation)
+  @ValidateNested({ each: true })
+  workingLocations?: VendorDraftLocation[];
 }
 
 export class SaveVendorDraftDto {

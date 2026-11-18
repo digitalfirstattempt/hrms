@@ -74829,6 +74829,21 @@
           "body"
         ]
       },
+      "VendorDraftLocation": {
+        "type": "object",
+        "properties": {
+          "city": {
+            "type": "string",
+            "example": "Pune",
+            "maxLength": 500
+          },
+          "state": {
+            "type": "string",
+            "example": "Maharashtra",
+            "maxLength": 500
+          }
+        }
+      },
       "VendorDraftData": {
         "type": "object",
         "properties": {
@@ -74941,6 +74956,32 @@
             "type": "string",
             "example": "90",
             "maxLength": 500
+          },
+          "alternatePhone": {
+            "type": "string",
+            "example": "+91 98765 43211",
+            "maxLength": 500
+          },
+          "registeredAddress": {
+            "type": "string",
+            "example": "12 MG Road, Pune",
+            "maxLength": 500
+          },
+          "baseState": {
+            "type": "string",
+            "example": "Maharashtra",
+            "maxLength": 500
+          },
+          "basePin": {
+            "type": "string",
+            "example": "411001",
+            "maxLength": 500
+          },
+          "workingLocations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VendorDraftLocation"
+            }
           }
         }
       },

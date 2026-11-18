@@ -20436,6 +20436,12 @@ export interface components {
         PublishVendorAgreementTermsDto: {
             body: string;
         };
+        VendorDraftLocation: {
+            /** @example Pune */
+            city?: string;
+            /** @example Maharashtra */
+            state?: string;
+        };
         VendorDraftData: {
             /** @enum {string} */
             vendorType?: "FREELANCER" | "AGENCY";
@@ -20474,6 +20480,15 @@ export interface components {
             payoutTerms?: string;
             /** @example 90 */
             replacementDays?: string;
+            /** @example +91 98765 43211 */
+            alternatePhone?: string;
+            /** @example 12 MG Road, Pune */
+            registeredAddress?: string;
+            /** @example Maharashtra */
+            baseState?: string;
+            /** @example 411001 */
+            basePin?: string;
+            workingLocations?: components["schemas"]["VendorDraftLocation"][];
         };
         SaveVendorDraftDto: {
             data: components["schemas"]["VendorDraftData"];

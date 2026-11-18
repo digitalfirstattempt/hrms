@@ -132,6 +132,35 @@ describe('Vendor onboarding drafts (e2e)', () => {
     await send('post', managerCookie, '', { data: {}, step: 9 }).expect(400);
   });
 
+  // T-1960: the registration fields ride the draft as typed and come back on resume.
+  it('keeps alternate mobile, address, base state, PIN and working pairs', async () => {
+    const extra = {
+      ...DATA,
+      alternatePhone: '98765 4321',
+      registeredAddress: '12 MG Road, Pune',
+      baseState: 'Maharashtra',
+      basePin: '411001',
+      workingLocations: [
+        { city: 'Pune', state: 'Maharashtra' },
+        { city: 'Nashik', state: '' },
+      ],
+    };
+    const { id } = await newDraft(managerCookie, extra, 0);
+    const res = await get(managerCookie, `/${id}`).expect(200);
+    expect(res.body.data).toEqual(extra);
+    await send('post', managerCookie, '', {
+      data: {
+        workingLocations: Array.from({ length: 21 }, () => ({ city: 'Pune' })),
+      },
+      step: 0,
+    }).expect(400);
+    await send('post', managerCookie, '', {
+      data: { workingLocations: [{ city: 'Pune', pin: '1' }] },
+      step: 0,
+    }).expect(400);
+    await send('post', managerCookie, `/${id}/discard`).expect(200);
+  });
+
   it('save replaces the data, moves the step and restarts the idle expiry', async () => {
     const { id } = await newDraft(managerCookie);
     const first = await get(managerCookie, `/${id}`);

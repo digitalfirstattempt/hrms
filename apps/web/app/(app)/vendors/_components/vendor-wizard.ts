@@ -27,13 +27,23 @@ export function stepOfField(name: string): number | null {
   return at < 0 ? null : at;
 }
 
-/** What the wizard keeps in a draft: the typed text of the inputs a draft holds (empty ones left out) and the choices. */
+/**
+ * What the wizard keeps in a draft: the typed text of the inputs a draft holds (empty ones left out), the choices, and
+ * the base state and working city pairs (T-1960; an empty state and empty rows left out).
+ */
 export function draftDataFrom(
   text: (name: string) => string,
   choices: { vendorType: VendorType; status: VendorEditStatus; payoutKind: VendorPayoutKind | null; specialties: VendorSpecialty[] },
+  location: { baseState: string; locations: readonly { city: string; state: string }[] } = { baseState: "", locations: [] },
 ): VendorDraftData {
   const typed = Object.fromEntries(VENDOR_DRAFT_TEXT_FIELDS.map((name) => [name, text(name)]).filter(([, value]) => value !== ""));
-  return { ...typed, ...choices };
+  const workingLocations = location.locations.filter((r) => r.city.trim() || r.state).map((r) => ({ city: r.city.trim(), state: r.state }));
+  return {
+    ...typed,
+    ...choices,
+    ...(location.baseState ? { baseState: location.baseState } : {}),
+    ...(workingLocations.length > 0 ? { workingLocations } : {}),
+  };
 }
 
 /** The first step holding a field the API refused (`fields` of an `ApiError`), or `null`. */
