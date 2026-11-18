@@ -555,6 +555,44 @@ describe('Contract renewal and rate escalation (e2e)', () => {
       expect(wl.body.items[0].client.id).toBe(o.client.id);
     });
 
+    it('a TL reads the schedule without the rise or the new terms (T-1767, D-2172, FLOW-016)', async () => {
+      const o = await org();
+      const made = await post(o.boss, url(o.client.id), {
+        kind: 'FIXED_TERMS',
+        nextOn: addDays(today, 40),
+        reason: 'New rate card.',
+        terms: { model: 'FLAT', feePaise: 4200000 },
+      });
+      expect(made.status).toBe(201);
+      expect(made.body.terms).toMatchObject({ feePaise: 4200000 });
+      const tlList = await get(o.tl, url(o.client.id));
+      expect(tlList.status).toBe(200);
+      expect(tlList.body.items[0]).toMatchObject({
+        kind: 'FIXED_TERMS',
+        basisPoints: null,
+        terms: null,
+        status: 'ACTIVE',
+      });
+      const tlWorklist = await get(
+        o.tl,
+        `/api/v1/rate-escalations?q=${encodeURIComponent(o.client.name)}`,
+      );
+      expect(tlWorklist.status).toBe(200);
+      expect(tlWorklist.body.items[0]).toMatchObject({
+        basisPoints: null,
+        terms: null,
+      });
+      expect(JSON.stringify(tlWorklist.body)).not.toContain('4200000');
+      for (const cookie of [o.manager, o.accounts]) {
+        const list = await get(cookie, url(o.client.id));
+        expect(list.body.items[0].terms).toMatchObject({ feePaise: 4200000 });
+      }
+      expect((await get(o.rec, url(o.client.id))).status).toBe(403);
+      expect(
+        (await get(o.rec, `/api/v1/rate-escalations`)).status,
+      ).toBe(403);
+    });
+
     it('keeps scheduling to the Owner and the client Manager, one active schedule per client', async () => {
       const o = await org();
       const body = percent(addDays(today, 40));

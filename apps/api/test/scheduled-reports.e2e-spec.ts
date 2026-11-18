@@ -310,6 +310,34 @@ describe('Scheduled reports (e2e)', () => {
       expect(owner.status, JSON.stringify(owner.body)).toBe(201);
     });
 
+    it('sends a client revenue report only to people whose role opens it (T-1767, D-2172, FLOW-016)', async () => {
+      for (const person of [tl, recruiter]) {
+        const res = await post(
+          cookies.manager,
+          '/scheduled-reports',
+          weekly([person.id], { kind: 'CLIENT_PROFITABILITY' }),
+        );
+        expect(res.status, JSON.stringify(res.body)).toBe(400);
+      }
+      // A report without client revenue still goes to the team.
+      await create(cookies.manager, [tl.id]);
+      // An older schedule that names a TL never mails them the revenue report.
+      const made = await create(cookies.boss, [accounts.id], {
+        kind: 'CLIENT_PROFITABILITY',
+      });
+      await prisma.scheduledReportRecipient.create({
+        data: { scheduleId: made.id, userId: tl.id },
+      });
+      await runner.runDue(monday.after);
+      expect(
+        sentTo(tl.email).filter((m) => m.subject.includes('profitability')),
+      ).toHaveLength(0);
+      expect(await runOf(cookies.boss, made.id)).toMatchObject({
+        status: 'SENT',
+        recipientCount: 1,
+      });
+    });
+
     it('saves a monthly schedule with its day and next due time', async () => {
       const made = await create(cookies.manager, [recruiter.id], {
         frequency: 'MONTHLY',

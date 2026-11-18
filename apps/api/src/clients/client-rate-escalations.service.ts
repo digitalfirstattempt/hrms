@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import {
   RATE_ESCALATION_DEFAULT_LEAD_DAYS,
+  canSeeClientFee,
   commercialTermsFieldError,
   escalateTerms,
   escalationError,
@@ -93,16 +94,24 @@ export function readyToPropose(
   };
 }
 
-function respond(row: Row, today: string): RateEscalationResponse {
+/**
+ * `seeRates` is `canSeeClientFee(caller.role)`: a TL reads the schedule (when, how often, its state) but neither the
+ * rise nor the new terms, which are client rates (T-1767, D-2172, Excel FLOW-016).
+ */
+function respond(
+  row: Row,
+  today: string,
+  seeRates: boolean,
+): RateEscalationResponse {
   const { changes, model, feeRules, ...rest } = row;
   const last = changes[0];
   return {
     id: row.id,
     clientId: row.clientId,
     kind: row.kind,
-    basisPoints: row.basisPoints,
+    basisPoints: seeRates ? row.basisPoints : null,
     terms:
-      row.kind === 'FIXED_TERMS' && model
+      seeRates && row.kind === 'FIXED_TERMS' && model
         ? termsOf({ ...rest, model, feeRules })
         : null,
     nextOn: fromDbDate(row.nextOn),
@@ -159,7 +168,7 @@ export class ClientRateEscalationsService {
     ]);
     const today = indiaDay(new Date());
     return {
-      items: rows.map((r) => respond(r, today)),
+      items: rows.map((r) => respond(r, today, canSeeClientFee(caller.role))),
       total,
       page: query.page,
       pageSize: query.pageSize,
@@ -202,7 +211,10 @@ export class ClientRateEscalationsService {
       return { rows, total };
     }, READ_TRANSACTION);
     return {
-      items: rows.map((r) => ({ ...respond(r, today), client: r.client })),
+      items: rows.map((r) => ({
+        ...respond(r, today, canSeeClientFee(caller.role)),
+        client: r.client,
+      })),
       total,
       page: query.page,
       pageSize: query.pageSize,
@@ -269,7 +281,7 @@ export class ClientRateEscalationsService {
         });
         return created;
       });
-      return respond(row, today);
+      return respond(row, today, canSeeClientFee(caller.role));
     } catch (error) {
       if (isUniqueViolation(error)) throw new ConflictException(ONE_ACTIVE);
       throw error;
@@ -325,7 +337,7 @@ export class ClientRateEscalationsService {
         });
         return this.read(tx, id);
       });
-      return respond(row, today);
+      return respond(row, today, canSeeClientFee(caller.role));
     } catch (error) {
       if (isUniqueViolation(error)) {
         throw new ConflictException(
@@ -358,7 +370,7 @@ export class ClientRateEscalationsService {
       });
       return this.read(tx, id);
     });
-    return respond(row, today);
+    return respond(row, today, canSeeClientFee(caller.role));
   }
 
   async end(
@@ -380,7 +392,7 @@ export class ClientRateEscalationsService {
       });
       return this.read(tx, id);
     });
-    return respond(row, today);
+    return respond(row, today, canSeeClientFee(caller.role));
   }
 
   async changes(

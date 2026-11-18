@@ -92,6 +92,22 @@ export const REPORT_ROLES: Record<ReportKind, readonly Role[]> = {
   BILLING_DISPUTES: ["BOSS", "MANAGER", "ACCOUNTS"],
 };
 
+/**
+ * Reports that hold client revenue (T-1767, D-2172, Excel FLOW-016 "no client rate leakage"). A schedule mails them only
+ * to people whose own role opens them, so a Manager cannot send one to a TL or a Recruiter.
+ */
+export const CLIENT_REVENUE_REPORTS = [
+  "CLIENT_BILLING",
+  "CLIENT_PROFITABILITY",
+  "PLACEMENT_PROFITABILITY",
+  "BILLING_DISPUTES",
+] as const satisfies readonly ReportKind[];
+
+/** Whether a scheduled report of `kind` may be mailed to a person with `role`. */
+export function canReceiveReport(role: Role, kind: ReportKind): boolean {
+  return !(CLIENT_REVENUE_REPORTS as readonly ReportKind[]).includes(kind) || canOpenReport(role, kind);
+}
+
 export function reportsForRole(role: Role): ReportKind[] {
   return REPORT_KINDS.filter((kind) => REPORT_ROLES[kind].includes(role));
 }
