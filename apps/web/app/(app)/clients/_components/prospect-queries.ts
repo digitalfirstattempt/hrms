@@ -124,6 +124,15 @@ export function useSetInquiryClientRoute() {
   });
 }
 
+/** Clears one client's rule (`DELETE /client-inquiry-routes/clients/:clientId`, T-2116): its inquiries follow its manager again. */
+export function useClearInquiryClientRoute() {
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: (clientId: string) => unwrap(api.DELETE("/client-inquiry-routes/clients/{clientId}", { params: { path: { clientId } } })),
+    onSuccess: refresh,
+  });
+}
+
 /** Search the caller's clients for a picker (`GET /clients`, the API's client scope). */
 export function useClientSearch(q: string, enabled: boolean) {
   return useQuery({

@@ -1,4 +1,7 @@
 import {
+  CONTACT_CHANNELS,
+  MAX_PRESCREEN_QUESTIONS,
+  type ContactChannel,
   JOB_APPLICATION_EXPERIENCE_MAX_YEARS,
   JOB_APPLICATION_NAME_MAX,
   JOB_APPLICATION_REMARK_MAX,
@@ -11,7 +14,11 @@ import {
 import { ApiProperty, ApiPropertyOptional, PickType } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  Equals,
+  IsArray,
   IsBoolean,
+  IsIn,
   IsEmail,
   IsInt,
   IsNotEmpty,
@@ -24,10 +31,12 @@ import {
   MaxLength,
   Min,
   ValidateIf,
+  ValidateNested,
 } from 'class-validator';
 import { normalizeEmail } from '../../auth/email.js';
 import { toPhone } from '../../candidates/phone.js';
 import { PaginationQuery } from '../../common/pagination.query.js';
+import { PrescreenAnswerDto } from '../../prescreening/dto/prescreen-answer.dto.js';
 import { trim, trimOrNull } from '../../common/text.js';
 
 /** The form on the public job page (T-1645, D-1190). */
@@ -239,3 +248,30 @@ export class ApplicationSourceCountsQuery extends PickType(
   ListJobApplicationsQuery,
   ['createdFrom', 'createdTo', 'requirementId'] as const,
 ) {}
+
+/**
+ * `POST /job-applications/:id/convert-and-submit` (T-2095, D-2310): make the candidate and put them forward on the
+ * application's job. The staff user confirms the applicant said they are interested and how they spoke; that is
+ * logged as an Interested contact, which is what the pipeline gate (D-2241) reads.
+ */
+export class ConvertAndSubmitDto {
+  /** Must be `true`: the caller spoke to the applicant and they are interested in this job. */
+  @ApiProperty({ type: Boolean, example: true })
+  @Equals(true, {
+    message: 'Confirm that the applicant told you they are interested in this job.',
+  })
+  interestedConfirmed: true;
+
+  @ApiProperty({ enum: CONTACT_CHANNELS })
+  @IsIn(CONTACT_CHANNELS, { message: 'Choose how you reached the applicant.' })
+  channel: ContactChannel;
+
+  /** Answers to the job's pre-screening questions (T-888). Required for the mandatory ones. */
+  @ApiPropertyOptional({ type: [PrescreenAnswerDto] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(MAX_PRESCREEN_QUESTIONS)
+  @ValidateNested({ each: true })
+  @Type(() => PrescreenAnswerDto)
+  answers?: PrescreenAnswerDto[];
+}

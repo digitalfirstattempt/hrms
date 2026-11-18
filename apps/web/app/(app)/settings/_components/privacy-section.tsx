@@ -55,7 +55,7 @@ export function PrivacySection() {
           Candidate privacy
         </h2>
         <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-          A candidate can ask for a copy of their data or for it to be erased. Each request is due 30 days after it is logged. Erasing blanks the candidate’s name, phone, email, notes and resume;
+          A candidate can ask for a copy of their data or for it to be erased. Each request is due 30 days after it is logged. Erasing blanks the candidate’s name, phone, email, notes and resume, and the job applications sent with their phone or email;
           their submissions and invoices stay, without the personal details.
         </p>
       </div>
@@ -202,7 +202,7 @@ function ResolveDialog({ resolving, onClose }: { resolving: { request: PrivacyRe
           <DialogTitle>{reject ? "Decline this request?" : erase ? "Erase this candidate’s data?" : "Mark this request done?"}</DialogTitle>
           <DialogDescription>
             {erase
-              ? "The name, phone, email, notes and resume are removed for good and cannot be brought back. The candidate is archived. Their submissions and invoices stay."
+              ? "The name, phone, email, notes and resume are removed for good and cannot be brought back, and so is what they typed on job applications with their phone or email. The candidate is archived. Their submissions and invoices stay."
               : reject
                 ? "Say why. The candidate’s record is not changed."
                 : "Record how you answered, for example that you emailed the copy."}

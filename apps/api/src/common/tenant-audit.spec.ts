@@ -27,7 +27,7 @@ const AUDITED: Record<string, number> = {
   'automation/automation-runner.service.ts': 1,
   'billing-disputes/billing-disputes.service.ts': 1,
   'candidate-privacy/consent.service.ts': 1,
-  'candidate-privacy/erase-candidate.ts': 2,
+  'candidate-privacy/erase-candidate.ts': 3,
   'candidate-privacy/privacy-requests.service.ts': 4,
   'candidates/candidate-merge.service.ts': 9,
   'candidates/candidate-merge.ts': 2,

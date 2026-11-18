@@ -213,6 +213,42 @@ export class DataExportCustomField {
   value: string;
 }
 
+/** One public job form of the person (T-2114, D-2311), as they sent it. */
+export class DataExportJobApplication {
+  @ApiProperty({ example: 'APP-0001' })
+  reference: string;
+
+  @ApiProperty({ description: 'The job title the form was sent for.' })
+  job: string;
+
+  @ApiProperty()
+  name: string;
+
+  @ApiProperty()
+  phone: string;
+
+  @ApiProperty({ type: String, nullable: true })
+  email: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  skills: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  note: string | null;
+
+  @ApiProperty({ type: Number, nullable: true })
+  experienceYears: number | null;
+
+  @ApiProperty({ description: 'Where the link was shared.' })
+  source: string;
+
+  @ApiProperty({ type: String, nullable: true })
+  resumeFileName: string | null;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  createdAt: string;
+}
+
 /** Everything held about one candidate, for an access request (T-839, D-262). */
 export class CandidateDataExportResponse {
   @ApiProperty({ type: String, format: 'date-time' })
@@ -233,4 +269,8 @@ export class CandidateDataExportResponse {
 
   @ApiProperty({ type: [DataExportContact] })
   contacts: DataExportContact[];
+
+  /** Public job forms converted into them, or not converted and sharing their phone or email (T-2114). */
+  @ApiProperty({ type: [DataExportJobApplication] })
+  jobApplications: DataExportJobApplication[];
 }

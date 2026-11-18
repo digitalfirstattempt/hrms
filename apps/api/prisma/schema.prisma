@@ -3593,6 +3593,7 @@ enum NotificationKind {
   VENDOR_PAYOUT_APPROVED
   VENDOR_PAYOUT_OVERDUE
   REPLACEMENT_OVERDUE
+  CLIENT_INQUIRY_ROUTED
 }
 
 /// A to-do given to one person: a task, or a call / WhatsApp follow-up due on a date.

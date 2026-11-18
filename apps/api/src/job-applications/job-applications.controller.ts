@@ -43,6 +43,7 @@ import { JobApplyThrottleGuard } from './job-apply-throttle.guard.js';
 import {
   ApplicationSourceCountsQuery,
   ApplyDto,
+  ConvertAndSubmitDto,
   ListJobApplicationsQuery,
   SetRemarkDto,
 } from './dto/job-applications.dto.js';
@@ -151,6 +152,30 @@ export class JobApplicationsController {
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<JobApplicationResponse> {
     return this.applications.convert(user, id);
+  }
+
+  /**
+   * Turns the application into a candidate owned by the caller, logs the Interested contact the caller confirms and
+   * puts the candidate forward on the application's job, all or nothing (T-2095, D-2310).
+   */
+  @Post('job-applications/:id/convert-and-submit')
+  @HttpCode(200)
+  @RequirePermission('candidates', 'create')
+  @ApiOkResponse({ type: JobApplicationResponse })
+  @ApiBadRequestResponse({
+    description:
+      'Invalid input, the job is not open, a required pre-screening answer or required candidate field is missing, or a knockout is not met.',
+  })
+  @ApiConflictResponse({
+    description:
+      'Already a candidate, or the phone or email belongs to a candidate.',
+  })
+  convertAndSubmit(
+    @CurrentUser() user: SessionUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: ConvertAndSubmitDto,
+  ): Promise<JobApplicationResponse> {
+    return this.applications.convert(user, id, body);
   }
 
   @Get('job-applications/:id/resume')

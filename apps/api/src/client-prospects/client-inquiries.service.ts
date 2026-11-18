@@ -1,9 +1,11 @@
 import {
   CLIENT_INQUIRY_PUBLIC_PATH,
+  INQUIRY_SOURCE_LABEL,
   INQUIRY_SOURCES,
   isOwner,
   type InquirySource,
 } from '@fa/shared';
+import { ConfigService } from '@nestjs/config';
 import {
   BadRequestException,
   ForbiddenException,
@@ -11,6 +13,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { AppSettingsService } from '../app-settings/app-settings.service.js';
+import { jwtSecret } from '../auth/session.js';
 import type { SessionUser } from '../auth/dto/session-user.response.js';
 import {
   hashOnboardingToken,
@@ -18,11 +21,18 @@ import {
   newOnboardingToken,
 } from '../client-onboarding/onboarding-token.js';
 import { inAgency } from '../common/agency.js';
+import { createNotifications } from '../common/create-notifications.js';
 import { clientInquiryScope, clientScope } from '../common/data-scope.js';
 import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { PERSON_SELECT } from '../common/person-summary.response.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import {
+  INQUIRY_STAMP_STALE,
+  INQUIRY_TOO_FAST,
+  checkInquiryFormStamp,
+  inquiryFormStamp,
+} from './inquiry-form-stamp.js';
 import type {
   ClientInquiryPage,
   ClientInquiryResponse,
@@ -42,6 +52,25 @@ import type {
 } from './dto/public-client-inquiry.dto.js';
 
 type Caller = Pick<SessionUser, 'id' | 'role' | 'reportsToId' | 'agencyId'>;
+
+/** The bell notice of a routed inquiry (T-2116, D-2312). */
+export function inquiryRoutedMessage(
+  from: string,
+  source: InquirySource,
+  client: string | null,
+): string {
+  const about = client ? ` about ${client}` : '';
+  return `A client inquiry from ${from}${about} (source ${INQUIRY_SOURCE_LABEL[source]}) was routed to you. Its prospect is yours.`;
+}
+
+/** The bell notice of a rule that now names someone (T-2116, D-2312). */
+export function routeRuleMessage(
+  rule: { source: InquirySource } | { client: string },
+): string {
+  return 'source' in rule
+    ? `You now handle client inquiries with source ${INQUIRY_SOURCE_LABEL[rule.source]}.`
+    : `You now handle client inquiries about ${rule.client}.`;
+}
 
 const INQUIRY_SELECT = {
   id: true,
@@ -81,6 +110,7 @@ export class ClientInquiriesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly settings: AppSettingsService,
+    private readonly config: ConfigService,
   ) {}
 
   async list(
@@ -120,10 +150,15 @@ export class ClientInquiriesService {
     };
   }
 
-  /** Stores the inquiry, routes it by its source's rule and opens its prospect. */
+  /**
+   * Stores the inquiry, routes it by its source's rule and opens its prospect. The person it goes to gets a bell
+   * notice in the same transaction (T-2116), unless they logged it themselves; `notifySelf` is for the public form,
+   * where the Owner only stands in as the actor.
+   */
   async create(
     caller: Caller,
     dto: CreateClientInquiryDto,
+    notifySelf = false,
   ): Promise<ClientInquiryResponse> {
     if (dto.clientId) await this.clientInScope(caller, dto.clientId, 400);
     const assigneeId = await this.assigneeFor(
@@ -162,10 +197,24 @@ export class ClientInquiriesService {
           changedById: caller.id,
         },
       });
-      return tx.clientInquiry.findUniqueOrThrow({
+      const saved = await tx.clientInquiry.findUniqueOrThrow({
         where: { id: inquiry.id },
         select: INQUIRY_SELECT,
       });
+      if (notifySelf || assigneeId !== caller.id) {
+        await createNotifications(tx, [
+          {
+            userId: assigneeId,
+            kind: 'CLIENT_INQUIRY_ROUTED',
+            message: inquiryRoutedMessage(
+              dto.company ?? dto.name,
+              dto.source,
+              saved.client?.name ?? null,
+            ),
+          },
+        ]);
+      }
+      return saved;
     });
     return toResponse(row);
   }
@@ -209,18 +258,37 @@ export class ClientInquiriesService {
 
   async publicForm(token: string): Promise<PublicClientInquiryPageResponse> {
     const { agencyName } = await this.openForm(token);
-    return { agencyName };
+    return {
+      agencyName,
+      formStamp: inquiryFormStamp(
+        jwtSecret(this.config),
+        hashOnboardingToken(token),
+        Date.now(),
+      ),
+    };
   }
 
   /**
    * A website inquiry from the public form (T-1692, D-2251): source Website, routed and logged exactly like one an
    * Owner logs, with the agency's oldest active Owner as the actor. An email or mobile number is needed (400).
+   * Spam (T-2116, D-2312): a filled hidden `website` field gets the usual answer and nothing is stored; the signed
+   * `formStamp` must be at least `INQUIRY_MIN_FILL_MS` old (400 asks to send again) and at most a day (400, reload).
    */
   async submitPublic(
     token: string,
-    dto: PublicClientInquiryDto,
+    body: PublicClientInquiryDto,
   ): Promise<PublicClientInquiryReceiptResponse> {
     const { agencyId, ownerId } = await this.openForm(token);
+    const { formStamp, website, ...dto } = body;
+    if (website) return { receivedAt: new Date().toISOString() };
+    const stamp = checkInquiryFormStamp(
+      jwtSecret(this.config),
+      hashOnboardingToken(token),
+      formStamp,
+      Date.now(),
+    );
+    if (stamp === 'fast') throw new BadRequestException(INQUIRY_TOO_FAST);
+    if (stamp === 'stale') throw new BadRequestException(INQUIRY_STAMP_STALE);
     if (!dto.email && !dto.phone) {
       throw new BadRequestException(
         'Enter an email or a mobile number so we can reply.',
@@ -232,11 +300,11 @@ export class ClientInquiriesService {
       reportsToId: null,
       agencyId,
     } as const;
-    const received = await this.create(owner, {
-      ...dto,
-      source: 'WEBSITE',
-      clientId: null,
-    });
+    const received = await this.create(
+      owner,
+      { ...dto, source: 'WEBSITE', clientId: null },
+      true,
+    );
     return { receivedAt: received.createdAt };
   }
 
@@ -293,10 +361,19 @@ export class ClientInquiriesService {
     assigneeId: string,
   ): Promise<InquiryRoutesResponse> {
     await this.assertAssignable(caller, assigneeId);
-    await this.prisma.clientInquiryRoute.upsert({
-      where: { agencyId_source: { agencyId: caller.agencyId, source } },
-      create: { agencyId: caller.agencyId, source, assigneeId },
-      update: { assigneeId },
+    await this.prisma.$transaction(async (tx) => {
+      const before = await tx.clientInquiryRoute.findUnique({
+        where: { agencyId_source: { agencyId: caller.agencyId, source } },
+        select: { assigneeId: true },
+      });
+      await tx.clientInquiryRoute.upsert({
+        where: { agencyId_source: { agencyId: caller.agencyId, source } },
+        create: { agencyId: caller.agencyId, source, assigneeId },
+        update: { assigneeId },
+      });
+      await this.noticeNewHandler(tx, caller, before?.assigneeId, assigneeId, {
+        source,
+      });
     });
     return this.routes(caller);
   }
@@ -341,14 +418,54 @@ export class ClientInquiriesService {
     clientId: string,
     assigneeId: string,
   ): Promise<InquiryClientRoutePage> {
-    await this.clientInScope(caller, clientId, 404);
+    const client = await this.clientInScope(caller, clientId, 404);
     await this.assertAssignable(caller, assigneeId);
-    await this.prisma.clientInquiryRoute.upsert({
-      where: { clientId },
-      create: { agencyId: caller.agencyId, clientId, assigneeId },
-      update: { assigneeId },
+    await this.prisma.$transaction(async (tx) => {
+      const before = await tx.clientInquiryRoute.findUnique({
+        where: { clientId },
+        select: { assigneeId: true },
+      });
+      await tx.clientInquiryRoute.upsert({
+        where: { clientId },
+        create: { agencyId: caller.agencyId, clientId, assigneeId },
+        update: { assigneeId },
+      });
+      await this.noticeNewHandler(tx, caller, before?.assigneeId, assigneeId, {
+        client: client.name,
+      });
     });
     return this.clientRoutes(caller, { page: 1, pageSize: 20 });
+  }
+
+  /**
+   * Clears the rule of a client (T-2116, D-2312): its inquiries go to the client's manager again, then the source
+   * rule, then the Owner. Same access as setting it (404 for a client outside the caller's scope); no rule is a no-op.
+   */
+  async clearClientRoute(
+    caller: Caller,
+    clientId: string,
+  ): Promise<InquiryClientRoutePage> {
+    await this.clientInScope(caller, clientId, 404);
+    await this.prisma.clientInquiryRoute.deleteMany({ where: { clientId } });
+    return this.clientRoutes(caller, { page: 1, pageSize: 20 });
+  }
+
+  /** A bell notice to the person a rule now names, when that is someone new and not the caller (T-2116). */
+  private async noticeNewHandler(
+    tx: Prisma.TransactionClient,
+    caller: Caller,
+    before: string | undefined,
+    assigneeId: string,
+    rule: { source: InquirySource } | { client: string },
+  ) {
+    if (before === assigneeId || assigneeId === caller.id) return;
+    await createNotifications(tx, [
+      {
+        userId: assigneeId,
+        kind: 'CLIENT_INQUIRY_ROUTED',
+        message: routeRuleMessage(rule),
+      },
+    ]);
   }
 
   private async assertAssignable(caller: Caller, assigneeId: string) {
@@ -384,9 +501,9 @@ export class ClientInquiriesService {
           clientScope(caller),
         ],
       },
-      select: { id: true },
+      select: { id: true, name: true },
     });
-    if (client) return;
+    if (client) return client;
     if (status === 400) {
       throw new BadRequestException('Choose one of your clients.');
     }

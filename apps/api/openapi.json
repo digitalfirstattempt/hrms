@@ -13970,6 +13970,38 @@
         "tags": [
           "ClientInquiryRoutes"
         ]
+      },
+      "delete": {
+        "operationId": "ClientInquiryRoutesController_clearClientRoute",
+        "parameters": [
+          {
+            "name": "clientId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InquiryClientRoutePage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The client is not one of yours."
+          }
+        },
+        "tags": [
+          "ClientInquiryRoutes"
+        ]
       }
     },
     "/client-inquiry-routes/{source}": {
@@ -20883,7 +20915,8 @@
                 "VENDOR_PAYOUT_DUE",
                 "VENDOR_PAYOUT_APPROVED",
                 "VENDOR_PAYOUT_OVERDUE",
-                "REPLACEMENT_OVERDUE"
+                "REPLACEMENT_OVERDUE",
+                "CLIENT_INQUIRY_ROUTED"
               ]
             }
           }
@@ -21676,6 +21709,55 @@
                 }
               }
             }
+          },
+          "404": {
+            "description": "Not found or outside your scope."
+          },
+          "409": {
+            "description": "Already a candidate, or the phone or email belongs to a candidate."
+          }
+        },
+        "tags": [
+          "JobApplications"
+        ]
+      }
+    },
+    "/job-applications/{id}/convert-and-submit": {
+      "post": {
+        "operationId": "JobApplicationsController_convertAndSubmit",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConvertAndSubmitDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobApplicationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, the job is not open, a required pre-screening answer or required candidate field is missing, or a knockout is not met."
           },
           "404": {
             "description": "Not found or outside your scope."
@@ -42677,7 +42759,8 @@
                 "VENDOR_PAYOUT_DUE",
                 "VENDOR_PAYOUT_APPROVED",
                 "VENDOR_PAYOUT_OVERDUE",
-                "REPLACEMENT_OVERDUE"
+                "REPLACEMENT_OVERDUE",
+                "CLIENT_INQUIRY_ROUTED"
               ],
               "type": "string"
             }
@@ -57038,6 +57121,66 @@
           "createdAt"
         ]
       },
+      "DataExportJobApplication": {
+        "type": "object",
+        "properties": {
+          "reference": {
+            "type": "string",
+            "example": "APP-0001"
+          },
+          "job": {
+            "type": "string",
+            "description": "The job title the form was sent for."
+          },
+          "name": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string",
+            "nullable": true
+          },
+          "skills": {
+            "type": "string",
+            "nullable": true
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "experienceYears": {
+            "type": "number",
+            "nullable": true
+          },
+          "source": {
+            "type": "string",
+            "description": "Where the link was shared."
+          },
+          "resumeFileName": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "reference",
+          "job",
+          "name",
+          "phone",
+          "email",
+          "skills",
+          "note",
+          "experienceYears",
+          "source",
+          "resumeFileName",
+          "createdAt"
+        ]
+      },
       "CandidateDataExportResponse": {
         "type": "object",
         "properties": {
@@ -57071,6 +57214,12 @@
             "items": {
               "$ref": "#/components/schemas/DataExportContact"
             }
+          },
+          "jobApplications": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DataExportJobApplication"
+            }
           }
         },
         "required": [
@@ -57079,7 +57228,8 @@
           "customFields",
           "consent",
           "notes",
-          "contacts"
+          "contacts",
+          "jobApplications"
         ]
       },
       "ResolvePrivacyRequestDto": {
@@ -58255,10 +58405,14 @@
         "properties": {
           "agencyName": {
             "type": "string"
+          },
+          "formStamp": {
+            "type": "string"
           }
         },
         "required": [
-          "agencyName"
+          "agencyName",
+          "formStamp"
         ]
       },
       "PublicClientInquiryDto": {
@@ -58286,11 +58440,20 @@
           "message": {
             "type": "string",
             "maxLength": 2000
+          },
+          "formStamp": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "website": {
+            "type": "string",
+            "maxLength": 500
           }
         },
         "required": [
           "name",
-          "message"
+          "message",
+          "formStamp"
         ]
       },
       "PublicClientInquiryReceiptResponse": {
@@ -65298,7 +65461,8 @@
               "VENDOR_PAYOUT_DUE",
               "VENDOR_PAYOUT_APPROVED",
               "VENDOR_PAYOUT_OVERDUE",
-              "REPLACEMENT_OVERDUE"
+              "REPLACEMENT_OVERDUE",
+              "CLIENT_INQUIRY_ROUTED"
             ]
           },
           "message": {
@@ -65467,7 +65631,8 @@
                 "VENDOR_PAYOUT_DUE",
                 "VENDOR_PAYOUT_APPROVED",
                 "VENDOR_PAYOUT_OVERDUE",
-                "REPLACEMENT_OVERDUE"
+                "REPLACEMENT_OVERDUE",
+                "CLIENT_INQUIRY_ROUTED"
               ]
             }
           }
@@ -65548,7 +65713,8 @@
                 "VENDOR_PAYOUT_DUE",
                 "VENDOR_PAYOUT_APPROVED",
                 "VENDOR_PAYOUT_OVERDUE",
-                "REPLACEMENT_OVERDUE"
+                "REPLACEMENT_OVERDUE",
+                "CLIENT_INQUIRY_ROUTED"
               ]
             }
           }
@@ -66304,6 +66470,34 @@
         },
         "required": [
           "remark"
+        ]
+      },
+      "ConvertAndSubmitDto": {
+        "type": "object",
+        "properties": {
+          "interestedConfirmed": {
+            "type": "boolean",
+            "example": true
+          },
+          "channel": {
+            "type": "string",
+            "enum": [
+              "CALL",
+              "WHATSAPP",
+              "EMAIL",
+              "SMS"
+            ]
+          },
+          "answers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PrescreenAnswerDto"
+            }
+          }
+        },
+        "required": [
+          "interestedConfirmed",
+          "channel"
         ]
       },
       "ApplyLinkResponse": {
@@ -90102,7 +90296,8 @@
               "VENDOR_PAYOUT_DUE",
               "VENDOR_PAYOUT_APPROVED",
               "VENDOR_PAYOUT_OVERDUE",
-              "REPLACEMENT_OVERDUE"
+              "REPLACEMENT_OVERDUE",
+              "CLIENT_INQUIRY_ROUTED"
             ]
           },
           "label": {

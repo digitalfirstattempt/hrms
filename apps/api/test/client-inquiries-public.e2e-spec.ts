@@ -4,6 +4,12 @@ import { ROLES } from '@fa/shared';
 import request from 'supertest';
 import { intakeSubmitsPerIp } from './../src/client-onboarding/intake-throttle.js';
 import { hashOnboardingToken } from './../src/client-onboarding/onboarding-token.js';
+import { jwtSecret } from './../src/auth/session.js';
+import {
+  INQUIRY_STAMP_STALE,
+  INQUIRY_TOO_FAST,
+  inquiryFormStamp,
+} from './../src/client-prospects/inquiry-form-stamp.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import {
   bootApp,
@@ -28,11 +34,18 @@ describe('Public website client inquiries (e2e)', () => {
   let token: string;
 
   const http = () => request(app.getHttpServer());
+  // A form opened five seconds ago (T-2116): past the minimum fill time, signed like the page's own stamp.
+  const stamp = (path: string, ageMs = 5_000) =>
+    inquiryFormStamp(
+      jwtSecret(app.get(ConfigService)),
+      hashOnboardingToken(path),
+      Date.now() - ageMs,
+    );
   const submit = (path: string, body: object) =>
     http()
       .post(`/api/v1/public/client-inquiries/${path}`)
       .set('X-Requested-With', 'fetch')
-      .send(body);
+      .send({ formStamp: stamp(path), ...body });
   const setForm = (on: boolean) =>
     http()
       .put('/api/v1/settings/app/clients.publicInquiries')
@@ -42,6 +55,8 @@ describe('Public website client inquiries (e2e)', () => {
       .expect(200);
 
   beforeAll(async () => {
+    // This file sends more forms than the shipped five an hour per address.
+    process.env.INTAKE_SUBMITS_PER_IP = '30';
     ({ app, prisma } = await bootApp());
     agencyId = await useOwnAgency();
     boss = await createDeepa('BOSS');
@@ -57,6 +72,9 @@ describe('Public website client inquiries (e2e)', () => {
     await prisma.clientProspect.deleteMany({ where: { agencyId } });
     await prisma.clientInquiry.deleteMany({ where: { agencyId } });
     await prisma.clientInquiryRoute.deleteMany({ where: { agencyId } });
+    await prisma.notification.deleteMany({
+      where: { userId: { in: userIds } },
+    });
     await prisma.appSettingChange.deleteMany({ where: { agencyId } });
     await prisma.appSetting.deleteMany({ where: { agencyId } });
     for (const role of [...ROLES].reverse()) {
@@ -109,7 +127,17 @@ describe('Public website client inquiries (e2e)', () => {
     const page = await http()
       .get(`/api/v1/public/client-inquiries/${token}`)
       .expect(200);
-    expect(page.body).toEqual({ agencyName: 'Deepa Staffing' });
+    expect(page.body).toEqual({
+      agencyName: 'Deepa Staffing',
+      formStamp: expect.stringMatching(/^\d+\.[\w-]{43}$/),
+    });
+    // The Owner named the Manager on the Website rule: one notice for the rule.
+    const ruleNotices = await prisma.notification.findMany({
+      where: { userId: manager.id, kind: 'CLIENT_INQUIRY_ROUTED' },
+    });
+    expect(ruleNotices.map((n) => n.message)).toEqual([
+      'You now handle client inquiries with source Website.',
+    ]);
 
     // Neither the source, a client nor an agency can be sent.
     await submit(token, {
@@ -144,6 +172,14 @@ describe('Public website client inquiries (e2e)', () => {
       stage: 'NEW',
       source: 'WEBSITE',
     });
+    // The person it was routed to is told (T-2116).
+    const notice = await prisma.notification.findFirstOrThrow({
+      where: { userId: manager.id, kind: 'CLIENT_INQUIRY_ROUTED' },
+      orderBy: { createdAt: 'desc' },
+    });
+    expect(notice.message).toBe(
+      'A client inquiry from Deepa Logistics (source Website) was routed to you. Its prospect is yours.',
+    );
     const mine = await http()
       .get('/api/v1/client-inquiries?source=WEBSITE')
       .set('Cookie', managerCookie)
@@ -151,6 +187,41 @@ describe('Public website client inquiries (e2e)', () => {
     expect(mine.body.items.map((i: { id: string }) => i.id)).toContain(
       stored.id,
     );
+  });
+
+  it('spam: a filled hidden field is answered but stored nowhere; a form sent too fast, forged or stale is refused (T-2116)', async () => {
+    const count = () => prisma.clientInquiry.count({ where: { agencyId } });
+    const before = await count();
+    const body = {
+      name: 'Deepa',
+      email: 'deepa.spam@example.test',
+      message: 'Cheap backlinks',
+    };
+    const trapped = await submit(token, {
+      ...body,
+      website: 'http://spam.example',
+    }).expect(201);
+    expect(Object.keys(trapped.body)).toEqual(['receivedAt']);
+    const fast = await submit(token, {
+      ...body,
+      formStamp: stamp(token, 500),
+    }).expect(400);
+    expect(fast.body.message).toBe(INQUIRY_TOO_FAST);
+    for (const formStamp of [
+      `${Date.now() - 5_000}.${'A'.repeat(43)}`,
+      stamp(token, 25 * 60 * 60 * 1000),
+      stamp('z'.repeat(43)),
+    ]) {
+      const res = await submit(token, { ...body, formStamp }).expect(400);
+      expect(res.body.message).toBe(INQUIRY_STAMP_STALE);
+    }
+    // No stamp at all is a field error.
+    await http()
+      .post(`/api/v1/public/client-inquiries/${token}`)
+      .set('X-Requested-With', 'fetch')
+      .send(body)
+      .expect(400);
+    expect(await count()).toBe(before);
   });
 
   it('an unknown token and a form the Owner turned off are the same 404', async () => {

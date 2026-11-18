@@ -18,7 +18,12 @@ import { pageArgs, type PaginationQuery } from '../common/pagination.query.js';
 import { isUniqueViolation } from '../common/prisma-errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { eraseCandidate } from './erase-candidate.js';
+import { applicationReference } from '../job-applications/job-applications.service.js';
+import {
+  applicationsOfPerson,
+  eraseCandidate,
+  eraseMatchingApplications,
+} from './erase-candidate.js';
 import type {
   CreatePrivacyRequestDto,
   ListPrivacyRequestsQuery,
@@ -247,6 +252,30 @@ export class PrivacyRequestsService {
       },
     });
     if (c.erasedAt) throw new ConflictException(REQUEST_ERASED);
+    // The person's public job forms (T-2114, D-2311): converted into them, or unconverted with their phone or email.
+    const applications = await this.prisma.jobApplication.findMany({
+      where: applicationsOfPerson({
+        id: request.candidateId,
+        phone: c.phone,
+        email: c.email,
+        agencyId: c.agencyId,
+      }),
+      select: {
+        code: true,
+        name: true,
+        phone: true,
+        email: true,
+        skills: true,
+        note: true,
+        experienceYears: true,
+        source: true,
+        resumeFileName: true,
+        createdAt: true,
+        requirement: { select: { title: true } },
+      },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      take: EXPORT_ROW_CAP,
+    });
     const {
       consentEvents,
       noteLog,
@@ -298,6 +327,12 @@ export class PrivacyRequestsService {
         ...n,
         createdAt: n.createdAt.toISOString(),
       })),
+      jobApplications: applications.map(({ code, requirement, ...a }) => ({
+        ...a,
+        reference: applicationReference(code),
+        job: requirement.title,
+        createdAt: a.createdAt.toISOString(),
+      })),
     };
   }
 
@@ -307,9 +342,9 @@ export class PrivacyRequestsService {
     requestId: string,
     dto: ResolvePrivacyRequestDto,
   ): Promise<PrivacyRequestResponse> {
-    const resumeKey = await this.resolve(caller, requestId, 'COMPLETED', dto);
-    if (resumeKey) {
-      // After the commit: a lost file is a stray, a lost row would be an erasure that did not happen.
+    const resumeKeys = await this.resolve(caller, requestId, 'COMPLETED', dto);
+    // After the commit: a lost file is a stray, a lost row would be an erasure that did not happen.
+    for (const resumeKey of resumeKeys) {
       await this.files.remove(resumeKey).catch((error: unknown) => {
         this.logger.error(
           `Erased candidate resume file was not removed: ${error instanceof Error ? error.name : 'unknown error'}`,
@@ -340,13 +375,13 @@ export class PrivacyRequestsService {
     return toResponse(row);
   }
 
-  /** Returns the resume key to delete when an erasure just completed, else null. */
+  /** Returns the resume keys to delete when an erasure just completed: the candidate's and its matching forms' (T-2114). */
   private async resolve(
     caller: Caller,
     requestId: string,
     status: 'COMPLETED' | 'REJECTED',
     dto: ResolvePrivacyRequestDto,
-  ): Promise<string | null> {
+  ): Promise<string[]> {
     return this.prisma.$transaction(async (tx) => {
       const request = await tx.candidatePrivacyRequest.findFirst({
         where: { id: requestId, candidate: inAgency(caller) },
@@ -363,9 +398,10 @@ export class PrivacyRequestsService {
         },
       });
       if (count === 0) throw new ConflictException(REQUEST_NOT_OPEN);
-      if (status === 'COMPLETED' && request.kind === 'ERASURE')
-        return eraseCandidate(tx, request.candidateId, caller.id);
-      return null;
+      if (status !== 'COMPLETED' || request.kind !== 'ERASURE') return [];
+      const formKeys = await eraseMatchingApplications(tx, request.candidateId);
+      const own = await eraseCandidate(tx, request.candidateId, caller.id);
+      return own ? [own, ...formKeys] : formKeys;
     });
   }
 

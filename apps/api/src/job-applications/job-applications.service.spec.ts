@@ -5,6 +5,7 @@ import {
   ALREADY_CONVERTED,
   applicationReference,
   candidateFromApplication,
+  interestedNote,
   JobApplicationsService,
   MAX_APPLICATIONS_PER_PHONE,
   SOURCE_COUNTS_MAX,
@@ -14,6 +15,7 @@ type Deps = {
   candidates?: object;
   storage?: object;
   limits?: object;
+  submissions?: object;
 };
 
 function build(prisma: object, deps: Deps = {}) {
@@ -23,6 +25,7 @@ function build(prisma: object, deps: Deps = {}) {
     (deps.storage ?? {}) as never,
     (deps.limits ?? {}) as never,
     { emit: vi.fn().mockResolvedValue(undefined) } as never,
+    (deps.submissions ?? {}) as never,
   );
 }
 
@@ -664,8 +667,13 @@ describe('T-1712: views, notices, resume and conversion', () => {
     });
   });
 
-  function convertSetup(app: Record<string, unknown>, role = 'MANAGER') {
+  function convertSetup(
+    app: Record<string, unknown>,
+    role = 'MANAGER',
+    createScreened = vi.fn().mockResolvedValue({ id: 's-1' }),
+  ) {
     const created = { id: 'c-1' };
+    const contactCreate = vi.fn().mockResolvedValue({});
     const candidates = { create: vi.fn().mockResolvedValue(created) };
     const candidateUpdate = vi.fn().mockResolvedValue({});
     const appUpdate = vi.fn().mockResolvedValue({});
@@ -676,6 +684,7 @@ describe('T-1712: views, notices, resume and conversion', () => {
         update: appUpdate,
       },
       candidate: { update: candidateUpdate },
+      candidateContact: { create: contactCreate },
     };
     const prisma = {
       jobApplication: {
@@ -708,9 +717,21 @@ describe('T-1712: views, notices, resume and conversion', () => {
       },
       $transaction: vi.fn((fn: (t: typeof tx) => unknown) => fn(tx)),
     };
-    const service = build(prisma, { candidates });
+    const service = build(prisma, {
+      candidates,
+      submissions: { createScreened },
+    });
     const caller = { ...(staff as object), role } as never;
-    return { service, candidates, candidateUpdate, appUpdate, caller };
+    return {
+      service,
+      candidates,
+      candidateUpdate,
+      appUpdate,
+      contactCreate,
+      createScreened,
+      tx,
+      caller,
+    };
   }
 
   const app = {
@@ -728,6 +749,7 @@ describe('T-1712: views, notices, resume and conversion', () => {
     resumeMimeType: 'application/pdf',
     resumeSizeBytes: 8,
     createdAt: new Date('2026-11-17T00:00:00Z'),
+    requirementId: 'r-1',
     requirement: { title: 'Telecaller' },
   };
 
@@ -753,6 +775,58 @@ describe('T-1712: views, notices, resume and conversion', () => {
       },
     });
     expect(res.candidate).toEqual({ id: 'c-1', code: 7 });
+  });
+
+  it('a plain conversion logs no contact and makes no submission', async () => {
+    const { service, contactCreate, createScreened, caller } =
+      convertSetup(app);
+    await service.convert(caller, 'x');
+    expect(contactCreate).not.toHaveBeenCalled();
+    expect(createScreened).not.toHaveBeenCalled();
+  });
+
+  it('T-2095: one step logs the confirmed Interested contact and puts the candidate forward on the job, in the same transaction', async () => {
+    const { service, contactCreate, createScreened, tx, caller } =
+      convertSetup(app);
+    const answers = [{ questionId: 'q-1', answer: 'Yes' }];
+    await service.convert(caller, 'x', {
+      interestedConfirmed: true,
+      channel: 'CALL',
+      answers,
+    });
+    expect(contactCreate.mock.calls[0]?.[0]).toEqual({
+      data: {
+        candidateId: 'c-1',
+        contactedById: 'u-1',
+        channel: 'CALL',
+        outcome: 'INTERESTED',
+        note: interestedNote('Telecaller', 'APP-0001'),
+      },
+    });
+    expect(createScreened).toHaveBeenCalledWith(
+      caller,
+      { candidateId: 'c-1', requirementId: 'r-1', answers },
+      {
+        db: tx,
+        requireInterested: true,
+        note: 'Put forward from application APP-0001.',
+      },
+    );
+  });
+
+  it('T-2095: a refused submission fails the whole step', async () => {
+    const refusal = new ConflictException('no');
+    const { service, caller } = convertSetup(
+      app,
+      'MANAGER',
+      vi.fn().mockRejectedValue(refusal),
+    );
+    await expect(
+      service.convert(caller, 'x', {
+        interestedConfirmed: true,
+        channel: 'WHATSAPP',
+      }),
+    ).rejects.toBe(refusal);
   });
 
   it('a second conversion is 409 and writes nothing', async () => {

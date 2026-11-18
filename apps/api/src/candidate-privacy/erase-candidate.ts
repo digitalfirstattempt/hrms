@@ -92,3 +92,81 @@ export async function eraseCandidate(
   await tx.$executeRaw`UPDATE "candidate_merges" SET "moved" = ("moved" - 'customFields') #- '{undo,survivorBefore}' WHERE "survivorId" = ${candidateId} OR "loserId" = ${candidateId}`;
   return before.resumeKey;
 }
+
+/**
+ * Where a person's public job forms are, in their agency (T-2114, D-2311): the forms converted into them or moved
+ * onto them by a merge, and the forms nobody converted that share their phone or email. A form converted into
+ * someone else is that person's.
+ */
+export function applicationsOfPerson(person: {
+  id: string;
+  phone: string;
+  email: string | null;
+  agencyId: string;
+}): Prisma.JobApplicationWhereInput {
+  return {
+    requirement: { client: { agencyId: person.agencyId } },
+    OR: [{ candidateId: person.id }, unconvertedMatch(person)],
+  };
+}
+
+function unconvertedMatch(person: {
+  phone: string;
+  email: string | null;
+}): Prisma.JobApplicationWhereInput {
+  return {
+    candidateId: null,
+    OR: [
+      { phone: person.phone },
+      ...(person.email
+        ? [{ email: { equals: person.email, mode: 'insensitive' as const } }]
+        : []),
+    ],
+  };
+}
+
+/**
+ * An erasure request also blanks the public job forms nobody converted that share the person's phone or email in
+ * their agency (T-2114, D-2311), with the blanking `eraseCandidate` gives converted forms, and drops their resume.
+ * Call it before `eraseCandidate`, while the phone and email are still there. Returns the resume keys to delete after
+ * commit. The undo of an import does not call it: that erases records the import made, not a person who asked.
+ */
+export async function eraseMatchingApplications(
+  tx: Prisma.TransactionClient,
+  candidateId: string,
+): Promise<string[]> {
+  const person = await tx.candidate.findUniqueOrThrow({
+    where: { id: candidateId },
+    select: { phone: true, email: true, agencyId: true },
+  });
+  const applications = await tx.jobApplication.findMany({
+    where: {
+      requirement: { client: { agencyId: person.agencyId } },
+      ...unconvertedMatch(person),
+    },
+    select: { id: true, resumeKey: true },
+  });
+  if (applications.length === 0) return [];
+  const ids = applications.map((a) => a.id);
+  await tx.jobApplication.updateMany({
+    where: { id: { in: ids } },
+    data: {
+      name: ERASED_CANDIDATE_NAME,
+      phone: `erased-${candidateId}`,
+      email: null,
+      skills: null,
+      note: null,
+      experienceYears: null,
+      remark: null,
+      resumeKey: null,
+      resumeFileName: null,
+      resumeMimeType: null,
+      resumeSizeBytes: null,
+    },
+  });
+  await tx.jobApplicationRemarkChange.updateMany({
+    where: { applicationId: { in: ids } },
+    data: { fromRemark: null, toRemark: null },
+  });
+  return applications.flatMap((a) => (a.resumeKey ? [a.resumeKey] : []));
+}

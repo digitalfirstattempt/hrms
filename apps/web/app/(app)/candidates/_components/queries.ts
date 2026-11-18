@@ -508,6 +508,25 @@ export function useConvertApplication() {
   });
 }
 
+export type ConvertAndSubmitBody = components["schemas"]["ConvertAndSubmitDto"];
+
+/**
+ * Makes the candidate and puts them forward on the application's job in one step, logging the Interested contact the
+ * caller confirms (`POST /job-applications/:id/convert-and-submit`, T-2095).
+ */
+export function useConvertAndSubmitApplication() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: ConvertAndSubmitBody }) =>
+      unwrap(api.POST("/job-applications/{id}/convert-and-submit", { params: { path: { id } }, body })),
+    onSuccess: () => {
+      invalidateStageDependents(queryClient);
+      void queryClient.invalidateQueries({ queryKey: ["job-applications"] });
+      void queryClient.invalidateQueries({ queryKey: ["candidates"] });
+    },
+  });
+}
+
 /** The resume sent with an application, as a blob (`GET /job-applications/:id/resume`, T-1712). */
 export function useDownloadApplicationResume() {
   return useMutation({
