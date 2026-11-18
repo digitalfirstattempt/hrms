@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { CANDIDATE_GENDERS, CANDIDATE_GENDER_LABEL, CANDIDATE_CV_SHARED_WITH_MAX, CANDIDATE_SECTOR_MAX, CANDIDATE_SOURCES, CANDIDATE_SOURCE_LABEL, type CandidateGender, type CandidateSource } from "@fa/shared";
+import { CANDIDATE_GENDERS, CANDIDATE_GENDER_LABEL, CANDIDATE_CV_SHARED_WITH_MAX, CANDIDATE_SECTOR_MAX, CANDIDATE_SKILLS_MAX, CANDIDATE_SOURCES, CANDIDATE_SOURCE_LABEL, type CandidateGender, type CandidateSource } from "@fa/shared";
 import { toast } from "sonner";
 import { Field, invalidProps } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
@@ -113,7 +113,7 @@ function CandidateForm({ candidate, onCancel, onSaved }: { candidate: Candidate 
     });
   };
 
-  /** Fills the empty name, phone, email, date of birth and gender fields from the resume; what is typed is never overwritten. The recruiter checks it before saving. */
+  /** Fills the empty name, phone, email, date of birth, education, skills and gender fields from the resume; what is typed is never overwritten. The recruiter checks it before saving. */
   const fillFromResume = (file: File) => {
     setParsedNote(null);
     parse.mutate(file, {
@@ -134,6 +134,8 @@ function CandidateForm({ candidate, onCancel, onSaved }: { candidate: Candidate 
         fill("phone", parsed.phone, "mobile number");
         fill("email", parsed.email, "email");
         fill("dateOfBirth", parsed.dateOfBirth, "date of birth");
+        fill("education", parsed.education, "education");
+        fill("skills", parsed.skills, "skills");
         if (parsed.gender && gender === "unknown") {
           setGender(parsed.gender);
           filled.push("gender");
@@ -173,6 +175,7 @@ function CandidateForm({ candidate, onCancel, onSaved }: { candidate: Candidate 
       noticePeriodDays: wholeOrNull(text("noticePeriodDays")),
       currentLocation: text("currentLocation") || null,
       education: text("education") || null,
+      skills: text("skills") || null,
       dateOfBirth: text("dateOfBirth") || null,
       gender: gender === "unknown" ? null : gender,
       sector: text("sector") || null,
@@ -333,6 +336,9 @@ function CandidateForm({ candidate, onCancel, onSaved }: { candidate: Candidate 
             </Select>
           </Field>
         </div>
+        <Field id="skills" label="Skills">
+          <Input id="skills" name="skills" maxLength={CANDIDATE_SKILLS_MAX} defaultValue={candidate?.skills ?? ""} placeholder="Tally, GST filing, Excel" autoComplete="off" />
+        </Field>
         <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
           <Field id="dateOfBirth" label="Date of birth">
             <Input id="dateOfBirth" name="dateOfBirth" type="date" max={todayInIndia()} defaultValue={candidate?.dateOfBirth ?? ""} className="tabular" />

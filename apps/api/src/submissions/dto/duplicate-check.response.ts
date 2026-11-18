@@ -1,5 +1,10 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { STAGES, type Stage } from '@fa/shared';
+import {
+  CONTACT_OUTCOMES,
+  STAGES,
+  type ContactOutcome,
+  type Stage,
+} from '@fa/shared';
 
 /** Most other live applications listed in the warning. */
 export const DUPLICATE_OTHERS_SHOWN = 5;
@@ -43,4 +48,8 @@ export class DuplicateCheckResponse {
   /** Live applications on jobs the caller's scope hides: a count only, no client or job detail (T-1725). */
   @ApiProperty()
   activeElsewhereHidden: number;
+
+  /** The candidate's latest contact outcome; adding to a job needs Interested (T-2057). Null = none logged. */
+  @ApiProperty({ enum: CONTACT_OUTCOMES, nullable: true })
+  lastContactOutcome: ContactOutcome | null;
 }

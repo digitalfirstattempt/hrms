@@ -154,6 +154,19 @@ const TABLES: Record<
         data: { candidateId: to },
       }),
   },
+  jobApplications: {
+    // Applications have no `updatedAt` (T-2096): only their candidate shows whether the merge's move still stands.
+    find: (db, ids) =>
+      db.jobApplication.findMany({
+        where: { id: { in: ids } },
+        select: { id: true, candidateId: true },
+      }),
+    repoint: (db, ids, from, to) =>
+      db.jobApplication.updateMany({
+        where: { id: { in: ids }, candidateId: from },
+        data: { candidateId: to },
+      }),
+  },
 };
 
 /**

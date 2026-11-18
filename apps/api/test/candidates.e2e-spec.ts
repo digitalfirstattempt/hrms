@@ -141,6 +141,7 @@ describe('Candidates (e2e)', () => {
         noticePeriodDays: 30,
         currentLocation: 'Pune',
         education: 'B.Com',
+        skills: null,
         ownsTwoWheeler: true,
         notes: null,
         dateOfBirth: null,

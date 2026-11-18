@@ -16,6 +16,7 @@ type Rows = {
   openPrivacy?: number;
   loserLead?: boolean;
   survivorLead?: boolean;
+  loserApplications?: number;
   loserNotes?: number;
 };
 
@@ -68,6 +69,9 @@ function fakeDb(rows: Rows = {}): Prisma.TransactionClient {
             ? { id: 'lead-s' }
             : null,
       ),
+    },
+    jobApplication: {
+      findMany: vi.fn(async () => ids('app', rows.loserApplications ?? 0)),
     },
   };
   return db as unknown as Prisma.TransactionClient;
@@ -135,6 +139,11 @@ describe('planMerge', () => {
       'L',
     );
     expect(plan.moved.leads).toEqual([]);
+  });
+
+  it('moves every job application converted into the duplicate (T-2096)', async () => {
+    const plan = await planMerge(fakeDb({ loserApplications: 2 }), 'S', 'L');
+    expect(plan.moved.jobApplications).toEqual(['app0', 'app1']);
   });
 
   it('blocks archived, erased, privacy, ticket and vendor conflicts', async () => {
@@ -264,6 +273,7 @@ describe('countsOf', () => {
       tasks: 0,
       vendorTickets: 0,
       leads: 0,
+      jobApplications: 0,
     });
     for (const bad of [null, [], 'x', 3]) {
       expect(

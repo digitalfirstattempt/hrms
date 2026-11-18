@@ -6,7 +6,13 @@ import { ROLES, type InterviewStatus, type Stage } from '@fa/shared';
 import request from 'supertest';
 import { indiaDay } from './../src/common/date-only.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
-import { bootApp, createDeepa, sessionFor, userIds } from './helpers.js';
+import {
+  bootApp,
+  createDeepa,
+  logInterested,
+  sessionFor,
+  userIds,
+} from './helpers.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -110,6 +116,7 @@ describe('Interviews (e2e)', () => {
       phone: randomPhone(),
     });
     expect(candidate.status, JSON.stringify(candidate.body)).toBe(201);
+    await logInterested(prisma, candidate.body.id);
     const res = await post(b.recCookie, '/submissions', {
       candidateId: candidate.body.id,
       requirementId: b.requirement.id,
@@ -143,6 +150,9 @@ describe('Interviews (e2e)', () => {
       where: { submission: mine },
     });
     await prisma.submission.deleteMany({ where: mine });
+    await prisma.candidateContact.deleteMany({
+      where: { candidate: { ownerId: { in: userIds } } },
+    });
     await prisma.candidate.deleteMany({ where: { ownerId: { in: userIds } } });
     await prisma.requirementAssignment.deleteMany({
       where: { userId: { in: userIds } },
@@ -542,6 +552,7 @@ describe('Interviews (e2e)', () => {
         name: uniqueName(),
         phone: randomPhone(),
       }).expect(201);
+      await logInterested(prisma, second.body.id);
       const sub2 = await post(b.recCookie, '/submissions', {
         candidateId: second.body.id,
         requirementId: b.requirement.id,

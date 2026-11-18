@@ -11966,7 +11966,7 @@
             "description": "Invalid input, the candidate or requirement is not one of yours or not open, a required pre-screening answer is missing, or a knockout is not met."
           },
           "409": {
-            "description": "The candidate is already in the pipeline for this requirement, or has already joined."
+            "description": "The candidate is already in the pipeline for this requirement, has already joined, or their latest contact is not Interested."
           }
         },
         "tags": [
@@ -53367,6 +53367,10 @@
             "type": "string",
             "nullable": true
           },
+          "skills": {
+            "type": "string",
+            "nullable": true
+          },
           "ownsTwoWheeler": {
             "type": "boolean",
             "nullable": true
@@ -53491,6 +53495,7 @@
           "noticePeriodDays",
           "currentLocation",
           "education",
+          "skills",
           "ownsTwoWheeler",
           "notes",
           "dateOfBirth",
@@ -53646,6 +53651,11 @@
             "nullable": true,
             "example": "B.Com"
           },
+          "skills": {
+            "type": "string",
+            "nullable": true,
+            "example": "Tally, GST filing, Excel"
+          },
           "ownsTwoWheeler": {
             "type": "boolean",
             "nullable": true
@@ -53769,6 +53779,11 @@
             "nullable": true,
             "example": "B.Com"
           },
+          "skills": {
+            "type": "string",
+            "nullable": true,
+            "example": "Tally, GST filing, Excel"
+          },
           "ownsTwoWheeler": {
             "type": "boolean",
             "nullable": true
@@ -53870,6 +53885,14 @@
               "OTHER"
             ],
             "nullable": true
+          },
+          "skills": {
+            "type": "string",
+            "nullable": true
+          },
+          "education": {
+            "type": "string",
+            "nullable": true
           }
         },
         "required": [
@@ -53878,7 +53901,9 @@
           "phone",
           "email",
           "dateOfBirth",
-          "gender"
+          "gender",
+          "skills",
+          "education"
         ]
       },
       "CandidateFieldType": {
@@ -54326,6 +54351,9 @@
           },
           "leads": {
             "type": "number"
+          },
+          "jobApplications": {
+            "type": "number"
           }
         },
         "required": [
@@ -54336,7 +54364,8 @@
           "privacyRequests",
           "tasks",
           "vendorTickets",
-          "leads"
+          "leads",
+          "jobApplications"
         ]
       },
       "MergePreviewResponse": {
@@ -54576,7 +54605,8 @@
               "NO_RESPONSE",
               "NOT_INTERESTED",
               "DO_NOT_CONTACT",
-              "NOT_CONNECTED"
+              "NOT_CONNECTED",
+              "CONTACTED"
             ]
           },
           "contactedBy": {
@@ -54727,7 +54757,8 @@
               "NO_RESPONSE",
               "NOT_INTERESTED",
               "DO_NOT_CONTACT",
-              "NOT_CONNECTED"
+              "NOT_CONNECTED",
+              "CONTACTED"
             ]
           },
           "note": {
@@ -54812,7 +54843,8 @@
               "NO_RESPONSE",
               "NOT_INTERESTED",
               "DO_NOT_CONTACT",
-              "NOT_CONNECTED"
+              "NOT_CONNECTED",
+              "CONTACTED"
             ]
           },
           "note": {
@@ -55609,13 +55641,27 @@
           },
           "activeElsewhereHidden": {
             "type": "number"
+          },
+          "lastContactOutcome": {
+            "type": "string",
+            "enum": [
+              "INTERESTED",
+              "CALL_BACK_LATER",
+              "NO_RESPONSE",
+              "NOT_INTERESTED",
+              "DO_NOT_CONTACT",
+              "NOT_CONNECTED",
+              "CONTACTED"
+            ],
+            "nullable": true
           }
         },
         "required": [
           "alreadyOnThisJob",
           "joined",
           "activeElsewhere",
-          "activeElsewhereHidden"
+          "activeElsewhereHidden",
+          "lastContactOutcome"
         ]
       },
       "StageChangeResponse": {
@@ -56484,6 +56530,10 @@
             "type": "string",
             "nullable": true
           },
+          "skills": {
+            "type": "string",
+            "nullable": true
+          },
           "dateOfBirth": {
             "type": "string",
             "format": "date",
@@ -56526,6 +56576,7 @@
           "noticePeriodDays",
           "currentLocation",
           "education",
+          "skills",
           "dateOfBirth",
           "gender",
           "sector",

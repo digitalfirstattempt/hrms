@@ -22,6 +22,8 @@ test("a Manager schedules an interview for today and sees it on the dashboard an
   const client = await post("/clients", { name: `Deepa Textiles ${run}`, managerId: me.id });
   const requirement = await createApprovedRequirement(page, { clientId: client.id, title: `Telecaller ${run}`, openings: 1 });
   const candidate = await post("/candidates", { name: candidateName, phone: randomPhone() });
+  // Adding to a job needs an Interested contact (T-2057).
+  await post(`/candidates/${candidate.id}/contacts`, { channel: "CALL", outcome: "INTERESTED" });
   await post("/submissions", { candidateId: candidate.id, requirementId: requirement.id });
 
   await page.goto("/interviews");

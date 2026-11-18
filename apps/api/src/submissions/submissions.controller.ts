@@ -169,13 +169,15 @@ export class SubmissionsController {
   })
   @ApiConflictResponse({
     description:
-      'The candidate is already in the pipeline for this requirement, or has already joined.',
+      'The candidate is already in the pipeline for this requirement, has already joined, or their latest contact is not Interested.',
   })
   create(
     @CurrentUser() user: SessionUser,
     @Body() body: CreateSubmissionDto,
   ): Promise<SubmissionResponse> {
-    return this.submissions.createScreened(user, body);
+    return this.submissions.createScreened(user, body, {
+      requireInterested: true,
+    });
   }
 
   @Post(':id/move')

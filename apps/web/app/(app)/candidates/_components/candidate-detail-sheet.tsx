@@ -220,6 +220,7 @@ function CandidateDetail({ candidateId, onClose, onEdit }: { candidateId: string
     ],
     ["Location", candidate.currentLocation],
     ["Education", candidate.education],
+    ["Skills", candidate.skills],
     ["Date of birth", candidate.dateOfBirth === null ? null : <span key="dob" className="tabular">{`${formatBusinessDay(candidate.dateOfBirth)}${ageLabel(candidate.dateOfBirth)}`}</span>],
     ["Gender", candidate.gender && CANDIDATE_GENDER_LABEL[candidate.gender]],
     ["Source", candidate.source && CANDIDATE_SOURCE_LABEL[candidate.source]],

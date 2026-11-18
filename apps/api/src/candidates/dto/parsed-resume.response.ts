@@ -24,4 +24,12 @@ export class ParsedResumeResponse {
 
   @ApiProperty({ enum: CANDIDATE_GENDERS, nullable: true })
   gender: CandidateGender | null;
+
+  /** Comma-separated items from the resume's skills section (T-1713). */
+  @ApiProperty({ type: String, nullable: true })
+  skills: string | null;
+
+  /** The highest qualification named, such as `B.Com` or `MBA` (T-1713). */
+  @ApiProperty({ type: String, nullable: true })
+  education: string | null;
 }

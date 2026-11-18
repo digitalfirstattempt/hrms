@@ -35,6 +35,7 @@ describe('contactBlock', () => {
               'CALL_BACK_LATER',
               'NO_RESPONSE',
               'NOT_CONNECTED',
+              'CONTACTED',
               'DO_NOT_CONTACT',
             ],
           },

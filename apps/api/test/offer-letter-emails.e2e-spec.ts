@@ -19,6 +19,7 @@ import {
   createDeepa,
   sessionFor,
   userIds,
+  logInterested,
 } from './helpers.js';
 
 type OfferEmail = {
@@ -114,6 +115,7 @@ describe('Offer letter emails (e2e)', () => {
       ...(email && { email }),
     });
     expect(candidate.status, JSON.stringify(candidate.body)).toBe(201);
+    await logInterested(prisma, candidate.body.id);
     const submission = await post(cookies.rec, '/submissions', {
       candidateId: candidate.body.id,
       requirementId,
@@ -216,6 +218,9 @@ describe('Offer letter emails (e2e)', () => {
       where: { submission: mine },
     });
     await prisma.submission.deleteMany({ where: mine });
+    await prisma.candidateContact.deleteMany({
+      where: { candidate: { ownerId: { in: userIds } } },
+    });
     await prisma.candidate.deleteMany({ where: { ownerId: { in: userIds } } });
     await prisma.requirementAssignment.deleteMany({
       where: { userId: { in: userIds } },

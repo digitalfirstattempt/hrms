@@ -5,7 +5,13 @@ import { ROLES, type Stage } from '@fa/shared';
 import request from 'supertest';
 import { addDays, indiaDay, toDbDate } from './../src/common/date-only.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
-import { bootApp, createDeepa, sessionFor, userIds } from './helpers.js';
+import {
+  bootApp,
+  createDeepa,
+  logInterested,
+  sessionFor,
+  userIds,
+} from './helpers.js';
 
 type Submission = {
   id: string;
@@ -119,6 +125,7 @@ describe('Submissions (e2e)', () => {
   async function submitted() {
     const b = await branch();
     const candidate = await addCandidate(b.recCookie);
+    await logInterested(prisma, candidate.id);
     const res = await post(b.recCookie, '/submissions', {
       candidateId: candidate.id,
       requirementId: b.requirement.id,
@@ -198,6 +205,9 @@ describe('Submissions (e2e)', () => {
     await prisma.rejectionReason.deleteMany({
       where: { label: { startsWith: 'Salary ' }, submissions: { none: {} } },
     });
+    await prisma.candidateContact.deleteMany({
+      where: { candidate: { ownerId: { in: userIds } } },
+    });
     await prisma.candidate.deleteMany({ where: { ownerId: { in: userIds } } });
     await prisma.requirementAssignment.deleteMany({
       where: { userId: { in: userIds } },
@@ -241,6 +251,7 @@ describe('Submissions (e2e)', () => {
       const ref = (id: string) =>
         `REQ-${String(codes.find((c) => c.id === id)?.code).padStart(4, '0')}`;
       // The Team Lead puts the recruiter's candidate forward on a second job.
+      await logInterested(prisma, b.candidate.id);
       const res = await post(b.tlCookie, '/submissions', {
         candidateId: b.candidate.id,
         requirementId: other.id,
@@ -324,6 +335,7 @@ describe('Submissions (e2e)', () => {
         'activeElsewhereHidden',
         'alreadyOnThisJob',
         'joined',
+        'lastContactOutcome',
       ]);
       expect(Object.keys(check.body.activeElsewhere[0]).sort()).toEqual([
         'id',
@@ -355,6 +367,7 @@ describe('Submissions (e2e)', () => {
         alreadyOnThisJob: true,
         activeElsewhere: [],
       });
+      await logInterested(prisma, b.candidate.id);
       await post(b.recCookie, '/submissions', {
         candidateId: b.candidate.id,
         requirementId: b.requirement.id,
@@ -373,6 +386,7 @@ describe('Submissions (e2e)', () => {
         `/submissions/duplicate-check?candidateId=${b.candidate.id}&requirementId=${other.id}`,
       ).expect(200);
       expect(check.body).toMatchObject({ joined: true, activeElsewhere: [] });
+      await logInterested(prisma, b.candidate.id);
       const res = await post(b.recCookie, '/submissions', {
         candidateId: b.candidate.id,
         requirementId: other.id,
@@ -407,6 +421,7 @@ describe('Submissions (e2e)', () => {
           `/submissions/duplicate-check?candidateId=${b.candidate.id}&requirementId=${requirementId}`,
         ).expect(200);
       expect((await check(other.id)).body.joined).toBe(true);
+      await logInterested(prisma, b.candidate.id);
       await post(b.recCookie, '/submissions', {
         candidateId: b.candidate.id,
         requirementId: other.id,
@@ -418,6 +433,7 @@ describe('Submissions (e2e)', () => {
         data: { joiningDate: toDbDate(addDays(indiaDay(new Date()), -31)) },
       });
       expect((await check(other.id)).body.joined).toBe(false);
+      await logInterested(prisma, b.candidate.id);
       await post(b.recCookie, '/submissions', {
         candidateId: b.candidate.id,
         requirementId: other.id,
@@ -438,6 +454,7 @@ describe('Submissions (e2e)', () => {
           createdById: b.manager.id,
         },
       });
+      await logInterested(prisma, b.candidate.id);
       await post(b.recCookie, '/submissions', {
         candidateId: b.candidate.id,
         requirementId: other.id,
@@ -491,6 +508,72 @@ describe('Submissions (e2e)', () => {
       });
     });
 
+    it('needs the latest contact to be Interested; the check shows the outcome (T-2057)', async () => {
+      const b = await branch();
+      const candidate = await addCandidate(b.recCookie);
+      const body = {
+        candidateId: candidate.id,
+        requirementId: b.requirement.id,
+      };
+      const check = () =>
+        http()
+          .get(
+            `/api/v1/submissions/duplicate-check?candidateId=${candidate.id}&requirementId=${b.requirement.id}`,
+          )
+          .set('Cookie', b.recCookie)
+          .expect(200);
+      const contact = (outcome: string, note?: string) =>
+        post(b.recCookie, `/candidates/${candidate.id}/contacts`, {
+          channel: 'CALL',
+          outcome,
+          note,
+        }).then((r) => expect(r.status, JSON.stringify(r.body)).toBe(201));
+
+      expect((await check()).body.lastContactOutcome).toBeNull();
+      const none = await post(b.recCookie, '/submissions', body);
+      expect(none.status).toBe(409);
+      expect(none.body.message).toBe(
+        'Log a contact with the outcome Interested before adding this candidate to a job. No contact is logged yet.',
+      );
+
+      await contact('CONTACTED');
+      const contacted = await post(b.recCookie, '/submissions', body);
+      expect(contacted.status).toBe(409);
+      expect(contacted.body.message).toBe(
+        'Log a contact with the outcome Interested before adding this candidate to a job. The last contact was Contacted.',
+      );
+      expect(
+        await prisma.submission.count({ where: { candidateId: candidate.id } }),
+      ).toBe(0);
+
+      await contact('INTERESTED');
+      expect((await check()).body.lastContactOutcome).toBe('INTERESTED');
+      const ok = await post(b.recCookie, '/submissions', body);
+      expect(ok.status, JSON.stringify(ok.body)).toBe(201);
+    });
+
+    it('goes by the latest contact: Interested then Not interested is refused (T-2057)', async () => {
+      const b = await branch();
+      const candidate = await addCandidate(b.recCookie);
+      await logInterested(prisma, candidate.id);
+      // Later than the Interested row, whatever the clock says.
+      await prisma.candidateContact.create({
+        data: {
+          candidateId: candidate.id,
+          contactedById: b.rec.id,
+          channel: 'CALL',
+          outcome: 'NOT_INTERESTED',
+          createdAt: new Date(Date.now() + 60_000),
+        },
+      });
+      const res = await post(b.recCookie, '/submissions', {
+        candidateId: candidate.id,
+        requirementId: b.requirement.id,
+      });
+      expect(res.status).toBe(409);
+      expect(res.body.message).toContain('The last contact was Not interested.');
+    });
+
     it('rejects a bad body (400)', async () => {
       const { recCookie } = await branch();
       const res = await post(recCookie, '/submissions', {
@@ -514,12 +597,14 @@ describe('Submissions (e2e)', () => {
       const candidate = await addCandidate(recCookie);
       const otherCandidate = await addCandidate(otherCookie);
       // Another recruiter's candidate.
+      await logInterested(prisma, candidate.id);
       const theirs = await post(otherCookie, '/submissions', {
         candidateId: candidate.id,
         requirementId: requirement.id,
       }).expect(400);
       expect(theirs.body.message).toBe('Choose one of your candidates.');
       // A requirement they are not assigned to.
+      await logInterested(prisma, otherCandidate.id);
       const notAssigned = await post(otherCookie, '/submissions', {
         candidateId: otherCandidate.id,
         requirementId: requirement.id,
@@ -536,6 +621,7 @@ describe('Submissions (e2e)', () => {
         where: { id: requirement.id },
         data: { status: 'ON_HOLD' },
       });
+      await logInterested(prisma, candidate.id);
       const res = await post(recCookie, '/submissions', {
         candidateId: candidate.id,
         requirementId: requirement.id,
@@ -554,6 +640,7 @@ describe('Submissions (e2e)', () => {
       });
       expect(row).toEqual({ status: 'OPEN', archivedAt: null });
       for (const cookie of [recCookie, bossCookie]) {
+        await logInterested(prisma, candidate.id);
         const res = await post(cookie, '/submissions', {
           candidateId: candidate.id,
           requirementId: requirement.id,
@@ -567,6 +654,7 @@ describe('Submissions (e2e)', () => {
 
     it('refuses the same candidate twice for one requirement (409)', async () => {
       const { candidate, requirement, bossCookie } = await submitted();
+      await logInterested(prisma, candidate.id);
       const res = await post(bossCookie, '/submissions', {
         candidateId: candidate.id,
         requirementId: requirement.id,
@@ -584,6 +672,7 @@ describe('Submissions (e2e)', () => {
         candidateId: candidate.id,
         requirementId: requirement.id,
       };
+      await logInterested(prisma, body.candidateId);
       await post(bossCookie, '/submissions', body).expect(409);
       const check = await get(
         bossCookie,
@@ -594,14 +683,17 @@ describe('Submissions (e2e)', () => {
       // 29 days after the drop is still blocked; an edit of the row does not move the date.
       await dropAt(submission.id, '29 days');
       await prisma.$executeRaw`UPDATE "submissions" SET "updatedAt" = now() WHERE "id" = ${submission.id}`;
+      await logInterested(prisma, body.candidateId);
       await post(bossCookie, '/submissions', body).expect(409);
 
       await dropAt(submission.id, '30 days 1 hour');
       // A fresh edit of the dropped row does not extend the block.
       await prisma.$executeRaw`UPDATE "submissions" SET "updatedAt" = now() WHERE "id" = ${submission.id}`;
+      await logInterested(prisma, body.candidateId);
       const again = await post(bossCookie, '/submissions', body).expect(201);
       expect(again.body.id).not.toBe(submission.id);
       // The new standing row blocks a third, and the old dropped one stays as history.
+      await logInterested(prisma, body.candidateId);
       await post(bossCookie, '/submissions', body).expect(409);
       expect(
         await prisma.submission.count({ where: { candidateId: candidate.id } }),
@@ -625,6 +717,7 @@ describe('Submissions (e2e)', () => {
           stage: 'JOINED',
         },
       });
+      await logInterested(prisma, candidate.id);
       const res = await post(bossCookie, '/submissions', {
         candidateId: candidate.id,
         requirementId: requirement.id,
@@ -666,9 +759,11 @@ describe('Submissions (e2e)', () => {
         data: { rejectionReasonId: reason.id },
       });
       const body = { candidateId: candidate.id, requirementId: requirement.id };
+      await logInterested(prisma, body.candidateId);
       await post(bossCookie, '/submissions', body).expect(409);
 
       await dropAt(submission.id, '31 days');
+      await logInterested(prisma, body.candidateId);
       const again = await post(bossCookie, '/submissions', body).expect(201);
       const path = `/submissions/${again.body.id}/earlier-attempts`;
 

@@ -1,4 +1,8 @@
-import { normalizePhone, type CandidateGender } from '@fa/shared';
+import {
+  CANDIDATE_SKILLS_MAX,
+  normalizePhone,
+  type CandidateGender,
+} from '@fa/shared';
 import { normalizeEmail } from '../auth/email.js';
 import { fromDbDate, toDbDate } from '../common/date-only.js';
 
@@ -12,6 +16,10 @@ export type ParsedResume = {
   email: string | null;
   dateOfBirth: string | null;
   gender: CandidateGender | null;
+  /** Comma-separated items from the resume's skills section (T-1713). */
+  skills: string | null;
+  /** The highest qualification named, as a short label such as `B.Com` or `MBA` (T-1713). */
+  education: string | null;
 };
 
 const MONTHS = [
@@ -113,6 +121,106 @@ function phoneOf(text: string): string | null {
   return null;
 }
 
+/** Section headings that end a skills section. */
+const HEADING =
+  /^(?:academic|achievements?|activities|awards?|career|certifications?|courses?|declaration|education|educational|employment|experience|hobbies|interests|internships?|languages?\s+known|objective|personal|professional\s+experience|profile|projects?|qualifications?|references?|strengths|summary|training|work)\b/i;
+/** A skills heading, optionally followed on the same line by the list (`Key skills: Tally, GST`). */
+const SKILLS_HEADING =
+  /^(?:key|technical|core|it|computer|professional|soft|functional)?\s*skills?(?:\s*set)?(?:\s*(?:&|and)\s*[a-z]+)?\s*[:\-–]?\s*(.*)$/i;
+const SKILL_ITEMS_MAX = 30;
+const SKILL_LENGTH_MAX = 40;
+
+/** Lines after a skills heading up to the next heading, split into short items; null when there is no skills section. */
+function skillsOf(text: string): string | null {
+  const lines = text.split(/\r?\n/).map((l) => l.trim());
+  const start = lines.findIndex((l) => SKILLS_HEADING.test(l));
+  if (start < 0) return null;
+  const body = [SKILLS_HEADING.exec(lines[start])?.[1] ?? ''];
+  for (const line of lines.slice(start + 1, start + 13)) {
+    if (HEADING.test(line) && line.length <= 40) break;
+    body.push(line);
+  }
+  const seen = new Set<string>();
+  const items: string[] = [];
+  for (const line of body) {
+    // "Software: Tally, Excel" keeps only the list after a short label.
+    const list = line.replace(/^[^:]{1,30}:\s*/, '');
+    for (const raw of list.split(/[,;|•·●▪■◦\t]|\s{2,}|\s[-–]\s/)) {
+      const item = raw.replace(/^[\s*>\-–]+/, '').replace(/[.\s]+$/, '');
+      const key = item.toLowerCase();
+      if (
+        item === '' ||
+        item.length > SKILL_LENGTH_MAX ||
+        item.split(/\s+/).length > 4 ||
+        seen.has(key)
+      ) {
+        continue;
+      }
+      seen.add(key);
+      items.push(item);
+    }
+  }
+  let joined = '';
+  for (const item of items.slice(0, SKILL_ITEMS_MAX)) {
+    const next = joined === '' ? item : `${joined}, ${item}`;
+    if (next.length > CANDIDATE_SKILLS_MAX) break;
+    joined = next;
+  }
+  return joined === '' ? null : joined;
+}
+
+/**
+ * Qualifications from highest to lowest; the first level found wins and inside a level the first one in the text.
+ * Short forms that are also words (BE, MA, BA) count only written with dots in capitals (`B.E.`, `M.A.`).
+ */
+const QUALIFICATIONS: readonly (readonly { label: string; re: RegExp }[])[] = [
+  [{ label: 'Ph.D', re: /\bph\.?\s?d\b/i }],
+  [
+    { label: 'MBA', re: /\bm\.?\s?b\.?\s?a\b/i },
+    { label: 'PGDM', re: /\bpgdm\b/i },
+    { label: 'M.Com', re: /\bm\.?\s?com\b/i },
+    { label: 'M.Sc', re: /\bm\.?\s?sc\b/i },
+    { label: 'MCA', re: /\bmca\b/i },
+    { label: 'M.Tech', re: /\bm\.?\s?tech\b/i },
+    { label: 'M.E.', re: /\bM\.E\.?(?![A-Za-z])/ },
+    { label: 'M.A.', re: /\bM\.A\.?(?![A-Za-z])/ },
+  ],
+  [
+    { label: 'B.Tech', re: /\bb\.?\s?tech\b/i },
+    { label: 'B.E.', re: /\bB\.E\.?(?![A-Za-z])/ },
+    { label: 'B.Com', re: /\bb\.?\s?com\b/i },
+    { label: 'B.Sc', re: /\bb\.?\s?sc\b/i },
+    { label: 'BCA', re: /\bbca\b/i },
+    { label: 'BBA', re: /\bb\.?\s?b\.?\s?a\b/i },
+    { label: 'B.Pharm', re: /\bb\.?\s?pharm\b/i },
+    { label: 'LLB', re: /\bll\.?\s?b\b/i },
+    { label: 'MBBS', re: /\bmbbs\b/i },
+    { label: 'B.A.', re: /\bB\.A\.?(?![A-Za-z])/ },
+  ],
+  [
+    { label: 'Diploma', re: /\bdiploma\b/i },
+    { label: 'ITI', re: /\biti\b/i },
+  ],
+  [{ label: '12th', re: /\b(?:12th|xii|hsc|higher\s+secondary)\b/i }],
+  [{ label: '10th', re: /\b(?:10th|ssc|matriculation|secondary\s+school)\b/i }],
+];
+
+/** The highest qualification the text names, or null. Emails and web links are dropped first (`x@m.com`). */
+function educationOf(text: string): string | null {
+  const plain = text
+    .replace(new RegExp(EMAIL.source, 'g'), ' ')
+    .replace(/\b(?:https?:\/\/|www\.)\S+/gi, ' ');
+  for (const level of QUALIFICATIONS) {
+    let best: { label: string; at: number } | null = null;
+    for (const { label, re } of level) {
+      const at = plain.search(re);
+      if (at >= 0 && (!best || at < best.at)) best = { label, at };
+    }
+    if (best) return best.label;
+  }
+  return null;
+}
+
 /** Picks the contact and profile fields out of a resume's plain text. `today` is `YYYY-MM-DD`. */
 export function parseResumeText(text: string, today: string): ParsedResume {
   const email = EMAIL.exec(text);
@@ -122,5 +230,7 @@ export function parseResumeText(text: string, today: string): ParsedResume {
     email: email ? normalizeEmail(email[0]) : null,
     dateOfBirth: dateOfBirthOf(text, today),
     gender: genderOf(text),
+    skills: skillsOf(text),
+    education: educationOf(text),
   };
 }

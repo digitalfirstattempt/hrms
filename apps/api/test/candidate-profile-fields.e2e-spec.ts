@@ -151,6 +151,9 @@ describe('Candidate profile fields (e2e, T-1647)', () => {
           'Mobile: +91 98765 43210',
           'Date of Birth: 10/03/1995',
           'Gender: Female',
+          'Key Skills: Tally, GST filing',
+          'Education',
+          'B.Com 2016',
         ]),
         'Deepa.pdf',
       )
@@ -162,6 +165,8 @@ describe('Candidate profile fields (e2e, T-1647)', () => {
       email: 'deepa.sharma@example.test',
       dateOfBirth: '1995-03-10',
       gender: 'FEMALE',
+      skills: 'Tally, GST filing',
+      education: 'B.Com',
     });
     expect(await mine()).toBe(before);
   });
@@ -224,6 +229,52 @@ describe('Candidate profile fields (e2e, T-1647)', () => {
     // Other outcomes still take no note.
     const plain = await send({ channel: 'CALL', outcome: 'NO_RESPONSE' });
     expect(plain.status).toBe(201);
+  });
+
+  it('saves skills, finds the candidate by a skill, and clears them (T-1713)', async () => {
+    const { cookie } = await recruiter();
+    const skill = `Tally${randomInt(100_000, 999_999)}`;
+    const created = await post(cookie, {
+      name: 'Deepa',
+      phone: randomPhone(),
+      skills: `  ${skill}, GST filing `,
+    });
+    expect(created.status).toBe(201);
+    candidateIds.push(created.body.id);
+    expect(created.body.skills).toBe(`${skill}, GST filing`);
+    const found = await http()
+      .get(`/api/v1/candidates?q=${skill.toLowerCase()}`)
+      .set('Cookie', cookie)
+      .expect(200);
+    expect(found.body.items.map((c: { id: string }) => c.id)).toEqual([
+      created.body.id,
+    ]);
+    const cleared = await http()
+      .patch(`/api/v1/candidates/${created.body.id}`)
+      .set('Cookie', cookie)
+      .set('X-Requested-With', 'fetch')
+      .send({ skills: '' })
+      .expect(200);
+    expect(cleared.body.skills).toBeNull();
+    const long = await post(cookie, {
+      name: 'Deepa',
+      phone: randomPhone(),
+      skills: 'x'.repeat(501),
+    });
+    expect(long.status).toBe(400);
+  });
+
+  it('logs a Contacted outcome without a note (T-1713, FLOW-028)', async () => {
+    const { cookie } = await recruiter();
+    const created = await post(cookie, { name: 'Deepa', phone: randomPhone() });
+    candidateIds.push(created.body.id);
+    const res = await http()
+      .post(`/api/v1/candidates/${created.body.id}/contacts`)
+      .set('Cookie', cookie)
+      .set('X-Requested-With', 'fetch')
+      .send({ channel: 'CALL', outcome: 'CONTACTED' })
+      .expect(201);
+    expect(res.body).toMatchObject({ outcome: 'CONTACTED', note: null });
   });
 
   it('the database refuses a Not connected row without a reason', async () => {

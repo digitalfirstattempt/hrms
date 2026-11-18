@@ -41,6 +41,7 @@ import {
 } from './change-stage.js';
 import { MOVED_MEANWHILE } from './stage-move.js';
 import { earlierPipelines, notifyReuse, reuseLogNote } from './reuse-notice.js';
+import { assertInterestedContact, lastContactOutcome } from './interested-gate.js';
 import { inAgency } from '../common/agency.js';
 import {
   assertWithinSeatCap,
@@ -236,8 +237,8 @@ export class SubmissionsService {
         ? { NOT: { requirementId: query.requirementId } }
         : {}),
     };
-    const [sameJob, joined, others, allCount, visibleCount] = await Promise.all(
-      [
+    const [sameJob, joined, others, allCount, visibleCount, lastContact] =
+      await Promise.all([
         query.requirementId
           ? this.prisma.submission.findFirst({
               where: sameJobBlock(candidate.id, query.requirementId),
@@ -282,13 +283,14 @@ export class SubmissionsService {
         this.prisma.submission.count({
           where: { AND: [othersWhere, submissionScope(caller)] },
         }),
-      ],
-    );
+        lastContactOutcome(this.prisma, candidate.id),
+      ]);
     return {
       alreadyOnThisJob: Boolean(sameJob),
       joined,
       activeElsewhere: others,
       activeElsewhereHidden: Math.max(0, allCount - visibleCount),
+      lastContactOutcome: lastContact,
     };
   }
 
@@ -307,6 +309,8 @@ export class SubmissionsService {
       hideKnockout?: boolean;
       /** The caller already proved the requirement is theirs to use (a published job for a vendor, D-210). */
       requirementChecked?: boolean;
+      /** Staff adding by hand: the latest contact must be Interested (T-2057, D-2241). The vendor portal leaves it off. */
+      requireInterested?: boolean;
     } = {},
   ): Promise<SubmissionResponse> {
     const run = async (tx: Prisma.TransactionClient) => {
@@ -317,6 +321,7 @@ export class SubmissionsService {
         options.note ?? null,
         true,
         options.requirementChecked,
+        options.requireInterested,
       );
       await this.prescreening.recordAnswers(
         tx,
@@ -346,6 +351,8 @@ export class SubmissionsService {
    * caller is refused (400) on a requirement with required pre-screening questions (D-161).
    * A vendor's candidate is also held to the vendor's caps (409, T-880, D-246).
    * `requirementChecked` skips the requirement scope for the vendor portal's published jobs only (T-848, D-210).
+   * `requireInterested` (staff `POST /submissions` only) needs the candidate's latest contact to be Interested, 409
+   * otherwise (T-2057, D-2241); it is checked after the scope, so a candidate outside it still gets the 400.
    */
   async create(
     caller: Caller,
@@ -354,6 +361,7 @@ export class SubmissionsService {
     note: string | null = null,
     screened = false,
     requirementChecked = false,
+    requireInterested = false,
   ): Promise<SubmissionResponse> {
     const candidate = await db.candidate.findFirst({
       where: {
@@ -373,10 +381,19 @@ export class SubmissionsService {
       },
     });
     if (!candidate) throw new BadRequestException(NO_CANDIDATE);
+    if (requireInterested) await assertInterestedContact(db, candidate.id);
     // A vendor's caps are checked under a row lock that must last until the insert commits (D-247).
     if (candidate.vendorId && db === this.prisma) {
       return this.prisma.$transaction((tx) =>
-        this.create(caller, dto, tx, note, screened, requirementChecked),
+        this.create(
+          caller,
+          dto,
+          tx,
+          note,
+          screened,
+          requirementChecked,
+          requireInterested,
+        ),
       );
     }
     const requirement = await db.requirement.findFirst({

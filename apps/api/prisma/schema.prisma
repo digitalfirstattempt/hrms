@@ -2538,6 +2538,8 @@ model Candidate {
   currentLocation  String?
   /// Free text, e.g. "B.Com".
   education        String?
+  /// Comma-separated skills, free text, at most 500 characters (T-1713, FLOW-027). The resume parser suggests it.
+  skills           String?
   ownsTwoWheeler   Boolean?
   notes            String?
   /// Date of birth (T-1647, FLOW-027). Age is worked out from it, never stored.
@@ -2654,7 +2656,6 @@ enum ContactChannel {
   SMS
 }
 
-/// What came of a re-engagement contact (T-843, D-183). DO_NOT_CONTACT ends rediscovery for good.
 /// Where a candidate came from (T-2056). Matches `CANDIDATE_SOURCES` in @fa/shared.
 enum CandidateSource {
   PORTAL
@@ -2671,6 +2672,7 @@ enum CandidateGender {
   OTHER
 }
 
+/// What came of a re-engagement contact (T-843, D-183). DO_NOT_CONTACT ends rediscovery for good. Matches `CONTACT_OUTCOMES` in @fa/shared.
 enum ContactOutcome {
   INTERESTED
   CALL_BACK_LATER
@@ -2679,6 +2681,8 @@ enum ContactOutcome {
   DO_NOT_CONTACT
   /// The call did not connect; a reason is required (T-1647, CHECK candidate_contacts_not_connected_reason).
   NOT_CONNECTED
+  /// The call connected but the candidate has not decided yet; followed up like CALL_BACK_LATER (T-1713, FLOW-028).
+  CONTACTED
 }
 
 /// One attempt to contact a candidate again (T-843, F-110, D-183): who, when, how, and the outcome. Append-only.

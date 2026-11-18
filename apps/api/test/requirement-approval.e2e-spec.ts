@@ -10,6 +10,7 @@ import {
   createDeepa,
   sessionFor,
   userIds,
+  logInterested,
 } from './helpers.js';
 
 function randomPhone(): string {
@@ -88,6 +89,9 @@ describe('Requirement approval (e2e)', () => {
     await prisma.submission.deleteMany({
       where: { requirementId: { in: requirementIds } },
     });
+    await prisma.candidateContact.deleteMany({
+      where: { candidate: { id: { in: candidateIds } } },
+    });
     await prisma.candidate.deleteMany({ where: { id: { in: candidateIds } } });
     await prisma.notification.deleteMany({
       where: { userId: { in: userIds } },
@@ -128,6 +132,7 @@ describe('Requirement approval (e2e)', () => {
       select: { id: true },
     });
     candidateIds.push(candidate.id);
+    await logInterested(prisma, candidate.id);
     const refused = await post(c.boss, '/submissions', {
       candidateId: candidate.id,
       requirementId: id,
@@ -191,6 +196,7 @@ describe('Requirement approval (e2e)', () => {
       select: { id: true },
     });
     candidateIds.push(candidate.id);
+    await logInterested(prisma, candidate.id);
     await post(c.boss, '/submissions', {
       candidateId: candidate.id,
       requirementId: id,

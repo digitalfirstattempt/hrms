@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { PIPELINE_GATE_OUTCOME, notInterestedMessage } from "@fa/shared";
 import { toast } from "sonner";
 import { PrescreenAnswers, firstUnanswered, usePrescreenQuestions } from "@/components/patterns/prescreen-answers";
 import { ErrorNote } from "@/components/patterns/error-note";
@@ -46,7 +47,9 @@ function AddForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: (submis
   const questions = usePrescreenQuestions(requirement?.id ?? null);
   // T-1646: a hint only; the API refuses a repeat application and a joined candidate again on save.
   const duplicates = useDuplicateCheck(candidate?.id ?? null, requirement?.id ?? null).data;
-  const blocked = duplicates?.joined || (requirement !== null && duplicates?.alreadyOnThisJob);
+  // T-2057: only a candidate whose latest contact is Interested can be put forward; the API refuses the rest too.
+  const notInterested = duplicates !== undefined && duplicates.lastContactOutcome !== PIPELINE_GATE_OUTCOME;
+  const blocked = duplicates?.joined || notInterested || (requirement !== null && duplicates?.alreadyOnThisJob);
 
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -89,6 +92,7 @@ function AddForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: (submis
         }}
         error={errors.requirement}
       />
+      {duplicates && notInterested && <ErrorNote>{notInterestedMessage(duplicates.lastContactOutcome)}</ErrorNote>}
       {duplicates?.joined && <ErrorNote>This candidate has already joined, so they cannot be put forward again.</ErrorNote>}
       {requirement && duplicates?.alreadyOnThisJob && <ErrorNote>This candidate is already in the pipeline for this requirement.</ErrorNote>}
       {duplicates && <ActiveElsewhereNote others={duplicates.activeElsewhere} hidden={duplicates.activeElsewhereHidden} />}

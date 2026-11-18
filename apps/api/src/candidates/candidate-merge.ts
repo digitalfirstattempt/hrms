@@ -15,6 +15,7 @@ const EMPTY: MovedIds = {
   tasks: [],
   vendorTickets: [],
   leads: [],
+  jobApplications: [],
 };
 
 export type MergePlan = {
@@ -53,6 +54,7 @@ export function countsOf(moved: Prisma.JsonValue): MergeCounts {
     tasks: count('tasks'),
     vendorTickets: count('vendorTickets'),
     leads: count('leads'),
+    jobApplications: count('jobApplications'),
   };
 }
 
@@ -147,6 +149,7 @@ export function movedIdsOf(moved: Prisma.JsonValue): MovedIds {
     tasks: read('tasks'),
     vendorTickets: read('vendorTickets'),
     leads: read('leads'),
+    jobApplications: read('jobApplications'),
   };
 }
 
@@ -207,6 +210,7 @@ export async function planMerge(
     tickets,
     loserLead,
     survivorLead,
+    applications,
   ] = await Promise.all([
     db.submission.findMany({
       where: { candidateId: loserId },
@@ -243,6 +247,11 @@ export async function planMerge(
     }),
     db.lead.findFirst({
       where: { candidateId: survivorId },
+      select: { id: true },
+    }),
+    // Public job forms converted into the duplicate (T-1712); a person may have applied to many jobs, so all move.
+    db.jobApplication.findMany({
+      where: { candidateId: loserId },
       select: { id: true },
     }),
   ]);
@@ -291,6 +300,7 @@ export async function planMerge(
     tasks: ids(tasks),
     vendorTickets: ids(tickets.filter((t) => t.candidateId === loserId)),
     leads: loserLead && !survivorLead ? [loserLead.id] : [],
+    jobApplications: ids(applications),
   };
   return {
     survivor: { id: survivor.id, code: survivor.code, name: survivor.name },

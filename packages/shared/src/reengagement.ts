@@ -23,7 +23,7 @@ export const CONTACT_CHANNEL_LABEL: Record<ContactChannel, string> = {
 };
 
 /** What came of it. `DO_NOT_CONTACT` takes the candidate off the list for good. */
-export const CONTACT_OUTCOMES = ["INTERESTED", "CALL_BACK_LATER", "NO_RESPONSE", "NOT_INTERESTED", "DO_NOT_CONTACT", "NOT_CONNECTED"] as const;
+export const CONTACT_OUTCOMES = ["INTERESTED", "CALL_BACK_LATER", "NO_RESPONSE", "NOT_INTERESTED", "DO_NOT_CONTACT", "NOT_CONNECTED", "CONTACTED"] as const;
 export type ContactOutcome = (typeof CONTACT_OUTCOMES)[number];
 
 export const CONTACT_OUTCOME_LABEL: Record<ContactOutcome, string> = {
@@ -33,6 +33,7 @@ export const CONTACT_OUTCOME_LABEL: Record<ContactOutcome, string> = {
   NOT_INTERESTED: "Not interested",
   DO_NOT_CONTACT: "Do not contact",
   NOT_CONNECTED: "Not connected",
+  CONTACTED: "Contacted",
 };
 
 /** Outcomes that need a reason in the note (T-1647, FLOW-028). The API and the form read this one list. */
@@ -42,8 +43,11 @@ export function contactNeedsReason(outcome: ContactOutcome): boolean {
   return CONTACT_REASON_OUTCOMES.some((o) => o === outcome);
 }
 
-/** Outcomes that invite another try before the cool-down ends. */
-export const CONTACT_RETRY_OUTCOMES = ["CALL_BACK_LATER", "NO_RESPONSE", "NOT_CONNECTED"] as const satisfies readonly ContactOutcome[];
+/**
+ * Outcomes that invite another try before the cool-down ends. Contacted (T-1713, FLOW-028) means the call connected but
+ * the candidate gave no answer yet, so it is followed up like Call back later.
+ */
+export const CONTACT_RETRY_OUTCOMES = ["CALL_BACK_LATER", "NO_RESPONSE", "NOT_CONNECTED", "CONTACTED"] as const satisfies readonly ContactOutcome[];
 
 /**
  * Days after a contact whose outcome is not in `CONTACT_RETRY_OUTCOMES` (interested, not interested) before the candidate
@@ -70,3 +74,15 @@ export const REENGAGE_CONTACT_FILTER_LABEL: Record<ReengageContactFilter, string
 
 /** Longest contact note. The API and the form read this one number. */
 export const CONTACT_NOTE_MAX = 500;
+
+/**
+ * Adding a candidate to a job by hand needs their latest contact to be Interested (T-2057, FLOW-029). Vendor-portal
+ * submissions, imports, data migration and lead assignment are not held to it: no contact is logged on those paths.
+ */
+export const PIPELINE_GATE_OUTCOME = "INTERESTED" as const satisfies ContactOutcome;
+
+/** The refusal sentence when the latest contact is not Interested; `last` null = no contact logged. The API and the form read it. */
+export function notInterestedMessage(last: ContactOutcome | null): string {
+  const lead = "Log a contact with the outcome Interested before adding this candidate to a job.";
+  return last === null ? `${lead} No contact is logged yet.` : `${lead} The last contact was ${CONTACT_OUTCOME_LABEL[last]}.`;
+}

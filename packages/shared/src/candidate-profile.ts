@@ -15,6 +15,8 @@ export const CANDIDATE_GENDER_LABEL: Record<CandidateGender, string> = {
 
 export const CANDIDATE_SECTOR_MAX = 80;
 export const CANDIDATE_CV_SHARED_WITH_MAX = 120;
+/** Longest skills text, a comma-separated list typed or read from a resume (T-1713, FLOW-027). */
+export const CANDIDATE_SKILLS_MAX = 500;
 
 const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 

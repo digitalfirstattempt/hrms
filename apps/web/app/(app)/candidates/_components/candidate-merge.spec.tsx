@@ -29,7 +29,7 @@ const merge = (over: Record<string, unknown> = {}) => ({
   survivor: { id: "s1", code: 1, name: "Deepa" },
   loser: { id: "d1", code: 2, name: "Deepa Duplicate" },
   mergedBy: { id: "u1", name: "Deepa Manager" },
-  counts: { submissions: 2, notes: 0, contacts: 0, consentEvents: 0, privacyRequests: 0, tasks: 0, vendorTickets: 0, leads: 0 },
+  counts: { submissions: 2, notes: 0, contacts: 0, consentEvents: 0, privacyRequests: 0, tasks: 0, vendorTickets: 0, leads: 0, jobApplications: 0 },
   adoptedVendor: false,
   adoptedCustomFields: 0,
   ...over,

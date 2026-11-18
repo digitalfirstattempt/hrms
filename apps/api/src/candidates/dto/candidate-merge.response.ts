@@ -32,6 +32,7 @@ export class MergeCounts {
   @ApiProperty() tasks: number;
   @ApiProperty() vendorTickets: number;
   @ApiProperty() leads: number;
+  @ApiProperty() jobApplications: number;
 }
 
 export class MergePreviewResponse {

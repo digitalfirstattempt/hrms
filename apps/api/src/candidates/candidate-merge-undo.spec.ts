@@ -12,6 +12,7 @@ const NONE: MovedIds = {
   tasks: [],
   vendorTickets: [],
   leads: [],
+  jobApplications: [],
 };
 
 /** Just enough of the transaction client: every model's `updateMany` answers with a count and records its call. */

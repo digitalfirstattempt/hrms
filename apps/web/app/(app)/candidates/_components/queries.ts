@@ -215,7 +215,7 @@ export function useUploadResume() {
   });
 }
 
-/** Reads a resume for name, phone, email, date of birth and gender (`POST /candidates/resume-parse`, multipart); nothing is stored. */
+/** Reads a resume for name, phone, email, date of birth, gender, skills and education (`POST /candidates/resume-parse`, multipart); nothing is stored. */
 export function useParseResume() {
   return useMutation({
     mutationFn: (file: File) =>

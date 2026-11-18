@@ -155,6 +155,8 @@ test("the Owner offsets an advance against an unpaid invoice, then reverses the 
   };
   const requirement = await createApprovedRequirement(page, { clientId: client.id, title: `Store manager ${run}`, openings: 1 });
   const candidate = await post("/candidates", { name: candidateName, phone: `9${String(Math.floor(Math.random() * 1_000_000_000)).padStart(9, "0")}` });
+  // Adding to a job needs an Interested contact (T-2057).
+  await post(`/candidates/${candidate.id}/contacts`, { channel: "CALL", outcome: "INTERESTED" });
   const submission = await post("/submissions", { candidateId: candidate.id, requirementId: requirement.id });
   await post(`/submissions/${submission.id}/move`, { stage: "SELECTED" });
 
