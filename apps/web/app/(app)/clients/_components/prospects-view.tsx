@@ -6,12 +6,13 @@ import {
   DEFAULT_PAGE_SIZE,
   INQUIRY_SOURCE_LABEL,
   INQUIRY_SOURCES,
+  PROSPECT_PROPOSAL_DIRECTION_LABEL,
   ROLE_LABEL,
   canManage,
   type ClientProspectStage,
   type InquirySource,
 } from "@fa/shared";
-import { Archive, Inbox, Lock, Pencil, Plus, UserCheck } from "lucide-react";
+import { Archive, Inbox, Pencil, Plus, UserCheck } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -19,6 +20,7 @@ import { ArchiveDialog } from "@/components/patterns/archive-dialog";
 import { EmptyState } from "@/components/patterns/empty-state";
 import { Field } from "@/components/patterns/field";
 import { LoadError } from "@/components/patterns/load-error";
+import { OptionPicker, useSettledSearch, type PickerOption } from "@/components/patterns/option-picker";
 import { PageHeader } from "@/components/patterns/page-header";
 import { Pager } from "@/components/patterns/pager";
 import { SearchBox } from "@/components/patterns/search-box";
@@ -32,6 +34,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/api/errors";
 import { formatBusinessDate } from "@/lib/datetime";
+import { basisPointsToPercentInput } from "@/lib/money";
 import { useListParams } from "@/lib/list-params";
 import { useClampPage } from "@/lib/pagination";
 import { useCurrentUser } from "@/lib/session";
@@ -40,11 +43,15 @@ import { ClientsViewSwitch } from "./clients-view-switch";
 import { InquiryFormSheet, ProspectFormSheet } from "./prospect-forms";
 import {
   useArchiveProspect,
+  useClientSearch,
   useConvertProspect,
+  useEmployeeSearch,
   useInquiries,
+  useInquiryClientRoutes,
   useInquiryRoutes,
   useMoveProspect,
   useProspects,
+  useSetInquiryClientRoute,
   useSetInquiryRoute,
   type ClientProspect,
 } from "./prospect-queries";
@@ -63,21 +70,17 @@ const STAGE_TONE: Record<ClientProspectStage, Tone> = {
 };
 
 /**
- * Client prospects, inquiries and their routing (T-1641, D-1641; FLOW-008 to FLOW-010). Owner and
- * Managers only. The API limits rows to the caller's scope and decides every rule; this page only
- * prints what it sends. The tab, filters and page live in the URL.
+ * Client prospects, inquiries and their routing (T-1641, D-1641; FLOW-008 to FLOW-010). The Owner and
+ * Managers run it all; anyone else sees and works only the inquiries routed to them and the prospects
+ * those started (T-1693, D-2250). The API limits rows to the caller's scope and decides every rule; this
+ * page only prints what it sends. The tab, filters and page live in the URL.
  */
 export function ProspectsView() {
   const me = useCurrentUser();
-  if (!canManage(me.role)) {
-    return <EmptyState icon={Lock} title="No access" hint={`${ROLE_LABEL[me.role]} can't open client prospects. Ask your manager if you need it.`} />;
-  }
-  return <ProspectsBody />;
-}
-
-function ProspectsBody() {
+  const manages = canManage(me.role);
   const { searchParams, setParams } = useListParams();
-  const tab: Tab = TABS.find((t) => t === searchParams.get("tab")) ?? "prospects";
+  const tabs = manages ? TABS : TABS.filter((t) => t !== "routing");
+  const tab: Tab = tabs.find((t) => t === searchParams.get("tab")) ?? "prospects";
   const [adding, setAdding] = useState<ClientProspect | "new" | null>(null);
   const [logging, setLogging] = useState(false);
 
@@ -85,16 +88,20 @@ function ProspectsBody() {
     <>
       <PageHeader
         title="Client prospects"
-        description="Companies you hope to win, the inquiries that start them, and who each source goes to."
+        description={manages ? "Companies you hope to win, the inquiries that start them, and who each source or client goes to." : `Client inquiries routed to you and the prospects they started. ${ROLE_LABEL[me.role]}s see only their own.`}
         actions={
           <>
             <ClientsViewSwitch current="prospects" />
-            <Button variant="outline" onClick={() => setLogging(true)}>
-              <Inbox /> Log inquiry
-            </Button>
-            <Button onClick={() => setAdding("new")}>
-              <Plus /> Add prospect
-            </Button>
+            {manages && (
+              <>
+                <Button variant="outline" onClick={() => setLogging(true)}>
+                  <Inbox /> Log inquiry
+                </Button>
+                <Button onClick={() => setAdding("new")}>
+                  <Plus /> Add prospect
+                </Button>
+              </>
+            )}
           </>
         }
       />
@@ -103,15 +110,20 @@ function ProspectsBody() {
           <TabsList>
             <TabsTrigger value="prospects">Prospects</TabsTrigger>
             <TabsTrigger value="inquiries">Inquiries</TabsTrigger>
-            <TabsTrigger value="routing">Routing</TabsTrigger>
+            {manages && <TabsTrigger value="routing">Routing</TabsTrigger>}
           </TabsList>
         </Tabs>
-        {tab === "prospects" && <ProspectList onEdit={setAdding} />}
+        {tab === "prospects" && <ProspectList manages={manages} onEdit={setAdding} />}
         {tab === "inquiries" && <InquiryList />}
-        {tab === "routing" && <RoutingTable />}
+        {tab === "routing" && (
+          <>
+            <RoutingTable />
+            <ClientRoutingTable />
+          </>
+        )}
       </div>
       <ProspectFormSheet prospect={adding === "new" ? null : adding} open={adding !== null} onOpenChange={(isOpen) => !isOpen && setAdding(null)} />
-      <InquiryFormSheet open={logging} onOpenChange={setLogging} />
+      {manages && <InquiryFormSheet open={logging} onOpenChange={setLogging} />}
     </>
   );
 }
@@ -144,7 +156,18 @@ function TableSkeleton() {
   );
 }
 
-function ProspectList({ onEdit }: { onEdit: (prospect: ClientProspect) => void }) {
+/** The proposal fields worth a glance in the list: direction, payout and the next follow-up. */
+function proposalLine(p: ClientProspect): string {
+  return [
+    p.proposalDirection && `Proposal ${PROSPECT_PROPOSAL_DIRECTION_LABEL[p.proposalDirection].toLowerCase()}`,
+    p.proposedPayoutBp != null && `${basisPointsToPercentInput(p.proposedPayoutBp)}% payout`,
+    p.followUpDate && `Follow up ${formatBusinessDate(p.followUpDate)}`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+function ProspectList({ manages, onEdit }: { manages: boolean; onEdit: (prospect: ClientProspect) => void }) {
   const { searchParams, page, setParams } = useListParams();
   const q = searchParams.get("q") ?? "";
   const stage = CLIENT_PROSPECT_STAGES.find((s) => s === searchParams.get("stage"));
@@ -213,6 +236,7 @@ function ProspectList({ onEdit }: { onEdit: (prospect: ClientProspect) => void }
                   <TableCell>
                     <span className="block font-medium">{p.company}</span>
                     <span className="block text-xs text-muted-foreground">{[p.contactName, p.location].filter(Boolean).join(" · ") || "—"}</span>
+                    {proposalLine(p) && <span className="block text-xs text-muted-foreground">{proposalLine(p)}</span>}
                     {p.lostReason && <span className="block text-xs text-muted-foreground">Lost: {p.lostReason}</span>}
                   </TableCell>
                   <TableCell className="whitespace-nowrap">{INQUIRY_SOURCE_LABEL[p.source]}</TableCell>
@@ -241,7 +265,7 @@ function ProspectList({ onEdit }: { onEdit: (prospect: ClientProspect) => void }
                   <TableCell className="whitespace-nowrap">{p.owner.name}</TableCell>
                   <TableCell className="tabular whitespace-nowrap">{formatBusinessDate(p.createdAt.slice(0, 10))}</TableCell>
                   <TableCell className="text-right whitespace-nowrap">
-                    {p.stage === "WON" && !p.clientId && (
+                    {manages && p.stage === "WON" && !p.clientId && (
                       <Button type="button" size="sm" disabled={convert.isPending} aria-label={`Make ${p.company} a client`} onClick={() => onConvert(p)}>
                         <UserCheck /> Make client
                       </Button>
@@ -249,9 +273,11 @@ function ProspectList({ onEdit }: { onEdit: (prospect: ClientProspect) => void }
                     <Button type="button" variant="outline" size="sm" aria-label={`Edit ${p.company}`} onClick={() => onEdit(p)}>
                       <Pencil /> Edit
                     </Button>{" "}
-                    <Button type="button" variant="outline" size="sm" aria-label={`Archive ${p.company}`} onClick={() => setArchiving(p)}>
-                      <Archive /> Archive
-                    </Button>
+                    {manages && (
+                      <Button type="button" variant="outline" size="sm" aria-label={`Archive ${p.company}`} onClick={() => setArchiving(p)}>
+                        <Archive /> Archive
+                      </Button>
+                    )}
                   </TableCell>
                 </TableRow>
               ))}
@@ -327,7 +353,7 @@ function InquiryList() {
       ) : isPending ? (
         <TableSkeleton />
       ) : data.items.length === 0 ? (
-        <EmptyState icon={Inbox} title={filtered ? "No inquiries match these filters" : "No inquiries yet"} hint={filtered ? "Try another source or search." : "Log an inquiry and it goes to the person set for its source."} />
+        <EmptyState icon={Inbox} title={filtered ? "No inquiries match these filters" : "No inquiries yet"} hint={filtered ? "Try another source or search." : "Logged inquiries go to the person set for their client or source."} />
       ) : (
         <div className="rounded-xl border bg-card">
           <Table aria-busy={isFetching}>
@@ -346,6 +372,7 @@ function InquiryList() {
                   <TableCell>
                     <span className="block font-medium">{i.name}</span>
                     <span className="block text-xs text-muted-foreground">{i.company ?? "—"}</span>
+                    {i.client && <span className="block text-xs text-muted-foreground">About client {i.client.name}</span>}
                   </TableCell>
                   <TableCell className="whitespace-nowrap">{INQUIRY_SOURCE_LABEL[i.source]}</TableCell>
                   <TableCell className="max-w-72 min-w-40 whitespace-pre-line break-words">{i.message}</TableCell>
@@ -416,5 +443,108 @@ function RoutingTable() {
         </TableBody>
       </Table>
     </div>
+  );
+}
+
+/** Responsible-client rules (T-1693, D-2250, FLOW-010): inquiries about a client go to the person named here. */
+function ClientRoutingTable() {
+  const [page, setPage] = useState(1);
+  const routes = useInquiryClientRoutes(page, true);
+  const setRoute = useSetInquiryClientRoute();
+  const clientSearch = useSettledSearch();
+  const clients = useClientSearch(clientSearch.q, true);
+  const personSearch = useSettledSearch();
+  const people = useEmployeeSearch(personSearch.q, true);
+  const [client, setClient] = useState<PickerOption | null>(null);
+  const [person, setPerson] = useState<PickerOption | null>(null);
+
+  const onSave = () => {
+    if (!client || !person) return;
+    setRoute.mutate(
+      { clientId: client.id, assigneeId: person.id },
+      {
+        onSuccess: () => {
+          toast.success(`Inquiries about ${client.title} go to ${person.title}.`);
+          setClient(null);
+          setPerson(null);
+        },
+        onError: (e) => toast.error(errorMessage(e)),
+      },
+    );
+  };
+
+  return (
+    <section className="grid grid-cols-[minmax(0,1fr)] gap-4 rounded-xl border bg-card p-4" aria-labelledby="client-rules">
+      <div>
+        <h2 id="client-rules" className="text-base font-semibold">
+          By client
+        </h2>
+        <p className="text-sm text-muted-foreground">An inquiry about one of these clients goes to the person named here, before the source rule. With no rule it goes to the client&apos;s manager.</p>
+      </div>
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-2">
+        <OptionPicker
+          id="ruleClient"
+          label="Client"
+          placeholder="Search your clients"
+          selected={client}
+          onSelect={setClient}
+          typed={clientSearch.typed}
+          onType={clientSearch.setTyped}
+          loadError={clients.error}
+          isPending={clients.isPending}
+          options={clients.data?.items.map((c) => ({ id: c.id, title: c.name, detail: c.city ?? "No city" }))}
+          emptyHint="No client matches."
+        />
+        <OptionPicker
+          id="rulePerson"
+          label="Handled by"
+          placeholder="Search people"
+          selected={person}
+          onSelect={setPerson}
+          typed={personSearch.typed}
+          onType={personSearch.setTyped}
+          loadError={people.error}
+          isPending={people.isPending}
+          options={people.data?.items.map((e) => ({ id: e.id, title: e.name, detail: ROLE_LABEL[e.role] }))}
+          emptyHint="No one matches."
+        />
+      </div>
+      <div>
+        <Button type="button" disabled={!client || !person || setRoute.isPending} onClick={onSave}>
+          {setRoute.isPending ? "Saving…" : "Save client rule"}
+        </Button>
+      </div>
+      {routes.error ? (
+        <LoadError error={routes.error} />
+      ) : routes.isPending ? (
+        <TableSkeleton />
+      ) : routes.data.items.length === 0 ? (
+        <p className="text-sm text-muted-foreground">No client rules yet.</p>
+      ) : (
+        <div className="rounded-xl border">
+          <Table aria-busy={routes.isFetching}>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="text-overline uppercase">Client</TableHead>
+                <TableHead className="text-overline uppercase">Handled by</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {routes.data.items.map((r) => (
+                <TableRow key={r.client.id}>
+                  <TableCell className="font-medium">{r.client.name}</TableCell>
+                  <TableCell>
+                    {r.assignee.name} <span className="text-xs text-muted-foreground">{ROLE_LABEL[r.assignee.role]}</span>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+          <div className="border-t px-4 py-3">
+            <Pager page={routes.data.page} pageSize={routes.data.pageSize} total={routes.data.total} onPage={setPage} />
+          </div>
+        </div>
+      )}
+    </section>
   );
 }

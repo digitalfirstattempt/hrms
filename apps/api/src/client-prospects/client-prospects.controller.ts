@@ -17,6 +17,7 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
 } from '@nestjs/swagger';
+import { ROLES } from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Roles } from '../auth/roles.decorator.js';
@@ -34,18 +35,22 @@ import {
 import { CreateClientInquiryDto } from './dto/create-client-inquiry.dto.js';
 import { CreateClientProspectDto } from './dto/create-client-prospect.dto.js';
 import {
+  InquiryClientParam,
+  InquiryClientRoutePage,
   InquiryRoutesResponse,
   InquirySourceParam,
   SetInquiryRouteDto,
 } from './dto/inquiry-route.dto.js';
+import { PaginationQuery } from '../common/pagination.query.js';
 import { ListClientProspectsQuery } from './dto/list-client-prospects.query.js';
 import { MoveClientProspectDto } from './dto/move-client-prospect.dto.js';
 import { UpdateClientProspectDto } from './dto/update-client-prospect.dto.js';
 
 /**
  * Client prospects (T-1641, D-1641, FLOW-008): Owner and Manager, through `clientProspectScope`
- * (the Owner all, a Manager their own; out of scope = 404). Turning a won prospect into a client
- * also needs the `clients` `create` permission.
+ * (the Owner all, a Manager theirs and their people's; out of scope = 404). Anyone else reads, edits and
+ * moves only the prospects they own, from a routed inquiry (T-1693, D-2250). Turning a won prospect into
+ * a client also needs the `clients` `create` permission.
  */
 @Controller('client-prospects')
 @Roles('BOSS', 'MANAGER')
@@ -53,6 +58,7 @@ export class ClientProspectsController {
   constructor(private readonly prospects: ClientProspectsService) {}
 
   @Get()
+  @Roles(...ROLES)
   @ApiOkResponse({ type: ClientProspectPage })
   list(
     @CurrentUser() user: SessionUser,
@@ -62,6 +68,7 @@ export class ClientProspectsController {
   }
 
   @Get(':id')
+  @Roles(...ROLES)
   @ApiOkResponse({ type: ClientProspectResponse })
   @ApiNotFoundResponse({ description: 'Not found or outside your scope.' })
   findOne(
@@ -82,6 +89,7 @@ export class ClientProspectsController {
   }
 
   @Patch(':id')
+  @Roles(...ROLES)
   @ApiOkResponse({ type: ClientProspectResponse })
   @ApiBadRequestResponse({ description: 'Invalid input.' })
   @ApiNotFoundResponse({
@@ -96,6 +104,7 @@ export class ClientProspectsController {
   }
 
   @Post(':id/stage')
+  @Roles(...ROLES)
   @HttpCode(200)
   @ApiOkResponse({ type: ClientProspectResponse })
   @ApiBadRequestResponse({
@@ -143,13 +152,17 @@ export class ClientProspectsController {
   }
 }
 
-/** Client inquiries (T-1641, D-1641, FLOW-009): the Owner sees all, a Manager the ones routed to them. */
+/**
+ * Client inquiries (T-1641, D-1641, FLOW-009): the Owner sees all, a Manager the ones routed to them or their
+ * people, anyone else the ones routed to them (T-1693, D-2250). Logging one is for the Owner and Managers.
+ */
 @Controller('client-inquiries')
 @Roles('BOSS', 'MANAGER')
 export class ClientInquiriesController {
   constructor(private readonly inquiries: ClientInquiriesService) {}
 
   @Get()
+  @Roles(...ROLES)
   @ApiOkResponse({ type: ClientInquiryPage })
   list(
     @CurrentUser() user: SessionUser,
@@ -181,10 +194,38 @@ export class ClientInquiryRoutesController {
     return this.inquiries.routes(user);
   }
 
+  @Get('clients')
+  @ApiOkResponse({ type: InquiryClientRoutePage })
+  clientRoutes(
+    @CurrentUser() user: SessionUser,
+    @Query() query: PaginationQuery,
+  ): Promise<InquiryClientRoutePage> {
+    return this.inquiries.clientRoutes(user, query);
+  }
+
+  /** Who handles inquiries about one client (T-1693, D-2250). A client outside the caller's scope is 404. */
+  @Put('clients/:clientId')
+  @ApiOkResponse({ type: InquiryClientRoutePage })
+  @ApiBadRequestResponse({
+    description: 'The person is not an active employee.',
+  })
+  @ApiNotFoundResponse({ description: 'The client is not one of yours.' })
+  setClientRoute(
+    @CurrentUser() user: SessionUser,
+    @Param() params: InquiryClientParam,
+    @Body() body: SetInquiryRouteDto,
+  ): Promise<InquiryClientRoutePage> {
+    return this.inquiries.setClientRoute(
+      user,
+      params.clientId,
+      body.assigneeId,
+    );
+  }
+
   @Put(':source')
   @ApiOkResponse({ type: InquiryRoutesResponse })
   @ApiBadRequestResponse({
-    description: 'The person is not an active manager or Owner.',
+    description: 'The person is not an active employee.',
   })
   setRoute(
     @CurrentUser() user: SessionUser,

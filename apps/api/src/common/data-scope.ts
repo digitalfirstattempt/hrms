@@ -1224,8 +1224,8 @@ export function supportRequestScope(
 }
 
 /**
- * Client prospects (T-1641, D-1641): the Owner sees every prospect of the agency; a Manager only the
- * ones they work (`ownerId`). Everyone else none: prospect work is for those who run clients.
+ * Client prospects (T-1641, D-1641, T-1693, D-2250): the Owner sees every prospect of the agency; a Manager the
+ * ones they or the people below them work (`ownerId`); anyone else only the ones they own (a routed inquiry).
  */
 export function clientProspectScope(
   user: Caller,
@@ -1234,17 +1234,20 @@ export function clientProspectScope(
     case 'BOSS':
       return inAgency(user);
     case 'MANAGER':
-      return { ...inAgency(user), ownerId: user.id };
+      return { ...inAgency(user), owner: managerAndBelow(user) };
     case 'TL':
     case 'RECRUITER':
     case 'ACCOUNTS':
-      return NOTHING;
+      return { ...inAgency(user), ownerId: user.id };
     default:
       return unknownRole(user.role);
   }
 }
 
-/** Client inquiries (T-1641, D-1641): the Owner sees the agency's; a Manager the ones routed to them. */
+/**
+ * Client inquiries (T-1641, D-1641, T-1693, D-2250, FLOW-010): the Owner sees the agency's; a Manager the ones routed
+ * to them or the people below them; anyone else only the ones routed to them.
+ */
 export function clientInquiryScope(
   user: Caller,
 ): Prisma.ClientInquiryWhereInput {
@@ -1252,12 +1255,23 @@ export function clientInquiryScope(
     case 'BOSS':
       return inAgency(user);
     case 'MANAGER':
-      return { ...inAgency(user), assigneeId: user.id };
+      return { ...inAgency(user), assignee: managerAndBelow(user) };
     case 'TL':
     case 'RECRUITER':
     case 'ACCOUNTS':
-      return NOTHING;
+      return { ...inAgency(user), assigneeId: user.id };
     default:
       return unknownRole(user.role);
   }
+}
+
+/** A Manager and the people below them (two levels down `users.reportsToId`): who routed work may reach. */
+function managerAndBelow(user: Caller): Prisma.UserWhereInput {
+  return {
+    OR: [
+      { id: user.id },
+      { reportsToId: user.id },
+      { reportsTo: { reportsToId: user.id } },
+    ],
+  };
 }

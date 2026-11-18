@@ -1,22 +1,30 @@
 import {
   CLIENT_PROSPECT_TEXT_MAX,
+  CLIENT_SERVICE_TYPES,
   INQUIRY_SOURCES,
   PHONE_MESSAGE,
   PHONE_PATTERN,
+  PROSPECT_PROPOSAL_DIRECTIONS,
+  type ClientServiceType,
   type InquirySource,
+  type ProspectProposalDirection,
 } from '@fa/shared';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
   IsEmail,
   IsIn,
+  IsInt,
   IsNotEmpty,
   IsOptional,
   IsString,
   Matches,
+  Max,
   MaxLength,
+  Min,
 } from 'class-validator';
 import { toPhone } from '../../candidates/phone.js';
+import { OptionalDay } from '../../common/optional-day.js';
 import { trim, trimOrNull } from '../../common/text.js';
 
 /**
@@ -90,4 +98,45 @@ export class CreateClientProspectDto {
   @IsString()
   @MaxLength(CLIENT_PROSPECT_TEXT_MAX)
   notes?: string | null;
+
+  /** Proposal fields (T-1693, D-2250, FLOW-008). What the prospect would hire for; the client's service type on convert. */
+  @ApiPropertyOptional({ enum: CLIENT_SERVICE_TYPES, nullable: true })
+  @IsOptional()
+  @IsIn(CLIENT_SERVICE_TYPES, { message: 'Choose a valid client type.' })
+  clientType?: ClientServiceType | null;
+
+  /** The proposed payout as a percent of CTC in basis points (1200 = 12%). */
+  @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    minimum: 0,
+    maximum: 10000,
+  })
+  @IsOptional()
+  @IsInt({ message: 'Enter the proposed payout in basis points.' })
+  @Min(0, { message: 'The proposed payout cannot be negative.' })
+  @Max(10000, { message: 'The proposed payout cannot pass 100%.' })
+  proposedPayoutBp?: number | null;
+
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    maxLength: CLIENT_PROSPECT_TEXT_MAX,
+  })
+  @Transform(trimOrNull)
+  @IsOptional()
+  @IsString()
+  @MaxLength(CLIENT_PROSPECT_TEXT_MAX)
+  replacementRemarks?: string | null;
+
+  @ApiPropertyOptional({ enum: PROSPECT_PROPOSAL_DIRECTIONS, nullable: true })
+  @IsOptional()
+  @IsIn(PROSPECT_PROPOSAL_DIRECTIONS, {
+    message: 'Choose who sent the proposal.',
+  })
+  proposalDirection?: ProspectProposalDirection | null;
+
+  /** The next follow-up day, `YYYY-MM-DD` (India business date). */
+  @OptionalDay('follow-up date', '2026-12-01')
+  followUpDate?: string | null;
 }

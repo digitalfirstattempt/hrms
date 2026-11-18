@@ -13,6 +13,7 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
+  IsUUID,
   Matches,
   MaxLength,
 } from 'class-validator';
@@ -21,7 +22,7 @@ import { trim, trimOrNull } from '../../common/text.js';
 
 /**
  * A client inquiry as received (T-1641, D-1641, FLOW-009). The person it goes to is chosen by the
- * routing rule of its source, never sent; the API also opens a prospect for it.
+ * routing rules (the named client's, else its source's; T-1693, D-2250), never sent; the API also opens a prospect.
  */
 export class CreateClientInquiryDto {
   @ApiProperty({ enum: INQUIRY_SOURCES })
@@ -76,4 +77,10 @@ export class CreateClientInquiryDto {
   @IsNotEmpty({ message: 'Enter the inquiry message.' })
   @MaxLength(CLIENT_PROSPECT_TEXT_MAX)
   message: string;
+
+  /** The existing client it is about, if any (T-1693, D-2250): the inquiry routes by that client's rule. */
+  @ApiPropertyOptional({ type: String, format: 'uuid', nullable: true })
+  @IsOptional()
+  @IsUUID('all', { message: 'Choose a valid client.' })
+  clientId?: string | null;
 }

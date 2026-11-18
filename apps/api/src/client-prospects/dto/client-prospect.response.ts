@@ -1,8 +1,12 @@
 import {
   CLIENT_PROSPECT_STAGES,
+  CLIENT_SERVICE_TYPES,
   INQUIRY_SOURCES,
+  PROSPECT_PROPOSAL_DIRECTIONS,
   type ClientProspectStage,
+  type ClientServiceType,
   type InquirySource,
+  type ProspectProposalDirection,
   type Page,
 } from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
@@ -37,6 +41,24 @@ export class ClientProspectResponse {
 
   @ApiProperty({ type: String, nullable: true })
   notes: string | null;
+
+  /** Proposal fields (T-1693, D-2250). */
+  @ApiProperty({ enum: CLIENT_SERVICE_TYPES, nullable: true })
+  clientType: ClientServiceType | null;
+
+  /** Percent of CTC in basis points (1200 = 12%). */
+  @ApiProperty({ type: Number, nullable: true })
+  proposedPayoutBp: number | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  replacementRemarks: string | null;
+
+  @ApiProperty({ enum: PROSPECT_PROPOSAL_DIRECTIONS, nullable: true })
+  proposalDirection: ProspectProposalDirection | null;
+
+  /** `YYYY-MM-DD`. */
+  @ApiProperty({ type: String, format: 'date', nullable: true })
+  followUpDate: string | null;
 
   @ApiProperty({ enum: CLIENT_PROSPECT_STAGES })
   stage: ClientProspectStage;

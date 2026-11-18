@@ -3892,6 +3892,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/client-inquiry-routes/clients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ClientInquiryRoutesController_clientRoutes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/client-inquiry-routes/clients/{clientId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["ClientInquiryRoutesController_setClientRoute"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/client-inquiry-routes/{source}": {
         parameters: {
             query?: never;
@@ -15754,6 +15786,14 @@ export interface components {
             /** @enum {string} */
             source: "WEBSITE" | "REFERRAL" | "MANUAL" | "OTHER";
             notes: string | null;
+            /** @enum {string|null} */
+            clientType: "RECRUITMENT" | "PAYROLL_STAFFING" | "BOTH" | null;
+            proposedPayoutBp: number | null;
+            replacementRemarks: string | null;
+            /** @enum {string|null} */
+            proposalDirection: "RECEIVED" | "SENT" | null;
+            /** Format: date */
+            followUpDate: string | null;
             /** @enum {string} */
             stage: "NEW" | "CONTACTED" | "PROPOSAL" | "NEGOTIATION" | "WON" | "LOST";
             lostReason: string | null;
@@ -15791,6 +15831,17 @@ export interface components {
             /** @enum {string} */
             source: "WEBSITE" | "REFERRAL" | "MANUAL" | "OTHER";
             notes?: string | null;
+            /** @enum {string|null} */
+            clientType?: "RECRUITMENT" | "PAYROLL_STAFFING" | "BOTH" | null;
+            proposedPayoutBp?: number | null;
+            replacementRemarks?: string | null;
+            /** @enum {string|null} */
+            proposalDirection?: "RECEIVED" | "SENT" | null;
+            /**
+             * Format: date
+             * @example 2026-12-01
+             */
+            followUpDate?: string | null;
         };
         UpdateClientProspectDto: {
             /** @example Deepa Textiles Pvt Ltd */
@@ -15808,11 +15859,27 @@ export interface components {
             /** @enum {string} */
             source?: "WEBSITE" | "REFERRAL" | "MANUAL" | "OTHER";
             notes?: string | null;
+            /** @enum {string|null} */
+            clientType?: "RECRUITMENT" | "PAYROLL_STAFFING" | "BOTH" | null;
+            proposedPayoutBp?: number | null;
+            replacementRemarks?: string | null;
+            /** @enum {string|null} */
+            proposalDirection?: "RECEIVED" | "SENT" | null;
+            /**
+             * Format: date
+             * @example 2026-12-01
+             */
+            followUpDate?: string | null;
         };
         MoveClientProspectDto: {
             /** @enum {string} */
             stage: "NEW" | "CONTACTED" | "PROPOSAL" | "NEGOTIATION" | "WON" | "LOST";
             lostReason?: string | null;
+        };
+        InquiryClient: {
+            /** Format: uuid */
+            id: string;
+            name: string;
         };
         ClientInquiryResponse: {
             /** Format: uuid */
@@ -15824,6 +15891,7 @@ export interface components {
             email: string | null;
             phone: string | null;
             message: string;
+            client: components["schemas"]["InquiryClient"] | null;
             assignee: components["schemas"]["PersonSummary"];
             /** Format: uuid */
             prospectId: string | null;
@@ -15848,6 +15916,8 @@ export interface components {
             /** @example +91 98765 43210 */
             phone?: string | null;
             message: string;
+            /** Format: uuid */
+            clientId?: string | null;
         };
         InquiryRouteResponse: {
             /** @enum {string} */
@@ -15856,6 +15926,16 @@ export interface components {
         };
         InquiryRoutesResponse: {
             items: components["schemas"]["InquiryRouteResponse"][];
+        };
+        InquiryClientRouteResponse: {
+            client: components["schemas"]["InquiryClient"];
+            assignee: components["schemas"]["PersonSummary"];
+        };
+        InquiryClientRoutePage: {
+            items: components["schemas"]["InquiryClientRouteResponse"][];
+            total: number;
+            page: number;
+            pageSize: number;
         };
         SetInquiryRouteDto: {
             /** Format: uuid */
@@ -34737,6 +34817,69 @@ export interface operations {
             };
         };
     };
+    ClientInquiryRoutesController_clientRoutes: {
+        parameters: {
+            query?: {
+                page?: number;
+                pageSize?: number;
+                /** @description Search text. */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InquiryClientRoutePage"];
+                };
+            };
+        };
+    };
+    ClientInquiryRoutesController_setClientRoute: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetInquiryRouteDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InquiryClientRoutePage"];
+                };
+            };
+            /** @description The person is not an active employee. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The client is not one of yours. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     ClientInquiryRoutesController_setRoute: {
         parameters: {
             query?: never;
@@ -34760,7 +34903,7 @@ export interface operations {
                     "application/json": components["schemas"]["InquiryRoutesResponse"];
                 };
             };
-            /** @description The person is not an active manager or Owner. */
+            /** @description The person is not an active employee. */
             400: {
                 headers: {
                     [name: string]: unknown;

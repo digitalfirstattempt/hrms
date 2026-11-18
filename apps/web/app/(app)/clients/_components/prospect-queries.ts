@@ -1,3 +1,4 @@
+import { DEFAULT_PAGE_SIZE } from "@fa/shared";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/api/errors";
@@ -99,5 +100,46 @@ export function useSetInquiryRoute() {
     mutationFn: ({ source, assigneeId }: { source: ClientInquiry["source"]; assigneeId: string }) =>
       unwrap(api.PUT("/client-inquiry-routes/{source}", { params: { path: { source } }, body: { assigneeId } })),
     onSuccess: refresh,
+  });
+}
+
+export type InquiryClientRoute = components["schemas"]["InquiryClientRouteResponse"];
+
+/** Responsible-client rules on the caller's clients (T-1693, D-2250), one page at a time. */
+export function useInquiryClientRoutes(page: number, enabled: boolean) {
+  return useQuery({
+    queryKey: [...PROSPECTS, "client-routes", page],
+    queryFn: () => unwrap(api.GET("/client-inquiry-routes/clients", { params: { query: { page, pageSize: DEFAULT_PAGE_SIZE } } })),
+    placeholderData: keepPreviousData,
+    enabled,
+  });
+}
+
+export function useSetInquiryClientRoute() {
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: ({ clientId, assigneeId }: { clientId: string; assigneeId: string }) =>
+      unwrap(api.PUT("/client-inquiry-routes/clients/{clientId}", { params: { path: { clientId } }, body: { assigneeId } })),
+    onSuccess: refresh,
+  });
+}
+
+/** Search the caller's clients for a picker (`GET /clients`, the API's client scope). */
+export function useClientSearch(q: string, enabled: boolean) {
+  return useQuery({
+    queryKey: [...PROSPECTS, "client-search", q],
+    queryFn: () => unwrap(api.GET("/clients", { params: { query: { q: q || undefined, pageSize: 8 } } })),
+    placeholderData: keepPreviousData,
+    enabled,
+  });
+}
+
+/** Search the active people the caller may name on a rule (`GET /employees`, the API's employee scope). */
+export function useEmployeeSearch(q: string, enabled: boolean) {
+  return useQuery({
+    queryKey: [...PROSPECTS, "employee-search", q],
+    queryFn: () => unwrap(api.GET("/employees", { params: { query: { q: q || undefined, pageSize: 8 } } })),
+    placeholderData: keepPreviousData,
+    enabled,
   });
 }
