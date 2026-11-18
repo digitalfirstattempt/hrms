@@ -7,17 +7,26 @@ import {
   ParseUUIDPipe,
   Post,
   Query,
+  UploadedFiles,
   UseGuards,
+  UseInterceptors,
+  applyDecorators,
 } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
+  ApiBody,
+  ApiConsumes,
+  ApiExtraModels,
   ApiConflictResponse,
   ApiCreatedResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiTooManyRequestsResponse,
 } from '@nestjs/swagger';
-import { VENDOR_REGISTRATION_ROLES } from '@fa/shared';
+import {
+  VENDOR_REGISTRATION_DOCUMENT_FIELDS,
+  VENDOR_REGISTRATION_ROLES,
+} from '@fa/shared';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { SessionUser } from '../auth/dto/session-user.response.js';
 import { Public } from '../auth/public.decorator.js';
@@ -28,6 +37,8 @@ import {
   CreateVendorRegistrationLinkDto,
   ListVendorRegistrationLinksQuery,
   RegisterVendorDto,
+  RegisterVendorFormDto,
+  registrationFrom,
 } from './dto/vendor-registration.dto.js';
 import {
   CreatedVendorRegistrationLinkResponse,
@@ -38,11 +49,42 @@ import {
   VendorRegistrationLinkPage,
   VendorRegistrationLinkResponse,
 } from './dto/vendor-registration.response.js';
+import type { RegistrationFiles } from './registration-documents.js';
+import { RegistrationUploadInterceptor } from './registration-upload.interceptor.js';
 import { VendorRegistrationLinksService } from './vendor-registration-links.service.js';
 import { VendorRegistrationPublicService } from './vendor-registration-public.service.js';
 
 const TOO_MANY =
   'Too many requests from this address. `Retry-After` gives the wait in seconds.';
+
+/**
+ * A registration form (T-2065, D-2142): multipart with `data` (the JSON of `RegisterVendorDto`) and the KYC files the
+ * vendor type needs (`VENDOR_REGISTRATION_DOCUMENTS`), PDF, JPG or PNG, 2 MB each.
+ */
+const RegistrationForm = () =>
+  applyDecorators(
+    UseInterceptors(RegistrationUploadInterceptor),
+    ApiExtraModels(RegisterVendorDto),
+    ApiConsumes('multipart/form-data'),
+    ApiBody({
+      schema: {
+        type: 'object',
+        required: ['data'],
+        properties: {
+          data: {
+            type: 'string',
+            description: 'JSON of RegisterVendorDto.',
+          },
+          ...Object.fromEntries(
+            VENDOR_REGISTRATION_DOCUMENT_FIELDS.map((field) => [
+              field,
+              { type: 'string', format: 'binary' },
+            ]),
+          ),
+        },
+      },
+    }),
+  );
 
 /** Staff side of vendor self-registration (T-1905, D-1930): Owner and Managers issue and close links. */
 @Controller('vendor-registration/links')
@@ -102,15 +144,21 @@ export class VendorRegistrationPublicController {
   }
 
   @Post()
+  @RegistrationForm()
   @ApiCreatedResponse({ type: PublicVendorRegistrationReceiptResponse })
   @ApiBadRequestResponse({ description: 'Invalid registration details.' })
   @ApiNotFoundResponse({ description: 'The link is not valid.' })
   @ApiTooManyRequestsResponse({ description: TOO_MANY })
-  register(
+  async register(
     @Param('token', ParseOnboardingTokenPipe) token: string,
-    @Body() body: RegisterVendorDto,
+    @Body() form: RegisterVendorFormDto,
+    @UploadedFiles() files: RegistrationFiles | undefined,
   ): Promise<PublicVendorRegistrationReceiptResponse> {
-    return this.registration.register(token, body);
+    return this.registration.register(
+      token,
+      await registrationFrom(form),
+      files,
+    );
   }
 }
 
@@ -150,14 +198,20 @@ export class VendorPublicRegistrationController {
   }
 
   @Post()
+  @RegistrationForm()
   @ApiCreatedResponse({ type: PublicVendorRegistrationReceiptResponse })
   @ApiBadRequestResponse({ description: 'Invalid registration details.' })
   @ApiNotFoundResponse({ description: 'The page is not available.' })
   @ApiTooManyRequestsResponse({ description: TOO_MANY })
-  register(
+  async register(
     @Param('token', ParseOnboardingTokenPipe) token: string,
-    @Body() body: RegisterVendorDto,
+    @Body() form: RegisterVendorFormDto,
+    @UploadedFiles() files: RegistrationFiles | undefined,
   ): Promise<PublicVendorRegistrationReceiptResponse> {
-    return this.registration.registerPublicly(token, body);
+    return this.registration.registerPublicly(
+      token,
+      await registrationFrom(form),
+      files,
+    );
   }
 }

@@ -1,5 +1,7 @@
 import { GST_STATES } from "./gst-states.js";
 import type { Role } from "./roles.js";
+import type { VendorDocRequestKind } from "./vendor-document-requests.js";
+import type { VendorType } from "./vendor-verification.js";
 
 /**
  * Vendor self-registration through a shareable link (T-1905, D-1930). Owner and Managers issue a link; many vendors may
@@ -46,4 +48,30 @@ export const VENDOR_REGISTRATION_LINK_STATE_LABEL: Record<VendorRegistrationLink
 
 export function canManageVendorRegistration(role: Role): boolean {
   return VENDOR_REGISTRATION_ROLES.some((r) => r === role);
+}
+
+/**
+ * The KYC files a vendor uploads while registering (T-2065, D-2142), by multipart field name. The set follows the vendor
+ * type and every one listed for the type is required: a freelancer sends their own Aadhaar, PAN and a bank proof; a
+ * staffing company sends the company PAN, the authorised person's Aadhaar and PAN, and a bank proof. Each lands as a
+ * submitted document request of `kind` with `label`, so staff review it like any other requested file.
+ */
+export const VENDOR_REGISTRATION_DOCUMENTS = [
+  { field: "aadhaar", kind: "IDENTITY_PROOF", label: "Aadhaar card", types: ["FREELANCER"] },
+  { field: "pan", kind: "PAN_CARD", label: "PAN card", types: ["FREELANCER"] },
+  { field: "companyPan", kind: "OTHER", label: "Company PAN card", types: ["AGENCY"] },
+  { field: "authorisedAadhaar", kind: "IDENTITY_PROOF", label: "Authorised person's Aadhaar card", types: ["AGENCY"] },
+  { field: "authorisedPan", kind: "PAN_CARD", label: "Authorised person's PAN card", types: ["AGENCY"] },
+  { field: "bankProof", kind: "BANK_PROOF", label: "Bank proof (cancelled cheque or statement)", types: ["FREELANCER", "AGENCY"] },
+] as const satisfies readonly { field: string; kind: VendorDocRequestKind; label: string; types: readonly VendorType[] }[];
+
+export type VendorRegistrationDocument = (typeof VENDOR_REGISTRATION_DOCUMENTS)[number];
+export type VendorRegistrationDocumentField = VendorRegistrationDocument["field"];
+
+/** Every multipart file field a registration may carry. */
+export const VENDOR_REGISTRATION_DOCUMENT_FIELDS: readonly VendorRegistrationDocumentField[] = VENDOR_REGISTRATION_DOCUMENTS.map((d) => d.field);
+
+/** The files a vendor of `type` must send, in form order. */
+export function registrationDocumentsFor(type: VendorType): VendorRegistrationDocument[] {
+  return VENDOR_REGISTRATION_DOCUMENTS.filter((d) => (d.types as readonly VendorType[]).includes(type));
 }

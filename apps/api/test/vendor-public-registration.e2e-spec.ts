@@ -5,6 +5,7 @@ import request from 'supertest';
 import { IntakeThrottle } from './../src/client-onboarding/intake-throttle.js';
 import { newOnboardingToken } from './../src/client-onboarding/onboarding-token.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
+import { sendRegistration } from './vendor-registration-fixture.js';
 import {
   bootApp,
   createDeepa,
@@ -18,7 +19,9 @@ import {
 const randomPhone = () =>
   `6${String(randomInt(0, 1_000_000_000)).padStart(9, '0')}`;
 
-const body = (extra: object = {}) => ({
+const body = (
+  extra: Record<string, unknown> = {},
+): Record<string, unknown> => ({
   vendorType: 'FREELANCER',
   name: 'Deepa Public Page',
   city: 'Pune',
@@ -53,11 +56,13 @@ describe('Vendor public registration page (e2e)', () => {
       .set('Cookie', bossCookie)
       .set('X-Requested-With', 'fetch')
       .send({ value: on });
-  const register = (t: string, data: object) =>
-    http()
-      .post(`/api/v1/vendor-registration/agency/${t}`)
-      .set('X-Requested-With', 'fetch')
-      .send(data);
+  const register = (t: string, data: Record<string, unknown>) =>
+    sendRegistration(
+      http()
+        .post(`/api/v1/vendor-registration/agency/${t}`)
+        .set('X-Requested-With', 'fetch'),
+      data,
+    );
 
   beforeAll(async () => {
     ({ app, prisma } = await bootApp({

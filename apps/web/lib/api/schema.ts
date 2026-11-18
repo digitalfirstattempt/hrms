@@ -53784,7 +53784,22 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["RegisterVendorDto"];
+                "multipart/form-data": {
+                    /** @description JSON of RegisterVendorDto. */
+                    data: string;
+                    /** Format: binary */
+                    aadhaar?: string;
+                    /** Format: binary */
+                    pan?: string;
+                    /** Format: binary */
+                    companyPan?: string;
+                    /** Format: binary */
+                    authorisedAadhaar?: string;
+                    /** Format: binary */
+                    authorisedPan?: string;
+                    /** Format: binary */
+                    bankProof?: string;
+                };
             };
         };
         responses: {
@@ -53884,7 +53899,22 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["RegisterVendorDto"];
+                "multipart/form-data": {
+                    /** @description JSON of RegisterVendorDto. */
+                    data: string;
+                    /** Format: binary */
+                    aadhaar?: string;
+                    /** Format: binary */
+                    pan?: string;
+                    /** Format: binary */
+                    companyPan?: string;
+                    /** Format: binary */
+                    authorisedAadhaar?: string;
+                    /** Format: binary */
+                    authorisedPan?: string;
+                    /** Format: binary */
+                    bankProof?: string;
+                };
             };
         };
         responses: {

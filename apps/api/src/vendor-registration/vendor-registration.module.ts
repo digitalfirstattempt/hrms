@@ -3,6 +3,8 @@ import { AppSettingsModule } from '../app-settings/app-settings.module.js';
 import { Clock } from '../auth/login-throttle.js';
 import { IntakeThrottle } from '../client-onboarding/intake-throttle.js';
 import { IntakeThrottleGuard } from '../client-onboarding/intake-throttle.guard.js';
+import { FileStorageService } from '../common/file-storage.service.js';
+import { LimitsModule } from '../limits/limits.module.js';
 import { VendorsModule } from '../vendors/vendors.module.js';
 import {
   VendorRegistrationController,
@@ -15,7 +17,7 @@ import { VendorRegistrationPublicService } from './vendor-registration-public.se
 
 /** Vendor self-registration through a shared link (T-1905, D-1930) or the agency's public page (T-2049, D-2141). */
 @Module({
-  imports: [VendorsModule, AppSettingsModule],
+  imports: [VendorsModule, AppSettingsModule, LimitsModule],
   controllers: [
     VendorRegistrationController,
     VendorRegistrationPublicController,
@@ -28,6 +30,7 @@ import { VendorRegistrationPublicService } from './vendor-registration-public.se
     IntakeThrottle,
     IntakeThrottleGuard,
     Clock,
+    FileStorageService,
   ],
 })
 export class VendorRegistrationModule {}

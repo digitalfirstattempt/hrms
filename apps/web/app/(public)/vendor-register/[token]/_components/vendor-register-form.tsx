@@ -1,6 +1,6 @@
 "use client";
 
-import { INDIAN_STATE_NAMES, VENDOR_MAX_WORKING_LOCATIONS, VENDOR_TYPES, VENDOR_TYPE_LABEL, type VendorType } from "@fa/shared";
+import { INDIAN_STATE_NAMES, registrationDocumentsFor, VENDOR_MAX_WORKING_LOCATIONS, VENDOR_TYPES, VENDOR_TYPE_LABEL, type VendorRegistrationDocumentField, type VendorType } from "@fa/shared";
 import { CheckCircle2, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Field } from "@/components/patterns/field";
@@ -12,7 +12,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { ApiError, errorMessage } from "@/lib/api/errors";
-import { useRegisterVendor, useRegistrationLink, type RegisterVendorBody, type RegistrationKind } from "./queries";
+import { DOCUMENT_ACCEPT, documentProblem } from "@/lib/document-file";
+import { useRegisterVendor, useRegistrationLink, type RegisterVendorBody, type RegistrationForm, type RegistrationKind } from "./queries";
 
 type Row = { key: number; city: string; state: string };
 
@@ -55,6 +56,9 @@ function RegisterCard({ kind, token, agencyName }: { kind: RegistrationKind; tok
   const [rows, setRows] = useState<Row[]>([{ key: 0, city: "", state: "" }]);
   const [nextKey, setNextKey] = useState(1);
   const [reference, setReference] = useState<string | null>(null);
+  // A document the browser can already tell is wrong (type, size), by field; the API checks every file again.
+  const [fileProblems, setFileProblems] = useState<Partial<Record<VendorRegistrationDocumentField, string>>>({});
+  const documents = registrationDocumentsFor(type);
 
   if (reference) {
     return (
@@ -76,8 +80,25 @@ function RegisterCard({ kind, token, agencyName }: { kind: RegistrationKind; tok
     const form = new FormData(event.currentTarget);
     const text = (name: string) => String(form.get(name) ?? "").trim();
     const optional = (name: string) => text(name) || null;
+    const files: RegistrationForm["files"] = {};
+    const problems: typeof fileProblems = {};
+    for (const doc of documents) {
+      const file = form.get(doc.field);
+      if (file instanceof File && file.size > 0) {
+        const problem = documentProblem(file);
+        if (problem) problems[doc.field] = problem;
+        else files[doc.field] = file;
+      } else problems[doc.field] = `${doc.label} is needed.`;
+    }
+    setFileProblems(problems);
+    if (Object.keys(problems).length > 0) {
+      event.currentTarget.querySelector<HTMLElement>(`#doc-${Object.keys(problems)[0]}`)?.focus();
+      return;
+    }
     register.mutate(
       {
+        files,
+        body: {
         vendorType: type,
         name: text("name"),
         contactName: text("contactName"),
@@ -90,6 +111,7 @@ function RegisterCard({ kind, token, agencyName }: { kind: RegistrationKind; tok
         basePin: text("basePin"),
         gstin: optional("gstin"),
         workingLocations: rows.filter((r) => r.city.trim() || r.state).map((r) => ({ city: r.city.trim(), state: r.state as RegisterVendorBody["baseState"] })),
+        },
       },
       { onSuccess: (receipt) => setReference(receipt.reference) },
     );
@@ -102,7 +124,7 @@ function RegisterCard({ kind, token, agencyName }: { kind: RegistrationKind; tok
     <Card className="w-full max-w-xl">
       <CardHeader>
         <CardTitle className="text-lg">Register with {agencyName}</CardTitle>
-        <CardDescription>Tell us who you are and where you work. Fields marked * are needed. Documents and bank details come later, after we have reviewed this.</CardDescription>
+        <CardDescription>Tell us who you are and where you work, and upload your KYC documents. Fields marked * are needed. Bank account details come later, after we have reviewed this.</CardDescription>
       </CardHeader>
       <CardContent>
         <Form error={register.error} onSubmit={onSubmit} aria-label="Vendor registration" className="grid gap-4">
@@ -191,6 +213,23 @@ function RegisterCard({ kind, token, agencyName }: { kind: RegistrationKind; tok
                 <Plus /> Add another city
               </Button>
             )}
+          </fieldset>
+          <fieldset className="grid gap-3">
+            <legend className="text-overline text-muted-foreground uppercase">Documents</legend>
+            <p className="text-xs text-muted-foreground">PDF, JPG or PNG, up to 2 MB each. Only the agency&apos;s reviewers can open them.</p>
+            {documents.map((doc) => (
+              <Field key={doc.field} id={`doc-${doc.field}`} name={doc.field} label={doc.label} required error={fileProblems[doc.field] ?? null}>
+                <Input
+                  id={`doc-${doc.field}`}
+                  name={doc.field}
+                  type="file"
+                  accept={DOCUMENT_ACCEPT}
+                  required
+                  onChange={() => setFileProblems((all) => ({ ...all, [doc.field]: undefined }))}
+                  className="text-sm"
+                />
+              </Field>
+            ))}
           </fieldset>
           <FormErrorNote />
           <Button type="submit" disabled={register.isPending}>

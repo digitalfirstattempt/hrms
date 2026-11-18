@@ -15,6 +15,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { ChangeLog } from "@/components/patterns/change-log";
 import { DocRequestFiles } from "@/components/patterns/doc-request-files";
+import { FilePreviewDialog } from "@/components/patterns/file-preview-dialog";
 import { Field, invalidProps } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
 import { LoadError } from "@/components/patterns/load-error";
@@ -53,6 +54,8 @@ export function VendorDocumentRequests({ vendor, canWrite }: { vendor: Vendor; c
   const history = useVendorDocRequestHistory(vendor.id, page);
   const download = useDownloadDocRequestFile(vendor.id);
   const [dialogue, setDialogue] = useState<Dialogue | null>(null);
+  // The file open in the preview (T-2065, D-2142): fetched through the same scoped download route, shown in place.
+  const [preview, setPreview] = useState<{ title: string; load: () => Promise<Blob> } | null>(null);
   const rejected = vendor.verificationStatus === "REJECTED";
 
   return (
@@ -87,6 +90,7 @@ export function VendorDocumentRequests({ vendor, canWrite }: { vendor: Vendor; c
                 files={request.files}
                 downloading={download.isPending}
                 onDownload={(file) => download.mutate({ id: request.id, fileId: file.id }, { onSuccess: (blob) => saveBlob(blob, file.fileName), onError: (e) => toast.error(errorMessage(e)) })}
+                onPreview={(file) => setPreview({ title: `${request.label}: ${file.fileName}`, load: () => download.mutateAsync({ id: request.id, fileId: file.id }) })}
               />
               {canWrite && request.canAct && (
                 <div className="flex flex-wrap gap-2">
@@ -129,6 +133,7 @@ export function VendorDocumentRequests({ vendor, canWrite }: { vendor: Vendor; c
           {history.data.total > history.data.pageSize && <Pager page={history.data.page} pageSize={history.data.pageSize} total={history.data.total} onPage={setPage} />}
         </div>
       )}
+      <FilePreviewDialog title={preview?.title ?? null} load={preview?.load ?? null} onClose={() => setPreview(null)} />
       <Dialog open={dialogue !== null} onOpenChange={(open) => !open && setDialogue(null)}>
         <DialogContent>
           {dialogue?.kind === "new" && <NewRequestForm key="new" vendor={vendor} onDone={() => setDialogue(null)} />}

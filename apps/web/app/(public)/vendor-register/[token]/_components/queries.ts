@@ -1,3 +1,4 @@
+import type { VendorRegistrationDocumentField } from "@fa/shared";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api/client";
 import { ApiError, unwrap } from "@/lib/api/errors";
@@ -24,11 +25,27 @@ export function useRegistrationLink(kind: RegistrationKind, token: string) {
   });
 }
 
+/** A registration: the details and the KYC files by field name (T-2065, D-2142). */
+export type RegistrationForm = { body: RegisterVendorBody; files: Partial<Record<VendorRegistrationDocumentField, File>> };
+
+/** Sends the form as multipart: `data` is the JSON of the details, each file goes in its own field. */
+function formData({ body, files }: RegistrationForm): FormData {
+  const form = new FormData();
+  form.append("data", JSON.stringify(body));
+  for (const [field, file] of Object.entries(files)) if (file) form.append(field, file);
+  return form;
+}
+
 export function useRegisterVendor(kind: RegistrationKind, token: string) {
   return useMutation({
-    mutationFn: (body: RegisterVendorBody) =>
-      kind === "link"
-        ? unwrap(api.POST("/vendor-registration/public/{token}", { params: { path: { token } }, body }))
-        : unwrap(api.POST("/vendor-registration/agency/{token}", { params: { path: { token } }, body })),
+    mutationFn: (input: RegistrationForm) => {
+      const params = { path: { token } };
+      // The generated type lists the form fields; the real body is the multipart form.
+      const body = { data: "" };
+      const bodySerializer = () => formData(input);
+      return kind === "link"
+        ? unwrap(api.POST("/vendor-registration/public/{token}", { params, body, bodySerializer }))
+        : unwrap(api.POST("/vendor-registration/agency/{token}", { params, body, bodySerializer }));
+    },
   });
 }

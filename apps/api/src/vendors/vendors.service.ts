@@ -463,7 +463,7 @@ export class VendorsService {
   /**
    * A vendor that registered itself through a shared link (T-1905, D-1930). The link fixes the agency and the
    * managing staff member; the vendor starts in review like a staff add, with source SHARED_LINK. Returns only
-   * the human code, nothing else of the row.
+   * the human code, nothing else of the row. `inTransaction` adds the registration's documents (T-2065).
    */
   async registerThroughLink(
     link: {
@@ -473,6 +473,10 @@ export class VendorsService {
       createdById: string;
     },
     dto: CreateVendorDto,
+    inTransaction?: (
+      tx: Prisma.TransactionClient,
+      vendorId: string,
+    ) => Promise<void>,
   ): Promise<{ code: number }> {
     await this.assertActiveManager({ agencyId: link.agencyId }, link.ownerId);
     const row = await this.prisma.$transaction((tx) =>
@@ -483,6 +487,7 @@ export class VendorsService {
         actorId: link.createdById,
         source: 'SHARED_LINK',
         registrationLinkId: link.id,
+        inTransaction,
       }),
     );
     return { code: row.code };
@@ -495,6 +500,10 @@ export class VendorsService {
   async registerPublicly(
     agency: { agencyId: string; ownerId: string },
     dto: CreateVendorDto,
+    inTransaction?: (
+      tx: Prisma.TransactionClient,
+      vendorId: string,
+    ) => Promise<void>,
   ): Promise<{ code: number }> {
     const row = await this.prisma.$transaction((tx) =>
       this.insert(tx, dto, {
@@ -503,6 +512,7 @@ export class VendorsService {
         actorId: agency.ownerId,
         source: 'PUBLIC_LINK',
         registrationLinkId: null,
+        inTransaction,
       }),
     );
     return { code: row.code };

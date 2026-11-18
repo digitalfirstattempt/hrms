@@ -40810,9 +40810,42 @@
         "requestBody": {
           "required": true,
           "content": {
-            "application/json": {
+            "multipart/form-data": {
               "schema": {
-                "$ref": "#/components/schemas/RegisterVendorDto"
+                "type": "object",
+                "required": [
+                  "data"
+                ],
+                "properties": {
+                  "data": {
+                    "type": "string",
+                    "description": "JSON of RegisterVendorDto."
+                  },
+                  "aadhaar": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "pan": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "companyPan": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "authorisedAadhaar": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "authorisedPan": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "bankProof": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
               }
             }
           }
@@ -40914,9 +40947,42 @@
         "requestBody": {
           "required": true,
           "content": {
-            "application/json": {
+            "multipart/form-data": {
               "schema": {
-                "$ref": "#/components/schemas/RegisterVendorDto"
+                "type": "object",
+                "required": [
+                  "data"
+                ],
+                "properties": {
+                  "data": {
+                    "type": "string",
+                    "description": "JSON of RegisterVendorDto."
+                  },
+                  "aadhaar": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "pan": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "companyPan": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "authorisedAadhaar": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "authorisedPan": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "bankProof": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
               }
             }
           }

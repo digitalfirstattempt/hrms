@@ -4,9 +4,17 @@ import {
   hashOnboardingToken,
 } from '../client-onboarding/onboarding-token.js';
 import { AppSettingsService } from '../app-settings/app-settings.service.js';
+import { FileStorageService } from '../common/file-storage.service.js';
+import { LimitsService } from '../limits/limits.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { VendorsService } from '../vendors/vendors.service.js';
 import type { RegisterVendorDto } from './dto/vendor-registration.dto.js';
+import {
+  createRegistrationRequests,
+  removeStored,
+  storeRegistrationDocuments,
+  type RegistrationFiles,
+} from './registration-documents.js';
 import type {
   PublicVendorRegistrationAgencyResponse,
   PublicVendorRegistrationLinkResponse,
@@ -24,7 +32,44 @@ export class VendorRegistrationPublicService {
     private readonly prisma: PrismaService,
     private readonly vendors: VendorsService,
     private readonly settings: AppSettingsService,
+    private readonly storage: FileStorageService,
+    private readonly limits: LimitsService,
   ) {}
+
+  /**
+   * Writes the vendor with its KYC files (T-2065, D-2142): the files are checked and stored first, then the vendor row
+   * and one submitted document request per file go in one transaction; the files are removed if that fails.
+   */
+  private async withDocuments(
+    agencyId: string,
+    actorId: string,
+    dto: RegisterVendorDto,
+    files: RegistrationFiles | undefined,
+    write: (
+      inTransaction: Parameters<VendorsService['registerPublicly']>[2],
+    ) => Promise<{ code: number }>,
+  ): Promise<PublicVendorRegistrationReceiptResponse> {
+    const stored = await storeRegistrationDocuments(
+      this.storage,
+      // The column's default when the form names none.
+      dto.vendorType ?? 'AGENCY',
+      files,
+    );
+    try {
+      const { code } = await write((tx, vendorId) =>
+        createRegistrationRequests(
+          tx,
+          this.limits,
+          { vendorId, agencyId, actorId },
+          stored,
+        ),
+      );
+      return { reference: `VEN-${String(code).padStart(4, '0')}` };
+    } catch (error) {
+      await removeStored(this.storage, stored);
+      throw error;
+    }
+  }
 
   private async open(token: string, now: Date) {
     const link = await this.prisma.vendorRegistrationLink.findFirst({
@@ -61,11 +106,18 @@ export class VendorRegistrationPublicService {
   async register(
     token: string,
     dto: RegisterVendorDto,
+    files: RegistrationFiles | undefined,
     now = new Date(),
   ): Promise<PublicVendorRegistrationReceiptResponse> {
     const link = await this.open(token, now);
-    const { code } = await this.vendors.registerThroughLink(link, dto);
-    return { reference: `VEN-${String(code).padStart(4, '0')}` };
+    return this.withDocuments(
+      link.agencyId,
+      link.createdById,
+      dto,
+      files,
+      (inTransaction) =>
+        this.vendors.registerThroughLink(link, dto, inTransaction),
+    );
   }
 
   /**
@@ -105,9 +157,16 @@ export class VendorRegistrationPublicService {
   async registerPublicly(
     token: string,
     dto: RegisterVendorDto,
+    files: RegistrationFiles | undefined,
   ): Promise<PublicVendorRegistrationReceiptResponse> {
     const agency = await this.openAgency(token);
-    const { code } = await this.vendors.registerPublicly(agency, dto);
-    return { reference: `VEN-${String(code).padStart(4, '0')}` };
+    return this.withDocuments(
+      agency.agencyId,
+      agency.ownerId,
+      dto,
+      files,
+      (inTransaction) =>
+        this.vendors.registerPublicly(agency, dto, inTransaction),
+    );
   }
 }
