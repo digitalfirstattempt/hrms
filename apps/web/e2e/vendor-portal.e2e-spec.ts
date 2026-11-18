@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { API_URL, WRITE_HEADERS } from "./env";
 import { createApprovedRequirement } from "./requirements-fixture";
 import { signInAs } from "./users";
-import { approveVendor, VENDOR_PASSWORD, vendorPage, type PortalVendor } from "./vendor-fixture";
+import { approveVendor, giveVendorLoginAndAccept, VENDOR_PASSWORD, vendorPage, type PortalVendor } from "./vendor-fixture";
 
 const PDF = Buffer.from("%PDF-1.7\nDeepa resume\n%%EOF\n");
 
@@ -23,10 +23,10 @@ async function createVendorWithLogin(page: Page, label: string, sourcing: object
   });
   expect(created.ok(), "add vendor").toBe(true);
   const { id } = (await created.json()) as { id: string };
-  // Only an approved vendor may be given jobs or put candidates forward (D-295).
+  // Only an approved vendor may be given jobs or put candidates forward (D-295), and approval waits for the vendor's
+  // own acceptance of the agreement in force (D-1710, D-1718).
+  await giveVendorLoginAndAccept(page, id, email);
   await approveVendor(page, id);
-  const login = await page.request.post(`${API_URL}/vendors/${id}/login`, { data: { email, password: VENDOR_PASSWORD }, headers: WRITE_HEADERS });
-  expect(login.ok(), "give the vendor a login").toBe(true);
   return { id, name, email };
 }
 

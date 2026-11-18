@@ -29409,6 +29409,31 @@
         ]
       }
     },
+    "/vendor-agreement-terms/current/pdf": {
+      "get": {
+        "operationId": "VendorAgreementTermsController_currentPdf",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The PDF, as an attachment.",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The version in force has no PDF."
+          }
+        },
+        "tags": [
+          "VendorAgreementTerms"
+        ]
+      }
+    },
     "/vendor-agreement-terms": {
       "post": {
         "operationId": "VendorAgreementTermsController_publish",
@@ -29418,7 +29443,40 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PublishVendorAgreementTermsDto"
+                "type": "object",
+                "required": [
+                  "body"
+                ],
+                "properties": {
+                  "body": {
+                    "type": "string",
+                    "maxLength": 20000
+                  },
+                  "file": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "The PDF of this version, at most 2 MB (multipart only)."
+                  }
+                }
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "body"
+                ],
+                "properties": {
+                  "body": {
+                    "type": "string",
+                    "maxLength": 20000
+                  },
+                  "file": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "The PDF of this version, at most 2 MB (multipart only)."
+                  }
+                }
               }
             }
           }
@@ -29433,6 +29491,9 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "No text, or a file that is empty, not a PDF or over 2 MB."
           },
           "403": {
             "description": "Not a platform admin."
@@ -33117,6 +33178,37 @@
           },
           "409": {
             "description": "The version in force changed."
+          }
+        },
+        "tags": [
+          "VendorPortalProfile"
+        ]
+      }
+    },
+    "/vendor-portal/agreement/pdf": {
+      "get": {
+        "operationId": "VendorPortalProfileController_agreementPdf",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The PDF, as an attachment.",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid vendor session."
+          },
+          "403": {
+            "description": "Only the main vendor login."
+          },
+          "404": {
+            "description": "The version in force has no PDF."
           }
         },
         "tags": [
@@ -41212,6 +41304,43 @@
         ]
       }
     },
+    "/vendor-registration/public/{token}/agreement/pdf": {
+      "get": {
+        "operationId": "VendorRegistrationPublicController_linkAgreementPdf",
+        "parameters": [
+          {
+            "name": "token",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The PDF, as an attachment.",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The link is not valid, or the version has no PDF."
+          },
+          "429": {
+            "description": "Too many requests from this address. `Retry-After` gives the wait in seconds."
+          }
+        },
+        "tags": [
+          "VendorRegistrationPublic"
+        ]
+      }
+    },
     "/vendor-registration/public-page": {
       "get": {
         "operationId": "VendorRegistrationPublicPageController_page",
@@ -41226,6 +41355,30 @@
                 }
               }
             }
+          }
+        },
+        "tags": [
+          "VendorRegistrationPublicPage"
+        ]
+      }
+    },
+    "/vendor-registration/public-page/link": {
+      "post": {
+        "operationId": "VendorRegistrationPublicPageController_makeLink",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedVendorPublicRegistrationPageResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the Owner makes the link."
           }
         },
         "tags": [
@@ -41339,6 +41492,43 @@
           },
           "404": {
             "description": "The page is not available."
+          },
+          "429": {
+            "description": "Too many requests from this address. `Retry-After` gives the wait in seconds."
+          }
+        },
+        "tags": [
+          "VendorPublicRegistration"
+        ]
+      }
+    },
+    "/vendor-registration/agency/{token}/agreement/pdf": {
+      "get": {
+        "operationId": "VendorPublicRegistrationController_agencyAgreementPdf",
+        "parameters": [
+          {
+            "name": "token",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The PDF, as an attachment.",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The page is not available, or the version has no PDF."
           },
           "429": {
             "description": "Too many requests from this address. `Retry-After` gives the wait in seconds."
@@ -75645,6 +75835,23 @@
           "reason"
         ]
       },
+      "VendorAgreementPdfResponse": {
+        "type": "object",
+        "properties": {
+          "fileName": {
+            "type": "string",
+            "example": "vendor-agreement-v2.pdf"
+          },
+          "sizeBytes": {
+            "type": "number",
+            "example": 120000
+          }
+        },
+        "required": [
+          "fileName",
+          "sizeBytes"
+        ]
+      },
       "VendorAgreementTermsResponse": {
         "type": "object",
         "properties": {
@@ -75659,24 +75866,22 @@
             "type": "string",
             "nullable": true,
             "format": "date-time"
+          },
+          "pdf": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/VendorAgreementPdfResponse"
+              }
+            ]
           }
         },
         "required": [
           "version",
           "body",
-          "publishedAt"
-        ]
-      },
-      "PublishVendorAgreementTermsDto": {
-        "type": "object",
-        "properties": {
-          "body": {
-            "type": "string",
-            "maxLength": 20000
-          }
-        },
-        "required": [
-          "body"
+          "publishedAt",
+          "pdf"
         ]
       },
       "VendorDraftLocation": {
@@ -79280,6 +79485,15 @@
             "type": "string",
             "nullable": true,
             "description": "When the version in force was published; null for the built-in first version."
+          },
+          "pdf": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/VendorAgreementPdfResponse"
+              }
+            ]
           }
         },
         "required": [
@@ -79289,7 +79503,8 @@
           "accepted",
           "state",
           "body",
-          "effectiveFrom"
+          "effectiveFrom",
+          "pdf"
         ]
       },
       "AcceptVendorAgreementDto": {
@@ -87506,6 +87721,9 @@
           "agencyName": {
             "type": "string"
           },
+          "agreement": {
+            "$ref": "#/components/schemas/VendorAgreementTermsResponse"
+          },
           "expiresAt": {
             "type": "string",
             "format": "date-time"
@@ -87513,6 +87731,7 @@
         },
         "required": [
           "agencyName",
+          "agreement",
           "expiresAt"
         ]
       },
@@ -87613,6 +87832,10 @@
           "basePin": {
             "type": "string",
             "example": "411001"
+          },
+          "acceptedAgreementVersion": {
+            "type": "number",
+            "example": 1
           }
         },
         "required": [
@@ -87623,7 +87846,8 @@
           "contactEmail",
           "registeredAddress",
           "baseState",
-          "basePin"
+          "basePin",
+          "acceptedAgreementVersion"
         ]
       },
       "PublicVendorRegistrationReceiptResponse": {
@@ -87643,6 +87867,24 @@
           "enabled": {
             "type": "boolean"
           },
+          "hasLink": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled",
+          "hasLink"
+        ]
+      },
+      "CreatedVendorPublicRegistrationPageResponse": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "hasLink": {
+            "type": "boolean"
+          },
           "token": {
             "type": "string"
           },
@@ -87653,6 +87895,7 @@
         },
         "required": [
           "enabled",
+          "hasLink",
           "token",
           "path"
         ]
@@ -87662,10 +87905,14 @@
         "properties": {
           "agencyName": {
             "type": "string"
+          },
+          "agreement": {
+            "$ref": "#/components/schemas/VendorAgreementTermsResponse"
           }
         },
         "required": [
-          "agencyName"
+          "agencyName",
+          "agreement"
         ]
       },
       "RegisterAgencyDto": {

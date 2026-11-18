@@ -7,6 +7,7 @@ import {
   ParseUUIDPipe,
   Post,
   Query,
+  StreamableFile,
   UploadedFiles,
   UseGuards,
   UseInterceptors,
@@ -19,8 +20,10 @@ import {
   ApiExtraModels,
   ApiConflictResponse,
   ApiCreatedResponse,
+  ApiForbiddenResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
+  ApiProduces,
   ApiTooManyRequestsResponse,
 } from '@nestjs/swagger';
 import {
@@ -33,6 +36,8 @@ import { Public } from '../auth/public.decorator.js';
 import { Roles } from '../auth/roles.decorator.js';
 import { IntakeThrottleGuard } from '../client-onboarding/intake-throttle.guard.js';
 import { ParseOnboardingTokenPipe } from '../client-onboarding/onboarding-token.js';
+import { storedFileDownload } from '../common/stored-file-download.js';
+import { AGREEMENT_MIME_TYPES } from '../vendors/agreement-file.js';
 import {
   CreateVendorRegistrationLinkDto,
   ListVendorRegistrationLinksQuery,
@@ -41,6 +46,7 @@ import {
   registrationFrom,
 } from './dto/vendor-registration.dto.js';
 import {
+  CreatedVendorPublicRegistrationPageResponse,
   CreatedVendorRegistrationLinkResponse,
   PublicVendorRegistrationAgencyResponse,
   VendorPublicRegistrationPageResponse,
@@ -50,6 +56,10 @@ import {
   VendorRegistrationLinkResponse,
 } from './dto/vendor-registration.response.js';
 import type { RegistrationFiles } from './registration-documents.js';
+import {
+  OpenAgencyPageGuard,
+  OpenRegistrationLinkGuard,
+} from './registration-token.guard.js';
 import { RegistrationUploadInterceptor } from './registration-upload.interceptor.js';
 import { VendorRegistrationLinksService } from './vendor-registration-links.service.js';
 import { VendorRegistrationPublicService } from './vendor-registration-public.service.js';
@@ -143,7 +153,28 @@ export class VendorRegistrationPublicController {
     return this.registration.link(token);
   }
 
+  /** The PDF of the agreement in force, to read before ticking it (T-2066, D-2202). Only on an open link. */
+  @Get('agreement/pdf')
+  @ApiProduces(...AGREEMENT_MIME_TYPES)
+  @ApiOkResponse({
+    description: 'The PDF, as an attachment.',
+    schema: { type: 'string', format: 'binary' },
+  })
+  @ApiNotFoundResponse({
+    description: 'The link is not valid, or the version has no PDF.',
+  })
+  @ApiTooManyRequestsResponse({ description: TOO_MANY })
+  async linkAgreementPdf(
+    @Param('token', ParseOnboardingTokenPipe) token: string,
+  ): Promise<StreamableFile> {
+    return storedFileDownload(
+      await this.registration.agreementPdf('link', token),
+    );
+  }
+
   @Post()
+  // Checked before the form is read, so a bad link never buffers a file (T-2090).
+  @UseGuards(OpenRegistrationLinkGuard)
   @RegistrationForm()
   @ApiCreatedResponse({ type: PublicVendorRegistrationReceiptResponse })
   @ApiBadRequestResponse({ description: 'Invalid registration details.' })
@@ -162,7 +193,10 @@ export class VendorRegistrationPublicController {
   }
 }
 
-/** Staff read the agency's always-on public registration page link (T-2049, D-2141): Owner and Managers. */
+/**
+ * Staff read the agency's always-on public registration page (T-2049, D-2141): Owner and Managers. The Owner makes its
+ * link (T-2090, D-2200).
+ */
 @Controller('vendor-registration/public-page')
 @Roles(...VENDOR_REGISTRATION_ROLES)
 export class VendorRegistrationPublicPageController {
@@ -174,6 +208,16 @@ export class VendorRegistrationPublicPageController {
     @CurrentUser() user: SessionUser,
   ): Promise<VendorPublicRegistrationPageResponse> {
     return this.links.publicPage(user);
+  }
+
+  /** Makes the page's link, shown only in this answer; a link made before stops working. Owner only (T-2090, D-2200). */
+  @Post('link')
+  @ApiCreatedResponse({ type: CreatedVendorPublicRegistrationPageResponse })
+  @ApiForbiddenResponse({ description: 'Only the Owner makes the link.' })
+  makeLink(
+    @CurrentUser() user: SessionUser,
+  ): Promise<CreatedVendorPublicRegistrationPageResponse> {
+    return this.links.makePublicPageLink(user);
   }
 }
 
@@ -197,7 +241,28 @@ export class VendorPublicRegistrationController {
     return this.registration.agency(token);
   }
 
+  /** The PDF of the agreement in force (T-2066, D-2202). Only while the page is open. */
+  @Get('agreement/pdf')
+  @ApiProduces(...AGREEMENT_MIME_TYPES)
+  @ApiOkResponse({
+    description: 'The PDF, as an attachment.',
+    schema: { type: 'string', format: 'binary' },
+  })
+  @ApiNotFoundResponse({
+    description: 'The page is not available, or the version has no PDF.',
+  })
+  @ApiTooManyRequestsResponse({ description: TOO_MANY })
+  async agencyAgreementPdf(
+    @Param('token', ParseOnboardingTokenPipe) token: string,
+  ): Promise<StreamableFile> {
+    return storedFileDownload(
+      await this.registration.agreementPdf('agency', token),
+    );
+  }
+
   @Post()
+  // Checked before the form is read, so a bad token or a closed page never buffers a file (T-2090).
+  @UseGuards(OpenAgencyPageGuard)
   @RegistrationForm()
   @ApiCreatedResponse({ type: PublicVendorRegistrationReceiptResponse })
   @ApiBadRequestResponse({ description: 'Invalid registration details.' })

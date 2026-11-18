@@ -1,11 +1,15 @@
-import { Body, Controller, Get, Post } from '@nestjs/common';
+import { Body, Controller, Get, Post, StreamableFile } from '@nestjs/common';
 import {
   ApiConflictResponse,
   ApiCreatedResponse,
   ApiForbiddenResponse,
+  ApiNotFoundResponse,
   ApiOkResponse,
+  ApiProduces,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
+import { storedFileDownload } from '../common/stored-file-download.js';
+import { AGREEMENT_MIME_TYPES } from '../vendors/agreement-file.js';
 import { VendorPortal } from '../auth/audience.decorator.js';
 import { CurrentVendor } from '../auth/current-vendor.decorator.js';
 import type { VendorSession } from '../auth/vendor-session.js';
@@ -46,6 +50,20 @@ export class VendorPortalProfileController {
     @CurrentVendor() vendor: VendorSession,
   ): Promise<PortalAgreementResponse> {
     return this.portal.agreement(vendor);
+  }
+
+  /** The PDF of the version in force, to read before accepting (T-2066, D-2202). Main login only, like the text. */
+  @Get('agreement/pdf')
+  @ApiProduces(...AGREEMENT_MIME_TYPES)
+  @ApiOkResponse({
+    description: 'The PDF, as an attachment.',
+    schema: { type: 'string', format: 'binary' },
+  })
+  @ApiNotFoundResponse({ description: 'The version in force has no PDF.' })
+  @ApiUnauthorizedResponse({ description: 'No valid vendor session.' })
+  @ApiForbiddenResponse({ description: 'Only the main vendor login.' })
+  async agreementPdf(): Promise<StreamableFile> {
+    return storedFileDownload(await this.terms.currentPdf());
   }
 
   /** The vendor accepts the agreement in force itself (T-1718, D-1718). Main login only; the vendor comes from the session. */

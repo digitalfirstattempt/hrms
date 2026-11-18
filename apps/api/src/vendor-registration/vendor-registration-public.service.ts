@@ -5,8 +5,10 @@ import {
 } from '../client-onboarding/onboarding-token.js';
 import { AppSettingsService } from '../app-settings/app-settings.service.js';
 import { FileStorageService } from '../common/file-storage.service.js';
+import type { StoredFile } from '../common/stored-file-download.js';
 import { LimitsService } from '../limits/limits.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { VendorAgreementTermsService } from '../vendors/vendor-agreement-terms.service.js';
 import { VendorsService } from '../vendors/vendors.service.js';
 import type { RegisterVendorDto } from './dto/vendor-registration.dto.js';
 import {
@@ -34,6 +36,7 @@ export class VendorRegistrationPublicService {
     private readonly settings: AppSettingsService,
     private readonly storage: FileStorageService,
     private readonly limits: LimitsService,
+    private readonly terms: VendorAgreementTermsService,
   ) {}
 
   /**
@@ -46,9 +49,11 @@ export class VendorRegistrationPublicService {
     dto: RegisterVendorDto,
     files: RegistrationFiles | undefined,
     write: (
+      vendor: Omit<RegisterVendorDto, 'acceptedAgreementVersion'>,
       inTransaction: Parameters<VendorsService['registerPublicly']>[2],
     ) => Promise<{ code: number }>,
   ): Promise<PublicVendorRegistrationReceiptResponse> {
+    const { acceptedAgreementVersion, ...vendor } = dto;
     const stored = await storeRegistrationDocuments(
       this.storage,
       // The column's default when the form names none.
@@ -56,14 +61,21 @@ export class VendorRegistrationPublicService {
       files,
     );
     try {
-      const { code } = await write((tx, vendorId) =>
-        createRegistrationRequests(
+      const { code } = await write(vendor, async (tx, vendorId) => {
+        // The agreement the vendor ticked is locked with the vendor (T-1702, D-2201).
+        await this.terms.acceptAtRegistration(
+          tx,
+          vendorId,
+          acceptedAgreementVersion,
+          `${vendor.contactName} <${vendor.contactEmail}>`,
+        );
+        await createRegistrationRequests(
           tx,
           this.limits,
           { vendorId, agencyId, actorId },
           stored,
-        ),
-      );
+        );
+      });
       return { reference: `VEN-${String(code).padStart(4, '0')}` };
     } catch (error) {
       await removeStored(this.storage, stored);
@@ -71,7 +83,8 @@ export class VendorRegistrationPublicService {
     }
   }
 
-  private async open(token: string, now: Date) {
+  /** The open link behind a token, or the one 404 (also the guard's check before the upload is read, T-2090). */
+  async open(token: string, now = new Date()) {
     const link = await this.prisma.vendorRegistrationLink.findFirst({
       where: {
         tokenHash: hashOnboardingToken(token),
@@ -100,6 +113,7 @@ export class VendorRegistrationPublicService {
     return {
       agencyName: link.agency.name,
       expiresAt: link.expiresAt.toISOString(),
+      agreement: await this.terms.current(),
     };
   }
 
@@ -115,8 +129,8 @@ export class VendorRegistrationPublicService {
       link.createdById,
       dto,
       files,
-      (inTransaction) =>
-        this.vendors.registerThroughLink(link, dto, inTransaction),
+      (vendor, inTransaction) =>
+        this.vendors.registerThroughLink(link, vendor, inTransaction),
     );
   }
 
@@ -124,9 +138,12 @@ export class VendorRegistrationPublicService {
    * The agency behind a public page token (T-2049, D-2141), with the Owner who manages its vendors. An unknown token, an
    * archived agency, a page the Owner turned off or an agency with no active Owner are one and the same 404.
    */
-  private async openAgency(token: string) {
+  async openAgency(token: string) {
     const agency = await this.prisma.agency.findFirst({
-      where: { vendorRegistrationToken: token, archivedAt: null },
+      where: {
+        vendorRegistrationTokenHash: hashOnboardingToken(token),
+        archivedAt: null,
+      },
       select: {
         id: true,
         name: true,
@@ -149,9 +166,19 @@ export class VendorRegistrationPublicService {
     return { agencyId: agency.id, agencyName: agency.name, ownerId: owner.id };
   }
 
+  /** The agreement PDF for a vendor on an open link or page (T-2066, D-2202); anything else is the one 404. */
+  async agreementPdf(
+    kind: 'link' | 'agency',
+    token: string,
+  ): Promise<StoredFile> {
+    if (kind === 'link') await this.open(token);
+    else await this.openAgency(token);
+    return this.terms.currentPdf();
+  }
+
   async agency(token: string): Promise<PublicVendorRegistrationAgencyResponse> {
     const { agencyName } = await this.openAgency(token);
-    return { agencyName };
+    return { agencyName, agreement: await this.terms.current() };
   }
 
   async registerPublicly(
@@ -165,8 +192,8 @@ export class VendorRegistrationPublicService {
       agency.ownerId,
       dto,
       files,
-      (inTransaction) =>
-        this.vendors.registerPublicly(agency, dto, inTransaction),
+      (vendor, inTransaction) =>
+        this.vendors.registerPublicly(agency, vendor, inTransaction),
     );
   }
 }

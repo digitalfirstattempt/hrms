@@ -1,7 +1,7 @@
 "use client";
 
 import { INDIAN_STATE_NAMES, registrationDocumentsFor, VENDOR_MAX_WORKING_LOCATIONS, VENDOR_TYPES, VENDOR_TYPE_LABEL, type VendorRegistrationDocumentField, type VendorType } from "@fa/shared";
-import { CheckCircle2, Plus, Trash2 } from "lucide-react";
+import { CheckCircle2, FileText, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Field } from "@/components/patterns/field";
 import { Form, FormErrorNote } from "@/components/patterns/form";
@@ -13,7 +13,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { ApiError, errorMessage } from "@/lib/api/errors";
 import { DOCUMENT_ACCEPT, documentProblem } from "@/lib/document-file";
-import { useRegisterVendor, useRegistrationLink, type RegisterVendorBody, type RegistrationForm, type RegistrationKind } from "./queries";
+import { formatFileSize } from "@/lib/file-size";
+import { saveBlob } from "@/lib/save-blob";
+import { useDownloadRegistrationAgreementPdf, useRegisterVendor, useRegistrationLink, type RegisterVendorBody, type RegistrationAgreement, type RegistrationForm, type RegistrationKind } from "./queries";
 
 type Row = { key: number; city: string; state: string };
 
@@ -46,11 +48,27 @@ export function VendorRegisterForm({ kind = "link", token }: { kind?: Registrati
       </Card>
     );
   }
-  return <RegisterCard kind={kind} token={token} agencyName={link.data.agencyName} />;
+  return <RegisterCard kind={kind} token={token} agencyName={link.data.agencyName} agreement={link.data.agreement} onAgreementChanged={() => link.refetch()} />;
 }
 
-function RegisterCard({ kind, token, agencyName }: { kind: RegistrationKind; token: string; agencyName: string }) {
+function RegisterCard({
+  kind,
+  token,
+  agencyName,
+  agreement,
+  onAgreementChanged,
+}: {
+  kind: RegistrationKind;
+  token: string;
+  agencyName: string;
+  agreement: RegistrationAgreement;
+  onAgreementChanged: () => void;
+}) {
   const register = useRegisterVendor(kind, token);
+  const downloadPdf = useDownloadRegistrationAgreementPdf(kind, token);
+  // Unchecked by default and never remembered (Excel Vendor Agreement step 4): the vendor ticks it for this version.
+  const [agreed, setAgreed] = useState(false);
+  const [agreementProblem, setAgreementProblem] = useState<string | null>(null);
   const [type, setType] = useState<VendorType>("AGENCY");
   const [baseState, setBaseState] = useState("");
   const [rows, setRows] = useState<Row[]>([{ key: 0, city: "", state: "" }]);
@@ -95,10 +113,16 @@ function RegisterCard({ kind, token, agencyName }: { kind: RegistrationKind; tok
       event.currentTarget.querySelector<HTMLElement>(`#doc-${Object.keys(problems)[0]}`)?.focus();
       return;
     }
+    if (!agreed) {
+      setAgreementProblem(AGREE_FIRST);
+      event.currentTarget.querySelector<HTMLElement>("#agreement-accept")?.focus();
+      return;
+    }
     register.mutate(
       {
         files,
         body: {
+        acceptedAgreementVersion: agreement.version,
         vendorType: type,
         name: text("name"),
         contactName: text("contactName"),
@@ -113,7 +137,16 @@ function RegisterCard({ kind, token, agencyName }: { kind: RegistrationKind; tok
         workingLocations: rows.filter((r) => r.city.trim() || r.state).map((r) => ({ city: r.city.trim(), state: r.state as RegisterVendorBody["baseState"] })),
         },
       },
-      { onSuccess: (receipt) => setReference(receipt.reference) },
+      {
+        onSuccess: (receipt) => setReference(receipt.reference),
+        onError: (error) => {
+          // A new version was published while the form was open: show it and ask for the tick again.
+          if (error instanceof ApiError && error.status === 409) {
+            setAgreed(false);
+            onAgreementChanged();
+          }
+        },
+      },
     );
   };
 
@@ -231,6 +264,55 @@ function RegisterCard({ kind, token, agencyName }: { kind: RegistrationKind; tok
               </Field>
             ))}
           </fieldset>
+          <fieldset className="grid gap-3">
+            <legend className="text-overline text-muted-foreground uppercase">Vendor agreement</legend>
+            <p className="text-xs text-muted-foreground">
+              Version {agreement.version}
+              {agreement.publishedAt ? `, in force since ${effectiveDay(agreement.publishedAt)}` : ", the first version"}. Your acceptance is kept with your name, email, the time and this exact text.
+            </p>
+            <div tabIndex={0} role="region" aria-label="Vendor agreement text" className="max-h-60 overflow-y-auto rounded-md border bg-muted/30 p-3 text-sm whitespace-pre-wrap">
+              {agreement.body}
+            </div>
+            {agreement.pdf && (
+              <div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={downloadPdf.isPending}
+                  onClick={() => {
+                    const pdf = agreement.pdf;
+                    if (pdf) downloadPdf.mutate(undefined, { onSuccess: (blob) => saveBlob(blob, pdf.fileName) });
+                  }}
+                >
+                  <FileText aria-hidden /> Download the agreement PDF ({formatFileSize(agreement.pdf.sizeBytes)})
+                </Button>
+                {downloadPdf.error && <p className="mt-1 text-sm text-danger">{errorMessage(downloadPdf.error)}</p>}
+              </div>
+            )}
+            <div className="grid gap-1">
+              <label htmlFor="agreement-accept" className="flex items-start gap-2 text-sm">
+                <input
+                  id="agreement-accept"
+                  type="checkbox"
+                  checked={agreed}
+                  aria-invalid={agreementProblem ? true : undefined}
+                  aria-describedby={agreementProblem ? "agreement-accept-error" : undefined}
+                  onChange={(e) => {
+                    setAgreed(e.target.checked);
+                    setAgreementProblem(null);
+                  }}
+                  className="mt-0.5 size-4 accent-primary"
+                />
+                <span>I have read and agree to the Vendor Agreement and Terms &amp; Conditions.</span>
+              </label>
+              {agreementProblem && (
+                <p id="agreement-accept-error" className="text-sm text-danger">
+                  {agreementProblem}
+                </p>
+              )}
+            </div>
+          </fieldset>
           <FormErrorNote />
           <Button type="submit" disabled={register.isPending}>
             {register.isPending ? "Sending…" : "Register"}
@@ -239,6 +321,13 @@ function RegisterCard({ kind, token, agencyName }: { kind: RegistrationKind; tok
       </CardContent>
     </Card>
   );
+}
+
+const AGREE_FIRST = "Read the vendor agreement and tick that you agree.";
+
+/** The day a version was published, as India reads it. */
+function effectiveDay(iso: string): string {
+  return new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
 }
 
 function StateSelect({ id, value, onChange }: { id: string; value: string; onChange: (state: string) => void }) {

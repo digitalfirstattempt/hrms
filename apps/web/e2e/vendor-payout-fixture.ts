@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { expect, request, type Page } from "@playwright/test";
 import { API_URL, WRITE_HEADERS } from "./env";
 import { ownerSession, createApprovedRequirement } from "./requirements-fixture";
-import { approveVendor, VENDOR_PASSWORD } from "./vendor-fixture";
+import { approveVendor, giveVendorLoginAndAccept, VENDOR_PASSWORD } from "./vendor-fixture";
 
 /** First Attempt's own statutory values, fake and the same every run (as in `invoices.e2e-spec.ts`), so specs running in parallel never change what another reads. */
 const COMPANY = {
@@ -68,6 +68,8 @@ export async function createVendorPayout(page: Page, options: { paid: boolean })
     billingDays: 0,
     feeModel: "PER_JOINING",
   });
+  // A client is billed only once its onboarding is approved (D-223); the Manager who runs it approves it.
+  await send("post", `/clients/${client.id}/approval`, { decision: "APPROVED" });
   const requirement = await createApprovedRequirement(page, { clientId: client.id, title: `Telecaller ${tag}`, openings: 1 });
 
   const vendorName = `Deepa Staffing Payout ${tag}`;
@@ -81,9 +83,10 @@ export async function createVendorPayout(page: Page, options: { paid: boolean })
     payoutDays: 0,
     replacementDays: REPLACEMENT_DAYS,
   });
-  await approveVendor(page, vendor.id);
   const email = `deepa.payout.${tag}@agency.test`;
-  await send("post", `/vendors/${vendor.id}/login`, { email, password: VENDOR_PASSWORD });
+  // Approval waits for the vendor's own acceptance of the agreement in force (D-1710, D-1718).
+  await giveVendorLoginAndAccept(page, vendor.id, email);
+  await approveVendor(page, vendor.id);
   await send("post", `/vendors/${vendor.id}/requirements`, { requirementId: requirement.id });
 
   // The vendor puts a candidate forward through its portal, as its own session.

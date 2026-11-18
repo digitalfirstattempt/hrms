@@ -5,6 +5,7 @@ import {
   type VendorSpecialty,
 } from '@fa/shared';
 import { ApiProperty } from '@nestjs/swagger';
+import { VendorAgreementPdfResponse } from '../../vendors/dto/vendor-agreement-terms.dto.js';
 
 /**
  * What the signed-in vendor sees of its own sourcing profile (T-960, D-408): the three fields staff
@@ -48,4 +49,8 @@ export class PortalAgreementResponse {
     description: 'When the version in force was published; null for the built-in first version.',
   })
   effectiveFrom: string | null;
+
+  /** The PDF of the version in force, to open before accepting (T-2066, D-2202); null when it has none. */
+  @ApiProperty({ type: VendorAgreementPdfResponse, nullable: true })
+  pdf: VendorAgreementPdfResponse | null;
 }

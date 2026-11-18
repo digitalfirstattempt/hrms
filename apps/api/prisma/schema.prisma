@@ -92,10 +92,10 @@ model Agency {
   billingGstin   String?
   billingAddress String?
 
-  /// The token in the agency's always-on public vendor registration page link (T-2049, D-2141): 43 random base64url
-  /// characters, made the first time staff open the page's link. Not secret from the public it is shared with; the
-  /// Owner closes the page with the `vendors.publicRegistration` setting.
-  vendorRegistrationToken String? @unique
+  /// SHA-256 (lower-case hex) of the token in the agency's always-on public vendor registration page link (T-2049,
+  /// D-2141; hashed at rest like shared links, T-2090, D-2200). The token itself is shown once, when the Owner makes the
+  /// link; a new link replaces this hash. The Owner closes the page with the `vendors.publicRegistration` setting.
+  vendorRegistrationTokenHash String? @unique
 
   @@map("agencies")
 }
@@ -535,6 +535,8 @@ enum VendorAgreementEventKind {
 enum VendorAgreementAcceptanceMethod {
   VENDOR_PORTAL
   STAFF_RECORDED
+  /// Ticked by the vendor on the self-registration form (T-1702, D-2201); no login exists yet, so no accepter id.
+  SELF_REGISTRATION
 }
 
 enum VendorPayoutEventKind {
@@ -9470,12 +9472,18 @@ model ClientInquiryRoute {
 /// One published wording of the vendor agreement (T-1652, D-1701). Append-only; the highest version is in force, and
 /// version 1 (`VENDOR_AGREEMENT_DEFAULT_BODY` in @fa/shared) is in force while no row exists.
 model VendorAgreementTerm {
-  id          String   @id @default(uuid())
-  version     Int      @unique
-  body        String
-  createdById String
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id           String   @id @default(uuid())
+  version      Int      @unique
+  body         String
+  /// The PDF of this version, given when it is published and never replaced (T-2066, D-2202): all four set or all
+  /// null (CHECK). Platform-wide like the version; read by whoever may read the agreement.
+  pdfKey       String?
+  pdfFileName  String?
+  pdfMimeType  String?
+  pdfSizeBytes Int?
+  createdById  String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
   createdBy User @relation("VendorAgreementTermBy", fields: [createdById], references: [id])
 
@@ -9494,7 +9502,8 @@ model VendorAgreementAcceptance {
   acceptanceMethod       VendorAgreementAcceptanceMethod
   /// Staff who recorded it (rows from before T-1718); null when the vendor accepted it themselves.
   acceptedById           String?
-  /// The vendor login that accepted it (T-1718, D-1718); exactly one of the two accepters is set.
+  /// The vendor login that accepted it (T-1718, D-1718); exactly one of the two accepters is set, none on a
+  /// SELF_REGISTRATION row (T-1702, D-2201, CHECK).
   acceptedByVendorUserId String?
   /// Who accepted, as it read then (the login's name, or the contact name on a main login, and its email).
   acceptedByName         String?

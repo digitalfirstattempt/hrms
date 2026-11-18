@@ -340,6 +340,13 @@ export function usePortalAgreement(enabled: boolean) {
   });
 }
 
+/** The PDF of the version in force as a blob (`GET /vendor-portal/agreement/pdf`, T-2066); main login only. */
+export function useDownloadAgreementPdf() {
+  return useMutation({
+    mutationFn: () => unwrap(api.GET("/vendor-portal/agreement/pdf", { parseAs: "blob" })),
+  });
+}
+
 /** The vendor accepts the version in force itself (`POST /vendor-portal/agreement`, T-1718); the answer opens the portal. */
 export function useAcceptAgreement() {
   const queryClient = useQueryClient();

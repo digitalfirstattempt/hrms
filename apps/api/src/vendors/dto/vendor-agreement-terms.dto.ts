@@ -16,11 +16,20 @@ export class PublishVendorAgreementTermsDto {
   body: string;
 }
 
+/** The PDF of an agreement version (T-2066, D-2202): its name and size; the file comes from the version's download. */
+export class VendorAgreementPdfResponse {
+  @ApiProperty({ example: 'vendor-agreement-v2.pdf' }) fileName: string;
+  @ApiProperty({ example: 120_000 }) sizeBytes: number;
+}
+
 export class VendorAgreementTermsResponse {
   @ApiProperty({ example: 1 }) version: number;
   @ApiProperty() body: string;
   @ApiProperty({ type: String, nullable: true, format: 'date-time' })
   publishedAt: string | null;
+  /** The version's PDF, or null when it was published as text only (and for the built-in first version). */
+  @ApiProperty({ type: VendorAgreementPdfResponse, nullable: true })
+  pdf: VendorAgreementPdfResponse | null;
 }
 
 /** The wizard's final body: the vendor only. The vendor accepts the agreement itself in the portal (T-1718, D-1718). */

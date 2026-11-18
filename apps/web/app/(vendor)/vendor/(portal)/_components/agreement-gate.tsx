@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Download, ScrollText } from "lucide-react";
+import { Download, FileText, ScrollText } from "lucide-react";
 import { toast } from "sonner";
 import { LoadError } from "@/components/patterns/load-error";
 import { PageHeader } from "@/components/patterns/page-header";
@@ -9,8 +9,10 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/errors";
+import { formatFileSize } from "@/lib/file-size";
+import { saveBlob } from "@/lib/save-blob";
 import { useCurrentVendor } from "@/lib/vendor-session";
-import { useAcceptAgreement, usePortalAgreement, type PortalAgreement } from "./queries";
+import { useAcceptAgreement, useDownloadAgreementPdf, usePortalAgreement, type PortalAgreement } from "./queries";
 
 /**
  * Opens the portal only once the main login accepted the agreement in force (T-1740, Vendor Agreement step 4 and 9).
@@ -30,6 +32,9 @@ export function AgreementGate({ children }: { children: React.ReactNode }) {
 
 function AcceptAgreement({ agreement }: { agreement: PortalAgreement }) {
   const accept = useAcceptAgreement();
+  // The version's PDF (T-2066, D-2202), opened before accepting when the version carries one.
+  const downloadPdf = useDownloadAgreementPdf();
+  const { pdf } = agreement;
   // Unchecked by default, never remembered: the vendor ticks it for this version.
   const [agreed, setAgreed] = useState(false);
   const again = agreement.state === "REACCEPTANCE_PENDING";
@@ -57,7 +62,18 @@ function AcceptAgreement({ agreement }: { agreement: PortalAgreement }) {
           <div tabIndex={0} role="region" aria-label="Vendor agreement text" className="max-h-96 overflow-y-auto rounded-md border bg-muted/30 p-4 text-sm whitespace-pre-wrap">
             {agreement.body}
           </div>
-          <div>
+          <div className="flex flex-wrap gap-2">
+            {pdf && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={downloadPdf.isPending}
+                onClick={() => downloadPdf.mutate(undefined, { onSuccess: (blob) => saveBlob(blob, pdf.fileName), onError: (e) => toast.error(errorMessage(e)) })}
+              >
+                <FileText className="size-4" aria-hidden /> Download the agreement PDF ({formatFileSize(pdf.sizeBytes)})
+              </Button>
+            )}
             <Button type="button" variant="outline" size="sm" onClick={() => downloadAgreement(agreement)}>
               <Download className="size-4" aria-hidden /> Download this agreement
             </Button>
