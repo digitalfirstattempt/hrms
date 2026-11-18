@@ -137,6 +137,12 @@ describe('Stage-change requests (e2e)', () => {
 
   afterAll(async () => {
     const mine = { candidate: { ownerId: { in: userIds } } };
+    // The integration is in the shared agency, so other files' stage moves emit to it while this runs;
+    // switch it off first so no new delivery lands between the two deletes.
+    await prisma.integration.updateMany({
+      where: { createdById: { in: userIds } },
+      data: { active: false },
+    });
     await prisma.webhookDelivery.deleteMany({
       where: { integration: { createdById: { in: userIds } } },
     });

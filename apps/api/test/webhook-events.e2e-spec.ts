@@ -299,6 +299,11 @@ describe('Webhook events (e2e)', () => {
   });
 
   afterAll(async () => {
+    // Switch it off first: other files' events in the shared agency still reach an active integration.
+    await prisma.integration.updateMany({
+      where: { id: integrationId },
+      data: { active: false },
+    });
     await prisma.webhookDelivery.deleteMany({ where: { integrationId } });
     await prisma.integration.deleteMany({ where: { id: integrationId } });
     const runs = await prisma.migrationRun.findMany({

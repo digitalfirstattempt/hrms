@@ -143,6 +143,15 @@ export const AUDIT_SOURCES: readonly AuditSource[] = [
     detail: null,
   },
   {
+    key: 'job-capacity',
+    table: 'job_capacity_changes',
+    area: 'PEOPLE',
+    actor: ACTOR,
+    action: `'Job capacity changed'`,
+    subject: person('userId'),
+    detail: `coalesce("fromCapacity"::text, 'default') || ' → ' || coalesce("toCapacity"::text, 'default')`,
+  },
+  {
     key: 'record-scope',
     table: 'record_scope_changes',
     area: 'ACCESS',
